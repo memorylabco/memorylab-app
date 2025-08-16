@@ -30,7 +30,7 @@ export default function DrawerLayout() {
           name="discover"
           options={{
             title: 'Discover',
-            headerTitle: 'Memory Lab',
+            headerTitle: '',
           }}
         />
         <Drawer.Screen

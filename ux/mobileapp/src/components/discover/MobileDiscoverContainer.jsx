@@ -48,12 +48,14 @@ const MobileDiscoverContainer = ({ onNavigate }) => {
 
       {/* Revision Status */}
       <View style={[styles.section, styles.firstSection]}>
-        <Text style={styles.sectionTitle}>Revision Status</Text>
         <TouchableOpacity 
           style={styles.revisionCard}
           onPress={handleRevision}
           disabled={dueNotes.length === 0}
         >
+          <Text style={styles.cardTitle}>Revision Status</Text>
+          <View style={styles.cardDivider} />
+          
           <View style={styles.revisionHeader}>
             <Text style={styles.revisionIcon}>🧠</Text>
             <View style={styles.revisionInfo}>
@@ -80,29 +82,37 @@ const MobileDiscoverContainer = ({ onNavigate }) => {
       {/* Recent Notes */}
       {notes.length > 0 && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Recent Notes</Text>
-          <View style={styles.notesContainer}>
-            {notes.slice(0, 3).map((note, index) => (
-              <View key={note.id || index} style={styles.noteCard}>
-                <Text style={styles.noteTitle} numberOfLines={1}>
-                  {note.title || 'Untitled Note'}
-                </Text>
-                <Text style={styles.noteContent} numberOfLines={2}>
-                  {note.content || 'No content'}
-                </Text>
-              </View>
-            ))}
+          <View style={styles.notesCard}>
+            <Text style={styles.cardTitle}>Recent Notes</Text>
+            <View style={styles.cardDivider} />
             
-            {notes.length > 3 && (
-              <TouchableOpacity 
-                style={styles.viewAllButton}
-                onPress={() => onNavigate?.('notes')}
-              >
-                <Text style={styles.viewAllText}>
-                  View all {notes.length} notes →
-                </Text>
-              </TouchableOpacity>
-            )}
+            <View style={styles.notesContainer}>
+              {notes.slice(0, 3).map((note, index) => (
+                <View key={note.id || index}>
+                  <View style={styles.noteItem}>
+                    <Text style={styles.noteTitle} numberOfLines={1}>
+                      {note.title || 'Untitled Note'}
+                    </Text>
+                    <Text style={styles.noteContent} numberOfLines={2}>
+                      {note.content || 'No content'}
+                    </Text>
+                  </View>
+                  {index < Math.min(notes.length, 3) - 1 && (
+                    <View style={styles.noteDivider} />
+                  )}
+                </View>
+              ))}
+            </View>
+            
+            <View style={styles.cardDivider} />
+            <TouchableOpacity 
+              style={styles.viewAllButton}
+              onPress={() => onNavigate?.('notes')}
+            >
+              <Text style={styles.viewAllText}>
+                VIEW ALL NOTES ({notes.length})
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
       )}
@@ -139,11 +149,16 @@ const styles = StyleSheet.create({
   firstSection: {
     marginTop: 24,
   },
-  sectionTitle: {
+  cardTitle: {
     fontSize: 20,
     fontWeight: '600',
     color: '#333',
     fontFamily: 'System',
+    paddingBottom: 16,
+  },
+  cardDivider: {
+    height: 1,
+    backgroundColor: '#e0e0e0',
     marginBottom: 16,
   },
   revisionCard: {
@@ -189,15 +204,23 @@ const styles = StyleSheet.create({
     fontFamily: 'System',
     textAlign: 'center',
   },
-  notesContainer: {
-    gap: 12,
-  },
-  noteCard: {
+  notesCard: {
     backgroundColor: 'white',
-    borderRadius: 8,
-    padding: 16,
+    borderRadius: 12,
+    padding: 20,
     borderWidth: 1,
     borderColor: '#e0e0e0',
+  },
+  notesContainer: {
+    marginBottom: 16,
+  },
+  noteItem: {
+    paddingVertical: 12,
+  },
+  noteDivider: {
+    height: 1,
+    backgroundColor: 'rgb(251, 167, 59)',
+    marginVertical: 4,
   },
   noteTitle: {
     fontSize: 16,
@@ -213,14 +236,17 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   viewAllButton: {
-    paddingVertical: 12,
+    paddingVertical: 16,
     alignItems: 'center',
+    borderRadius: 8,
+    backgroundColor: 'rgba(25, 118, 210, 0.05)',
   },
   viewAllText: {
-    fontSize: 16,
-    fontWeight: '500',
+    fontSize: 14,
+    fontWeight: '600',
     color: '#1976d2',
     fontFamily: 'System',
+    letterSpacing: 0.5,
   },
   emptyState: {
     alignItems: 'center',
