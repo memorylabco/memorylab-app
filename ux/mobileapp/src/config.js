@@ -6,7 +6,7 @@ const config = {
   apiUrl: API_BASE_URL,
   authUrl: API_BASE_URL,
   googleClientId: '942582519364-gn4puh22ulc8o1tceaog16m19gi54p3q.apps.googleusercontent.com',
-  appName: 'Memory Lab',
+  appName: 'memory lab',
   primaryColor: PRIMARY_COLOR,
 };
 
