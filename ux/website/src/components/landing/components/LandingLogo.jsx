@@ -10,7 +10,7 @@ const Header = styled(Box)({
 
 const Logo = styled('p')(({ theme }) => ({
   fontSize: '2em',
-  fontWeight: '300',
+  fontWeight: 300,
   fontStyle: 'italic',
   color: 'rgb(251, 167, 59)',
   margin: '0',

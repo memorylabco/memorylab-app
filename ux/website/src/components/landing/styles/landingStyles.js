@@ -78,7 +78,7 @@ export const LANDING_STYLES = {
     sm: '95%',    // Mobile landscape
     xs: '100%',   // Mobile portrait
   },
-  
+
   // Spacing
   SECTION_SPACING: 12, // theme.spacing(12)
   LARGE_BOTTOM_MARGIN: 15, // theme.spacing(15)
@@ -114,7 +114,7 @@ export const LANDING_STYLES = {
       xs: { vertical: 1, horizontal: 1.5 },
     }
   },
-  
+
   // Button Specifications
   BUTTON: {
     backgroundColor: '#fff',
@@ -146,7 +146,7 @@ export const LANDING_STYLES = {
       boxShadow: '0 1px 2px rgba(0, 0, 0, 0.1)',
     }
   },
-  
+
   // Header Styles
   HEADER: {
     PRIMARY_BUTTON: {
@@ -184,14 +184,14 @@ export const LANDING_STYLES = {
       xs: '1.25rem',
     }
   },
-  
+
   // Colors
   COLORS: {
     HEADING_TEXT: '#333',
     SUBTITLE_TEXT: '#666',
     PRIMARY: 'rgb(251, 167, 59)', // Orange primary color
   },
-  
+
   // Typography
   TYPOGRAPHY: {
     HEADING: {
@@ -214,7 +214,7 @@ export const LANDING_STYLES = {
       xs: '1rem',     // Mobile portrait
     }
   },
-  
+
   // Tablet Demo
   TABLET_DEMO: {
     width: '1000px',
