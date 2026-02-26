@@ -5,7 +5,7 @@ export default defineConfig({
     integrations: [react()],
     vite: {
         resolve: {
-            dedupe: ['react', 'react-dom', '@mui/material', '@mui/system', '@mui/utils', '@mui/icons-material', '@emotion/react', '@emotion/styled'],
+            dedupe: ['react', 'react-dom'],
             alias: {
                 '@shared': new URL('../shared', import.meta.url).pathname,
             },
