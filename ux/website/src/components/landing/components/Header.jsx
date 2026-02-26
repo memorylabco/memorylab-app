@@ -60,7 +60,7 @@ const Header = () => {
         </Typography>
         {/* Try as guest points to webapp auth endpoint (e.g. login with special query param or simply login)
             We'll point it to login for now, or just /login?guest=true */}
-        <TryButton component="a" href={`${APP_URL}/login?guest=true`} sx={{ textDecoration: 'none' }}>
+        <TryButton component="a" href={`${APP_URL}/login?autoTrigger=guest`} sx={{ textDecoration: 'none' }}>
           Try as guest
         </TryButton>
       </Box>
