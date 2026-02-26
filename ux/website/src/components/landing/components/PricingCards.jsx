@@ -13,8 +13,6 @@ import {
 import { styled } from '@mui/material/styles';
 import Check from '@mui/icons-material/Check';
 
-const APP_URL = 'https://app.memorylab.co';
-
 const PricingCards = () => {
 
   const plans = [

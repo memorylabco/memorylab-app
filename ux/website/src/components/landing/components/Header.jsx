@@ -32,9 +32,7 @@ const TryButton = styled(Button)(({ theme }) => ({
   },
 }));
 
-// We assume the webapp is hosted at app.memorylab.co.
-// We provide these links directly via href instead of React Router.
-const APP_URL = 'https://app.memorylab.co';
+const APP_URL = import.meta.env.PUBLIC_APP_URL || 'http://localhost:3000';
 
 const Header = () => {
   return (

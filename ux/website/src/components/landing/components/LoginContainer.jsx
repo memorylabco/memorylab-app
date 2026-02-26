@@ -10,8 +10,8 @@ import {
 import SocialLoginButton from '@shared/components/buttons/SocialLoginButton';
 import LogoContainer from '@shared/components/auth/LogoContainer';
 
-const CONTENT_API = import.meta.env.PUBLIC_CONTENT_API || 'http://localhost:3000/api';
-const APP_URL = import.meta.env.PUBLIC_APP_URL || 'http://localhost:5173';
+const CONTENT_API = import.meta.env.PUBLIC_CONTENT_API || 'http://localhost:7072/api';
+const APP_URL = import.meta.env.PUBLIC_APP_URL || 'http://localhost:3000';
 
 const LoginContainer = ({
     appName = "Memory Lab",
@@ -57,16 +57,12 @@ const LoginContainer = ({
 
     const handleGoogleRedirect = () => {
         setSocialLoading(true);
-        // We use the extensionAuth route to auto-trigger the OAuth flow
-        // The return URL is encoded in the state param
-        const stateUrl = `${APP_URL}/login`;
-        window.location.href = `${APP_URL}/auth?extensionAuth=true&provider=google&websiteAuth=true`;
+        window.location.href = `${APP_URL}/login?autoTrigger=google`;
     };
 
     const handleAppleRedirect = () => {
         setSocialLoading(true);
-        const stateUrl = `${APP_URL}/login`;
-        window.location.href = `${APP_URL}/auth?extensionAuth=true&provider=apple&websiteAuth=true`;
+        window.location.href = `${APP_URL}/login?autoTrigger=apple`;
     };
 
     const renderDivider = (label) => (

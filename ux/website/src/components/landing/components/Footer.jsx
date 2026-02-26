@@ -8,8 +8,6 @@ import {
 import { styled } from '@mui/material/styles';
 import LandingLogo from './LandingLogo';
 
-const APP_URL = 'https://app.memorylab.co';
-
 const Footer = () => {
   const [isLandingPage, setIsLandingPage] = useState(true);
 
