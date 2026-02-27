@@ -139,7 +139,7 @@ export const LANDING_STYLES = {
     focus: {
       backgroundColor: '#f8f9fa',
       outline: 'none',
-      boxShadow: '0 0 0 2px #1976d240',
+      boxShadow: '0 0 0 2px rgba(251, 167, 59, 0.25)',
     },
     active: {
       transform: 'translateY(0)',
@@ -189,7 +189,7 @@ export const LANDING_STYLES = {
   COLORS: {
     HEADING_TEXT: '#333',
     SUBTITLE_TEXT: '#666',
-    PRIMARY: 'rgb(251, 167, 59)', // Orange primary color
+    PRIMARY: 'primary.main', // Orange primary color
   },
 
   // Typography

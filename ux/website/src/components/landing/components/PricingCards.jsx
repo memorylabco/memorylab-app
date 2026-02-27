@@ -73,14 +73,14 @@ const PricingCards = () => {
     }
   });
 
-  const PopularPricingCard = styled(PricingCard)({
-    boxShadow: '0 8px 32px rgba(251, 167, 59, 0.3)',
-    border: '2px solid rgb(251, 167, 59)',
+  const PopularPricingCard = styled(PricingCard)(({ theme }) => ({
+    boxShadow: `0 8px 32px ${theme.palette.primary.main}4D`, // 0.3 opacity
+    border: `2px solid ${theme.palette.primary.main}`,
     '&:hover': {
       transform: 'translateY(-4px)',
-      boxShadow: '0 12px 40px rgba(251, 167, 59, 0.4)'
+      boxShadow: `0 12px 40px ${theme.palette.primary.main}66` // 0.4 opacity
     }
-  });
+  }));
 
   const RegularPricingCard = styled(PricingCard)({
     boxShadow: '0 4px 16px rgba(0, 0, 0, 0.1)',
@@ -91,11 +91,11 @@ const PricingCards = () => {
     }
   });
 
-  const PopularBadge = styled(Box)({
+  const PopularBadge = styled(Box)(({ theme }) => ({
     position: 'absolute',
     top: 0,
     right: 0,
-    backgroundColor: 'rgb(251, 167, 59)',
+    backgroundColor: theme.palette.primary.main,
     color: '#fff',
     fontSize: '0.75rem',
     fontWeight: 600,
@@ -107,7 +107,7 @@ const PricingCards = () => {
     letterSpacing: '0.5px',
     boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
     zIndex: 1
-  });
+  }));
 
   const PricingCardContent = styled(CardContent)({
     padding: '32px 24px',
@@ -160,10 +160,11 @@ const PricingCards = () => {
     alignItems: 'flex-start'
   });
 
-  const FeatureIcon = styled(ListItemIcon)({
+  const FeatureIcon = styled(ListItemIcon)(({ theme }) => ({
     minWidth: '32px',
-    marginTop: '2px'
-  });
+    marginTop: '2px',
+    color: theme.palette.primary.main
+  }));
 
   const FeatureText = styled(ListItemText)({
     margin: 0,
@@ -189,16 +190,16 @@ const PricingCards = () => {
     }
   });
 
-  const PopularButton = styled(PlanButton)({
-    backgroundColor: 'rgb(251, 167, 59)',
+  const PopularButton = styled(PlanButton)(({ theme }) => ({
+    backgroundColor: theme.palette.primary.main,
     color: '#fff',
     border: 'none',
     '&:hover': {
-      backgroundColor: 'rgb(245, 155, 35)',
+      backgroundColor: theme.palette.primary.dark,
       transform: 'translateY(-1px)',
-      boxShadow: '0 4px 12px rgba(251, 167, 59, 0.3)'
+      boxShadow: `0 4px 12px ${theme.palette.primary.main}4D` // 0.3 opacity
     }
-  });
+  }));
 
   const RegularButton = styled(PlanButton)({
     backgroundColor: '#fff',
@@ -265,7 +266,7 @@ const PricingCards = () => {
                 {plan.features.map((feature, index) => (
                   <FeatureItem key={index}>
                     <FeatureIcon>
-                      <Check sx={{ color: 'rgb(251, 167, 59)', fontSize: '20px' }} />
+                      <Check sx={{ fontSize: '20px' }} />
                     </FeatureIcon>
                     <FeatureText primary={feature} />
                   </FeatureItem>
