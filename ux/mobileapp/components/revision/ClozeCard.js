@@ -78,7 +78,7 @@ const ClozeCard = ({
       {/* Header */}
       <View style={[styles.cardHeader, { borderBottomColor: theme.colors.cardBorder }]}>
         <Text style={[styles.headerText, { color: theme.colors.textSecondary }]}>
-          Recall the missing words
+          Fill the blanks
         </Text>
 
         {/* Edit Button */}
