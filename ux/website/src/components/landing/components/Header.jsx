@@ -1,6 +1,8 @@
-import { Box, Button, Typography } from '@mui/material';
+import React, { useState } from 'react';
+import { Box, Typography } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import LandingLogo from './LandingLogo';
+import LoginModal from './LoginModal';
 import { LANDING_STYLES, getResponsiveButton } from '../styles/landingStyles';
 
 const HeaderContainer = styled(Box)(({ theme }) => ({
@@ -20,13 +22,16 @@ const HeaderContainer = styled(Box)(({ theme }) => ({
   },
 }));
 
-const TryButton = styled(Button)(({ theme }) => ({
+const GetButton = styled('button')(({ theme }) => ({
   backgroundColor: theme.palette.primary.main,
   color: LANDING_STYLES.HEADER.PRIMARY_BUTTON.color,
   ...getResponsiveButton(theme, LANDING_STYLES.HEADER.PRIMARY_BUTTON),
   fontWeight: LANDING_STYLES.HEADER.PRIMARY_BUTTON.fontWeight,
   textTransform: LANDING_STYLES.HEADER.PRIMARY_BUTTON.textTransform,
   borderRadius: LANDING_STYLES.HEADER.PRIMARY_BUTTON.borderRadius,
+  border: 'none',
+  cursor: 'pointer',
+  fontFamily: '"Open Sans", "Helvetica", "Arial", sans-serif',
   '&:hover': {
     backgroundColor: theme.palette.primary.dark,
   },
@@ -35,6 +40,8 @@ const TryButton = styled(Button)(({ theme }) => ({
 const APP_URL = import.meta.env.PUBLIC_APP_URL || 'http://localhost:3000';
 
 const Header = () => {
+  const [modalOpen, setModalOpen] = useState(false);
+
   return (
     <HeaderContainer sx={{ flexShrink: 0 }}>
       {/* Home link */}
@@ -58,12 +65,13 @@ const Header = () => {
         >
           Log in
         </Typography>
-        {/* Try as guest points to webapp auth endpoint (e.g. login with special query param or simply login)
-            We'll point it to login for now, or just /login?guest=true */}
-        <TryButton component="a" href={`${APP_URL}/login?autoTrigger=guest`} sx={{ textDecoration: 'none' }}>
-          Try as guest
-        </TryButton>
+        {/* Get Memory Lab Free — opens login modal */}
+        <GetButton onClick={() => setModalOpen(true)}>
+          Get memory lab free
+        </GetButton>
       </Box>
+
+      <LoginModal open={modalOpen} onClose={() => setModalOpen(false)} />
     </HeaderContainer>
   );
 };
