@@ -58,7 +58,7 @@ const Header = () => {
             textDecoration: 'none',
             fontFamily: '"Open Sans", "Helvetica", "Arial", sans-serif',
             fontWeight: 500,
-            fontSize: '1rem',
+            fontSize: { xs: '0.9rem', sm: '0.95rem', md: '1rem', lg: '1.125rem' },
             cursor: 'pointer',
             '&:hover': { textDecoration: 'underline' },
           }}

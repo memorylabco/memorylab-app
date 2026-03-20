@@ -26,10 +26,10 @@ const LoginContainer = ({
                 sx={{
                     width: '100%',
                     maxWidth: 320,
-                    height: 52,
+                    height: 56,
                     textTransform: 'none',
                     fontWeight: 600,
-                    fontSize: '1rem',
+                    fontSize: '1.125rem',
                     fontFamily: '"Open Sans", "Helvetica", "Arial", sans-serif',
                     borderRadius: 2,
                 }}
@@ -45,10 +45,10 @@ const LoginContainer = ({
                 sx={{
                     width: '100%',
                     maxWidth: 320,
-                    height: 52,
+                    height: 56,
                     textTransform: 'none',
                     fontWeight: 500,
-                    fontSize: '0.95rem',
+                    fontSize: '1.075rem',
                     fontFamily: '"Open Sans", "Helvetica", "Arial", sans-serif',
                     borderRadius: 2,
                     borderColor: 'divider',

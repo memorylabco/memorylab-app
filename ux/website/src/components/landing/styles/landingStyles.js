@@ -153,7 +153,7 @@ export const LANDING_STYLES = {
       backgroundColor: 'primary.main', // Will use theme primary color
       color: '#fff',
       padding: '12px 32px',
-      fontSize: '1rem',
+      fontSize: '1.125rem',
       fontWeight: 500,
       textTransform: 'none',
       borderRadius: '8px',
@@ -164,15 +164,15 @@ export const LANDING_STYLES = {
       responsive: {
         md: {
           padding: '10px 24px',
-          fontSize: '0.9rem',
+          fontSize: '1rem',
         },
         sm: {
           padding: '8px 20px',
-          fontSize: '0.85rem',
+          fontSize: '0.95rem',
         },
         xs: {
           padding: '8px 16px',
-          fontSize: '0.8rem',
+          fontSize: '0.9rem',
         }
       }
     },

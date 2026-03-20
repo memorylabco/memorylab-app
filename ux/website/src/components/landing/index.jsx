@@ -138,6 +138,19 @@ const LandingPage = () => {
           <SecurityPromise />
         </SectionContainer>
 
+        {/* Closing CTA Section */}
+        <SectionContainer sx={{ backgroundColor: '#f5f5f5', maxWidth: '100% !important', py: 10 }}>
+          <SectionHeading>
+            Learn deeper. Remember longer.
+          </SectionHeading>
+          <SectionSubHeading sx={{ mb: 4 }}>
+            Start for free — no account needed.
+          </SectionSubHeading>
+          <Box sx={{ maxWidth: '400px', margin: '0 auto' }}>
+            <LoginContainer />
+          </Box>
+        </SectionContainer>
+
         {/* Footer */}
         <Footer />
       </Box>

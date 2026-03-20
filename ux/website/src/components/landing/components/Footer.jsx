@@ -18,9 +18,8 @@ const Footer = () => {
 
   // Styled components
   const FooterContainer = styled(Box)(({ theme }) => ({
-    backgroundColor: '#f5f5f5',
     padding: '80px 0 80px',
-    marginTop: '80px',
+    marginTop: '0',
     [theme.breakpoints.down('sm')]: {
       padding: '48px 0 48px',
     }
