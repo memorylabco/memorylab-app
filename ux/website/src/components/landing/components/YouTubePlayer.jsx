@@ -17,6 +17,7 @@ const YouTubePlayer = () => {
           controls: 0,
           rel: 0,
           modestbranding: 1,
+          fs: 1,
         },
         events: {
           onStateChange: (event) => {
@@ -53,6 +54,12 @@ const YouTubePlayer = () => {
   const handlePlay = () => {
     setShowOverlay(false);
     playerRef.current?.playVideo();
+
+    if (window.matchMedia('(max-width: 768px)').matches) {
+      const iframe = playerRef.current?.getIframe();
+      const requestFs = iframe?.requestFullscreen || iframe?.webkitRequestFullscreen;
+      requestFs?.call(iframe);
+    }
   };
 
   return (

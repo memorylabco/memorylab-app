@@ -67,7 +67,8 @@ const Header = () => {
         </Typography>
         {/* Get Memory Lab Free — opens login modal */}
         <GetButton onClick={() => setModalOpen(true)}>
-          Get memory lab free
+          <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Get memory lab free</Box>
+          <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Try free</Box>
         </GetButton>
       </Box>
 
