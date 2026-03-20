@@ -96,7 +96,7 @@ const Footer = () => {
                 <LandingLogo appName="memory lab" />
               </Box>
               <CopyrightText>
-                memorylab.co ©2025 | made with ❤️
+                memorylab.co ©2026 | made with ❤️
               </CopyrightText>
             </LogoSection>
           </Grid>

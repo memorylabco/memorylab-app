@@ -76,7 +76,7 @@ const ProblemSolutionVisual = () => {
         <ContentSection>
           <SectionTitle>Solution</SectionTitle>
           <SectionDescription>
-            Memory Lab makes it effortless to capture key notes and delivers them back to you just when you're about to forget so your learning sticks.
+            memory lab makes it effortless to capture key notes and delivers them back to you just when you're about to forget so your learning sticks.
           </SectionDescription>
         </ContentSection>
       </ProblemSolutionBox>

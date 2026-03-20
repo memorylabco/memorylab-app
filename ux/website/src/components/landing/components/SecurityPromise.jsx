@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, Typography } from '@mui/material';
+import { Box, Typography, Button } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import LockTwoToneIcon from '@mui/icons-material/LockTwoTone';
 import ShieldTwoToneIcon from '@mui/icons-material/ShieldTwoTone';
@@ -53,13 +53,11 @@ const SecurityPromise = () => {
   return (
     <SecurityContainer>
       <Title>
-        Encrypted. Protected.
-        <br />
-        Always accessible.
+        Your data, backed up and secure.
       </Title>
 
       <Description>
-        Your notes are protected with end-to-end encryption during transit and securely stored at rest, ensuring your knowledge, ideas, and insights stay private, safe, and accessible at all times.
+        When you log in, your notes are automatically backed up to the cloud — keeping everything in sync across all your browsers and devices. Your data is encrypted in transit and securely stored at rest, so your knowledge stays private and accessible only to you.
       </Description>
 
       <IconsWrapper>
@@ -73,6 +71,26 @@ const SecurityPromise = () => {
           <CloudDoneTwoToneIcon />
         </IconBox>
       </IconsWrapper>
+
+      <Button
+        variant="outlined"
+        href="/privacy-policy"
+        size="medium"
+        sx={{
+          mt: 5,
+          textTransform: 'none',
+          borderRadius: 2,
+          fontWeight: 500,
+          borderColor: 'divider',
+          color: 'text.secondary',
+          '&:hover': {
+            borderColor: 'primary.main',
+            backgroundColor: 'action.hover',
+          },
+        }}
+      >
+        Read our Privacy Policy
+      </Button>
     </SecurityContainer>
   );
 };

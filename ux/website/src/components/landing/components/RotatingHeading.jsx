@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react';
-import { Typography } from '@mui/material';
+import { Typography, Box } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { LANDING_STYLES, getResponsiveTypography } from '../styles/landingStyles';
 
@@ -12,27 +11,11 @@ const MainHeading = styled(Typography)(({ theme }) => ({
 }));
 
 const RotatingHeading = () => {
-  const headings = [
-    { line1: 'Capture, Revise,', line2: 'Remember Forever' },
-    { line1: 'Lock In Insights,', line2: 'Outsmart Forgetting' },
-    { line1: 'Crafted for', line2: 'How Humans Learn' }
-  ];
-
-  const [currentIndex, setCurrentIndex] = useState(0);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentIndex((prevIndex) => (prevIndex + 1) % headings.length);
-    }, 5000); // Change every 5 seconds
-
-    return () => clearInterval(interval);
-  }, [headings.length]);
-
   return (
     <MainHeading>
-      {headings[currentIndex].line1}
+      Capture, Understand, Revise,
       <br />
-      {headings[currentIndex].line2}
+      Remember Forever.
     </MainHeading>
   );
 };

@@ -54,12 +54,12 @@ const LoginContainer = ({
                     borderColor: 'divider',
                     color: 'text.secondary',
                     '&:hover': {
-                        borderColor: 'text.secondary',
+                        borderColor: 'primary.main',
                         backgroundColor: 'action.hover',
                     },
                 }}
             >
-                Try without signing in
+                Try as a guest
             </Button>
 
             <LoginModal open={modalOpen} onClose={() => setModalOpen(false)} />
