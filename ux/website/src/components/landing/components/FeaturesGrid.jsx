@@ -45,6 +45,7 @@ const FEATURES = [
     tagline: 'Scientifically timed reminders',
     description: 'The SM-2 algorithm schedules each note for review at the exact moment before you\'d forget it. Rate your recall and the schedule adapts automatically.',
     comingSoon: false,
+    image: '/img/forgetting-curve.png',
   },
   {
     id: 'exercises',
@@ -69,6 +70,7 @@ const FEATURES = [
     tagline: 'Capture from anywhere',
     description: 'Install the browser extension to capture notes, highlights, and insights while browsing — without leaving the page.',
     comingSoon: false,
+    image: '/img/extension.png',
   },
   {
     id: 'anki',
@@ -193,15 +195,15 @@ const FeaturesGrid = () => {
         fullWidth
       >
         {selected && (
-          <DialogContent sx={{ p: 4 }}>
+          <DialogContent sx={{ p: 6 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 3 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                 <Box sx={{ color: 'primary.main' }}>{selected.icon}</Box>
                 <Box>
-                  <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
+                  <Typography variant="h2" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
                     {selected.title}
                   </Typography>
-                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                  <Typography variant="body1" sx={{ color: 'text.secondary' }}>
                     {selected.tagline}
                   </Typography>
                 </Box>
@@ -211,7 +213,16 @@ const FeaturesGrid = () => {
               </IconButton>
             </Box>
 
-            <VideoPlaceholder />
+            {selected.image ? (
+              <Box
+                component="img"
+                src={selected.image}
+                alt={selected.title}
+                sx={{ width: '100%', borderRadius: '8px', mb: 3, display: 'block' }}
+              />
+            ) : (
+              <VideoPlaceholder />
+            )}
 
             <Typography variant="body1" sx={{ color: 'text.secondary', lineHeight: 1.7 }}>
               {selected.description}
