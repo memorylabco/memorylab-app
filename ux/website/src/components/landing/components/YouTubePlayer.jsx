@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 
-const VIDEO_ID = 'L_0RcpdQBa4';
+const VIDEO_ID = 'CQHEqzksIBs';
 
 const YouTubePlayer = () => {
   const containerRef = useRef(null);
@@ -14,7 +14,7 @@ const YouTubePlayer = () => {
       playerRef.current = new window.YT.Player(containerRef.current, {
         videoId: VIDEO_ID,
         playerVars: {
-          controls: 0,
+          controls: 1,
           rel: 0,
           modestbranding: 1,
           fs: 1,
