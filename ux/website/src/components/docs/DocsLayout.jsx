@@ -1,0 +1,29 @@
+import React from 'react';
+import { Box, Container } from '@mui/material';
+import Header from '../landing/components/Header';
+import Footer from '../landing/components/Footer';
+import DocsSidebar from './DocsSidebar';
+
+const DocsLayout = ({ children }) => (
+  <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+    <Header />
+    <Container
+      maxWidth="lg"
+      sx={{
+        flex: 1,
+        display: 'flex',
+        gap: 6,
+        py: 6,
+        alignItems: 'flex-start',
+      }}
+    >
+      <DocsSidebar />
+      <Box component="main" sx={{ flex: 1, minWidth: 0 }}>
+        {children}
+      </Box>
+    </Container>
+    <Footer />
+  </Box>
+);
+
+export default DocsLayout;

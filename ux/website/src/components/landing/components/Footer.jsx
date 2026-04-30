@@ -107,6 +107,9 @@ const Footer = () => {
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FooterSection>
                   <SectionTitle>Product</SectionTitle>
+                  <FooterLink href="/docs">
+                    Docs
+                  </FooterLink>
                   <FooterLink onClick={() => handleScrollToSection('getting-started')}>
                     Getting Started
                   </FooterLink>

@@ -49,6 +49,23 @@ const Header = () => {
         <LandingLogo appName="memory lab" />
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        {/* Docs link */}
+        <Typography
+          component="a"
+          href="/docs"
+          sx={{
+            color: 'text.primary',
+            textDecoration: 'none',
+            fontFamily: '"Open Sans", "Helvetica", "Arial", sans-serif',
+            fontWeight: 500,
+            fontSize: { xs: '0.9rem', sm: '0.95rem', md: '1rem', lg: '1.125rem' },
+            cursor: 'pointer',
+            display: { xs: 'none', sm: 'inline' },
+            '&:hover': { textDecoration: 'underline' },
+          }}
+        >
+          Docs
+        </Typography>
         {/* Log in link points to webapp login */}
         <Typography
           component="a"
