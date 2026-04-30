@@ -4,9 +4,9 @@ import { Box, Typography, Divider } from '@mui/material';
 const StagesDiagram = () => (
   <Box sx={{ my: 4 }}>
     <svg
-      viewBox="0 0 510 190"
+      viewBox="0 0 560 200"
       width="100%"
-      style={{ maxWidth: 510, display: 'block', margin: '0 auto' }}
+      style={{ maxWidth: 560, display: 'block', margin: '0 auto' }}
       role="img"
       aria-label="Learning stages flow diagram"
     >
@@ -17,40 +17,40 @@ const StagesDiagram = () => (
       </defs>
 
       {/* New */}
-      <rect x="15" y="40" width="75" height="34" rx="5" fill="#bdbdbd" fillOpacity="0.12" stroke="#bdbdbd" strokeWidth="1.5" />
-      <text x="52" y="62" textAnchor="middle" fontSize="12" fontFamily="Open Sans, sans-serif" fontWeight="600" fill="#bdbdbd">New</text>
+      <rect x="15" y="40" width="85" height="42" rx="5" fill="#bdbdbd" fillOpacity="0.12" stroke="#bdbdbd" strokeWidth="1.5" />
+      <text x="57" y="67" textAnchor="middle" fontSize="14" fontFamily="Open Sans, sans-serif" fontWeight="600" fill="#bdbdbd">New</text>
 
       {/* Learning */}
-      <rect x="140" y="40" width="105" height="34" rx="5" fill="#fba73b" fillOpacity="0.12" stroke="#fba73b" strokeWidth="1.5" />
-      <text x="192" y="62" textAnchor="middle" fontSize="12" fontFamily="Open Sans, sans-serif" fontWeight="600" fill="#fba73b">Learning</text>
+      <rect x="150" y="40" width="120" height="42" rx="5" fill="#fba73b" fillOpacity="0.12" stroke="#fba73b" strokeWidth="1.5" />
+      <text x="210" y="67" textAnchor="middle" fontSize="14" fontFamily="Open Sans, sans-serif" fontWeight="600" fill="#fba73b">Learning</text>
 
       {/* Relearning — below Learning */}
-      <rect x="133" y="130" width="120" height="34" rx="5" fill="#ef5350" fillOpacity="0.12" stroke="#ef5350" strokeWidth="1.5" />
-      <text x="193" y="152" textAnchor="middle" fontSize="12" fontFamily="Open Sans, sans-serif" fontWeight="600" fill="#ef5350">Relearning</text>
+      <rect x="142" y="138" width="136" height="42" rx="5" fill="#ef5350" fillOpacity="0.12" stroke="#ef5350" strokeWidth="1.5" />
+      <text x="210" y="165" textAnchor="middle" fontSize="14" fontFamily="Open Sans, sans-serif" fontWeight="600" fill="#ef5350">Relearning</text>
 
       {/* Young */}
-      <rect x="295" y="40" width="80" height="34" rx="5" fill="#81c784" fillOpacity="0.12" stroke="#81c784" strokeWidth="1.5" />
-      <text x="335" y="62" textAnchor="middle" fontSize="12" fontFamily="Open Sans, sans-serif" fontWeight="600" fill="#81c784">Young</text>
+      <rect x="320" y="40" width="90" height="42" rx="5" fill="#81c784" fillOpacity="0.12" stroke="#81c784" strokeWidth="1.5" />
+      <text x="365" y="67" textAnchor="middle" fontSize="14" fontFamily="Open Sans, sans-serif" fontWeight="600" fill="#81c784">Young</text>
 
       {/* Mature */}
-      <rect x="425" y="40" width="75" height="34" rx="5" fill="#388e3c" fillOpacity="0.12" stroke="#388e3c" strokeWidth="1.5" />
-      <text x="462" y="62" textAnchor="middle" fontSize="12" fontFamily="Open Sans, sans-serif" fontWeight="600" fill="#388e3c">Mature</text>
+      <rect x="460" y="40" width="85" height="42" rx="5" fill="#388e3c" fillOpacity="0.12" stroke="#388e3c" strokeWidth="1.5" />
+      <text x="502" y="67" textAnchor="middle" fontSize="14" fontFamily="Open Sans, sans-serif" fontWeight="600" fill="#388e3c">Mature</text>
 
       {/* Arrow: New → Learning */}
-      <line x1="91" y1="57" x2="138" y2="57" stroke="#757575" strokeWidth="1.5" markerEnd="url(#arr)" />
+      <line x1="101" y1="61" x2="148" y2="61" stroke="#757575" strokeWidth="1.5" markerEnd="url(#arr)" />
 
       {/* Arrow: Learning → Relearning (down, offset right, Hard) */}
-      <line x1="200" y1="75" x2="200" y2="128" stroke="#757575" strokeWidth="1.5" markerEnd="url(#arr)" />
-      <text x="205" y="106" fontSize="10" fontFamily="Open Sans, sans-serif" fill="#9e9e9e">Hard</text>
+      <line x1="218" y1="83" x2="218" y2="136" stroke="#757575" strokeWidth="1.5" markerEnd="url(#arr)" />
+      <text x="223" y="112" fontSize="12" fontFamily="Open Sans, sans-serif" fill="#9e9e9e">Hard</text>
 
       {/* Arrow: Relearning → Learning (up, offset left) */}
-      <line x1="184" y1="128" x2="184" y2="75" stroke="#757575" strokeWidth="1.5" markerEnd="url(#arr)" />
+      <line x1="202" y1="136" x2="202" y2="83" stroke="#757575" strokeWidth="1.5" markerEnd="url(#arr)" />
 
       {/* Arrow: Learning → Young */}
-      <line x1="246" y1="57" x2="293" y2="57" stroke="#757575" strokeWidth="1.5" markerEnd="url(#arr)" />
+      <line x1="271" y1="61" x2="318" y2="61" stroke="#757575" strokeWidth="1.5" markerEnd="url(#arr)" />
 
       {/* Arrow: Young → Mature */}
-      <line x1="376" y1="57" x2="423" y2="57" stroke="#757575" strokeWidth="1.5" markerEnd="url(#arr)" />
+      <line x1="411" y1="61" x2="458" y2="61" stroke="#757575" strokeWidth="1.5" markerEnd="url(#arr)" />
     </svg>
   </Box>
 );
@@ -98,7 +98,7 @@ const Dot = ({ color }) => (
 
 const DashboardChartDoc = () => (
   <Box component="article" sx={{ maxWidth: 720 }}>
-    <Typography variant="h4" gutterBottom>
+    <Typography variant="h1" gutterBottom>
       Learning Progress Chart
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
@@ -107,10 +107,10 @@ const DashboardChartDoc = () => (
 
     <Divider sx={{ mb: 4 }} />
 
-    <Typography variant="h5" gutterBottom>
+    <Typography variant="h2" gutterBottom>
       The five stages
     </Typography>
-    <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+    <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
       Every note in your collection falls into exactly one stage, determined by how many times you've reviewed it and how the system has scheduled it.
     </Typography>
 
@@ -119,10 +119,10 @@ const DashboardChartDoc = () => (
         <Box key={cat.name} sx={{ display: 'flex', gap: 2 }}>
           <Dot color={cat.color} />
           <Box>
-            <Typography variant="subtitle2" sx={{ color: cat.color }}>
+            <Typography variant="subtitle1" sx={{ color: cat.color }}>
               {cat.name}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body1" color="text.secondary">
               {cat.description}
             </Typography>
           </Box>
@@ -134,40 +134,40 @@ const DashboardChartDoc = () => (
 
     <Divider sx={{ mb: 4 }} />
 
-    <Typography variant="h5" gutterBottom>
+    <Typography variant="h2" gutterBottom>
       How notes move between stages
     </Typography>
-    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+    <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
       Each time you review a note, the system adjusts how far into the future it schedules the next review — this gap is called the <em>interval</em>.
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, mb: 2, '& li': { mb: 1 } }}>
-      <Typography component="li" variant="body2" color="text.secondary">
+      <Typography component="li" variant="body1" color="text.secondary">
         Answering <strong>Easy</strong> pushes the interval further out — the note starts appearing less often.
       </Typography>
-      <Typography component="li" variant="body2" color="text.secondary">
+      <Typography component="li" variant="body1" color="text.secondary">
         Answering <strong>Hard</strong> keeps the interval short — the note comes back sooner.
       </Typography>
     </Box>
-    <Typography variant="body2" color="text.secondary" sx={{ mb: 4 }}>
+    <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
       A note's stage reflects where it sits in this progression. The longer its current interval, the more established it is in your memory.
     </Typography>
 
     <Divider sx={{ mb: 4 }} />
 
-    <Typography variant="h5" gutterBottom>
+    <Typography variant="h2" gutterBottom>
       Tips
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, '& li': { mb: 1 } }}>
-      <Typography component="li" variant="body2" color="text.secondary">
+      <Typography component="li" variant="body1" color="text.secondary">
         A note typically reaches <strong>Young</strong> after 2–3 Easy reviews (~1 week).
       </Typography>
-      <Typography component="li" variant="body2" color="text.secondary">
+      <Typography component="li" variant="body1" color="text.secondary">
         It becomes <strong>Mature</strong> after around 4 reviews (~1 month best case).
       </Typography>
-      <Typography component="li" variant="body2" color="text.secondary">
+      <Typography component="li" variant="body1" color="text.secondary">
         A high <strong>Relearning</strong> count signals notes that need extra attention — consider simplifying them or adding more context.
       </Typography>
-      <Typography component="li" variant="body2" color="text.secondary">
+      <Typography component="li" variant="body1" color="text.secondary">
         The goal is to grow your <strong>Mature</strong> count — that's knowledge you've truly retained.
       </Typography>
     </Box>

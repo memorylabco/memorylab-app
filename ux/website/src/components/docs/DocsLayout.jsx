@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, Container } from '@mui/material';
 import Header from '../landing/components/Header';
 import Footer from '../landing/components/Footer';
+import ClosingCTA from '../landing/components/ClosingCTA';
 import DocsSidebar from './DocsSidebar';
 
 const DocsLayout = ({ children }) => (
@@ -22,6 +23,7 @@ const DocsLayout = ({ children }) => (
         {children}
       </Box>
     </Container>
+    <ClosingCTA />
     <Footer />
   </Box>
 );

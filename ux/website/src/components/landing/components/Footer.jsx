@@ -113,14 +113,8 @@ const Footer = () => {
                   <FooterLink onClick={() => handleScrollToSection('getting-started')}>
                     Getting Started
                   </FooterLink>
-                  <FooterLink onClick={() => handleScrollToSection('capture')}>
-                    Capture
-                  </FooterLink>
-                  <FooterLink onClick={() => handleScrollToSection('revise')}>
-                    Revise
-                  </FooterLink>
-                  <FooterLink onClick={() => handleScrollToSection('plans')}>
-                    Plans
+                  <FooterLink href={import.meta.env.PUBLIC_APP_URL || 'https://memorylab.co'}>
+                    Login
                   </FooterLink>
                 </FooterSection>
               </Grid>
