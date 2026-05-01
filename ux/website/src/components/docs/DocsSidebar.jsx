@@ -8,6 +8,12 @@ const NAV = [
       { label: 'Learning Progress Chart', href: '/docs' },
     ],
   },
+  {
+    section: 'Notes',
+    items: [
+      { label: 'Linking Notes', href: '/docs/linking-notes' },
+    ],
+  },
 ];
 
 const DocsSidebar = () => {
