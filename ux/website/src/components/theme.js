@@ -84,9 +84,6 @@ const theme = createTheme({
     body2: {
       fontWeight: 400,
     },
-    body3: {
-      fontWeight: 400,
-    },
     button: {
       fontWeight: 400,
     },
