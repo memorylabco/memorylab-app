@@ -2,8 +2,11 @@ import React, { useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import LandingLogo from './LandingLogo';
-import LoginModal from './LoginModal';
+import LoginPromptModal from '@shared/components/modals/LoginPromptModal';
+import SocialLoginButton from '@shared/components/buttons/SocialLoginButton';
 import { LANDING_STYLES, getResponsiveButton } from '../styles/landingStyles';
+
+const CONTENT_API = import.meta.env.PUBLIC_CONTENT_API || 'http://localhost:7072/api';
 
 const HeaderContainer = styled(Box)(({ theme }) => ({
   display: 'flex',
@@ -41,6 +44,34 @@ const APP_URL = import.meta.env.PUBLIC_APP_URL || 'http://localhost:3000';
 
 const Header = () => {
   const [modalOpen, setModalOpen] = useState(false);
+  const [emailLoading, setEmailLoading] = useState(false);
+  const [socialLoading, setSocialLoading] = useState(false);
+  const [emailLinkSent, setEmailLinkSent] = useState(false);
+  const [error, setError] = useState(null);
+
+  const handleEmailSubmit = async (email) => {
+    setEmailLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(`${CONTENT_API}/authenticate/email-link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, continueUrl: `${APP_URL}/login` }),
+      });
+      if (!response.ok) throw new Error('Failed to send sign-in link.');
+      setEmailLinkSent(true);
+    } catch (err) {
+      setError(new Error('Could not send the login link. Please try again.'));
+    } finally {
+      setEmailLoading(false);
+    }
+  };
+
+  const handleClose = () => {
+    setModalOpen(false);
+    setEmailLinkSent(false);
+    setError(null);
+  };
 
   return (
     <HeaderContainer sx={{ flexShrink: 0 }}>
@@ -89,7 +120,30 @@ const Header = () => {
         </GetButton>
       </Box>
 
-      <LoginModal open={modalOpen} onClose={() => setModalOpen(false)} />
+      <LoginPromptModal
+        open={modalOpen}
+        onClose={handleClose}
+        onEmailSubmit={handleEmailSubmit}
+        isEmailLoading={emailLoading}
+        emailLinkSent={emailLinkSent}
+        error={error}
+        title="Sign up or Log in to unlock the full experience:"
+      >
+        <Box sx={{ display: 'flex', gap: 2 }}>
+          <SocialLoginButton
+            variant="google"
+            shape="square"
+            disabled={socialLoading || emailLoading}
+            onClick={() => { setSocialLoading(true); window.location.href = `${APP_URL}/login?autoTrigger=google`; }}
+          />
+          <SocialLoginButton
+            variant="apple"
+            shape="square"
+            disabled={socialLoading || emailLoading}
+            onClick={() => { setSocialLoading(true); window.location.href = `${APP_URL}/login?autoTrigger=apple`; }}
+          />
+        </Box>
+      </LoginPromptModal>
     </HeaderContainer>
   );
 };

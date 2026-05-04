@@ -1,19 +1,57 @@
 import React, { useState } from 'react';
 import { Box, Button } from '@mui/material';
-import LoginModal from './LoginModal';
+import LoginPromptModal from '@shared/components/modals/LoginPromptModal';
+import SocialLoginButton from '@shared/components/buttons/SocialLoginButton';
 
+const CONTENT_API = import.meta.env.PUBLIC_CONTENT_API || 'http://localhost:7072/api';
 const APP_URL = import.meta.env.PUBLIC_APP_URL || 'http://localhost:3000';
 
 const LoginContainer = ({
     appName = "memory lab",
-    tagline = "Log in to continue your learning journey",
     containerSx = {},
-    cardSx = {}
 }) => {
     const [modalOpen, setModalOpen] = useState(false);
+    const [emailLoading, setEmailLoading] = useState(false);
+    const [socialLoading, setSocialLoading] = useState(false);
+    const [emailLinkSent, setEmailLinkSent] = useState(false);
+    const [error, setError] = useState(null);
 
     const handleGuestLogin = () => {
         window.location.href = `${APP_URL}/login?autoTrigger=guest`;
+    };
+
+    const handleEmailSubmit = async (email) => {
+        setEmailLoading(true);
+        setError(null);
+        try {
+            const response = await fetch(`${CONTENT_API}/authenticate/email-link`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, continueUrl: `${APP_URL}/login` }),
+            });
+            if (!response.ok) throw new Error('Failed to send sign-in link.');
+            setEmailLinkSent(true);
+        } catch (err) {
+            setError(new Error('Could not send the login link. Please try again.'));
+        } finally {
+            setEmailLoading(false);
+        }
+    };
+
+    const handleGoogleRedirect = () => {
+        setSocialLoading(true);
+        window.location.href = `${APP_URL}/login?autoTrigger=google`;
+    };
+
+    const handleAppleRedirect = () => {
+        setSocialLoading(true);
+        window.location.href = `${APP_URL}/login?autoTrigger=apple`;
+    };
+
+    const handleClose = () => {
+        setModalOpen(false);
+        setEmailLinkSent(false);
+        setError(null);
     };
 
     return (
@@ -62,7 +100,30 @@ const LoginContainer = ({
                 Try as a guest
             </Button>
 
-            <LoginModal open={modalOpen} onClose={() => setModalOpen(false)} />
+            <LoginPromptModal
+                open={modalOpen}
+                onClose={handleClose}
+                onEmailSubmit={handleEmailSubmit}
+                isEmailLoading={emailLoading}
+                emailLinkSent={emailLinkSent}
+                error={error}
+                title="Sign up or Log in to unlock the full experience:"
+            >
+                <Box sx={{ display: 'flex', gap: 2 }}>
+                    <SocialLoginButton
+                        variant="google"
+                        shape="square"
+                        disabled={socialLoading || emailLoading}
+                        onClick={handleGoogleRedirect}
+                    />
+                    <SocialLoginButton
+                        variant="apple"
+                        shape="square"
+                        disabled={socialLoading || emailLoading}
+                        onClick={handleAppleRedirect}
+                    />
+                </Box>
+            </LoginPromptModal>
         </Box>
     );
 };
