@@ -14,7 +14,47 @@ const NAV = [
       { label: 'Linking Notes', href: '/docs/linking-notes' },
     ],
   },
+  {
+    section: 'Organize',
+    items: [
+      { label: 'Topics', href: '/docs/library/topic' },
+      { label: 'Decks', href: '/docs/library/deck' },
+      { label: 'Tags', href: '/docs/library/tags' },
+    ],
+  },
 ];
+
+const NavItems = ({ items, current }) => (
+  <List dense disablePadding>
+    {items.map((item) => {
+      const active = current === item.href;
+      return (
+        <ListItemButton
+          key={item.href}
+          component="a"
+          href={item.href}
+          selected={active}
+          sx={{
+            borderRadius: 1,
+            py: 0.5,
+            '&.Mui-selected': {
+              bgcolor: 'primary.lighter',
+              color: 'primary.dark',
+            },
+            '&.Mui-selected:hover': {
+              bgcolor: 'primary.lighter',
+            },
+          }}
+        >
+          <ListItemText
+            primary={item.label}
+            primaryTypographyProps={{ variant: 'body2' }}
+          />
+        </ListItemButton>
+      );
+    })}
+  </List>
+);
 
 const DocsSidebar = () => {
   const current = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -44,35 +84,28 @@ const DocsSidebar = () => {
           >
             {group.section}
           </Typography>
-          <List dense disablePadding>
-            {group.items.map((item) => {
-              const active = current === item.href;
-              return (
-                <ListItemButton
-                  key={item.href}
-                  component="a"
-                  href={item.href}
-                  selected={active}
-                  sx={{
-                    borderRadius: 1,
-                    py: 0.5,
-                    '&.Mui-selected': {
-                      bgcolor: 'primary.lighter',
-                      color: 'primary.dark',
-                    },
-                    '&.Mui-selected:hover': {
-                      bgcolor: 'primary.lighter',
-                    },
-                  }}
-                >
-                  <ListItemText
-                    primary={item.label}
-                    primaryTypographyProps={{ variant: 'body2' }}
-                  />
-                </ListItemButton>
-              );
-            })}
-          </List>
+
+          {group.items && <NavItems items={group.items} current={current} />}
+
+          {group.subsections && group.subsections.map((sub) => (
+            <Box key={sub.label} sx={{ mt: 1 }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.disabled',
+                  px: 1,
+                  display: 'block',
+                  mb: 0.25,
+                  fontWeight: 600,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.08em',
+                }}
+              >
+                {sub.label}
+              </Typography>
+              <NavItems items={sub.items} current={current} />
+            </Box>
+          ))}
         </Box>
       ))}
     </Box>

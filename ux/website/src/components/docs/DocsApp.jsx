@@ -5,10 +5,16 @@ import theme from '../theme';
 import DocsLayout from './DocsLayout';
 import DashboardChartDoc from './content/DashboardChartDoc';
 import LinkingNotesDoc from './content/LinkingNotesDoc';
+import TopicDoc from './content/TopicDoc';
+import DeckDoc from './content/DeckDoc';
+import TagsDoc from './content/TagsDoc';
 
 const CONTENT = {
   '/docs': DashboardChartDoc,
   '/docs/linking-notes': LinkingNotesDoc,
+  '/docs/library/topic': TopicDoc,
+  '/docs/library/deck': DeckDoc,
+  '/docs/library/tags': TagsDoc,
 };
 
 const DocsApp = () => {
