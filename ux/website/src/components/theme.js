@@ -77,11 +77,16 @@ const theme = createTheme({
       fontSize: '1.25rem',
       lineHeight: 1.2,
     },
+    caption1: {
+      fontSize: '0.7rem',
+    },
     body1: {
       fontWeight: 400,
       lineHeight: 1.7,
+      fontSize: '1rem',
     },
     body2: {
+      fontSize: '0.875rem',
       fontWeight: 400,
     },
     button: {
