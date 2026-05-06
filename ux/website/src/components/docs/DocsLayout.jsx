@@ -6,25 +6,26 @@ import ClosingCTA from '../landing/components/ClosingCTA';
 import DocsSidebar from './DocsSidebar';
 
 const DocsLayout = ({ children }) => (
-  <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+  <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column', overflowX: 'hidden' }}>
     <Header />
-    <Container
-      maxWidth="lg"
-      sx={{
-        flex: 1,
-        display: 'flex',
-        gap: 6,
-        py: 6,
-        alignItems: 'flex-start',
-      }}
-    >
-      <DocsSidebar />
-      <Box component="main" sx={{ flex: 1, minWidth: 0 }}>
-        {children}
-      </Box>
-    </Container>
-    <ClosingCTA />
-    <Footer />
+    <Box sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+      <Container
+        maxWidth="lg"
+        sx={{
+          display: 'flex',
+          gap: 6,
+          py: 6,
+          alignItems: 'flex-start',
+        }}
+      >
+        <DocsSidebar />
+        <Box component="main" sx={{ flex: 1, minWidth: 0 }}>
+          {children}
+        </Box>
+      </Container>
+      <ClosingCTA />
+      <Footer />
+    </Box>
   </Box>
 );
 
