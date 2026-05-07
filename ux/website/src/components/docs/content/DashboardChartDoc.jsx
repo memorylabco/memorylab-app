@@ -1,5 +1,6 @@
 import React from 'react';
-import { Box, Typography, Divider } from '@mui/material';
+import { Box, Typography, Divider, Chip } from '@mui/material';
+import NoteStatsChart from '@shared/components/discover/NoteStatsChart';
 
 const StagesDiagram = () => (
   <Box sx={{ my: 4 }}>
@@ -96,6 +97,48 @@ const Dot = ({ color }) => (
   />
 );
 
+const SCENARIOS = [
+  { label: 'Just starting',      new: 20, learning: 3,  relearning: 0, young: 0,  mature: 0  },
+  { label: 'Building habits',    new: 8,  learning: 12, relearning: 4, young: 10, mature: 6  },
+  { label: 'Established library',new: 3,  learning: 6,  relearning: 2, young: 28, mature: 61 },
+];
+
+const ChartSimulation = () => {
+  const [idx, setIdx] = React.useState(0);
+  const s = SCENARIOS[idx];
+  return (
+    <Box
+      sx={{
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: 2,
+        p: 3,
+        my: 4,
+      }}
+    >
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2 }}>
+        {SCENARIOS.map((scenario, i) => (
+          <Chip
+            key={scenario.label}
+            label={scenario.label}
+            onClick={() => setIdx(i)}
+            color={i === idx ? 'primary' : 'default'}
+            variant={i === idx ? 'filled' : 'outlined'}
+            size="small"
+          />
+        ))}
+      </Box>
+      <NoteStatsChart
+        newCount={s.new}
+        learningCount={s.learning}
+        relearningCount={s.relearning}
+        youngCount={s.young}
+        matureCount={s.mature}
+      />
+    </Box>
+  );
+};
+
 const DashboardChartDoc = () => (
   <Box component="article" sx={{ maxWidth: 720 }}>
     <Typography variant="h1" gutterBottom>
@@ -104,6 +147,8 @@ const DashboardChartDoc = () => (
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
       The semi-circle chart on your dashboard gives you a live snapshot of where your notes sit in your memory. It divides all your notes into five stages, inspired by Anki's learning model, so you can see at a glance how your knowledge base is maturing.
     </Typography>
+
+    <ChartSimulation />
 
     <Divider sx={{ mb: 4 }} />
 
