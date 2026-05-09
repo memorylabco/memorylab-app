@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Box } from '@mui/material';
-import RevisionCore from '@shared/components/revision/RevisionCore';
+import RevisionCore from '@shared/revision/RevisionCore';
 
 const RevisionSimulation = ({ sampleNotes = [], onSubmitRevision }) => {
   const [sessionKey, setSessionKey] = useState(0);
