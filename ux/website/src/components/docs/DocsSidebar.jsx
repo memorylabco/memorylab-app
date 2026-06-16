@@ -11,7 +11,9 @@ const NAV = [
   {
     section: 'Notes',
     items: [
+      { label: 'Create Note', href: '/docs/create-note' },
       { label: 'Linking Notes', href: '/docs/linking-notes' },
+      { label: 'Connections', href: '/docs/connections' },
     ],
   },
   {
