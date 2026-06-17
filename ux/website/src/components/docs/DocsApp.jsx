@@ -4,6 +4,7 @@ import CssBaseline from '@mui/material/CssBaseline';
 import theme from '../theme';
 import { NoteModalProvider } from '@shared/contexts/NoteModalContext';
 import { ContentProvider } from '@shared/contexts/ContentContext';
+import { NotificationProvider } from '@shared/components/notification/NotificationContext';
 import DocsLayout from './DocsLayout';
 import DashboardChartDoc from './content/DashboardChartDoc';
 import CreateNoteDoc from './content/CreateNoteDoc';
@@ -12,12 +13,16 @@ import TopicDoc from './content/TopicDoc';
 import DeckDoc from './content/DeckDoc';
 import TagsDoc from './content/TagsDoc';
 import ConnectionsDoc from './content/ConnectionsDoc';
+import RevisionDoc from './content/RevisionDoc';
+import SpacedRepetitionDoc from './content/SpacedRepetitionDoc';
 
 const CONTENT = {
   '/docs': DashboardChartDoc,
   '/docs/create-note': CreateNoteDoc,
   '/docs/linking-notes': LinkingNotesDoc,
   '/docs/connections': ConnectionsDoc,
+  '/docs/revise': RevisionDoc,
+  '/docs/spaced-repetition': SpacedRepetitionDoc,
   '/docs/library/topic': TopicDoc,
   '/docs/library/deck': DeckDoc,
   '/docs/library/tags': TagsDoc,
@@ -29,13 +34,15 @@ const DocsApp = () => {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <ContentProvider>
-        <NoteModalProvider>
-          <DocsLayout>
-            <Content />
-          </DocsLayout>
-        </NoteModalProvider>
-      </ContentProvider>
+      <NotificationProvider>
+        <ContentProvider>
+          <NoteModalProvider>
+            <DocsLayout>
+              <Content />
+            </DocsLayout>
+          </NoteModalProvider>
+        </ContentProvider>
+      </NotificationProvider>
     </ThemeProvider>
   );
 };

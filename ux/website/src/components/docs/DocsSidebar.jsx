@@ -10,6 +10,13 @@ const NAV = [
     ],
   },
   {
+    section: 'Revise',
+    items: [
+      { label: 'Revision', href: '/docs/revise' },
+      { label: 'Algorithm', href: '/docs/spaced-repetition' },
+    ],
+  },
+  {
     section: 'Organize',
     items: [
       { label: 'Topics', href: '/docs/library/topic' },
