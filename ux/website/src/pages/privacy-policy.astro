@@ -1,26 +1,7 @@
 ---
+import BaseLayout from '../layouts/BaseLayout.astro';
 import PrivacyPolicyApp from '../components/landing/PrivacyPolicyApp.jsx';
 ---
-
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Privacy Policy - Memory Lab</title>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700;900&display=swap" rel="stylesheet" />
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-KXPHE8ZDQY"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-KXPHE8ZDQY');
-    </script>
-  </head>
-  <body style="margin: 0; padding: 0;">
-    <PrivacyPolicyApp client:only="react" />
-  </body>
-</html>
-
+<BaseLayout title="Privacy Policy — memory lab">
+  <PrivacyPolicyApp client:only="react" />
+</BaseLayout>

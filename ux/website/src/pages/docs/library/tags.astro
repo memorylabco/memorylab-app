@@ -1,18 +1,10 @@
 ---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
 import DocsApp from '../../../components/docs/DocsApp.jsx';
 ---
-
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Tags — memory lab</title>
-    <meta name="description" content="Learn how Tags add cross-topic labels to notes in memory lab, making it easy to filter and group related content across your library." />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700;900&display=swap" rel="stylesheet" />
-  </head>
-  <body style="margin: 0; padding: 0;">
-    <DocsApp client:only="react" />
-  </body>
-</html>
+<BaseLayout
+  title="Tags — memory lab"
+  description="Learn how Tags add cross-topic labels to notes in memory lab, making it easy to filter and group related content across your library."
+>
+  <DocsApp client:only="react" />
+</BaseLayout>
