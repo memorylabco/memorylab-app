@@ -97,19 +97,10 @@ const CreateNoteDoc = () => (
         <Code># Heading</Code>, <Code>## Heading 2</Code>, <Code>### Heading 3</Code>
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <Code>`inline code`</Code>
-      </Typography>
-      <Typography component="li" variant="body1" color="text.secondary">
         <Code>- item</Code> or <Code>* item</Code> for bullet lists
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
         <Code>1. item</Code> for ordered lists
-      </Typography>
-      <Typography component="li" variant="body1" color="text.secondary">
-        <Code>{'> blockquote'}</Code>
-      </Typography>
-      <Typography component="li" variant="body1" color="text.secondary">
-        <Code>---</Code> for a horizontal divider
       </Typography>
     </Box>
 

@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React from 'react';
 import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import theme from '../theme';
@@ -6,13 +6,12 @@ import { NoteModalProvider } from '@shared/contexts/NoteModalContext';
 import { ContentProvider } from '@shared/contexts/ContentContext';
 import DocsLayout from './DocsLayout';
 import DashboardChartDoc from './content/DashboardChartDoc';
+import CreateNoteDoc from './content/CreateNoteDoc';
 import LinkingNotesDoc from './content/LinkingNotesDoc';
 import TopicDoc from './content/TopicDoc';
 import DeckDoc from './content/DeckDoc';
 import TagsDoc from './content/TagsDoc';
 import ConnectionsDoc from './content/ConnectionsDoc';
-
-const CreateNoteDoc = React.lazy(() => import('./content/CreateNoteDoc'));
 
 const CONTENT = {
   '/docs': DashboardChartDoc,
@@ -33,9 +32,7 @@ const DocsApp = () => {
       <ContentProvider>
         <NoteModalProvider>
           <DocsLayout>
-            <Suspense fallback={null}>
-              <Content />
-            </Suspense>
+            <Content />
           </DocsLayout>
         </NoteModalProvider>
       </ContentProvider>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, Typography, Divider } from '@mui/material';
+import { Box, Typography, Divider, Link } from '@mui/material';
 
 const LinkDiagram = () => (
   <Box sx={{ my: 4, display: 'flex', justifyContent: 'center' }}>
@@ -209,8 +209,9 @@ const LinkingNotesDoc = () => (
       Ghost notes in the Connections view
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-      The Connections graph maps all your notes and the links between them. Notes referenced by pending
-      links appear as grey <em>ghost nodes</em> — visible in the graph but not yet written.
+      The <Link href="/docs/connections" underline="hover" color="primary.dark">Connections</Link> graph
+      maps all your notes and the links between them. Notes referenced by pending links appear as grey{' '}
+      <em>ghost nodes</em> — visible in the graph but not yet written.
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
       Clicking a ghost node opens the <strong>Create note</strong> modal. On submit, the node becomes a

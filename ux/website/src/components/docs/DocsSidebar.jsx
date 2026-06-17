@@ -3,17 +3,10 @@ import { Box, Typography, List, ListItemButton, ListItemText } from '@mui/materi
 
 const NAV = [
   {
-    section: 'Dashboard',
-    items: [
-      { label: 'Learning Progress Chart', href: '/docs' },
-    ],
-  },
-  {
-    section: 'Notes',
+    section: 'Capture',
     items: [
       { label: 'Create Note', href: '/docs/create-note' },
       { label: 'Linking Notes', href: '/docs/linking-notes' },
-      { label: 'Connections', href: '/docs/connections' },
     ],
   },
   {
@@ -22,6 +15,13 @@ const NAV = [
       { label: 'Topics', href: '/docs/library/topic' },
       { label: 'Decks', href: '/docs/library/deck' },
       { label: 'Tags', href: '/docs/library/tags' },
+    ],
+  },
+  {
+    section: 'Tools',
+    items: [
+      { label: 'Progress Chart', href: '/docs' },
+      { label: 'Connections', href: '/docs/connections' },
     ],
   },
 ];

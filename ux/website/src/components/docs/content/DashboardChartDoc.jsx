@@ -142,7 +142,7 @@ const ChartSimulation = () => {
 const DashboardChartDoc = () => (
   <Box component="article" sx={{ maxWidth: 720 }}>
     <Typography variant="h1" gutterBottom>
-      Learning Progress Chart
+      Progress Chart
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
       The semi-circle chart on your dashboard gives you a live snapshot of where your notes sit in your memory. It divides all your notes into five stages, inspired by Anki's learning model, so you can see at a glance how your knowledge base is maturing.
