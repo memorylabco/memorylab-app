@@ -1,8 +1,10 @@
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
+import sitemap from '@astrojs/sitemap';
 
 export default defineConfig({
-    integrations: [react()],
+    site: 'https://www.memorylab.co',
+    integrations: [sitemap(), react()],
     vite: {
         resolve: {
             dedupe: ['react', 'react-dom'],

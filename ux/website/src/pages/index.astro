@@ -1,16 +1,28 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import LandingPageApp from '../components/landing/LandingPageApp.jsx';
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "memory lab",
+  "url": "https://www.memorylab.co",
+  "applicationCategory": "EducationalApplication",
+  "operatingSystem": "Web, Chrome",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "description": "Capture ideas at the moment you encounter them, link them into a personal knowledge graph, and retain what you learn with spaced repetition.",
+};
 ---
 <BaseLayout
-  title="memory lab — Capture, Understand, Revise, Remember Forever"
-  description="Capture notes in seconds, understand concepts with your AI study companion, and retain knowledge with spaced repetition — memory lab helps you beat the forgetting curve."
+  title="memory lab — Let your knowledge compound"
+  description="Capture ideas at the moment you encounter them, link them into a personal knowledge graph, and retain what you learn — memory lab turns your forgetting curve into a learning curve."
   og={{
-    title: "memory lab — Capture, Understand, Revise, Remember Forever",
-    description: "Capture notes in seconds, understand concepts with your AI study companion, and retain knowledge with spaced repetition.",
+    title: "memory lab — Let your knowledge compound",
+    description: "Capture ideas at the moment you encounter them, link them into a personal knowledge graph, and retain what you learn with spaced repetition.",
     image: "/og-image.png",
     url: "https://www.memorylab.co",
   }}
+  jsonLd={jsonLd}
 >
   <LandingPageApp client:only="react" />
 </BaseLayout>

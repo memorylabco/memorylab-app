@@ -2,6 +2,9 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import TermsOfUseApp from '../components/landing/TermsOfUseApp.jsx';
 ---
-<BaseLayout title="Terms of Use — memory lab">
+<BaseLayout
+  title="Terms of Use — memory lab"
+  description="Read memory lab's terms of use — the rules and conditions for using our service."
+>
   <TermsOfUseApp client:only="react" />
 </BaseLayout>

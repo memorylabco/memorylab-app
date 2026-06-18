@@ -2,6 +2,9 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PrivacyPolicyApp from '../components/landing/PrivacyPolicyApp.jsx';
 ---
-<BaseLayout title="Privacy Policy — memory lab">
+<BaseLayout
+  title="Privacy Policy — memory lab"
+  description="Read memory lab's privacy policy — how we collect, store, and protect your data."
+>
   <PrivacyPolicyApp client:only="react" />
 </BaseLayout>
