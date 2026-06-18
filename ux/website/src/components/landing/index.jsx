@@ -16,6 +16,9 @@ import YouTubePlayer from './components/YouTubePlayer';
 import SocialProof from './components/SocialProof';
 import ClosingCTA from './components/ClosingCTA';
 import LoginContainer from './components/LoginContainer';
+import ElaborativeLearningSection from './components/ElaborativeLearningSection';
+import SpacedRepetitionSection from './components/SpacedRepetitionSection';
+import ChromeExtensionSection from './components/ChromeExtensionSection';
 import { LANDING_STYLES, getResponsiveTypography, getResponsiveSpacing } from './styles/landingStyles';
 
 const LandingPage = () => {
@@ -90,7 +93,7 @@ const LandingPage = () => {
           <RotatingHeading />
 
           <SubHeading>
-            Capture notes in seconds, understand concepts with your AI study companion, and revise with spaced repetition and recall exercises — memory lab helps you retain knowledge and beat the forgetting curve.
+            One place to capture what you learn, connect it to what you know, and retain what you're about to forget.
           </SubHeading>
 
           {/* Login Section */}
@@ -107,6 +110,39 @@ const LandingPage = () => {
         {/* Social Proof Section */}
         <SectionContainer>
           <SocialProof />
+        </SectionContainer>
+
+        {/* Chrome Extension Section */}
+        <SectionContainer>
+          <SectionHeading>
+            Capture at the encounter.
+          </SectionHeading>
+          <SectionSubHeading>
+            Research shows the best time to capture an idea is the moment you encounter it. Save notes while you browse, without switching tabs.
+          </SectionSubHeading>
+          <ChromeExtensionSection />
+        </SectionContainer>
+
+        {/* Elaborative Learning Section */}
+        <SectionContainer>
+          <SectionHeading>
+            Build your knowledge graph.
+          </SectionHeading>
+          <SectionSubHeading>
+            Every note you write becomes a building block. Link ideas across topics and watch a personal knowledge graph emerge.
+          </SectionSubHeading>
+          <ElaborativeLearningSection />
+        </SectionContainer>
+
+        {/* Spaced Repetition Section */}
+        <SectionContainer>
+          <SectionHeading>
+            Turn your forgetting curve into a learning curve.
+          </SectionHeading>
+          <SectionSubHeading>
+            Memory Lab surfaces each note at the exact moment you're about to forget it with spaced repetition, so every review session is worth your time.
+          </SectionSubHeading>
+          <SpacedRepetitionSection />
         </SectionContainer>
 
         {/* Features Section */}

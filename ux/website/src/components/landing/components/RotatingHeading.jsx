@@ -1,4 +1,4 @@
-import { Typography, Box } from '@mui/material';
+import { Typography, Box, useTheme } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { LANDING_STYLES, getResponsiveTypography } from '../styles/landingStyles';
 
@@ -11,11 +11,13 @@ const MainHeading = styled(Typography)(({ theme }) => ({
 }));
 
 const RotatingHeading = () => {
+  const theme = useTheme();
   return (
     <MainHeading>
-      Capture, Understand, Revise,
-      <br />
-      Remember Forever.
+      Let your knowledge{' '}
+      <Box component="span" sx={{ color: theme.palette.primary.main }}>
+        compound
+      </Box>.
     </MainHeading>
   );
 };
