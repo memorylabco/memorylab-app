@@ -1,6 +1,14 @@
 import React from 'react';
 import { Box, Typography, Divider } from '@mui/material';
 
+export const meta = {
+  href: '/docs/library/tags',
+  section: 'Organize',
+  order: 3,
+  label: 'Tags',
+  description: 'Tags add cross-topic labels to notes, making it easy to filter and group related content across your library.',
+};
+
 const TagDiagram = () => (
   <Box sx={{ my: 4, display: 'flex', justifyContent: 'center' }}>
     <svg

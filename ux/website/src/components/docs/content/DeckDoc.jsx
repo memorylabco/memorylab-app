@@ -1,6 +1,14 @@
 import React from 'react';
 import { Box, Typography, Divider } from '@mui/material';
 
+export const meta = {
+  href: '/docs/library/deck',
+  section: 'Organize',
+  order: 2,
+  label: 'Decks',
+  description: 'Decks group notes within a Topic for focused study and review sessions.',
+};
+
 const DeckFlowDiagram = () => (
   <Box sx={{ my: 4, display: 'flex', justifyContent: 'center' }}>
     <svg

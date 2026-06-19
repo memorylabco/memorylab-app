@@ -2,6 +2,14 @@ import React from 'react';
 import { Box, Typography, Divider } from '@mui/material';
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined';
 
+export const meta = {
+  href: '/docs/library/topic',
+  section: 'Organize',
+  order: 1,
+  label: 'Topics',
+  description: 'Topics organise your library — the top-level container for notes, decks, pages, and documents.',
+};
+
 const HierarchyDiagram = () => (
   <Box sx={{ my: 4, display: 'flex', justifyContent: 'center' }}>
     <svg

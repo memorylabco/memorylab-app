@@ -1,36 +1,13 @@
 import React from 'react';
 import { Box, Typography, List, ListItemButton, ListItemText } from '@mui/material';
+import { DOCS_NAV } from './docsNav';
 
 const NAV = [
   {
-    section: 'Capture',
-    items: [
-      { label: 'Create Note', href: '/docs/create-note' },
-      { label: 'Linking Notes', href: '/docs/linking-notes' },
-    ],
+    section: 'Overview',
+    items: [{ label: 'Introduction', href: '/docs' }],
   },
-  {
-    section: 'Revise',
-    items: [
-      { label: 'Revision', href: '/docs/revise' },
-      { label: 'Algorithm', href: '/docs/spaced-repetition' },
-    ],
-  },
-  {
-    section: 'Organize',
-    items: [
-      { label: 'Topics', href: '/docs/library/topic' },
-      { label: 'Decks', href: '/docs/library/deck' },
-      { label: 'Tags', href: '/docs/library/tags' },
-    ],
-  },
-  {
-    section: 'Tools',
-    items: [
-      { label: 'Progress Chart', href: '/docs' },
-      { label: 'Connections', href: '/docs/connections' },
-    ],
-  },
+  ...DOCS_NAV,
 ];
 
 const NavItems = ({ items, current }) => (

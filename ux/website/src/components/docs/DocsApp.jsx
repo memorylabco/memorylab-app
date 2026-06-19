@@ -6,6 +6,7 @@ import { NoteModalProvider } from '@shared/contexts/NoteModalContext';
 import { ContentProvider } from '@shared/contexts/ContentContext';
 import { NotificationProvider } from '@shared/components/notification/NotificationContext';
 import DocsLayout from './DocsLayout';
+import OutlineDoc from './content/OutlineDoc';
 import DashboardChartDoc from './content/DashboardChartDoc';
 import CreateNoteDoc from './content/CreateNoteDoc';
 import LinkingNotesDoc from './content/LinkingNotesDoc';
@@ -17,7 +18,8 @@ import RevisionDoc from './content/RevisionDoc';
 import SpacedRepetitionDoc from './content/SpacedRepetitionDoc';
 
 const CONTENT = {
-  '/docs': DashboardChartDoc,
+  '/docs': OutlineDoc,
+  '/docs/progress': DashboardChartDoc,
   '/docs/create-note': CreateNoteDoc,
   '/docs/linking-notes': LinkingNotesDoc,
   '/docs/connections': ConnectionsDoc,
@@ -30,7 +32,7 @@ const CONTENT = {
 
 const DocsApp = () => {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/docs';
-  const Content = CONTENT[path] ?? DashboardChartDoc;
+  const Content = CONTENT[path] ?? OutlineDoc;
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />

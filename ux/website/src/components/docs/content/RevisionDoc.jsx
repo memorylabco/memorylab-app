@@ -2,6 +2,14 @@ import React, { useState } from 'react';
 import { Box, Typography, Divider } from '@mui/material';
 import RevisionCore from '@shared/revision/RevisionCore';
 
+export const meta = {
+  href: '/docs/revise',
+  section: 'Revise',
+  order: 1,
+  label: 'Revision',
+  description: 'Learn how spaced repetition review sessions work and how to get the most out of them.',
+};
+
 const DEMO_NOTES = [
   {
     id: 'rev-1',

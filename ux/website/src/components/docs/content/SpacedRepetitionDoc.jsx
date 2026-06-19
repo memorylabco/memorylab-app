@@ -3,6 +3,14 @@ import { Box, Typography, Divider, Paper, Button, Chip, Tooltip, IconButton } fr
 import RefreshIcon from '@mui/icons-material/RefreshOutlined';
 import { calculateReviewData, initializeReviewData } from '@shared/utils/asrs/asrs';
 
+export const meta = {
+  href: '/docs/spaced-repetition',
+  section: 'Revise',
+  order: 2,
+  label: 'Algorithm',
+  description: "Learn how memory lab's SM-2 style algorithm adjusts review intervals and ease factors based on Easy and Hard ratings.",
+};
+
 const AlgorithmSimulation = () => {
   const [reviewData, setReviewData] = useState(() => initializeReviewData());
   const [history, setHistory] = useState([]);

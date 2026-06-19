@@ -1,6 +1,14 @@
 import React from 'react';
 import { Box, Typography, Divider, Link } from '@mui/material';
 
+export const meta = {
+  href: '/docs/linking-notes',
+  section: 'Capture',
+  order: 2,
+  label: 'Linking Notes',
+  description: 'Link notes together using wiki-style [[...]] syntax.',
+};
+
 const LinkDiagram = () => (
   <Box sx={{ my: 4, display: 'flex', justifyContent: 'center' }}>
     <svg

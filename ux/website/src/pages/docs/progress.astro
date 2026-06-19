@@ -1,0 +1,10 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import DocsApp from '../../components/docs/DocsApp.jsx';
+---
+<BaseLayout
+  title="Progress Chart — memory lab"
+  description="See how your notes progress through five learning stages — New, Learning, Relearning, Young, and Mature — on your dashboard."
+>
+  <DocsApp client:only="react" />
+</BaseLayout>

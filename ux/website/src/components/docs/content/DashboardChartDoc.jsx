@@ -2,6 +2,14 @@ import React from 'react';
 import { Box, Typography, Divider, Chip } from '@mui/material';
 import NoteStatsChart from '@shared/components/discover/NoteStatsChart';
 
+export const meta = {
+  href: '/docs/progress',
+  section: 'Tools',
+  order: 1,
+  label: 'Progress Chart',
+  description: 'See how your notes progress through five learning stages on your dashboard.',
+};
+
 const StagesDiagram = () => (
   <Box sx={{ my: 4 }}>
     <svg

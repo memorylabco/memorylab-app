@@ -2,6 +2,14 @@ import React from 'react';
 import { Box, Typography, Divider } from '@mui/material';
 import NoteGraph from '@shared/components/graph/NoteGraph';
 
+export const meta = {
+  href: '/docs/connections',
+  section: 'Tools',
+  order: 2,
+  label: 'Connections',
+  description: 'Explore your notes as a force-directed graph and discover connections between ideas.',
+};
+
 const MOCK_NOTES = [
   { id: 'n1',  title: 'Spaced Repetition',    content: '[[n2|Active Recall]] drives retention. See [[n3|Memory Palace]] and [[n4|Forgetting Curve]].' },
   { id: 'n2',  title: 'Active Recall',         content: 'Works with [[n1|Spaced Repetition]]. Related to [[n5|Retrieval Practice]].' },

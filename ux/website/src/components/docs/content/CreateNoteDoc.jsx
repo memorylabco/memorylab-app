@@ -4,6 +4,14 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import NoteCreator from '@shared/components/deck/NoteCreator';
 import InlineNoteInput from '@shared/components/deck/InlineNoteInput';
 
+export const meta = {
+  href: '/docs/create-note',
+  section: 'Capture',
+  order: 1,
+  label: 'Create Note',
+  description: 'Create notes using revision notes, flashcards, and cloze exercises with rich formatting and AI writing assistance.',
+};
+
 const Code = ({ children }) => (
   <Box
     component="code"
