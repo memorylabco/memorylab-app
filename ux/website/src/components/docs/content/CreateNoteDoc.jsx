@@ -139,13 +139,13 @@ const CreateNoteDoc = () => (
     <Divider sx={{ mb: 4 }} />
 
     <Typography variant="h2" gutterBottom>
-      Linking notes
+      Link notes
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
       Type <Code>[[</Code> anywhere in the editor to search for a note and insert a link. Links are
       clickable and always show the linked note's current title. You can also insert a pending link for a
       note that doesn't exist yet. See the{' '}
-      <Link href="/docs/linking-notes" underline="hover" color="primary.dark">Linking Notes</Link>{' '}
+      <Link href="/docs/linking-notes" underline="hover" color="primary.dark">Link Notes</Link>{' '}
       page for the full workflow.
     </Typography>
 

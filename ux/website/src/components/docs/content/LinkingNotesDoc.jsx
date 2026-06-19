@@ -2,10 +2,10 @@ import React from 'react';
 import { Box, Typography, Divider, Link } from '@mui/material';
 
 export const meta = {
-  href: '/docs/linking-notes',
+  href: '/docs/link-notes',
   section: 'Capture',
   order: 2,
-  label: 'Linking Notes',
+  label: 'Link Notes',
   description: 'Link notes together using wiki-style [[...]] syntax.',
 };
 
@@ -132,7 +132,7 @@ const Code = ({ children }) => (
 const LinkingNotesDoc = () => (
   <Box component="article" sx={{ maxWidth: 720 }}>
     <Typography variant="h1" gutterBottom>
-      Linking Notes
+      Link Notes
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
       Connect related notes using the <Code>[[wiki-style]]</Code> syntax. Links are clickable and always
