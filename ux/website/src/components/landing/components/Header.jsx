@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Box, Typography } from '@mui/material';
+import { Box, Typography, IconButton } from '@mui/material';
 import { styled } from '@mui/material/styles';
+import SegmentRoundedIcon from '@mui/icons-material/SegmentRounded';
 import LandingLogo from './LandingLogo';
+import MobileNavDrawer from './MobileNavDrawer';
 import LoginPromptModal from '@shared/components/modals/LoginPromptModal';
 import SocialLoginButton from '@shared/components/buttons/SocialLoginButton';
 import { LANDING_STYLES, getResponsiveButton } from '../styles/landingStyles';
@@ -15,13 +17,13 @@ const HeaderContainer = styled(Box)(({ theme }) => ({
   padding: theme.spacing(2, 4),
   width: '100%',
   [theme.breakpoints.down('md')]: {
-    padding: theme.spacing(1.5, 3),
+    padding: theme.spacing(1.5, 1.5),
   },
   [theme.breakpoints.down('sm')]: {
-    padding: theme.spacing(1, 2),
+    padding: theme.spacing(1, 1),
   },
   [theme.breakpoints.down('xs')]: {
-    padding: theme.spacing(1, 1.5),
+    padding: theme.spacing(1, 1),
   },
 }));
 
@@ -44,6 +46,7 @@ const APP_URL = import.meta.env.PUBLIC_APP_URL || 'http://localhost:3000';
 
 const Header = () => {
   const [modalOpen, setModalOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [emailLoading, setEmailLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState(false);
   const [emailLinkSent, setEmailLinkSent] = useState(false);
@@ -75,11 +78,21 @@ const Header = () => {
 
   return (
     <HeaderContainer sx={{ flexShrink: 0 }}>
-      {/* Home link */}
-      <Box component="a" href="/" sx={{ cursor: 'pointer', textDecoration: 'none' }}>
-        <LandingLogo appName="memory lab" />
+      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+        {/* Mobile nav toggle */}
+        <IconButton
+          onClick={() => setNavOpen(true)}
+          aria-label="Open menu"
+          sx={{ display: { xs: 'inline-flex', md: 'none' }, mr: 1 }}
+        >
+          <SegmentRoundedIcon color="primary" sx={{ transform: 'scaleX(-1)' }} />
+        </IconButton>
+        {/* Home link */}
+        <Box component="a" href="/" sx={{ cursor: 'pointer', textDecoration: 'none' }}>
+          <LandingLogo appName="memory lab" />
+        </Box>
       </Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1.5, sm: 2, md: 4 } }}>
         {/* Docs link */}
         <Typography
           component="a"
@@ -91,7 +104,7 @@ const Header = () => {
             fontWeight: 500,
             fontSize: { xs: '0.9rem', sm: '0.95rem', md: '1rem', lg: '1.125rem' },
             cursor: 'pointer',
-            display: { xs: 'none', sm: 'inline' },
+            display: { xs: 'none', md: 'inline' },
             '&:hover': { textDecoration: 'underline' },
           }}
         >
@@ -144,6 +157,8 @@ const Header = () => {
           />
         </Box>
       </LoginPromptModal>
+
+      <MobileNavDrawer open={navOpen} onClose={() => setNavOpen(false)} />
     </HeaderContainer>
   );
 };

@@ -177,11 +177,11 @@ export const LANDING_STYLES = {
       }
     },
     LOGO: {
-      fontSize: '2.2rem',
+      fontSize: '1.5rem',
       // Responsive sizes
-      md: '1.85rem',
-      sm: '1.65rem',
-      xs: '1.25rem',
+      md: '1.3rem',
+      sm: '1.15rem',
+      xs: '1rem',
     }
   },
 
