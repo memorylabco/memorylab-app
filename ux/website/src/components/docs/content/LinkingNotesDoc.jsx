@@ -2,7 +2,7 @@ import React from 'react';
 import { Box, Typography, Divider, Link } from '@mui/material';
 
 export const meta = {
-  href: '/docs/link-notes',
+  href: '/docs/linking-notes',
   section: 'Capture',
   order: 2,
   label: 'Link Notes',
