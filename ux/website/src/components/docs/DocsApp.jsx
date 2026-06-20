@@ -21,7 +21,7 @@ const CONTENT = {
   '/docs': OutlineDoc,
   '/docs/progress': DashboardChartDoc,
   '/docs/create-note': CreateNoteDoc,
-  '/docs/linking-notes': LinkingNotesDoc,
+  '/docs/link-notes': LinkingNotesDoc,
   '/docs/connections': ConnectionsDoc,
   '/docs/revise': RevisionDoc,
   '/docs/spaced-repetition': SpacedRepetitionDoc,
