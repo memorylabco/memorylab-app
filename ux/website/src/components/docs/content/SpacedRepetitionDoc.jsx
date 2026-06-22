@@ -7,7 +7,7 @@ export const meta = {
   href: '/docs/spaced-repetition',
   section: 'Revise',
   order: 2,
-  label: 'Algorithm',
+  label: 'Spaced Repetition',
   description: "Learn how memory lab's SM-2 style algorithm adjusts review intervals and ease factors based on Easy and Hard ratings.",
 };
 

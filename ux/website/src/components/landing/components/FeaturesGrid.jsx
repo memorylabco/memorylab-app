@@ -46,6 +46,7 @@ const FEATURES = [
     title: 'Exercises',
     tagline: 'Flashcards, cloze, and quizzes',
     comingSoon: false,
+    url: '/docs/flashcards',
   },
   {
     id: 'topics',

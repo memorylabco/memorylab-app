@@ -1,0 +1,10 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import DocsApp from '../../components/docs/DocsApp.jsx';
+---
+<BaseLayout
+  title="Flashcards — memory lab"
+  description="Learn how flashcards test recall with a question side and an answer side, plus an optional hint."
+>
+  <DocsApp client:only="react" />
+</BaseLayout>

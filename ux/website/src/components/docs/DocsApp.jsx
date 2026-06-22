@@ -16,6 +16,8 @@ import TagsDoc from './content/TagsDoc';
 import ConnectionsDoc from './content/ConnectionsDoc';
 import RevisionDoc from './content/RevisionDoc';
 import SpacedRepetitionDoc from './content/SpacedRepetitionDoc';
+import FlashcardDoc from './content/FlashcardDoc';
+import ClozeDoc from './content/ClozeDoc';
 
 const CONTENT = {
   '/docs': OutlineDoc,
@@ -25,6 +27,8 @@ const CONTENT = {
   '/docs/connections': ConnectionsDoc,
   '/docs/revise': RevisionDoc,
   '/docs/spaced-repetition': SpacedRepetitionDoc,
+  '/docs/flashcards': FlashcardDoc,
+  '/docs/cloze': ClozeDoc,
   '/docs/library/topic': TopicDoc,
   '/docs/library/deck': DeckDoc,
   '/docs/library/tags': TagsDoc,

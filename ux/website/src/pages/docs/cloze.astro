@@ -1,0 +1,10 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import DocsApp from '../../components/docs/DocsApp.jsx';
+---
+<BaseLayout
+  title="Cloze — memory lab"
+  description="Learn how cloze cards blank out specific words inside a sentence, testing recall in context."
+>
+  <DocsApp client:only="react" />
+</BaseLayout>
