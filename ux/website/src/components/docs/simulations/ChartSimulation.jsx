@@ -1,0 +1,47 @@
+import React from 'react';
+import { ThemeProvider } from '@mui/material/styles';
+import { Box, Chip } from '@mui/material';
+import theme from '../../theme';
+import NoteStatsChart from '@shared/components/discover/NoteStatsChart';
+
+const SCENARIOS = [
+  { label: 'Just starting',       new: 20, learning: 3,  relearning: 0, young: 0,  mature: 0  },
+  { label: 'Building habits',     new: 8,  learning: 12, relearning: 4, young: 10, mature: 6  },
+  { label: 'Established library', new: 3,  learning: 6,  relearning: 2, young: 28, mature: 61 },
+];
+
+const ChartSimulationInner = () => {
+  const [idx, setIdx] = React.useState(0);
+  const s = SCENARIOS[idx];
+  return (
+    <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 3, my: 4 }}>
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2 }}>
+        {SCENARIOS.map((scenario, i) => (
+          <Chip
+            key={scenario.label}
+            label={scenario.label}
+            onClick={() => setIdx(i)}
+            color={i === idx ? 'primary' : 'default'}
+            variant={i === idx ? 'filled' : 'outlined'}
+            size="small"
+          />
+        ))}
+      </Box>
+      <NoteStatsChart
+        newCount={s.new}
+        learningCount={s.learning}
+        relearningCount={s.relearning}
+        youngCount={s.young}
+        matureCount={s.mature}
+      />
+    </Box>
+  );
+};
+
+const ChartSimulation = () => (
+  <ThemeProvider theme={theme}>
+    <ChartSimulationInner />
+  </ThemeProvider>
+);
+
+export default ChartSimulation;

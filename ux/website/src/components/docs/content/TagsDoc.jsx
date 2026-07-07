@@ -70,9 +70,9 @@ const TagsDoc = () => (
       Tags
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-      Tags are lightweight labels you attach to notes. Unlike Topics — which define where a note
-      lives — Tags describe what a note is about. A single note can carry multiple tags, and a
-      tag can span any number of Topics.
+      Tags are labels you attach to notes. Unlike Topics, which define where a note lives, Tags
+      describe what a note is about. A single note can carry multiple tags, and a tag can span
+      any number of Topics.
     </Typography>
 
     <Divider sx={{ mb: 4 }} />
@@ -85,12 +85,12 @@ const TagsDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, '& li': { mb: 1.5 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>From the tag manager</strong> — open the sidebar and click <strong>Manage Tags</strong>.
+        <strong>From the tag manager</strong> - open the sidebar and click <strong>Manage Tags</strong>.
         Enter a name and pick an optional colour to identify the tag at a glance.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Inline while editing a note</strong> — type in the tags field of any note input and
-        select or create a tag on the fly without leaving the editor.
+        <strong>Inline while editing a note</strong> - type in the tags field of any note input and
+        select or create a tag without leaving the editor.
       </Typography>
     </Box>
 
@@ -111,9 +111,8 @@ const TagsDoc = () => (
       Filtering notes by tag
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-      Tags cut across Topic boundaries. Clicking a tag anywhere in the app — on a note card or
-      in the tag manager — filters your view to show every note carrying that tag, regardless of
-      which Topic it belongs to.
+      Tags cut across Topic boundaries. Clicking a tag anywhere in the app filters your view to
+      show every note carrying that tag, regardless of which Topic it belongs to.
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
       This makes Tags useful for cross-topic themes. For example, a <em>vocab</em> tag applied to
@@ -140,7 +139,7 @@ const TagsDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        Use colours to signal categories at a glance — for example, orange for vocabulary, purple
+        Use colours to signal categories at a glance. For example, orange for vocabulary, purple
         for grammar, green for cultural notes.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">

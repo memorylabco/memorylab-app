@@ -1,0 +1,86 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+---
+<DocsLayout
+  title="AI Companion - memory lab"
+  description="Chat with an AI that knows your notes, can quiz you, and can make changes to your library on your behalf."
+>
+  <article>
+    <h1>AI Companion</h1>
+    <p>
+      The AI Companion is a chat interface that understands your notes. Ask it to explain a concept,
+      quiz you on a topic, or help you fill gaps in your knowledge.
+    </p>
+
+    <hr />
+
+    <h2>Starting a conversation</h2>
+    <p>
+      Open the AI Companion from the sidebar. Type your question in the chat input and press Enter
+      to send. Each conversation starts a new thread, and your threads are saved so you can come
+      back to them later.
+    </p>
+    <p>
+      The Companion can also be opened from a note, which automatically adds that note as context
+      for your first message.
+    </p>
+
+    <hr />
+
+    <h2>Adding notes as context</h2>
+    <p>
+      Type <strong>@</strong> in the chat input to search your library and attach specific notes,
+      pages, or topics to your message. The Companion uses the attached content to give you more
+      focused, relevant answers.
+    </p>
+    <p>
+      For example, type <em>@Vocabulary</em> to attach your Vocabulary notes, then ask
+      "Can you quiz me on these?" to get a quiz based on exactly that material.
+    </p>
+
+    <hr />
+
+    <h2>What you can ask</h2>
+    <ul>
+      <li><strong>Explain a concept</strong> - ask the Companion to break down something you're struggling with, using your own notes as a starting point.</li>
+      <li><strong>Quiz me</strong> - the Companion generates multiple-choice questions from your notes and gives you instant feedback on each answer.</li>
+      <li><strong>Find connections</strong> - ask how two topics relate, or what you might be missing between concepts you've captured.</li>
+      <li><strong>Summarise or expand</strong> - ask for a summary of a topic, or ask it to go deeper on a specific point in your notes.</li>
+    </ul>
+
+    <hr />
+
+    <h2>Saving note drafts</h2>
+    <p>
+      When the Companion generates content worth keeping, it may offer a note draft inline in the
+      conversation. You can edit the title and content directly in the draft card, then click
+      <strong>Save</strong> to add it to your library. Click <strong>Dismiss</strong> to discard it.
+    </p>
+    <p>
+      Saved drafts enter your spaced repetition schedule automatically, just like any other note.
+    </p>
+
+    <hr />
+
+    <h2>Reviewing proposed changes</h2>
+    <p>
+      When you ask the Companion to make changes to your library - such as creating, updating, or
+      deleting notes - it will show you a summary of what it plans to do before taking any action.
+      You stay in control at every step.
+    </p>
+    <ul>
+      <li><strong>Apply</strong> - confirms the change and the Companion carries it out.</li>
+      <li><strong>Dismiss</strong> - cancels the change. Nothing in your library is modified.</li>
+    </ul>
+
+    <hr />
+
+    <h2>Tips</h2>
+    <ul>
+      <li>Be specific. "Explain photosynthesis using @Biology notes" gives better results than a broad question with no context.</li>
+      <li>After a quiz, rate any notes you struggled with as Hard in your revision session so they come back sooner.</li>
+      <li>Use the Companion to turn a long explanation into a concise note draft, then save it directly to your library.</li>
+      <li>Your conversation history is saved. You can return to a previous thread to pick up where you left off.</li>
+    </ul>
+  </article>
+</DocsLayout>

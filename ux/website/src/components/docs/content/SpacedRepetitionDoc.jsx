@@ -8,7 +8,7 @@ export const meta = {
   section: 'Revise',
   order: 2,
   label: 'Spaced Repetition',
-  description: "Learn how memory lab's SM-2 style algorithm adjusts review intervals and ease factors based on Easy and Hard ratings.",
+  description: "Learn how Memory Lab adjusts how often each note comes back based on whether you rate it Easy or Hard.",
 };
 
 const AlgorithmSimulation = () => {
@@ -174,8 +174,8 @@ const SpacedRepetitionDoc = () => (
       How Spaced Repetition Works
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-      memory lab uses an SM-2 style algorithm that schedules each note individually — click Easy or
-      Hard below to see how the interval and ease factor change.
+      Memory Lab adjusts the review schedule of each note based on how you rate it. Click Easy or
+      Hard below to see how the schedule changes.
     </Typography>
 
     <AlgorithmSimulation />
@@ -187,9 +187,8 @@ const SpacedRepetitionDoc = () => (
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
       The interval is the number of days before a note comes back for review. It starts at 1 day and
-      grows after each review. An Easy rating multiplies the interval by the note's ease factor —
-      so a well-known note grows quickly. A Hard rating multiplies by a fixed 1.2, keeping growth
-      slow until the note is more reliably recalled.
+      grows after each review. Choosing Easy on a note you know well makes it come back far less often.
+      Choosing Hard keeps it coming back frequently until it sticks.
     </Typography>
 
     <Divider sx={{ mb: 4 }} />
@@ -198,11 +197,11 @@ const SpacedRepetitionDoc = () => (
       The ease factor
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-      Every note carries an ease factor — a per-note multiplier that reflects how well you know it.
+      Every note has an ease factor - a number that tracks how well you know it.
       It starts at 2.5 (the maximum). Each Easy rating nudges it up by 0.10; each Hard rating
       nudges it down by 0.15, with a floor of 1.3. A note you consistently find Easy maintains a
-      high ease factor and grows to long review intervals fast. A note you find Hard drifts toward
-      1.3, where intervals barely grow — the algorithm keeps returning it until it sticks.
+      high ease factor and comes back less and less often. A note you find Hard drifts toward
+      1.3, where the gap between reviews barely grows. The system keeps returning it until it sticks.
     </Typography>
 
     <Divider sx={{ mb: 4 }} />
@@ -219,18 +218,18 @@ const SpacedRepetitionDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        A new note always starts at interval 1 — it appears the next day regardless of how easy it feels.
+        A new note always starts with a 1-day interval. It will appear the next day regardless of how easy it feels.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
         Consistent Easy ratings compound fast: 1 day → 3 → 8 → 20 → 50 days with a 2.5 ease factor.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        Consistent Hard ratings keep the ease factor low, so the note returns frequently — this is by
-        design; the algorithm treats it as not yet learned.
+        Consistent Hard ratings keep the ease factor low, so the note returns frequently. This is by
+        design - the system treats it as something that still needs more practice.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        The ease factor is per-note — a difficult note doesn't affect the schedule of any other note
-        in your library.
+        The ease factor is per note. A note you find difficult won't affect the schedule of any other
+        note in your library.
       </Typography>
     </Box>
   </Box>

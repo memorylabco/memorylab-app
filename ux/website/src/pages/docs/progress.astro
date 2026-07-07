@@ -1,10 +1,108 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
-import DocsApp from '../../components/docs/DocsApp.jsx';
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import ChartSimulation from '../../components/docs/simulations/ChartSimulation.jsx';
 ---
-<BaseLayout
-  title="Progress Chart — memory lab"
-  description="See how your notes progress through five learning stages — New, Learning, Relearning, Young, and Mature — on your dashboard."
+<DocsLayout
+  title="Progress Chart - memory lab"
+  description="See how your notes progress through five learning stages - New, Learning, Relearning, Young, and Mature - on your dashboard."
 >
-  <DocsApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>Progress Chart</h1>
+    <p>
+      The semi-circle chart on your dashboard gives you a live snapshot of where your notes sit in your memory. It divides all your notes into five stages so you can see at a glance how your knowledge is developing.
+    </p>
+
+    <ChartSimulation client:only="react" />
+
+    <hr />
+
+    <h2>The five stages</h2>
+    <p>Every note in your collection falls into exactly one stage, determined by how many times you've reviewed it and how the system has scheduled it.</p>
+
+    <div class="stage-list">
+      <div class="stage-item">
+        <div class="stage-dot" style="background:#bdbdbd;"></div>
+        <div>
+          <strong style="color:#bdbdbd;">New</strong>
+          <p>Notes you haven't reviewed yet. They're waiting to enter your study schedule.</p>
+        </div>
+      </div>
+      <div class="stage-item">
+        <div class="stage-dot" style="background:#fba73b;"></div>
+        <div>
+          <strong style="color:#fba73b;">Learning</strong>
+          <p>Notes seen recently that you're actively building into memory. They appear frequently for review.</p>
+        </div>
+      </div>
+      <div class="stage-item">
+        <div class="stage-dot" style="background:#ef5350;"></div>
+        <div>
+          <strong style="color:#ef5350;">Relearning</strong>
+          <p>Notes you've been consistently finding difficult. The system brings them back more often to help you solidify them.</p>
+        </div>
+      </div>
+      <div class="stage-item">
+        <div class="stage-dot" style="background:#81c784;"></div>
+        <div>
+          <strong style="color:#81c784;">Young</strong>
+          <p>Notes you're reviewing with growing confidence. Review intervals are between 1 and 3 weeks.</p>
+        </div>
+      </div>
+      <div class="stage-item">
+        <div class="stage-dot" style="background:#388e3c;"></div>
+        <div>
+          <strong style="color:#388e3c;">Mature</strong>
+          <p>Notes you've internalized well, with review intervals beyond 3 weeks. These represent solid long-term memory.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="diagram">
+      <svg viewBox="0 0 560 200" width="100%" style="max-width:560px;display:block;margin:0 auto;" role="img" aria-label="Learning stages flow diagram">
+        <defs>
+          <marker id="arr" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#757575" /></marker>
+        </defs>
+        <rect x="15" y="40" width="85" height="42" rx="5" fill="#bdbdbd" fill-opacity="0.12" stroke="#bdbdbd" stroke-width="1.5" />
+        <text x="57" y="67" text-anchor="middle" font-size="14" font-family="Open Sans, sans-serif" font-weight="600" fill="#bdbdbd">New</text>
+        <rect x="150" y="40" width="120" height="42" rx="5" fill="#fba73b" fill-opacity="0.12" stroke="#fba73b" stroke-width="1.5" />
+        <text x="210" y="67" text-anchor="middle" font-size="14" font-family="Open Sans, sans-serif" font-weight="600" fill="#fba73b">Learning</text>
+        <rect x="142" y="138" width="136" height="42" rx="5" fill="#ef5350" fill-opacity="0.12" stroke="#ef5350" stroke-width="1.5" />
+        <text x="210" y="165" text-anchor="middle" font-size="14" font-family="Open Sans, sans-serif" font-weight="600" fill="#ef5350">Relearning</text>
+        <rect x="320" y="40" width="90" height="42" rx="5" fill="#81c784" fill-opacity="0.12" stroke="#81c784" stroke-width="1.5" />
+        <text x="365" y="67" text-anchor="middle" font-size="14" font-family="Open Sans, sans-serif" font-weight="600" fill="#81c784">Young</text>
+        <rect x="460" y="40" width="85" height="42" rx="5" fill="#388e3c" fill-opacity="0.12" stroke="#388e3c" stroke-width="1.5" />
+        <text x="502" y="67" text-anchor="middle" font-size="14" font-family="Open Sans, sans-serif" font-weight="600" fill="#388e3c">Mature</text>
+        <line x1="101" y1="61" x2="148" y2="61" stroke="#757575" stroke-width="1.5" marker-end="url(#arr)" />
+        <line x1="218" y1="83" x2="218" y2="136" stroke="#757575" stroke-width="1.5" marker-end="url(#arr)" />
+        <text x="223" y="112" font-size="12" font-family="Open Sans, sans-serif" fill="#9e9e9e">Hard</text>
+        <line x1="202" y1="136" x2="202" y2="83" stroke="#757575" stroke-width="1.5" marker-end="url(#arr)" />
+        <line x1="271" y1="61" x2="318" y2="61" stroke="#757575" stroke-width="1.5" marker-end="url(#arr)" />
+        <line x1="411" y1="61" x2="458" y2="61" stroke="#757575" stroke-width="1.5" marker-end="url(#arr)" />
+      </svg>
+    </div>
+
+    <hr />
+
+    <h2>How notes move between stages</h2>
+    <p>
+      Each time you review a note, the system adjusts how far into the future it schedules the next review. This gap is called the <em>interval</em>.
+    </p>
+    <ul>
+      <li>Answering <strong>Easy</strong> means the note will come back less often.</li>
+      <li>Answering <strong>Hard</strong> brings the note back sooner for more practice.</li>
+    </ul>
+    <p>
+      A note's stage reflects where it sits in this progression. The longer its current interval, the more established it is in your memory.
+    </p>
+
+    <hr />
+
+    <h2>Tips</h2>
+    <ul>
+      <li>A note typically reaches <strong>Young</strong> after 2-3 Easy reviews (about 1 week).</li>
+      <li>It becomes <strong>Mature</strong> after around 4 reviews (about 1 month best case).</li>
+      <li>A high <strong>Relearning</strong> count means those notes need more practice. Try simplifying them or adding more detail.</li>
+      <li>The goal is to grow your <strong>Mature</strong> count. That's knowledge you've truly made your own.</li>
+    </ul>
+  </article>
+</DocsLayout>

@@ -26,7 +26,7 @@ const MOCK_NOTES = [
 const GraphSimulation = () => (
   <>
     <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-      Try it — hover a node to highlight its connections.
+      Try it. Hover over a note to highlight its connections.
     </Typography>
     <Box
       sx={{
@@ -99,8 +99,8 @@ const ConnectionsDoc = () => (
       Connections
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-      A force-directed graph of all your notes and the <Code>[[wiki-links]]</Code> between them. Each node
-      is a note; each edge is a link. Node size scales with connection count, so hubs stand out at a glance.
+      A visual map of all your notes and the <Code>[[links]]</Code> between them. Each dot represents a
+      note; lines show connections. The more links a note has, the larger its dot appears.
     </Typography>
 
     <GraphSimulation />
@@ -112,11 +112,11 @@ const ConnectionsDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, mb: 3, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Side panel</strong> — click the graph icon in the AI assistant panel header to switch from
+        <strong>Side panel</strong> - click the graph icon in the AI assistant panel header to switch from
         chat to the Connections tab.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Full-page</strong> — navigate to Connections from the app sidebar for a larger canvas.
+        <strong>Full-page</strong> - navigate to Connections from the app sidebar for a larger view.
       </Typography>
     </Box>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
@@ -131,16 +131,16 @@ const ConnectionsDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, mb: 4, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Zoom</strong> — scroll wheel.
+        <strong>Zoom</strong> - scroll wheel.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Pan</strong> — click and drag on empty canvas.
+        <strong>Pan</strong> - click and drag on an empty area.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Drag a node</strong> — repositions it; the simulation resumes on release.
+        <strong>Drag a note</strong> - move it to a new position; the map settles when you let go.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Labels</strong> — fade in as you zoom; the hovered node's label is always visible.
+        <strong>Labels</strong> - fade in as you zoom in. The note you're hovering over is always labelled.
       </Typography>
     </Box>
 
@@ -157,14 +157,13 @@ const ConnectionsDoc = () => (
 
     <Box component="ul" sx={{ pl: 2.5, mb: 4, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Orange</strong> — the node currently under the pointer.
+        <strong>Orange</strong> - the note you're currently hovering over.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Grey</strong> — a regular note.
+        <strong>Grey</strong> - a regular note.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Light grey (dashed)</strong> — a ghost node: referenced by a pending <Code>[[link]]</Code>{' '}
-        but not yet written.
+        <strong>Light grey (dashed)</strong> - a ghost note: it has been linked to but not yet created.
       </Typography>
     </Box>
 
@@ -175,11 +174,11 @@ const ConnectionsDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, mb: 4, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Regular node</strong> — opens the note edit modal to read, edit, or start a review session.
+        <strong>Regular note</strong> - opens it so you can read, edit, or review it.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Ghost node</strong> — opens the <strong>Create note</strong> modal with the title pre-filled.
-        On submit, all pending <Code>[[title]]</Code> links resolve automatically.
+        <strong>Ghost note</strong> - opens a new note with the title already filled in. Once saved, all
+        links pointing to that title update automatically.
       </Typography>
     </Box>
 
@@ -189,20 +188,20 @@ const ConnectionsDoc = () => (
       Filtering the graph
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-      Open the settings popover (top-right) to filter what's shown:
+      Click the settings icon in the top right to filter what's shown:
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, mb: 4, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Search</strong> — by note title; neighbours of matched notes stay visible for context.
+        <strong>Search</strong> - by note title. Notes connected to your matches stay visible too.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Topic / Deck</strong> — restricts the graph to notes in the selected topic or deck.
+        <strong>Topic / Deck</strong> - shows only notes from the selected Topic or Deck.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Show orphans</strong> — toggle off to hide unlinked notes and reduce visual noise.
+        <strong>Show unlinked notes</strong> - turn this off to hide notes with no connections and reduce clutter.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Refresh</strong> — resets all node positions and re-runs the simulation from scratch.
+        <strong>Refresh</strong> - resets all note positions and redraws the map.
       </Typography>
     </Box>
 
@@ -213,13 +212,13 @@ const ConnectionsDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        Ghost nodes show gaps in your knowledge graph — click one to write the missing note.
+        Ghost notes show gaps in your knowledge. Click one to write the missing note.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
         Use the Topic or Deck filter before a review session to focus on what you're studying.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        The graph updates live — notes you create or edit elsewhere appear without a page refresh.
+        The map updates live. Notes you create or edit elsewhere appear without needing to refresh.
       </Typography>
     </Box>
   </Box>

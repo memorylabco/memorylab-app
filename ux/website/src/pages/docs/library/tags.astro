@@ -1,10 +1,96 @@
 ---
-import BaseLayout from '../../../layouts/BaseLayout.astro';
-import DocsApp from '../../../components/docs/DocsApp.jsx';
+import DocsLayout from '../../../layouts/DocsLayout.astro';
 ---
-<BaseLayout
-  title="Tags — memory lab"
+<DocsLayout
+  title="Tags - memory lab"
   description="Learn how Tags add cross-topic labels to notes in memory lab, making it easy to filter and group related content across your library."
 >
-  <DocsApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>Tags</h1>
+    <p>
+      Tags are labels you attach to notes. Unlike Topics, which define where a note lives, Tags
+      describe what a note is about. A single note can carry multiple tags, and a tag can span
+      any number of Topics.
+    </p>
+
+    <hr />
+
+    <h2>Creating a tag</h2>
+    <p>Tags can be created two ways:</p>
+    <ul>
+      <li><strong>From the tag manager</strong> - open the sidebar and click <strong>Manage Tags</strong>. Enter a name and pick an optional colour to identify the tag at a glance.</li>
+      <li><strong>Inline while editing a note</strong> - type in the tags field of any note input and select or create a tag without leaving the editor.</li>
+    </ul>
+
+    <hr />
+
+    <h2>Applying tags to notes</h2>
+    <p>
+      Open any note for editing and use the tag field to attach one or more tags. As you type,
+      existing tags appear as suggestions; press <strong>Enter</strong> or click a suggestion to
+      apply it. There is no limit to how many tags a note can have.
+    </p>
+
+    <hr />
+
+    <h2>Filtering notes by tag</h2>
+    <p>
+      Tags cut across Topic boundaries. Clicking a tag anywhere in the app filters your view to
+      show every note carrying that tag, regardless of which Topic it belongs to.
+    </p>
+    <p>
+      This makes Tags useful for cross-topic themes. For example, a <em>vocab</em> tag applied to
+      notes in both a <em>Spanish</em> Topic and an <em>Italian</em> Topic lets you review all
+      vocabulary together in one session.
+    </p>
+
+    <div class="diagram">
+      <svg viewBox="0 0 560 140" width="100%" style="max-width:560px;display:block;margin:0 auto;" role="img" aria-label="Tags applied across two topics and filtered into one view">
+        <defs>
+          <marker id="arr-tag" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#757575" /></marker>
+        </defs>
+        <text x="70" y="16" text-anchor="middle" font-size="11" font-family="Open Sans, sans-serif" fill="#9e9e9e">Topic A</text>
+        <rect x="10" y="22" width="120" height="36" rx="5" fill="#616161" fill-opacity="0.07" stroke="#9e9e9e" stroke-width="1.5" />
+        <text x="70" y="36" text-anchor="middle" font-size="11" font-family="Open Sans, sans-serif" fill="#616161">Note: hola</text>
+        <rect x="18" y="43" width="42" height="10" rx="3" fill="#fba73b" fill-opacity="0.25" />
+        <text x="39" y="51" text-anchor="middle" font-size="8" font-family="Open Sans, sans-serif" fill="#e65100">vocab</text>
+        <rect x="10" y="68" width="120" height="36" rx="5" fill="#616161" fill-opacity="0.07" stroke="#9e9e9e" stroke-width="1.5" />
+        <text x="70" y="82" text-anchor="middle" font-size="11" font-family="Open Sans, sans-serif" fill="#616161">Note: ser vs estar</text>
+        <rect x="18" y="89" width="46" height="10" rx="3" fill="#7b1fa2" fill-opacity="0.20" />
+        <text x="41" y="97" text-anchor="middle" font-size="8" font-family="Open Sans, sans-serif" fill="#6a1b9a">grammar</text>
+        <text x="280" y="16" text-anchor="middle" font-size="11" font-family="Open Sans, sans-serif" fill="#9e9e9e">Topic B</text>
+        <rect x="220" y="22" width="120" height="36" rx="5" fill="#616161" fill-opacity="0.07" stroke="#9e9e9e" stroke-width="1.5" />
+        <text x="280" y="36" text-anchor="middle" font-size="11" font-family="Open Sans, sans-serif" fill="#616161">Note: ciao</text>
+        <rect x="228" y="43" width="42" height="10" rx="3" fill="#fba73b" fill-opacity="0.25" />
+        <text x="249" y="51" text-anchor="middle" font-size="8" font-family="Open Sans, sans-serif" fill="#e65100">vocab</text>
+        <rect x="220" y="68" width="120" height="36" rx="5" fill="#616161" fill-opacity="0.07" stroke="#9e9e9e" stroke-width="1.5" />
+        <text x="280" y="82" text-anchor="middle" font-size="11" font-family="Open Sans, sans-serif" fill="#616161">Note: il vs la</text>
+        <rect x="228" y="89" width="46" height="10" rx="3" fill="#7b1fa2" fill-opacity="0.20" />
+        <text x="251" y="97" text-anchor="middle" font-size="8" font-family="Open Sans, sans-serif" fill="#6a1b9a">grammar</text>
+        <line x1="131" y1="40" x2="415" y2="40" stroke="#fba73b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-tag)" />
+        <text x="335" y="34" text-anchor="middle" font-size="9" font-family="Open Sans, sans-serif" fill="#fba73b">filter: vocab</text>
+        <rect x="420" y="22" width="125" height="56" rx="5" fill="#fba73b" fill-opacity="0.10" stroke="#fba73b" stroke-width="1.5" />
+        <text x="482" y="38" text-anchor="middle" font-size="11" font-family="Open Sans, sans-serif" font-weight="600" fill="#fba73b">vocab notes</text>
+        <text x="482" y="54" text-anchor="middle" font-size="10" font-family="Open Sans, sans-serif" fill="#9e9e9e">hola, ciao ...</text>
+        <text x="482" y="70" text-anchor="middle" font-size="9" font-family="Open Sans, sans-serif" fill="#bdbdbd">across all topics</text>
+      </svg>
+    </div>
+
+    <hr />
+
+    <h2>Deleting a tag</h2>
+    <p>
+      In the tag manager, click the delete icon next to a tag. Deleting a tag removes it from
+      all notes that carry it; the notes themselves are unaffected.
+    </p>
+
+    <hr />
+
+    <h2>Tips</h2>
+    <ul>
+      <li>Use colours to signal categories at a glance. For example, orange for vocabulary, purple for grammar, green for cultural notes.</li>
+      <li>Keep tag names short and consistent. <em>vocab</em> is easier to scan than <em>vocabulary words</em>.</li>
+      <li>Avoid duplicating what a Topic already expresses. If all notes in a Topic are about Spanish, a <em>spanish</em> tag on every note adds noise rather than signal.</li>
+    </ul>
+  </article>
+</DocsLayout>

@@ -14,7 +14,7 @@ const DEMO_NOTE = {
   id: 'flashcard-demo',
   flashcard: {
     front: 'What is the **forgetting curve**?',
-    back: 'A description of how memory retention drops over time without reinforcement — sharpest in the first 24 hours, then leveling off.',
+    back: 'A description of how memory retention drops over time without review. The sharpest drop happens in the first 24 hours.',
     hint: 'Hermann Ebbinghaus, 1885.',
   },
 };
@@ -63,7 +63,7 @@ const FlashcardDoc = () => (
       When to use a flashcard
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-      Flashcards work best for self-contained question-and-answer pairs — a definition, a translation,
+      Flashcards work best for self-contained question-and-answer pairs: a definition, a translation,
       a fact. Like any other note, flashcards are scheduled by the same spaced repetition system: rate
       <strong> Easy</strong> or <strong>Hard</strong> after revealing the answer to control when the
       card comes back.

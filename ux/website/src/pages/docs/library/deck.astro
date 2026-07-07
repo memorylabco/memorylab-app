@@ -1,10 +1,84 @@
 ---
-import BaseLayout from '../../../layouts/BaseLayout.astro';
-import DocsApp from '../../../components/docs/DocsApp.jsx';
+import DocsLayout from '../../../layouts/DocsLayout.astro';
 ---
-<BaseLayout
-  title="Decks — memory lab"
+<DocsLayout
+  title="Decks - memory lab"
   description="Learn how Decks group notes within a Topic for focused study and review sessions in memory lab."
 >
-  <DocsApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>Decks</h1>
+    <p>
+      A Deck is the home of your notes. Every note belongs to a Deck, and every Deck belongs to
+      a Topic. Use Decks to break a large subject into smaller, focused groups. Try one Deck per
+      chapter, unit, or theme.
+    </p>
+
+    <hr />
+
+    <h2>How Decks relate to Topics</h2>
+    <p>
+      Every Deck belongs to exactly one Topic, and every note belongs to exactly one Deck.
+      A Topic can hold as many Decks as you need. Notes added inside a Deck are scoped to that
+      Deck and do not appear in any other Deck, though they remain searchable across your entire
+      library.
+    </p>
+
+    <div class="diagram">
+      <svg viewBox="0 0 560 120" width="100%" style="max-width:560px;display:block;margin:0 auto;" role="img" aria-label="Deck workflow: Topic to Deck to Notes to Review">
+        <defs>
+          <marker id="arr-deck" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#757575" /></marker>
+        </defs>
+        <rect x="10" y="35" width="100" height="42" rx="5" fill="#616161" fill-opacity="0.08" stroke="#9e9e9e" stroke-width="1.5" />
+        <text x="60" y="60" text-anchor="middle" font-size="13" font-family="Open Sans, sans-serif" fill="#616161">Topic</text>
+        <line x1="111" y1="56" x2="148" y2="56" stroke="#757575" stroke-width="1.5" marker-end="url(#arr-deck)" />
+        <rect x="150" y="35" width="100" height="42" rx="5" fill="#fba73b" fill-opacity="0.12" stroke="#fba73b" stroke-width="1.5" />
+        <text x="200" y="53" text-anchor="middle" font-size="13" font-family="Open Sans, sans-serif" font-weight="600" fill="#fba73b">Deck</text>
+        <text x="200" y="70" text-anchor="middle" font-size="11" font-family="Open Sans, sans-serif" fill="#9e9e9e">group of notes</text>
+        <line x1="251" y1="56" x2="288" y2="56" stroke="#757575" stroke-width="1.5" marker-end="url(#arr-deck)" />
+        <rect x="290" y="35" width="100" height="42" rx="5" fill="#616161" fill-opacity="0.08" stroke="#9e9e9e" stroke-width="1.5" />
+        <text x="340" y="53" text-anchor="middle" font-size="13" font-family="Open Sans, sans-serif" fill="#616161">Notes</text>
+        <text x="340" y="70" text-anchor="middle" font-size="11" font-family="Open Sans, sans-serif" fill="#9e9e9e">scoped to deck</text>
+        <line x1="391" y1="56" x2="428" y2="56" stroke="#757575" stroke-width="1.5" marker-end="url(#arr-deck)" />
+        <rect x="430" y="35" width="110" height="42" rx="5" fill="#388e3c" fill-opacity="0.10" stroke="#388e3c" stroke-width="1.5" />
+        <text x="485" y="53" text-anchor="middle" font-size="13" font-family="Open Sans, sans-serif" font-weight="600" fill="#388e3c">Review</text>
+        <text x="485" y="70" text-anchor="middle" font-size="11" font-family="Open Sans, sans-serif" fill="#9e9e9e">study session</text>
+      </svg>
+    </div>
+
+    <hr />
+
+    <h2>Creating a Deck</h2>
+    <p>
+      Open a Topic and switch to the <strong>Decks</strong> tab. Click <strong>+ New Deck</strong>
+      to create one. Give it a descriptive name. For example, inside a <em>Spanish</em> Topic you
+      might create Decks called <em>Vocabulary</em>, <em>Grammar</em>, and <em>Pronunciation</em>.
+    </p>
+
+    <hr />
+
+    <h2>Adding notes to a Deck</h2>
+    <p>
+      Click into a Deck to open it. Use the note input at the top to add new notes directly.
+      They are automatically associated with that Deck. You can also move existing notes from
+      one Deck to another using the note's action menu.
+    </p>
+
+    <hr />
+
+    <h2>Reviewing a Deck</h2>
+    <p>
+      Memory Lab's spaced repetition scheduler surfaces notes when they are due for review.
+      Because a Deck groups related notes together, your review session stays focused on one
+      area of study at a time rather than jumping between unrelated material.
+    </p>
+
+    <hr />
+
+    <h2>Tips</h2>
+    <ul>
+      <li>Aim for Decks of 20-50 notes. Smaller Decks are easier to review in a single sitting; larger ones may be worth splitting further.</li>
+      <li>Name Decks after the unit of study rather than the date you created them. Names like <em>Chapter 3</em> or <em>Week 2 vocabulary</em> age better than <em>New deck</em>.</li>
+      <li>Moving a note between Decks does not affect its review schedule. Progress is tied to the note, not its location.</li>
+    </ul>
+  </article>
+</DocsLayout>

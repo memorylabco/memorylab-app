@@ -92,7 +92,7 @@ const CreateNoteDoc = () => (
       Rich formatting
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-      The editor renders Markdown shortcuts live as you type.
+      The editor automatically applies formatting as you type.
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
@@ -126,13 +126,13 @@ const CreateNoteDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Accept</strong> — keeps the text and removes the highlight
+        <strong>Accept</strong> - keeps the generated text
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Reject</strong> — removes the generated text
+        <strong>Reject</strong> - removes the generated text
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Regenerate</strong> — requests a new response without closing the bar
+        <strong>Regenerate</strong> - generates new content without closing the bar
       </Typography>
     </Box>
 
@@ -160,10 +160,10 @@ const CreateNoteDoc = () => (
         to save without reaching for the mouse.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        Note content is required before saving — the title is optional.
+        Note content is required before saving. The title is optional.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <Code>/</Code> only triggers the co-writer at the start of a line or after a space — it passes
+        <Code>/</Code> only triggers the co-writer at the start of a line or after a space. It passes
         through normally mid-word.
       </Typography>
     </Box>

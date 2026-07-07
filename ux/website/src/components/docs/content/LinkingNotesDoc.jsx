@@ -137,7 +137,7 @@ const LinkingNotesDoc = () => (
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
       Connect related notes using the <Code>[[wiki-style]]</Code> syntax. Links are clickable and always
       show the note's current title. You can also insert a <strong>pending link</strong> for a note that
-      doesn't exist yet — it appears in grey and resolves automatically once the note is created.
+      doesn't exist yet. It appears in grey and updates automatically once the note is created.
     </Typography>
 
     <Divider sx={{ mb: 4 }} />
@@ -166,7 +166,7 @@ const LinkingNotesDoc = () => (
     <Step number="3" title="Select a note, or insert a pending link">
       <Typography variant="body1" color="text.secondary">
         Press <Code>Enter</Code> or click a result to insert the link. If no notes match, a{' '}
-        <strong>Link "[title]"</strong> option appears highlighted — press <Code>Enter</Code> to insert a
+        <strong>Link "[title]"</strong> option appears highlighted. Press <Code>Enter</Code> to insert a
         pending link. Press <Code>Esc</Code> to dismiss without inserting.
       </Typography>
     </Step>
@@ -179,7 +179,7 @@ const LinkingNotesDoc = () => (
       Pending links
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-      A pending link references a note that doesn't exist yet — write first, create the note later.
+      A pending link references a note that doesn't exist yet. Write first and create the note later.
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
       Pending links appear in grey. Clicking one opens the <strong>Create note</strong> modal with the
@@ -206,7 +206,7 @@ const LinkingNotesDoc = () => (
       Navigating to a linked note
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-      Click any active link to open the note in a modal — read, edit, or start a review session without
+      Click any active link to open the note. You can read, edit, or start a review session without
       leaving your current context. Clicking a pending (grey) link opens the{' '}
       <strong>Create note</strong> modal instead.
     </Typography>
@@ -219,7 +219,7 @@ const LinkingNotesDoc = () => (
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
       The <Link href="/docs/connections" underline="hover" color="primary.dark">Connections</Link> graph
       maps all your notes and the links between them. Notes referenced by pending links appear as grey{' '}
-      <em>ghost nodes</em> — visible in the graph but not yet written.
+      <em>ghost notes</em> - visible on the map but not yet written.
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
       Clicking a ghost node opens the <strong>Create note</strong> modal. On submit, the node becomes a
@@ -236,7 +236,7 @@ const LinkingNotesDoc = () => (
         Search matches both <strong>titles</strong> and <strong>content</strong>, so you don't need the exact title.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        Use pending links to write first and fill in the destination notes later — they resolve everywhere automatically.
+        Use pending links to write first and fill in the destination notes later. They update everywhere automatically.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
         Linking related notes before a review session helps surface connections and strengthens recall.
@@ -245,7 +245,7 @@ const LinkingNotesDoc = () => (
         Links are one-directional, but a note can have unlimited incoming references.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        If you rename a note, links still work — they store the note's ID, not its title.
+        If you rename a note, links still work. They store the note's ID, not its title.
       </Typography>
     </Box>
   </Box>

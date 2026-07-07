@@ -153,7 +153,7 @@ const DashboardChartDoc = () => (
       Progress Chart
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-      The semi-circle chart on your dashboard gives you a live snapshot of where your notes sit in your memory. It divides all your notes into five stages, inspired by Anki's learning model, so you can see at a glance how your knowledge base is maturing.
+      The semi-circle chart on your dashboard gives you a live snapshot of where your notes sit in your memory. It divides all your notes into five stages so you can see at a glance how your knowledge is developing.
     </Typography>
 
     <ChartSimulation />
@@ -191,14 +191,14 @@ const DashboardChartDoc = () => (
       How notes move between stages
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-      Each time you review a note, the system adjusts how far into the future it schedules the next review — this gap is called the <em>interval</em>.
+      Each time you review a note, the system adjusts how far into the future it schedules the next review. This gap is called the <em>interval</em>.
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, mb: 2, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        Answering <strong>Easy</strong> pushes the interval further out — the note starts appearing less often.
+        Answering <strong>Easy</strong> means the note will come back less often.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        Answering <strong>Hard</strong> keeps the interval short — the note comes back sooner.
+        Answering <strong>Hard</strong> brings the note back sooner for more practice.
       </Typography>
     </Box>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
@@ -218,10 +218,10 @@ const DashboardChartDoc = () => (
         It becomes <strong>Mature</strong> after around 4 reviews (~1 month best case).
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        A high <strong>Relearning</strong> count signals notes that need extra attention — consider simplifying them or adding more context.
+        A high <strong>Relearning</strong> count means those notes need more practice. Try simplifying them or adding more detail.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        The goal is to grow your <strong>Mature</strong> count — that's knowledge you've truly retained.
+        The goal is to grow your <strong>Mature</strong> count. That's knowledge you've truly made your own.
       </Typography>
     </Box>
   </Box>

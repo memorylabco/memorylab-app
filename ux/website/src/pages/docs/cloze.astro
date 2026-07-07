@@ -1,10 +1,37 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
-import DocsApp from '../../components/docs/DocsApp.jsx';
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import ClozeSimulation from '../../components/docs/simulations/ClozeSimulation.jsx';
 ---
-<BaseLayout
-  title="Cloze — memory lab"
+<DocsLayout
+  title="Cloze - memory lab"
   description="Learn how cloze cards blank out specific words inside a sentence, testing recall in context."
 >
-  <DocsApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>Cloze</h1>
+    <p>
+      A cloze card blanks out one or more words inside a sentence, so you recall the missing piece in
+      the context it actually appears in, rather than as an isolated question and answer.
+    </p>
+
+    <ClozeSimulation client:only="react" />
+
+    <hr />
+
+    <h2>Marking blanks</h2>
+    <p>
+      Wrap the answer in double curly braces like <code>&#123;&#123;answer&#125;&#125;</code> anywhere inside the
+      text. Before you reveal, each blank shows as a grey box. After you reveal, the answer appears
+      highlighted in place.
+    </p>
+
+    <hr />
+
+    <h2>When to use cloze over a flashcard</h2>
+    <p>
+      Cloze works best when the answer only makes sense in its surrounding sentence, like a date, a
+      formula, or a specific word in a quote. Splitting these into a separate question and answer
+      would lose that context. Cloze cards are reviewed on the same schedule as flashcards and
+      revision notes.
+    </p>
+  </article>
+</DocsLayout>

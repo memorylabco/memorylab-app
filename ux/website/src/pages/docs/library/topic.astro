@@ -1,10 +1,72 @@
 ---
-import BaseLayout from '../../../layouts/BaseLayout.astro';
-import DocsApp from '../../../components/docs/DocsApp.jsx';
+import DocsLayout from '../../../layouts/DocsLayout.astro';
 ---
-<BaseLayout
-  title="Topics — memory lab"
-  description="Learn how Topics organise your library in memory lab — the top-level container for notes, decks, pages, and documents."
+<DocsLayout
+  title="Topics - memory lab"
+  description="Learn how Topics organise your library in memory lab as the top-level container for notes, decks, pages, and documents."
 >
-  <DocsApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>Topics</h1>
+    <p>
+      A Topic is the primary way to organise your library. Think of it as a subject area or
+      project where everything you capture around that theme lives.
+    </p>
+
+    <hr />
+
+    <h2>What a Topic contains</h2>
+    <p>Each Topic is a self-contained workspace that holds three types of content:</p>
+    <ul>
+      <li><strong>Decks</strong> - groups of notes for focused study sessions. Notes always live inside a Deck; a Topic can have as many Decks as you like.</li>
+      <li><strong>Pages</strong> - rich-text documents for long-form writing, outlines, or reference material related to the Topic.</li>
+      <li><strong>Documents</strong> - uploaded or linked source materials that provide context for the notes you capture.</li>
+    </ul>
+
+    <div class="diagram">
+      <svg viewBox="0 0 520 130" width="100%" style="max-width:520px;display:block;margin:0 auto;" role="img" aria-label="Topic content hierarchy">
+        <defs>
+          <marker id="arr-topic" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#9e9e9e" /></marker>
+        </defs>
+        <rect x="10" y="44" width="110" height="42" rx="5" fill="#fba73b" fill-opacity="0.12" stroke="#fba73b" stroke-width="1.5" />
+        <text x="65" y="69" text-anchor="middle" font-size="13" font-family="Open Sans, sans-serif" font-weight="600" fill="#fba73b">Topic</text>
+        <line x1="120" y1="65" x2="155" y2="26" stroke="#bdbdbd" stroke-width="1.5" marker-end="url(#arr-topic)" />
+        <line x1="120" y1="65" x2="155" y2="65" stroke="#bdbdbd" stroke-width="1.5" marker-end="url(#arr-topic)" />
+        <line x1="120" y1="65" x2="155" y2="104" stroke="#bdbdbd" stroke-width="1.5" marker-end="url(#arr-topic)" />
+        <rect x="160" y="10" width="100" height="32" rx="5" fill="#616161" fill-opacity="0.07" stroke="#9e9e9e" stroke-width="1.5" />
+        <text x="210" y="30" text-anchor="middle" font-size="12" font-family="Open Sans, sans-serif" fill="#616161">Decks</text>
+        <rect x="160" y="49" width="100" height="32" rx="5" fill="#616161" fill-opacity="0.07" stroke="#9e9e9e" stroke-width="1.5" />
+        <text x="210" y="69" text-anchor="middle" font-size="12" font-family="Open Sans, sans-serif" fill="#616161">Pages</text>
+        <rect x="160" y="88" width="100" height="32" rx="5" fill="#616161" fill-opacity="0.07" stroke="#9e9e9e" stroke-width="1.5" />
+        <text x="210" y="108" text-anchor="middle" font-size="12" font-family="Open Sans, sans-serif" fill="#616161">Documents</text>
+      </svg>
+    </div>
+
+    <hr />
+
+    <h2>Creating a Topic</h2>
+    <p>
+      Open the sidebar and click the new folder button. Give the Topic a name that reflects the
+      subject - for example, <em>Spanish</em>, <em>Machine Learning</em>, or <em>Project Alpha</em>.
+      The Topic appears in your library immediately and is ready to receive content.
+    </p>
+
+    <hr />
+
+    <h2>Navigating inside a Topic</h2>
+    <p>
+      Clicking a Topic in the sidebar opens its workspace. The view is split into tabs. Switch
+      between <strong>Decks</strong>, <strong>Notes</strong>, <strong>Pages</strong>, and
+      <strong>Documents</strong> to see each type of content. The breadcrumb in the top bar
+      always shows which Topic you are in.
+    </p>
+
+    <hr />
+
+    <h2>Tips</h2>
+    <ul>
+      <li>Keep Topics broad, one per subject or project. Use Decks inside a Topic to add finer-grained structure.</li>
+      <li>Notes can only belong to one Deck at a time. If a note is relevant to multiple subjects, use Tags to cross-reference it.</li>
+      <li>Pages inside a Topic are great for summarising key concepts before a review session.</li>
+    </ul>
+  </article>
+</DocsLayout>

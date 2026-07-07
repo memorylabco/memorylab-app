@@ -7,7 +7,7 @@ export const meta = {
   section: 'Organize',
   order: 1,
   label: 'Topics',
-  description: 'Topics organise your library — the top-level container for notes, decks, pages, and documents.',
+  description: 'Topics organise your library as the top-level container for notes, decks, pages, and documents.',
 };
 
 const HierarchyDiagram = () => (
@@ -56,7 +56,7 @@ const TopicDoc = () => (
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
       A Topic is the primary way to organise your library. Think of it as a subject area or
-      project — everything you capture around that theme lives inside it.
+      project where everything you capture around that theme lives.
     </Typography>
 
     <Divider sx={{ mb: 4 }} />
@@ -69,15 +69,15 @@ const TopicDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, '& li': { mb: 1.5 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Decks</strong> — groups of notes for focused study sessions. Notes always live
+        <strong>Decks</strong> - groups of notes for focused study sessions. Notes always live
         inside a Deck; a Topic can have as many Decks as you like.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Pages</strong> — rich-text documents for long-form writing, outlines, or
+        <strong>Pages</strong> - rich-text documents for long-form writing, outlines, or
         reference material related to the Topic.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Documents</strong> — uploaded or linked source materials that provide context
+        <strong>Documents</strong> - uploaded or linked source materials that provide context
         for the notes you capture.
       </Typography>
     </Box>
@@ -91,7 +91,7 @@ const TopicDoc = () => (
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
       Open the sidebar and click the <CreateNewFolderOutlinedIcon sx={{ fontSize: '1.2rem', verticalAlign: 'middle', mx: 0.5 }} /> button. Give the Topic a name
-      that reflects the subject — for example, <em>Spanish</em>, <em>Machine Learning</em>, or
+      that reflects the subject. For example, <em>Spanish</em>, <em>Machine Learning</em>, or
       <em>Project Alpha</em>. The Topic appears in your library immediately and is ready to receive content.
     </Typography>
 
@@ -101,9 +101,9 @@ const TopicDoc = () => (
       Navigating inside a Topic
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-      Clicking a Topic in the sidebar opens its workspace. The view is split into tabs —
-      switch between <strong>Decks</strong>, <strong>Notes</strong>, <strong>Pages</strong>, and
-      <strong>Documents</strong> to see the content of each type. The breadcrumb in the top bar
+      Clicking a Topic in the sidebar opens its workspace. The view is split into tabs. Switch
+      between <strong>Decks</strong>, <strong>Notes</strong>, <strong>Pages</strong>, and
+      <strong>Documents</strong> to see each type of content. The breadcrumb in the top bar
       always shows which Topic you are in.
     </Typography>
 
@@ -114,7 +114,7 @@ const TopicDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        Keep Topics broad — one per subject or project. Use Decks inside a Topic to add
+        Keep Topics broad, one per subject or project. Use Decks inside a Topic to add
         finer-grained structure.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">

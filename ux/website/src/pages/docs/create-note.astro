@@ -1,10 +1,64 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
-import DocsApp from '../../components/docs/DocsApp.jsx';
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import CreateNoteSimulation from '../../components/docs/simulations/CreateNoteSimulation.jsx';
 ---
-<BaseLayout
-  title="Create Note — memory lab"
+<DocsLayout
+  title="Create Note - memory lab"
   description="Learn how to create notes in memory lab using revision notes, flashcards, and cloze exercises with rich formatting and AI writing assistance."
 >
-  <DocsApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>Create Note</h1>
+    <p>
+      Notes can be created inside a <a href="/docs/library/deck">Deck</a> or from <strong>All Notes</strong>. Every note is
+      automatically a revision note that enters the spaced repetition schedule as soon as it's saved, so
+      you'll be prompted to review it at the right time without any extra setup.
+    </p>
+    <p>Click the note creator below to try it out. Note that the co-writer is not available in this simulation.</p>
+
+    <CreateNoteSimulation client:only="react" />
+
+    <hr />
+
+    <h2>Rich formatting</h2>
+    <p>The editor automatically applies formatting as you type.</p>
+    <ul>
+      <li><code>**bold**</code> or <code>__bold__</code></li>
+      <li><code>*italic*</code> or <code>_italic_</code></li>
+      <li><code># Heading</code>, <code>## Heading 2</code>, <code>### Heading 3</code></li>
+      <li><code>- item</code> or <code>* item</code> for bullet lists</li>
+      <li><code>1. item</code> for ordered lists</li>
+    </ul>
+
+    <hr />
+
+    <h2>Co-writer</h2>
+    <p>
+      Type <code>/</code> at the start of a line or after a space to open the co-writer. Enter a prompt
+      and the AI generates content inline at the cursor position.
+    </p>
+    <p>The generated text is highlighted and a suggestion bar appears with three options:</p>
+    <ul>
+      <li><strong>Accept</strong> - keeps the generated text</li>
+      <li><strong>Reject</strong> - removes the generated text</li>
+      <li><strong>Regenerate</strong> - generates new content without closing the bar</li>
+    </ul>
+
+    <hr />
+
+    <h2>Link notes</h2>
+    <p>
+      Type <code>[[</code> anywhere in the editor to search for a note and insert a link. Links are
+      clickable and always show the linked note's current title. You can also insert a pending link for a
+      note that doesn't exist yet. See the <a href="/docs/link-notes">Link Notes</a> page for the full workflow.
+    </p>
+
+    <hr />
+
+    <h2>Tips</h2>
+    <ul>
+      <li>Press <code>Ctrl+S</code> / <code>Cmd+S</code> or <code>Ctrl+Enter</code> / <code>Cmd+Enter</code> to save without reaching for the mouse.</li>
+      <li>Note content is required before saving. The title is optional.</li>
+      <li><code>/</code> only triggers the co-writer at the start of a line or after a space. It passes through normally mid-word.</li>
+    </ul>
+  </article>
+</DocsLayout>

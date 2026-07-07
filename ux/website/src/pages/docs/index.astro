@@ -1,10 +1,80 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
-import DocsApp from '../../components/docs/DocsApp.jsx';
+import DocsLayout from '../../layouts/DocsLayout.astro';
 ---
-<BaseLayout
-  title="Docs — memory lab"
-  description="Browse memory lab's documentation — capturing notes, spaced repetition, organising your library, and tracking your progress."
+<DocsLayout
+  title="Docs - memory lab"
+  description="Browse memory lab's documentation: capturing notes, spaced repetition, organising your library, and tracking your progress."
 >
-  <DocsApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>Documentation</h1>
+    <p>Learn how memory lab works.</p>
+
+    <h2>Capture</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:40px;">
+      <a href="/docs/create-note" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Create Note</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Create notes using revision notes, flashcards, and cloze exercises with rich formatting and AI writing assistance.</p>
+      </a>
+      <a href="/docs/link-notes" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Link Notes</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Link notes together using wiki-style [[...]] syntax.</p>
+      </a>
+    </div>
+
+    <h2>Revise</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:40px;">
+      <a href="/docs/revise" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Revision</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Learn how spaced repetition review sessions work and how to get the most out of them.</p>
+      </a>
+      <a href="/docs/spaced-repetition" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Spaced Repetition</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Learn how Memory Lab adjusts how often each note comes back based on whether you rate it Easy or Hard.</p>
+      </a>
+      <a href="/docs/flashcards" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Flashcards</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Flashcards test recall with a question side and an answer side, plus an optional hint.</p>
+      </a>
+      <a href="/docs/cloze" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Cloze</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Cloze cards blank out specific words inside a sentence, testing recall in context.</p>
+      </a>
+      <a href="/docs/revision-reminders" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Reminders</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Set up daily email reminders so you never miss a revision session.</p>
+      </a>
+    </div>
+
+    <h2>Organize</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:40px;">
+      <a href="/docs/library/topic" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Topics</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Topics organise your library as the top-level container for notes, decks, pages, and documents.</p>
+      </a>
+      <a href="/docs/library/deck" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Decks</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Decks group notes within a Topic for focused study and review sessions.</p>
+      </a>
+      <a href="/docs/library/tags" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Tags</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Tags add cross-topic labels to notes, making it easy to filter and group related content across your library.</p>
+      </a>
+    </div>
+
+    <h2>Tools</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:40px;">
+      <a href="/docs/progress" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Progress Chart</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">See how your notes progress through five learning stages on your dashboard.</p>
+      </a>
+      <a href="/docs/connections" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>Connections</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Explore your notes as a visual map and discover connections between ideas.</p>
+      </a>
+      <a href="/docs/ai-companion" style="display:block;border:1px solid rgba(0,0,0,0.12);border-radius:12px;padding:16px;text-decoration:none;color:inherit;">
+        <strong>AI Companion</strong>
+        <p style="margin:4px 0 0 0;font-size:0.875rem;">Chat with an AI that knows your notes, can quiz you, and can make changes to your library on your behalf.</p>
+      </a>
+    </div>
+  </article>
+</DocsLayout>

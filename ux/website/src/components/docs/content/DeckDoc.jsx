@@ -59,7 +59,7 @@ const DeckDoc = () => (
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
       A Deck is the home of your notes. Every note belongs to a Deck, and every Deck belongs to
-      a Topic. Use Decks to break a large subject into smaller, reviewable chunks — one Deck per
+      a Topic. Use Decks to break a large subject into smaller, focused groups. Try one Deck per
       chapter, unit, or theme.
     </Typography>
 
@@ -84,7 +84,7 @@ const DeckDoc = () => (
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
       Open a Topic and switch to the <strong>Decks</strong> tab. Click <strong>+ New Deck</strong>{' '}
-      to create one. Give it a descriptive name — for example, inside a <em>Spanish</em> Topic you
+      to create one. Give it a descriptive name. For example, inside a <em>Spanish</em> Topic you
       might create Decks called <em>Vocabulary</em>, <em>Grammar</em>, and <em>Pronunciation</em>.
     </Typography>
 
@@ -94,8 +94,8 @@ const DeckDoc = () => (
       Adding notes to a Deck
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-      Click into a Deck to open it. Use the note input at the top to add new notes directly —
-      they are automatically associated with that Deck. You can also move existing notes from
+      Click into a Deck to open it. Use the note input at the top to add new notes directly.
+      They are automatically associated with that Deck. You can also move existing notes from
       one Deck to another using the note's action menu.
     </Typography>
 
@@ -121,11 +121,11 @@ const DeckDoc = () => (
         larger ones may be worth splitting further.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        Name Decks after the unit of study rather than the date you created them — names like
-        <em> Chapter 3</em> or <em>Week 2 vocabulary</em> age better than <em>New deck</em>.
+        Name Decks after the unit of study rather than the date you created them. Names like
+        <em>Chapter 3</em> or <em>Week 2 vocabulary</em> age better than <em>New deck</em>.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        Moving a note between Decks does not affect its review schedule — progress is tied to
+        Moving a note between Decks does not affect its review schedule. Progress is tied to
         the note, not its location.
       </Typography>
     </Box>

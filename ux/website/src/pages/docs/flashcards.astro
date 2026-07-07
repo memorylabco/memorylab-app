@@ -1,10 +1,38 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
-import DocsApp from '../../components/docs/DocsApp.jsx';
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import FlashcardSimulation from '../../components/docs/simulations/FlashcardSimulation.jsx';
 ---
-<BaseLayout
-  title="Flashcards — memory lab"
+<DocsLayout
+  title="Flashcards - memory lab"
   description="Learn how flashcards test recall with a question side and an answer side, plus an optional hint."
 >
-  <DocsApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>Flashcards</h1>
+    <p>
+      A flashcard splits a note into a question side and an answer side, so revision sessions test
+      whether you can recall the answer before showing it to you.
+    </p>
+
+    <FlashcardSimulation client:only="react" />
+
+    <hr />
+
+    <h2>Front, back, and hint</h2>
+    <p>
+      The <strong>front</strong> holds the question or prompt; the <strong>back</strong> holds the
+      answer, revealed with a flip when you click <strong>Reveal Answer</strong>. An optional
+      <strong>hint</strong> can be shown without flipping the card, useful for a partial nudge before
+      you give up and reveal the full answer.
+    </p>
+
+    <hr />
+
+    <h2>When to use a flashcard</h2>
+    <p>
+      Flashcards work best for self-contained question-and-answer pairs: a definition, a translation,
+      a fact. Like any other note, flashcards are scheduled by the same spaced repetition system - rate
+      <strong>Easy</strong> or <strong>Hard</strong> after revealing the answer to control when the
+      card comes back.
+    </p>
+  </article>
+</DocsLayout>

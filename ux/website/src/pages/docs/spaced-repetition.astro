@@ -1,10 +1,80 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
-import DocsApp from '../../components/docs/DocsApp.jsx';
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import SpacedRepetitionSimulation from '../../components/docs/simulations/SpacedRepetitionSimulation.jsx';
 ---
-<BaseLayout
-  title="How Spaced Repetition Works — memory lab"
-  description="Learn how memory lab's SM-2 style algorithm adjusts review intervals and ease factors based on Easy and Hard ratings."
+<DocsLayout
+  title="How Spaced Repetition Works - memory lab"
+  description="Learn how Memory Lab adjusts how often each note comes back based on whether you rate it Easy or Hard."
 >
-  <DocsApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>How Spaced Repetition Works</h1>
+    <p>
+      Memory Lab adjusts the review schedule of each note based on how you rate it. Click Easy or
+      Hard below to see how the schedule changes.
+    </p>
+
+    <SpacedRepetitionSimulation client:only="react" />
+
+    <hr />
+
+    <h2>The interval</h2>
+    <p>
+      The interval is the number of days before a note comes back for review. It starts at 1 day and
+      grows after each review. Choosing Easy on a note you know well makes it come back far less often.
+      Choosing Hard keeps it coming back frequently until it sticks.
+    </p>
+
+    <hr />
+
+    <h2>The ease factor</h2>
+    <p>
+      Every note has an ease factor - a number that tracks how well you know it.
+      It starts at 2.5 (the maximum). Each Easy rating nudges it up by 0.10; each Hard rating
+      nudges it down by 0.15, with a floor of 1.3. A note you consistently find Easy maintains a
+      high ease factor and comes back less and less often. A note you find Hard drifts toward
+      1.3, where the gap between reviews barely grows. The system keeps returning it until it sticks.
+    </p>
+
+    <hr />
+
+    <h2>Easy vs Hard</h2>
+    <div class="compare-table">
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th>Easy</th>
+            <th>Hard</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Interval multiplier</td>
+            <td>&times; ease factor</td>
+            <td>&times; 1.2</td>
+          </tr>
+          <tr>
+            <td>Ease factor change</td>
+            <td>+0.10</td>
+            <td>&minus;0.15</td>
+          </tr>
+          <tr>
+            <td>Growth rate</td>
+            <td>Aggressive</td>
+            <td>Conservative</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <hr />
+
+    <h2>Tips</h2>
+    <ul>
+      <li>A new note always starts with a 1-day interval. It will appear the next day regardless of how easy it feels.</li>
+      <li>Consistent Easy ratings compound fast: 1 day &rarr; 3 &rarr; 8 &rarr; 20 &rarr; 50 days with a 2.5 ease factor.</li>
+      <li>Consistent Hard ratings keep the ease factor low, so the note returns frequently. This is by design - the system treats it as something that still needs more practice.</li>
+      <li>The ease factor is per note. A note you find difficult won't affect the schedule of any other note in your library.</li>
+    </ul>
+  </article>
+</DocsLayout>

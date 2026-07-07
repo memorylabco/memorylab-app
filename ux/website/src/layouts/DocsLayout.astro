@@ -1,0 +1,375 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import DocsHeader from '../components/docs/DocsHeader.jsx';
+import DocsFooter from '../components/docs/DocsFooter.jsx';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description } = Astro.props;
+const currentPath = Astro.url.pathname.replace(/\/$/, '');
+
+const NAV = [
+  {
+    section: 'Overview',
+    items: [{ label: 'Introduction', href: '/docs' }],
+  },
+  {
+    section: 'Capture',
+    items: [
+      { label: 'Create Note', href: '/docs/create-note' },
+      { label: 'Link Notes', href: '/docs/link-notes' },
+    ],
+  },
+  {
+    section: 'Revise',
+    items: [
+      { label: 'Revision', href: '/docs/revise' },
+      { label: 'Spaced Repetition', href: '/docs/spaced-repetition' },
+      { label: 'Flashcards', href: '/docs/flashcards' },
+      { label: 'Cloze', href: '/docs/cloze' },
+      { label: 'Reminders', href: '/docs/revision-reminders' },
+    ],
+  },
+  {
+    section: 'Organize',
+    items: [
+      { label: 'Topics', href: '/docs/library/topic' },
+      { label: 'Decks', href: '/docs/library/deck' },
+      { label: 'Tags', href: '/docs/library/tags' },
+    ],
+  },
+  {
+    section: 'Tools',
+    items: [
+      { label: 'Progress Chart', href: '/docs/progress' },
+      { label: 'Connections', href: '/docs/connections' },
+      { label: 'AI Companion', href: '/docs/ai-companion' },
+    ],
+  },
+];
+---
+
+<BaseLayout title={title} description={description}>
+  <div class="docs-shell">
+    <div class="docs-header-slot">
+      <DocsHeader client:only="react" />
+    </div>
+    <div class="docs-body">
+      <div class="docs-container">
+        <nav class="docs-sidebar">
+          {NAV.map((group) => (
+            <div class="nav-group">
+              <span class="nav-section-label">{group.section}</span>
+              <ul class="nav-items">
+                {group.items.map((item) => (
+                  <li>
+                    <a
+                      href={item.href}
+                      class={`nav-link${currentPath === item.href ? ' active' : ''}`}
+                    >
+                      {item.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+        <main class="docs-main">
+          <slot />
+        </main>
+      </div>
+    </div>
+    <DocsFooter client:only="react" />
+  </div>
+</BaseLayout>
+
+<style>
+  .docs-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    font-family: "Open Sans", "Helvetica", "Arial", sans-serif;
+  }
+
+  /* Reserves header height before React island mounts, preventing CLS */
+  .docs-header-slot {
+    min-height: 72px;
+  }
+
+  .docs-body {
+    flex: 1;
+    overflow-x: hidden;
+  }
+
+  .docs-container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 48px 24px;
+    display: flex;
+    gap: 48px;
+    align-items: flex-start;
+  }
+
+  /* Sidebar */
+  .docs-sidebar {
+    width: 220px;
+    flex-shrink: 0;
+    border-right: 1px solid rgba(0, 0, 0, 0.12);
+    padding-right: 16px;
+  }
+
+  .nav-group {
+    margin-bottom: 24px;
+  }
+
+  .nav-section-label {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: rgba(0, 0, 0, 0.5);
+    padding: 0 8px;
+    margin-bottom: 4px;
+  }
+
+  .nav-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .nav-link {
+    display: block;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.875rem;
+    color: rgba(0, 0, 0, 0.7);
+    text-decoration: none;
+    transition: background 0.15s;
+  }
+
+  .nav-link:hover {
+    background: rgba(0, 0, 0, 0.04);
+  }
+
+  .nav-link.active {
+    background: rgb(254, 215, 170);
+    color: rgb(229, 141, 27);
+    font-weight: 600;
+  }
+
+  /* Main content typography */
+  .docs-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .docs-main :global(article) {
+    max-width: 720px;
+  }
+
+  .docs-main :global(h1) {
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.3;
+    margin: 0 0 8px 0;
+    color: rgba(0, 0, 0, 0.87);
+  }
+
+  .docs-main :global(h2) {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.3;
+    margin: 0 0 8px 0;
+    color: rgba(0, 0, 0, 0.87);
+  }
+
+  .docs-main :global(h3) {
+    font-size: 1.25rem;
+    font-weight: 500;
+    line-height: 1.3;
+    margin: 0 0 8px 0;
+    color: rgba(0, 0, 0, 0.87);
+  }
+
+  .docs-main :global(p) {
+    font-size: 1rem;
+    line-height: 1.7;
+    color: rgba(0, 0, 0, 0.6);
+    margin: 0 0 16px 0;
+  }
+
+  .docs-main :global(hr) {
+    border: none;
+    border-top: 1px solid rgba(0, 0, 0, 0.12);
+    margin: 0 0 32px 0;
+  }
+
+  .docs-main :global(ul),
+  .docs-main :global(ol) {
+    padding-left: 24px;
+    margin: 0 0 16px 0;
+  }
+
+  .docs-main :global(li) {
+    font-size: 1rem;
+    line-height: 1.7;
+    color: rgba(0, 0, 0, 0.6);
+    margin-bottom: 8px;
+  }
+
+  .docs-main :global(li:last-child) {
+    margin-bottom: 0;
+  }
+
+  .docs-main :global(strong) {
+    font-weight: 600;
+    color: rgba(0, 0, 0, 0.87);
+  }
+
+  .docs-main :global(em) {
+    font-style: italic;
+  }
+
+  .docs-main :global(code) {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 0.875em;
+    background: rgba(0, 0, 0, 0.06);
+    padding: 0.15em 0.4em;
+    border-radius: 3px;
+    color: rgba(0, 0, 0, 0.87);
+  }
+
+  .docs-main :global(a) {
+    color: rgb(229, 141, 27);
+    text-decoration: underline;
+  }
+
+  .docs-main :global(a:hover) {
+    color: rgb(199, 111, 0);
+  }
+
+  /* Numbered steps */
+  .docs-main :global(.step) {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .docs-main :global(.step-number) {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgb(251, 167, 59);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  .docs-main :global(.step-body) {
+    flex: 1;
+  }
+
+  .docs-main :global(.step-title) {
+    font-size: 1.25rem;
+    font-weight: 900;
+    line-height: 1.2;
+    margin: 0 0 8px 0;
+    color: rgba(0, 0, 0, 0.87);
+  }
+
+  /* Stage dots for progress chart */
+  .docs-main :global(.stage-list) {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+
+  .docs-main :global(.stage-item) {
+    display: flex;
+    gap: 16px;
+  }
+
+  .docs-main :global(.stage-dot) {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    margin-top: 3px;
+  }
+
+  /* Compare table */
+  .docs-main :global(.compare-table) {
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 32px;
+  }
+
+  .docs-main :global(.compare-table table) {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .docs-main :global(.compare-table th) {
+    padding: 8px 16px;
+    background: rgba(0, 0, 0, 0.04);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: rgba(0, 0, 0, 0.87);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+    text-align: left;
+  }
+
+  .docs-main :global(.compare-table th:not(:first-child)) {
+    border-left: 1px solid rgba(0, 0, 0, 0.12);
+  }
+
+  .docs-main :global(.compare-table td) {
+    padding: 10px 16px;
+    font-size: 0.875rem;
+    color: rgba(0, 0, 0, 0.6);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  }
+
+  .docs-main :global(.compare-table td:not(:first-child)) {
+    border-left: 1px solid rgba(0, 0, 0, 0.12);
+  }
+
+  .docs-main :global(.compare-table tr:last-child td) {
+    border-bottom: none;
+  }
+
+  .docs-main :global(.compare-table tr:nth-child(even) td) {
+    background: rgba(0, 0, 0, 0.02);
+  }
+
+  /* SVG diagrams */
+  .docs-main :global(.diagram) {
+    display: flex;
+    justify-content: center;
+    margin: 32px 0;
+  }
+
+  @media (max-width: 899px) {
+    .docs-sidebar {
+      display: none;
+    }
+    .docs-container {
+      padding: 32px 16px;
+    }
+  }
+</style>

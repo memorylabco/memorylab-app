@@ -84,7 +84,7 @@ const RevisionDoc = () => (
       Revision
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-      Every note you save enters a spaced repetition schedule — memory lab surfaces it for review at
+      Every note you save enters a spaced repetition schedule. Memory Lab brings it back for review at
       increasing intervals, so you spend time on what you're about to forget, not what you already know.
     </Typography>
 
@@ -97,19 +97,19 @@ const RevisionDoc = () => (
     </Typography>
     <Box component="ol" sx={{ pl: 2.5, mb: 4, '& li': { mb: 1.5 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Start screen</strong> — shows how many notes are due. Optionally filter to a specific Deck,
+        <strong>Start screen</strong> - shows how many notes are due. Optionally filter to a specific Deck,
         then click <strong>Start Revision Session</strong>.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Review card</strong> — read the note and try to recall the idea before looking at the rating
+        <strong>Review card</strong> - read the note and try to recall the idea before looking at the rating
         buttons.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Rate difficulty</strong> — choose <strong>Easy</strong> or <strong>Hard</strong> based on
+        <strong>Rate difficulty</strong> - choose <strong>Easy</strong> or <strong>Hard</strong> based on
         how well you recalled.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Repeat</strong> — the next due note appears automatically until the session is complete.
+        <strong>Repeat</strong> - the next due note appears automatically until the session is complete.
       </Typography>
     </Box>
 
@@ -123,12 +123,10 @@ const RevisionDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, mb: 2, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Easy</strong> — you recalled confidently. The interval grows; the note won't appear again
-        for longer.
+        <strong>Easy</strong> - you recalled it confidently. The note will come back less often.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        <strong>Hard</strong> — you struggled or forgot. The interval shrinks; the note comes back sooner
-        for extra practice.
+        <strong>Hard</strong> - you struggled or forgot. The note will come back sooner for extra practice.
       </Typography>
     </Box>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
@@ -154,15 +152,15 @@ const RevisionDoc = () => (
     </Typography>
     <Box component="ul" sx={{ pl: 2.5, '& li': { mb: 1 } }}>
       <Typography component="li" variant="body1" color="text.secondary">
-        Rate honestly — the algorithm only works if you rate how well you actually recalled, not how well
-        you wanted to.
+        Rate honestly. The system only works if your ratings reflect how well you actually remembered,
+        not how well you wanted to.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        Short daily sessions beat long infrequent ones — the scheduler surfaces notes at the optimal moment,
-        and reviewing late resets the interval.
+        Short daily sessions beat long infrequent ones. Memory Lab surfaces notes at the right moment,
+        and reviewing late can reset your progress.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
-        Notes you rate Hard repeatedly appear more often until they stick — don't skip them.
+        Notes you rate Hard repeatedly will keep coming back until they stick. Don't skip them.
       </Typography>
       <Typography component="li" variant="body1" color="text.secondary">
         Use the AI assistant during a session to go deeper on a note you're struggling with, then rate it

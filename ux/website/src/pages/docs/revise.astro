@@ -1,10 +1,60 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
-import DocsApp from '../../components/docs/DocsApp.jsx';
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import RevisionSimulation from '../../components/docs/simulations/RevisionSimulation.jsx';
 ---
-<BaseLayout
-  title="Revision — memory lab"
+<DocsLayout
+  title="Revision - memory lab"
   description="Learn how spaced repetition works in memory lab and how to get the most out of your revision sessions."
 >
-  <DocsApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>Revision</h1>
+    <p>
+      Every note you save enters a spaced repetition schedule. Memory Lab brings it back for review at
+      increasing intervals, so you spend time on what you're about to forget, not what you already know.
+    </p>
+
+    <RevisionSimulation client:only="react" />
+
+    <hr />
+
+    <h2>How a session works</h2>
+    <ol>
+      <li><strong>Start screen</strong> - shows how many notes are due. Optionally filter to a specific Deck, then click <strong>Start Revision Session</strong>.</li>
+      <li><strong>Review card</strong> - read the note and try to recall the idea before looking at the rating buttons.</li>
+      <li><strong>Rate difficulty</strong> - choose <strong>Easy</strong> or <strong>Hard</strong> based on how well you recalled.</li>
+      <li><strong>Repeat</strong> - the next due note appears automatically until the session is complete.</li>
+    </ol>
+
+    <hr />
+
+    <h2>Rating difficulty</h2>
+    <p>Your rating after each card adjusts when that note comes back:</p>
+    <ul>
+      <li><strong>Easy</strong> - you recalled it confidently. The note will come back less often.</li>
+      <li><strong>Hard</strong> - you struggled or forgot. The note will come back sooner for extra practice.</li>
+    </ul>
+    <p>
+      Over time, consistently rating a note Easy moves it into long-term memory with review intervals of
+      weeks or months. This compounding is what makes spaced repetition efficient.
+    </p>
+
+    <hr />
+
+    <h2>Deck filter</h2>
+    <p>
+      On the start screen, select one or more Decks to limit the session to notes from those Decks.
+      Useful when you want to focus on a specific subject before an exam or study block, rather than
+      reviewing everything that happens to be due.
+    </p>
+
+    <hr />
+
+    <h2>Tips</h2>
+    <ul>
+      <li>Rate honestly. The system only works if your ratings reflect how well you actually remembered, not how well you wanted to.</li>
+      <li>Short daily sessions beat long infrequent ones. Memory Lab surfaces notes at the right moment, and reviewing late can reset your progress.</li>
+      <li>Notes you rate Hard repeatedly will keep coming back until they stick. Don't skip them.</li>
+      <li>Use the AI Companion during a session to go deeper on a note you're struggling with, then rate it Hard so it returns soon.</li>
+    </ul>
+  </article>
+</DocsLayout>

@@ -47,12 +47,12 @@ const ClozeDoc = () => (
     <Divider sx={{ mb: 4 }} />
 
     <Typography variant="h2" gutterBottom>
-      The blank syntax
+      Marking blanks
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-      Wrap the answer in double curly braces — <strong>{'{{answer}}'}</strong> — anywhere inside the
-      text. Before reveal, each blank renders as a grey block sized to the answer's length; after
-      reveal, the answer appears highlighted in place.
+      Wrap the answer in double curly braces like <strong>{'{{answer}}'}</strong> anywhere inside the
+      text. Before you reveal, each blank shows as a grey box. After you reveal, the answer appears
+      highlighted in place.
     </Typography>
 
     <Divider sx={{ mb: 4 }} />
@@ -61,9 +61,9 @@ const ClozeDoc = () => (
       When to use cloze over a flashcard
     </Typography>
     <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-      Cloze fits better when the term only makes sense within its surrounding sentence — a date, a
-      formula, a specific word in a quote — where a flashcard's separate front/back split would lose
-      that context. Cloze cards are scheduled by the same spaced repetition system as flashcards and
+      Cloze works best when the answer only makes sense in its surrounding sentence, like a date, a
+      formula, or a specific word in a quote. Splitting these into a separate question and answer
+      would lose that context. Cloze cards are reviewed on the same schedule as flashcards and
       revision notes.
     </Typography>
   </Box>

@@ -18,6 +18,8 @@ import RevisionDoc from './content/RevisionDoc';
 import SpacedRepetitionDoc from './content/SpacedRepetitionDoc';
 import FlashcardDoc from './content/FlashcardDoc';
 import ClozeDoc from './content/ClozeDoc';
+import RevisionRemindersDoc from './content/RevisionRemindersDoc';
+import AIAssistantDoc from './content/AIAssistantDoc';
 
 const CONTENT = {
   '/docs': OutlineDoc,
@@ -29,13 +31,15 @@ const CONTENT = {
   '/docs/spaced-repetition': SpacedRepetitionDoc,
   '/docs/flashcards': FlashcardDoc,
   '/docs/cloze': ClozeDoc,
+  '/docs/revision-reminders': RevisionRemindersDoc,
+  '/docs/ai-companion': AIAssistantDoc,
   '/docs/library/topic': TopicDoc,
   '/docs/library/deck': DeckDoc,
   '/docs/library/tags': TagsDoc,
 };
 
-const DocsApp = () => {
-  const path = typeof window !== 'undefined' ? window.location.pathname : '/docs';
+const DocsApp = ({ pathname }) => {
+  const path = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/docs');
   const Content = CONTENT[path] ?? OutlineDoc;
   return (
     <ThemeProvider theme={theme}>
