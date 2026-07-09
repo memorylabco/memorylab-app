@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
+import CssBaseline from '@mui/material/CssBaseline';
 import { Box } from '@mui/material';
 import theme from '../../theme';
 import FlashCard from '@shared/revision/FlashCard';
@@ -24,6 +25,7 @@ const FlashcardSimulationInner = () => {
 
 const FlashcardSimulation = () => (
   <ThemeProvider theme={theme}>
+    <CssBaseline />
     <FlashcardSimulationInner />
   </ThemeProvider>
 );

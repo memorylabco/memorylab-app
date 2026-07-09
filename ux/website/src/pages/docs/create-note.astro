@@ -9,14 +9,16 @@ import CreateNoteSimulation from '../../components/docs/simulations/CreateNoteSi
   <article>
     <h1>Create Note</h1>
     <p>
-      Notes can be created inside a <a href="/docs/library/deck">Deck</a> or from <strong>All Notes</strong>. Every note is
+      Notes can be created inside a <a href="/docs/decks">Deck</a> or from <strong>All Notes</strong>. Every note is
       automatically a revision note that enters the spaced repetition schedule as soon as it's saved, so
       you'll be prompted to review it at the right time without any extra setup.
     </p>
     <p>Click the note creator below to try it out. Note that the co-writer is not available in this simulation.</p>
+  </article>
 
-    <CreateNoteSimulation client:only="react" />
+  <div class="sim-wrap"><CreateNoteSimulation client:only="react" /></div>
 
+  <article>
     <hr />
 
     <h2>Rich formatting</h2>

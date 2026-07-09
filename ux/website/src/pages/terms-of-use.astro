@@ -1,10 +1,122 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-import TermsOfUseApp from '../components/landing/TermsOfUseApp.jsx';
+import DocsLayout from '../layouts/DocsLayout.astro';
 ---
-<BaseLayout
+<DocsLayout
   title="Terms of Use — memory lab"
   description="Read memory lab's terms of use — the rules and conditions for using our service."
+  showSidebar={false}
 >
-  <TermsOfUseApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>Terms of Use</h1>
+    <p>Effective: November 14, 2025</p>
+    <p>Last updated: November 14, 2025</p>
+
+    <h2>1. Acceptance of Terms</h2>
+    <p>By accessing or using Memory Lab ("the Service"), you agree to be bound by these Terms of Use ("Terms"). If you do not agree to these Terms, please do not use the Service.</p>
+
+    <hr />
+
+    <h2>2. Description of Service</h2>
+    <p>Memory Lab is a learning platform that helps users capture, organize, and review information using spaced repetition techniques. The Service includes web and browser extension applications, note-taking features, flashcards, and revision scheduling.</p>
+
+    <hr />
+
+    <h2>3. User Accounts</h2>
+    <p><strong>Registration:</strong> You must create an account to use certain features of the Service. You agree to provide accurate, current, and complete information during registration.</p>
+    <p><strong>Account Security:</strong> You are responsible for maintaining the confidentiality of your account credentials and for all activities that occur under your account.</p>
+    <p><strong>Account Termination:</strong> We reserve the right to suspend or terminate your account if you violate these Terms or engage in fraudulent or illegal activities.</p>
+
+    <hr />
+
+    <h2>4. User Content</h2>
+    <p><strong>Ownership:</strong> You retain ownership of all content you create and store in Memory Lab ("User Content"). By using the Service, you grant us a license to store, process, and display your User Content solely for the purpose of providing the Service.</p>
+    <p><strong>Responsibility:</strong> You are solely responsible for your User Content. You represent that you have all necessary rights to the content you upload and that your content does not violate any laws or third-party rights.</p>
+    <p><strong>Prohibited Content:</strong> You may not upload content that is illegal, harmful, threatening, abusive, harassing, defamatory, vulgar, obscene, or otherwise objectionable.</p>
+
+    <hr />
+
+    <h2>5. Acceptable Use</h2>
+    <p>You agree not to:</p>
+    <ul>
+      <li>Use the Service for any illegal purpose or in violation of any laws</li>
+      <li>Attempt to gain unauthorized access to the Service or other users' accounts</li>
+      <li>Interfere with or disrupt the Service or servers</li>
+      <li>Use automated systems to access the Service without authorization</li>
+      <li>Reverse engineer, decompile, or disassemble any part of the Service</li>
+      <li>Remove or modify any copyright, trademark, or proprietary notices</li>
+      <li>Share your account credentials with others</li>
+    </ul>
+
+    <hr />
+
+    <h2>6. Intellectual Property</h2>
+    <p>The Service and its original content (excluding User Content), features, and functionality are owned by Memory Lab and are protected by international copyright, trademark, patent, trade secret, and other intellectual property laws.</p>
+
+    <hr />
+
+    <h2>7. Subscription and Payment</h2>
+    <p><strong>Free and Paid Plans:</strong> Memory Lab offers both free and paid subscription plans. Pricing and features are subject to change with notice.</p>
+    <p><strong>Billing:</strong> Paid subscriptions are billed in advance on a recurring basis. You authorize us to charge your payment method for the applicable subscription fees.</p>
+    <p><strong>Cancellation:</strong> You may cancel your subscription at any time. Upon cancellation, you will retain access until the end of your current billing period.</p>
+    <p><strong>Refunds:</strong> Subscription fees are generally non-refundable except as required by law or as otherwise stated in our refund policy.</p>
+
+    <hr />
+
+    <h2>8. AI Features</h2>
+    <p>Memory Lab may use artificial intelligence to enhance your learning experience, including note completion and content suggestions. AI-generated content is provided "as is" and should be reviewed for accuracy. We are not responsible for errors or inaccuracies in AI-generated content.</p>
+
+    <hr />
+
+    <h2>9. Privacy</h2>
+    <p>Your use of the Service is also governed by our Privacy Policy, which is incorporated into these Terms by reference. Please review our Privacy Policy to understand our data practices.</p>
+
+    <hr />
+
+    <h2>10. Disclaimers</h2>
+    <p>THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED. WE DO NOT WARRANT THAT THE SERVICE WILL BE UNINTERRUPTED, SECURE, OR ERROR-FREE.</p>
+    <p>Memory Lab is a learning tool and should not be relied upon as a substitute for professional advice or education. We are not responsible for your learning outcomes or the accuracy of content you create.</p>
+
+    <hr />
+
+    <h2>11. Limitation of Liability</h2>
+    <p>TO THE MAXIMUM EXTENT PERMITTED BY LAW, MEMORY LAB SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR ANY LOSS OF PROFITS OR REVENUES, WHETHER INCURRED DIRECTLY OR INDIRECTLY, OR ANY LOSS OF DATA, USE, GOODWILL, OR OTHER INTANGIBLE LOSSES.</p>
+    <p>IN NO EVENT SHALL OUR TOTAL LIABILITY EXCEED THE AMOUNT YOU PAID US IN THE TWELVE (12) MONTHS PRECEDING THE EVENT GIVING RISE TO THE CLAIM.</p>
+
+    <hr />
+
+    <h2>12. Indemnification</h2>
+    <p>You agree to indemnify and hold Memory Lab harmless from any claims, losses, damages, liabilities, and expenses (including legal fees) arising from your use of the Service, your User Content, or your violation of these Terms.</p>
+
+    <hr />
+
+    <h2>13. Modifications to Terms</h2>
+    <p>We reserve the right to modify these Terms at any time. We will notify you of material changes by posting the updated Terms on this page and updating the "Last updated" date. Your continued use of the Service after changes become effective constitutes acceptance of the modified Terms.</p>
+
+    <hr />
+
+    <h2>14. Modifications to Service</h2>
+    <p>We reserve the right to modify or discontinue the Service (or any part thereof) at any time, with or without notice. We shall not be liable to you or any third party for any modification, suspension, or discontinuance of the Service.</p>
+
+    <hr />
+
+    <h2>15. Governing Law</h2>
+    <p>These Terms shall be governed by and construed in accordance with the laws of the jurisdiction in which Memory Lab operates, without regard to its conflict of law provisions.</p>
+
+    <hr />
+
+    <h2>16. Dispute Resolution</h2>
+    <p>Any disputes arising out of or relating to these Terms or the Service shall be resolved through binding arbitration, except that either party may seek injunctive relief in court to protect intellectual property rights.</p>
+
+    <hr />
+
+    <h2>17. Severability</h2>
+    <p>If any provision of these Terms is found to be unenforceable or invalid, that provision shall be limited or eliminated to the minimum extent necessary, and the remaining provisions shall remain in full force and effect.</p>
+
+    <hr />
+
+    <h2>18. Contact Information</h2>
+    <p>If you have any questions about these Terms, please contact us at:</p>
+    <p>📧 <a href="mailto:info@memorylab.co">info@memorylab.co</a></p>
+    <p>🌐 <a href="https://memorylab.co" target="_blank" rel="noopener noreferrer">https://memorylab.co</a></p>
+  </article>
+</DocsLayout>

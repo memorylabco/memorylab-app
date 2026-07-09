@@ -1,5 +1,6 @@
 import React from 'react';
 import { ThemeProvider } from '@mui/material/styles';
+import CssBaseline from '@mui/material/CssBaseline';
 import { Box, Typography } from '@mui/material';
 import theme from '../../theme';
 import NoteGraph from '@shared/components/graph/NoteGraph';
@@ -30,6 +31,7 @@ const GraphSimulationInner = () => (
 
 const GraphSimulation = () => (
   <ThemeProvider theme={theme}>
+    <CssBaseline />
     <GraphSimulationInner />
   </ThemeProvider>
 );

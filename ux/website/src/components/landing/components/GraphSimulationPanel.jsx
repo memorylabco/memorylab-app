@@ -12,22 +12,7 @@ const MOCK_NOTES = [
   { id: 'n7', title: 'Spaced Repetition',   content: 'Amplifies [[n6|Active Recall]]. See also [[Productive Struggle]].' },
 ];
 
-const BULLETS = [
-  {
-    label: 'Link ideas with [[wiki-links]]',
-    body: 'Type [[note title]] inside any note to connect two concepts. Build chains of understanding, not isolated silos.',
-  },
-  {
-    label: 'AI surfaces what\'s related',
-    body: 'As you capture ideas, your AI companion searches your existing notes and suggests related concepts.',
-  },
-  {
-    label: 'Watch your knowledge graph grow',
-    body: 'The connections view reveals clusters, gaps, and how deeply you\'ve explored a topic — at a glance.',
-  },
-];
-
-const ElaborativeLearningSection = () => {
+const GraphSimulationPanel = () => {
   const [activated, setActivated] = useState(false);
   const [hovered, setHovered] = useState(false);
   const graphRef = useRef(null);
@@ -45,17 +30,7 @@ const ElaborativeLearningSection = () => {
   }, [activated]);
 
   return (
-  <Box
-    sx={{
-      display: 'flex',
-      flexDirection: { xs: 'column', md: 'row' },
-      alignItems: 'stretch',
-      gap: { xs: 4, md: 6 },
-      mt: 6,
-    }}
-  >
-    {/* Left: graph simulation */}
-    <Box sx={{ flex: '1 1 50%', display: 'flex', flexDirection: 'column' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <Box
         ref={graphRef}
         sx={{
@@ -116,44 +91,7 @@ const ElaborativeLearningSection = () => {
           : 'Click the graph to interact.'}
       </Typography>
     </Box>
-
-    {/* Right: bullets */}
-    <Box sx={{ flex: '1 1 50%', textAlign: 'left', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-      <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0 }}>
-        {BULLETS.map(({ label, body }) => (
-          <Box
-            key={label}
-            component="li"
-            sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, mb: 2.5 }}
-          >
-            <Box
-              sx={{
-                mt: '5px',
-                flexShrink: 0,
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                bgcolor: 'primary.main',
-              }}
-            />
-            <Box>
-              <Typography
-                component="span"
-                variant="h3"
-                sx={{ color: '#333', display: 'block', mb: 0.5 }}
-              >
-                {label}
-              </Typography>
-              <Typography variant="body1" sx={{ color: '#666' }}>
-                {body}
-              </Typography>
-            </Box>
-          </Box>
-        ))}
-      </Box>
-    </Box>
-  </Box>
   );
 };
 
-export default ElaborativeLearningSection;
+export default GraphSimulationPanel;

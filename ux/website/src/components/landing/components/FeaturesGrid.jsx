@@ -54,7 +54,7 @@ const FEATURES = [
     title: 'Knowledge Base',
     tagline: 'Organise your learning',
     comingSoon: false,
-    url: '/docs/library/topic',
+    url: '/docs/topics',
   },
   {
     id: 'progress-tracking',

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
+import CssBaseline from '@mui/material/CssBaseline';
 import { Box } from '@mui/material';
 import theme from '../../theme';
 import ClozeCard from '@shared/revision/ClozeCard';
@@ -23,6 +24,7 @@ const ClozeSimulationInner = () => {
 
 const ClozeSimulation = () => (
   <ThemeProvider theme={theme}>
+    <CssBaseline />
     <ClozeSimulationInner />
   </ThemeProvider>
 );

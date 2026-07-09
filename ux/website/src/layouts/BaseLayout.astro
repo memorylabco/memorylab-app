@@ -1,4 +1,6 @@
 ---
+import '../styles/global.css';
+
 interface Props {
   title: string;
   description?: string;
@@ -35,6 +37,7 @@ const canonicalUrl = og?.url ?? new URL(Astro.url.pathname, Astro.site).href;
       <meta name="twitter:image" content={og.image} />
     </>}
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+    <style is:global>*, *::before, *::after { box-sizing: border-box; }</style>
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700;900&display=swap" rel="stylesheet" />
@@ -47,7 +50,7 @@ const canonicalUrl = og?.url ?? new URL(Astro.url.pathname, Astro.site).href;
       gtag('config', 'G-KXPHE8ZDQY');
     </script>
   </head>
-  <body style="margin: 0; padding: 0;">
+  <body style="margin: 0; padding: 0; line-height: 2;">
     <slot />
   </body>
 </html>

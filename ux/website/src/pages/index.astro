@@ -1,6 +1,15 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import LandingPageApp from '../components/landing/LandingPageApp.jsx';
+import DocsHeader from '../components/docs/DocsHeader.astro';
+import LandingFooter from '../components/landing/LandingFooter.astro';
+import LoginModalIsland from '../components/landing/islands/LoginModalIsland.jsx';
+import KnowledgeGraphIsland from '../components/landing/islands/KnowledgeGraphIsland.jsx';
+import RevisionIsland from '../components/landing/islands/RevisionIsland.jsx';
+import FeaturesGridIsland from '../components/landing/islands/FeaturesGridIsland.jsx';
+
+const CHROME_STORE_URL = 'https://chromewebstore.google.com/detail/memorylabco/ghocgpchgoimajkinghlhhjcmbbdoiom?hl=en-GB&utm_source=ext_sidebar';
+const APP_URL = import.meta.env.PUBLIC_APP_URL || 'http://localhost:3000';
+const VIDEO_ID = 'CQHEqzksIBs';
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -12,7 +21,15 @@ const jsonLd = {
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "description": "Capture ideas at the moment you encounter them, link them into a personal knowledge graph, and retain what you learn with spaced repetition.",
 };
+
+const SECTION_HEADING = "m-0 mb-4 font-sans text-[4rem] max-md:text-[3rem] max-sm:text-[2.5rem] max-[479px]:text-[2rem] font-semibold leading-[1.2] text-[#333]";
+const SECTION_SUBTITLE = "m-0 mx-auto max-w-[1000px] text-[1.5rem] max-md:text-[1.25rem] max-sm:text-[1.125rem] max-[479px]:text-base text-[#666] leading-[1.6]";
+const CONTAINER = "mx-auto box-border max-w-[1200px] px-6 max-sm:px-4 text-center";
+const BULLET_ITEM = "flex items-start gap-3 mb-5";
+const BULLET_LABEL = "mb-1 block text-[1.25rem] font-medium text-[#333] not-italic";
+const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
 ---
+
 <BaseLayout
   title="memory lab - Let your knowledge compound"
   description="Capture ideas at the moment you encounter them, link them into a personal knowledge graph, and retain what you learn - memory lab turns your forgetting curve into a learning curve."
@@ -24,5 +41,530 @@ const jsonLd = {
   }}
   jsonLd={jsonLd}
 >
-  <LandingPageApp client:only="react" />
+  <div class="landing-shell flex min-h-screen flex-col font-sans">
+    <DocsHeader />
+
+    <main class="landing-main flex-1 overflow-x-hidden">
+
+      <!-- Hero -->
+      <section id="getting-started" class={`${CONTAINER} mt-[var(--space-hero-top)]`}>
+        <h1 class="m-0 mb-6 font-sans text-[4rem] max-md:text-[3rem] max-sm:text-[2.5rem] max-[479px]:text-[2rem] font-semibold leading-[1.2] text-[#333]">
+          Let your knowledge <span class="text-primary">compound</span>.
+        </h1>
+        <p class="m-0 mx-auto max-w-[1000px] text-[1.5rem] max-md:text-[1.25rem] max-sm:text-[1.125rem] text-[#666] leading-[1.6]">
+          One place to capture what you learn, connect it to what you know, and retain what you're about to forget.
+        </p>
+        <div class="login-wrap mx-auto mt-[30px] flex max-w-[400px] flex-col items-center gap-4">
+          <button type="button" class="login-cta-primary js-open-login">Get memory lab free</button>
+          <a href={`${APP_URL}/login?autoTrigger=guest`} class="login-cta-guest">Try as a guest</a>
+        </div>
+      </section>
+
+      <!-- Video -->
+      <div id="demo" class="mx-auto box-border max-w-[1200px] px-12 max-md:px-6 max-sm:px-4 mt-[var(--space-section)] mb-[var(--space-feature-gap)]">
+        <div class="video-frame" id="video-frame" data-video-id={VIDEO_ID}>
+          <div class="video-player-slot">
+            <div id="video-player"></div>
+          </div>
+          <button
+            type="button"
+            class="video-overlay"
+            id="video-overlay"
+            style={`background-image: url('https://img.youtube.com/vi/${VIDEO_ID}/maxresdefault.jpg')`}
+            aria-label="Play video: See how it works"
+          >
+            <span class="video-play-btn">
+              <svg viewBox="0 0 24 24" width="40" height="40" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            </span>
+            <span class="video-overlay-text">See how it works</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Social Proof -->
+      <section class={`${CONTAINER} mt-[var(--space-section)]`}>
+        <p class="m-0 mb-8 text-[0.75rem] font-medium tracking-[0.08em] uppercase text-[#999]">Used by language learners, professionals, and students from</p>
+        <div class="flex flex-wrap items-center justify-center gap-16 max-md:gap-8 max-sm:gap-6">
+          <img src="/img/microsoft-logo.png" alt="Microsoft" class="h-9 max-md:h-7 w-auto max-w-[140px] object-contain grayscale opacity-55 transition-[opacity,filter] duration-200 [transition-timing-function:ease] hover:grayscale-0 hover:opacity-100" />
+          <img src="/img/the-university-of-melbourne-logo.png" alt="University of Melbourne" class="h-9 max-md:h-7 w-auto max-w-[140px] object-contain grayscale opacity-55 transition-[opacity,filter] duration-200 [transition-timing-function:ease] hover:grayscale-0 hover:opacity-100" />
+          <img src="/img/rmit-university-logo.png" alt="RMIT University" class="h-9 max-md:h-7 w-auto max-w-[140px] object-contain grayscale opacity-55 transition-[opacity,filter] duration-200 [transition-timing-function:ease] hover:grayscale-0 hover:opacity-100" />
+          <img src="/img/acu-logo.png" alt="Australian Catholic University" class="h-9 max-md:h-7 w-auto max-w-[140px] object-contain grayscale opacity-55 transition-[opacity,filter] duration-200 [transition-timing-function:ease] hover:grayscale-0 hover:opacity-100" />
+        </div>
+      </section>
+
+      <!-- Chrome Extension -->
+      <section class={`${CONTAINER} mt-[var(--space-feature-gap)]`}>
+        <h2 class={SECTION_HEADING}>Capture at the encounter.</h2>
+        <p class={SECTION_SUBTITLE}>Research shows the best time to capture an idea is the moment you encounter it. Save notes while you browse, without switching tabs.</p>
+        <div class="flex flex-row items-center gap-12 mt-12 max-sm:flex-col max-sm:gap-8">
+          <ul class="m-0 flex-[1_1_50%] list-none self-center p-0 text-left">
+            <li class={BULLET_ITEM}>
+              <span class="mt-4 h-2 w-2 flex-shrink-0 rounded-full bg-primary"></span>
+              <div>
+                <strong class={BULLET_LABEL}>Capture without switching tabs</strong>
+                <p class={BULLET_BODY}>The side panel lets you save a note without leaving the page you're reading.</p>
+              </div>
+            </li>
+            <li class={BULLET_ITEM}>
+              <span class="mt-4 h-2 w-2 flex-shrink-0 rounded-full bg-primary"></span>
+              <div>
+                <strong class={BULLET_LABEL}>Highlight to capture</strong>
+                <p class={BULLET_BODY}>Select any text on a page, right-click, and choose "Save to MemoryLab". Your AI companion turns it into a revision note instantly.</p>
+              </div>
+            </li>
+            <li class={BULLET_ITEM}>
+              <span class="mt-4 h-2 w-2 flex-shrink-0 rounded-full bg-primary"></span>
+              <div>
+                <strong class={BULLET_LABEL}>Enters your review schedule immediately</strong>
+                <p class={BULLET_BODY}>Every note captured feeds directly into spaced repetition, no manual sorting needed.</p>
+              </div>
+            </li>
+          </ul>
+          <div class="flex flex-[1_1_50%] flex-col items-center">
+            <a href={CHROME_STORE_URL} target="_blank" rel="noopener noreferrer" class="chrome-icon-badge">
+              <img src="/img/logo.png" alt="Memory Lab Chrome Extension" class="h-[150px] w-[150px] object-contain" />
+            </a>
+            <a href={CHROME_STORE_URL} target="_blank" rel="noopener noreferrer" class="btn-primary">
+              Add to Chrome — it's free
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Knowledge Graph -->
+      <section class={`${CONTAINER} mt-[var(--space-section)]`}>
+        <h2 class={SECTION_HEADING}>Build your knowledge graph.</h2>
+        <p class={SECTION_SUBTITLE}>Every note you write becomes a building block. Link ideas across topics and watch a personal knowledge graph emerge.</p>
+        <div class="flex flex-row items-stretch gap-12 mt-12 max-sm:flex-col max-sm:gap-8">
+          <div class="sim-wrap sim-wrap-graph flex flex-[1_1_50%] flex-col">
+            <KnowledgeGraphIsland client:only="react" />
+          </div>
+          <ul class="m-0 flex-[1_1_50%] list-none self-center p-0 text-left">
+            <li class={BULLET_ITEM}>
+              <span class="mt-4 h-2 w-2 flex-shrink-0 rounded-full bg-primary"></span>
+              <div>
+                <strong class={BULLET_LABEL}>Link ideas with [[wiki-links]]</strong>
+                <p class={BULLET_BODY}>Type [[note title]] inside any note to connect two concepts. Build chains of understanding, not isolated silos.</p>
+              </div>
+            </li>
+            <li class={BULLET_ITEM}>
+              <span class="mt-4 h-2 w-2 flex-shrink-0 rounded-full bg-primary"></span>
+              <div>
+                <strong class={BULLET_LABEL}>AI surfaces what's related</strong>
+                <p class={BULLET_BODY}>As you capture ideas, your AI companion searches your existing notes and suggests related concepts.</p>
+              </div>
+            </li>
+            <li class={BULLET_ITEM}>
+              <span class="mt-4 h-2 w-2 flex-shrink-0 rounded-full bg-primary"></span>
+              <div>
+                <strong class={BULLET_LABEL}>Watch your knowledge graph grow</strong>
+                <p class={BULLET_BODY}>The connections view reveals clusters, gaps, and how deeply you've explored a topic — at a glance.</p>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Spaced Repetition -->
+      <section class={`${CONTAINER} mt-[var(--space-section)]`}>
+        <h2 class={SECTION_HEADING}>Turn your forgetting curve into a learning curve.</h2>
+        <p class={SECTION_SUBTITLE}>Memory Lab surfaces each note at the exact moment you're about to forget it with spaced repetition, so every review session is worth your time.</p>
+        <div class="flex flex-row items-stretch gap-12 mt-12 max-sm:flex-col max-sm:gap-8">
+          <ul class="m-0 flex-[1_1_40%] list-none self-center p-0 text-left">
+            <li class={BULLET_ITEM}>
+              <span class="mt-4 h-2 w-2 flex-shrink-0 rounded-full bg-primary"></span>
+              <div>
+                <strong class={BULLET_LABEL}>Review at the right moment</strong>
+                <p class={BULLET_BODY}>Notes surface just before you're about to forget them, not too early, not too late.</p>
+              </div>
+            </li>
+            <li class={BULLET_ITEM}>
+              <span class="mt-4 h-2 w-2 flex-shrink-0 rounded-full bg-primary"></span>
+              <div>
+                <strong class={BULLET_LABEL}>Rate Easy or Hard</strong>
+                <p class={BULLET_BODY}>Your rating adjusts the next interval. Harder notes come back sooner; confident recalls space out further.</p>
+              </div>
+            </li>
+            <li class={BULLET_ITEM}>
+              <span class="mt-4 h-2 w-2 flex-shrink-0 rounded-full bg-primary"></span>
+              <div>
+                <strong class={BULLET_LABEL}>Build long-term memory</strong>
+                <p class={BULLET_BODY}>Consistent short sessions compound over time, moving knowledge from short-term recall into lasting memory.</p>
+              </div>
+            </li>
+          </ul>
+          <div class="sim-wrap sim-wrap-revision flex flex-[1_1_60%] flex-col">
+            <RevisionIsland client:only="react" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Features -->
+      <section class={`${CONTAINER} mt-[var(--space-section)]`}>
+        <h2 class={SECTION_HEADING}>Everything you need to learn deeply.</h2>
+        <p class={SECTION_SUBTITLE}>AI-powered tools, offline-first architecture, and proven learning science — designed to help you learn.</p>
+        <div class="sim-wrap">
+          <FeaturesGridIsland client:only="react" />
+        </div>
+      </section>
+
+      <!-- Security -->
+      <section class={`${CONTAINER} mt-[var(--space-section)]`}>
+        <h2 class={SECTION_HEADING}>Your data, backed up and secure.</h2>
+        <p class={SECTION_SUBTITLE}>When you log in, your notes are automatically backed up to the cloud — keeping everything in sync across all your browsers and devices. Your data is encrypted in transit and securely stored at rest, so your knowledge stays private and accessible only to you.</p>
+        <div class="mt-8 flex justify-center gap-12 max-sm:gap-6" aria-hidden="true">
+          <svg class="h-32 w-32 max-md:h-24 max-md:w-24 max-sm:h-16 max-sm:w-16 fill-primary" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path opacity="0.3" d="M6 20h12V10H6zm6-7c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2"/>
+            <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2M9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9zm9 14H6V10h12zm-6-3c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2"/>
+          </svg>
+          <svg class="h-32 w-32 max-md:h-24 max-md:w-24 max-sm:h-16 max-sm:w-16 fill-primary" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path opacity="0.3" d="M12 3.19 5 6.3V12h7v8.93c3.72-1.15 6.47-4.82 7-8.94h-7z"/>
+            <path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5zm0 19.93V12H5V6.3l7-3.11v8.8h7c-.53 4.12-3.28 7.79-7 8.94"/>
+          </svg>
+          <svg class="h-32 w-32 max-md:h-24 max-md:w-24 max-sm:h-16 max-sm:w-16 fill-primary" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path opacity="0.3" d="m19.21 12.04-1.53-.11-.3-1.5C16.88 7.86 14.62 6 12 6 9.94 6 8.08 7.14 7.12 8.96l-.5.95-1.07.11C3.53 10.24 2 11.95 2 14c0 2.21 1.79 4 4 4h13c1.65 0 3-1.35 3-3 0-1.55-1.22-2.86-2.79-2.96M10 17l-3.5-3.5 1.41-1.41L10 14.18l4.6-4.6 1.41 1.41z"/>
+            <path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96M19 18H6c-2.21 0-4-1.79-4-4 0-2.05 1.53-3.76 3.56-3.97l1.07-.11.5-.95C8.08 7.14 9.94 6 12 6c2.62 0 4.88 1.86 5.39 4.43l.3 1.5 1.53.11c1.56.1 2.78 1.41 2.78 2.96 0 1.65-1.35 3-3 3m-9-3.82-2.09-2.09L6.5 13.5 10 17l6.01-6.01-1.41-1.41z"/>
+          </svg>
+        </div>
+        <a href="/privacy-policy" class="btn-outline">Read our Privacy Policy</a>
+      </section>
+
+      <!-- Closing CTA -->
+      <div class="mt-[var(--space-section)] w-full bg-[#f5f5f5] text-center">
+        <div class="mx-auto box-border max-w-[1200px] px-6 max-sm:px-4 pt-32 pb-32 max-md:pt-20 max-md:pb-20 max-sm:pt-16 max-sm:pb-16">
+          <h2 class={SECTION_HEADING}>Learn deeper. Remember longer.</h2>
+          <p class="m-0 mb-8 mx-auto max-w-[1000px] text-[1.5rem] max-md:text-[1.25rem] max-sm:text-[1.125rem] max-[479px]:text-base text-[#666] leading-[1.6]">Start for free — no account needed.</p>
+          <div class="login-wrap mx-auto mt-[30px] flex max-w-[400px] flex-col items-center gap-4">
+            <button type="button" class="login-cta-primary js-open-login">Get memory lab free</button>
+            <a href={`${APP_URL}/login?autoTrigger=guest`} class="login-cta-guest">Try as a guest</a>
+          </div>
+        </div>
+      </div>
+
+      <LoginModalIsland client:only="react" />
+
+    </main>
+
+    <LandingFooter />
+  </div>
 </BaseLayout>
+
+<script>
+  // Login CTA buttons: static HTML for instant paint; the MUI modal lives in
+  // LoginModalIsland and opens on this event.
+  document.querySelectorAll('.js-open-login').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('open-login-modal'));
+    });
+  });
+
+  // Video: static facade painted with the page; YouTube player initialises
+  // behind it (same lifecycle as the previous React YouTubePlayer component).
+  const frame = document.getElementById('video-frame');
+  const overlay = document.getElementById('video-overlay');
+  const target = document.getElementById('video-player');
+  let player: any = null;
+
+  function initPlayer() {
+    const YT = (window as any).YT;
+    player = new YT.Player(target, {
+      videoId: frame?.dataset.videoId,
+      playerVars: { controls: 1, rel: 0, modestbranding: 1, fs: 1 },
+      events: {
+        onStateChange: (event: any) => {
+          if (event.data === YT.PlayerState.ENDED && overlay) {
+            player.seekTo(0);
+            player.pauseVideo();
+            overlay.style.display = 'flex';
+          }
+        },
+      },
+    });
+  }
+
+  if (frame && overlay && target) {
+    if ((window as any).YT && (window as any).YT.Player) {
+      initPlayer();
+    } else {
+      if (!document.getElementById('yt-iframe-api')) {
+        const script = document.createElement('script');
+        script.id = 'yt-iframe-api';
+        script.src = 'https://www.youtube.com/iframe_api';
+        document.head.appendChild(script);
+      }
+      (window as any).onYouTubeIframeAPIReady = initPlayer;
+    }
+
+    overlay.addEventListener('click', () => {
+      overlay.style.display = 'none';
+      player?.playVideo();
+
+      if (window.matchMedia('(max-width: 768px)').matches) {
+        const iframe = player?.getIframe();
+        const requestFs = iframe?.requestFullscreen || iframe?.webkitRequestFullscreen;
+        requestFs?.call(iframe);
+      }
+    });
+  }
+</script>
+
+<style>
+  /* Vertical rhythm scale — redefined per breakpoint below.
+     Change spacing here, not on individual section rules.
+     Breakpoints below use the same `width <` boundary Tailwind compiles
+     max-md:/max-sm: to (see --breakpoint-md/sm in src/styles/global.css) —
+     keep them in sync if that theme config ever changes. */
+  .landing-shell {
+    --space-hero-top: 64px;
+    --space-section: 128px;
+    --space-feature-gap: 160px;
+  }
+
+  @media (width < 900px) {
+    .landing-shell {
+      --space-hero-top: 48px;
+      --space-section: 96px;
+      --space-feature-gap: 120px;
+    }
+  }
+
+  @media (width < 600px) {
+    .landing-shell {
+      --space-hero-top: 32px;
+      --space-section: 64px;
+      --space-feature-gap: 80px;
+    }
+  }
+
+  /* Shimmer skeleton while a client:only island is loading */
+  @keyframes sim-shimmer {
+    0%   { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  .landing-main :global(.sim-wrap > astro-island:empty) {
+    display: block !important;
+    width: 100%;
+    min-height: 280px;
+    border-radius: 8px;
+    background: linear-gradient(90deg, #f3f3f3 25%, #e8e8e8 50%, #f3f3f3 75%);
+    background-size: 200% 100%;
+    animation: sim-shimmer 1.4s ease-in-out infinite;
+  }
+
+  .sim-wrap-graph :global(astro-island:empty) {
+    min-height: 420px;
+  }
+
+  .sim-wrap-revision :global(astro-island:empty) {
+    min-height: 480px;
+  }
+
+  @media (width < 900px) {
+    .sim-wrap-graph :global(astro-island:empty) {
+      min-height: 380px;
+    }
+  }
+
+  @media (width < 600px) {
+    .sim-wrap-graph :global(astro-island:empty) {
+      min-height: 320px;
+    }
+  }
+
+  /* ── Login CTA buttons (styled to match MUI theme buttons) ── */
+  .login-cta-primary {
+    width: 100%;
+    max-width: 320px;
+    height: 56px;
+    background-color: rgb(251, 167, 59);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 1.125rem;
+    font-weight: 600;
+    font-family: "Open Sans", "Helvetica", "Arial", sans-serif;
+    letter-spacing: 0.02857em;
+    cursor: pointer;
+    box-shadow: 0px 3px 1px -2px rgba(0,0,0,0.2), 0px 2px 2px 0px rgba(0,0,0,0.14), 0px 1px 5px 0px rgba(0,0,0,0.12);
+    transition: background-color 250ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .login-cta-primary:hover {
+    background-color: rgb(229, 141, 27);
+    box-shadow: 0px 2px 4px -1px rgba(0,0,0,0.2), 0px 4px 5px 0px rgba(0,0,0,0.14), 0px 1px 10px 0px rgba(0,0,0,0.12);
+  }
+
+  .login-cta-guest {
+    width: 100%;
+    max-width: 320px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    background-color: transparent;
+    color: rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 8px;
+    font-size: 1.075rem;
+    font-weight: 500;
+    font-family: "Open Sans", "Helvetica", "Arial", sans-serif;
+    letter-spacing: 0.02857em;
+    text-decoration: none;
+    transition: background-color 250ms cubic-bezier(0.4, 0, 0.2, 1), border-color 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .login-cta-guest:hover {
+    border-color: rgb(251, 167, 59);
+    background-color: rgba(0, 0, 0, 0.04);
+    color: rgba(0, 0, 0, 0.6);
+    text-decoration: none;
+  }
+
+  /* ── Video ──────────────────────────────────────── */
+  .video-frame {
+    position: relative;
+    padding-top: 56.25%;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  }
+
+  .video-player-slot {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* The YouTube API replaces #video-player with an iframe that has no scope attribute */
+  .video-player-slot :global(iframe) {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+
+  .video-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background-size: cover;
+    background-position: center;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .video-overlay::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.45);
+  }
+
+  .video-overlay:hover .video-play-btn {
+    transform: scale(1.08);
+  }
+
+  .video-play-btn {
+    position: relative;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background-color: rgb(251, 167, 59);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+    transition: transform 0.2s ease;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  }
+
+  .video-overlay-text {
+    position: relative;
+    color: #fff;
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    font-family: "Open Sans", "Helvetica", "Arial", sans-serif;
+  }
+
+  /* ── Chrome extension badge + buttons ────────────── */
+  .chrome-icon-badge {
+    width: 200px;
+    height: 200px;
+    border-radius: 40px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    background: #fff;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.07);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 24px;
+    text-decoration: none;
+    transition: box-shadow 0.2s, transform 0.2s;
+  }
+
+  .chrome-icon-badge:hover {
+    box-shadow: 0 6px 28px rgba(0, 0, 0, 0.12);
+    transform: translateY(-2px);
+  }
+
+  .btn-primary {
+    display: inline-block;
+    background: rgb(251, 167, 59);
+    color: #fff;
+    padding: 0 24px;
+    height: 48px;
+    line-height: 48px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: 1rem;
+    font-weight: 500;
+    font-family: "Open Sans", "Helvetica", "Arial", sans-serif;
+    max-width: 280px;
+    width: 100%;
+    box-sizing: border-box;
+    text-align: center;
+    margin-top: 16px;
+    transition: background 0.2s;
+  }
+
+  .btn-primary:hover {
+    background: rgb(229, 141, 27);
+    color: #fff;
+    text-decoration: none;
+  }
+
+  .btn-outline {
+    display: inline-block;
+    background: transparent;
+    color: #666;
+    padding: 8px 16px;
+    border: 1px solid rgba(0, 0, 0, 0.23);
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    font-family: "Open Sans", "Helvetica", "Arial", sans-serif;
+    margin-top: 40px;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .btn-outline:hover {
+    border-color: rgb(251, 167, 59);
+    background: rgba(0, 0, 0, 0.04);
+    text-decoration: none;
+    color: #666;
+  }
+</style>

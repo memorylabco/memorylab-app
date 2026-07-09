@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
+import CssBaseline from '@mui/material/CssBaseline';
 import { Box } from '@mui/material';
 import theme from '../../theme';
 import RevisionCore from '@shared/revision/RevisionCore';
+import { NotificationProvider } from '@shared/components/notification/NotificationContext.jsx';
+import { SyncStatusProvider } from '@shared/contexts/SyncStatusContext.jsx';
+import { EncodePanelProvider } from '@shared/contexts/EncodePanelContext.jsx';
+import { NoteModalProvider } from '@shared/contexts/NoteModalContext.jsx';
 
 const DEMO_NOTES = [
   {
@@ -47,7 +52,7 @@ const RevisionSimulationInner = () => {
       key={sessionKey}
       sx={{
         width: '100%',
-        height: 620,
+        height: 540,
         borderRadius: 2,
         border: '1px solid',
         borderColor: 'divider',
@@ -74,7 +79,16 @@ const RevisionSimulationInner = () => {
 
 const RevisionSimulation = () => (
   <ThemeProvider theme={theme}>
-    <RevisionSimulationInner />
+    <CssBaseline />
+    <NotificationProvider>
+      <SyncStatusProvider>
+        <EncodePanelProvider>
+          <NoteModalProvider>
+            <RevisionSimulationInner />
+          </NoteModalProvider>
+        </EncodePanelProvider>
+      </SyncStatusProvider>
+    </NotificationProvider>
   </ThemeProvider>
 );
 

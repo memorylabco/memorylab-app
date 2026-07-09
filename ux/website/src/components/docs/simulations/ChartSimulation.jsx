@@ -1,5 +1,6 @@
 import React from 'react';
 import { ThemeProvider } from '@mui/material/styles';
+import CssBaseline from '@mui/material/CssBaseline';
 import { Box, Chip } from '@mui/material';
 import theme from '../../theme';
 import NoteStatsChart from '@shared/components/discover/NoteStatsChart';
@@ -40,6 +41,7 @@ const ChartSimulationInner = () => {
 
 const ChartSimulation = () => (
   <ThemeProvider theme={theme}>
+    <CssBaseline />
     <ChartSimulationInner />
   </ThemeProvider>
 );

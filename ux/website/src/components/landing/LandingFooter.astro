@@ -1,0 +1,33 @@
+---
+const APP_URL = import.meta.env.PUBLIC_APP_URL || 'https://memorylab.co';
+const CHROME_STORE_URL = 'https://chromewebstore.google.com/detail/memorylabco/ghocgpchgoimajkinghlhhjcmbbdoiom?hl=en-GB&utm_source=ext_sidebar';
+
+const FOOTER_LINK = "block text-[0.95rem] text-[#666] no-underline mb-6 hover:text-primary hover:underline";
+const FOOTER_SECTION_TITLE = "m-0 mb-6 text-base font-semibold text-[#333]";
+---
+<footer class="py-20 max-sm:py-12 font-sans">
+  <div class="mx-auto box-border grid max-w-[1200px] grid-cols-[1fr_2fr] max-md:grid-cols-1 gap-12 px-6 max-sm:px-4">
+    <div class="flex flex-col gap-4">
+      <a href="/" class="flex items-center gap-[0.8em] no-underline">
+        <img src="/img/logo.png" alt="" class="h-7 w-7 object-contain" />
+        <span class="text-2xl font-normal italic leading-none text-primary">memory lab</span>
+      </a>
+      <p class="m-0 text-[0.9rem] text-[#999]">memorylab.co &copy;2026 | made with ❤️</p>
+    </div>
+    <div class="grid grid-cols-2 gap-8">
+      <div>
+        <h3 class={FOOTER_SECTION_TITLE}>Product</h3>
+        <a href="/docs" class={FOOTER_LINK}>Docs</a>
+        <a href="/#getting-started" class={FOOTER_LINK}>Getting Started</a>
+        <a href={APP_URL} class={FOOTER_LINK}>Login</a>
+        <a href={CHROME_STORE_URL} class={FOOTER_LINK} target="_blank" rel="noopener noreferrer">Chrome Extension</a>
+      </div>
+      <div>
+        <h3 class={FOOTER_SECTION_TITLE}>Company</h3>
+        <a href="mailto:info@memorylab.co" class={FOOTER_LINK}>Contact Us</a>
+        <a href="/privacy-policy" class={FOOTER_LINK}>Privacy Policy</a>
+        <a href="/terms-of-use" class={FOOTER_LINK}>Terms of Use</a>
+      </div>
+    </div>
+  </div>
+</footer>

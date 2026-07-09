@@ -1,0 +1,25 @@
+/* Preflight (Tailwind's CSS reset) is intentionally omitted for now — the
+   docs, privacy-policy, and terms-of-use pages still use hand-written CSS
+   that assumes normal browser default styling (list bullets, heading
+   margins, etc.) and haven't been migrated to Tailwind yet. Only theme
+   tokens + utility classes are loaded here. Once every page is migrated,
+   switch back to `@import "tailwindcss";` to pick up Preflight. */
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+
+@theme {
+  /* Match MUI's breakpoint scale so max-md:/max-sm: behave like the
+     existing desktop-first max-width media queries across the site. */
+  --breakpoint-sm: 600px;
+  --breakpoint-md: 900px;
+  --breakpoint-lg: 1200px;
+  --breakpoint-xl: 1536px;
+
+  --color-primary: rgb(251, 167, 59);
+  --color-primary-dark: rgb(229, 141, 27);
+  --color-primary-darker: rgb(199, 111, 0);
+  --color-primary-light: rgb(252, 186, 102);
+  --color-primary-lighter: rgb(254, 215, 170);
+
+  --font-sans: "Open Sans", "Helvetica", "Arial", sans-serif;
+}

@@ -12,9 +12,11 @@ import SpacedRepetitionSimulation from '../../components/docs/simulations/Spaced
       Memory Lab adjusts the review schedule of each note based on how you rate it. Click Easy or
       Hard below to see how the schedule changes.
     </p>
+  </article>
 
-    <SpacedRepetitionSimulation client:only="react" />
+  <div class="sim-wrap"><SpacedRepetitionSimulation client:only="react" /></div>
 
+  <article>
     <hr />
 
     <h2>The interval</h2>
@@ -51,7 +53,7 @@ import SpacedRepetitionSimulation from '../../components/docs/simulations/Spaced
           <tr>
             <td>Interval multiplier</td>
             <td>&times; ease factor</td>
-            <td>&times; 1.2</td>
+            <td>&times; 1.0 by default, adjustable between 0.5&ndash;1.0</td>
           </tr>
           <tr>
             <td>Ease factor change</td>

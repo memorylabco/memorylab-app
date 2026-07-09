@@ -1,10 +1,164 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-import PrivacyPolicyApp from '../components/landing/PrivacyPolicyApp.jsx';
+import DocsLayout from '../layouts/DocsLayout.astro';
 ---
-<BaseLayout
+<DocsLayout
   title="Privacy Policy — memory lab"
   description="Read memory lab's privacy policy — how we collect, store, and protect your data."
+  showSidebar={false}
 >
-  <PrivacyPolicyApp client:only="react" />
-</BaseLayout>
+  <article>
+    <h1>Privacy Policy</h1>
+    <p>Effective: November 14, 2025</p>
+    <p>Last updated: November 14, 2025</p>
+
+    <p>This Privacy Policy describes how Memory Lab ("Memory Lab", "we", "us", or "our") collects, uses, and protects personal information when you use our website, browser extension, applications, and related services ("Services").</p>
+    <p>For the purposes of applicable privacy and data protection laws, the data controller is Jacy Gao, operating as a sole trader under the name Memory Lab, based in Australia.</p>
+    <p>Memory Lab is designed as a learning and revision companion. This Privacy Policy applies to all users globally except where local privacy laws require a separate region-specific policy.</p>
+
+    <hr />
+
+    <h2>1. Information We Collect</h2>
+
+    <h3>1.1. Personal Information You Provide</h3>
+
+    <h3>Account Information</h3>
+    <p>When you create an account, we collect:</p>
+    <ul>
+      <li>Email address (used for account login and revision reminders)</li>
+      <li>Display name (used solely for in-app personalisation)</li>
+    </ul>
+    <p>We use Google Firebase Authentication for both social login and email/password accounts. We do not store or have access to your password.</p>
+
+    <h3>User Content</h3>
+    <p>Content you add to the Service (notes, flashcards, cloze items, or other study materials) may include Personal Information if you choose to include it. This content is stored to provide the Service.</p>
+
+    <h3>Communication Information</h3>
+    <p>If you contact us (support requests, feedback, bug reports), we may collect your email and the content of the message.</p>
+
+    <h3>1.2. Information Collected Automatically</h3>
+
+    <h3>Technical and Usage Information</h3>
+    <p>We collect limited technical data to operate and improve the Service, such as:</p>
+    <ul>
+      <li>Device type</li>
+      <li>Browser type and version</li>
+      <li>General interaction data (e.g., when you create notes or start a revision session)</li>
+      <li>IP address (for security and anti-abuse purposes)</li>
+    </ul>
+
+    <h3>Cookies</h3>
+    <p>Memory Lab does not currently use cookies. If cookies are introduced in the future, this policy will be updated.</p>
+
+    <hr />
+
+    <h2>2. How We Use Your Information</h2>
+    <p>We use your Personal Information for the following purposes:</p>
+    <ul>
+      <li>To provide, operate, and maintain the Services, including saving your content and delivering revision reminders</li>
+      <li>To authenticate you and keep your account secure</li>
+      <li>To send revision emails and necessary service notifications</li>
+      <li>To improve the Service, including analytics on feature usage (non-identifying)</li>
+      <li>To personalise your experience (e.g., using your display name)</li>
+      <li>To ensure security, detect misuse, or prevent fraud</li>
+      <li>To comply with laws and regulations, and respond to lawful requests</li>
+      <li>To perform backups and maintain service continuity</li>
+    </ul>
+    <p>We do not sell personal information. We do not use your content for training AI models or any secondary purpose.</p>
+
+    <hr />
+
+    <h2>3. How We Share Personal Information</h2>
+    <p>We do not sell or trade your personal information. We only share data in the limited circumstances described below:</p>
+
+    <h3>3.1 Service Providers</h3>
+    <p>We share personal information with trusted third-party vendors who assist us in operating the Service, including:</p>
+    <ul>
+      <li>Google Firebase (authentication and secure user account management)</li>
+      <li>Microsoft Azure (cloud infrastructure and data hosting)</li>
+      <li>Email delivery providers (for sending revision reminders and account-related notifications)</li>
+    </ul>
+    <p>These providers process your information only to perform services on our behalf and are bound by confidentiality, data protection, and security obligations.</p>
+
+    <h3>3.2 Legal Requirements</h3>
+    <p>We may disclose personal information if required to:</p>
+    <ul>
+      <li>Comply with applicable laws, regulations, or legal processes</li>
+      <li>Protect our rights, property, or safety</li>
+      <li>Investigate fraud, misuse, or security incidents</li>
+      <li>Protect the safety of users or the public</li>
+    </ul>
+
+    <h3>3.3 Business Transfers</h3>
+    <p>If Memory Lab undergoes a business transition—such as a merger, acquisition, asset sale, or restructuring—personal information may be transferred as part of that transaction. Any such transfer will remain subject to this Privacy Policy or a policy offering equivalent protections.</p>
+
+    <h3>3.4 With Your Consent</h3>
+    <p>We may share your information for any purpose not listed above only with your explicit consent.</p>
+
+    <hr />
+
+    <h2>4. Data Storage and Security</h2>
+    <p>All personal data is stored and processed using Microsoft Azure Cloud Services, currently hosted in Australia (Australia Southeast region).</p>
+
+    <h3>4.1 International Transfers &amp; GDPR Safeguards</h3>
+    <p>Because we use global cloud providers, some processing may involve transfers outside the European Union. Microsoft and Google comply with the EU General Data Protection Regulation (GDPR) through:</p>
+    <ul>
+      <li>Standard Contractual Clauses (SCCs)</li>
+      <li>EU–US Data Privacy Framework</li>
+      <li>Microsoft's Data Protection Addendum (DPA)</li>
+      <li>Google's Data Processing and Security Terms</li>
+    </ul>
+    <p>These frameworks provide legally recognized safeguards for international transfers.</p>
+
+    <h3>4.2 Security Measures</h3>
+    <p>We take appropriate technical and organizational measures to protect your data, including:</p>
+    <ul>
+      <li>Encryption of data in transit and at rest</li>
+      <li>Strict access controls and authentication measures</li>
+      <li>Use of reputable infrastructure providers (Azure and Firebase)</li>
+      <li>Monitoring for security and operational integrity</li>
+    </ul>
+    <p>While no method of storage or transmission is 100% secure, we strive to maintain industry-standard protections.</p>
+
+    <hr />
+
+    <h2>5. Your Rights</h2>
+    <p>Depending on your location, you may have the right to:</p>
+    <ul>
+      <li>Access your Personal Information</li>
+      <li>Correct inaccurate Personal Information</li>
+      <li>Delete your data (including full account deletion)</li>
+      <li>Export your data</li>
+      <li>Restrict or object to certain processing</li>
+      <li>Withdraw consent (where applicable)</li>
+      <li>Lodge a complaint with your local data protection authority</li>
+    </ul>
+    <p>You can request these rights by contacting: <a href="mailto:info@memorylab.co">info@memorylab.co</a></p>
+
+    <hr />
+
+    <h2>6. Data Retention</h2>
+    <p>We retain personal data only as long as your account remains active. If you delete your account:</p>
+    <ul>
+      <li>Your personal information and notes will be permanently deleted from active systems within a reasonable timeframe</li>
+      <li>Residual data in encrypted backups will be removed according to Azure's automated backup lifecycle</li>
+      <li>Data may be retained longer only where required by law</li>
+    </ul>
+
+    <hr />
+
+    <h2>7. Children's Privacy</h2>
+    <p>Memory Lab is not intended for individuals under 13 years old, and we do not knowingly collect data from children under this age.</p>
+
+    <hr />
+
+    <h2>8. Changes to This Policy</h2>
+    <p>We may update this Privacy Policy from time to time. The latest version will always be available on our website, and significant changes will be communicated to users via email or in-app notice.</p>
+
+    <hr />
+
+    <h2>9. Contact Us</h2>
+    <p>If you have any questions or concerns about this Privacy Policy, please contact us at:</p>
+    <p>📧 <a href="mailto:info@memorylab.co">info@memorylab.co</a></p>
+    <p>🌐 <a href="https://memorylab.co" target="_blank" rel="noopener noreferrer">https://memorylab.co</a></p>
+  </article>
+</DocsLayout>
