@@ -28,9 +28,10 @@ const FEATURES = [
   {
     id: 'ai-understanding',
     icon: <AssistantOutlinedIcon sx={{ fontSize: '2rem' }} />,
-    title: 'AI-Assisted Understanding',
+    title: 'AI Companion',
     tagline: 'An agent built for deep learning',
     comingSoon: false,
+    url: 'https://www.memorylab.co/docs/ai-companion',
   },
   {
     id: 'spaced-repetition',
