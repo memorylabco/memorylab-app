@@ -3,8 +3,8 @@ import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import { Box, Chip } from '@mui/material';
 import theme from '../../theme';
-import Widget from '@shared/components/discover/Widget';
-import NoteStatsChart from '@shared/components/discover/NoteStatsChart';
+import Widget from '@shared/discover/Widget';
+import NoteStatsChart from '@shared/discover/NoteStatsChart';
 
 const SCENARIOS = [
   { label: 'Just starting',       new: 20, learning: 3,  relearning: 0, young: 0,  mature: 0  },
