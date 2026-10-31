@@ -9,9 +9,10 @@ import DocsLayout from '../layouts/DocsLayout.astro';
   <article>
     <h1>Privacy Policy</h1>
     <p>Effective: November 14, 2025</p>
-    <p>Last updated: November 14, 2025</p>
+    <p>Last updated: October 31, 2026</p>
 
-    <p>This Privacy Policy describes how Memory Lab ("Memory Lab", "we", "us", or "our") collects, uses, and protects personal information when you use our website, browser extension, applications, and related services ("Services").</p>
+    <p>This Privacy Policy describes how Memory Lab ("Memory Lab", "we", "us", or "our") collects, uses, and protects personal information when you use our website, browser extensions, applications, and related services ("Services"), including Sowie.</p>
+    <p>Sowie, our Chrome extension that explains text you highlight, works differently from the rest of Memory Lab: it needs no account. What it collects is described in <a href="#sowie">Section 8</a>. Where that section differs from the rest of this policy, Section 8 applies to Sowie.</p>
     <p>For the purposes of applicable privacy and data protection laws, the data controller is Jacy Gao, operating as a sole trader under the name Memory Lab, based in Australia.</p>
     <p>Memory Lab is designed as a learning and revision companion. This Privacy Policy applies to all users globally except where local privacy laws require a separate region-specific policy.</p>
 
@@ -97,7 +98,12 @@ import DocsLayout from '../layouts/DocsLayout.astro';
     <hr />
 
     <h2>4. Data Storage and Security</h2>
-    <p>All personal data is stored and processed using Microsoft Azure Cloud Services, currently hosted in Australia (Australia Southeast region).</p>
+    <p>We store and process personal data using Microsoft Azure Cloud Services, in these locations:</p>
+    <ul>
+      <li>Memory Lab's website, applications, and account data are hosted in the Australia Southeast region.</li>
+      <li>Sowie's service, including its usage limits and logs, is hosted in the Australia East region. The metadata for Sowie's welcome page is held in the East Asia region, and the page itself is served from Microsoft Azure's global network.</li>
+      <li>Sowie's AI model runs on a Microsoft Azure global deployment, so the text sent for an explanation may be processed in an Azure region outside Australia. It is not stored there.</li>
+    </ul>
 
     <h3>4.1 International Transfers &amp; GDPR Safeguards</h3>
     <p>Because we use global cloud providers, some processing may involve transfers outside the European Union. Microsoft and Google comply with the EU General Data Protection Regulation (GDPR) through:</p>
@@ -151,12 +157,57 @@ import DocsLayout from '../layouts/DocsLayout.astro';
 
     <hr />
 
-    <h2>8. Changes to This Policy</h2>
+    <h2 id="sowie">8. Sowie</h2>
+    <p>Sowie is a Chrome extension that explains text you highlight on a web page, in your own language, with pronunciation. Sowie does not require an account and does not collect your name or email address.</p>
+
+    <h3>8.1 What Sowie Sends, and When</h3>
+    <p>Sowie sends nothing about the pages you read until you highlight text and open Sowie. You can turn Sowie off for any site, and it then sends nothing from that site. Apart from lookups, Sowie sends only the onboarding step counts described in 8.5 and, if you turn it on, the usage telemetry described in 8.6. When you look something up, Sowie sends our server:</p>
+    <ul>
+      <li>The text you highlighted (up to 400 characters, or 150 for Chinese)</li>
+      <li>The sentence around it, so the right meaning can be chosen. You can turn this off in Sowie's Privacy settings</li>
+      <li>The language of the text and the language you want it explained in</li>
+      <li>The explanation level you chose</li>
+      <li>The extension's version</li>
+      <li>Sowie's anonymous identifier (see 8.3)</li>
+    </ul>
+    <p>Sowie does <strong>not</strong> send the address (URL) of the page, the rest of the page, or your browsing history.</p>
+
+    <h3>8.2 How Your Lookup Is Processed</h3>
+    <p>Our server looks the text up in open dictionaries (Wiktionary and CC-CEDICT). An AI model hosted on Microsoft Azure (Azure AI Foundry) then rewrites the matching dictionary meaning in your language. Highlighted text is not used to train AI models, by us or by Microsoft.</p>
+    <p>We store generated explanations so the same word or phrase does not have to be explained again. These stored explanations are not linked to your identifier or to you. We do not keep a history of what you have looked up.</p>
+
+    <h3>8.3 Anonymous Identifier</h3>
+    <p>When Sowie is installed, it creates a random identifier and sends it with every lookup. We use it to apply daily usage limits. It is not linked to your name, your email address, or any other personal information. Sowie keeps it in Chrome's synced storage, so it stays the same across your signed-in Chrome browsers.</p>
+
+    <h3>8.4 Usage Limits and Abuse Protection</h3>
+    <p>We count lookups for each anonymous identifier in hourly records that are deleted automatically. We use your IP address to limit how many requests can come from one address, to protect the service from abuse.</p>
+
+    <h3>8.5 Onboarding Step Counts</h3>
+    <p>When you install Sowie, its welcome page reports which onboarding steps you reached, along with the extension's version. Nothing else is sent: no identifier, no text, and no URL. Apart from the lookups you make, these counts are the only information Sowie sends without your opt-in.</p>
+
+    <h3>8.6 Usage Telemetry</h3>
+    <p>Usage telemetry is opt-in and off by default. If you turn on "Help improve Sowie", Sowie shares anonymous counts of the kinds of lookups made, never the text you highlighted. Sowie does not use third-party analytics SDKs.</p>
+
+    <h3>8.7 Pronunciation</h3>
+    <p>Pronunciation uses your computer's own voices, so Sowie sends nothing when you press play. There is one exception: if no built-in voice speaks the language, or you choose a network voice, your browser sends the word to its own voice provider (for example, Google), not to Memory Lab. That provider's privacy policy applies.</p>
+
+    <h3>8.8 Logs and Retention</h3>
+    <p>Our operational logs record that a lookup happened, the anonymous identifier, the languages and level, and performance details. By default they do not record the text you highlighted or any URL. Operational logs are kept for 30 days and then deleted.</p>
+
+    <h3>8.9 Accounts</h3>
+    <p>Sowie does not offer accounts today. If we add sign-up to Sowie, it will use the account information described in Section 1.1, and we will update this section before it is released.</p>
+
+    <h3>8.10 Chrome Web Store Limited Use</h3>
+    <p>Sowie's use of information received from the extension follows the <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use" target="_blank" rel="noopener noreferrer">Chrome Web Store User Data Policy</a>, including its Limited Use requirements. Data from Sowie is used only to provide and improve Sowie's explanations. It is not sold, not used for advertising, not used to determine creditworthiness or for lending, and not transferred to anyone except as needed to provide the service, to comply with law, or with your consent.</p>
+
+    <hr />
+
+    <h2>9. Changes to This Policy</h2>
     <p>We may update this Privacy Policy from time to time. The latest version will always be available on our website, and significant changes will be communicated to users via email or in-app notice.</p>
 
     <hr />
 
-    <h2>9. Contact Us</h2>
+    <h2>10. Contact Us</h2>
     <p>If you have any questions or concerns about this Privacy Policy, please contact us at:</p>
     <p>📧 <a href="mailto:info@memorylab.co">info@memorylab.co</a></p>
     <p>🌐 <a href="https://memorylab.co" target="_blank" rel="noopener noreferrer">https://memorylab.co</a></p>
