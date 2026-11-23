@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ChevronIcon, MoreIcon, NoteIcon, PlusIcon } from '@/components/icons';
+import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { DeckOptions } from './DeckOptions';
-import { colorName, deckColor, plural, readLibrary, useContent, type DeckSection, type DeckSummary } from './library';
+import { colorName, deckColor, plural, readLibrary, type DeckSection, type DeckSummary } from './library';
 import { IconButton, Swatch } from './ui';
 
 type Props = {

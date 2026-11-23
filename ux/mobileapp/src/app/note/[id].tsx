@@ -8,24 +8,22 @@ import { BackIcon } from '@/components/icons';
 import { deckTitle, deckTitles, textOf, titleOf, ungrouped } from '@/notes/notes';
 import { getDocument } from '@/storage/content';
 import type { Database } from '@/storage/database';
-import { useStored } from '@/storage/useStored';
+import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
 export default function NoteScreen() {
   const colors = useColors();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const shown = useStored(
+  const shown = useContent(
     useCallback(
       (db: Database, userId: string) => {
         const note = getDocument(db, userId, id);
-        if (note?.contentType !== 'note') return { note: null };
+        if (note?.contentType !== 'note') return null;
         return {
-          note: {
-            title: titleOf(note),
-            deck: deckTitle(note, deckTitles(db, userId)) ?? ungrouped,
-            paragraphs: textOf(note).split('\n').filter(Boolean),
-          },
+          title: titleOf(note),
+          deck: deckTitle(note, deckTitles(db, userId)) ?? ungrouped,
+          paragraphs: textOf(note).split('\n').filter(Boolean),
         };
       },
       [id],
@@ -39,21 +37,20 @@ export default function NoteScreen() {
           <BackIcon color={colors.ink} />
         </Pressable>
       </View>
-      {shown?.note === null && (
-        <Text style={[styles.body, styles.content, { color: colors.secondary }]}>This note isn’t on this phone.</Text>
-      )}
-      {shown?.note && (
+      {shown ? (
         <ScrollView contentContainerStyle={styles.content}>
-          <Text style={[styles.deck, { color: colors.secondary }]}>{shown.note.deck}</Text>
+          <Text style={[styles.deck, { color: colors.secondary }]}>{shown.deck}</Text>
           <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-            {shown.note.title}
+            {shown.title}
           </Text>
-          {shown.note.paragraphs.map((paragraph, index) => (
+          {shown.paragraphs.map((paragraph, index) => (
             <Text key={index} style={[styles.body, { color: colors.ink }]}>
               {paragraph}
             </Text>
           ))}
         </ScrollView>
+      ) : (
+        <Text style={[styles.body, styles.content, { color: colors.secondary }]}>This note isn’t on this phone.</Text>
       )}
     </SafeAreaView>
   );

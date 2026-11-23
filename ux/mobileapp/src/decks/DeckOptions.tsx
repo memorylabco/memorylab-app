@@ -4,8 +4,9 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, Tex
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChevronIcon, FolderIcon, PencilIcon, TrashIcon } from '@/components/icons';
+import { useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
-import { colorDeck, deckColor, deleteDeck, moveDeck, plural, renameDeck, useWrite } from './library';
+import { colorDeck, deckColor, deleteDeck, moveDeck, plural, renameDeck } from './library';
 import { TopicPicker } from './TopicPicker';
 import { Button, ColourPicker, Swatch } from './ui';
 

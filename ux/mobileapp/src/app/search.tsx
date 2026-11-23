@@ -9,7 +9,7 @@ import { NoteList, type NoteRowData } from '@/components/NoteList';
 import { deckTitle, deckTitles, snippet, textOf, titleOf, ungrouped } from '@/notes/notes';
 import { searchNotes } from '@/storage/content';
 import type { Database } from '@/storage/database';
-import { useStored } from '@/storage/useStored';
+import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
 function results(db: Database, userId: string, query: string): NoteRowData[] {
@@ -27,18 +27,16 @@ export default function SearchScreen() {
   const router = useRouter();
   const [text, setText] = useState('');
   const query = text.trim();
-  const found = useStored(
-    useCallback((db: Database, userId: string) => ({ query, notes: query ? results(db, userId, query) : [] }), [query]),
+  const notes = useContent(
+    useCallback((db: Database, userId: string) => (query ? results(db, userId, query) : []), [query]),
   );
-  // Until the new query's read lands, the last one's results are stale.
-  const notes = found?.query === query ? found.notes : undefined;
 
   let body;
   if (!query) {
     body = <Text style={[styles.message, { color: colors.secondary }]}>Search your notes by title or content.</Text>;
-  } else if (notes?.length === 0) {
+  } else if (notes.length === 0) {
     body = <Text style={[styles.message, { color: colors.secondary }]}>No notes match “{query}”.</Text>;
-  } else if (notes) {
+  } else {
     body = (
       <View style={styles.section}>
         <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.secondary }]}>

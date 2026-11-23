@@ -4,10 +4,11 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BackIcon, MoreIcon, PlusIcon, ReviseIcon } from '@/components/icons';
-import { fonts, useColors } from '@/theme';
 import { textOf, titleOf } from '@/notes/notes';
+import { useContent } from '@/storage/useContent';
+import { fonts, useColors } from '@/theme';
 import { DeckOptions } from './DeckOptions';
-import { deckColor, readDeck, useContent } from './library';
+import { deckColor, readDeck } from './library';
 import { Button, IconButton, Swatch } from './ui';
 
 type Props = {

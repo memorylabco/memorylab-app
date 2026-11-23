@@ -3,8 +3,9 @@ import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleS
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DashIcon, FolderIcon, PlusIcon, SearchIcon } from '@/components/icons';
+import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
-import { createTopic, plural, readTopicChoices, ungrouped, useContent, useWrite, type TopicChoice } from './library';
+import { createTopic, plural, readTopicChoices, ungrouped, type TopicChoice } from './library';
 import { Button, Swatch } from './ui';
 
 type Props = {

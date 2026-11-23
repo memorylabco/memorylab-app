@@ -1,9 +1,5 @@
 import type { ContentDocument } from '@memorylab/core';
 import { randomUUID } from 'expo-crypto';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
-
-import { useAuth } from '@/auth/AuthProvider';
 import {
   allNotes,
   createDocument,
@@ -14,7 +10,8 @@ import {
   topics,
   updateDocument,
 } from '@/storage/content';
-import { appDatabase, type Database } from '@/storage/database';
+import type { Database } from '@/storage/database';
+import type { Change } from '@/storage/useContent';
 
 export const swatches = [
   { hex: '#FBA73B', name: 'Orange' },
@@ -160,45 +157,6 @@ export function readTopicChoices(db: Database, userId: string): TopicChoice[] {
     if (!seen.has(topic.id)) add(topic, 0, seen);
   }
   return choices;
-}
-
-// Screens read storage synchronously, so a write only has to tell them to read again.
-let version = 0;
-const listeners = new Set<() => void>();
-
-function changed() {
-  version += 1;
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-export function useUserId() {
-  return useAuth().user?.id ?? '';
-}
-
-export function useContent<T>(read: (db: Database, userId: string) => T): T {
-  // The memo is keyed on writes and focus, which the compiler can't see.
-  'use no memo';
-  const userId = useUserId();
-  const written = useSyncExternalStore(subscribe, () => version);
-  const [focused, setFocused] = useState(0);
-  useFocusEffect(useCallback(() => setFocused((count) => count + 1), []));
-  return useMemo(() => read(appDatabase(), userId), [read, userId, written, focused]);
-}
-
-type Change<T> = (db: Database, userId: string) => T;
-
-export function useWrite() {
-  const userId = useUserId();
-  return <T,>(change: Change<T>): T => {
-    const result = change(appDatabase(), userId);
-    changed();
-    return result;
-  };
 }
 
 export const createDeck =

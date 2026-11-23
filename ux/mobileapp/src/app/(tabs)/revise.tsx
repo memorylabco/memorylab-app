@@ -8,7 +8,7 @@ import { phoneTabBarHeight } from '@/components/TabBar';
 import { comingUp, dueDecks, minutesFor, notes, revisionSettings, sessionSize, type DueDeck } from '@/revise/revision';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import type { Database } from '@/storage/database';
-import { useStored } from '@/storage/useStored';
+import { useContent } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 
 export default function ReviseScreen() {
@@ -23,8 +23,7 @@ export default function ReviseScreen() {
     }),
     [tick],
   );
-  const state = useStored(read);
-  if (!state) return null;
+  const state = useContent(read);
   return state.decks.length ? (
     <Picker key={deck} decks={state.decks} only={deck} sessionLimit={state.settings.sessionLimit} />
   ) : (

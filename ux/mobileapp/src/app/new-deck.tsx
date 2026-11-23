@@ -4,9 +4,10 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChevronIcon, FolderIcon } from '@/components/icons';
-import { createDeck, readTopicChoices, swatches, useContent, useWrite } from '@/decks/library';
+import { createDeck, readTopicChoices, swatches } from '@/decks/library';
 import { TopicPicker } from '@/decks/TopicPicker';
 import { ColourPicker, Swatch } from '@/decks/ui';
+import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useHasSplitView } from '@/theme';
 
 export default function NewDeckScreen() {

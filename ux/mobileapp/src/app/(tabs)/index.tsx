@@ -10,7 +10,7 @@ import { plural } from '@/decks/library';
 import { greeting, longDate, readHome, type HomeDeck } from '@/home/home';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import type { Database } from '@/storage/database';
-import { useStored } from '@/storage/useStored';
+import { useContent } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 
 export default function HomeScreen() {
@@ -20,8 +20,8 @@ export default function HomeScreen() {
   const router = useRouter();
   const tick = useRefreshWhileOpen();
   const read = useCallback((db: Database, userId: string) => ({ tick, now: new Date(), ...readHome(db, userId) }), [tick]);
-  const home = useStored(read);
-  const now = home?.now ?? new Date();
+  const home = useContent(read);
+  const { now } = home;
 
   return (
     <SafeAreaView
@@ -58,44 +58,40 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        {home && (
-          <>
-            <TodaysRevision
-              due={home.due}
-              decks={home.dueDecks}
-              colors={colors}
-              onStart={() => router.navigate('/revise')}
-            />
-            <View style={styles.section}>
-              <View style={styles.sectionTop}>
-                <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.ink }]}>
-                  Your decks
-                </Text>
-                <Pressable accessibilityRole="link" onPress={() => router.navigate('/decks')} style={styles.seeAll}>
-                  <Text style={[styles.seeAllText, { color: colors.link }]}>See all</Text>
-                </Pressable>
-              </View>
-              {home.decks.length ? (
-                <View
-                  accessibilityLabel="Your decks"
-                  style={[styles.list, { backgroundColor: colors.card, borderColor: colors.border }]}
-                >
-                  {home.decks.map((deck, i) => (
-                    <DeckRow
-                      key={deck.id}
-                      deck={deck}
-                      first={i === 0}
-                      colors={colors}
-                      onPress={() => router.push({ pathname: '/deck/[id]', params: { id: deck.id } })}
-                    />
-                  ))}
-                </View>
-              ) : (
-                <Text style={[styles.empty, { color: colors.secondary }]}>Your decks will show here.</Text>
-              )}
+        <TodaysRevision
+          due={home.due}
+          decks={home.dueDecks}
+          colors={colors}
+          onStart={() => router.navigate('/revise')}
+        />
+        <View style={styles.section}>
+          <View style={styles.sectionTop}>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.ink }]}>
+              Your decks
+            </Text>
+            <Pressable accessibilityRole="link" onPress={() => router.navigate('/decks')} style={styles.seeAll}>
+              <Text style={[styles.seeAllText, { color: colors.link }]}>See all</Text>
+            </Pressable>
+          </View>
+          {home.decks.length ? (
+            <View
+              accessibilityLabel="Your decks"
+              style={[styles.list, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              {home.decks.map((deck, i) => (
+                <DeckRow
+                  key={deck.id}
+                  deck={deck}
+                  first={i === 0}
+                  colors={colors}
+                  onPress={() => router.push({ pathname: '/deck/[id]', params: { id: deck.id } })}
+                />
+              ))}
             </View>
-          </>
-        )}
+          ) : (
+            <Text style={[styles.empty, { color: colors.secondary }]}>Your decks will show here.</Text>
+          )}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );

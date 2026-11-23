@@ -9,7 +9,7 @@ import { NoteList, type NoteRowData } from '@/components/NoteList';
 import { cardsLabel, deckTitle, deckTitles, editedLabel, snippet, textOf, titleOf } from '@/notes/notes';
 import { allNotes } from '@/storage/content';
 import type { Database } from '@/storage/database';
-import { useStored } from '@/storage/useStored';
+import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
 type Row = NoteRowData & { ungrouped: boolean };
@@ -52,10 +52,7 @@ export default function AllNotesScreen() {
   const colors = useColors();
   const router = useRouter();
   const [onlyUngrouped, setOnlyUngrouped] = useState(false);
-  const notes = useStored(rows);
-
-  if (!notes) return <View style={[styles.screen, { backgroundColor: colors.background }]} />;
-
+  const notes = useContent(rows);
   const ungroupedNotes = notes.filter((note) => note.ungrouped);
   const shown = onlyUngrouped ? ungroupedNotes : notes;
 
