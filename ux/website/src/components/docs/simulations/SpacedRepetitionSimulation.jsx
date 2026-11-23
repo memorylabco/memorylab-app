@@ -12,7 +12,7 @@ import {
   MIN_HARD_INTERVAL_MULTIPLIER,
   MAX_HARD_INTERVAL_MULTIPLIER,
   DEFAULT_HARD_INTERVAL_MULTIPLIER,
-} from '@shared/utils/asrs/asrs';
+} from '@memorylab/core';
 
 const SAMPLE_NOTE_CONTENT = 'Memory is stronger when learning is spread out over time rather than crammed into a single session.';
 
