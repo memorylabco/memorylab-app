@@ -96,6 +96,89 @@ export const fakeAppleAuthentication = {
   },
 };
 
+// --- expo-speech-recognition --------------------------------------------------
+
+type SpeechEvents = {
+  start: () => void;
+  end: () => void;
+  result: (event: { isFinal: boolean; results: { transcript: string; confidence: number; segments: [] }[] }) => void;
+  error: (event: { error: string; message: string }) => void;
+};
+
+const speechListeners = new Map<keyof SpeechEvents, Set<(event?: any) => void>>();
+
+const emitSpeech = <K extends keyof SpeechEvents>(name: K, event?: Parameters<SpeechEvents[K]>[0]) => {
+  for (const listener of speechListeners.get(name) ?? []) listener(event);
+};
+
+// The recognizer of a phone that hears only what the test says.
+export const speech = {
+  permission: 'granted' as 'granted' | 'denied',
+  // A test can hold the permission prompt open until it resolves this promise.
+  permissionHeld: undefined as Promise<void> | undefined,
+  onDevice: true,
+  listening: false,
+  startedWith: [] as Record<string, unknown>[],
+  say(transcript: string, isFinal = true) {
+    if (!speech.listening) throw new Error('The recognizer is not listening');
+    emitSpeech('result', { isFinal, results: [{ transcript, confidence: 0.9, segments: [] }] });
+  },
+};
+
+const endSpeech = () => {
+  if (!speech.listening) return;
+  speech.listening = false;
+  emitSpeech('end');
+};
+
+export const fakeSpeechRecognition = {
+  ExpoSpeechRecognitionModule: {
+    supportsOnDeviceRecognition: () => speech.onDevice,
+    isRecognitionAvailable: () => true,
+    requestPermissionsAsync: async () => {
+      await speech.permissionHeld;
+      const granted = speech.permission === 'granted';
+      return { granted, status: speech.permission, canAskAgain: !granted, expires: 'never' };
+    },
+    getPermissionsAsync: async () => {
+      const granted = speech.permission === 'granted';
+      return { granted, status: speech.permission, canAskAgain: !granted, expires: 'never' };
+    },
+    start(options: Record<string, unknown>) {
+      speech.startedWith.push(options);
+      if (speech.permission !== 'granted') {
+        emitSpeech('error', { error: 'not-allowed', message: 'Missing microphone permission' });
+        emitSpeech('end');
+        return;
+      }
+      // With no network, only on-device recognition can hear anything.
+      if (options.requiresOnDeviceRecognition !== true && network.offline) {
+        emitSpeech('error', { error: 'network', message: 'Network request failed' });
+        emitSpeech('end');
+        return;
+      }
+      speech.listening = true;
+      emitSpeech('start');
+    },
+    stop: endSpeech,
+    abort: endSpeech,
+  },
+  useSpeechRecognitionEvent<K extends keyof SpeechEvents>(name: K, listener: SpeechEvents[K]) {
+    const { useEffect, useRef } = require('react') as typeof import('react');
+    const latest = useRef(listener);
+    latest.current = listener;
+    useEffect(() => {
+      const forward = (event?: any) => (latest.current as (event?: any) => void)(event);
+      const listeners = speechListeners.get(name) ?? new Set();
+      speechListeners.set(name, listeners);
+      listeners.add(forward);
+      return () => {
+        listeners.delete(forward);
+      };
+    }, [name]);
+  },
+};
+
 // --- fetch: the content API and Firebase Auth's REST API ---------------------
 
 type Request = { method: string; url: URL; headers: Record<string, string>; body: any };
@@ -235,4 +318,9 @@ export function resetFakes() {
   network.accountDeleteRejects = false;
   network.held = undefined;
   idTokenExpiry.clear();
+  speech.permission = 'granted';
+  speech.permissionHeld = undefined;
+  speech.onDevice = true;
+  speech.listening = false;
+  speech.startedWith = [];
 }

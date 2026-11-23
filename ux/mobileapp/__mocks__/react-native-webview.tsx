@@ -55,6 +55,11 @@ export const WebView = forwardRef<object, Props>(function WebView(props, ref) {
       virtualConsole,
       beforeParse(window) {
         const pageWindow = window as PageWindow;
+        // jsdom lays nothing out, and has no box for a range around the caret.
+        Object.assign(pageWindow.Range.prototype, {
+          getClientRects: () => [],
+          getBoundingClientRect: () => new pageWindow.DOMRect(0, 0, 0, 0),
+        });
         pageWindow.ReactNativeWebView = {
           postMessage: (data) => latest.current.onMessage?.({ nativeEvent: { data } }),
         };

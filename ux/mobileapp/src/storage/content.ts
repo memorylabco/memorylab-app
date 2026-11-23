@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { initializeReviewData, type ContentDocument } from '@memorylab/core';
 import { and, eq, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 
 import type { Database } from './database';
@@ -143,4 +143,30 @@ export function topics(db: Database, userId: string): ContentDocument[] {
 
 export function settings(db: Database, userId: string): ContentDocument | undefined {
   return documents(db, userId, eq(content.contentType, 'settings'))[0];
+}
+
+// The web lists tags from archived notes too, so they can be managed.
+export function tags(db: Database, userId: string): string[] {
+  const tag = sql<string>`tag.value`;
+  return db
+    .selectDistinct({ tag })
+    .from(content)
+    .innerJoin(sql`json_each(${content.document}, '$.tags') as tag`, sql`tag.type = 'text'`)
+    .where(
+      and(
+        eq(content.userId, userId),
+        eq(content.deleted, false),
+        eq(content.contentType, 'note'),
+        eq(sql`json_type(${content.document}, '$.tags')`, 'array'),
+      ),
+    )
+    .all()
+    .map((row) => row.tag)
+    .sort();
+}
+
+export type NoteFields = { title: string; content: string } & Record<string, unknown>;
+
+export function createNote(db: Database, userId: string, id: string, fields: NoteFields): ContentDocument {
+  return createDocument(db, { ...fields, id, userId, contentType: 'note', reviewData: initializeReviewData() });
 }

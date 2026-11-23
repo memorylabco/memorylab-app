@@ -1,0 +1,242 @@
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { fonts, useColors } from '@/theme';
+import {
+  appendWords,
+  canAddCloze,
+  canAddFlashcard,
+  clozeAnswers,
+  clozePreview,
+  emptyCloze,
+  emptyFlashcard,
+  makeBlank,
+  type Cloze,
+  type Flashcard,
+} from './draft';
+import { DictateButton, DictationBar, PillButton } from './parts';
+import type { Dictation } from './useDictation';
+
+export type CardKind = 'flashcard' | 'cloze';
+
+type Props = {
+  kind: CardKind;
+  /** The kinds the user may switch to; one already on the note is left out. */
+  kinds: CardKind[];
+  flashcard?: Flashcard;
+  cloze?: Cloze;
+  editing: boolean;
+  dictation: Dictation;
+  /** Where dictated words go while this editor is open. */
+  onDictationTarget(target: ((text: string) => void) | null): void;
+  onAdd(card: { flashcard: Flashcard } | { cloze: Cloze }): void;
+  onDiscard(): void;
+  onRemove(): void;
+};
+
+type Field = 'front' | 'back' | 'hint' | 'title' | 'text';
+
+export function CardEditor(props: Props) {
+  const colors = useColors();
+  const [kind, setKind] = useState(props.kind);
+  const [flashcard, setFlashcard] = useState(props.flashcard ?? emptyFlashcard);
+  const [cloze, setCloze] = useState(props.cloze ?? emptyCloze);
+  const [field, setField] = useState<Field>(props.kind === 'flashcard' ? 'front' : 'text');
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const { onDictationTarget } = props;
+
+  useEffect(() => {
+    onDictationTarget((text) => {
+      if (field === 'title' || field === 'text') setCloze((card) => ({ ...card, [field]: appendWords(card[field], text) }));
+      else setFlashcard((card) => ({ ...card, [field]: appendWords(card[field], text) }));
+    });
+  }, [field, onDictationTarget]);
+  useEffect(() => () => onDictationTarget(null), [onDictationTarget]);
+
+  const switchTo = (next: CardKind) => {
+    setKind(next);
+    setField(next === 'flashcard' ? 'front' : 'text');
+  };
+
+  const ready = kind === 'flashcard' ? canAddFlashcard(flashcard) : canAddCloze(cloze);
+  const blanks = clozeAnswers(cloze.text).length;
+
+  const input = (label: string, name: Field, value: string, onChange: (text: string) => void, height = 84) => (
+    <View style={styles.field}>
+      <Text style={[styles.label, { color: colors.secondary }]}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        multiline
+        value={value}
+        onChangeText={onChange}
+        onFocus={() => setField(name)}
+        onSelectionChange={name === 'text' ? (event) => setSelection(event.nativeEvent.selection) : undefined}
+        style={[
+          styles.input,
+          { height, color: colors.ink, backgroundColor: colors.card, borderColor: field === name ? colors.ink : colors.border },
+        ]}
+      />
+    </View>
+  );
+
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { borderColor: colors.border }]}>
+        <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+          {props.editing ? 'Edit card' : 'New card'}
+        </Text>
+      </View>
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        {props.kinds.length > 1 && (
+          <View accessibilityRole="tablist" accessibilityLabel="Card type" style={[styles.tabs, { backgroundColor: colors.border }]}>
+            {props.kinds.map((option) => (
+              <Pressable
+                key={option}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: option === kind }}
+                onPress={() => switchTo(option)}
+                style={[styles.tab, option === kind && { backgroundColor: colors.card }]}
+              >
+                <Text style={[styles.tabText, { color: option === kind ? colors.ink : colors.secondary }]}>
+                  {option === 'flashcard' ? 'Flashcard' : 'Cloze'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        {kind === 'flashcard' ? (
+          <>
+            {input('Front', 'front', flashcard.front, (front) => setFlashcard((card) => ({ ...card, front })))}
+            {input('Back', 'back', flashcard.back, (back) => setFlashcard((card) => ({ ...card, back })), 108)}
+            {input('Hint (optional)', 'hint', flashcard.hint, (hint) => setFlashcard((card) => ({ ...card, hint })), 52)}
+          </>
+        ) : (
+          <>
+            {input('Title (optional)', 'title', cloze.title, (title) => setCloze((card) => ({ ...card, title })), 52)}
+            {input('Cloze text', 'text', cloze.text, (text) => setCloze((card) => ({ ...card, text })), 120)}
+            <View style={styles.blankRow}>
+              <Text style={[styles.help, { color: colors.secondary }]}>Select words and tap Make blank.</Text>
+              <Text style={[styles.help, { color: colors.secondary }]}>
+                {blanks} {blanks === 1 ? 'blank' : 'blanks'} so far.
+              </Text>
+            </View>
+            <PillButton
+              label="Make blank"
+              disabled={selection.start >= selection.end}
+              onPress={() => {
+                setCloze((card) => ({ ...card, text: makeBlank(card.text, selection) }));
+                setSelection({ start: 0, end: 0 });
+              }}
+              style={styles.makeBlank}
+            />
+            {blanks > 0 && (
+              <View style={styles.field}>
+                <Text style={[styles.label, { color: colors.secondary }]}>Preview</Text>
+                <Text style={[styles.preview, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}>
+                  {clozePreview(cloze.text)}
+                </Text>
+              </View>
+            )}
+          </>
+        )}
+      </ScrollView>
+      <DictationBar dictation={props.dictation} />
+      <View style={[styles.footer, { borderColor: colors.border }]}>
+        <DictateButton dictation={props.dictation} />
+        <View style={styles.spacer} />
+        <PillButton
+          label={props.editing ? 'Remove card' : 'Discard'}
+          variant="outline"
+          disabled={props.dictation.listening}
+          onPress={props.editing ? props.onRemove : props.onDiscard}
+        />
+        <PillButton
+          label={props.editing ? 'Done' : 'Add card'}
+          disabled={!ready || props.dictation.listening}
+          onPress={() => props.onAdd(kind === 'flashcard' ? { flashcard } : { cloze })}
+        />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    paddingVertical: 14,
+    alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  heading: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 15,
+  },
+  body: {
+    padding: 20,
+    gap: 14,
+  },
+  tabs: {
+    flexDirection: 'row',
+    padding: 4,
+    gap: 4,
+    borderRadius: 14,
+  },
+  tab: {
+    flex: 1,
+    height: 38,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabText: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 14,
+  },
+  field: {
+    gap: 6,
+  },
+  label: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+  },
+  input: {
+    borderWidth: 1.5,
+    borderRadius: 14,
+    padding: 12,
+    fontFamily: fonts.body,
+    fontSize: 16,
+    lineHeight: 23,
+    textAlignVertical: 'top',
+  },
+  blankRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+  },
+  help: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+  },
+  makeBlank: {
+    alignSelf: 'flex-start',
+  },
+  preview: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+    padding: 12,
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 26,
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  spacer: {
+    flex: 1,
+  },
+});

@@ -10,6 +10,7 @@ import {
   getDocument,
   notesByDeck,
   searchNotes,
+  tags,
   topics,
   updateDocument,
 } from './content';
@@ -254,4 +255,17 @@ test('no query, read or write reaches another user\'s documents', () => {
   expect(() => updateDocument(db, alice, 'bob-only', { title: 'x' })).toThrow();
   expect(() => deleteDocument(db, alice, 'bob-only')).toThrow();
   expect(getDocument(db, bob, 'bob-only')).toMatchObject({ title: 'Krebs', _deleted: false });
+});
+
+test("tags are every tag on the user's notes, archived ones included, once each and sorted as the web sorts them", () => {
+  note(alice, 'n1', { tags: ['organelles', 'Energy'] });
+  note(alice, 'n2', { tags: ['energy', 'organelles'], isArchived: true });
+  note(alice, 'n3');
+  note(alice, 'gone', { tags: ['deleted-only'] });
+  deleteDocument(db, alice, 'gone');
+  createDocument(db, { id: 'd1', userId: alice, contentType: 'deck', title: 'Deck', tags: ['deck-tag'] });
+  note(bob, 'b1', { tags: ['bobs'] });
+
+  expect(tags(db, alice)).toEqual(['Energy', 'energy', 'organelles']);
+  expect(tags(db, bob)).toEqual(['bobs']);
 });

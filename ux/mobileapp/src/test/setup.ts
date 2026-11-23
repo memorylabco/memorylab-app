@@ -10,6 +10,7 @@ jest.mock('expo-secure-store', () => require('./fakes').fakeSecureStore);
 jest.mock('expo-crypto', () => require('./fakes').fakeCrypto);
 jest.mock('expo-apple-authentication', () => require('./fakes').fakeAppleAuthentication);
 jest.mock('@react-native-google-signin/google-signin', () => require('./fakes').fakeGoogleSignin);
+jest.mock('expo-speech-recognition', () => require('./fakes').fakeSpeechRecognition);
 
 beforeEach(() => {
   resetFakes();

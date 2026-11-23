@@ -42,6 +42,30 @@ export const MarkdownBridge = new BridgeExtension<object, MarkdownEditorInstance
   }),
 });
 
+type DictationMessage = { type: 'insert-dictation'; payload: { text: string } };
+
+export type DictationEditorInstance = { insertDictation: (text: string) => void };
+
+export const DictationBridge = new BridgeExtension<object, DictationEditorInstance, DictationMessage>({
+  forceName: 'dictation',
+  onBridgeMessage: (editor: Editor, message) => {
+    if (message.type !== 'insert-dictation') return false;
+    const { state } = editor;
+    const { schema, selection } = state;
+    const { $from, from } = selection;
+    const before = state.doc.textBetween(Math.max(0, from - 1), from, '\n', '\n');
+    const tr = state.tr;
+    if (before && !/\s/.test(before)) tr.replaceSelectionWith(schema.text(' ', $from.marks()), false);
+    // Plain text nodes, so the words are never read as HTML, carrying the marks the user turned on.
+    tr.replaceSelectionWith(schema.text(message.payload.text, state.storedMarks ?? $from.marks()), false);
+    editor.view.dispatch(tr);
+    return true;
+  },
+  extendEditorInstance: (sendBridgeMessage) => ({
+    insertDictation: (text: string) => sendBridgeMessage({ type: 'insert-dictation', payload: { text } }),
+  }),
+});
+
 /**
  * The bridges the note editor uses, on the phone and in its WebView bundle.
  * The bundle drops their TipTap extensions and takes the web's instead.
@@ -60,4 +84,5 @@ export const noteBridges = [
   LinkBridge,
   HardBreakBridge,
   MarkdownBridge,
+  DictationBridge,
 ];

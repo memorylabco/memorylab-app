@@ -40,7 +40,14 @@
         }
       ],
       "expo-secure-store",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Memory Lab uses the microphone when you dictate a note.",
+          "speechRecognitionPermission": "Memory Lab turns what you dictate into text on this phone."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
