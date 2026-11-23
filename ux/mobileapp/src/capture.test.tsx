@@ -7,7 +7,7 @@ import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-rout
 import { allNotes, createDocument } from './storage/content';
 import { openAppDatabase, type Database } from './storage/database';
 import { content } from './storage/schema';
-import { network, speech, user } from './test/fakes';
+import { acceptIdToken, network, speech, user } from './test/fakes';
 import { signedIn } from './test/signedIn';
 
 const { openPages }: typeof import('../__mocks__/react-native-webview') = require('react-native-webview');
@@ -21,6 +21,7 @@ let db: Database;
 
 beforeEach(async () => {
   await signedIn();
+  acceptIdToken('stored-id-token');
   db = await openAppDatabase();
   db.run(sql`drop trigger if exists full_disk`);
   db.delete(content).run();

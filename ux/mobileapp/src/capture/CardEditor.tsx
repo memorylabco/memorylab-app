@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { fonts, useColors } from '@/theme';
@@ -14,7 +14,7 @@ import {
   type Cloze,
   type Flashcard,
 } from './draft';
-import { DictateButton, DictationBar, PillButton } from './parts';
+import { DictateButton, DictationBar, onAccent, PillButton } from './parts';
 import type { Dictation } from './useDictation';
 
 export type CardKind = 'flashcard' | 'cloze';
@@ -26,6 +26,8 @@ type Props = {
   flashcard?: Flashcard;
   cloze?: Cloze;
   editing: boolean;
+  /** Drafts a card of the kind opened with from the note; given only while capture may use the AI. */
+  draft?: (kind: CardKind, signal: AbortSignal) => Promise<Flashcard | Cloze | null>;
   dictation: Dictation;
   /** Where dictated words go while this editor is open. */
   onDictationTarget(target: ((text: string) => void) | null): void;
@@ -36,6 +38,15 @@ type Props = {
 
 type Field = 'front' | 'back' | 'hint' | 'title' | 'text';
 
+type Drafting = 'drafting' | 'drafted' | 'kept' | 'failed';
+
+const draftingText: Record<Drafting, string> = {
+  drafting: 'Drafting from your note…',
+  drafted: 'Drafted from your note. Edit anything, then add it.',
+  kept: 'Kept your edits. Tap Redraft for a new draft.',
+  failed: 'Couldn’t draft this card. Write it yourself, or tap Redraft.',
+};
+
 export function CardEditor(props: Props) {
   const colors = useColors();
   const [kind, setKind] = useState(props.kind);
@@ -45,12 +56,70 @@ export function CardEditor(props: Props) {
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const { onDictationTarget } = props;
 
+  const drafted = props.kind;
+  const [drafting, setDrafting] = useState<Drafting | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  const draft = useRef(props.draft);
+  useEffect(() => {
+    draft.current = props.draft;
+    if (props.draft || !pending.current) return;
+    pending.current.abort();
+    pending.current = null;
+    setDrafting(null);
+  });
+
+  const redraft = useCallback(() => {
+    if (!draft.current) return;
+    pending.current?.abort();
+    const controller = (pending.current = new AbortController());
+    setDrafting('drafting');
+    const settle = (card: Flashcard | Cloze | null) => {
+      if (controller.signal.aborted) return;
+      pending.current = null;
+      if (!card) return setDrafting('failed');
+      if (drafted === 'flashcard') setFlashcard(card as Flashcard);
+      else setCloze(card as Cloze);
+      setDrafting('drafted');
+    };
+    draft.current(drafted, controller.signal).then(settle, () => settle(null));
+  }, [drafted]);
+
+  useEffect(() => {
+    redraft();
+    return () => pending.current?.abort();
+  }, [redraft]);
+
+  // The user's edit wins over a draft still on its way.
+  const edited = useCallback(
+    (kind: CardKind) => {
+      if (kind !== drafted || !pending.current) return;
+      pending.current.abort();
+      pending.current = null;
+      setDrafting('kept');
+    },
+    [drafted],
+  );
+  const editFlashcard = useCallback(
+    (change: (card: Flashcard) => Flashcard) => {
+      edited('flashcard');
+      setFlashcard(change);
+    },
+    [edited],
+  );
+  const editCloze = useCallback(
+    (change: (card: Cloze) => Cloze) => {
+      edited('cloze');
+      setCloze(change);
+    },
+    [edited],
+  );
+
   useEffect(() => {
     onDictationTarget((text) => {
-      if (field === 'title' || field === 'text') setCloze((card) => ({ ...card, [field]: appendWords(card[field], text) }));
-      else setFlashcard((card) => ({ ...card, [field]: appendWords(card[field], text) }));
+      if (field === 'title' || field === 'text') editCloze((card) => ({ ...card, [field]: appendWords(card[field], text) }));
+      else editFlashcard((card) => ({ ...card, [field]: appendWords(card[field], text) }));
     });
-  }, [field, onDictationTarget]);
+  }, [field, onDictationTarget, editCloze, editFlashcard]);
   useEffect(() => () => onDictationTarget(null), [onDictationTarget]);
 
   const switchTo = (next: CardKind) => {
@@ -104,16 +173,25 @@ export function CardEditor(props: Props) {
             ))}
           </View>
         )}
+        {drafting && kind === drafted && (
+          <View style={[styles.drafting, { backgroundColor: colors.accentTint, borderColor: colors.border }]}>
+            <Text style={[styles.badge, { color: onAccent, backgroundColor: colors.accent }]}>AI</Text>
+            <Text accessibilityLiveRegion="polite" style={[styles.draftingText, { color: colors.ink }]}>
+              {draftingText[drafting]}
+            </Text>
+            {props.draft && <PillButton label="Redraft" variant="outline" disabled={drafting === 'drafting'} onPress={redraft} />}
+          </View>
+        )}
         {kind === 'flashcard' ? (
           <>
-            {input('Front', 'front', flashcard.front, (front) => setFlashcard((card) => ({ ...card, front })))}
-            {input('Back', 'back', flashcard.back, (back) => setFlashcard((card) => ({ ...card, back })), 108)}
-            {input('Hint (optional)', 'hint', flashcard.hint, (hint) => setFlashcard((card) => ({ ...card, hint })), 52)}
+            {input('Front', 'front', flashcard.front, (front) => editFlashcard((card) => ({ ...card, front })))}
+            {input('Back', 'back', flashcard.back, (back) => editFlashcard((card) => ({ ...card, back })), 108)}
+            {input('Hint (optional)', 'hint', flashcard.hint, (hint) => editFlashcard((card) => ({ ...card, hint })), 52)}
           </>
         ) : (
           <>
-            {input('Title (optional)', 'title', cloze.title, (title) => setCloze((card) => ({ ...card, title })), 52)}
-            {input('Cloze text', 'text', cloze.text, (text) => setCloze((card) => ({ ...card, text })), 120)}
+            {input('Title (optional)', 'title', cloze.title, (title) => editCloze((card) => ({ ...card, title })), 52)}
+            {input('Cloze text', 'text', cloze.text, (text) => editCloze((card) => ({ ...card, text })), 120)}
             <View style={styles.blankRow}>
               <Text style={[styles.help, { color: colors.secondary }]}>Select words and tap Make blank.</Text>
               <Text style={[styles.help, { color: colors.secondary }]}>
@@ -124,7 +202,7 @@ export function CardEditor(props: Props) {
               label="Make blank"
               disabled={selection.start >= selection.end}
               onPress={() => {
-                setCloze((card) => ({ ...card, text: makeBlank(card.text, selection) }));
+                editCloze((card) => ({ ...card, text: makeBlank(card.text, selection) }));
                 setSelection({ start: 0, end: 0 });
               }}
               style={styles.makeBlank}
@@ -193,6 +271,29 @@ const styles = StyleSheet.create({
   },
   field: {
     gap: 6,
+  },
+  drafting: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  badge: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 11,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  draftingText: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
   },
   label: {
     fontFamily: fonts.bodyBold,

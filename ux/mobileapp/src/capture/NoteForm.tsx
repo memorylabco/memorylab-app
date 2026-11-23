@@ -3,14 +3,17 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { useAuth } from '@/auth/AuthProvider';
 import { CloseIcon } from '@/components/icons';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import type { NoteFields } from '@/storage/content';
 import { fonts, useColors } from '@/theme';
 import { CardEditor, type CardKind } from './CardEditor';
+import { suggestForCapture, type CaptureInput } from './captureSuggest';
 import { canSave, noteFields, withTag, type NoteDraft } from './draft';
-import { linkedNotes } from './linkSuggestions';
+import { linkedNotes, MIN_WORDS, noteWords } from './linkSuggestions';
 import { DictateButton, DictationBar, PillButton } from './parts';
+import { useAiGate, useAskOnPause } from './useAskOnPause';
 import { useDictation } from './useDictation';
 import { useLinkSuggestions } from './useLinkSuggestions';
 
@@ -26,19 +29,22 @@ type Props = {
   onClose(): void;
   /** Shown below the cards, such as an existing note's archive and delete. */
   footer?: ReactNode;
-  /** Suggests links to related notes while online, and says when AI is off. */
-  suggestLinks?: boolean;
+  /** Drafts cards and suggests a deck, tags and links while online, and says when AI is off. */
+  ai?: boolean;
 };
 
 /** The note form capture opens, and an opened note is edited in. */
-export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, footer, suggestLinks = false }: Props) {
+export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, footer, ai = false }: Props) {
   const colors = useColors();
+  const auth = useAuth();
   const editor = useRef<NoteEditorHandle>(null);
   const [draft, setDraft] = useState(initial);
-  const links = useLinkSuggestions(suggestLinks, draft.title, draft.content);
+  const gate = useAiGate(ai);
+  const links = useLinkSuggestions(gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
-  const unlinked = links.suggestions.filter((note) => !linked.some((link) => link.id === note.id));
+  const unlinked = links.filter((note) => !linked.some((link) => link.id === note.id));
   const [pickingDeck, setPickingDeck] = useState(false);
+  const [deckChosen, setDeckChosen] = useState(false);
   const [typingTag, setTypingTag] = useState<string | null>(null);
   const [card, setCard] = useState<CardKind | null>(null);
   const [saving, setSaving] = useState(false);
@@ -55,6 +61,20 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
 
   const update = (changes: Partial<NoteDraft>) => setDraft((current) => ({ ...current, ...changes }));
   const deck = decks.find((option) => option.id === draft.deckId);
+  const chooseDeck = (deckId: string | null) => {
+    update({ deckId });
+    setDeckChosen(true);
+  };
+
+  const ask = (kind: CaptureInput['kind'], note: { title: string; content: string }, signal: AbortSignal) =>
+    suggestForCapture(auth.authorizedFetch, { kind, ...note, decks, tags: knownTags }, signal);
+  const suggested = useAskOnPause(gate.allowed, draft.title, draft.content, (note, signal) => ask(null, note, signal));
+  const suggestedDeck = deckChosen || draft.deckId !== null ? undefined : decks.find((option) => option.id === suggested?.deckId);
+  const suggestedTags = (suggested?.tags ?? []).filter((tag) => knownTags.includes(tag) && !draft.tags.includes(tag));
+  const draftCard =
+    gate.allowed && noteWords(draft.title, draft.content).length >= MIN_WORDS
+      ? async (kind: CardKind, signal: AbortSignal) => (await ask(kind, { title: draft.title, content: draft.content }, signal))[kind]
+      : undefined;
   const addTag = (tag: string) => {
     update({ tags: withTag(draft.tags, tag) });
     setTypingTag(null);
@@ -105,7 +125,7 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
             </Text>
             <PillButton label="Save" disabled={!canSave(draft) || dictation.listening || saving} onPress={save} />
           </View>
-          {links.offline && (
+          {gate.offline && (
             <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: colors.chip }]}>
               <OfflineIcon color={colors.ink} />
               <Text style={[styles.offlineText, { color: colors.ink }]}>
@@ -123,15 +143,31 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
             )}
             <View style={styles.deckRow}>
               <Text style={[styles.label, styles.deckLabel, { color: colors.secondary }]}>Deck</Text>
-              <PillButton
-                variant="outline"
-                accessibilityLabel={`Deck: ${deck?.title ?? 'Ungrouped'}`}
-                onPress={() => setPickingDeck((open) => !open)}
-              >
-                <View style={[styles.swatch, { backgroundColor: deck?.color ?? colors.border }]} />
-                <Text style={[styles.chipText, { color: colors.ink }]}>{deck?.title ?? 'Ungrouped'}</Text>
-                <Chevron color={colors.ink} />
-              </PillButton>
+              {suggestedDeck ? (
+                <PillButton
+                  variant="suggestion"
+                  accessibilityLabel={`Deck: ${suggestedDeck.title}, suggested`}
+                  onPress={() => {
+                    chooseDeck(suggestedDeck.id);
+                    setPickingDeck(true);
+                  }}
+                >
+                  <View style={[styles.swatch, { backgroundColor: suggestedDeck.color ?? colors.border }]} />
+                  <Text style={[styles.chipText, { color: colors.link }]}>{suggestedDeck.title}</Text>
+                  <Chevron color={colors.link} />
+                </PillButton>
+              ) : (
+                <PillButton
+                  variant="outline"
+                  accessibilityLabel={`Deck: ${deck?.title ?? 'Ungrouped'}`}
+                  onPress={() => setPickingDeck((open) => !open)}
+                >
+                  <View style={[styles.swatch, { backgroundColor: deck?.color ?? colors.border }]} />
+                  <Text style={[styles.chipText, { color: colors.ink }]}>{deck?.title ?? 'Ungrouped'}</Text>
+                  <Chevron color={colors.ink} />
+                </PillButton>
+              )}
+              {suggestedDeck && <Text style={[styles.hint, { color: colors.secondary }]}>Suggested · tap to change</Text>}
             </View>
             {pickingDeck && (
               <View style={[styles.deckList, { borderColor: colors.border, backgroundColor: colors.card }]}>
@@ -142,7 +178,7 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
                     accessibilityLabel={option.title}
                     accessibilityState={{ selected: option.id === draft.deckId }}
                     onPress={() => {
-                      update({ deckId: option.id });
+                      chooseDeck(option.id);
                       setPickingDeck(false);
                     }}
                     style={styles.deckOption}
@@ -183,6 +219,15 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
                     </Pressable>
                   </View>
                 ))}
+                {suggestedTags.map((tag) => (
+                  <PillButton
+                    key={tag}
+                    label={`+ #${tag}`}
+                    accessibilityLabel={`Suggested tag ${tag}`}
+                    variant="suggestion"
+                    onPress={() => update({ tags: withTag(draft.tags, tag) })}
+                  />
+                ))}
                 {typingTag === null && <PillButton label="Add tag" variant="outline" onPress={() => setTypingTag('')} />}
               </View>
               {typingTag !== null && (
@@ -213,7 +258,7 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
               )}
             </View>
 
-            {suggestLinks && (linked.length > 0 || unlinked.length > 0) && (
+            {ai && (linked.length > 0 || unlinked.length > 0) && (
               <View style={styles.links}>
                 <Text style={[styles.label, { color: colors.secondary }]}>Linked notes</Text>
                 <View style={styles.chips}>
@@ -290,6 +335,7 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
             flashcard={draft.flashcard}
             cloze={draft.cloze}
             editing={!!draft[card]}
+            draft={draft[card] ? undefined : draftCard}
             dictation={dictation}
             onDictationTarget={onDictationTarget}
             onAdd={(added) => {
@@ -433,6 +479,7 @@ const styles = StyleSheet.create({
   deckRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   deckLabel: {

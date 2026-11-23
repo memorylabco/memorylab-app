@@ -126,7 +126,8 @@ test('a two-second pause in typing suggests links from the user’s own notes on
   expect(sent).not.toContain('Electron transport chain');
   expect(sent).not.toContain('Someone else');
   expect(sent).not.toContain('Cristae');
-  expect(completions()).toHaveLength(2);
+  expect(completions('relate-recall')).toHaveLength(1);
+  expect(completions('relate-rerank')).toHaveLength(1);
 });
 
 test('typing a sentence asks once, and asks again only when the note changes substantially', async () => {

@@ -200,6 +200,9 @@ export const network = {
   // The model behind the content API's completion presets, answering with the text it would return.
   model: undefined as ((preset: string, prompt: string) => string) | undefined,
   modelFails: false,
+  // The content API's capture-suggest reply, already filtered as the API filters the model's.
+  suggest: undefined as ((capture: any) => unknown) | undefined,
+  suggestFails: undefined as 400 | 502 | undefined,
 };
 
 // --- expo-network --------------------------------------------------------------
@@ -259,6 +262,14 @@ function contentApi(req: Request): Reply | undefined {
       return { status: network.accountDeleteFails ? 500 : 204 };
     case 'POST /ai/completion': {
       if (!valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
+      if (req.body?.preset === 'capture-suggest') {
+        const capture = req.body.capture;
+        if (!capture) return { status: 400, body: { error: 'Capture is required' } };
+        if (![undefined, null, 'flashcard', 'cloze'].includes(capture.kind)) return { status: 400, body: { error: 'Kind must be flashcard, cloze or null' } };
+        if (network.suggestFails) return { status: network.suggestFails, body: { error: 'The AI reply could not be used.' } };
+        if (!network.suggest) return { status: 503 };
+        return { status: 200, body: { text: JSON.stringify(network.suggest(capture)) } };
+      }
       const [message] = req.body?.messages ?? [];
       if (message?.role !== 'user' || typeof message.content !== 'string') return { status: 400, body: { error: 'Messages is required' } };
       if (network.modelFails) return { status: 500 };
@@ -356,6 +367,8 @@ export function resetFakes() {
   network.held = undefined;
   network.model = undefined;
   network.modelFails = false;
+  network.suggest = undefined;
+  network.suggestFails = undefined;
   connectivityListeners.clear();
   idTokenExpiry.clear();
   speech.permission = 'granted';
