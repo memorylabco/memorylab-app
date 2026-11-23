@@ -31,6 +31,18 @@ export type Colors = {
   plus: string;
   onPlus: string;
   shadow: string;
+  divider: string;
+  sunken: string;
+  chip: string;
+  onChip: string;
+  onAccent: string;
+  picked: string;
+  radio: string;
+  scrim: string;
+  sheetHandle: string;
+  danger: string;
+  dangerTint: string;
+  dangerBorder: string;
 };
 
 export const light: Colors = {
@@ -47,6 +59,18 @@ export const light: Colors = {
   plus: '#1C1A17',
   onPlus: '#FFFFFF',
   shadow: 'rgba(28, 26, 23, 0.25)',
+  divider: '#EEEAE4',
+  sunken: '#ECE8E2',
+  chip: '#F1EEE9',
+  onChip: '#3B3631',
+  onAccent: '#2A1A05',
+  picked: '#FFF8EE',
+  radio: '#A8A096',
+  scrim: 'rgba(28, 26, 23, 0.45)',
+  sheetHandle: '#D6D0C7',
+  danger: '#B42318',
+  dangerTint: '#FFF6F5',
+  dangerBorder: '#F1CFCB',
 };
 
 export const dark: Colors = {
@@ -63,6 +87,18 @@ export const dark: Colors = {
   plus: '#FBA73B',
   onPlus: '#1C1A17',
   shadow: 'rgba(0, 0, 0, 0.45)',
+  divider: '#2A2723',
+  sunken: '#26231F',
+  chip: '#2A2723',
+  onChip: '#D9D2C8',
+  onAccent: '#2A1A05',
+  picked: '#2A2116',
+  radio: '#7A7268',
+  scrim: 'rgba(0, 0, 0, 0.6)',
+  sheetHandle: '#4A443D',
+  danger: '#FF8A7A',
+  dangerTint: '#2E1A18',
+  dangerBorder: '#5A2A24',
 };
 
 export function useColors(): Colors {
@@ -73,4 +109,11 @@ const tabletMinWidth = 768;
 
 export function useIsTablet(): boolean {
   return useWindowDimensions().width >= tabletMinWidth;
+}
+
+// Room for the tablet's sidebar, the deck list and a usable detail pane.
+const splitViewMinWidth = 1072;
+
+export function useHasSplitView(): boolean {
+  return useWindowDimensions().width >= splitViewMinWidth;
 }

@@ -17,8 +17,15 @@ export async function openDatabase(name: string): Promise<Database> {
 }
 
 let opening: Promise<Database> | undefined;
+let opened: Database | undefined;
 
 export function openAppDatabase(): Promise<Database> {
-  opening ??= openDatabase(appDatabaseName);
+  opening ??= openDatabase(appDatabaseName).then((db) => (opened = db));
   return opening;
+}
+
+// The root layout renders no screen until the database has opened.
+export function appDatabase(): Database {
+  if (!opened) throw new Error('The database is not open yet');
+  return opened;
 }

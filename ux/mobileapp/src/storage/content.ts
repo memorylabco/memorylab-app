@@ -69,6 +69,14 @@ export function deleteDocument(db: Database, userId: string, id: string): void {
   updateDocument(db, userId, id, { _deleted: true });
 }
 
+// The deck's notes stay, with no deck, as on the web.
+export function deleteDeck(db: Database, userId: string, deckId: string): void {
+  deleteDocument(db, userId, deckId);
+  for (const doc of documents(db, userId, eq(content.topicId, deckId))) {
+    updateDocument(db, userId, doc.id, { topicId: null });
+  }
+}
+
 function documents(db: Database, userId: string, ...conditions: SQL[]) {
   return db
     .select({ document: content.document })

@@ -1,0 +1,484 @@
+import { Dimensions } from 'react-native';
+import { fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
+
+import { createDocument, getDocument, topics } from './storage/content';
+import { openAppDatabase, type Database } from './storage/database';
+import { content } from './storage/schema';
+import { user } from './test/fakes';
+import { signedIn } from './test/signedIn';
+
+const other = 'uid-2';
+
+let db: Database;
+
+beforeEach(async () => {
+  jest.useFakeTimers({ now: new Date('2026-03-01T09:00:00.000Z'), advanceTimers: true });
+  await signedIn();
+  db = await openAppDatabase();
+  db.delete(content).run();
+  setWindowSize(390, 844);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+function setWindowSize(width: number, height: number) {
+  const get = Dimensions.get;
+  jest
+    .spyOn(Dimensions, 'get')
+    .mockImplementation((dim) => (dim === 'window' ? { width, height, scale: 2, fontScale: 1 } : get(dim)));
+}
+
+function topic(id: string, title: string, fields: Record<string, unknown> = {}, userId = user.id) {
+  return createDocument(db, { id, userId, contentType: 'topic', title, ...fields });
+}
+
+function deck(id: string, title: string, fields: Record<string, unknown> = {}, userId = user.id) {
+  return createDocument(db, { id, userId, contentType: 'deck', title, ...fields });
+}
+
+function note(id: string, title: string, fields: Record<string, unknown> = {}, userId = user.id) {
+  return createDocument(db, { id, userId, contentType: 'note', title, content: '', ...fields });
+}
+
+const yesterday = { nextReviewDate: '2026-02-28T09:00:00.000Z' };
+const inTwoDays = { nextReviewDate: '2026-03-03T09:00:00.000Z' };
+
+function seedLibrary() {
+  topic('t-bio', 'Biology');
+  topic('t-lang', 'Languages');
+  topic('t-es', 'Spanish', { parentId: 't-lang' });
+  deck('d-cell', 'Cell Biology', { topicId: 't-bio', customization: { color: '#FBA73B' } });
+  deck('d-gen', 'Genetics', { topicId: 't-bio' });
+  deck('d-verbs', 'Spanish verbs', { topicId: 't-es' });
+  deck('d-loose', 'Loose ends');
+  note('n-mito', 'Mitochondria', {
+    topicId: 'd-cell',
+    content: 'Two membranes; the inner one folds into cristae',
+    flashcard: { front: 'What makes ATP?', back: 'Mitochondria' },
+    cloze: { text: '{{c1::Mitochondria}} make ATP', answers: ['Mitochondria'] },
+    reviewData: yesterday,
+  });
+  note('n-ribo', 'Ribosomes', { topicId: 'd-cell', reviewData: inTwoDays });
+  note('n-ser', 'Ser and estar', { topicId: 'd-verbs' });
+}
+
+const section = (title: string) => screen.getByLabelText(`${title} decks`);
+
+test('the Decks tab lists each topic with its decks, a nested topic as its path, and decks with no topic', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  expect(within(section('Biology')).getByText('Cell Biology')).toBeVisible();
+  expect(within(section('Biology')).getByText('Genetics')).toBeVisible();
+  expect(within(section('Biology')).getByText('2 decks')).toBeVisible();
+  expect(within(section('Languages › Spanish')).getByText('Spanish verbs')).toBeVisible();
+  expect(within(section('Ungrouped')).getByText('Loose ends')).toBeVisible();
+  expect(screen.queryByLabelText('Languages decks')).toBeNull();
+});
+
+test('each deck shows how many notes it has and how many are due', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  const cell = within(section('Biology'));
+  expect(cell.getByText('2 notes')).toBeVisible();
+  expect(cell.getByText('1 due')).toBeVisible();
+  expect(cell.getByText('0 notes')).toBeVisible();
+  expect(cell.getByText('Up to date')).toBeVisible();
+});
+
+test('the Decks tab shows only the signed-in user’s topics and decks', async () => {
+  seedLibrary();
+  topic('t-other', 'Someone else’s topic', {}, other);
+  deck('d-other', 'Someone else’s deck', { topicId: 't-other' }, other);
+  deck('d-other-loose', 'Someone else’s loose deck', {}, other);
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  expect(screen.getByText('Cell Biology')).toBeVisible();
+  expect(screen.queryByText('Someone else’s deck')).toBeNull();
+  expect(screen.queryByText('Someone else’s loose deck')).toBeNull();
+  expect(screen.queryByLabelText('Someone else’s topic decks')).toBeNull();
+});
+
+test('All notes on the Decks tab counts the user’s notes and the ones in no deck', async () => {
+  seedLibrary();
+  note('n-free', 'A note with no deck');
+  note('n-other', 'Someone else’s note', {}, other);
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  expect(within(screen.getByRole('link', { name: /All notes/ })).getByText('4 notes · 1 ungrouped')).toBeVisible();
+  await fireEvent.press(screen.getByRole('link', { name: /All notes/ }));
+
+  expect(screen).toHavePathname('/all-notes');
+});
+
+test('a note with no title shows as Untitled note in its deck', async () => {
+  deck('d-cell', 'Cell Biology');
+  note('n-untitled', '', { topicId: 'd-cell', content: 'Just a thought' });
+  await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
+
+  expect(within(screen.getByRole('link', { name: 'Untitled note' })).getByText('Untitled note')).toBeVisible();
+});
+
+test('a note in a deck opens on its own screen', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
+
+  await fireEvent.press(screen.getByRole('link', { name: 'Mitochondria' }));
+
+  expect(screen).toHavePathname('/note/n-mito');
+});
+
+test('on a phone a deck opens to its notes, and back returns to the list', async () => {
+  seedLibrary();
+  note('n-other', 'Someone else’s note', { topicId: 'd-cell' }, other);
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByText('Cell Biology'));
+
+  expect(screen).toHavePathname('/deck/d-cell');
+  expect(screen.getByRole('header', { name: 'Cell Biology' })).toBeVisible();
+  expect(screen.getByText('Biology')).toBeVisible();
+  expect(screen.getByText('Mitochondria')).toBeVisible();
+  expect(screen.getByText('Two membranes; the inner one folds into cristae')).toBeVisible();
+  expect(within(screen.getByLabelText('Mitochondria')).getByText('Due today')).toBeVisible();
+  expect(screen.getByText('Ribosomes')).toBeVisible();
+  expect(within(screen.getByLabelText('Ribosomes')).getByText('In 2 days')).toBeVisible();
+  expect(screen.queryByText('Ser and estar')).toBeNull();
+  expect(screen.queryByText('Someone else’s note')).toBeNull();
+  expect(screen.queryByRole('tab', { name: 'Decks' })).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to decks' }));
+
+  expect(screen).toHavePathname('/decks');
+});
+
+test('a deck shows its note, due and exercise counts', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
+
+  expect(within(screen.getByLabelText('Notes')).getByText('2')).toBeVisible();
+  expect(within(screen.getByLabelText('Due today')).getByText('1')).toBeVisible();
+  expect(within(screen.getByLabelText('Exercises')).getByText('2')).toBeVisible();
+});
+
+test('a deck’s Note button opens capture, and its Revise button opens Revise', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Note' }));
+  expect(screen).toHavePathname('/capture');
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Revise 1 due' }));
+  expect(screen).toHavePathname('/revise');
+});
+
+test('a link to a deck that is not the user’s shows no notes', async () => {
+  deck('d-other', 'Someone else’s deck', {}, other);
+  note('n-other', 'Someone else’s note', { topicId: 'd-other' }, other);
+  await renderRouter('./src/app', { initialUrl: '/deck/d-other' });
+
+  expect(screen.getByText('This deck isn’t on this phone.')).toBeVisible();
+  expect(screen.queryByText('Someone else’s deck')).toBeNull();
+  expect(screen.queryByText('Someone else’s note')).toBeNull();
+});
+
+test('on a tablet the deck list and the chosen deck’s notes show side by side', async () => {
+  setWindowSize(1194, 834);
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  expect(screen.getByText('Pick a deck to see its notes.')).toBeVisible();
+  await fireEvent.press(screen.getByText('Cell Biology'));
+
+  expect(screen).toHavePathname('/decks');
+  expect(screen.getByRole('header', { name: 'Decks' })).toBeVisible();
+  expect(screen.getByText('Spanish verbs')).toBeVisible();
+  expect(screen.getByRole('header', { name: 'Cell Biology' })).toBeVisible();
+  expect(screen.getByText('Mitochondria')).toBeVisible();
+  expect(screen.queryByText('Pick a deck to see its notes.')).toBeNull();
+
+  await fireEvent.press(screen.getByText('Spanish verbs'));
+
+  expect(screen.getByRole('header', { name: 'Spanish verbs' })).toBeVisible();
+  expect(screen.getByText('Ser and estar')).toBeVisible();
+  expect(screen.queryByText('Mitochondria')).toBeNull();
+});
+
+test('creating a deck stores its name, description and colour, opens it and lists it under Ungrouped', async () => {
+  const router = await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'New deck' }));
+  expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Organic Chemistry');
+  await fireEvent.changeText(screen.getByLabelText('Description (optional)'), 'Carbon, mostly');
+  await fireEvent.press(screen.getByRole('radio', { name: 'Blue' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Create' }));
+
+  expect(screen.getByRole('header', { name: 'Organic Chemistry' })).toBeVisible();
+  const [, id] = router.getPathname().match(/^\/deck\/(.+)$/) ?? [];
+  expect(getDocument(db, user.id, id)).toMatchObject({
+    contentType: 'deck',
+    title: 'Organic Chemistry',
+    description: 'Carbon, mostly',
+    customization: { color: '#7FA7D9' },
+  });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to decks' }));
+  expect(within(section('Ungrouped')).getByText('Organic Chemistry')).toBeVisible();
+});
+
+test('a new deck can go in a new topic, created from the topic picker', async () => {
+  topic('t-bio', 'Biology');
+  const router = await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'New deck' }));
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Organic Chemistry');
+  await fireEvent.press(screen.getByRole('button', { name: 'Topic: No topic' }));
+  await fireEvent.changeText(screen.getByLabelText('Search topics'), 'Chemistry');
+  await fireEvent.press(screen.getByRole('button', { name: 'New topic “Chemistry”' }));
+  expect(screen.getByRole('radio', { name: 'Chemistry' })).toBeChecked();
+  await fireEvent.press(screen.getByRole('button', { name: 'Use Chemistry' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Create' }));
+
+  const chemistry = topics(db, user.id).find((t) => t.title === 'Chemistry');
+  expect(chemistry).toBeDefined();
+  const [, id] = router.getPathname().match(/^\/deck\/(.+)$/) ?? [];
+  expect(getDocument(db, user.id, id)?.topicId).toBe(chemistry?.id);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to decks' }));
+  expect(within(section('Chemistry')).getByText('Organic Chemistry')).toBeVisible();
+});
+
+test('the topic picker filters the user’s topics, shows nested ones by path and hides other users’ topics', async () => {
+  seedLibrary();
+  topic('t-other', 'Spanish for someone else', {}, other);
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'New deck' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Topic: No topic' }));
+
+  expect(screen.getByRole('radio', { name: 'No topic' })).toBeChecked();
+  expect(screen.getByText('Languages › Spanish · 1 deck')).toBeVisible();
+  await fireEvent.changeText(screen.getByLabelText('Search topics'), 'span');
+
+  expect(screen.getByRole('radio', { name: 'Spanish' })).toBeVisible();
+  expect(screen.queryByRole('radio', { name: 'Biology' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'Spanish for someone else' })).toBeNull();
+});
+
+test('choosing a deck’s colour keeps its other fields and shows on the list at once', async () => {
+  seedLibrary();
+  const before = deck('d-web', 'From the web', {
+    description: 'Made on the web',
+    customization: { icon: 'flask' },
+    fieldFromANewerWebApp: { nested: [1, 2] },
+  });
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for From the web' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Green' }));
+
+  expect(screen.getByRole('radio', { name: 'Green' })).toBeChecked();
+  expect(getDocument(db, user.id, 'd-web')).toMatchObject({
+    ...before,
+    customization: { icon: 'flask', color: '#9CC3A3' },
+    updatedAt: expect.any(Number),
+  });
+  await fireEvent.press(screen.getByRole('button', { name: 'Close deck options' }));
+  expect(within(section('Ungrouped')).getByLabelText('From the web, Green')).toBeVisible();
+});
+
+test('renaming a deck shows the new name on the list at once', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for Genetics' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Rename deck' }));
+  await fireEvent.changeText(screen.getByLabelText('Deck name'), 'Heredity');
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+
+  expect(within(section('Biology')).getByText('Heredity')).toBeVisible();
+  expect(screen.queryByText('Genetics')).toBeNull();
+  expect(getDocument(db, user.id, 'd-gen')?.title).toBe('Heredity');
+});
+
+test('moving a deck to a nested topic moves it between sections at once', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for Genetics' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Move to topic: Biology' }));
+  expect(screen.getByRole('button', { name: 'Already in Biology' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Spanish' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Move to Languages › Spanish' }));
+
+  expect(getDocument(db, user.id, 'd-gen')?.topicId).toBe('t-es');
+  expect(within(section('Languages › Spanish')).getByText('Genetics')).toBeVisible();
+  expect(within(section('Biology')).queryByText('Genetics')).toBeNull();
+});
+
+test('moving a deck to no topic lists it under Ungrouped', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for Genetics' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Move to topic: Biology' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'No topic' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Move to no topic' }));
+
+  expect(getDocument(db, user.id, 'd-gen')?.topicId).toBeNull();
+  expect(within(section('Ungrouped')).getByText('Genetics')).toBeVisible();
+});
+
+test('deleting a deck removes it from the list and leaves its notes with no deck', async () => {
+  seedLibrary();
+  note('n-archived', 'Archived cell note', { topicId: 'd-cell', isArchived: true });
+  note('n-other', 'Someone else’s note', { topicId: 'd-cell' }, other);
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for Cell Biology' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck…' }));
+  expect(screen.getByRole('header', { name: 'Delete “Cell Biology”?' })).toBeVisible();
+  expect(screen.getByText(/Its 2 notes and their cards move to Ungrouped/)).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck' }));
+
+  expect(screen.queryByText('Cell Biology')).toBeNull();
+  expect(getDocument(db, user.id, 'd-cell')).toBeUndefined();
+  expect(getDocument(db, user.id, 'n-mito')).toMatchObject({ topicId: null, reviewData: yesterday });
+  expect(getDocument(db, user.id, 'n-ribo')?.topicId).toBeNull();
+  expect(getDocument(db, user.id, 'n-archived')?.topicId).toBeNull();
+  expect(getDocument(db, user.id, 'n-ser')?.topicId).toBe('d-verbs');
+  expect(getDocument(db, other, 'n-other')?.topicId).toBe('d-cell');
+});
+
+test('cancelling a deck’s deletion keeps it', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for Cell Biology' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck…' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Close deck options' }));
+
+  expect(screen.getByText('Cell Biology')).toBeVisible();
+  expect(getDocument(db, user.id, 'd-cell')).toBeDefined();
+});
+
+test('on a phone, deleting a deck from its own screen returns to the list without it', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByText('Cell Biology'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Deck options' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck…' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck' }));
+
+  expect(screen).toHavePathname('/decks');
+  expect(screen.queryByText('Cell Biology')).toBeNull();
+  expect(screen.getByText('Genetics')).toBeVisible();
+});
+
+test('on a phone, a deck renamed on its own screen shows the new name back on the list', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByText('Genetics'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Deck options' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Rename deck' }));
+  await fireEvent.changeText(screen.getByLabelText('Deck name'), 'Heredity');
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+
+  expect(screen.getByRole('header', { name: 'Heredity' })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to decks' }));
+  expect(within(section('Biology')).getByText('Heredity')).toBeVisible();
+});
+
+test('on a tablet, deleting the open deck empties the notes pane', async () => {
+  setWindowSize(1194, 834);
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByText('Cell Biology'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Deck options' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck…' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck' }));
+
+  expect(screen.queryByText('Cell Biology')).toBeNull();
+  expect(screen.queryByText('Mitochondria')).toBeNull();
+  expect(screen.getByText('Pick a deck to see its notes.')).toBeVisible();
+});
+
+test('on a tablet, a new deck opens beside the list', async () => {
+  setWindowSize(1194, 834);
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'New deck' }));
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Organic Chemistry');
+  await fireEvent.press(screen.getByRole('button', { name: 'Create' }));
+
+  expect(screen).toHavePathname('/decks');
+  expect(screen.getByRole('header', { name: 'Decks' })).toBeVisible();
+  expect(screen.getByRole('header', { name: 'Organic Chemistry' })).toBeVisible();
+});
+
+test('a portrait tablet, too narrow for two panes, opens a deck on its own screen', async () => {
+  setWindowSize(834, 1194);
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  expect(screen.queryByText('Pick a deck to see its notes.')).toBeNull();
+  await fireEvent.press(screen.getByText('Cell Biology'));
+
+  expect(screen).toHavePathname('/deck/d-cell');
+  expect(screen.getByText('Mitochondria')).toBeVisible();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to decks' }));
+  expect(screen).toHavePathname('/decks');
+});
+
+test('two topics with the same name keep their decks apart', async () => {
+  topic('t-bio-1', 'Biology');
+  topic('t-bio-2', 'Biology');
+  deck('d-one', 'First', { topicId: 't-bio-1' });
+  deck('d-two', 'Second', { topicId: 't-bio-2' });
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  const sections = screen.getAllByLabelText('Biology decks');
+  expect(sections).toHaveLength(2);
+  expect(sections.map((s) => within(s).queryAllByText(/^(First|Second)$/).length)).toEqual([1, 1]);
+});
+
+test('a topic named Ungrouped is a topic, not the decks with no topic', async () => {
+  topic('t-ungrouped', 'Ungrouped');
+  deck('d-in', 'In the topic', { topicId: 't-ungrouped' });
+  deck('d-loose', 'Loose ends');
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for In the topic' }));
+  expect(screen.getByRole('button', { name: 'Move to topic: Ungrouped' })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Close deck options' }));
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for Loose ends' }));
+  expect(screen.getByRole('button', { name: 'Move to topic: No topic' })).toBeVisible();
+});
+
+test('a note due later today says so, rather than tomorrow', async () => {
+  jest.setSystemTime(new Date(2026, 2, 1, 12, 0));
+  // The session from beforeEach may have expired at the new time.
+  await signedIn();
+  deck('d-cell', 'Cell Biology');
+  const at = (day: number, hour: number) => ({ nextReviewDate: new Date(2026, 2, day, hour, 0).toISOString() });
+  note('n-later', 'Later', { topicId: 'd-cell', reviewData: at(1, 23) });
+  note('n-tomorrow', 'Tomorrow morning', { topicId: 'd-cell', reviewData: at(2, 6) });
+  note('n-two-days', 'Two days on', { topicId: 'd-cell', reviewData: at(3, 6) });
+  await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
+
+  expect(within(screen.getByLabelText('Later')).getByText('Later today')).toBeVisible();
+  expect(within(screen.getByLabelText('Tomorrow morning')).getByText('Tomorrow')).toBeVisible();
+  expect(within(screen.getByLabelText('Two days on')).getByText('In 2 days')).toBeVisible();
+});

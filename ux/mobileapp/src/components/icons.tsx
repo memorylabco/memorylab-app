@@ -61,11 +61,43 @@ export function CloseIcon({ color, size = 22 }: IconProps) {
   );
 }
 
+function StrokeIcon({ color, size = 20, strokeWidth = 2, paths }: IconProps & { strokeWidth?: number; paths: string[] }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={strokeWidth}>
+      {paths.map((d) => (
+        <Path key={d} d={d} />
+      ))}
+    </Svg>
+  );
+}
+
+export const ChevronIcon = (props: IconProps) => <StrokeIcon size={16} paths={['M9 6l6 6-6 6']} {...props} />;
+export const PencilIcon = (props: IconProps) => <StrokeIcon paths={['M4 20h4l10-10-4-4L4 16v4z', 'M13.5 6.5l4 4']} {...props} />;
+export const FolderIcon = (props: IconProps) => (
+  <StrokeIcon paths={['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z']} {...props} />
+);
+export const DashIcon = (props: IconProps) => <StrokeIcon paths={['M5 12h14']} {...props} />;
+export const NoteIcon = (props: IconProps) => <StrokeIcon size={18} paths={['M6 3h9l4 4v14H6z', 'M9 12h7M9 16h5']} {...props} />;
+export const TrashIcon = (props: IconProps) => (
+  <StrokeIcon paths={['M4 7h16', 'M10 11v6M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3']} {...props} />
+);
+
 export function SearchIcon({ color, size = 20 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
       <Circle cx="11" cy="11" r="7" />
       <Path d="M20 20l-4-4" />
+    </Svg>
+  );
+}
+
+export function MoreIcon({ color, size = 20, vertical }: IconProps & { vertical?: boolean }) {
+  const dots = vertical ? [[12, 5], [12, 12], [12, 19]] : [[5, 12], [12, 12], [19, 12]];
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+      {dots.map(([cx, cy]) => (
+        <Circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={1.8} />
+      ))}
     </Svg>
   );
 }

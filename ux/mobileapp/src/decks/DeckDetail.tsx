@@ -1,0 +1,395 @@
+import type { ContentDocument } from '@memorylab/core';
+import { useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { BackIcon, MoreIcon, PlusIcon, ReviseIcon } from '@/components/icons';
+import { fonts, useColors } from '@/theme';
+import { textOf, titleOf } from '@/notes/notes';
+import { DeckOptions } from './DeckOptions';
+import { deckColor, readDeck, useContent } from './library';
+import { Button, IconButton, Swatch } from './ui';
+
+type Props = {
+  deckId: string;
+  wide: boolean;
+  onBack?(): void;
+  onDeleted(): void;
+};
+
+const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+function when(note: ContentDocument, now: Date) {
+  const next = note.reviewData?.nextReviewDate;
+  if (typeof next !== 'string') return undefined;
+  const at = new Date(next);
+  if (at <= now) return { label: 'Due today', due: true };
+  const days = Math.round((startOfDay(at).getTime() - startOfDay(now).getTime()) / (24 * 60 * 60 * 1000));
+  if (days === 0) return { label: 'Later today', due: false };
+  return { label: days === 1 ? 'Tomorrow' : `In ${days} days`, due: false };
+}
+
+const snippet = (note: ContentDocument) => textOf(note).split('\n')[0];
+
+const kinds = (note: ContentDocument) => [note.flashcard && 'Flashcard', note.cloze && 'Cloze'].filter(Boolean) as string[];
+
+export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
+  const colors = useColors();
+  const router = useRouter();
+  const detail = useContent(useCallback((db, userId) => readDeck(db, userId, deckId), [deckId]));
+  const [options, setOptions] = useState(false);
+
+  if (!detail) {
+    return (
+      <View style={styles.missing}>
+        {onBack && (
+          <IconButton label="Back to decks" onPress={onBack} style={styles.back}>
+            <BackIcon color={colors.ink} />
+          </IconButton>
+        )}
+        <Text style={[styles.meta, { color: colors.secondary }]}>This deck isn’t on this phone.</Text>
+      </View>
+    );
+  }
+
+  const { deck, topic, notes, due, cards } = detail;
+  const title = String(deck.title ?? '');
+  const color = deckColor(deck);
+  const now = new Date();
+  const reviseLabel = due > 0 ? `Revise ${due} due` : 'Revise';
+  const optionsButton = (
+    <IconButton
+      label="Deck options"
+      onPress={() => setOptions(true)}
+      style={wide && [styles.outlined, { borderColor: colors.border, backgroundColor: colors.card }]}
+    >
+      <MoreIcon color={colors.ink} />
+    </IconButton>
+  );
+  const stats = [
+    { label: 'Notes', value: notes.length },
+    { label: 'Due today', value: due },
+    { label: wide ? 'Cards' : 'Exercises', value: cards },
+  ];
+
+  return (
+    <ScrollView contentContainerStyle={[styles.screen, wide && styles.wideScreen]}>
+      {!wide && (
+        <View style={styles.topBar}>
+          {onBack ? (
+            <IconButton label="Back to decks" onPress={onBack}>
+              <BackIcon color={colors.ink} />
+            </IconButton>
+          ) : (
+            <View />
+          )}
+          {optionsButton}
+        </View>
+      )}
+
+      <View style={styles.heading}>
+        {wide && onBack && (
+          <IconButton label="Back to decks" onPress={onBack} style={styles.back}>
+            <BackIcon color={colors.ink} />
+          </IconButton>
+        )}
+        <Swatch color={color} size={wide ? 56 : 52} radius={wide ? 16 : 14} />
+        <View style={styles.flex}>
+          {topic && <Text style={[styles.topic, { color: colors.secondary }]}>{topic}</Text>}
+          <Text accessibilityRole="header" style={[styles.title, wide && styles.wideTitle, { color: colors.ink }]}>
+            {title}
+          </Text>
+        </View>
+        {wide && (
+          <>
+            {optionsButton}
+            <Button
+              label="Note"
+              variant="outline"
+              icon={<PlusIcon color={colors.ink} size={16} />}
+              onPress={() => router.push('/capture')}
+              style={styles.wideButton}
+            />
+            <Button label={reviseLabel} variant="accent" onPress={() => router.push('/revise')} style={styles.wideButton} />
+          </>
+        )}
+      </View>
+
+      <View
+        style={[
+          styles.stats,
+          wide ? styles.wideStats : [styles.statsCard, { backgroundColor: colors.card, borderColor: colors.border }],
+        ]}
+      >
+        {stats.map((stat, index) => (
+          <View
+            key={stat.label}
+            accessibilityLabel={stat.label}
+            style={[
+              styles.stat,
+              wide
+                ? [styles.wideStat, { backgroundColor: colors.card, borderColor: colors.border }]
+                : index > 0 && { borderLeftWidth: 1, borderLeftColor: colors.divider },
+            ]}
+          >
+            <Text style={[styles.statValue, { color: colors.ink }]}>{stat.value}</Text>
+            <Text style={[styles.statLabel, { color: colors.secondary }]}>{stat.label}</Text>
+          </View>
+        ))}
+      </View>
+
+      {!wide && (
+        <View style={styles.actions}>
+          <Button
+            label={reviseLabel}
+            variant="accent"
+            icon={<ReviseIcon color={colors.onAccent} size={18} />}
+            onPress={() => router.push('/revise')}
+            style={styles.flex}
+          />
+          <Button
+            label="Note"
+            variant="outline"
+            icon={<PlusIcon color={colors.ink} size={16} />}
+            onPress={() => router.push('/capture')}
+          />
+        </View>
+      )}
+
+      {notes.length === 0 ? (
+        <Text style={[styles.meta, { color: colors.secondary }]}>No notes in this deck yet.</Text>
+      ) : (
+        <View style={[styles.notes, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {notes.map((note, index) => {
+            const next = when(note, now);
+            const noteKinds = kinds(note);
+            const whenText = next && (
+              <Text
+                style={
+                  next.due
+                    ? [styles.due, { color: colors.onAccentTint, backgroundColor: colors.accentTint }]
+                    : [styles.later, { color: colors.secondary }]
+                }
+              >
+                {next.label}
+              </Text>
+            );
+            return (
+              <Pressable
+                key={note.id}
+                accessibilityRole="link"
+                accessibilityLabel={titleOf(note)}
+                onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
+                style={[
+                  styles.note,
+                  wide && styles.wideNote,
+                  index > 0 && { borderTopWidth: 1, borderTopColor: colors.divider },
+                ]}
+              >
+                <View style={[styles.noteMain, wide && styles.flex]}>
+                  <View style={styles.noteTitleRow}>
+                    <Text style={[styles.noteTitle, { color: colors.ink }]}>{titleOf(note)}</Text>
+                    {!wide && whenText}
+                  </View>
+                  <Text numberOfLines={1} style={[styles.meta, { color: colors.secondary }]}>
+                    {snippet(note)}
+                  </Text>
+                  {!wide && noteKinds.length > 0 && (
+                    <View style={styles.kinds}>
+                      {noteKinds.map((kind) => (
+                        <Text key={kind} style={[styles.kind, { color: colors.onChip, backgroundColor: colors.chip }]}>
+                          {kind}
+                        </Text>
+                      ))}
+                    </View>
+                  )}
+                </View>
+                {wide && (
+                  <>
+                    <Text style={[styles.wideKinds, { color: colors.onChip }]}>
+                      {noteKinds.length ? noteKinds.join(' · ') : 'No cards'}
+                    </Text>
+                    <View style={styles.wideWhen}>{whenText}</View>
+                  </>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      {options && (
+        <DeckOptions
+          deck={deck}
+          topic={topic}
+          notes={notes.length}
+          onClose={() => setOptions(false)}
+          onDeleted={() => {
+            setOptions(false);
+            onDeleted();
+          }}
+        />
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+  screen: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 24,
+    gap: 16,
+  },
+  wideScreen: {
+    paddingHorizontal: 36,
+    paddingTop: 36,
+    gap: 18,
+  },
+  missing: {
+    padding: 20,
+    gap: 12,
+  },
+  back: {
+    marginLeft: -8,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: -8,
+  },
+  outlined: {
+    borderWidth: 1,
+  },
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  topic: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+  },
+  title: {
+    fontFamily: fonts.display,
+    fontSize: 26,
+    lineHeight: 32,
+    letterSpacing: -0.5,
+  },
+  wideTitle: {
+    fontSize: 30,
+    lineHeight: 36,
+  },
+  wideButton: {
+    height: 44,
+    borderRadius: 14,
+  },
+  stats: {
+    flexDirection: 'row',
+  },
+  statsCard: {
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingVertical: 12,
+  },
+  wideStats: {
+    gap: 12,
+  },
+  stat: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  wideStat: {
+    alignItems: 'flex-start',
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  statValue: {
+    fontFamily: fonts.display,
+    fontSize: 20,
+  },
+  statLabel: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  notes: {
+    borderWidth: 1,
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  note: {
+    gap: 6,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  wideNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    paddingHorizontal: 18,
+  },
+  noteMain: {
+    gap: 6,
+  },
+  noteTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  noteTitle: {
+    flexShrink: 1,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+  },
+  meta: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  due: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  later: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+  },
+  kinds: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  kind: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  wideKinds: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
+  },
+  wideWhen: {
+    width: 76,
+    alignItems: 'center',
+  },
+});
