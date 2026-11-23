@@ -1,0 +1,12 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "customConditions": [],
+    "paths": {
+      "@10play/tentap-editor": ["../node_modules/@10play/tentap-editor/src/webEditorUtils/index.ts"],
+      "@10play/tentap-editor/src/*": ["../node_modules/@10play/tentap-editor/src/*"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx"]
+}

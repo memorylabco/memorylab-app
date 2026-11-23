@@ -34,3 +34,6 @@ npm-debug.*
 # generated native folders
 /ios
 /android
+
+# note editor page, built by npm run editor:build
+/src/editor/editorHtml.*
