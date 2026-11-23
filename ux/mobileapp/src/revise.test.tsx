@@ -124,6 +124,17 @@ test('the Revise tab starts by picking from the decks with notes due', async () 
   expect(screen.getByRole('button', { name: /^Start · 4 notes/ })).toBeVisible();
 });
 
+test('the picker shows a deck in a nested topic under the topic\'s path', async () => {
+  createDocument(db, { id: 'languages', userId: user.id, contentType: 'topic', title: 'Languages' });
+  createDocument(db, { id: 'spanish', userId: user.id, contentType: 'topic', title: 'Spanish', parentId: 'languages' });
+  deck('verbs', 'Spanish verbs', { topicId: 'spanish' });
+  note('ser', { topicId: 'verbs' });
+
+  await openRevise();
+
+  expect(within(screen.getByRole('checkbox', { name: 'Spanish verbs' })).getByText('Languages › Spanish')).toBeVisible();
+});
+
 test('a session holds only the notes from the decks left ticked', async () => {
   deck('cells', 'Cell Biology');
   deck('verbs', 'Spanish verbs');

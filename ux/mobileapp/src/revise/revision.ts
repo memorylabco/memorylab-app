@@ -1,5 +1,6 @@
 import { calculateReviewData, type ContentDocument, type ReviewResponse } from '@memorylab/core';
 
+import { topicPaths } from '@/decks/library';
 import { decks, dueNotes, getDocument, settings, topics, updateDocument } from '@/storage/content';
 import { deckTitle, deckTitles, ungrouped } from '@/notes/notes';
 import type { Database } from '@/storage/database';
@@ -21,19 +22,6 @@ export function revisionSettings(db: Database, userId: string): RevisionSettings
 
 export type DueDeck = { key: string; title: string; topic?: string; color?: string; due: number };
 
-function topicPath(topicId: unknown, byId: Map<string, ContentDocument>) {
-  const names: string[] = [];
-  const seen = new Set<string>();
-  let id = topicId;
-  while (typeof id === 'string' && byId.has(id) && !seen.has(id)) {
-    seen.add(id);
-    const topic = byId.get(id)!;
-    names.unshift(topic.title ?? '');
-    id = topic.topicId;
-  }
-  return names.length ? names.join(' › ') : undefined;
-}
-
 function deckKey(note: ContentDocument, titles: Map<string, string>) {
   return deckTitle(note, titles) === undefined ? noDeck : (note.topicId as string);
 }
@@ -41,7 +29,7 @@ function deckKey(note: ContentDocument, titles: Map<string, string>) {
 export function dueDecks(db: Database, userId: string): DueDeck[] {
   const allDecks = decks(db, userId);
   const titles = deckTitles(db, userId);
-  const topicsById = new Map(topics(db, userId).map((t) => [t.id, t]));
+  const paths = topicPaths(topics(db, userId));
   const counts = new Map<string, number>();
   for (const note of dueNotes(db, userId)) {
     const key = deckKey(note, titles);
@@ -52,7 +40,7 @@ export function dueDecks(db: Database, userId: string): DueDeck[] {
     .map((d) => ({
       key: d.id,
       title: titles.get(d.id) || 'Untitled deck',
-      topic: topicPath(d.topicId, topicsById),
+      topic: paths.get(d.topicId),
       color: typeof d.customization?.color === 'string' ? d.customization.color : undefined,
       due: counts.get(d.id)!,
     }))
