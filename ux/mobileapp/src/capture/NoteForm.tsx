@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -22,10 +22,12 @@ type Props = {
   knownTags: string[];
   onSave(fields: NoteFields): void | Promise<void>;
   onClose(): void;
+  /** Shown below the cards, such as an existing note's archive and delete. */
+  footer?: ReactNode;
 };
 
-/** The note form capture opens, built to edit an existing note as well. */
-export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose }: Props) {
+/** The note form capture opens, and an opened note is edited in. */
+export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, footer }: Props) {
   const colors = useColors();
   const editor = useRef<NoteEditorHandle>(null);
   const [draft, setDraft] = useState(initial);
@@ -216,6 +218,7 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose }
                 ))}
               </View>
             </View>
+            {footer}
           </ScrollView>
 
           <DictationBar dictation={card === null ? dictation : { ...dictation, problem: null, listening: false }} />

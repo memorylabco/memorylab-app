@@ -1,24 +1,15 @@
 import { randomUUID } from 'expo-crypto';
 import { useRouter } from 'expo-router';
 
+import { noteChoices } from '@/capture/choices';
 import { emptyDraft } from '@/capture/draft';
-import { NoteForm, type DeckOption } from '@/capture/NoteForm';
-import { createNote, decks, tags } from '@/storage/content';
-import type { Database } from '@/storage/database';
+import { NoteForm } from '@/capture/NoteForm';
+import { createNote } from '@/storage/content';
 import { useContent, useWrite } from '@/storage/useContent';
-
-function choices(db: Database, userId: string) {
-  const deckOptions: DeckOption[] = decks(db, userId).map((deck) => ({
-    id: deck.id,
-    title: typeof deck.title === 'string' ? deck.title : '',
-    color: (deck.customization as { color?: string } | undefined)?.color,
-  }));
-  return { decks: deckOptions, tags: tags(db, userId) };
-}
 
 export default function CaptureScreen() {
   const router = useRouter();
-  const stored = useContent(choices);
+  const stored = useContent(noteChoices);
   const write = useWrite();
 
   return (

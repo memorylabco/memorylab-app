@@ -125,8 +125,7 @@ describe('search', () => {
     await fireEvent.press(await screen.findByRole('link', { name: 'CAP theorem' }));
 
     expect(screen).toHavePathname('/note/cap');
-    expect(screen.getByRole('header', { name: 'CAP theorem' })).toBeVisible();
-    expect(screen.getByText('Pick two of consistency, availability, partition tolerance.')).toBeVisible();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('CAP theorem');
   });
 
   test('Cancel goes back to where search was opened from', async () => {
@@ -236,8 +235,8 @@ describe('All notes', () => {
     await fireEvent.press(await screen.findByRole('link', { name: 'Ser vs estar' }));
 
     expect(screen).toHavePathname('/note/lost-deck');
-    expect(screen.getByRole('header', { name: 'Ser vs estar' })).toBeVisible();
-    expect(screen.getByText('Ungrouped')).toBeVisible();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ser vs estar');
+    expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
   });
 
   test('shows a note added while it was in the background', async () => {

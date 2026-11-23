@@ -170,3 +170,12 @@ export type NoteFields = { title: string; content: string } & Record<string, unk
 export function createNote(db: Database, userId: string, id: string, fields: NoteFields): ContentDocument {
   return createDocument(db, { ...fields, id, userId, contentType: 'note', reviewData: initializeReviewData() });
 }
+
+// A card the form no longer has must leave the stored note too.
+export function editNote(db: Database, userId: string, id: string, fields: NoteFields): ContentDocument {
+  return updateDocument(db, userId, id, { flashcard: undefined, cloze: undefined, ...fields });
+}
+
+export function archiveNote(db: Database, userId: string, id: string): ContentDocument {
+  return updateDocument(db, userId, id, { isArchived: true });
+}

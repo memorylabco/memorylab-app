@@ -1,3 +1,5 @@
+import type { ContentDocument } from '@memorylab/core';
+
 import type { NoteFields } from '@/storage/content';
 
 // The fields the web's note editor (RevisionNoteEditor) keeps for each card.
@@ -14,6 +16,23 @@ export type NoteDraft = {
 };
 
 export const emptyDraft: NoteDraft = { title: '', content: '', deckId: null, tags: [] };
+
+const text = (value: unknown) => (typeof value === 'string' ? value : '');
+
+// Reads cards as the web's editor does, so a flashcard with only a hint counts as none.
+export function draftOf(note: ContentDocument): NoteDraft {
+  const { flashcard, cloze } = note;
+  return {
+    title: text(note.title),
+    content: text(note.content),
+    deckId: typeof note.topicId === 'string' ? note.topicId : null,
+    tags: Array.isArray(note.tags) ? note.tags.filter((tag): tag is string => typeof tag === 'string') : [],
+    ...((flashcard?.front || flashcard?.back) && {
+      flashcard: { front: text(flashcard.front), back: text(flashcard.back), hint: text(flashcard.hint) },
+    }),
+    ...(cloze?.text && { cloze: { title: text(cloze.title), text: text(cloze.text) } }),
+  };
+}
 
 export const emptyFlashcard: Flashcard = { front: '', back: '', hint: '' };
 export const emptyCloze: Cloze = { title: '', text: '' };

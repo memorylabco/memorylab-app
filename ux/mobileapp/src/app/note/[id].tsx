@@ -1,57 +1,75 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { noteChoices } from '@/capture/choices';
+import { draftOf } from '@/capture/draft';
+import { NoteForm } from '@/capture/NoteForm';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
-import { deckTitle, deckTitles, textOf, titleOf, ungrouped } from '@/notes/notes';
-import { getDocument } from '@/storage/content';
+import { NoteActions } from '@/notes/NoteActions';
+import { archiveNote, deleteDocument, editNote, getDocument } from '@/storage/content';
 import type { Database } from '@/storage/database';
-import { useContent } from '@/storage/useContent';
+import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
 export default function NoteScreen() {
-  const colors = useColors();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const shown = useContent(
+  const write = useWrite();
+  const stored = useContent(
     useCallback(
       (db: Database, userId: string) => {
         const note = getDocument(db, userId, id);
-        if (note?.contentType !== 'note') return null;
-        return {
-          title: titleOf(note),
-          deck: deckTitle(note, deckTitles(db, userId)) ?? ungrouped,
-          paragraphs: textOf(note).split('\n').filter(Boolean),
-        };
+        return note?.contentType === 'note' ? { note, ...noteChoices(db, userId) } : null;
       },
       [id],
     ),
   );
+  const close = () => goBack(router, '/');
 
+  if (!stored) return <NotOnThisPhone onBack={close} />;
+
+  return (
+    <NoteForm
+      key={stored.note.id}
+      heading="Edit note"
+      initial={draftOf(stored.note)}
+      decks={stored.decks}
+      knownTags={stored.tags}
+      onClose={close}
+      onSave={(fields) => {
+        write((db, userId) => editNote(db, userId, id, fields));
+        close();
+      }}
+      footer={
+        <NoteActions
+          title={typeof stored.note.title === 'string' ? stored.note.title : ''}
+          onArchive={() => {
+            write((db, userId) => archiveNote(db, userId, id));
+            close();
+          }}
+          onDelete={() => {
+            write((db, userId) => deleteDocument(db, userId, id));
+            close();
+          }}
+        />
+      }
+    />
+  );
+}
+
+function NotOnThisPhone({ onBack }: { onBack(): void }) {
+  const colors = useColors();
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.nav}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => goBack(router, '/')} style={styles.navButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.navButton}>
           <BackIcon color={colors.ink} />
         </Pressable>
       </View>
-      {shown ? (
-        <ScrollView contentContainerStyle={styles.content}>
-          <Text style={[styles.deck, { color: colors.secondary }]}>{shown.deck}</Text>
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-            {shown.title}
-          </Text>
-          {shown.paragraphs.map((paragraph, index) => (
-            <Text key={index} style={[styles.body, { color: colors.ink }]}>
-              {paragraph}
-            </Text>
-          ))}
-        </ScrollView>
-      ) : (
-        <Text style={[styles.body, styles.content, { color: colors.secondary }]}>This note isn’t on this phone.</Text>
-      )}
+      <Text style={[styles.body, { color: colors.secondary }]}>This note isn’t on this phone.</Text>
     </SafeAreaView>
   );
 }
@@ -72,25 +90,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 6,
-    paddingBottom: 24,
-    gap: 10,
-  },
-  deck: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-  },
-  title: {
-    fontFamily: fonts.display,
-    fontSize: 26,
-    lineHeight: 32,
-    letterSpacing: -0.4,
-  },
   body: {
     fontFamily: fonts.body,
     fontSize: 16,
     lineHeight: 24,
+    paddingHorizontal: 20,
+    paddingTop: 6,
   },
 });
