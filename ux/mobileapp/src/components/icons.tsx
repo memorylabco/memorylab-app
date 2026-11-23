@@ -61,6 +61,23 @@ export function CloseIcon({ color, size = 22 }: IconProps) {
   );
 }
 
+export function SearchIcon({ color, size = 20 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
+      <Circle cx="11" cy="11" r="7" />
+      <Path d="M20 20l-4-4" />
+    </Svg>
+  );
+}
+
+export function BackIcon({ color, size = 22 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={2.2}>
+      <Path d="M15 6l-6 6 6 6" />
+    </Svg>
+  );
+}
+
 export function LogoMark({ size = 32 }: { size?: number }) {
   return (
     <View
