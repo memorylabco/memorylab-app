@@ -1,7 +1,8 @@
 import { act, fireEvent, renderHook, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
 import { AuthProvider, useAuth } from './auth/AuthProvider';
-import { network, secureStoreHolds, secureStoreReads } from './test/fakes';
+import { saveSession } from './auth/session';
+import { network, secureStoreHolds, secureStoreReads, secureStoreWrites, user } from './test/fakes';
 import { signedIn } from './test/signedIn';
 
 const { NativeModulesProxy } = jest.requireActual<{
@@ -108,4 +109,77 @@ test('a session that cannot be read says so and can be read again', async () => 
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
 
   expect(await screen.findByRole('header', { name: 'Memory Lab' })).toBeVisible();
+});
+
+function holdNetwork() {
+  let release = () => {};
+  network.held = new Promise((resolve) => {
+    release = resolve;
+  });
+  return async () => {
+    network.held = undefined;
+    await act(async () => release());
+  };
+}
+
+test('a refresh that finishes after sign-out leaves the phone signed out', async () => {
+  await saveSession({ user, idToken: 'firebase-id-0', refreshToken: 'firebase-refresh-1', expiresAt: Date.now() - 1000 });
+  const release = holdNetwork();
+  const { result } = await renderHook(useAuth, { wrapper: AuthProvider });
+  await waitFor(() => expect(network.requests.some((r) => r.url.pathname.endsWith('/authenticate/refresh'))).toBe(true));
+
+  await act(() => result.current.signOut());
+  await release();
+
+  await waitFor(() => expect(network.validRefreshToken).toBe('firebase-refresh-2'));
+  expect(result.current.status).toBe('signedOut');
+  expect(secureStoreHolds('firebase-refresh-2')).toBe(false);
+});
+
+test('a request rejected after the user switches account is not sent again as the new account', async () => {
+  const previous = { ...user, id: 'uid-previous' };
+  await saveSession({ user: previous, idToken: 'rejected-id', refreshToken: 'previous-refresh', expiresAt: Date.now() + 60 * 60 * 1000 });
+  const { result } = await renderHook(useAuth, { wrapper: AuthProvider });
+  await waitFor(() => expect(result.current.status).toBe('signedIn'));
+  const release = holdNetwork();
+  const deleting = result.current.authorizedFetch('/account/delete', { method: 'POST' });
+
+  await act(() => result.current.signOut());
+  network.held = undefined;
+  await act(() => result.current.signInWithGoogle());
+  await release();
+
+  expect((await deleting).status).toBe(401);
+  const deletes = network.requests.filter((r) => r.url.pathname.endsWith('/account/delete'));
+  expect(deletes.map((r) => r.headers['x-user-auth'])).toEqual(['rejected-id']);
+  expect(result.current.user?.id).toBe(user.id);
+});
+
+test('a refresh that finishes while sign-out is clearing the tokens leaves the phone signed out', async () => {
+  await saveSession({ user, idToken: 'firebase-id-0', refreshToken: 'firebase-refresh-1', expiresAt: Date.now() - 1000 });
+  const releaseNetwork = holdNetwork();
+  const { result } = await renderHook(useAuth, { wrapper: AuthProvider });
+  await waitFor(() => expect(network.requests.some((r) => r.url.pathname.endsWith('/authenticate/refresh'))).toBe(true));
+  let releaseWrites = () => {};
+  secureStoreWrites.held = new Promise((resolve) => {
+    releaseWrites = resolve;
+  });
+
+  let signingOut: Promise<void> = Promise.resolve();
+  await act(async () => {
+    signingOut = result.current.signOut();
+  });
+  await releaseNetwork();
+  await waitFor(() => expect(network.validRefreshToken).toBe('firebase-refresh-2'));
+  secureStoreWrites.held = undefined;
+  await act(async () => {
+    releaseWrites();
+    await signingOut;
+  });
+
+  await waitFor(() => expect(result.current.status).toBe('signedOut'));
+  await act(() => jest.runOnlyPendingTimersAsync());
+  expect(result.current.status).toBe('signedOut');
+  expect(secureStoreHolds('firebase-refresh-2')).toBe(false);
+  expect(secureStoreHolds('firebase-refresh-1')).toBe(false);
 });

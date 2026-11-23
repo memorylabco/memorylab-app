@@ -110,6 +110,24 @@ export function BackIcon({ color, size = 22 }: IconProps) {
   );
 }
 
+export function WarningIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
+      <Path d="M12 9v4" />
+      <Path d="M12 17h.01" />
+      <Path d="M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+    </Svg>
+  );
+}
+
+export function CheckIcon({ color, size = 16 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={3}>
+      <Path d="M5 12l5 5 9-10" />
+    </Svg>
+  );
+}
+
 export function LogoMark({ size = 32 }: { size?: number }) {
   return (
     <View

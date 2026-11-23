@@ -16,6 +16,8 @@ type Auth = {
   sendEmailLink(email: string): Promise<void>;
   completeEmailLink(oobCode: string, email?: string): Promise<'signedIn' | 'needsEmail'>;
   authorizedFetch(path: string, init?: RequestInit): Promise<Response>;
+  // With a userId, signs out only if that user is still the one signed in.
+  signOut(userId?: string): Promise<void>;
 };
 
 const AuthContext = createContext<Auth | null>(null);
@@ -26,7 +28,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [read, setRead] = useState<'reading' | 'read' | 'failed'>('reading');
   const [session, setSession] = useState<api.Session | null>(null);
   const current = useRef<api.Session | null>(null);
-  const refreshing = useRef<Promise<api.Session | null> | null>(null);
+  // Each sign-in and sign-out starts a new generation; work begun in an older one is dropped.
+  const generation = useRef(0);
+  const refreshing = useRef<{ generation: number; session: Promise<api.Session | null> } | null>(null);
+  // Secure-store writes run in order, so a sign-out's clear lands after any save it raced.
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
   // An email link works once, so its tokens are kept until the content API accepts them.
   const redeemed = useRef(new Map<string, api.Credentials>());
 
@@ -35,36 +41,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(next);
   }, []);
 
+  const persist = useCallback((write: () => Promise<void>) => {
+    const done = writes.current.then(write, write);
+    writes.current = done.catch(() => {});
+    return done;
+  }, []);
+
   const start = useCallback(
     async (next: api.Session) => {
-      await saveSession(next);
-      apply(next);
+      const started = ++generation.current;
+      await persist(() => saveSession(next));
+      if (generation.current === started) apply(next);
     },
-    [apply],
+    [persist, apply],
   );
+
+  // The session stays on screen until its tokens are gone, so a failed clear can be retried.
+  const end = useCallback(async () => {
+    const ended = ++generation.current;
+    await persist(clearSession);
+    if (generation.current === ended) apply(null);
+  }, [persist, apply]);
 
   // Only a rejected refresh token signs the user out; with no network the stored session stays.
   const refresh = useCallback(() => {
-    refreshing.current ??= (async () => {
-      const stale = current.current;
-      if (!stale) return null;
-      try {
-        const next = await api.refresh(stale);
-        await start(next);
-        return next;
-      } catch (error) {
-        if (error instanceof api.HttpError && error.status === 401) {
-          await clearSession();
-          apply(null);
-          return null;
+    if (refreshing.current?.generation === generation.current) return refreshing.current.session;
+    const started = generation.current;
+    const ongoing = {
+      generation: started,
+      session: (async () => {
+        const stale = current.current;
+        if (!stale) return null;
+        try {
+          const next = await api.refresh(stale);
+          if (generation.current !== started) return null;
+          await persist(() => saveSession(next));
+          if (generation.current !== started) return null;
+          apply(next);
+          return next;
+        } catch (error) {
+          if (generation.current !== started) return null;
+          if (error instanceof api.HttpError && error.status === 401) {
+            await end();
+            return null;
+          }
+          return stale;
         }
-        return stale;
-      }
-    })().finally(() => {
-      refreshing.current = null;
-    });
-    return refreshing.current;
-  }, [start, apply]);
+      })().finally(() => {
+        if (refreshing.current === ongoing) refreshing.current = null;
+      }),
+    };
+    refreshing.current = ongoing;
+    return ongoing.session;
+  }, [persist, apply, end]);
 
   const readSession = useCallback(() => {
     setRead('reading');
@@ -118,15 +147,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return 'signedIn';
       },
       async authorizedFetch(path, init = {}) {
+        const send = (active: api.Session) => {
+          const headers = new Headers(init.headers);
+          headers.set('X-USER-AUTH', active.idToken);
+          return fetch(`${authConfig.contentApiUrl}${path}`, { ...init, headers });
+        };
+        const started = generation.current;
         let active = current.current;
         if (active && expired(active)) active = await refresh();
         if (!active) throw new Error('Not signed in');
-        const headers = new Headers(init.headers);
-        headers.set('X-USER-AUTH', active.idToken);
-        return fetch(`${authConfig.contentApiUrl}${path}`, { ...init, headers });
+        const response = await send(active);
+        // An ID token can be revoked or expire before the phone's clock says so.
+        if (response.status !== 401 || generation.current !== started) return response;
+        const refreshed = await refresh();
+        return refreshed && refreshed.idToken !== active.idToken ? send(refreshed) : response;
+      },
+      async signOut(userId) {
+        if (userId === undefined || current.current?.user.id === userId) await end();
       },
     }),
-    [read, session, readSession, start, refresh],
+    [read, session, readSession, start, refresh, end],
   );
 
   return <AuthContext.Provider value={auth}>{children}</AuthContext.Provider>;

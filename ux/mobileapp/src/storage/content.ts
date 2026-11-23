@@ -99,6 +99,10 @@ export function documentsToPush(db: Database, userId: string): ContentDocument[]
     .map((row) => row.document);
 }
 
+export function removeUserData(db: Database, userId: string): void {
+  db.delete(content).where(eq(content.userId, userId)).run();
+}
+
 const isNote = [eq(content.contentType, 'note'), eq(content.archived, false)];
 
 export function allNotes(db: Database, userId: string): ContentDocument[] {

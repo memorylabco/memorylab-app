@@ -23,6 +23,9 @@ export const secureStore = new Map<string, string>();
 // A test can hold every read until it resolves this promise, or make reads fail.
 export const secureStoreReads = { held: undefined as Promise<void> | undefined, fail: false };
 
+// A test can hold every write and delete until it resolves this promise.
+export const secureStoreWrites = { held: undefined as Promise<void> | undefined, failDeletes: false };
+
 export const fakeSecureStore = {
   getItemAsync: async (key: string) => {
     await secureStoreReads.held;
@@ -30,9 +33,12 @@ export const fakeSecureStore = {
     return secureStore.get(key) ?? null;
   },
   setItemAsync: async (key: string, value: string) => {
+    await secureStoreWrites.held;
     secureStore.set(key, value);
   },
   deleteItemAsync: async (key: string) => {
+    await secureStoreWrites.held;
+    if (secureStoreWrites.failDeletes) throw new Error('The Keychain could not delete the item.');
     secureStore.delete(key);
   },
 };
@@ -103,6 +109,11 @@ export const network = {
   validRefreshToken: 'firebase-refresh-1',
   contentApiDown: false,
   pendingEmailLinks: new Map<string, string>(),
+  accountDeleteFails: false,
+  // Rejects every ID token, even a fresh one.
+  accountDeleteRejects: false,
+  // A test can hold every reply until it resolves this promise.
+  held: undefined as Promise<void> | undefined,
 };
 
 // When each ID token Firebase issued expires.
@@ -112,6 +123,8 @@ const issue = (n: number) => {
   idTokenExpiry.set(`firebase-id-${n}`, Date.now() + 3600 * 1000);
   return { idToken: `firebase-id-${n}`, refreshToken: `firebase-refresh-${n}`, expiresIn: '3600' };
 };
+
+export const acceptIdToken = (idToken: string) => idTokenExpiry.set(idToken, Date.now() + 3600 * 1000);
 
 const valid = (idToken: unknown) => typeof idToken === 'string' && (idTokenExpiry.get(idToken) ?? 0) > Date.now();
 
@@ -134,6 +147,9 @@ function contentApi(req: Request): Reply | undefined {
       if (!req.body?.email || req.body?.continueUrl !== env.emailLinkUrl) return { status: 400, body: { error: 'Missing email' } };
       network.pendingEmailLinks.set('oob-code-1', req.body.email);
       return { status: 200 };
+    case 'POST /account/delete':
+      if (network.accountDeleteRejects || !valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
+      return { status: network.accountDeleteFails ? 500 : 204 };
     case 'POST /sync/pull':
       return valid(req.headers['x-user-auth'])
         ? { status: 200, body: { documents: [] } }
@@ -181,6 +197,7 @@ export const fakeFetch = async (input: string, init: { method?: string; headers?
     body: init.body && headers['content-type'] === 'application/json' ? JSON.parse(init.body) : undefined,
   };
   network.requests.push(req);
+  await network.held;
   if (network.offline) throw new TypeError('Network request failed');
   const reply = input.startsWith(env.contentApiUrl)
     ? contentApi(req)
@@ -201,6 +218,8 @@ export function resetFakes() {
   secureStore.clear();
   secureStoreReads.held = undefined;
   secureStoreReads.fail = false;
+  secureStoreWrites.held = undefined;
+  secureStoreWrites.failDeletes = false;
   google.cancels = false;
   google.options = undefined;
   apple.available = true;
@@ -212,5 +231,8 @@ export function resetFakes() {
   network.validRefreshToken = 'firebase-refresh-1';
   network.contentApiDown = false;
   network.pendingEmailLinks.clear();
+  network.accountDeleteFails = false;
+  network.accountDeleteRejects = false;
+  network.held = undefined;
   idTokenExpiry.clear();
 }
