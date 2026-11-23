@@ -1,0 +1,62 @@
+import { deckColor, topicPaths } from '@/decks/library';
+import { dueDecks } from '@/revise/revision';
+import { allNotes, decks, topics } from '@/storage/content';
+import type { Database } from '@/storage/database';
+
+const shownDecks = 3;
+
+export type HomeDeck = { id: string; title: string; color?: string; notes: number; topic?: string; due: number };
+export type Home = { due: number; dueDecks: number; decks: HomeDeck[] };
+
+// Due counts come from the Revise picker's own query, so Home never offers a different number.
+export function readHome(db: Database, userId: string): Home {
+  const due = dueDecks(db, userId);
+  const dueByDeck = new Map(due.map((deck) => [deck.key, deck.due]));
+  const paths = topicPaths(topics(db, userId));
+  const noteCounts = new Map<unknown, number>();
+  for (const note of allNotes(db, userId)) noteCounts.set(note.topicId, (noteCounts.get(note.topicId) ?? 0) + 1);
+
+  const rows = decks(db, userId)
+    .map((deck) => ({
+      id: deck.id,
+      title: (typeof deck.title === 'string' && deck.title) || 'Untitled deck',
+      color: deckColor(deck),
+      notes: noteCounts.get(deck.id) ?? 0,
+      topic: paths.get(deck.topicId),
+      due: dueByDeck.get(deck.id) ?? 0,
+    }))
+    .sort((a, b) => b.due - a.due || a.title.localeCompare(b.title));
+
+  return {
+    due: due.reduce((sum, deck) => sum + deck.due, 0),
+    dueDecks: due.length,
+    decks: rows.slice(0, shownDecks),
+  };
+}
+
+export function greeting(now: Date) {
+  const hour = now.getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+export function longDate(now: Date) {
+  return `${weekdays[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]}`;
+}

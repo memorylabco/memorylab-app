@@ -46,7 +46,7 @@ const isDue = (doc: ContentDocument, now: string) => {
   return typeof next === 'string' && next <= now;
 };
 
-function topicPaths(all: ContentDocument[]) {
+export function topicPaths(all: ContentDocument[]) {
   const byId = new Map(all.map((topic) => [topic.id, topic]));
   const path = (topic: ContentDocument) => {
     const titles = [String(topic.title ?? '')];

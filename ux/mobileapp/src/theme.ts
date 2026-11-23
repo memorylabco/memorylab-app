@@ -46,6 +46,10 @@ export type Colors = {
   strongBorder: string;
   body: string;
   onAccentSecondary: string;
+  hero: string;
+  heroBorder: string;
+  onHero: string;
+  onHeroSecondary: string;
 };
 
 export const light: Colors = {
@@ -77,6 +81,10 @@ export const light: Colors = {
   strongBorder: '#C9C2B8',
   body: '#3B3631',
   onAccentSecondary: '#4A3010',
+  hero: '#1C1A17',
+  heroBorder: '#1C1A17',
+  onHero: '#FFFFFF',
+  onHeroSecondary: '#CFC9C0',
 };
 
 export const dark: Colors = {
@@ -108,6 +116,10 @@ export const dark: Colors = {
   strongBorder: '#4A443D',
   body: '#DCD6CE',
   onAccentSecondary: '#4A3010',
+  hero: '#26231F',
+  heroBorder: '#34302B',
+  onHero: '#F3EFEA',
+  onHeroSecondary: '#B5ADA3',
 };
 
 export function useColors(): Colors {

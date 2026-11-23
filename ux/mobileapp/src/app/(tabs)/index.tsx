@@ -1,12 +1,342 @@
-import { LogoMark } from '@/components/icons';
-import { PlaceholderScreen } from '@/components/Placeholder';
+import { useRouter } from 'expo-router';
+import { useCallback } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+
+import { LogoMark, SearchIcon } from '@/components/icons';
+import { phoneTabBarHeight } from '@/components/TabBar';
+import { plural } from '@/decks/library';
+import { greeting, longDate, readHome, type HomeDeck } from '@/home/home';
+import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
+import type { Database } from '@/storage/database';
+import { useStored } from '@/storage/useStored';
+import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 
 export default function HomeScreen() {
+  const colors = useColors();
+  const isTablet = useIsTablet();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const tick = useRefreshWhileOpen();
+  const read = useCallback((db: Database, userId: string) => ({ tick, now: new Date(), ...readHome(db, userId) }), [tick]);
+  const home = useStored(read);
+  const now = home?.now ?? new Date();
+
   return (
-    <PlaceholderScreen
-      brand={<LogoMark />}
-      title="Memory Lab"
-      message="Today's revision and your decks will show here."
-    />
+    <SafeAreaView
+      edges={isTablet ? ['top', 'bottom', 'right'] : ['top']}
+      style={[styles.screen, { backgroundColor: colors.background }]}
+    >
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          isTablet ? styles.tabletContent : { paddingBottom: phoneTabBarHeight(insets.bottom) + 92 },
+        ]}
+      >
+        <View style={styles.topBar}>
+          <View style={styles.brand}>
+            <LogoMark />
+            <Text accessibilityRole="header" style={[styles.brandName, { color: colors.ink }]}>
+              Memory Lab
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Search notes and decks"
+            onPress={() => router.push('/search')}
+            style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <SearchIcon color={colors.ink} />
+          </Pressable>
+        </View>
+
+        <View style={styles.welcome}>
+          <Text style={[styles.date, { color: colors.secondary }]}>{longDate(now)}</Text>
+          <Text accessibilityRole="header" style={[styles.greeting, { color: colors.ink }]}>
+            {greeting(now)}
+          </Text>
+        </View>
+
+        {home && (
+          <>
+            <TodaysRevision
+              due={home.due}
+              decks={home.dueDecks}
+              colors={colors}
+              onStart={() => router.navigate('/revise')}
+            />
+            <View style={styles.section}>
+              <View style={styles.sectionTop}>
+                <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.ink }]}>
+                  Your decks
+                </Text>
+                <Pressable accessibilityRole="link" onPress={() => router.navigate('/decks')} style={styles.seeAll}>
+                  <Text style={[styles.seeAllText, { color: colors.link }]}>See all</Text>
+                </Pressable>
+              </View>
+              {home.decks.length ? (
+                <View
+                  accessibilityLabel="Your decks"
+                  style={[styles.list, { backgroundColor: colors.card, borderColor: colors.border }]}
+                >
+                  {home.decks.map((deck, i) => (
+                    <DeckRow
+                      key={deck.id}
+                      deck={deck}
+                      first={i === 0}
+                      colors={colors}
+                      onPress={() => router.push({ pathname: '/deck/[id]', params: { id: deck.id } })}
+                    />
+                  ))}
+                </View>
+              ) : (
+                <Text style={[styles.empty, { color: colors.secondary }]}>Your decks will show here.</Text>
+              )}
+            </View>
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
+
+function TodaysRevision({
+  due,
+  decks,
+  colors,
+  onStart,
+}: {
+  due: number;
+  decks: number;
+  colors: Colors;
+  onStart: () => void;
+}) {
+  const dueLabel = due === 1 ? 'note due' : 'notes due';
+  const decksLabel = plural(decks, 'deck');
+  return (
+    <View
+      accessibilityLabel={`Today’s revision, ${due} ${dueLabel}, ${decksLabel}`}
+      style={[styles.hero, { backgroundColor: colors.hero, borderColor: colors.heroBorder }]}
+    >
+      <View style={styles.heroText}>
+        <Text style={[styles.overline, { color: colors.onHeroSecondary }]}>Today’s revision</Text>
+        <View style={styles.countRow}>
+          <Text style={[styles.count, { color: colors.onHero }]}>{due}</Text>
+          <Text style={[styles.countLabel, { color: colors.onHero }]}>{dueLabel}</Text>
+        </View>
+        <Text style={[styles.heroDetail, { color: colors.onHeroSecondary }]}>{decksLabel}</Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Start revision"
+        onPress={onStart}
+        style={[styles.start, { backgroundColor: colors.accent }]}
+      >
+        <Text style={[styles.startText, { color: colors.onAccent }]}>Start revision</Text>
+        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.onAccent} strokeWidth={2.2}>
+          <Path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+        </Svg>
+      </Pressable>
+    </View>
+  );
+}
+
+function DeckRow({
+  deck,
+  first,
+  colors,
+  onPress,
+}: {
+  deck: HomeDeck;
+  first: boolean;
+  colors: Colors;
+  onPress: () => void;
+}) {
+  const notes = plural(deck.notes, 'note');
+  const label = [deck.title, notes, deck.topic, deck.due > 0 ? `${deck.due} due` : undefined].filter(Boolean).join(', ');
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={[styles.row, !first && { borderTopWidth: 1, borderTopColor: colors.divider }]}
+    >
+      <View testID="deck-colour" style={[styles.swatch, { backgroundColor: deck.color ?? colors.border }]} />
+      <View style={styles.rowText}>
+        <Text numberOfLines={1} style={[styles.deckTitle, { color: colors.ink }]}>
+          {deck.title}
+        </Text>
+        <Text numberOfLines={1} style={[styles.meta, { color: colors.secondary }]}>
+          {deck.topic ? `${notes} · ${deck.topic}` : notes}
+        </Text>
+      </View>
+      {deck.due > 0 && (
+        <Text style={[styles.due, { backgroundColor: colors.accentTint, color: colors.onAccentTint }]}>
+          {`${deck.due} due`}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    gap: 22,
+  },
+  tabletContent: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    paddingBottom: 32,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  brand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  brandName: {
+    fontFamily: fonts.display,
+    fontSize: 18,
+    letterSpacing: -0.2,
+  },
+  search: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  welcome: {
+    gap: 4,
+  },
+  date: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+  },
+  greeting: {
+    fontFamily: fonts.display,
+    fontSize: 30,
+    lineHeight: 36,
+    letterSpacing: -0.6,
+  },
+  hero: {
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 20,
+    gap: 16,
+  },
+  heroText: {
+    gap: 2,
+  },
+  overline: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  countRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  count: {
+    fontFamily: fonts.display,
+    fontSize: 52,
+    lineHeight: 60,
+    letterSpacing: -1.5,
+  },
+  countLabel: {
+    fontFamily: fonts.body,
+    fontSize: 16,
+  },
+  heroDetail: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+  },
+  start: {
+    height: 52,
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  startText: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 16,
+  },
+  section: {
+    gap: 10,
+  },
+  sectionTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sectionTitle: {
+    fontFamily: fonts.heading,
+    fontSize: 18,
+  },
+  seeAll: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  seeAllText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+  },
+  list: {
+    borderWidth: 1,
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    minHeight: 64,
+  },
+  swatch: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+  },
+  rowText: {
+    flex: 1,
+    gap: 2,
+  },
+  deckTitle: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+  },
+  meta: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+  },
+  due: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  empty: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+  },
+});
