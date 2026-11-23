@@ -1,0 +1,483 @@
+import { calculateReviewData, type ContentDocument } from '@memorylab/core';
+import { AppState, Dimensions, type AppStateStatus } from 'react-native';
+import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
+
+import { createDocument, getDocument, updateDocument } from './storage/content';
+import { openAppDatabase, type Database } from './storage/database';
+import { content } from './storage/schema';
+import { user } from './test/fakes';
+import { signedIn } from './test/signedIn';
+
+const now = new Date('2026-03-01T09:00:00.000Z');
+const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+const daysAhead = (days: number) => daysAgo(-days);
+
+let db: Database;
+
+beforeEach(async () => {
+  jest.useFakeTimers({ now });
+  db = await openAppDatabase();
+  db.delete(content).run();
+  await signedIn();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+function reviewData(nextReviewDate: string) {
+  return {
+    easeFactor: 2.3,
+    interval: 4,
+    repetitions: 3,
+    nextReviewDate,
+    lastReviewDate: daysAgo(5),
+    createdAt: daysAgo(30),
+    updatedAt: daysAgo(5),
+  };
+}
+
+function deck(id: string, title: string, fields: Record<string, unknown> = {}, userId = user.id) {
+  return createDocument(db, { id, userId, contentType: 'deck', title, ...fields });
+}
+
+function note(id: string, fields: Record<string, unknown> = {}, userId = user.id) {
+  return createDocument(db, {
+    id,
+    userId,
+    contentType: 'note',
+    title: id,
+    content: '',
+    reviewData: reviewData(daysAgo(1)),
+    ...fields,
+  });
+}
+
+async function openRevise() {
+  await renderRouter('./src/app', { initialUrl: '/' });
+  await fireEvent.press(screen.getByRole('tab', { name: 'Revise' }));
+}
+
+async function startSession() {
+  await fireEvent.press(screen.getByRole('button', { name: /^Start/ }));
+}
+
+function setWindowSize(width: number, height: number) {
+  const get = Dimensions.get;
+  jest
+    .spyOn(Dimensions, 'get')
+    .mockImplementation((dim) => (dim === 'window' ? { width, height, scale: 2, fontScale: 1 } : get(dim)));
+}
+
+const noteTitle = (): string => screen.getByTestId('note-title').props.children;
+
+async function answerEveryCard() {
+  const seen: string[] = [];
+  while (screen.queryByRole('button', { name: 'End session' })) {
+    seen.push(noteTitle());
+    const reveal = screen.queryByRole('button', { name: /^(Show answer|Reveal answers|Show note)$/ });
+    if (reveal) await fireEvent.press(reveal);
+    await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
+  }
+  return seen;
+}
+
+test('with nothing due the Revise tab says all caught up and what is coming up', async () => {
+  note('later-today', { reviewData: reviewData(new Date(now.getTime() + 60_000).toISOString()) });
+  note('tomorrow', { reviewData: reviewData(daysAhead(1)) });
+  note('in-three-days', { reviewData: reviewData(daysAhead(3)) });
+  note('next-month', { reviewData: reviewData(daysAhead(30)) });
+
+  await openRevise();
+
+  expect(screen.getByRole('header', { name: 'All caught up' })).toBeVisible();
+  expect(screen.getByText('Nothing is due right now.')).toBeVisible();
+  expect(within(screen.getByLabelText('Tomorrow')).getByText('1 note')).toBeVisible();
+  expect(within(screen.getByLabelText('Next 7 days')).getByText('3 notes')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
+});
+
+test('the Revise tab starts by picking from the decks with notes due', async () => {
+  createDocument(db, { id: 'bio', userId: user.id, contentType: 'topic', title: 'Biology' });
+  deck('cells', 'Cell Biology', { topicId: 'bio', customization: { color: '#7FA7D9' } });
+  deck('verbs', 'Spanish verbs');
+  deck('empty', 'Nothing due');
+  note('a', { topicId: 'cells' });
+  note('b', { topicId: 'cells' });
+  note('c', { topicId: 'verbs' });
+  note('d');
+  note('later', { topicId: 'empty', reviewData: reviewData(daysAhead(2)) });
+
+  await openRevise();
+
+  expect(screen.getByRole('header', { name: 'What to revise?' })).toBeVisible();
+  expect(screen.getByText('4 notes are due across 3 decks. Untick a deck to skip it today; its notes stay due.')).toBeVisible();
+  const cells = screen.getByRole('checkbox', { name: 'Cell Biology' });
+  expect(cells).toBeChecked();
+  expect(within(cells).getByText('Biology')).toBeVisible();
+  expect(within(cells).getByText('2 due')).toBeVisible();
+  expect(within(screen.getByRole('checkbox', { name: 'Spanish verbs' })).getByText('1 due')).toBeVisible();
+  expect(within(screen.getByRole('checkbox', { name: 'Ungrouped' })).getByText('1 due')).toBeVisible();
+  expect(screen.queryByRole('checkbox', { name: 'Nothing due' })).toBeNull();
+  expect(screen.getByRole('button', { name: /^Start · 4 notes/ })).toBeVisible();
+});
+
+test('a session holds only the notes from the decks left ticked', async () => {
+  deck('cells', 'Cell Biology');
+  deck('verbs', 'Spanish verbs');
+  note('Mitochondria', { topicId: 'cells' });
+  note('Ribosome', { topicId: 'cells' });
+  note('Ser', { topicId: 'verbs' });
+  note('Loose note');
+
+  await openRevise();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Spanish verbs' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Ungrouped' }));
+
+  expect(screen.getByRole('checkbox', { name: 'Spanish verbs' })).not.toBeChecked();
+  expect(screen.getByRole('button', { name: /^Start · 2 notes/ })).toBeVisible();
+  await startSession();
+  expect(screen.getByText('Card 1 of 2')).toBeVisible();
+  expect((await answerEveryCard()).sort()).toEqual(['Mitochondria', 'Ribosome']);
+  expect(getDocument(db, user.id, 'Ser')?.reviewData).toEqual(reviewData(daysAgo(1)));
+});
+
+test('Revise opened from a deck starts with only that deck ticked', async () => {
+  deck('cells', 'Cell Biology');
+  deck('verbs', 'Spanish verbs');
+  note('Mitochondria', { topicId: 'cells' });
+  note('Ser', { topicId: 'verbs' });
+  note('Loose note');
+
+  await renderRouter('./src/app', { initialUrl: '/deck/cells' });
+  await fireEvent.press(screen.getByRole('button', { name: 'Revise 1 due' }));
+
+  expect(screen).toHavePathname('/revise');
+  expect(screen.getByRole('checkbox', { name: 'Cell Biology' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Spanish verbs' })).not.toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Ungrouped' })).not.toBeChecked();
+  await startSession();
+  expect(await answerEveryCard()).toEqual(['Mitochondria']);
+});
+
+test('clearing every deck leaves nothing to start', async () => {
+  deck('cells', 'Cell Biology');
+  note('a', { topicId: 'cells' });
+
+  await openRevise();
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear all' }));
+
+  expect(screen.getByRole('checkbox', { name: 'Cell Biology' })).not.toBeChecked();
+  expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
+  expect(screen.getByText('Pick at least one deck')).toBeVisible();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Select all' }));
+  expect(screen.getByRole('button', { name: /^Start · 1 note/ })).toBeVisible();
+});
+
+test('another account\'s notes and deleted or archived notes never come up', async () => {
+  deck('cells', 'Cell Biology');
+  deck('cells', 'Cell Biology', {}, 'someone-else');
+  note('Mine', { topicId: 'cells' });
+  note('Theirs', { topicId: 'cells' }, 'someone-else');
+  note('Their loose note', {}, 'someone-else');
+  note('Deleted', { topicId: 'cells' });
+  updateDocument(db, user.id, 'Deleted', { _deleted: true });
+  note('Archived', { topicId: 'cells', isArchived: true });
+
+  await openRevise();
+
+  expect(within(screen.getByRole('checkbox', { name: 'Cell Biology' })).getByText('1 due')).toBeVisible();
+  expect(screen.queryByRole('checkbox', { name: 'Ungrouped' })).toBeNull();
+  await startSession();
+  expect(await answerEveryCard()).toEqual(['Mine']);
+  expect(getDocument(db, 'someone-else', 'Theirs')?.reviewData).toEqual(reviewData(daysAgo(1)));
+});
+
+test('cards come oldest due first, and a session holds at most the notes the settings allow', async () => {
+  createDocument(db, { id: 'settings', userId: user.id, contentType: 'settings', revisionNotesCount: 2 });
+  note('a-newest', { reviewData: reviewData(daysAgo(1)) });
+  note('b-oldest', { reviewData: reviewData(daysAgo(9)) });
+  note('c-middle', { reviewData: reviewData(daysAgo(4)) });
+
+  await openRevise();
+
+  expect(screen.getByText('Sessions hold up to 2 notes.')).toBeVisible();
+  await startSession();
+  expect(await answerEveryCard()).toEqual(['b-oldest', 'c-middle']);
+});
+
+test('a session holds ten notes when the settings say nothing', async () => {
+  for (let i = 0; i < 12; i++) note(`n${i}`);
+
+  await openRevise();
+
+  expect(screen.getByText('Sessions hold up to 10 notes.')).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Start · 10 notes/ })).toBeVisible();
+});
+
+test('a flashcard shows its question and hint, then its answer', async () => {
+  deck('cells', 'Cell Biology');
+  note('Mitochondria — structure', {
+    topicId: 'cells',
+    flashcard: {
+      front: 'Why is the inner membrane folded into cristae?',
+      back: 'To increase **surface area**.',
+      hint: 'Think about what happens on that membrane.',
+    },
+  });
+
+  await openRevise();
+  await startSession();
+
+  expect(screen.getByText('Flashcard')).toBeVisible();
+  expect(screen.getByText('Cell Biology')).toBeVisible();
+  expect(screen.getByText('Why is the inner membrane folded into cristae?')).toBeVisible();
+  expect(screen.getByText('Think about what happens on that membrane.')).toBeVisible();
+  expect(screen.queryByText('surface area')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Easy/ })).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+
+  expect(screen.getByText('surface area')).toBeVisible();
+  expect(screen.getByText('Why is the inner membrane folded into cristae?')).toBeVisible();
+  expect(screen.getByText('How well did you remember it?')).toBeVisible();
+});
+
+test.each(['Easy', 'Hard'] as const)(
+  '%s stores the review data the shared scheduler gives and keeps every other field',
+  async (response) => {
+    createDocument(db, { id: 'settings', userId: user.id, contentType: 'settings', hardIntervalMultiplier: 0.5 });
+    const stored = note('n1', {
+      title: 'Mitochondria',
+      content: 'Powerhouse',
+      serverEtag: '"0a00"',
+      flashcard: { front: 'What makes ATP?', back: 'Mitochondria' },
+      fieldFromANewerWebApp: { nested: [1, null] },
+    });
+    const expected = calculateReviewData(stored.reviewData, response, 0.5);
+
+    await openRevise();
+    jest.setSystemTime(new Date(now.getTime() + 60_000));
+    await startSession();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+    const answer = screen.getByRole('button', { name: new RegExp(`^${response}`) });
+    expect(within(answer).getByText(`Again in ${expected.interval} days`)).toBeVisible();
+    await fireEvent.press(answer);
+
+    const reviewedAt = calculateReviewData(stored.reviewData, response, 0.5);
+    expect(getDocument(db, user.id, 'n1')).toEqual<ContentDocument>({
+      ...stored,
+      reviewData: reviewedAt,
+      updatedAt: now.getTime() + 60_000,
+    });
+  },
+);
+
+const webCloze = {
+  title: 'Mitochondria — matrix',
+  text: 'The matrix holds the enzymes of the {{Krebs cycle}} and its own {{DNA}}.',
+  answers: ['Krebs cycle', 'DNA'],
+};
+
+test('a cloze shows its blanks, then its answers, from the shape the web stores', async () => {
+  note('Mitochondria — structure', { cloze: webCloze });
+
+  await openRevise();
+  await startSession();
+
+  expect(screen.getByText('Cloze')).toBeVisible();
+  expect(screen.getByText('Mitochondria — matrix')).toBeVisible();
+  expect(screen.getByLabelText('Blank 1')).toBeVisible();
+  expect(screen.getByLabelText('Blank 2')).toBeVisible();
+  expect(screen.queryByText('Krebs cycle')).toBeNull();
+  expect(screen.queryByText(/\{\{/)).toBeNull();
+  expect(screen.getByText('Recall both blanks, then reveal.')).toBeVisible();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Reveal answers' }));
+
+  expect(screen.getByText('Krebs cycle')).toBeVisible();
+  expect(screen.getByText('DNA')).toBeVisible();
+  expect(screen.queryByLabelText('Blank 1')).toBeNull();
+  expect(screen.getByText('Both blanks revealed.')).toBeVisible();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Hide' }));
+
+  expect(screen.getByLabelText('Blank 1')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Easy/ })).toBeNull();
+});
+
+test('a plain note shows its title, then its content on reveal', async () => {
+  note('Golgi apparatus', { content: 'Modifies and packages **proteins**.\n\n- Cis face receives vesicles\n- Trans face ships them' });
+
+  await openRevise();
+  await startSession();
+
+  expect(screen.getByText('Note')).toBeVisible();
+  expect(screen.getByRole('header', { name: 'Golgi apparatus' })).toBeVisible();
+  expect(screen.queryByText('Cis face receives vesicles')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Easy/ })).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+
+  expect(screen.getByText('proteins')).toBeVisible();
+  expect(screen.getByText('Cis face receives vesicles')).toBeVisible();
+  expect(screen.getByText('Trans face ships them')).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Easy/ })).toBeVisible();
+});
+
+test('a plain note keeps asterisks that are not emphasis', async () => {
+  note('Arithmetic', { content: '2 * 3 * 4 = 24, which is *really* big, and \\*this\\* stays starred.' });
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+
+  expect(screen.getByText('2 * 3 * 4 = 24, which is really big, and *this* stays starred.')).toBeVisible();
+  expect(screen.getByText('really')).toHaveStyle({ fontStyle: 'italic' });
+});
+
+test('an escaped asterisk inside emphasis stays in the emphasis', async () => {
+  note('Escapes', { content: 'See *a \\* b* and **c \\** d**.' });
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+
+  expect(screen.getByText('See a * b and c ** d.')).toBeVisible();
+  expect(screen.getByText('a * b')).toHaveStyle({ fontStyle: 'italic' });
+});
+
+test('a note with both a flashcard and a cloze shows the flashcard and can switch to the cloze, for one review', async () => {
+  const stored = note('Both', { flashcard: { front: 'What makes ATP?', back: 'Mitochondria' }, cloze: webCloze });
+
+  await openRevise();
+  await startSession();
+
+  expect(screen.getByText('What makes ATP?')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'More options' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Show as cloze' }));
+  expect(screen.getByLabelText('Blank 1')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Reveal answers' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Hard/ }));
+
+  expect(screen.getByRole('header', { name: 'Session complete' })).toBeVisible();
+  expect(getDocument(db, user.id, 'Both')?.reviewData).toEqual(calculateReviewData(stored.reviewData, 'Hard'));
+});
+
+test('a flashcard shown as a note can switch back to the flashcard', async () => {
+  note('Both', { flashcard: { front: 'What makes ATP?', back: 'Mitochondria' } });
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'More options' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Show as note' }));
+
+  expect(screen.getByRole('header', { name: 'Both' })).toBeVisible();
+  expect(screen.queryByText('This note has no cards yet.')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'More options' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Show as flashcard' }));
+
+  expect(screen.getByText('What makes ATP?')).toBeVisible();
+});
+
+test('Revise picks up notes that fall due while the app is in the background', async () => {
+  let onChange: ((state: AppStateStatus) => void) | undefined;
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
+    onChange = listener;
+    return { remove: () => (onChange = undefined) };
+  });
+  note('a', { reviewData: reviewData(daysAhead(1)) });
+
+  await openRevise();
+  expect(screen.getByRole('header', { name: 'All caught up' })).toBeVisible();
+  jest.setSystemTime(new Date(daysAhead(2)));
+  await act(() => onChange?.('active'));
+
+  expect(screen.getByRole('header', { name: 'What to revise?' })).toBeVisible();
+});
+
+test('Revise picks up notes that fall due while it stays open', async () => {
+  note('a', { reviewData: reviewData(new Date(now.getTime() + 30_000).toISOString()) });
+
+  await openRevise();
+  expect(screen.getByRole('header', { name: 'All caught up' })).toBeVisible();
+  await act(() => jest.advanceTimersByTime(60_000));
+
+  expect(screen.getByRole('header', { name: 'What to revise?' })).toBeVisible();
+});
+
+test('finishing a session shows session complete, and Done goes back to Revise', async () => {
+  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
+  note('b', { flashcard: { front: 'Q2', back: 'A2' } });
+  note('tomorrow', { reviewData: reviewData(daysAhead(1)) });
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Hard/ }));
+
+  expect(screen.getByRole('header', { name: 'Session complete' })).toBeVisible();
+  expect(within(screen.getByLabelText('Reviewed')).getByText('2')).toBeVisible();
+  expect(screen.getByLabelText('1 easy, 1 hard')).toBeVisible();
+  expect(screen.queryByRole('header', { name: 'All caught up' })).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+
+  expect(screen).toHavePathname('/revise');
+  expect(screen.getByRole('header', { name: 'All caught up' })).toBeVisible();
+});
+
+test('a note reviewed on another device during the session is skipped and not rewritten', async () => {
+  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
+  note('b', { flashcard: { front: 'Q2', back: 'A2' } });
+
+  await openRevise();
+  await startSession();
+  const first = noteTitle();
+  const elsewhere = reviewData(daysAhead(6));
+  updateDocument(db, user.id, first, { reviewData: elsewhere });
+  await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
+
+  expect(getDocument(db, user.id, first)?.reviewData).toEqual(elsewhere);
+  expect(screen.getByText('Card 2 of 2')).toBeVisible();
+  await answerEveryCard();
+  expect(within(screen.getByLabelText('Reviewed')).getByText('1')).toBeVisible();
+});
+
+test('ending a session goes back to the picker, and the notes not reviewed stay due', async () => {
+  note('a');
+  note('b');
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
+
+  expect(screen).toHavePathname('/revise');
+  expect(screen.getByRole('button', { name: /^Start · 1 note/ })).toBeVisible();
+});
+
+test('a session opened without picking decks goes to the picker', async () => {
+  note('a');
+
+  await renderRouter('./src/app', { initialUrl: '/revision' });
+
+  expect(screen).toHavePathname('/revise');
+  expect(screen.getByRole('header', { name: 'What to revise?' })).toBeVisible();
+});
+
+test('on a tablet the card is centred', async () => {
+  setWindowSize(1194, 834);
+  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
+
+  await openRevise();
+  await startSession();
+
+  expect(screen.getByTestId('revision-card')).toHaveStyle({ alignSelf: 'center', width: 680 });
+});

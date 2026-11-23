@@ -43,6 +43,9 @@ export type Colors = {
   danger: string;
   dangerTint: string;
   dangerBorder: string;
+  strongBorder: string;
+  body: string;
+  onAccentSecondary: string;
 };
 
 export const light: Colors = {
@@ -71,6 +74,9 @@ export const light: Colors = {
   danger: '#B42318',
   dangerTint: '#FFF6F5',
   dangerBorder: '#F1CFCB',
+  strongBorder: '#C9C2B8',
+  body: '#3B3631',
+  onAccentSecondary: '#4A3010',
 };
 
 export const dark: Colors = {
@@ -99,6 +105,9 @@ export const dark: Colors = {
   danger: '#FF8A7A',
   dangerTint: '#2E1A18',
   dangerBorder: '#5A2A24',
+  strongBorder: '#4A443D',
+  body: '#DCD6CE',
+  onAccentSecondary: '#4A3010',
 };
 
 export function useColors(): Colors {

@@ -79,6 +79,7 @@ function Routes() {
         <Stack.Protected guard={status === 'signedIn'}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="capture" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="revision" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="deck/[id]" />
           <Stack.Screen name="new-deck" options={{ presentation: 'modal' }} />
           <Stack.Screen name="search" options={{ animation: 'fade' }} />

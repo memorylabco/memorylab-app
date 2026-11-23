@@ -109,8 +109,8 @@ export function notesByDeck(db: Database, userId: string, deckId: string): Conte
   return documents(db, userId, ...isNote, eq(content.topicId, deckId));
 }
 
-export function dueNotes(db: Database, userId: string): ContentDocument[] {
-  return documents(db, userId, ...isNote, lte(content.nextReviewDate, new Date().toISOString()));
+export function dueNotes(db: Database, userId: string, by: Date = new Date()): ContentDocument[] {
+  return documents(db, userId, ...isNote, lte(content.nextReviewDate, by.toISOString()));
 }
 
 // Matches the raw markdown, as the web's search does.
@@ -135,4 +135,8 @@ export function decksByTopic(db: Database, userId: string, topicId: string): Con
 
 export function topics(db: Database, userId: string): ContentDocument[] {
   return documents(db, userId, eq(content.contentType, 'topic'));
+}
+
+export function settings(db: Database, userId: string): ContentDocument | undefined {
+  return documents(db, userId, eq(content.contentType, 'settings'))[0];
 }

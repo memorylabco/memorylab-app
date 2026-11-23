@@ -110,7 +110,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
               onPress={() => router.push('/capture')}
               style={styles.wideButton}
             />
-            <Button label={reviseLabel} variant="accent" onPress={() => router.push('/revise')} style={styles.wideButton} />
+            <Button label={reviseLabel} variant="accent" onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })} style={styles.wideButton} />
           </>
         )}
       </View>
@@ -144,7 +144,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
             label={reviseLabel}
             variant="accent"
             icon={<ReviseIcon color={colors.onAccent} size={18} />}
-            onPress={() => router.push('/revise')}
+            onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })}
             style={styles.flex}
           />
           <Button

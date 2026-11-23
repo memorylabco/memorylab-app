@@ -1,0 +1,836 @@
+import type { ContentDocument, ReviewResponse } from '@memorylab/core';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+
+import { useAuth } from '@/auth/AuthProvider';
+import { goBack } from '@/components/goBack';
+import { CloseIcon } from '@/components/icons';
+import { deckTitle, deckTitles, titleOf } from '@/notes/notes';
+import { Inline, Markdown } from '@/revise/Markdown';
+import {
+  againIn,
+  clozeParts,
+  comingUp,
+  exercisesOf,
+  minutesFor,
+  nextInterval,
+  notes,
+  review,
+  revisionSettings,
+  sessionNotes,
+  type Exercise,
+  type RevisionSettings,
+} from '@/revise/revision';
+import { appDatabase } from '@/storage/database';
+import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
+
+type Card = { note: ContentDocument; deck?: string };
+type Session = { cards: Card[]; settings: RevisionSettings; startedAt: number };
+
+export default function RevisionScreen() {
+  const { decks } = useLocalSearchParams<{ decks?: string }>();
+  const userId = useAuth().user!.id;
+  const [session] = useState<Session | null>(() => {
+    if (typeof decks !== 'string' || !decks) return null;
+    const db = appDatabase();
+    const settings = revisionSettings(db, userId);
+    const titles = deckTitles(db, userId);
+    const cards = sessionNotes(db, userId, new Set(decks.split(',')), settings.sessionLimit).map((note) => ({
+      note,
+      deck: deckTitle(note, titles),
+    }));
+    return cards.length ? { cards, settings, startedAt: Date.now() } : null;
+  });
+
+  if (!session) return <Redirect href="/revise" />;
+  return <RevisionSession {...session} />;
+}
+
+function useEndSession() {
+  const router = useRouter();
+  return () => goBack(router, '/revise');
+}
+
+function RevisionSession({ cards, settings, startedAt }: Session) {
+  const colors = useColors();
+  const userId = useAuth().user!.id;
+  const [index, setIndex] = useState(0);
+  const [tally, setTally] = useState({ Easy: 0, Hard: 0 });
+
+  if (index >= cards.length) return <SessionComplete {...tally} startedAt={startedAt} />;
+
+  const card = cards[index];
+  const answer = (response: ReviewResponse) => {
+    if (review(appDatabase(), userId, card.note.id, response, settings.hardIntervalMultiplier) === 'reviewed') {
+      setTally((current) => ({ ...current, [response]: current[response] + 1 }));
+    }
+    setIndex((current) => current + 1);
+  };
+
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+      <Progress position={index + 1} total={cards.length} />
+      <CardView key={card.note.id} card={card} settings={settings} onAnswer={answer} />
+    </SafeAreaView>
+  );
+}
+
+function Progress({ position, total }: { position: number; total: number }) {
+  const colors = useColors();
+  const isTablet = useIsTablet();
+  const endSession = useEndSession();
+  const label = `Card ${position} of ${total}`;
+  const left = `~${minutesFor(total - position + 1)} min left`;
+  const bar = (
+    <View
+      role="progressbar"
+      accessibilityLabel="Session progress"
+      accessibilityValue={{ min: 0, max: total, now: position }}
+      style={[styles.track, isTablet && styles.tabletTrack, { backgroundColor: colors.border }]}
+    >
+      <View style={[styles.fill, { width: `${(position / total) * 100}%`, backgroundColor: colors.accent }]} />
+    </View>
+  );
+
+  if (isTablet) {
+    return (
+      <View style={styles.progressRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="End session"
+          onPress={endSession}
+          style={[styles.endPill, { backgroundColor: colors.card, borderColor: colors.border }]}
+        >
+          <CloseIcon color={colors.ink} size={18} />
+          <Text style={[styles.endPillText, { color: colors.ink }]}>End session</Text>
+        </Pressable>
+        {bar}
+        <Text style={[styles.progressText, { color: colors.secondary }]}>{`${label} · ${left}`}</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.progressRow}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="End session"
+        onPress={endSession}
+        style={[styles.endButton, { backgroundColor: colors.card, borderColor: colors.border }]}
+      >
+        <CloseIcon color={colors.ink} size={18} />
+      </Pressable>
+      <View style={styles.progress}>
+        <View style={styles.progressLabels}>
+          <Text style={[styles.progressText, { color: colors.secondary }]}>{label}</Text>
+          <Text style={[styles.progressText, { color: colors.secondary }]}>{left}</Text>
+        </View>
+        {bar}
+      </View>
+    </View>
+  );
+}
+
+const exerciseNames: Record<Exercise, string> = { flashcard: 'flashcard', cloze: 'cloze', note: 'note' };
+
+function CardView({
+  card: { note, deck },
+  settings,
+  onAnswer,
+}: {
+  card: Card;
+  settings: RevisionSettings;
+  onAnswer: (response: ReviewResponse) => void;
+}) {
+  const colors = useColors();
+  const isTablet = useIsTablet();
+  const exercises = exercisesOf(note);
+  const [exercise, setExercise] = useState(exercises[0]);
+  const [revealed, setRevealed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const others = exercises.filter((e) => e !== exercise);
+  const title = titleOf(note);
+  const width = isTablet ? styles.tabletWidth : styles.phoneWidth;
+
+  const show = (next: Exercise) => {
+    setExercise(next);
+    setRevealed(false);
+    setMenuOpen(false);
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.body}>
+      <View
+        testID="revision-card"
+        style={[styles.card, isTablet && styles.tabletCard, width, { backgroundColor: colors.card, borderColor: colors.border }]}
+      >
+        <View style={styles.cardTop}>
+          <View style={styles.chipRow}>
+            <Chip exercise={exercise} colors={colors} />
+            {deck && <Text style={[styles.deck, { color: colors.secondary }]}>{deck}</Text>}
+          </View>
+          {revealed && exercise !== 'flashcard' ? (
+            <Pressable accessibilityRole="button" onPress={() => setRevealed(false)} style={styles.topAction}>
+              <Text style={[styles.topActionText, { color: colors.secondary }]}>Hide</Text>
+            </Pressable>
+          ) : (
+            !revealed &&
+            others.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="More options"
+                onPress={() => setMenuOpen((open) => !open)}
+                style={styles.topAction}
+              >
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill={colors.secondary}>
+                  <Path d="M5 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z" />
+                </Svg>
+              </Pressable>
+            )
+          )}
+        </View>
+        {menuOpen && (
+          <View style={[styles.menu, { borderColor: colors.border }]}>
+            {others.map((other) => (
+              <Pressable key={other} accessibilityRole="button" onPress={() => show(other)} style={styles.menuItem}>
+                <Text style={[styles.menuText, { color: colors.ink }]}>{`Show as ${exerciseNames[other]}`}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
+        {exercise === 'flashcard' && <FlashcardBody note={note} revealed={revealed} colors={colors} isTablet={isTablet} />}
+        {exercise === 'cloze' && <ClozeBody note={note} revealed={revealed} colors={colors} />}
+        {exercise === 'note' && <NoteBody note={note} title={title} revealed={revealed} colors={colors} />}
+
+        {exercise === 'note' ? (
+          others.length === 0 && (
+            <Text style={[styles.footer, { color: colors.secondary }]}>This note has no cards yet.</Text>
+          )
+        ) : (
+          <View style={[styles.source, { borderTopColor: colors.divider }]}>
+            <Text style={[styles.footer, { color: colors.secondary }]}>
+              From note: <Text testID="note-title">{title}</Text>
+            </Text>
+          </View>
+        )}
+      </View>
+
+      <View style={width}>
+        {revealed ? (
+          <Feedback note={note} settings={settings} colors={colors} onAnswer={onAnswer} />
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setRevealed(true);
+              setMenuOpen(false);
+            }}
+            style={[styles.reveal, { backgroundColor: colors.ink }]}
+          >
+            <Text style={[styles.buttonText, { color: colors.background }]}>
+              {exercise === 'flashcard' ? 'Show answer' : exercise === 'cloze' ? 'Reveal answers' : 'Show note'}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+function Chip({ exercise, colors }: { exercise: Exercise; colors: Colors }) {
+  const look = {
+    flashcard: { label: 'Flashcard', background: colors.accentTint, color: colors.onAccentTint },
+    cloze: { label: 'Cloze', background: colors.ink, color: colors.background },
+    note: { label: 'Note', background: colors.chip, color: colors.body },
+  }[exercise];
+  return <Text style={[styles.chip, { backgroundColor: look.background, color: look.color }]}>{look.label}</Text>;
+}
+
+function FlashcardBody({
+  note,
+  revealed,
+  colors,
+  isTablet,
+}: {
+  note: ContentDocument;
+  revealed: boolean;
+  colors: Colors;
+  isTablet: boolean;
+}) {
+  // The web falls back to the note's own title and content for a missing side.
+  const front: string = note.flashcard?.front || note.title || '';
+  const back: string = note.flashcard?.back || note.content || '';
+  const hint: string = note.flashcard?.hint || '';
+
+  if (!revealed) {
+    return (
+      <View style={styles.centredBody}>
+        <Markdown text={front} style={[styles.question, { color: colors.ink }]} />
+        {hint ? <Markdown text={hint} style={[styles.helper, { color: colors.secondary }]} /> : null}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.answerBody}>
+      <Markdown
+        text={front}
+        style={[styles.askedQuestion, isTablet && styles.tabletAskedQuestion, { color: colors.secondary }]}
+      />
+      <View style={[styles.divider, { backgroundColor: colors.divider }]} />
+      <Markdown text={back} style={[styles.answer, isTablet && styles.tabletAnswer, { color: colors.ink }]} />
+    </View>
+  );
+}
+
+function blanksHint(count: number, revealed: boolean) {
+  if (count === 0) return null;
+  if (count === 1) return revealed ? 'Blank revealed.' : 'Recall the blank, then reveal.';
+  if (count === 2) return revealed ? 'Both blanks revealed.' : 'Recall both blanks, then reveal.';
+  return revealed ? `All ${count} blanks revealed.` : `Recall all ${count} blanks, then reveal.`;
+}
+
+function ClozeBody({ note, revealed, colors }: { note: ContentDocument; revealed: boolean; colors: Colors }) {
+  const parts = clozeParts(note.cloze.text);
+  const blanks = parts.filter((part) => 'answer' in part).length;
+  const hint = blanksHint(blanks, revealed);
+
+  return (
+    <View style={styles.centredBody}>
+      {note.cloze.title ? (
+        <Text style={[styles.clozeTitle, { color: colors.secondary }]}>{note.cloze.title}</Text>
+      ) : null}
+      <Text style={[styles.clozeText, { color: colors.ink }]}>
+        {parts.map((part, i) =>
+          !('answer' in part) ? (
+            <Inline key={i} text={part.text} />
+          ) : revealed ? (
+            <Text key={i} style={{ backgroundColor: colors.accentTint, color: colors.onAccentTint }}>
+              {part.answer}
+            </Text>
+          ) : (
+            <View
+              key={i}
+              accessibilityLabel={`Blank ${part.blank}`}
+              style={[
+                styles.blank,
+                {
+                  width: 24 + Math.max(2, Math.min(10, part.answer.trim().length)) * 11,
+                  backgroundColor: colors.chip,
+                  borderColor: colors.radio,
+                },
+              ]}
+            >
+              <Text style={[styles.blankNumber, { color: colors.secondary }]}>{part.blank}</Text>
+            </View>
+          ),
+        )}
+      </Text>
+      {hint && <Text style={[styles.helper, { color: colors.secondary }]}>{hint}</Text>}
+    </View>
+  );
+}
+
+function NoteBody({
+  note,
+  title,
+  revealed,
+  colors,
+}: {
+  note: ContentDocument;
+  title: string;
+  revealed: boolean;
+  colors: Colors;
+}) {
+  return (
+    <View style={styles.noteBody}>
+      <View style={styles.noteHeading}>
+        <Text style={[styles.clozeTitle, { color: colors.secondary }]}>What do you remember about</Text>
+        <Text testID="note-title" accessibilityRole="header" style={[styles.noteTitle, { color: colors.ink }]}>
+          {title}
+        </Text>
+      </View>
+      {revealed ? (
+        <View style={[styles.noteContent, { borderTopColor: colors.divider }]}>
+          <Markdown text={note.content || ''} style={[styles.noteText, { color: colors.body }]} />
+        </View>
+      ) : (
+        <Text style={[styles.helper, { color: colors.secondary }]}>
+          Say it out loud or in your head, then check the note.
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function Feedback({
+  note,
+  settings,
+  colors,
+  onAnswer,
+}: {
+  note: ContentDocument;
+  settings: RevisionSettings;
+  colors: Colors;
+  onAnswer: (response: ReviewResponse) => void;
+}) {
+  const button = (response: ReviewResponse) => {
+    const again = againIn(nextInterval(note, response, settings.hardIntervalMultiplier));
+    const easy = response === 'Easy';
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${response}, ${again.toLowerCase()}`}
+        onPress={() => onAnswer(response)}
+        style={[
+          styles.answerButton,
+          easy
+            ? { backgroundColor: colors.accent }
+            : { backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.strongBorder },
+        ]}
+      >
+        <Text style={[styles.buttonText, { color: easy ? colors.onAccent : colors.ink }]}>{response}</Text>
+        <Text style={[styles.again, { color: easy ? colors.onAccentSecondary : colors.secondary }]}>{again}</Text>
+      </Pressable>
+    );
+  };
+  return (
+    <View style={styles.feedback}>
+      <Text style={[styles.feedbackPrompt, { color: colors.secondary }]}>How well did you remember it?</Text>
+      <View style={styles.answerRow}>
+        {button('Hard')}
+        {button('Easy')}
+      </View>
+    </View>
+  );
+}
+
+function SessionComplete({ Easy, Hard, startedAt }: { Easy: number; Hard: number; startedAt: number }) {
+  const colors = useColors();
+  const isTablet = useIsTablet();
+  const endSession = useEndSession();
+  const userId = useAuth().user!.id;
+  const [{ tomorrow }] = useState(() => comingUp(appDatabase(), userId));
+  const reviewed = Easy + Hard;
+  const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
+  const width = isTablet ? styles.tabletCompleteWidth : styles.phoneWidth;
+
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScrollView contentContainerStyle={[styles.complete, isTablet && styles.centredColumn]}>
+        <View style={styles.completeHeading}>
+          <View style={[styles.completeMark, { backgroundColor: colors.accent }]}>
+            <Svg width={40} height={40} viewBox="0 0 24 24" fill="none" stroke={colors.onAccent} strokeWidth={2.6}>
+              <Path d="M5 12l5 5 9-10" strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          </View>
+          <Text accessibilityRole="header" style={[styles.completeTitle, { color: colors.ink }]}>
+            Session complete
+          </Text>
+          <Text style={[styles.helper, { color: colors.secondary }]}>{`You reviewed ${notes(reviewed)}.`}</Text>
+        </View>
+
+        <View style={[styles.stats, width, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Stat label="Reviewed" value={String(reviewed)} colors={colors} />
+          <Stat label="Time" value={`${minutes} min`} colors={colors} divided />
+        </View>
+
+        <View style={[styles.breakdown, width, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View role="img" accessibilityLabel={`${Easy} easy, ${Hard} hard`} style={styles.split}>
+            <View style={{ flexGrow: Easy, backgroundColor: colors.accent }} />
+            <View style={{ flexGrow: Hard, backgroundColor: colors.ink }} />
+          </View>
+          <View style={styles.legend}>
+            <Legend label={`${Easy} Easy`} color={colors.accent} colors={colors} />
+            <Legend label={`${Hard} Hard`} color={colors.ink} colors={colors} />
+          </View>
+          {tomorrow > 0 && (
+            <Text style={[styles.nextUp, { color: colors.body, borderTopColor: colors.divider }]}>
+              Next up: <Text style={{ fontFamily: fonts.bodyBold }}>{`${notes(tomorrow)} tomorrow`}</Text>.
+            </Text>
+          )}
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={endSession}
+          style={[styles.reveal, width, { backgroundColor: colors.ink }]}
+        >
+          <Text style={[styles.buttonText, { color: colors.background }]}>Done</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Stat({ label, value, colors, divided }: { label: string; value: string; colors: Colors; divided?: boolean }) {
+  return (
+    <View accessibilityLabel={label} style={[styles.stat, divided && { borderLeftWidth: 1, borderLeftColor: colors.divider }]}>
+      <Text style={[styles.statValue, { color: colors.ink }]}>{value}</Text>
+      <Text style={[styles.statLabel, { color: colors.secondary }]}>{label}</Text>
+    </View>
+  );
+}
+
+function Legend({ label, color, colors }: { label: string; color: string; colors: Colors }) {
+  return (
+    <View style={styles.legendItem}>
+      <View style={[styles.legendSwatch, { backgroundColor: color }]} />
+      <Text style={[styles.legendText, { color: colors.ink }]}>{label}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 12,
+  },
+  endButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  endPill: {
+    height: 44,
+    paddingLeft: 12,
+    paddingRight: 16,
+    borderRadius: 22,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  endPillText: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 14,
+  },
+  progress: {
+    flex: 1,
+    gap: 6,
+  },
+  progressLabels: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  progressText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+  },
+  track: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  tabletTrack: {
+    flex: 1,
+    height: 8,
+    borderRadius: 4,
+  },
+  fill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  body: {
+    flexGrow: 1,
+    gap: 18,
+    paddingTop: 18,
+    paddingBottom: 24,
+  },
+  phoneWidth: {
+    alignSelf: 'stretch',
+  },
+  tabletWidth: {
+    alignSelf: 'center',
+    width: 680,
+  },
+  tabletCompleteWidth: {
+    alignSelf: 'center',
+    width: 520,
+  },
+  card: {
+    flexGrow: 1,
+    borderWidth: 1,
+    borderRadius: 28,
+    padding: 24,
+    gap: 18,
+  },
+  tabletCard: {
+    borderRadius: 32,
+    paddingVertical: 36,
+    paddingHorizontal: 40,
+  },
+  cardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 44,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  chip: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 12,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  deck: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    flexShrink: 1,
+  },
+  topAction: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -10,
+  },
+  topActionText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+  },
+  menu: {
+    borderWidth: 1,
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  menuItem: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  menuText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+  },
+  centredBody: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    gap: 14,
+  },
+  question: {
+    fontFamily: fonts.heading,
+    fontSize: 26,
+    lineHeight: 34,
+    letterSpacing: -0.4,
+  },
+  helper: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  answerBody: {
+    flexGrow: 1,
+    gap: 18,
+  },
+  askedQuestion: {
+    fontFamily: fonts.heading,
+    fontSize: 18,
+    lineHeight: 25,
+  },
+  tabletAskedQuestion: {
+    fontSize: 22,
+    lineHeight: 30,
+  },
+  divider: {
+    height: 1,
+  },
+  answer: {
+    fontFamily: fonts.heading,
+    fontSize: 24,
+    lineHeight: 32,
+    letterSpacing: -0.3,
+  },
+  tabletAnswer: {
+    fontSize: 32,
+    lineHeight: 40,
+  },
+  clozeTitle: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+  },
+  clozeText: {
+    fontFamily: fonts.heading,
+    fontSize: 23,
+    lineHeight: 40,
+    letterSpacing: -0.3,
+  },
+  blank: {
+    height: 30,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  blankNumber: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+  },
+  noteBody: {
+    flexGrow: 1,
+    gap: 16,
+  },
+  noteHeading: {
+    gap: 6,
+  },
+  noteTitle: {
+    fontFamily: fonts.display,
+    fontSize: 28,
+    lineHeight: 34,
+    letterSpacing: -0.5,
+  },
+  noteContent: {
+    borderTopWidth: 1,
+    paddingTop: 16,
+  },
+  noteText: {
+    fontFamily: fonts.body,
+    fontSize: 16,
+    lineHeight: 25,
+  },
+  source: {
+    borderTopWidth: 1,
+    paddingTop: 14,
+  },
+  footer: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+  },
+  reveal: {
+    height: 56,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonText: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 16,
+  },
+  feedback: {
+    gap: 10,
+  },
+  feedbackPrompt: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  answerRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  answerButton: {
+    flex: 1,
+    height: 64,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1,
+  },
+  again: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+  },
+  complete: {
+    flexGrow: 1,
+    gap: 24,
+    paddingTop: 60,
+    paddingBottom: 24,
+  },
+  centredColumn: {
+    alignItems: 'center',
+  },
+  completeHeading: {
+    alignItems: 'center',
+    gap: 14,
+  },
+  completeMark: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  completeTitle: {
+    fontFamily: fonts.display,
+    fontSize: 30,
+    lineHeight: 36,
+    letterSpacing: -0.6,
+  },
+  stats: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingVertical: 14,
+  },
+  stat: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  statValue: {
+    fontFamily: fonts.display,
+    fontSize: 24,
+  },
+  statLabel: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+  },
+  breakdown: {
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 16,
+    gap: 12,
+  },
+  split: {
+    flexDirection: 'row',
+    height: 14,
+    borderRadius: 7,
+    overflow: 'hidden',
+    gap: 3,
+  },
+  legend: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendSwatch: {
+    width: 10,
+    height: 10,
+    borderRadius: 3,
+  },
+  legendText: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+  },
+  nextUp: {
+    borderTopWidth: 1,
+    paddingTop: 12,
+    fontFamily: fonts.body,
+    fontSize: 14,
+  },
+});
