@@ -3,6 +3,9 @@ import { renderRouter, screen } from 'expo-router/testing-library';
 
 import { appDatabaseName } from './storage/database';
 import { databasePath } from './storage/nodeDriver';
+import { signedIn } from './test/signedIn';
+
+beforeEach(signedIn);
 
 test('the app opens on a home screen titled Memory Lab', async () => {
   await renderRouter('./src/app');

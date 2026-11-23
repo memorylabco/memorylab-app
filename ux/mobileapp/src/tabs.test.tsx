@@ -1,5 +1,8 @@
 import { Dimensions } from 'react-native';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { signedIn } from './test/signedIn';
+
+beforeEach(signedIn);
 
 const tabs = [
   { label: 'Home', path: '/', heading: 'Memory Lab' },

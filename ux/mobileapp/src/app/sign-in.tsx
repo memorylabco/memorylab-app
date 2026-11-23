@@ -1,0 +1,80 @@
+import { Link, router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+
+import { useAuth } from '../auth/AuthProvider';
+import { AppleIcon, GoogleIcon, Logo, MailIcon } from '../auth/icons';
+import { appleAvailable } from '../auth/native';
+import { AuthButton, AuthScreen, ErrorMessage, styles } from '../auth/ui';
+
+type Provider = 'apple' | 'google';
+
+export default function SignInScreen() {
+  const auth = useAuth();
+  const [showApple, setShowApple] = useState(false);
+  const [busy, setBusy] = useState<Provider | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    appleAvailable().then(setShowApple, () => setShowApple(false));
+  }, []);
+
+  async function signIn(provider: Provider) {
+    setBusy(provider);
+    setFailed(false);
+    try {
+      await (provider === 'apple' ? auth.signInWithApple() : auth.signInWithGoogle());
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <AuthScreen>
+      <View style={styles.body}>
+        <Logo />
+        <View style={{ gap: 12 }}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {'Capture it once.\nRemember it for good.'}
+          </Text>
+          <Text style={styles.text}>Write notes, turn them into cards, and revise them at the right time.</Text>
+        </View>
+      </View>
+      <View style={styles.actions}>
+        {failed && <ErrorMessage>We couldn't sign you in. Check your connection and try again.</ErrorMessage>}
+        {showApple && (
+          <AuthButton
+            label="Continue with Apple"
+            variant="light"
+            icon={<AppleIcon />}
+            busy={busy === 'apple'}
+            disabled={busy !== null}
+            onPress={() => signIn('apple')}
+          />
+        )}
+        <AuthButton
+          label="Continue with Google"
+          variant="filled"
+          icon={<GoogleIcon />}
+          busy={busy === 'google'}
+          disabled={busy !== null}
+          onPress={() => signIn('google')}
+        />
+        <AuthButton label="Continue with email" icon={<MailIcon />} disabled={busy !== null} onPress={() => router.push('/email-sign-in')} />
+        <Text style={styles.small}>
+          By continuing you agree to the{' '}
+          <Link href="https://memorylab.co/terms-of-use" style={styles.link}>
+            Terms
+          </Link>{' '}
+          and{' '}
+          <Link href="https://memorylab.co/privacy-policy" style={styles.link}>
+            Privacy Policy
+          </Link>
+          .
+        </Text>
+      </View>
+    </AuthScreen>
+  );
+}

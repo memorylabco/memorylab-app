@@ -1,0 +1,21 @@
+import { env, fakeFetch, network, resetFakes } from './fakes';
+
+process.env.EXPO_PUBLIC_CONTENT_API_URL = env.contentApiUrl;
+process.env.EXPO_PUBLIC_FIREBASE_API_KEY = env.firebaseApiKey;
+process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = env.googleWebClientId;
+process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = env.googleIosClientId;
+process.env.EXPO_PUBLIC_EMAIL_LINK_URL = env.emailLinkUrl;
+
+jest.mock('expo-secure-store', () => require('./fakes').fakeSecureStore);
+jest.mock('expo-crypto', () => require('./fakes').fakeCrypto);
+jest.mock('expo-apple-authentication', () => require('./fakes').fakeAppleAuthentication);
+jest.mock('@react-native-google-signin/google-signin', () => require('./fakes').fakeGoogleSignin);
+
+beforeEach(() => {
+  resetFakes();
+  globalThis.fetch = fakeFetch as unknown as typeof fetch;
+});
+
+afterEach(() => {
+  expect(network.unexpected).toEqual([]);
+});

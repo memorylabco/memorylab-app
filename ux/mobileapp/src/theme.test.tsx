@@ -1,5 +1,8 @@
 import { useColorScheme } from 'react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
+import { signedIn } from './test/signedIn';
+
+beforeEach(signedIn);
 
 const schemes = [
   { scheme: 'light', ink: '#1C1A17', plus: '#1C1A17' },

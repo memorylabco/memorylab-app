@@ -1,0 +1,8 @@
+// Expo inlines EXPO_PUBLIC_ variables only where they are read by their full name.
+export const authConfig = {
+  contentApiUrl: process.env.EXPO_PUBLIC_CONTENT_API_URL ?? 'https://sync.memorylab.co/api',
+  firebaseApiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY ?? '',
+  googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '',
+  googleIosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+  emailLinkUrl: process.env.EXPO_PUBLIC_EMAIL_LINK_URL ?? '',
+};

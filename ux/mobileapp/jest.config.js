@@ -4,6 +4,7 @@ const react = path.join(__dirname, 'node_modules/react');
 
 module.exports = {
   preset: 'jest-expo',
+  setupFilesAfterEnv: ['<rootDir>/src/test/setup.ts'],
   // npm nests some of Expo's own packages, such as expo-modules-core, inside expo here.
   modulePaths: [path.join(__dirname, 'node_modules/expo/node_modules')],
   // The web apps' React 18 sits at the repository root, where hoisted packages such as react-freeze would find it.

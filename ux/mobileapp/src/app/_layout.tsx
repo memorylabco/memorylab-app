@@ -3,8 +3,10 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Text, useColorScheme } from 'react-native';
+import { Text, useColorScheme, View } from 'react-native';
 
+import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
 import { openAppDatabase } from '@/storage/database';
 import { dark, fontAssets, light } from '@/theme';
 
@@ -31,10 +33,19 @@ function navigationTheme(scheme: 'light' | 'dark') {
 }
 
 export default function RootLayout() {
+  return (
+    <AuthProvider>
+      <Routes />
+    </AuthProvider>
+  );
+}
+
+function Routes() {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const { status, readSessionAgain } = useAuth();
   const [fontsLoaded, fontError] = useFonts(fontAssets);
   const [database, setDatabase] = useState<'opening' | 'ready' | Error>('opening');
-  const ready = (fontsLoaded || fontError != null) && database !== 'opening';
+  const ready = (fontsLoaded || fontError != null) && database !== 'opening' && status !== 'loading';
 
   useEffect(() => {
     openAppDatabase().then(
@@ -51,12 +62,29 @@ export default function RootLayout() {
 
   if (!ready) return null;
   if (database instanceof Error) return <Text>Memory Lab could not open its database: {database.message}</Text>;
+  if (status === 'unreadable') {
+    return (
+      <AuthScreen>
+        <View style={styles.body}>
+          <ErrorMessage>Memory Lab couldn't read your sign-in from this phone.</ErrorMessage>
+        </View>
+        <AuthButton label="Try again" variant="light" onPress={readSessionAgain} />
+      </AuthScreen>
+    );
+  }
 
   return (
     <ThemeProvider value={navigationTheme(scheme)}>
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="capture" options={{ presentation: 'modal' }} />
+        <Stack.Protected guard={status === 'signedIn'}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="capture" options={{ presentation: 'modal' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={status === 'signedOut'}>
+          <Stack.Screen name="sign-in" />
+          <Stack.Screen name="email-sign-in" />
+          <Stack.Screen name="email-link" />
+        </Stack.Protected>
       </Stack>
       <StatusBar style="auto" />
     </ThemeProvider>

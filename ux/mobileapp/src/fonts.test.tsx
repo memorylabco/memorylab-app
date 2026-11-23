@@ -1,6 +1,9 @@
 import { act, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { signedIn } from './test/signedIn';
 
 // jest-expo wraps each native module anew for every caller, so these are the fakes underneath.
+beforeEach(signedIn);
+
 const { NativeModulesProxy } = jest.requireActual<{
   NativeModulesProxy: Record<string, Record<string, jest.Mock>>;
 }>('expo-modules-core');

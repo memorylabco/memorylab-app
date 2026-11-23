@@ -1,0 +1,216 @@
+// Jest runs on Node; the app's type-check doesn't include Node's types.
+const { createHash, randomUUID } = require('node:crypto') as {
+  createHash(algorithm: string): { update(data: string): { digest(encoding: 'hex'): string } };
+  randomUUID(): string;
+};
+
+export const env = {
+  contentApiUrl: 'https://api.test/api',
+  firebaseApiKey: 'test-firebase-key',
+  googleWebClientId: 'test-web-client-id.apps.googleusercontent.com',
+  googleIosClientId: 'test-ios-client-id.apps.googleusercontent.com',
+  emailLinkUrl: 'https://links.test/sign-in',
+};
+
+export const user = { id: 'uid-1', email: 'ada@example.com', name: 'Ada', picture: '', aiCredit: 10 };
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+
+// --- expo-secure-store -------------------------------------------------------
+
+export const secureStore = new Map<string, string>();
+
+// A test can hold every read until it resolves this promise, or make reads fail.
+export const secureStoreReads = { held: undefined as Promise<void> | undefined, fail: false };
+
+export const fakeSecureStore = {
+  getItemAsync: async (key: string) => {
+    await secureStoreReads.held;
+    if (secureStoreReads.fail) throw new Error('User interaction is not allowed.');
+    return secureStore.get(key) ?? null;
+  },
+  setItemAsync: async (key: string, value: string) => {
+    secureStore.set(key, value);
+  },
+  deleteItemAsync: async (key: string) => {
+    secureStore.delete(key);
+  },
+};
+
+export const secureStoreHolds = (text: string) => [...secureStore.values()].some((value) => value.includes(text));
+
+// --- expo-crypto -------------------------------------------------------------
+
+export const fakeCrypto = {
+  CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+  CryptoEncoding: { HEX: 'hex' },
+  randomUUID,
+  digestStringAsync: async (algorithm: string, data: string) => {
+    if (algorithm !== 'SHA-256') throw new Error(`unexpected digest ${algorithm}`);
+    return sha256(data);
+  },
+};
+
+// --- Native Google and Apple sign-in ----------------------------------------
+
+export const google = { cancels: false, options: undefined as Record<string, unknown> | undefined };
+
+export const fakeGoogleSignin = {
+  GoogleSignin: {
+    configure: (options: Record<string, unknown>) => {
+      google.options = options;
+    },
+    hasPlayServices: async () => true,
+    signIn: async () => {
+      if (google.cancels) return { type: 'cancelled', data: null };
+      // Google returns no ID token unless the web client id is configured.
+      const idToken = google.options?.webClientId === env.googleWebClientId ? 'google-id-token' : null;
+      return { type: 'success', data: { idToken, user: { email: user.email }, scopes: [], serverAuthCode: null } };
+    },
+  },
+};
+
+export const apple = { available: true, cancels: false, hashedNonce: undefined as string | undefined };
+
+export const fakeAppleAuthentication = {
+  AppleAuthenticationScope: { FULL_NAME: 0, EMAIL: 1 },
+  isAvailableAsync: async () => apple.available,
+  signInAsync: async (options: { nonce?: string }) => {
+    if (apple.cancels) throw Object.assign(new Error('The user canceled'), { code: 'ERR_REQUEST_CANCELED' });
+    apple.hashedNonce = options.nonce;
+    return {
+      user: 'apple-user',
+      identityToken: 'apple-identity-token',
+      authorizationCode: 'apple-authorization-code',
+      email: user.email,
+      fullName: null,
+      realUserStatus: 1,
+      state: null,
+    };
+  },
+};
+
+// --- fetch: the content API and Firebase Auth's REST API ---------------------
+
+type Request = { method: string; url: URL; headers: Record<string, string>; body: any };
+type Reply = { status: number; body?: unknown };
+
+export const network = {
+  offline: false,
+  requests: [] as Request[],
+  unexpected: [] as string[],
+  // The refresh token the content API still accepts.
+  validRefreshToken: 'firebase-refresh-1',
+  contentApiDown: false,
+  pendingEmailLinks: new Map<string, string>(),
+};
+
+// When each ID token Firebase issued expires.
+const idTokenExpiry = new Map<string, number>();
+
+const issue = (n: number) => {
+  idTokenExpiry.set(`firebase-id-${n}`, Date.now() + 3600 * 1000);
+  return { idToken: `firebase-id-${n}`, refreshToken: `firebase-refresh-${n}`, expiresIn: '3600' };
+};
+
+const valid = (idToken: unknown) => typeof idToken === 'string' && (idTokenExpiry.get(idToken) ?? 0) > Date.now();
+
+function contentApi(req: Request): Reply | undefined {
+  if (network.contentApiDown) return { status: 503 };
+  const path = req.url.pathname.replace(new URL(env.contentApiUrl).pathname, '');
+  switch (`${req.method} ${path}`) {
+    case 'POST /authenticate':
+      return valid(req.body?.firebaseToken)
+        ? { status: 200, body: { user, token: req.body.firebaseToken } }
+        : { status: 401, body: { error: 'Invalid Firebase token' } };
+    case 'POST /authenticate/refresh': {
+      if (req.body?.refreshToken !== network.validRefreshToken) return { status: 401, body: { error: 'Invalid or expired refresh token' } };
+      const n = Number(network.validRefreshToken.split('-').pop()) + 1;
+      network.validRefreshToken = `firebase-refresh-${n}`;
+      const { idToken, refreshToken } = issue(n);
+      return { status: 200, body: { token: idToken, refreshToken, expiresIn: 3600 } };
+    }
+    case 'POST /authenticate/email-link':
+      if (!req.body?.email || req.body?.continueUrl !== env.emailLinkUrl) return { status: 400, body: { error: 'Missing email' } };
+      network.pendingEmailLinks.set('oob-code-1', req.body.email);
+      return { status: 200 };
+    case 'POST /sync/pull':
+      return valid(req.headers['x-user-auth'])
+        ? { status: 200, body: { documents: [] } }
+        : { status: 401, body: { error: 'Missing authentication token.' } };
+  }
+  return undefined;
+}
+
+function firebase(req: Request): Reply | undefined {
+  if (req.url.searchParams.get('key') !== env.firebaseApiKey) return { status: 400, body: { error: { message: 'API key not valid' } } };
+  switch (`${req.method} ${req.url.pathname}`) {
+    case 'POST /v1/accounts:signInWithIdp': {
+      const post = new URLSearchParams(req.body?.postBody);
+      if (!req.body?.returnSecureToken || !req.body?.requestUri) return { status: 400, body: { error: { message: 'MISSING_REQUEST_URI' } } };
+      if (post.get('providerId') === 'google.com' && post.get('id_token') === 'google-id-token') return { status: 200, body: issue(1) };
+      if (
+        post.get('providerId') === 'apple.com' &&
+        post.get('id_token') === 'apple-identity-token' &&
+        apple.hashedNonce !== undefined &&
+        sha256(post.get('nonce') ?? '') === apple.hashedNonce
+      )
+        return { status: 200, body: issue(1) };
+      return { status: 400, body: { error: { message: 'INVALID_IDP_RESPONSE' } } };
+    }
+    case 'POST /v1/accounts:signInWithEmailLink': {
+      const email = network.pendingEmailLinks.get(req.body?.oobCode);
+      if (!email) return { status: 400, body: { error: { message: 'INVALID_OOB_CODE' } } };
+      if (email !== req.body?.email) return { status: 400, body: { error: { message: 'INVALID_EMAIL' } } };
+      network.pendingEmailLinks.delete(req.body.oobCode);
+      return { status: 200, body: issue(1) };
+    }
+  }
+  return undefined;
+}
+
+export const fakeFetch = async (input: string, init: { method?: string; headers?: HeadersInit; body?: string } = {}) => {
+  const headers: Record<string, string> = {};
+  new Headers(init.headers).forEach((value, key) => {
+    headers[key] = value;
+  });
+  const req: Request = {
+    method: init.method ?? 'GET',
+    url: new URL(input),
+    headers,
+    body: init.body && headers['content-type'] === 'application/json' ? JSON.parse(init.body) : undefined,
+  };
+  network.requests.push(req);
+  if (network.offline) throw new TypeError('Network request failed');
+  const reply = input.startsWith(env.contentApiUrl)
+    ? contentApi(req)
+    : req.url.origin === 'https://identitytoolkit.googleapis.com'
+      ? firebase(req)
+      : undefined;
+  if (!reply) {
+    network.unexpected.push(`${req.method} ${input}`);
+    return new Response(null, { status: 404 });
+  }
+  return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
+    status: reply.status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+};
+
+export function resetFakes() {
+  secureStore.clear();
+  secureStoreReads.held = undefined;
+  secureStoreReads.fail = false;
+  google.cancels = false;
+  google.options = undefined;
+  apple.available = true;
+  apple.cancels = false;
+  apple.hashedNonce = undefined;
+  network.offline = false;
+  network.requests = [];
+  network.unexpected = [];
+  network.validRefreshToken = 'firebase-refresh-1';
+  network.contentApiDown = false;
+  network.pendingEmailLinks.clear();
+  idTokenExpiry.clear();
+}
