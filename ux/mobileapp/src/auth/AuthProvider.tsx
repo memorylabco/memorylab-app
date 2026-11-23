@@ -91,7 +91,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       async signInWithApple() {
         const credential = await appleCredential();
-        if (credential) await start(await api.signInWithIdp('apple.com', credential.identityToken, credential.nonce));
+        if (credential)
+          await start(
+            await api.signInWithIdp('apple.com', credential.identityToken, credential.nonce, credential.authorizationCode),
+          );
       },
       async sendEmailLink(email) {
         await api.sendEmailLink(email);

@@ -46,6 +46,16 @@ test('Apple sign-in proves its nonce to Firebase and signs in', async () => {
   expect(secureStoreHolds('firebase-refresh-1')).toBe(true);
 });
 
+test("Apple sign-in sends Apple's authorization code with authenticate", async () => {
+  await renderRouter('./src/app');
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Continue with Apple' }));
+
+  expect(await home()).toBeVisible();
+  const authenticate = network.requests.find((r) => r.url.pathname.endsWith('/authenticate'));
+  expect(authenticate?.body).toEqual({ firebaseToken: 'firebase-id-1', appleAuthorizationCode: 'apple-authorization-code' });
+});
+
 test('the Apple button is hidden where Sign in with Apple is unavailable', async () => {
   apple.available = false;
   await renderRouter('./src/app');

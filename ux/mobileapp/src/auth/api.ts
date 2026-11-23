@@ -39,20 +39,28 @@ const credentials = ({ idToken, refreshToken, expiresIn }: FirebaseTokens): Cred
   expiresAt: Date.now() + Number(expiresIn) * 1000,
 });
 
-export async function authenticate(signedIn: Credentials): Promise<Session> {
-  const response = await post(`${authConfig.contentApiUrl}/authenticate`, { firebaseToken: signedIn.idToken });
+export async function authenticate(signedIn: Credentials, appleAuthorizationCode?: string | null): Promise<Session> {
+  const response = await post(`${authConfig.contentApiUrl}/authenticate`, {
+    firebaseToken: signedIn.idToken,
+    ...(appleAuthorizationCode ? { appleAuthorizationCode } : {}),
+  });
   const { user } = await response.json();
   return { ...signedIn, user };
 }
 
-export async function signInWithIdp(providerId: 'google.com' | 'apple.com', idToken: string, nonce?: string) {
+export async function signInWithIdp(
+  providerId: 'google.com' | 'apple.com',
+  idToken: string,
+  nonce?: string,
+  appleAuthorizationCode?: string | null,
+) {
   const postBody = new URLSearchParams({ id_token: idToken, providerId, ...(nonce ? { nonce } : {}) });
   const response = await post(firebase('signInWithIdp'), {
     postBody: postBody.toString(),
     requestUri: 'http://localhost',
     returnSecureToken: true,
   });
-  return authenticate(credentials(await response.json()));
+  return authenticate(credentials(await response.json()), appleAuthorizationCode);
 }
 
 export async function redeemEmailLink(email: string, oobCode: string) {
