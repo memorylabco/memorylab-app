@@ -1,4 +1,5 @@
 import { calculateReviewData, type ContentDocument } from '@memorylab/core';
+import { router } from 'expo-router';
 import { AppState, Dimensions, type AppStateStatus } from 'react-native';
 import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
 
@@ -159,6 +160,23 @@ test('Revise opened from a deck starts with only that deck ticked', async () => 
   expect(screen.getByRole('checkbox', { name: 'Ungrouped' })).not.toBeChecked();
   await startSession();
   expect(await answerEveryCard()).toEqual(['Mitochondria']);
+});
+
+test('Revise opened from the tab bar after a deck\'s Revise ticks every deck', async () => {
+  deck('cells', 'Cell Biology');
+  deck('verbs', 'Spanish verbs');
+  note('Mitochondria', { topicId: 'cells' });
+  note('Ser', { topicId: 'verbs' });
+
+  await renderRouter('./src/app', { initialUrl: '/deck/cells' });
+  await fireEvent.press(screen.getByRole('button', { name: 'Revise 1 due' }));
+  await act(() => router.back());
+  expect(screen).toHavePathname('/');
+  await fireEvent.press(screen.getByRole('tab', { name: 'Revise' }));
+
+  expect(screen).toHavePathname('/revise');
+  expect(screen.getByRole('checkbox', { name: 'Cell Biology' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Spanish verbs' })).toBeChecked();
 });
 
 test('clearing every deck leaves nothing to start', async () => {

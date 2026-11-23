@@ -209,6 +209,19 @@ test('on a tablet the deck list and the chosen deck’s notes show side by side'
   expect(screen.queryByText('Mitochondria')).toBeNull();
 });
 
+test('on a tablet the chosen deck is still open after visiting another tab', async () => {
+  setWindowSize(1194, 834);
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await fireEvent.press(screen.getByText('Cell Biology'));
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Home' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Decks' }));
+
+  expect(screen.getByRole('header', { name: 'Cell Biology' })).toBeVisible();
+  expect(screen.getByText('Mitochondria')).toBeVisible();
+});
+
 test('creating a deck stores its name, description and colour, opens it and lists it under Ungrouped', async () => {
   const router = await renderRouter('./src/app', { initialUrl: '/decks' });
 

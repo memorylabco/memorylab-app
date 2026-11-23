@@ -23,7 +23,17 @@ export default function TabsLayout() {
       >
         <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: HomeIcon }} />
         <Tabs.Screen name="decks" options={{ title: 'Decks', tabBarIcon: DecksIcon }} />
-        <Tabs.Screen name="revise" options={{ title: 'Revise', tabBarIcon: ReviseIcon }} />
+        <Tabs.Screen
+          name="revise"
+          options={{ title: 'Revise', tabBarIcon: ReviseIcon }}
+          listeners={({ navigation }) => ({
+            // The tab bar reopens a tab with its last params, and a deck's Revise button leaves its deck there.
+            tabPress: (event) => {
+              event.preventDefault();
+              navigation.navigate('revise');
+            },
+          })}
+        />
         <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ProfileIcon }} />
       </Tabs>
       {!isTablet && <PlusButton />}
