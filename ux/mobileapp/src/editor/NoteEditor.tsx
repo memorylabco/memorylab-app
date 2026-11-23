@@ -1,10 +1,16 @@
 import { useImperativeHandle, useRef, type Ref } from 'react';
 import { RichText, useEditorBridge, type EditorBridge } from '@10play/tentap-editor';
 import { editorHtml } from './editorHtml';
-import { noteBridges, type DictationEditorInstance, type MarkdownEditorInstance } from './noteBridges';
+import {
+  noteBridges,
+  type DictationEditorInstance,
+  type MarkdownEditorInstance,
+  type NoteLinkEditorInstance,
+} from './noteBridges';
 
-export type NoteEditorHandle = MarkdownEditorInstance &
-  DictationEditorInstance & {
+type BridgeInstances = MarkdownEditorInstance & DictationEditorInstance & NoteLinkEditorInstance;
+
+export type NoteEditorHandle = BridgeInstances & {
     toggleBold: () => void;
     toggleBulletList: () => void;
   };
@@ -16,7 +22,7 @@ type Props = {
   ref?: Ref<NoteEditorHandle>;
 };
 
-type NoteEditorBridge = EditorBridge & MarkdownEditorInstance & DictationEditorInstance;
+type NoteEditorBridge = EditorBridge & BridgeInstances;
 
 export function NoteEditor({ markdown, onChange, ref }: Props) {
   const onChangeRef = useRef(onChange);
@@ -34,6 +40,7 @@ export function NoteEditor({ markdown, onChange, ref }: Props) {
     () => ({
       getMarkdown: () => editor.getMarkdown(),
       insertDictation: (text) => editor.insertDictation(text),
+      insertNoteLink: (noteId, title) => editor.insertNoteLink(noteId, title),
       toggleBold: () => editor.toggleBold(),
       toggleBulletList: () => editor.toggleBulletList(),
     }),

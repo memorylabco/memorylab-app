@@ -197,6 +197,30 @@ export const network = {
   accountDeleteRejects: false,
   // A test can hold every reply until it resolves this promise.
   held: undefined as Promise<void> | undefined,
+  // The model behind the content API's completion presets, answering with the text it would return.
+  model: undefined as ((preset: string, prompt: string) => string) | undefined,
+  modelFails: false,
+};
+
+// --- expo-network --------------------------------------------------------------
+
+const connectivityListeners = new Set<(state: { isConnected: boolean; isInternetReachable: boolean }) => void>();
+
+const connectivity = () => ({ isConnected: !network.offline, isInternetReachable: !network.offline });
+
+/** Turns the phone's network off or on, as the user would, and tells the app. */
+export function setOffline(offline: boolean) {
+  network.offline = offline;
+  for (const listener of connectivityListeners) listener(connectivity());
+}
+
+export const fakeNetwork = {
+  NetworkStateType: { NONE: 'NONE', WIFI: 'WIFI' },
+  getNetworkStateAsync: async () => ({ ...connectivity(), type: network.offline ? 'NONE' : 'WIFI' }),
+  addNetworkStateListener(listener: (state: { isConnected: boolean; isInternetReachable: boolean }) => void) {
+    connectivityListeners.add(listener);
+    return { remove: () => connectivityListeners.delete(listener) };
+  },
 };
 
 // When each ID token Firebase issued expires.
@@ -233,6 +257,14 @@ function contentApi(req: Request): Reply | undefined {
     case 'POST /account/delete':
       if (network.accountDeleteRejects || !valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
       return { status: network.accountDeleteFails ? 500 : 204 };
+    case 'POST /ai/completion': {
+      if (!valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
+      const [message] = req.body?.messages ?? [];
+      if (message?.role !== 'user' || typeof message.content !== 'string') return { status: 400, body: { error: 'Messages is required' } };
+      if (network.modelFails) return { status: 500 };
+      if (!network.model) return { status: 503 };
+      return { status: 200, body: { text: network.model(req.body.preset, message.content) } };
+    }
     case 'POST /sync/pull':
       return valid(req.headers['x-user-auth'])
         ? { status: 200, body: { documents: [] } }
@@ -268,7 +300,12 @@ function firebase(req: Request): Reply | undefined {
   return undefined;
 }
 
-export const fakeFetch = async (input: string, init: { method?: string; headers?: HeadersInit; body?: string } = {}) => {
+export const fakeFetch = async (
+  input: string,
+  init: { method?: string; headers?: HeadersInit; body?: string; signal?: AbortSignal } = {},
+) => {
+  // fetch sends nothing for a request already aborted.
+  if (init.signal?.aborted) throw new DOMException('The operation was aborted.', 'AbortError');
   const headers: Record<string, string> = {};
   new Headers(init.headers).forEach((value, key) => {
     headers[key] = value;
@@ -317,6 +354,9 @@ export function resetFakes() {
   network.accountDeleteFails = false;
   network.accountDeleteRejects = false;
   network.held = undefined;
+  network.model = undefined;
+  network.modelFails = false;
+  connectivityListeners.clear();
   idTokenExpiry.clear();
   speech.permission = 'granted';
   speech.permissionHeld = undefined;

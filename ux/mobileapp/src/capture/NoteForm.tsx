@@ -9,8 +9,10 @@ import type { NoteFields } from '@/storage/content';
 import { fonts, useColors } from '@/theme';
 import { CardEditor, type CardKind } from './CardEditor';
 import { canSave, noteFields, withTag, type NoteDraft } from './draft';
+import { linkedNotes } from './linkSuggestions';
 import { DictateButton, DictationBar, PillButton } from './parts';
 import { useDictation } from './useDictation';
+import { useLinkSuggestions } from './useLinkSuggestions';
 
 export type DeckOption = { id: string; title: string; color?: string };
 
@@ -24,13 +26,18 @@ type Props = {
   onClose(): void;
   /** Shown below the cards, such as an existing note's archive and delete. */
   footer?: ReactNode;
+  /** Suggests links to related notes while online, and says when AI is off. */
+  suggestLinks?: boolean;
 };
 
 /** The note form capture opens, and an opened note is edited in. */
-export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, footer }: Props) {
+export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, footer, suggestLinks = false }: Props) {
   const colors = useColors();
   const editor = useRef<NoteEditorHandle>(null);
   const [draft, setDraft] = useState(initial);
+  const links = useLinkSuggestions(suggestLinks, draft.title, draft.content);
+  const linked = linkedNotes(draft.content);
+  const unlinked = links.suggestions.filter((note) => !linked.some((link) => link.id === note.id));
   const [pickingDeck, setPickingDeck] = useState(false);
   const [typingTag, setTypingTag] = useState<string | null>(null);
   const [card, setCard] = useState<CardKind | null>(null);
@@ -98,6 +105,15 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
             </Text>
             <PillButton label="Save" disabled={!canSave(draft) || dictation.listening || saving} onPress={save} />
           </View>
+          {links.offline && (
+            <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: colors.chip }]}>
+              <OfflineIcon color={colors.ink} />
+              <Text style={[styles.offlineText, { color: colors.ink }]}>
+                <Text style={styles.offlineLead}>Offline.</Text> AI drafting is off. Your card saves on this phone and syncs
+                when you’re back online.
+              </Text>
+            </View>
+          )}
 
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {saveFailed && (
@@ -197,6 +213,37 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
               )}
             </View>
 
+            {suggestLinks && (linked.length > 0 || unlinked.length > 0) && (
+              <View style={styles.links}>
+                <Text style={[styles.label, { color: colors.secondary }]}>Linked notes</Text>
+                <View style={styles.chips}>
+                  {linked.map((note) => (
+                    <View
+                      key={note.id}
+                      accessible
+                      accessibilityLabel={`Linked to ${note.title}`}
+                      style={[styles.linked, { backgroundColor: colors.chip }]}
+                    >
+                      <LinkIcon color={colors.ink} />
+                      <Text style={[styles.chipText, { color: colors.ink }]}>{note.title}</Text>
+                    </View>
+                  ))}
+                  {unlinked.map((note) => (
+                    <PillButton
+                      key={note.id}
+                      label={`+ ${note.title}`}
+                      accessibilityLabel={`Link ${note.title}`}
+                      variant="suggestion"
+                      onPress={() => editor.current?.insertNoteLink(note.id, note.title)}
+                    />
+                  ))}
+                </View>
+                {unlinked.length > 0 && (
+                  <Text style={[styles.hint, { color: colors.secondary }]}>Dashed items are suggestions. Tap to add.</Text>
+                )}
+              </View>
+            )}
+
             <View style={[styles.section, { borderColor: colors.border }]}>
               <Text style={[styles.label, { color: colors.secondary }]}>
                 Cards · {Number(!!draft.flashcard) + Number(!!draft.cloze)}
@@ -289,6 +336,26 @@ function ToolButton({ label, onPress, children }: { label: string; onPress(): vo
   );
 }
 
+function OfflineIcon({ color }: { color: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M2 8.8a15 15 0 0 1 20 0" />
+      <Path d="M5 12.5a10 10 0 0 1 14 0" />
+      <Path d="M8.5 16a5 5 0 0 1 7 0" />
+      <Path d="M3 3l18 18" />
+    </Svg>
+  );
+}
+
+function LinkIcon({ color }: { color: string }) {
+  return (
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+      <Path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+    </Svg>
+  );
+}
+
 function Chevron({ color }: { color: string }) {
   return (
     <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
@@ -324,6 +391,37 @@ const styles = StyleSheet.create({
   body: {
     padding: 20,
     gap: 14,
+  },
+  offline: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+  },
+  offlineText: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  offlineLead: {
+    fontFamily: fonts.bodyBold,
+  },
+  links: {
+    gap: 8,
+  },
+  linked: {
+    height: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+  },
+  hint: {
+    fontFamily: fonts.body,
+    fontSize: 12,
   },
   saveFailed: {
     fontFamily: fonts.body,

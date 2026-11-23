@@ -16,6 +16,7 @@ export default function CaptureScreen() {
     <NoteForm
       heading="New note"
       initial={emptyDraft}
+      suggestLinks
       decks={stored.decks}
       knownTags={stored.tags}
       onClose={() => router.back()}

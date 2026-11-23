@@ -66,6 +66,37 @@ export const DictationBridge = new BridgeExtension<object, DictationEditorInstan
   }),
 });
 
+type NoteLinkMessage = { type: 'insert-note-link'; payload: { noteId: string; title: string } };
+
+export type NoteLinkEditorInstance = { insertNoteLink: (noteId: string, title: string) => void };
+
+/** Adds a link to another note at the end of the note, in the form the web's NoteLink reads. */
+export const NoteLinkBridge = new BridgeExtension<object, NoteLinkEditorInstance, NoteLinkMessage>({
+  forceName: 'noteLink',
+  onBridgeMessage: (editor: Editor, message) => {
+    if (message.type !== 'insert-note-link') return false;
+    const { noteId, title } = message.payload;
+    const { doc } = editor.state;
+    const last = doc.lastChild;
+    const link = [
+      { type: 'text', text: '[[', marks: [{ type: 'noteLinkBracket', attrs: { side: 'open' } }] },
+      { type: 'text', text: title, marks: [{ type: 'noteLink', attrs: { noteId } }] },
+      { type: 'text', text: ']]', marks: [{ type: 'noteLinkBracket', attrs: { side: 'close' } }] },
+    ];
+    if (last?.type.name === 'paragraph') {
+      const spaced = last.textContent && !/\s$/.test(last.textContent) ? [{ type: 'text', text: ' ' }, ...link] : link;
+      editor.commands.insertContentAt(doc.content.size - 1, spaced);
+    } else {
+      editor.commands.insertContentAt(doc.content.size, { type: 'paragraph', content: link });
+    }
+    return true;
+  },
+  extendEditorInstance: (sendBridgeMessage) => ({
+    insertNoteLink: (noteId: string, title: string) =>
+      sendBridgeMessage({ type: 'insert-note-link', payload: { noteId, title } }),
+  }),
+});
+
 /**
  * The bridges the note editor uses, on the phone and in its WebView bundle.
  * The bundle drops their TipTap extensions and takes the web's instead.
@@ -85,4 +116,5 @@ export const noteBridges = [
   HardBreakBridge,
   MarkdownBridge,
   DictationBridge,
+  NoteLinkBridge,
 ];
