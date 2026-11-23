@@ -1,0 +1,85 @@
+import { Dimensions } from 'react-native';
+import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+
+const tabs = [
+  { label: 'Home', path: '/', heading: 'Memory Lab' },
+  { label: 'Decks', path: '/decks', heading: 'Decks' },
+  { label: 'Revise', path: '/revise', heading: 'Revise' },
+  { label: 'Profile', path: '/profile', heading: 'Profile' },
+];
+
+function setWindowSize(width: number, height: number) {
+  const get = Dimensions.get;
+  jest
+    .spyOn(Dimensions, 'get')
+    .mockImplementation((dim) =>
+      dim === 'window' ? { width, height, scale: 2, fontScale: 1 } : get(dim),
+    );
+}
+
+afterEach(() => jest.restoreAllMocks());
+
+test.each(tabs)('the $label tab shows its screen', async ({ label, path, heading }) => {
+  await renderRouter('./src/app', { initialUrl: path === '/' ? '/profile' : '/' });
+
+  await fireEvent.press(screen.getByRole('tab', { name: label }));
+
+  expect(screen).toHavePathname(path);
+  expect(screen.getByRole('header', { name: heading })).toBeVisible();
+  expect(screen.getByRole('tab', { name: label })).toBeSelected();
+});
+
+test.each(tabs)('the + button on the $label tab opens capture', async ({ path }) => {
+  await renderRouter('./src/app', { initialUrl: path });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+
+  expect(screen).toHavePathname('/capture');
+  expect(screen.getByRole('header', { name: 'New note' })).toBeVisible();
+});
+
+test('closing capture returns to the tab it was opened from', async () => {
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+
+  expect(screen).toHavePathname('/decks');
+});
+
+test('closing capture opened from a link goes to Home', async () => {
+  await renderRouter('./src/app', { initialUrl: '/capture' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+
+  expect(screen).toHavePathname('/');
+  expect(screen.getByRole('header', { name: 'Memory Lab' })).toBeVisible();
+});
+
+test('a tablet shows decks as a list beside a detail pane', async () => {
+  setWindowSize(1194, 834);
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  expect(screen.getByRole('header', { name: 'Decks' })).toBeVisible();
+  expect(screen.getByText('Pick a deck to see its notes.')).toBeVisible();
+});
+
+test('a phone shows decks without a detail pane', async () => {
+  setWindowSize(390, 844);
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  expect(screen.getByRole('header', { name: 'Decks' })).toBeVisible();
+  expect(screen.queryByText('Pick a deck to see its notes.')).toBeNull();
+});
+
+test('a tablet keeps every tab and the new note button', async () => {
+  setWindowSize(1194, 834);
+  await renderRouter('./src/app', { initialUrl: '/' });
+
+  for (const { label } of tabs) {
+    expect(screen.getByRole('tab', { name: label })).toBeVisible();
+  }
+  await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+
+  expect(screen).toHavePathname('/capture');
+});

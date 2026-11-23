@@ -1,0 +1,75 @@
+import { useRouter } from 'expo-router';
+import { Tabs } from 'expo-router/js-tabs';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { DecksIcon, HomeIcon, PlusIcon, ProfileIcon, ReviseIcon } from '@/components/icons';
+import { phoneTabBarHeight, TabBar } from '@/components/TabBar';
+import { useColors, useIsTablet } from '@/theme';
+
+export default function TabsLayout() {
+  const colors = useColors();
+  const isTablet = useIsTablet();
+
+  return (
+    <View style={styles.root}>
+      <Tabs
+        tabBar={(props) => <TabBar {...props} />}
+        screenOptions={{
+          headerShown: false,
+          tabBarPosition: isTablet ? 'left' : 'bottom',
+          sceneStyle: { backgroundColor: colors.background },
+        }}
+      >
+        <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: HomeIcon }} />
+        <Tabs.Screen name="decks" options={{ title: 'Decks', tabBarIcon: DecksIcon }} />
+        <Tabs.Screen name="revise" options={{ title: 'Revise', tabBarIcon: ReviseIcon }} />
+        <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ProfileIcon }} />
+      </Tabs>
+      {!isTablet && <PlusButton />}
+    </View>
+  );
+}
+
+function PlusButton() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="New note"
+      onPress={() => router.push('/capture')}
+      style={[
+        styles.plus,
+        {
+          bottom: phoneTabBarHeight(insets.bottom) + 16,
+          backgroundColor: colors.plus,
+          shadowColor: colors.shadow,
+        },
+      ]}
+    >
+      <PlusIcon color={colors.onPlus} />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  plus: {
+    position: 'absolute',
+    right: 20,
+    width: 60,
+    height: 60,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 1,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+});
