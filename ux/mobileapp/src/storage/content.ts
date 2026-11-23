@@ -1,0 +1,130 @@
+import type { ContentDocument } from '@memorylab/core';
+import { and, eq, lte, ne, or, sql, type SQL } from 'drizzle-orm';
+
+import type { Database } from './database';
+import { content } from './schema';
+
+export type NewDocument = Pick<ContentDocument, 'id' | 'userId' | 'contentType'> & Record<string, unknown>;
+
+function lowered(value: unknown) {
+  return typeof value === 'string' ? value.toLowerCase() : '';
+}
+
+function columnsOf(doc: ContentDocument) {
+  return {
+    userId: doc.userId,
+    id: doc.id,
+    document: doc,
+    contentType: doc.contentType,
+    deleted: doc._deleted === true,
+    archived: doc.isArchived === true,
+    topicId: typeof doc.topicId === 'string' ? doc.topicId : null,
+    nextReviewDate: typeof doc.reviewData?.nextReviewDate === 'string' ? doc.reviewData.nextReviewDate : null,
+    // SQLite's lower() and LIKE fold only ASCII, so search matches on copies lowered here.
+    titleLower: lowered(doc.title),
+    contentLower: lowered(doc.content),
+    pendingPush: true,
+  };
+}
+
+export function createDocument(db: Database, doc: NewDocument): ContentDocument {
+  const now = Date.now();
+  const created: ContentDocument = { ...doc, createdAt: now, updatedAt: now, _deleted: false };
+  db.insert(content).values(columnsOf(created)).run();
+  return created;
+}
+
+function stored(db: Database, userId: string, id: string) {
+  return db
+    .select({ document: content.document })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.id, id)))
+    .get()?.document;
+}
+
+export function updateDocument(
+  db: Database,
+  userId: string,
+  id: string,
+  changes: Partial<ContentDocument>,
+): ContentDocument {
+  const current = stored(db, userId, id);
+  if (!current) throw new Error(`No document ${id} for this user`);
+  const updated: ContentDocument = {
+    ...current,
+    ...changes,
+    id,
+    userId,
+    createdAt: current.createdAt,
+    updatedAt: Date.now(),
+  };
+  db.update(content)
+    .set(columnsOf(updated))
+    .where(and(eq(content.userId, userId), eq(content.id, id)))
+    .run();
+  return updated;
+}
+
+export function deleteDocument(db: Database, userId: string, id: string): void {
+  updateDocument(db, userId, id, { _deleted: true });
+}
+
+function documents(db: Database, userId: string, ...conditions: SQL[]) {
+  return db
+    .select({ document: content.document })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.deleted, false), ...conditions))
+    .all()
+    .map((row) => row.document);
+}
+
+export function getDocument(db: Database, userId: string, id: string): ContentDocument | undefined {
+  return documents(db, userId, eq(content.id, id))[0];
+}
+
+export function documentsToPush(db: Database, userId: string): ContentDocument[] {
+  return db
+    .select({ document: content.document })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.pendingPush, true)))
+    .all()
+    .map((row) => row.document);
+}
+
+const isNote = [eq(content.contentType, 'note'), eq(content.archived, false)];
+
+export function allNotes(db: Database, userId: string): ContentDocument[] {
+  return documents(db, userId, ...isNote);
+}
+
+export function notesByDeck(db: Database, userId: string, deckId: string): ContentDocument[] {
+  return documents(db, userId, ...isNote, eq(content.topicId, deckId));
+}
+
+export function dueNotes(db: Database, userId: string): ContentDocument[] {
+  return documents(db, userId, ...isNote, lte(content.nextReviewDate, new Date().toISOString()));
+}
+
+// Matches the raw markdown, as the web's search does.
+export function searchNotes(db: Database, userId: string, query: string): ContentDocument[] {
+  const text = query.trim().toLowerCase();
+  if (!text) return allNotes(db, userId);
+  return documents(
+    db,
+    userId,
+    ...isNote,
+    or(ne(sql`instr(${content.titleLower}, ${text})`, 0), ne(sql`instr(${content.contentLower}, ${text})`, 0))!,
+  );
+}
+
+export function decks(db: Database, userId: string): ContentDocument[] {
+  return documents(db, userId, eq(content.contentType, 'deck'));
+}
+
+export function decksByTopic(db: Database, userId: string, topicId: string): ContentDocument[] {
+  return documents(db, userId, eq(content.contentType, 'deck'), eq(content.topicId, topicId));
+}
+
+export function topics(db: Database, userId: string): ContentDocument[] {
+  return documents(db, userId, eq(content.contentType, 'topic'));
+}

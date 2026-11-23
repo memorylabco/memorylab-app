@@ -1,0 +1,257 @@
+import { openDatabase, type Database } from './database';
+import {
+  allNotes,
+  createDocument,
+  decks,
+  decksByTopic,
+  deleteDocument,
+  documentsToPush,
+  dueNotes,
+  getDocument,
+  notesByDeck,
+  searchNotes,
+  topics,
+  updateDocument,
+} from './content';
+
+const alice = 'alice';
+const bob = 'bob';
+
+let db: Database;
+let opened = 0;
+
+beforeEach(async () => {
+  jest.useFakeTimers({ now: new Date('2026-03-01T09:00:00.000Z') });
+  db = await openDatabase(`content-${++opened}.db`);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+const ids = (docs: { id: string }[]) => docs.map((doc) => doc.id).sort();
+
+function note(userId: string, id: string, fields: Record<string, unknown> = {}) {
+  return createDocument(db, { id, userId, contentType: 'note', title: id, content: '', ...fields });
+}
+
+test('a new database holds no documents', () => {
+  expect(allNotes(db, alice)).toEqual([]);
+  expect(decks(db, alice)).toEqual([]);
+  expect(topics(db, alice)).toEqual([]);
+});
+
+test('opening a database again keeps what it holds', async () => {
+  const first = await openDatabase('reopened.db');
+  createDocument(first, { id: 'n1', userId: alice, contentType: 'note', title: 'Kept' });
+
+  const second = await openDatabase('reopened.db');
+
+  expect(getDocument(second, alice, 'n1')?.title).toBe('Kept');
+});
+
+test('a document comes back with every field it was written with, including ones the phone does not know', () => {
+  const written = {
+    id: 'n1',
+    userId: alice,
+    contentType: 'note',
+    title: 'Mitochondria',
+    content: '**Powerhouse** of the cell',
+    serverEtag: '"0a00"',
+    flashcard: { front: 'What makes ATP?', back: 'Mitochondria', hint: 'organelle' },
+    cloze: { text: '{{c1::Mitochondria}} make ATP', answers: ['Mitochondria'] },
+    reviewData: { nextReviewDate: '2026-03-02T00:00:00.000Z', interval: 1, futureField: [1, { a: null }] },
+    fieldFromANewerWebApp: { nested: true },
+  };
+
+  createDocument(db, written);
+  updateDocument(db, alice, 'n1', { title: 'Mitochondria!' });
+
+  expect(getDocument(db, alice, 'n1')).toEqual({
+    ...written,
+    title: 'Mitochondria!',
+    createdAt: Date.parse('2026-03-01T09:00:00.000Z'),
+    updatedAt: Date.parse('2026-03-01T09:00:00.000Z'),
+    _deleted: false,
+  });
+});
+
+test('creating a document sets createdAt and updatedAt to now and marks it for the next push', () => {
+  const created = note(alice, 'n1');
+
+  expect(created.createdAt).toBe(Date.parse('2026-03-01T09:00:00.000Z'));
+  expect(created.updatedAt).toBe(Date.parse('2026-03-01T09:00:00.000Z'));
+  expect(ids(documentsToPush(db, alice))).toEqual(['n1']);
+});
+
+test('updating a document sets updatedAt to now, keeps createdAt and marks it for the next push', () => {
+  note(alice, 'n1');
+  jest.setSystemTime(new Date('2026-03-05T10:00:00.000Z'));
+
+  const updated = updateDocument(db, alice, 'n1', { content: 'new', createdAt: 0, updatedAt: 1 });
+
+  expect(updated.updatedAt).toBe(Date.parse('2026-03-05T10:00:00.000Z'));
+  expect(updated.createdAt).toBe(Date.parse('2026-03-01T09:00:00.000Z'));
+  expect(getDocument(db, alice, 'n1')?.content).toBe('new');
+  expect(documentsToPush(db, alice)).toEqual([updated]);
+});
+
+test('deleting a document marks it deleted for the next push and hides it from every query', () => {
+  note(alice, 'n1', { topicId: 'd1', reviewData: { nextReviewDate: '2026-02-01T00:00:00.000Z' } });
+  createDocument(db, { id: 'd1', userId: alice, contentType: 'deck', title: 'Deck', topicId: 't1' });
+  createDocument(db, { id: 't1', userId: alice, contentType: 'topic', title: 'Topic' });
+  jest.setSystemTime(new Date('2026-03-05T10:00:00.000Z'));
+
+  deleteDocument(db, alice, 'n1');
+  deleteDocument(db, alice, 'd1');
+  deleteDocument(db, alice, 't1');
+
+  expect(allNotes(db, alice)).toEqual([]);
+  expect(notesByDeck(db, alice, 'd1')).toEqual([]);
+  expect(dueNotes(db, alice)).toEqual([]);
+  expect(searchNotes(db, alice, 'n1')).toEqual([]);
+  expect(decks(db, alice)).toEqual([]);
+  expect(decksByTopic(db, alice, 't1')).toEqual([]);
+  expect(topics(db, alice)).toEqual([]);
+  expect(getDocument(db, alice, 'n1')).toBeUndefined();
+  const pushed = documentsToPush(db, alice).find((doc) => doc.id === 'n1');
+  expect(pushed).toMatchObject({ _deleted: true, updatedAt: Date.parse('2026-03-05T10:00:00.000Z') });
+});
+
+test('archived notes are left out of the note lists, as on the web', () => {
+  note(alice, 'kept', { topicId: 'd1', reviewData: { nextReviewDate: '2026-02-01T00:00:00.000Z' } });
+  note(alice, 'archived', {
+    topicId: 'd1',
+    isArchived: true,
+    reviewData: { nextReviewDate: '2026-02-01T00:00:00.000Z' },
+  });
+
+  expect(ids(allNotes(db, alice))).toEqual(['kept']);
+  expect(ids(notesByDeck(db, alice, 'd1'))).toEqual(['kept']);
+  expect(ids(dueNotes(db, alice))).toEqual(['kept']);
+  expect(ids(searchNotes(db, alice, 'e'))).toEqual(['kept']);
+});
+
+test('all notes includes notes with no deck and leaves out decks and topics', () => {
+  note(alice, 'in-deck', { topicId: 'd1' });
+  note(alice, 'no-deck');
+  createDocument(db, { id: 'd1', userId: alice, contentType: 'deck', title: 'Deck' });
+  createDocument(db, { id: 't1', userId: alice, contentType: 'topic', title: 'Topic' });
+
+  expect(ids(allNotes(db, alice))).toEqual(['in-deck', 'no-deck']);
+});
+
+test('notes by deck returns the notes whose topicId is the deck', () => {
+  note(alice, 'a', { topicId: 'd1' });
+  note(alice, 'b', { topicId: 'd2' });
+  note(alice, 'c');
+
+  expect(ids(notesByDeck(db, alice, 'd1'))).toEqual(['a']);
+});
+
+test('moving a note to another deck moves it between the deck lists', () => {
+  note(alice, 'a', { topicId: 'd1' });
+
+  updateDocument(db, alice, 'a', { topicId: 'd2' });
+
+  expect(notesByDeck(db, alice, 'd1')).toEqual([]);
+  expect(ids(notesByDeck(db, alice, 'd2'))).toEqual(['a']);
+});
+
+test('due notes are those whose next review is now or earlier', () => {
+  note(alice, 'past', { reviewData: { nextReviewDate: '2026-02-28T09:00:00.000Z' } });
+  note(alice, 'now', { reviewData: { nextReviewDate: '2026-03-01T09:00:00.000Z' } });
+  note(alice, 'future', { reviewData: { nextReviewDate: '2026-03-01T09:00:00.001Z' } });
+  note(alice, 'never-scheduled');
+
+  expect(ids(dueNotes(db, alice))).toEqual(['now', 'past']);
+
+  jest.setSystemTime(new Date('2026-03-02T00:00:00.000Z'));
+  expect(ids(dueNotes(db, alice))).toEqual(['future', 'now', 'past']);
+});
+
+test('a review that moves the next review date takes the note out of due notes', () => {
+  note(alice, 'n1', { reviewData: { nextReviewDate: '2026-02-28T09:00:00.000Z', interval: 1 } });
+
+  updateDocument(db, alice, 'n1', { reviewData: { nextReviewDate: '2026-03-04T09:00:00.000Z', interval: 3 } });
+
+  expect(dueNotes(db, alice)).toEqual([]);
+});
+
+test('decks by topic returns the decks whose topicId is the topic', () => {
+  createDocument(db, { id: 'd1', userId: alice, contentType: 'deck', title: 'One', topicId: 't1' });
+  createDocument(db, { id: 'd2', userId: alice, contentType: 'deck', title: 'Two', topicId: 't2' });
+  createDocument(db, { id: 'd3', userId: alice, contentType: 'deck', title: 'Three' });
+  note(alice, 'n1', { topicId: 't1' });
+
+  expect(ids(decksByTopic(db, alice, 't1'))).toEqual(['d1']);
+  expect(ids(decks(db, alice))).toEqual(['d1', 'd2', 'd3']);
+});
+
+test('search finds notes by title or by text inside their markdown content, ignoring case', () => {
+  note(alice, 'by-title', { title: 'The Krebs Cycle', content: 'energy' });
+  note(alice, 'by-content', { title: 'Cells', content: '## Notes\n\nThe **krebs** cycle runs in mitochondria.' });
+  note(alice, 'unicode', { title: 'ÉCOLE', content: '' });
+  note(alice, 'other', { title: 'Photosynthesis', content: 'light' });
+  note(alice, 'no-title-or-content', { title: undefined, content: undefined });
+
+  expect(ids(searchNotes(db, alice, 'KREBS'))).toEqual(['by-content', 'by-title']);
+  expect(ids(searchNotes(db, alice, '  mitochondria '))).toEqual(['by-content']);
+  expect(ids(searchNotes(db, alice, 'école'))).toEqual(['unicode']);
+  expect(ids(searchNotes(db, alice, '**krebs**'))).toEqual(['by-content']);
+});
+
+test('search treats % and _ as plain characters', () => {
+  note(alice, 'percent', { title: '100% sure' });
+  note(alice, 'plain', { title: '100 sure' });
+  note(alice, 'underscore', { title: 'snake_case' });
+  note(alice, 'space', { title: 'snake case' });
+
+  expect(ids(searchNotes(db, alice, '0%'))).toEqual(['percent']);
+  expect(ids(searchNotes(db, alice, 'e_c'))).toEqual(['underscore']);
+});
+
+test('a search for nothing returns all notes', () => {
+  note(alice, 'a');
+  note(alice, 'b');
+
+  expect(ids(searchNotes(db, alice, '  '))).toEqual(['a', 'b']);
+});
+
+test('no query, read or write reaches another user\'s documents', () => {
+  for (const userId of [alice, bob]) {
+    createDocument(db, { id: 't1', userId, contentType: 'topic', title: 'Biology' });
+    createDocument(db, { id: 'd1', userId, contentType: 'deck', title: 'Cells', topicId: 't1' });
+    note(userId, 'n1', {
+      title: 'Krebs',
+      content: 'cycle',
+      topicId: 'd1',
+      owner: userId,
+      reviewData: { nextReviewDate: '2026-02-01T00:00:00.000Z' },
+    });
+  }
+  note(bob, 'bob-only', { title: 'Krebs', topicId: 'd1', reviewData: { nextReviewDate: '2026-02-01T00:00:00.000Z' } });
+
+  updateDocument(db, alice, 'n1', { content: 'changed' });
+  deleteDocument(db, alice, 't1');
+
+  const seenByAlice = [
+    ...allNotes(db, alice),
+    ...notesByDeck(db, alice, 'd1'),
+    ...dueNotes(db, alice),
+    ...searchNotes(db, alice, 'krebs'),
+    ...decks(db, alice),
+    ...decksByTopic(db, alice, 't1'),
+    ...topics(db, alice),
+    ...documentsToPush(db, alice),
+    getDocument(db, alice, 'n1')!,
+  ];
+  expect(seenByAlice.length).toBeGreaterThan(0);
+  expect(seenByAlice.every((doc) => doc.userId === alice)).toBe(true);
+  expect(getDocument(db, alice, 'bob-only')).toBeUndefined();
+  expect(getDocument(db, bob, 'n1')).toMatchObject({ content: 'cycle', owner: bob });
+  expect(getDocument(db, bob, 't1')).toMatchObject({ _deleted: false });
+  expect(() => updateDocument(db, alice, 'bob-only', { title: 'x' })).toThrow();
+  expect(() => deleteDocument(db, alice, 'bob-only')).toThrow();
+  expect(getDocument(db, bob, 'bob-only')).toMatchObject({ title: 'Krebs', _deleted: false });
+});

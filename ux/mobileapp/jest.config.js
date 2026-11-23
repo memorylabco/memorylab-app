@@ -10,5 +10,6 @@ module.exports = {
   moduleNameMapper: {
     '^react$': react,
     '^react/(.*)$': `${react}/$1`,
+    '^\\./driver$': path.join(__dirname, 'src/storage/nodeDriver.ts'),
   },
 };
