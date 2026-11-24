@@ -4,10 +4,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { LogoMark, SearchIcon } from '@/components/icons';
+import type { WeekDay } from '@memorylab/core';
+
+import { FlameIcon, LogoMark, SearchIcon } from '@/components/icons';
 import { phoneTabBarHeight } from '@/components/TabBar';
 import { plural } from '@/decks/library';
-import { greeting, longDate, readHome, type HomeDeck } from '@/home/home';
+import { greeting, longDate, readHome, weekFromMonday, type HomeDeck } from '@/home/home';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import type { Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
@@ -19,7 +21,13 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const tick = useRefreshWhileOpen();
-  const read = useCallback((db: Database, userId: string) => ({ tick, now: new Date(), ...readHome(db, userId) }), [tick]);
+  const read = useCallback(
+    (db: Database, userId: string) => {
+      const now = new Date();
+      return { tick, now, ...readHome(db, userId, now) };
+    },
+    [tick],
+  );
   const home = useContent(read);
   const { now } = home;
 
@@ -61,6 +69,8 @@ export default function HomeScreen() {
         <TodaysRevision
           due={home.due}
           decks={home.dueDecks}
+          streak={home.streak}
+          week={home.week}
           colors={colors}
           onStart={() => router.navigate('/revise')}
         />
@@ -100,11 +110,15 @@ export default function HomeScreen() {
 function TodaysRevision({
   due,
   decks,
+  streak,
+  week,
   colors,
   onStart,
 }: {
   due: number;
   decks: number;
+  streak: number;
+  week: WeekDay[];
   colors: Colors;
   onStart: () => void;
 }) {
@@ -115,13 +129,30 @@ function TodaysRevision({
       accessibilityLabel={`Today’s revision, ${due} ${dueLabel}, ${decksLabel}`}
       style={[styles.hero, { backgroundColor: colors.hero, borderColor: colors.heroBorder }]}
     >
-      <View style={styles.heroText}>
-        <Text style={[styles.overline, { color: colors.onHeroSecondary }]}>Today’s revision</Text>
-        <View style={styles.countRow}>
-          <Text style={[styles.count, { color: colors.onHero }]}>{due}</Text>
-          <Text style={[styles.countLabel, { color: colors.onHero }]}>{dueLabel}</Text>
+      <View style={styles.heroTop}>
+        <View style={styles.heroText}>
+          <Text style={[styles.overline, { color: colors.onHeroSecondary }]}>Today’s revision</Text>
+          <View style={styles.countRow}>
+            <Text style={[styles.count, { color: colors.onHero }]}>{due}</Text>
+            <Text style={[styles.countLabel, { color: colors.onHero }]}>{dueLabel}</Text>
+          </View>
+          <Text style={[styles.heroDetail, { color: colors.onHeroSecondary }]}>{decksLabel}</Text>
         </View>
-        <Text style={[styles.heroDetail, { color: colors.onHeroSecondary }]}>{decksLabel}</Text>
+        {streak > 0 && (
+          <View
+            accessible
+            accessibilityLabel={`${streak}-day streak`}
+            style={[styles.streak, { backgroundColor: colors.heroChip }]}
+          >
+            <FlameIcon color={colors.onHeroChip} />
+            <Text style={[styles.streakText, { color: colors.onHeroChip }]}>{plural(streak, 'day')}</Text>
+          </View>
+        )}
+      </View>
+      <View accessibilityLabel="This week" style={styles.week}>
+        {week.map((day, i) => (
+          <WeekDot key={day.date} day={day} name={weekFromMonday[i]} colors={colors} />
+        ))}
       </View>
       <Pressable
         accessibilityRole="button"
@@ -134,6 +165,23 @@ function TodaysRevision({
           <Path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
       </Pressable>
+    </View>
+  );
+}
+
+function WeekDot({ day, name, colors }: { day: WeekDay; name: string; colors: Colors }) {
+  const label = [name, day.today && 'today', day.reviewed && 'revised'].filter(Boolean).join(', ');
+  return (
+    <View accessible accessibilityLabel={label} style={styles.weekDay}>
+      <View
+        testID="day-dot"
+        style={[
+          styles.dot,
+          { backgroundColor: day.reviewed ? colors.accent : day.today ? 'transparent' : colors.heroDot },
+          day.today && { borderWidth: 2, borderColor: colors.accent },
+        ]}
+      />
+      <Text style={[styles.dayLetter, { color: colors.onHeroSecondary }]}>{name[0]}</Text>
     </View>
   );
 }
@@ -233,8 +281,44 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 16,
   },
+  heroTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
   heroText: {
     gap: 2,
+  },
+  streak: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+  },
+  streakText: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+  },
+  week: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  weekDay: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 6,
+  },
+  dot: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+  },
+  dayLetter: {
+    fontFamily: fonts.body,
+    fontSize: 11,
   },
   overline: {
     fontFamily: fonts.bodySemiBold,

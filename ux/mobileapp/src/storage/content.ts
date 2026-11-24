@@ -1,4 +1,11 @@
-import { initializeReviewData, laterWrite, type Checkpoint, type ContentDocument } from '@memorylab/core';
+import {
+  initializeReviewData,
+  laterWrite,
+  reviewDay,
+  reviewDayType,
+  type Checkpoint,
+  type ContentDocument,
+} from '@memorylab/core';
 import { and, eq, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 
 import type { Database } from './database';
@@ -213,6 +220,16 @@ export function decksByTopic(db: Database, userId: string, topicId: string): Con
 
 export function topics(db: Database, userId: string): ContentDocument[] {
   return documents(db, userId, eq(content.contentType, 'topic'));
+}
+
+/** Saves the review day `time` falls on, unless this phone already holds it. */
+export function recordReviewDay(db: Database, userId: string, time: Date): void {
+  const day = reviewDay(userId, time);
+  if (!stored(db, userId, day.id)) createDocument(db, day);
+}
+
+export function reviewDates(db: Database, userId: string): string[] {
+  return documents(db, userId, eq(content.contentType, reviewDayType)).map((doc) => doc.date as string);
 }
 
 export function settings(db: Database, userId: string): ContentDocument | undefined {

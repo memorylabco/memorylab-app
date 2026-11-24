@@ -142,6 +142,14 @@ test('all notes includes notes with no deck and leaves out decks and topics', ()
   expect(ids(allNotes(db, alice))).toEqual(['in-deck', 'no-deck']);
 });
 
+test('all notes and an empty search leave out review days', () => {
+  note(alice, 'n1');
+  createDocument(db, { id: 'reviewDay-alice-2026-03-01', userId: alice, contentType: 'reviewDay', date: '2026-03-01' });
+
+  expect(ids(allNotes(db, alice))).toEqual(['n1']);
+  expect(ids(searchNotes(db, alice, ''))).toEqual(['n1']);
+});
+
 test('notes by deck returns the notes whose topicId is the deck', () => {
   note(alice, 'a', { topicId: 'd1' });
   note(alice, 'b', { topicId: 'd2' });

@@ -1,5 +1,6 @@
 import { allNotes, createNote, deleteDocument, documentsToPush, editNote, getDocument, removeUserData } from '../storage/content';
 import { openDatabase, type Database } from '../storage/database';
+import { review } from '../revise/revision';
 import { acceptIdToken, contentServer, env, network, user, type ContentServer } from '../test/fakes';
 import { syncContent } from './sync';
 
@@ -233,6 +234,34 @@ describe('two phones editing the same note offline', () => {
     expect(titles(first)).toEqual(['Second phone']);
     expect(server.get('n1')).toMatchObject({ title: 'Second phone' });
   });
+});
+
+test('two phones reviewing on the same day end with one review day, pushed no more than once again', async () => {
+  const due = { nextReviewDate: '2026-02-01T00:00:00.000Z' };
+  server.save({ id: 'n1', title: 'First', reviewData: due });
+  server.save({ id: 'n2', title: 'Second', reviewData: due });
+  const first = await phone();
+  const second = await phone();
+  await sync(first);
+  await sync(second);
+  jest.setSystemTime(new Date(2026, 2, 1, 9, 0));
+  acceptIdToken('phone-id-token');
+
+  review(first, user.id, 'n1', 'Easy');
+  jest.advanceTimersByTime(60_000);
+  review(second, user.id, 'n2', 'Easy');
+  await sync(first);
+  await sync(second);
+  await sync(first);
+
+  const id = 'reviewDay-uid-1-2026-03-01';
+  expect(server.get(id)).toMatchObject({ contentType: 'reviewDay', date: '2026-03-01' });
+  expect(getDocument(first, user.id, id)).toMatchObject({ date: '2026-03-01', serverEtag: server.get(id)!.serverEtag });
+  expect(getDocument(second, user.id, id)).toMatchObject({ date: '2026-03-01', serverEtag: server.get(id)!.serverEtag });
+  expect(documentsToPush(first, user.id)).toEqual([]);
+  expect(documentsToPush(second, user.id)).toEqual([]);
+  // The first phone's create, the second's refused create, and its replace with the server's ETag.
+  expect(pushedRows().filter((row) => row.newDocumentState?.id === id)).toHaveLength(3);
 });
 
 test('an edit made while a push is on its way is pushed by the next sync', async () => {

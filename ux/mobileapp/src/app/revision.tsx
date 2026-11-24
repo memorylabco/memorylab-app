@@ -8,6 +8,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useAuth } from '@/auth/AuthProvider';
 import { goBack } from '@/components/goBack';
 import { CloseIcon } from '@/components/icons';
+import { plural } from '@/decks/library';
 import { deckTitle, deckTitles, titleOf } from '@/notes/notes';
 import { Inline, Markdown } from '@/revise/Markdown';
 import {
@@ -21,6 +22,7 @@ import {
   review,
   revisionSettings,
   sessionNotes,
+  streak,
   type Exercise,
   type RevisionSettings,
 } from '@/revise/revision';
@@ -424,7 +426,10 @@ function SessionComplete({ Easy, Hard, startedAt }: { Easy: number; Hard: number
   const isTablet = useIsTablet();
   const endSession = useEndSession();
   const userId = useAuth().user!.id;
-  const [{ tomorrow }] = useState(() => comingUp(appDatabase(), userId));
+  const [{ tomorrow, days }] = useState(() => ({
+    ...comingUp(appDatabase(), userId),
+    days: streak(appDatabase(), userId),
+  }));
   const reviewed = Easy + Hard;
   const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
   const width = isTablet ? styles.tabletCompleteWidth : styles.phoneWidth;
@@ -441,12 +446,15 @@ function SessionComplete({ Easy, Hard, startedAt }: { Easy: number; Hard: number
           <Text accessibilityRole="header" style={[styles.completeTitle, { color: colors.ink }]}>
             Session complete
           </Text>
-          <Text style={[styles.helper, { color: colors.secondary }]}>{`You reviewed ${notes(reviewed)}.`}</Text>
+          <Text style={[styles.helper, { color: colors.secondary }]}>
+            {days > 0 ? `That’s your streak at ${plural(days, 'day')}.` : `You reviewed ${notes(reviewed)}.`}
+          </Text>
         </View>
 
         <View style={[styles.stats, width, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Stat label="Reviewed" value={String(reviewed)} colors={colors} />
           <Stat label="Time" value={`${minutes} min`} colors={colors} divided />
+          <Stat label="Day streak" value={String(days)} colors={colors} divided />
         </View>
 
         <View style={[styles.breakdown, width, { backgroundColor: colors.card, borderColor: colors.border }]}>

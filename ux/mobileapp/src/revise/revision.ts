@@ -1,7 +1,16 @@
-import { byDueDate, calculateReviewData, type ContentDocument, type ReviewResponse } from '@memorylab/core';
+import { byDueDate, calculateReviewData, reviewStreak, type ContentDocument, type ReviewResponse } from '@memorylab/core';
 
 import { topicPaths } from '@/decks/library';
-import { decks, dueNotes, getDocument, settings, topics, updateDocument } from '@/storage/content';
+import {
+  decks,
+  dueNotes,
+  getDocument,
+  recordReviewDay,
+  reviewDates,
+  settings,
+  topics,
+  updateDocument,
+} from '@/storage/content';
 import { deckTitle, deckTitles, ungrouped } from '@/notes/notes';
 import type { Database } from '@/storage/database';
 
@@ -118,7 +127,12 @@ export function review(
   updateDocument(db, userId, noteId, {
     reviewData: calculateReviewData(current.reviewData, response, hardIntervalMultiplier),
   });
+  recordReviewDay(db, userId, new Date());
   return 'reviewed';
+}
+
+export function streak(db: Database, userId: string) {
+  return reviewStreak(reviewDates(db, userId), new Date());
 }
 
 const day = 24 * 60 * 60 * 1000;

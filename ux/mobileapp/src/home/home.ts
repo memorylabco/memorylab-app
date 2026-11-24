@@ -1,16 +1,16 @@
-import { deckColor } from '@memorylab/core';
+import { deckColor, reviewStreak, reviewWeek, type WeekDay } from '@memorylab/core';
 import { topicPaths } from '@/decks/library';
 import { dueDecks } from '@/revise/revision';
-import { allNotes, decks, topics } from '@/storage/content';
+import { allNotes, decks, reviewDates, topics } from '@/storage/content';
 import type { Database } from '@/storage/database';
 
 const shownDecks = 3;
 
 export type HomeDeck = { id: string; title: string; color?: string; notes: number; topic?: string; due: number };
-export type Home = { due: number; dueDecks: number; decks: HomeDeck[] };
+export type Home = { due: number; dueDecks: number; decks: HomeDeck[]; streak: number; week: WeekDay[] };
 
 // Due counts come from the Revise picker's own query, so Home never offers a different number.
-export function readHome(db: Database, userId: string): Home {
+export function readHome(db: Database, userId: string, now: Date): Home {
   const due = dueDecks(db, userId);
   const dueByDeck = new Map(due.map((deck) => [deck.key, deck.due]));
   const paths = topicPaths(topics(db, userId));
@@ -27,11 +27,14 @@ export function readHome(db: Database, userId: string): Home {
       due: dueByDeck.get(deck.id) ?? 0,
     }))
     .sort((a, b) => b.due - a.due || a.title.localeCompare(b.title));
+  const reviewed = reviewDates(db, userId);
 
   return {
     due: due.reduce((sum, deck) => sum + deck.due, 0),
     dueDecks: due.length,
     decks: rows.slice(0, shownDecks),
+    streak: reviewStreak(reviewed, now),
+    week: reviewWeek(reviewed, now),
   };
 }
 
@@ -43,6 +46,9 @@ export function greeting(now: Date) {
 }
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+export const weekFromMonday = [...weekdays.slice(1), weekdays[0]];
+
 const months = [
   'January',
   'February',

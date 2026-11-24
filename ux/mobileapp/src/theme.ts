@@ -52,6 +52,9 @@ export type Colors = {
   heroBorder: string;
   onHero: string;
   onHeroSecondary: string;
+  heroChip: string;
+  onHeroChip: string;
+  heroDot: string;
 };
 
 export const light: Colors = {
@@ -89,6 +92,9 @@ export const light: Colors = {
   heroBorder: '#1C1A17',
   onHero: '#FFFFFF',
   onHeroSecondary: '#CFC9C0',
+  heroChip: '#2E2A25',
+  onHeroChip: '#FBA73B',
+  heroDot: '#2E2A25',
 };
 
 export const dark: Colors = {
@@ -126,6 +132,9 @@ export const dark: Colors = {
   heroBorder: '#34302B',
   onHero: '#F3EFEA',
   onHeroSecondary: '#B5ADA3',
+  heroChip: '#3A2A14',
+  onHeroChip: '#FBC57A',
+  heroDot: '#3A3631',
 };
 
 export function useColors(): Colors {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { allNotes, createNote, documentsToPush, editNote } from '../storage/content';
+import { allNotes, createNote, documentsToPush, editNote, recordReviewDay, reviewDates } from '../storage/content';
 import { openDatabase, type Database } from '../storage/database';
 import { syncContent } from './sync';
 
@@ -94,4 +94,24 @@ test('a later edit that reaches the server second still wins on both clients', a
 
   expect(titles(first)).toEqual(['Later edit']);
   expect(titles(second)).toEqual(['Later edit']);
+});
+
+test('two clients that each save the same review day end with one copy and nothing left to push', async () => {
+  const first = await phone();
+  const second = await phone();
+  recordReviewDay(first, userId, new Date());
+  await sync(first);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  recordReviewDay(second, userId, new Date());
+
+  await sync(second);
+  await sync(first);
+  const third = await phone();
+  await sync(third);
+
+  expect(reviewDates(third, userId)).toHaveLength(1);
+  expect(reviewDates(first, userId)).toEqual(reviewDates(third, userId));
+  expect(reviewDates(second, userId)).toEqual(reviewDates(third, userId));
+  expect(documentsToPush(first, userId)).toEqual([]);
+  expect(documentsToPush(second, userId)).toEqual([]);
 });

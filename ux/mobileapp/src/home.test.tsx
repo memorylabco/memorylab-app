@@ -248,6 +248,75 @@ test('after a revision, Home shows fewer notes due', async () => {
   expect(within(screen.getByRole('link', { name: /^Spanish verbs/ })).getByText('1 due')).toBeVisible();
 });
 
+function reviewDay(date: string, userId = user.id) {
+  return createDocument(db, { id: `reviewDay-${userId}-${date}`, userId, contentType: 'reviewDay', date });
+}
+
+const weekDays = () => within(screen.getByLabelText('This week')).getAllByLabelText(/day/);
+
+test('Today’s revision shows the streak, and this week from Monday to Sunday with today and the days revised', async () => {
+  reviewDay('2026-11-13');
+  reviewDay('2026-11-15');
+  reviewDay('2026-11-16');
+  reviewDay('2026-11-17', 'someone-else');
+
+  await openHome();
+
+  expect(within(within(todaysRevision()).getByLabelText('2-day streak')).getByText('2 days')).toBeVisible();
+  const days = weekDays();
+  expect(days.map((day) => day.props.accessibilityLabel)).toEqual([
+    'Monday, revised',
+    'Tuesday, today',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ]);
+  expect(days.map((day) => within(day).getByText(/^[MTWFS]$/).props.children)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+  expect(within(days[0]).getByTestId('day-dot')).toHaveStyle({ backgroundColor: '#FBA73B' });
+  expect(within(days[1]).getByTestId('day-dot')).toHaveStyle({ borderColor: '#FBA73B', backgroundColor: 'transparent' });
+  expect(within(days[2]).getByTestId('day-dot')).toHaveStyle({ backgroundColor: '#2E2A25' });
+});
+
+test('a review today adds today to the streak and to this week on Home', async () => {
+  reviewDay('2026-11-16');
+  note('a');
+
+  await openHome();
+  await fireEvent.press(screen.getByRole('button', { name: 'Start revision' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Start/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Home' }));
+
+  expect(within(within(todaysRevision()).getByLabelText('2-day streak')).getByText('2 days')).toBeVisible();
+  expect(weekDays().map((day) => day.props.accessibilityLabel).slice(0, 2)).toEqual([
+    'Monday, revised',
+    'Tuesday, today, revised',
+  ]);
+  expect(within(weekDays()[1]).getByTestId('day-dot')).toHaveStyle({ backgroundColor: '#FBA73B' });
+});
+
+test('with no review yesterday or today, Today’s revision shows no streak and this week shows no day revised', async () => {
+  reviewDay('2026-11-14');
+  reviewDay('2026-11-15');
+
+  await openHome();
+
+  expect(within(todaysRevision()).queryByLabelText(/-day streak$/)).toBeNull();
+  expect(weekDays().map((day) => day.props.accessibilityLabel)).toEqual([
+    'Monday',
+    'Tuesday, today',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ]);
+});
+
 test('a note falling due while Home is open is counted within a minute', async () => {
   deck('cells', 'Cell Biology');
   note('soon', { topicId: 'cells', reviewData: reviewData(new Date(now.getTime() + 30_000).toISOString()) });

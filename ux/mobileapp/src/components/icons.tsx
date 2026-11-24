@@ -129,6 +129,14 @@ export function CheckIcon({ color, size = 16 }: IconProps) {
   );
 }
 
+export function FlameIcon({ color, size = 14 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={2.2}>
+      <Path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1 1 2 2 2 3 1-2 1-5 1-7z" />
+    </Svg>
+  );
+}
+
 export function LogoMark({ size = 32 }: { size?: number }) {
   return (
     <View

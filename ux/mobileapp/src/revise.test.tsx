@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { AppState, Dimensions, type AppStateStatus } from 'react-native';
 import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
 
-import { createDocument, getDocument, updateDocument } from './storage/content';
+import { createDocument, documentsToPush, getDocument, storePull, updateDocument } from './storage/content';
 import { openAppDatabase, type Database } from './storage/database';
 import { content } from './storage/schema';
 import { user } from './test/fakes';
@@ -509,4 +509,83 @@ test('on a tablet the card is centred', async () => {
   await startSession();
 
   expect(screen.getByTestId('revision-card')).toHaveStyle({ alignSelf: 'center', width: 680 });
+});
+
+// A local time, so the review day is the same date in any time zone.
+async function setLocalClock(time: Date) {
+  jest.setSystemTime(time);
+  await signedIn();
+}
+
+const reviewDaysToPush = () => documentsToPush(db, user.id).filter((doc) => doc.contentType === 'reviewDay');
+
+function pulledReviewDay(date: string) {
+  const doc = { id: `reviewDay-${user.id}-${date}`, userId: user.id, contentType: 'reviewDay', date };
+  storePull(db, user.id, [{ ...doc, createdAt: 1000, updatedAt: 1000, _deleted: false, serverEtag: '"e1"' }], {
+    token: `pulled-${date}`,
+  });
+}
+
+test('the first review of a day saves one review day for that local date, for the next sync', async () => {
+  await setLocalClock(new Date(2026, 2, 1, 23, 30));
+  note('a');
+  note('b');
+
+  await openRevise();
+  await startSession();
+  await answerEveryCard();
+
+  expect(reviewDaysToPush()).toEqual([
+    {
+      id: 'reviewDay-uid-1-2026-03-01',
+      userId: user.id,
+      contentType: 'reviewDay',
+      date: '2026-03-01',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      _deleted: false,
+    },
+  ]);
+});
+
+test('a review on a day another device has already saved leaves that day as it is', async () => {
+  await setLocalClock(new Date(2026, 2, 1, 9, 0));
+  pulledReviewDay('2026-03-01');
+  note('a');
+
+  await openRevise();
+  await startSession();
+  await answerEveryCard();
+
+  expect(reviewDaysToPush()).toEqual([]);
+});
+
+test('a session whose every card was reviewed on another device saves no review day', async () => {
+  await setLocalClock(new Date(2026, 2, 1, 9, 0));
+  note('a');
+
+  await openRevise();
+  await startSession();
+  updateDocument(db, user.id, 'a', { reviewData: reviewData(daysAhead(6)) });
+  await answerEveryCard();
+
+  expect(reviewDaysToPush()).toEqual([]);
+  expect(screen.getByText('You reviewed 0 notes.')).toBeVisible();
+});
+
+test.each([
+  [[], '1 day', '1'],
+  [['2026-02-27', '2026-02-28'], '3 days', '3'],
+])('after a review today, with review days %j before it, Session complete gives the streak as %s', async (before, streak, tile) => {
+  await setLocalClock(new Date(2026, 2, 1, 9, 0));
+  before.forEach(pulledReviewDay);
+  note('a');
+
+  await openRevise();
+  await startSession();
+  await answerEveryCard();
+
+  expect(screen.getByText(`That’s your streak at ${streak}.`)).toBeVisible();
+  expect(within(screen.getByLabelText('Day streak')).getByText(tile)).toBeVisible();
+  expect(within(screen.getByLabelText('Reviewed')).getByText('1')).toBeVisible();
 });
