@@ -10,7 +10,10 @@
     "ios": {
       "bundleIdentifier": "co.memorylab.app",
       "supportsTablet": true,
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "co.memorylab.app",
@@ -58,6 +61,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "57878f8f-ed72-4ae4-88b0-882ad2bc2f8c"
+      }
+    },
+    "owner": "jacygao"
   }
 }

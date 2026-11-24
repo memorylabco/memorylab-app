@@ -1,0 +1,38 @@
+{
+  "cli": {
+    "version": ">= 27.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_CONTENT_API_URL": "https://sync.memorylab.co/api",
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyD9Jy1bZeoRnPC7aMMHcaz_EM1gh5HGZlM",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "942582519364-gn4puh22ulc8o1tceaog16m19gi54p3q.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "942582519364-p74jp06v3ueemmir5subor1qo6414h6c.apps.googleusercontent.com"
+      }
+    },
+    "development": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "preview": {
+      "extends": "base",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "production": {
+      "extends": "base",
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}
