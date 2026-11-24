@@ -1,4 +1,4 @@
-import { calculateReviewData, type ContentDocument, type ReviewResponse } from '@memorylab/core';
+import { byDueDate, calculateReviewData, type ContentDocument, type ReviewResponse } from '@memorylab/core';
 
 import { topicPaths } from '@/decks/library';
 import { decks, dueNotes, getDocument, settings, topics, updateDocument } from '@/storage/content';
@@ -58,10 +58,7 @@ export function sessionNotes(db: Database, userId: string, deckKeys: Set<string>
   const titles = deckTitles(db, userId);
   const picked = dueNotes(db, userId)
     .filter((note) => deckKeys.has(deckKey(note, titles)))
-    .sort(
-      (a, b) =>
-        a.reviewData.nextReviewDate.localeCompare(b.reviewData.nextReviewDate) || a.id.localeCompare(b.id),
-    );
+    .sort(byDueDate);
   return picked.slice(0, sessionSize(picked.length, sessionLimit));
 }
 
