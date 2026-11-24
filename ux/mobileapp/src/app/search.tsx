@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { deckColor } from '@memorylab/core';
@@ -10,6 +10,7 @@ import { Chip } from '@/components/Chip';
 import { goBack } from '@/components/goBack';
 import { SearchIcon } from '@/components/icons';
 import { Highlighted, NoteList, type NoteRowData } from '@/components/NoteList';
+import { TextField } from '@/components/TextField';
 import { deckTitle, deckTitles, snippet, textOf, titleOf, ungrouped } from '@/notes/notes';
 import { plainText } from '@/notes/plainText';
 import { allNotes, searchCards, searchDecks, searchNotes, type CardMatch } from '@/storage/content';
@@ -167,7 +168,7 @@ export default function SearchScreen() {
       <View style={styles.bar}>
         <View style={[styles.field, { backgroundColor: colors.card, borderColor: colors.ink }]}>
           <SearchIcon color={colors.secondary} size={18} />
-          <TextInput
+          <TextField
             accessibilityLabel="Search notes"
             placeholder="Search notes, cards and decks"
             placeholderTextColor={colors.secondary}

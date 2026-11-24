@@ -1,12 +1,13 @@
 import { usePreventRemove } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CloseIcon, TrashIcon } from '@/components/icons';
+import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import type { NoteFields } from '@/storage/content';
 import { fonts, useColors } from '@/theme';
@@ -212,7 +213,7 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
               </View>
             )}
 
-            <TextInput
+            <TextField
               accessibilityLabel="Title"
               placeholder="Title"
               placeholderTextColor={colors.secondary}
@@ -254,7 +255,7 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
               </View>
               {typingTag !== null && (
                 <>
-                  <TextInput
+                  <TextField
                     accessibilityLabel="New tag"
                     placeholder="Tag"
                     placeholderTextColor={colors.secondary}
@@ -544,7 +545,6 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: fonts.display,
     fontSize: 26,
-    lineHeight: 34,
     padding: 0,
   },
   editor: {

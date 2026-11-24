@@ -5,6 +5,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChevronIcon, FolderIcon } from '@/components/icons';
+import { TextField } from '@/components/TextField';
 import { createDeck, readTopicChoices } from '@/decks/library';
 import { TopicPicker } from '@/decks/TopicPicker';
 import { ColourPicker, Swatch } from '@/decks/ui';
@@ -61,7 +62,7 @@ export default function NewDeckScreen() {
           <Swatch color={color} size={72} radius={20} />
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.onChip }]}>Name</Text>
-            <TextInput
+            <TextField
               accessibilityLabel="Name"
               autoFocus
               value={title}

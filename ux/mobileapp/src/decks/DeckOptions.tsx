@@ -1,9 +1,10 @@
 import { deckColor, type ContentDocument } from '@memorylab/core';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ArchiveIcon, ChevronIcon, FolderIcon, PencilIcon, TrashIcon } from '@/components/icons';
+import { TextField } from '@/components/TextField';
 import { useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { archiveDeck, colorDeck, deleteDeck, moveDeck, plural, renameDeck } from './library';
@@ -109,7 +110,7 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
             {view === 'rename' ? (
               <View style={styles.rename}>
                 <Text style={[styles.fieldLabel, { color: colors.onChip }]}>Deck name</Text>
-                <TextInput
+                <TextField
                   accessibilityLabel="Deck name"
                   autoFocus
                   value={name}

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DashIcon, FolderIcon, PlusIcon, SearchIcon } from '@/components/icons';
+import { TextField } from '@/components/TextField';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { createTopic, plural, readTopicChoices, ungrouped, type TopicChoice } from './library';
@@ -77,7 +78,7 @@ export function TopicPicker({ current, deck, onPick, onCancel }: Props) {
 
           <View style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <SearchIcon color={colors.secondary} size={18} />
-            <TextInput
+            <TextField
               accessibilityLabel="Search topics"
               placeholder="Search or create a topic"
               placeholderTextColor={colors.secondary}

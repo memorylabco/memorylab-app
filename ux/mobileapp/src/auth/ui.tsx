@@ -1,8 +1,9 @@
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { TextField } from '@/components/TextField';
 import { fonts, light } from '@/theme';
 
 // The sign-in screens are dark in both light and dark mode, so most of their colours are their own.
@@ -54,7 +55,7 @@ export function AuthButton({ label, onPress, variant = 'outline', icon, busy, di
 
 export function EmailField(props: TextInputProps) {
   return (
-    <TextInput
+    <TextField
       accessibilityLabel="Email address"
       autoCapitalize="none"
       autoComplete="email"
