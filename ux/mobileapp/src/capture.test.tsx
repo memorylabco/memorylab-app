@@ -297,7 +297,7 @@ test('dictation writes what was heard into the editor, on the device, with no ne
   await waitFor(() => expect(savedNotes()).toHaveLength(1));
   expect(savedNotes()[0].content).toBe('Mitochondria have two membranes and a matrix.');
   expect(speech.startedWith).toEqual([expect.objectContaining({ requiresOnDeviceRecognition: true })]);
-  expect(network.requests).toEqual([]);
+  expect(network.requests.filter((r) => !r.url.pathname.includes('/sync/'))).toEqual([]);
 });
 
 test('dictation keeps the formatting the user turned on', async () => {

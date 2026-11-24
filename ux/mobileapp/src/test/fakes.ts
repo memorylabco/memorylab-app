@@ -197,12 +197,16 @@ export const network = {
   accountDeleteRejects: false,
   // A test can hold every reply until it resolves this promise.
   held: undefined as Promise<void> | undefined,
+  // Or hold only the requests to paths ending in `path`.
+  heldPath: undefined as { path: string; until: Promise<void> } | undefined,
   // The model behind the content API's completion presets, answering with the text it would return.
   model: undefined as ((preset: string, prompt: string) => string) | undefined,
   modelFails: false,
   // The content API's capture-suggest reply, already filtered as the API filters the model's.
   suggest: undefined as ((capture: any) => unknown) | undefined,
   suggestFails: undefined as 400 | 502 | undefined,
+  // The content API's sync endpoints answer 503 until a test gives them a server.
+  server: undefined as ContentServer | undefined,
 };
 
 // --- expo-network --------------------------------------------------------------
@@ -225,6 +229,85 @@ export const fakeNetwork = {
     return { remove: () => connectivityListeners.delete(listener) };
   },
 };
+
+// --- The content API's sync endpoints ------------------------------------------
+
+type ServerDocument = { [field: string]: any; id: string; updatedAt: number };
+
+type PushRow = { newDocumentState?: ServerDocument; assumedMasterState?: ServerDocument | null };
+
+// What ContentDto.ClearServerFields strips from a pushed document.
+const clientFields = (doc: ServerDocument) =>
+  Object.fromEntries(
+    Object.entries(doc).filter(([name]) => name !== 'serverEtag' && (!name.startsWith('_') || name === '_deleted')),
+  ) as ServerDocument;
+
+/** The signed-in user's documents on the content API, which pulls read in save order, as its change feed does. */
+export function contentServer() {
+  let saves = 0;
+  const saved = new Map<string, { doc: ServerDocument; etag: string; save: number }>();
+  const pulls: { checkpoint?: unknown; batchSize?: number }[] = [];
+  const pushes: PushRow[][] = [];
+
+  const copy = (id: string): ServerDocument | undefined => {
+    const entry = saved.get(id);
+    return entry && { ...structuredClone(entry.doc), serverEtag: entry.etag };
+  };
+
+  const write = (doc: ServerDocument) => {
+    saves += 1;
+    saved.set(doc.id, { doc: structuredClone(doc), etag: `"etag-${saves}"`, save: saves });
+  };
+
+  const server = {
+    pulls,
+    pushes,
+    // A page can be shorter than the batch while more is left, or longer, as one transactional batch arrives whole.
+    pageSize: undefined as number | undefined,
+    /** Saves a document as another client's accepted push would. */
+    save(doc: Record<string, unknown> & { id: string }) {
+      const previous = saved.get(doc.id)?.doc;
+      write({ userId: user.id, contentType: 'note', createdAt: 1000, updatedAt: 1000, _deleted: false, ...previous, ...doc });
+    },
+    get: copy,
+    deleteAll() {
+      saved.clear();
+    },
+    pull(body: any): Reply {
+      pulls.push(structuredClone(body));
+      const token = body?.checkpoint?.token;
+      const after = typeof token === 'string' ? Number(token.replace('save-', '')) : 0;
+      const batchSize = server.pageSize ?? Math.min(Math.max(Number(body?.batchSize) || 100, 1), 500);
+      const page = [...saved.values()]
+        .filter((entry) => entry.save > after)
+        .sort((a, b) => a.save - b.save)
+        .slice(0, batchSize);
+      const last = page.length ? page[page.length - 1].save : after;
+      return { status: 200, body: { documents: page.map((entry) => copy(entry.doc.id)), checkpoint: { token: `save-${last}` } } };
+    },
+    push(body: any): Reply {
+      if (!Array.isArray(body)) return { status: 400, body: 'Invalid push request.' };
+      pushes.push(structuredClone(body));
+      const conflicts = [];
+      for (const row of body as PushRow[]) {
+        if (!row.newDocumentState) return { status: 500 };
+        const next = { ...clientFields(row.newDocumentState), userId: user.id };
+        const current = saved.get(next.id);
+        if (!current) {
+          write(next);
+        } else if (!row.assumedMasterState || row.assumedMasterState.serverEtag !== current.etag) {
+          conflicts.push(copy(next.id));
+        } else {
+          write({ ...next, createdAt: current.doc.createdAt });
+        }
+      }
+      return { status: 200, body: conflicts };
+    },
+  };
+  return server;
+}
+
+export type ContentServer = ReturnType<typeof contentServer>;
 
 // When each ID token Firebase issued expires.
 const idTokenExpiry = new Map<string, number>();
@@ -259,7 +342,9 @@ function contentApi(req: Request): Reply | undefined {
       return { status: 200 };
     case 'POST /account/delete':
       if (network.accountDeleteRejects || !valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
-      return { status: network.accountDeleteFails ? 500 : 204 };
+      if (network.accountDeleteFails) return { status: 500 };
+      network.server?.deleteAll();
+      return { status: 204 };
     case 'POST /ai/completion': {
       if (!valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
       if (req.body?.preset === 'capture-suggest') {
@@ -277,9 +362,11 @@ function contentApi(req: Request): Reply | undefined {
       return { status: 200, body: { text: network.model(req.body.preset, message.content) } };
     }
     case 'POST /sync/pull':
-      return valid(req.headers['x-user-auth'])
-        ? { status: 200, body: { documents: [] } }
-        : { status: 401, body: { error: 'Missing authentication token.' } };
+    case 'POST /sync/push': {
+      if (!network.server) return { status: 503 };
+      if (!valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
+      return path === '/sync/pull' ? network.server.pull(req.body) : network.server.push(req.body);
+    }
   }
   return undefined;
 }
@@ -329,6 +416,7 @@ export const fakeFetch = async (
   };
   network.requests.push(req);
   await network.held;
+  if (network.heldPath && req.url.pathname.endsWith(network.heldPath.path)) await network.heldPath.until;
   if (network.offline) throw new TypeError('Network request failed');
   const reply = input.startsWith(env.contentApiUrl)
     ? contentApi(req)
@@ -365,10 +453,12 @@ export function resetFakes() {
   network.accountDeleteFails = false;
   network.accountDeleteRejects = false;
   network.held = undefined;
+  network.heldPath = undefined;
   network.model = undefined;
   network.modelFails = false;
   network.suggest = undefined;
   network.suggestFails = undefined;
+  network.server = undefined;
   connectivityListeners.clear();
   idTokenExpiry.clear();
   speech.permission = 'granted';

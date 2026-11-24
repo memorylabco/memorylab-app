@@ -1,8 +1,8 @@
-import { initializeReviewData, type ContentDocument } from '@memorylab/core';
+import { initializeReviewData, laterWrite, type Checkpoint, type ContentDocument } from '@memorylab/core';
 import { and, eq, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 
 import type { Database } from './database';
-import { content } from './schema';
+import { content, syncCheckpoints } from './schema';
 
 export type NewDocument = Pick<ContentDocument, 'id' | 'userId' | 'contentType'> & Record<string, unknown>;
 
@@ -10,7 +10,7 @@ function lowered(value: unknown) {
   return typeof value === 'string' ? value.toLowerCase() : '';
 }
 
-function columnsOf(doc: ContentDocument) {
+function columnsOf(doc: ContentDocument, pendingPush = true) {
   return {
     userId: doc.userId,
     id: doc.id,
@@ -23,7 +23,7 @@ function columnsOf(doc: ContentDocument) {
     // SQLite's lower() and LIKE fold only ASCII, so search matches on copies lowered here.
     titleLower: lowered(doc.title),
     contentLower: lowered(doc.content),
-    pendingPush: true,
+    pendingPush,
   };
 }
 
@@ -100,7 +100,61 @@ export function documentsToPush(db: Database, userId: string): ContentDocument[]
 }
 
 export function removeUserData(db: Database, userId: string): void {
-  db.delete(content).where(eq(content.userId, userId)).run();
+  db.transaction((tx) => {
+    tx.delete(content).where(eq(content.userId, userId)).run();
+    tx.delete(syncCheckpoints).where(eq(syncCheckpoints.userId, userId)).run();
+  });
+}
+
+export function syncCheckpoint(db: Database, userId: string): Checkpoint | undefined {
+  return db
+    .select({ checkpoint: syncCheckpoints.checkpoint })
+    .from(syncCheckpoints)
+    .where(eq(syncCheckpoints.userId, userId))
+    .get()?.checkpoint;
+}
+
+// A local edit the server hasn't seen stays for the next push when it is the later write; it takes the server's ETag.
+function storeServerCopy(db: Database, userId: string, copy: ContentDocument) {
+  const local = db
+    .select({ document: content.document, pendingPush: content.pendingPush })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.id, copy.id)))
+    .get();
+  const keepLocal = local?.pendingPush === true && laterWrite(local.document, copy) === local.document;
+  const doc = keepLocal ? { ...local.document, serverEtag: copy.serverEtag } : { ...copy, userId };
+  db.insert(content)
+    .values(columnsOf(doc, keepLocal))
+    .onConflictDoUpdate({ target: [content.userId, content.id], set: columnsOf(doc, keepLocal) })
+    .run();
+}
+
+export function storePull(db: Database, userId: string, documents: ContentDocument[], checkpoint: Checkpoint): void {
+  db.transaction((tx) => {
+    for (const doc of documents) storeServerCopy(tx, userId, doc);
+    tx.insert(syncCheckpoints)
+      .values({ userId, checkpoint })
+      .onConflictDoUpdate({ target: syncCheckpoints.userId, set: { checkpoint } })
+      .run();
+  });
+}
+
+/** Records a push's reply: the server's copy of each conflict, and the rest as pushed unless edited since. */
+export function storePush(db: Database, userId: string, pushed: ContentDocument[], conflicts: ContentDocument[]): void {
+  const conflicted = new Set(conflicts.map((doc) => doc.id));
+  db.transaction((tx) => {
+    for (const doc of conflicts) storeServerCopy(tx, userId, doc);
+    for (const doc of pushed) {
+      if (conflicted.has(doc.id)) continue;
+      const current = stored(tx, userId, doc.id);
+      if (current && JSON.stringify(current) === JSON.stringify(doc)) {
+        tx.update(content)
+          .set({ pendingPush: false })
+          .where(and(eq(content.userId, userId), eq(content.id, doc.id)))
+          .run();
+      }
+    }
+  });
 }
 
 const isNote = [eq(content.contentType, 'note'), eq(content.archived, false)];

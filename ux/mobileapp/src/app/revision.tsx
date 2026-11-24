@@ -25,6 +25,7 @@ import {
   type RevisionSettings,
 } from '@/revise/revision';
 import { appDatabase } from '@/storage/database';
+import { useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 
 type Card = { note: ContentDocument; deck?: string };
@@ -56,7 +57,7 @@ function useEndSession() {
 
 function RevisionSession({ cards, settings, startedAt }: Session) {
   const colors = useColors();
-  const userId = useAuth().user!.id;
+  const write = useWrite();
   const [index, setIndex] = useState(0);
   const [tally, setTally] = useState({ Easy: 0, Hard: 0 });
 
@@ -64,7 +65,7 @@ function RevisionSession({ cards, settings, startedAt }: Session) {
 
   const card = cards[index];
   const answer = (response: ReviewResponse) => {
-    if (review(appDatabase(), userId, card.note.id, response, settings.hardIntervalMultiplier) === 'reviewed') {
+    if (write((db, userId) => review(db, userId, card.note.id, response, settings.hardIntervalMultiplier)) === 'reviewed') {
       setTally((current) => ({ ...current, [response]: current[response] + 1 }));
     }
     setIndex((current) => current + 1);

@@ -1,5 +1,10 @@
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import type { ContentDocument } from '@memorylab/core';
+import type { Checkpoint, ContentDocument } from '@memorylab/core';
+
+export const syncCheckpoints = sqliteTable('sync_checkpoints', {
+  userId: text('user_id').primaryKey(),
+  checkpoint: text('checkpoint', { mode: 'json' }).$type<Checkpoint>().notNull(),
+});
 
 // Every column but `document` is a copy of a field in it, kept for the queries.
 export const content = sqliteTable(

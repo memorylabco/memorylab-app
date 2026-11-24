@@ -2,7 +2,7 @@ import { act, fireEvent, renderHook, renderRouter, screen, waitFor } from 'expo-
 
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { saveSession } from './auth/session';
-import { network, secureStoreHolds, secureStoreReads, secureStoreWrites, user } from './test/fakes';
+import { contentServer, network, secureStoreHolds, secureStoreReads, secureStoreWrites, user } from './test/fakes';
 import { signedIn } from './test/signedIn';
 
 const { NativeModulesProxy } = jest.requireActual<{
@@ -26,7 +26,7 @@ test('a signed-in user stays signed in across a restart', async () => {
   await renderRouter('./src/app', { initialUrl: '/' });
 
   expect(await screen.findByRole('header', { name: 'Memory Lab' })).toBeVisible();
-  expect(network.requests).toEqual([]);
+  expect(network.requests.filter((r) => !r.url.pathname.includes('/sync/'))).toEqual([]);
 });
 
 test('a restart with no network keeps an expired session signed in', async () => {
@@ -58,6 +58,7 @@ test('a restart whose refresh token is rejected signs the user out', async () =>
 test('an authorized request refreshes an expired ID token, sends it as X-USER-AUTH and stores the new tokens', async () => {
   await signInWithGoogle();
   anHourLater();
+  network.server = contentServer();
   const { result } = await renderHook(useAuth, { wrapper: AuthProvider });
   await waitFor(() => expect(result.current.status).toBe('signedIn'));
 

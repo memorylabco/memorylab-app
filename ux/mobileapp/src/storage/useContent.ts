@@ -8,10 +8,24 @@ import { appDatabase, type Database } from './database';
 // Screens read storage synchronously, so a write only has to tell them to read again.
 let version = 0;
 const listeners = new Set<() => void>();
+const writeListeners = new Set<() => void>();
 
-function changed() {
+/** Tells the screens to read again, after a write that didn't come from them. */
+export function contentChanged() {
   version += 1;
   for (const listener of listeners) listener();
+}
+
+export function onLocalWrite(listener: () => void) {
+  writeListeners.add(listener);
+  return () => {
+    writeListeners.delete(listener);
+  };
+}
+
+function changed() {
+  contentChanged();
+  for (const listener of writeListeners) listener();
 }
 
 function subscribe(listener: () => void) {

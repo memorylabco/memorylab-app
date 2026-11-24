@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p editor-web",
     "pretest": "npm run editor:build",
     "test": "jest",
+    "test:api": "jest -c jest.api.config.js",
     "preexport": "npm run editor:build",
     "export": "expo export --platform ios --platform android",
     "db:generate": "node scripts/generate-migration.mjs"

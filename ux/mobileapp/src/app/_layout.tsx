@@ -8,6 +8,7 @@ import { Text, useColorScheme, View } from 'react-native';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
 import { openAppDatabase } from '@/storage/database';
+import { ContentSync } from '@/sync/useContentSync';
 import { dark, fontAssets, light } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -93,6 +94,7 @@ function Routes() {
           <Stack.Screen name="email-link" />
         </Stack.Protected>
       </Stack>
+      {status === 'signedIn' && <ContentSync />}
       <StatusBar style="auto" />
     </ThemeProvider>
   );

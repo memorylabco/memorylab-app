@@ -2,6 +2,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { HttpError } from '@/auth/api';
 import { removeUserData } from '@/storage/content';
 import { useWrite } from '@/storage/useContent';
+import { haltSync, resumeSync } from '@/sync/useContentSync';
 
 export function useAccount() {
   const auth = useAuth();
@@ -10,16 +11,29 @@ export function useAccount() {
 
   async function signOut() {
     if (!userId) return;
+    void haltSync();
     write((db) => removeUserData(db, userId));
-    await auth.signOut(userId);
+    try {
+      await auth.signOut(userId);
+    } catch (error) {
+      resumeSync();
+      throw error;
+    }
   }
 
   return {
     user: auth.user,
     signOut,
     async deleteAccount() {
-      const response = await auth.authorizedFetch('/account/delete', { method: 'POST' });
-      if (response.status !== 204) throw new HttpError(response.status);
+      // A push still on its way could otherwise land after the server has deleted everything.
+      await haltSync();
+      try {
+        const response = await auth.authorizedFetch('/account/delete', { method: 'POST' });
+        if (response.status !== 204) throw new HttpError(response.status);
+      } catch (error) {
+        resumeSync();
+        throw error;
+      }
       await signOut();
     },
   };
