@@ -8,10 +8,46 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
     <title>Note editor</title>
+    <!--NOTE_EDITOR_FONTS-->
     <style>
       body {
         margin: 0;
         padding: 0;
+        font-family: 'Open Sans', system-ui, sans-serif;
+        font-size: 16px;
+        line-height: 26px;
+      }
+      .ProseMirror h1,
+      .ProseMirror h2,
+      .ProseMirror h3,
+      .ProseMirror h4,
+      .ProseMirror h5,
+      .ProseMirror h6 {
+        font-family: 'Plus Jakarta Sans', 'Open Sans', system-ui, sans-serif;
+        font-weight: 700;
+        font-size: 17px;
+        line-height: 24px;
+      }
+      .ProseMirror h1,
+      .ProseMirror h2 {
+        font-size: 20px;
+        line-height: 28px;
+      }
+      .ProseMirror > * {
+        margin: 0 0 12px;
+      }
+      .ProseMirror > :last-child {
+        margin-bottom: 0;
+      }
+      .ProseMirror ul,
+      .ProseMirror ol {
+        padding-left: 20px;
+      }
+      .ProseMirror li > p {
+        margin: 0;
+      }
+      .ProseMirror li + li {
+        margin-top: 6px;
       }
       .tentap-root,
       #root > div:nth-of-type(1) {
@@ -39,9 +75,6 @@
       }
       .ProseMirror:focus {
         outline: none;
-      }
-      .highlight-background {
-        background-color: #e6e6ff;
       }
     </style>
   </head>

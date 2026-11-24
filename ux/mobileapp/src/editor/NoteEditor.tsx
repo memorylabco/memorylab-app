@@ -1,5 +1,6 @@
-import { useImperativeHandle, useRef, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { RichText, useEditorBridge, type EditorBridge } from '@10play/tentap-editor';
+import { useColors, type Colors } from '@/theme';
 import { editorHtml } from './editorHtml';
 import {
   noteBridges,
@@ -24,16 +25,29 @@ type Props = {
 
 type NoteEditorBridge = EditorBridge & BridgeInstances;
 
+const themeCss = (colors: Colors) => `
+  body { color: ${colors.ink}; background-color: ${colors.background}; }
+  a { color: ${colors.link}; }
+  .highlight-background { background-color: ${colors.accentTint}; }
+`;
+
 export function NoteEditor({ markdown, onChange, ref }: Props) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const colors = useColors();
 
   const editor = useEditorBridge({
     customSource: editorHtml,
     bridgeExtensions: noteBridges,
     initialContent: markdown,
+    // Otherwise RichText's style replaces the WebView's own layout instead of adding to it.
+    mergeStyles: true,
     onChange: async () => onChangeRef.current?.(await (editor as NoteEditorBridge).getMarkdown()),
   }) as NoteEditorBridge;
+
+  useEffect(() => {
+    editor.injectCSS(themeCss(colors), 'note-theme');
+  }, [editor, colors]);
 
   useImperativeHandle(
     ref,
@@ -47,5 +61,5 @@ export function NoteEditor({ markdown, onChange, ref }: Props) {
     [editor],
   );
 
-  return <RichText editor={editor} />;
+  return <RichText editor={editor} style={{ backgroundColor: colors.background }} />;
 }

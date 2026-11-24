@@ -1,9 +1,10 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import { View } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 type Props = {
   source?: { html?: string };
+  style?: StyleProp<ViewStyle>;
   injectedJavaScript?: string;
   injectedJavaScriptBeforeContentLoaded?: string;
   onMessage?: (event: { nativeEvent: { data: string } }) => void;
@@ -81,7 +82,7 @@ export const WebView = forwardRef<object, Props>(function WebView(props, ref) {
     };
   }, [html]);
 
-  return <View testID="webview" />;
+  return <View testID="webview" style={props.style} />;
 });
 
 export default WebView;

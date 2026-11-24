@@ -1,10 +1,81 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRef } from 'react';
-import { render, waitFor } from '@testing-library/react-native';
+import { useColorScheme } from 'react-native';
+import { render, screen, waitFor } from '@testing-library/react-native';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 
 const { openPages }: typeof import('../../__mocks__/react-native-webview') = require('react-native-webview');
+
+async function openNote(markdown: string) {
+  const editor = createRef<NoteEditorHandle>();
+  const view = await render(<NoteEditor ref={editor} markdown={markdown} />);
+  await editor.current!.getMarkdown();
+  const [page] = openPages;
+  return { ...view, page, document: page.document };
+}
+
+// jsdom inherits colour but not font-family, so the family is looked up the tree as a browser does.
+function fontFamilies(element: Element) {
+  const window = element.ownerDocument.defaultView!;
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const family = window.getComputedStyle(node).fontFamily;
+    if (family) return family.split(',').map((name) => name.trim().replace(/^['"]|['"]$/g, ''));
+  }
+  return [];
+}
+
+function embeddedFonts(document: Document) {
+  const { CSSRule } = document.defaultView!;
+  return Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .filter((rule): rule is CSSFontFaceRule => rule.type === CSSRule.FONT_FACE_RULE)
+    .filter((rule) => /^url\(["']?data:/.test(rule.style.getPropertyValue('src')))
+    .map((rule) => rule.style.getPropertyValue('font-family').replace(/^['"]|['"]$/g, ''));
+}
+
+test('shows body text in Open Sans, which the page carries so it needs no network', async () => {
+  const { document } = await openNote('# Verbs\n\n**ser** and estar');
+
+  const families = fontFamilies(document.querySelector('.ProseMirror p')!);
+  expect(families[0]).toBe('Open Sans');
+  expect(families).not.toContain('serif');
+  expect(embeddedFonts(document)).toContain('Open Sans');
+});
+
+test('shows headings in Plus Jakarta Sans, which the page carries so it needs no network', async () => {
+  const { document } = await openNote('# Verbs\n\n**ser** and estar');
+
+  expect(fontFamilies(document.querySelector('.ProseMirror h1')!)[0]).toBe('Plus Jakarta Sans');
+  expect(embeddedFonts(document)).toContain('Plus Jakarta Sans');
+});
+
+const schemes = [
+  { scheme: 'light', ink: 'rgb(28, 26, 23)', background: 'rgb(246, 245, 242)', webView: '#F6F5F2' },
+  { scheme: 'dark', ink: 'rgb(243, 239, 234)', background: 'rgb(18, 17, 16)', webView: '#121110' },
+] as const;
+
+test.each(schemes)('in $scheme mode shows the text in the $scheme colours', async ({ scheme, ink, background, webView }) => {
+  jest.mocked(useColorScheme).mockReturnValue(scheme);
+  const { document } = await openNote('# Verbs\n\n**ser** and estar');
+  const window = document.defaultView!;
+
+  expect(window.getComputedStyle(document.querySelector('.ProseMirror p')!).color).toBe(ink);
+  expect(window.getComputedStyle(document.querySelector('.ProseMirror h1')!).color).toBe(ink);
+  expect(window.getComputedStyle(document.body).backgroundColor).toBe(background);
+  expect(screen.getByTestId('webview')).toHaveStyle({ backgroundColor: webView });
+});
+
+test('takes the dark colours when the phone turns dark with the note open', async () => {
+  jest.mocked(useColorScheme).mockReturnValue('light');
+  const { document, rerender } = await openNote('Mitochondria have two membranes.');
+  const paragraph = document.querySelector('.ProseMirror p')!;
+
+  jest.mocked(useColorScheme).mockReturnValue('dark');
+  await rerender(<NoteEditor markdown="Mitochondria have two membranes." />);
+
+  await waitFor(() => expect(document.defaultView!.getComputedStyle(paragraph).color).toBe('rgb(243, 239, 234)'));
+});
 
 // What the web's note editor saves, recorded by ux/shared's noteContent test.
 const fixtures = path.join(__dirname, '../../../shared/components/deck/extensions/__fixtures__/note-markdown');
