@@ -402,6 +402,8 @@ test('a phone without on-device recognition is told so, and nothing is sent to b
 
   await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('This phone can’t recognise speech offline, so dictation is off.');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'This phone can’t recognise English (US) offline, so dictation is off. Pick another language in Profile, under Dictation language.',
+  );
   expect(speech.startedWith).toEqual([]);
 });

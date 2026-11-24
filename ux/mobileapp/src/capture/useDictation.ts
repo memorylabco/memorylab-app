@@ -13,6 +13,8 @@ import {
 const messages = {
   denied: 'Memory Lab can’t hear you. Allow the microphone and speech recognition for Memory Lab in Settings.',
   noOnDevice: 'This phone can’t recognise speech offline, so dictation is off.',
+  languageOffDevice: (language: string) =>
+    `This phone can’t recognise ${languageName(language)} offline, so dictation is off. Pick another language in Profile, under Dictation language.`,
   notDownloaded: (language: string) =>
     `This phone hasn’t downloaded ${languageName(language)} for dictation yet. Pick it again in Profile, under Dictation language, to download it.`,
   failed: 'Dictation stopped. Try again.',
@@ -109,7 +111,7 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
       return;
     }
     if (offDevice) {
-      setProblem(messages.noOnDevice);
+      setProblem(messages.languageOffDevice(language));
       return;
     }
     if (!granted) {

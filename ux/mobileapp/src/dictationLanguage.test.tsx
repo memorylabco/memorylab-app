@@ -268,7 +268,7 @@ describe('on an iPhone or iPad', () => {
     expect(screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual(['English (US)', 'French (France)']);
   });
 
-  test('dictation in a picked language the phone no longer recognises on the device says dictation is off and does not listen', async () => {
+  test('dictation in a picked language the phone no longer recognises on the device names it, points to Profile and does not listen', async () => {
     await pickFrench();
     speech.serverOnly = ['fr-FR'];
     await openCapture();
@@ -276,7 +276,9 @@ describe('on an iPhone or iPad', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('This phone can’t recognise speech offline, so dictation is off.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This phone can’t recognise French (France) offline, so dictation is off. Pick another language in Profile, under Dictation language.',
+    );
     expect(speech.startedWith).toEqual([]);
   });
 
