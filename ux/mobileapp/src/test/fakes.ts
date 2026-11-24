@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 // Jest runs on Node; the app's type-check doesn't include Node's types.
 const { createHash, randomUUID } = require('node:crypto') as {
   createHash(algorithm: string): { update(data: string): { digest(encoding: 'hex'): string } };
@@ -120,6 +122,8 @@ export const speech = {
   // What getSupportedLocales reports: every language the on-device recognizer knows, and those already downloaded.
   locales: ['en-GB', 'en-US', 'fr-FR'],
   installed: ['en-US', 'fr-FR'],
+  // The languages an iPhone lists but recognises only on Apple's servers.
+  serverOnly: [] as string[],
   localesFail: false,
   // A test can hold the language list open until it resolves this promise.
   localesHeld: undefined as Promise<void> | undefined,
@@ -139,9 +143,20 @@ const endSpeech = () => {
   emitSpeech('end');
 };
 
+const ios = () => Platform.OS === 'ios';
+
+// The library reports every language iOS lists as installed.
+const installedLocales = () => (ios() ? speech.locales : speech.installed);
+
+const iosRecognisesOnDevice = (locale: string) =>
+  speech.onDevice && speech.locales.includes(locale) && !speech.serverOnly.includes(locale);
+
+// The phone's own language, which the library's on-device check asks about on iOS.
+const phoneLanguage = 'en-US';
+
 export const fakeSpeechRecognition = {
   ExpoSpeechRecognitionModule: {
-    supportsOnDeviceRecognition: () => speech.onDevice,
+    supportsOnDeviceRecognition: () => (ios() ? iosRecognisesOnDevice(phoneLanguage) : speech.onDevice),
     isRecognitionAvailable: () => true,
     requestPermissionsAsync: async () => {
       await speech.permissionHeld;
@@ -159,7 +174,7 @@ export const fakeSpeechRecognition = {
         emitSpeech('end');
         return;
       }
-      if (options.requiresOnDeviceRecognition === true && !speech.installed.includes(options.lang as string)) {
+      if (options.requiresOnDeviceRecognition === true && !installedLocales().includes(options.lang as string)) {
         emitSpeech('error', { error: 'language-not-supported', message: 'Requested language is supported, but not yet downloaded.' });
         emitSpeech('end');
         return;
@@ -178,7 +193,7 @@ export const fakeSpeechRecognition = {
     getSupportedLocales: async () => {
       await speech.localesHeld;
       if (speech.localesFail) throw new Error('error_5');
-      return { locales: [...speech.locales], installedLocales: [...speech.installed] };
+      return { locales: [...speech.locales], installedLocales: [...installedLocales()] };
     },
     androidTriggerOfflineModelDownload: async ({ locale }: { locale: string }) => {
       speech.downloadsRequested.push(locale);
@@ -200,6 +215,14 @@ export const fakeSpeechRecognition = {
         listeners.delete(forward);
       };
     }, [name]);
+  },
+};
+
+// --- The app's on-device-speech module ------------------------------------------
+
+export const fakeOnDeviceSpeech = {
+  OnDeviceSpeech: {
+    supportsOnDeviceRecognition: async (locale: string) => iosRecognisesOnDevice(locale),
   },
 };
 
@@ -491,6 +514,7 @@ export function resetFakes() {
   speech.onDevice = true;
   speech.locales = ['en-GB', 'en-US', 'fr-FR'];
   speech.installed = ['en-US', 'fr-FR'];
+  speech.serverOnly = [];
   speech.localesFail = false;
   speech.localesHeld = undefined;
   speech.download = 'download_success';

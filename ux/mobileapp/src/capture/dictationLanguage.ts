@@ -2,6 +2,8 @@ import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { OnDeviceSpeech } from '../../modules/on-device-speech';
+
 // The languages a phone recognises offline differ between phones, so the choice is kept on the phone, not synced.
 const key = 'dictationLanguage';
 
@@ -43,6 +45,15 @@ export function useDictationLanguage(): string | null | undefined {
     };
   }, []);
   return language;
+}
+
+// expo-speech-recognition sends a language iOS can't recognise on the device to Apple's servers, though told not to.
+export async function iosRecognisesOnDevice(language: string): Promise<boolean> {
+  try {
+    return (await OnDeviceSpeech?.supportsOnDeviceRecognition(language)) ?? false;
+  } catch {
+    return false;
+  }
 }
 
 const parts = (tag: string) => tag.replace(/_/g, '-').split('-');

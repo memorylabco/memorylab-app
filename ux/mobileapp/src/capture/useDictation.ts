@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
-import { defaultDictationLanguage, languageName, readDictationLanguage, useDictationLanguage } from './dictationLanguage';
+import {
+  defaultDictationLanguage,
+  iosRecognisesOnDevice,
+  languageName,
+  readDictationLanguage,
+  useDictationLanguage,
+} from './dictationLanguage';
 
 const messages = {
   denied: 'Memory Lab can’t hear you. Allow the microphone and speech recognition for Memory Lab in Settings.',
@@ -85,7 +92,9 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
 
   const start = useCallback(async () => {
     setProblem(null);
-    if (!ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()) {
+    const ios = Platform.OS === 'ios';
+    // On iOS this asks about the phone's own language, not the one dictated in.
+    if (!ios && !ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()) {
       setProblem(messages.noOnDevice);
       return;
     }
@@ -93,9 +102,14 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
       ExpoSpeechRecognitionModule.requestPermissionsAsync(),
       readDictationLanguage().catch(() => null),
     ]);
+    const offDevice = ios && language !== null && !(await iosRecognisesOnDevice(language));
     if (!mounted.current) return;
     if (language === null) {
       setProblem(messages.unread);
+      return;
+    }
+    if (offDevice) {
+      setProblem(messages.noOnDevice);
       return;
     }
     if (!granted) {

@@ -1,21 +1,28 @@
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { chooseDictationLanguage, languageName, useDictationLanguage } from '@/capture/dictationLanguage';
+import { chooseDictationLanguage, iosRecognisesOnDevice, languageName, useDictationLanguage } from '@/capture/dictationLanguage';
 import { goBack } from '@/components/goBack';
 import { BackIcon, CheckIcon } from '@/components/icons';
 import { fonts, useColors } from '@/theme';
 
 type Languages = { all: string[]; downloaded: Set<string> };
 
+// iOS also lists the languages it recognises only on Apple's servers.
+async function onDeviceOnly(languages: string[]): Promise<string[]> {
+  const onDevice = await Promise.all(languages.map(iosRecognisesOnDevice));
+  return languages.filter((_, index) => onDevice[index]);
+}
+
 async function readLanguages(): Promise<Languages | null> {
   try {
     const { locales, installedLocales } = await ExpoSpeechRecognitionModule.getSupportedLocales({});
-    if (locales.length === 0) return null;
-    const all = [...locales].sort((a, b) => languageName(a).localeCompare(languageName(b)));
+    const offered = Platform.OS === 'ios' ? await onDeviceOnly(locales) : locales;
+    if (offered.length === 0) return null;
+    const all = [...offered].sort((a, b) => languageName(a).localeCompare(languageName(b)));
     return { all, downloaded: new Set(installedLocales) };
   } catch {
     return null;

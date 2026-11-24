@@ -1,10 +1,12 @@
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, Platform, type AppStateStatus } from 'react-native';
 
 import { network, secureStoreReads, speech } from './test/fakes';
 import { signedIn } from './test/signedIn';
 
 beforeEach(signedIn);
+// jest-expo runs as iOS, and only Android downloads languages.
+beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
 afterEach(() => jest.restoreAllMocks());
 
 async function openLanguages() {
@@ -236,4 +238,57 @@ test.each([
 
   expect(await screen.findByText('This phone can’t list the languages it recognises offline, so dictation stays in English (US).')).toBeVisible();
   expect(screen.queryAllByRole('radio')).toEqual([]);
+});
+
+test('a phone without on-device recognition says dictation is off and does not listen', async () => {
+  speech.onDevice = false;
+  await openCapture();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('This phone can’t recognise speech offline, so dictation is off.');
+  expect(speech.startedWith).toEqual([]);
+});
+
+describe('on an iPhone or iPad', () => {
+  beforeEach(() => jest.replaceProperty(Platform, 'OS', 'ios'));
+
+  async function pickFrench() {
+    await openLanguages();
+    await fireEvent.press(screen.getByRole('radio', { name: 'French (France)' }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'French (France)' })).toBeChecked());
+    await screen.unmount();
+  }
+
+  test('Profile lists only the languages the phone recognises on the device', async () => {
+    speech.serverOnly = ['en-GB'];
+
+    await openLanguages();
+
+    expect(screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual(['English (US)', 'French (France)']);
+  });
+
+  test('dictation in a picked language the phone no longer recognises on the device says dictation is off and does not listen', async () => {
+    await pickFrench();
+    speech.serverOnly = ['fr-FR'];
+    await openCapture();
+    await waitFor(() => expect(within(screen.getByRole('button', { name: 'Dictate' })).getByText('FR')).toBeVisible());
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This phone can’t recognise speech offline, so dictation is off.');
+    expect(speech.startedWith).toEqual([]);
+  });
+
+  test('dictation listens on the device in a language the phone recognises there, though not in the phone’s own language', async () => {
+    speech.serverOnly = ['en-US'];
+    await pickFrench();
+    await openCapture();
+    await waitFor(() => expect(within(screen.getByRole('button', { name: 'Dictate' })).getByText('FR')).toBeVisible());
+
+    await dictate();
+
+    expect(speech.startedWith).toEqual([expect.objectContaining({ lang: 'fr-FR', requiresOnDeviceRecognition: true })]);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
