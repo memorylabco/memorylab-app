@@ -61,7 +61,22 @@ export const fakeCrypto = {
 
 // --- Native Google and Apple sign-in ----------------------------------------
 
-export const google = { cancels: false, options: undefined as Record<string, unknown> | undefined };
+// What Google Sign-In rejects with on Android: Google Play services' status code, as a string.
+export const googleErrors = {
+  developer: {
+    code: '10',
+    message: 'DEVELOPER_ERROR: Follow troubleshooting instructions at https://react-native-google-signin.github.io/docs/troubleshooting',
+  },
+  network: { code: '7', message: 'NETWORK_ERROR' },
+};
+
+export const google = {
+  cancels: false,
+  fails: undefined as { code: string; message: string } | undefined,
+  // Firebase accepts only google-id-token.
+  idToken: 'google-id-token',
+  options: undefined as Record<string, unknown> | undefined,
+};
 
 export const fakeGoogleSignin = {
   GoogleSignin: {
@@ -71,8 +86,9 @@ export const fakeGoogleSignin = {
     hasPlayServices: async () => true,
     signIn: async () => {
       if (google.cancels) return { type: 'cancelled', data: null };
+      if (google.fails) throw Object.assign(new Error(google.fails.message), { code: google.fails.code });
       // Google returns no ID token unless the web client id is configured.
-      const idToken = google.options?.webClientId === env.googleWebClientId ? 'google-id-token' : null;
+      const idToken = google.options?.webClientId === env.googleWebClientId ? google.idToken : null;
       return { type: 'success', data: { idToken, user: { email: user.email }, scopes: [], serverAuthCode: null } };
     },
   },
@@ -639,6 +655,8 @@ export function resetFakes() {
   secureStoreWrites.held = undefined;
   secureStoreWrites.failDeletes = false;
   google.cancels = false;
+  google.fails = undefined;
+  google.idToken = 'google-id-token';
   google.options = undefined;
   apple.available = true;
   apple.cancels = false;

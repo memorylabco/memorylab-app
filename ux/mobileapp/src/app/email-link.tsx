@@ -4,12 +4,14 @@ import { ActivityIndicator, Text, View } from 'react-native';
 
 import { HttpError } from '../auth/api';
 import { useAuth } from '../auth/AuthProvider';
+import { failureMessages, signInFailure, type SignInFailure } from '../auth/failure';
 import { AuthButton, AuthScreen, colors, EmailField, ErrorMessage, styles } from '../auth/ui';
 
-type State = 'signingIn' | 'needsEmail' | 'wrongEmail' | 'expired' | 'failed';
+type State = 'signingIn' | 'needsEmail' | 'wrongEmail' | 'expired' | SignInFailure;
 
 function failure(error: unknown): State {
-  if (!(error instanceof HttpError) || error.status !== 400) return 'failed';
+  const failed = signInFailure(error);
+  if (!(error instanceof HttpError) || error.status !== 400) return failed;
   return error.code?.startsWith('INVALID_EMAIL') ? 'wrongEmail' : 'expired';
 }
 
@@ -33,6 +35,7 @@ export default function EmailLinkScreen() {
   }, [oobCode]);
 
   const asksForEmail = state === 'needsEmail' || state === 'wrongEmail';
+  const failed = state === 'connection' || state === 'refused';
 
   return (
     <AuthScreen>
@@ -49,13 +52,13 @@ export default function EmailLinkScreen() {
           </>
         )}
         {state === 'expired' && <ErrorMessage>This sign-in link has expired or was already used. Ask for a new one.</ErrorMessage>}
-        {state === 'failed' && <ErrorMessage>We couldn't sign you in. Check your connection and try again.</ErrorMessage>}
+        {failed && <ErrorMessage>{failureMessages[state]}</ErrorMessage>}
       </View>
       <View style={styles.actions}>
         {asksForEmail && (
           <AuthButton label="Sign in" variant="light" disabled={!email.trim()} onPress={() => complete(email.trim())} />
         )}
-        {state === 'failed' && <AuthButton label="Try again" variant="light" onPress={() => complete(email.trim() || undefined)} />}
+        {failed && <AuthButton label="Try again" variant="light" onPress={() => complete(email.trim() || undefined)} />}
         {state !== 'signingIn' && <AuthButton label="Back to sign in" onPress={() => router.replace('/sign-in')} />}
       </View>
     </AuthScreen>

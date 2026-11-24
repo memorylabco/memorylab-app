@@ -1,8 +1,28 @@
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
-import { apple, env, google, network, secureStoreHolds } from './test/fakes';
+import { apple, env, google, googleErrors, network, secureStoreHolds } from './test/fakes';
 
 const home = () => screen.findByRole('header', { name: 'Memory Lab' });
+
+const checkConnection = "We couldn't sign you in. Check your connection and try again.";
+const signInAnotherWay = "We couldn't sign you in. Try again, or choose another way to sign in.";
+
+// How a sign-in fails, and what the log should show of it.
+type Failure = [string, () => void, RegExp];
+
+const refusals: Failure[] = [
+  ["Google rejects the app's setup", () => (google.fails = googleErrors.developer), /\b10\b/],
+  ["Firebase refuses Google's token", () => (google.idToken = 'google-id-token-for-another-project'), /400.*INVALID_IDP_RESPONSE/],
+  ['the content API fails', () => (network.contentApiDown = true), /503/],
+];
+
+beforeEach(() => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 test.each(['/', '/decks', '/revise', '/profile', '/capture'])('a signed-out user opening %s sees only the sign-in screen', async (url) => {
   await renderRouter('./src/app', { initialUrl: url });
@@ -64,15 +84,60 @@ test('the Apple button is hidden where Sign in with Apple is unavailable', async
   expect(screen.queryByRole('button', { name: 'Continue with Apple' })).toBeNull();
 });
 
-test('a failed sign-in says so on the sign-in screen', async () => {
+test('a cancelled Apple sign-in stays on the sign-in screen', async () => {
+  apple.cancels = true;
+  await renderRouter('./src/app');
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Continue with Apple' }));
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Continue with Apple' })).toBeEnabled());
+  expect(screen).toHavePathname('/sign-in');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('a sign-in whose request gets no answer asks the user to check their connection', async () => {
   network.offline = true;
   await renderRouter('./src/app');
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Continue with Google' }));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't sign you in/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(checkConnection);
   expect(screen).toHavePathname('/sign-in');
 });
+
+test("a Google sign-in that can't reach Google asks the user to check their connection", async () => {
+  google.fails = googleErrors.network;
+  await renderRouter('./src/app');
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Continue with Google' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(checkConnection);
+});
+
+test.each(refusals)('a Google sign-in refused once the phone reached the service offers another way to sign in: %s', async (_, fail) => {
+  fail();
+  await renderRouter('./src/app');
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Continue with Google' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(signInAnotherWay);
+  expect(screen).toHavePathname('/sign-in');
+});
+
+const offline: Failure = ['the phone is offline', () => (network.offline = true), /Network request failed/];
+
+test.each([...refusals, offline])(
+  "a failed sign-in writes the failure's code to the log: %s",
+  async (_, fail, code) => {
+    fail();
+    await renderRouter('./src/app');
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Continue with Google' }));
+    await screen.findByRole('alert');
+
+    expect(console.warn).toHaveBeenCalledWith(expect.stringMatching(code));
+  },
+);
 
 test('an email link sent from the app signs the user in when it opens the app', async () => {
   await renderRouter('./src/app');
@@ -123,6 +188,42 @@ test('an email link whose sign-in fails at the content API signs in on retry', a
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
 
   expect(await home()).toBeVisible();
+});
+
+test('an email link whose sign-in fails at the content API offers another way to sign in', async () => {
+  network.pendingEmailLinks.set('oob-code-1', 'ada@example.com');
+  network.contentApiDown = true;
+  await renderRouter('./src/app', { initialUrl: '/email-link?oobCode=oob-code-1' });
+  await fireEvent.changeText(await screen.findByLabelText('Email address'), 'ada@example.com');
+  await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(signInAnotherWay);
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Back to sign in' })).toBeVisible();
+});
+
+test('an email link whose request gets no answer asks the user to check their connection', async () => {
+  network.pendingEmailLinks.set('oob-code-1', 'ada@example.com');
+  network.offline = true;
+  await renderRouter('./src/app', { initialUrl: '/email-link?oobCode=oob-code-1' });
+  await fireEvent.changeText(await screen.findByLabelText('Email address'), 'ada@example.com');
+  await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(checkConnection);
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+test.each([
+  ['the wrong address', 'oob-code-1', 'ada@exmaple.com', /400.*INVALID_EMAIL/],
+  ['a used link', 'used-code', 'ada@example.com', /400.*INVALID_OOB_CODE/],
+])("an email link refused for %s writes the failure's code to the log", async (_, oobCode, address, code) => {
+  network.pendingEmailLinks.set('oob-code-1', 'ada@example.com');
+  await renderRouter('./src/app', { initialUrl: `/email-link?oobCode=${oobCode}` });
+  await fireEvent.changeText(await screen.findByLabelText('Email address'), address);
+  await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+  await screen.findByRole('alert');
+
+  expect(console.warn).toHaveBeenCalledWith(expect.stringMatching(code));
 });
 
 test('an email link retried after its ID token expired refreshes the token first', async () => {

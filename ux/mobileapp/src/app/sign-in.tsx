@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useAuth } from '../auth/AuthProvider';
+import { failureMessages, signInFailure, type SignInFailure } from '../auth/failure';
 import { AppleIcon, GoogleIcon, Logo, MailIcon } from '../auth/icons';
 import { appleAvailable } from '../auth/native';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '../auth/ui';
@@ -13,7 +14,7 @@ export default function SignInScreen() {
   const auth = useAuth();
   const [showApple, setShowApple] = useState(false);
   const [busy, setBusy] = useState<Provider | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<SignInFailure | null>(null);
 
   useEffect(() => {
     appleAvailable().then(setShowApple, () => setShowApple(false));
@@ -21,11 +22,11 @@ export default function SignInScreen() {
 
   async function signIn(provider: Provider) {
     setBusy(provider);
-    setFailed(false);
+    setFailure(null);
     try {
       await (provider === 'apple' ? auth.signInWithApple() : auth.signInWithGoogle());
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailure(signInFailure(error));
     } finally {
       setBusy(null);
     }
@@ -43,7 +44,7 @@ export default function SignInScreen() {
         </View>
       </View>
       <View style={styles.actions}>
-        {failed && <ErrorMessage>We couldn't sign you in. Check your connection and try again.</ErrorMessage>}
+        {failure && <ErrorMessage>{failureMessages[failure]}</ErrorMessage>}
         {showApple && (
           <AuthButton
             label="Continue with Apple"

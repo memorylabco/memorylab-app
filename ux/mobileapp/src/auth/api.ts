@@ -17,11 +17,15 @@ export class HttpError extends Error {
   }
 }
 
+export class ConnectionError extends Error {}
+
 async function post(url: string, body: unknown) {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+  }).catch((error: unknown) => {
+    throw new ConnectionError(`No answer from ${new URL(url).host}: ${error instanceof Error ? error.message : String(error)}`);
   });
   if (!response.ok) {
     const error = await response.json().catch(() => undefined);
