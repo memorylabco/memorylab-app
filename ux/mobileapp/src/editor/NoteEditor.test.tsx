@@ -30,6 +30,15 @@ test.each(notes)('saves $name exactly as the web saves it after reading it', asy
   expect(await editor.current!.getMarkdown()).toBe(webReloads);
 });
 
+test('shows a backslash-escaped character without its backslash', async () => {
+  const editor = createRef<NoteEditorHandle>();
+  await render(<NoteEditor ref={editor} markdown={'2 \\* 3 in C:\\\\Users'} />);
+  await editor.current!.getMarkdown();
+
+  const [page] = openPages;
+  expect(page.document.querySelector('.ProseMirror p')!.textContent).toBe('2 * 3 in C:\\Users');
+});
+
 test('reports the markdown of a note the user edits', async () => {
   const editor = createRef<NoteEditorHandle>();
   const onChange = jest.fn();
