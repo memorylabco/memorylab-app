@@ -1,4 +1,5 @@
-import { deckColor, topicPaths } from '@/decks/library';
+import { deckColor } from '@memorylab/core';
+import { topicPaths } from '@/decks/library';
 import { dueDecks } from '@/revise/revision';
 import { allNotes, decks, topics } from '@/storage/content';
 import type { Database } from '@/storage/database';

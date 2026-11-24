@@ -1,3 +1,4 @@
+import { deckColor, deckColorName } from '@memorylab/core';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -6,7 +7,7 @@ import { ChevronIcon, MoreIcon, NoteIcon, PlusIcon } from '@/components/icons';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { DeckOptions } from './DeckOptions';
-import { colorName, deckColor, plural, readLibrary, type DeckSection, type DeckSummary } from './library';
+import { plural, readLibrary, type DeckSection, type DeckSummary } from './library';
 import { IconButton, Swatch } from './ui';
 
 type Props = {
@@ -145,7 +146,7 @@ function DeckRow({
   const { deck, notes, due } = summary;
   const title = String(deck.title ?? '');
   const color = deckColor(deck);
-  const label = [title, colorName(color)].filter(Boolean).join(', ');
+  const label = [title, deckColorName(color)].filter(Boolean).join(', ');
   const dueLabel = due > 0 ? `${due} due` : 'Up to date';
   const pill = [styles.due, { color: colors.onAccentTint, backgroundColor: colors.accentTint }];
 

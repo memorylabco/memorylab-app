@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { withDeckColor, type ContentDocument } from '@memorylab/core';
 import { randomUUID } from 'expo-crypto';
 import {
   allNotes,
@@ -13,25 +13,7 @@ import {
 import type { Database } from '@/storage/database';
 import type { Change } from '@/storage/useContent';
 
-export const swatches = [
-  { hex: '#FBA73B', name: 'Orange' },
-  { hex: '#E9C46A', name: 'Yellow' },
-  { hex: '#9CC3A3', name: 'Green' },
-  { hex: '#7FA7D9', name: 'Blue' },
-  { hex: '#B9A3D1', name: 'Purple' },
-  { hex: '#E8A0A0', name: 'Pink' },
-] as const;
-
 export const ungrouped = 'Ungrouped';
-
-export function deckColor(deck: ContentDocument): string | undefined {
-  const color = deck.customization?.color;
-  return typeof color === 'string' ? color : undefined;
-}
-
-export function colorName(hex: string | undefined) {
-  return swatches.find((swatch) => swatch.hex.toLowerCase() === hex?.toLowerCase())?.name;
-}
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
@@ -183,13 +165,10 @@ export const renameDeck =
   (db, userId) =>
     updateDocument(db, userId, deckId, { title });
 
-// The web may keep other settings beside the colour.
 export const colorDeck =
   (deckId: string, color: string): Change<ContentDocument> =>
   (db, userId) =>
-    updateDocument(db, userId, deckId, {
-      customization: { ...getDocument(db, userId, deckId)?.customization, color },
-    });
+    updateDocument(db, userId, deckId, { customization: withDeckColor(getDocument(db, userId, deckId), color) });
 
 export const moveDeck =
   (deckId: string, topicId: string | null): Change<ContentDocument> =>

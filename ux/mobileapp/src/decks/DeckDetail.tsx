@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { deckColor, type ContentDocument } from '@memorylab/core';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -8,7 +8,7 @@ import { textOf, titleOf } from '@/notes/notes';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { DeckOptions } from './DeckOptions';
-import { deckColor, readDeck } from './library';
+import { readDeck } from './library';
 import { Button, IconButton, Swatch } from './ui';
 
 type Props = {

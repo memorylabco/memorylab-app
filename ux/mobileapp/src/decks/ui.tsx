@@ -1,8 +1,8 @@
+import { deckSwatches } from '@memorylab/core';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { fonts, useColors } from '@/theme';
-import { swatches } from './library';
 
 export function Swatch({ color, size, radius }: { color: string | undefined; size: number; radius: number }) {
   const colors = useColors();
@@ -25,7 +25,7 @@ export function ColourPicker({
     <View style={styles.colourGroup}>
       <Text style={[styles.label, { color: colors.secondary }]}>{label}</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.swatches}>
-        {swatches.map((swatch) => {
+        {deckSwatches.map((swatch) => {
           const checked = swatch.hex.toLowerCase() === value?.toLowerCase();
           return (
             <Pressable

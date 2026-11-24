@@ -3,7 +3,8 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { deckColor, plural } from '@/decks/library';
+import { deckColor } from '@memorylab/core';
+import { plural } from '@/decks/library';
 import { Swatch } from '@/decks/ui';
 import { Chip } from '@/components/Chip';
 import { goBack } from '@/components/goBack';

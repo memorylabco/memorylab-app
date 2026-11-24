@@ -1,10 +1,11 @@
+import { deckSwatches } from '@memorylab/core';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChevronIcon, FolderIcon } from '@/components/icons';
-import { createDeck, readTopicChoices, swatches } from '@/decks/library';
+import { createDeck, readTopicChoices } from '@/decks/library';
 import { TopicPicker } from '@/decks/TopicPicker';
 import { ColourPicker, Swatch } from '@/decks/ui';
 import { useContent, useWrite } from '@/storage/useContent';
@@ -19,7 +20,7 @@ export default function NewDeckScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [topicId, setTopicId] = useState<string | null>(null);
-  const [color, setColor] = useState<string>(swatches[0].hex);
+  const [color, setColor] = useState<string>(deckSwatches[0].hex);
   const [picking, setPicking] = useState(false);
   const topic = choices.find((choice) => choice.id === topicId)?.path;
   const name = title.trim();

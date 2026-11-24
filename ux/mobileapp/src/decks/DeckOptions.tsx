@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { deckColor, type ContentDocument } from '@memorylab/core';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronIcon, FolderIcon, PencilIcon, TrashIcon } from '@/components/icons';
 import { useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
-import { colorDeck, deckColor, deleteDeck, moveDeck, plural, renameDeck } from './library';
+import { colorDeck, deleteDeck, moveDeck, plural, renameDeck } from './library';
 import { TopicPicker } from './TopicPicker';
 import { Button, ColourPicker, Swatch } from './ui';
 
