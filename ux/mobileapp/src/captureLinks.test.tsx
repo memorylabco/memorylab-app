@@ -337,10 +337,12 @@ test('an AI error leaves capture working by hand', async () => {
 
 test('recall is sent the user’s 2000 most recently updated notes and no more', async () => {
   jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'queueMicrotask'] });
-  for (let i = 0; i <= 2000; i++) {
-    jest.setSystemTime(Date.parse('2026-03-01T09:00:00.000Z') + i * 1000);
-    seedNote(user.id, `n${i}`, `Note ${i}`);
-  }
+  db.transaction((tx) => {
+    for (let i = 0; i <= 2000; i++) {
+      jest.setSystemTime(Date.parse('2026-03-01T09:00:00.000Z') + i * 1000);
+      createDocument(tx, { id: `n${i}`, userId: user.id, contentType: 'note', title: `Note ${i}`, content: '', tags: [] });
+    }
+  });
   jest.useRealTimers();
   network.model = (preset) => (preset === 'relate-recall' ? JSON.stringify({ indices: [] }) : '');
   await openCapture();
