@@ -2,9 +2,11 @@ import { withDeckColor, type ContentDocument } from '@memorylab/core';
 import { randomUUID } from 'expo-crypto';
 import {
   allNotes,
+  archivedDecks,
   createDocument,
   decks,
   deleteDeck as deleteStoredDeck,
+  dueNotes,
   getDocument,
   notesByDeck,
   topics,
@@ -19,11 +21,6 @@ export const plural = (count: number, one: string, many = `${one}s`) => `${count
 
 const byTitle = (a: ContentDocument, b: ContentDocument) =>
   String(a.title ?? '').localeCompare(String(b.title ?? ''));
-
-const isDue = (doc: ContentDocument, now: string) => {
-  const next = doc.reviewData?.nextReviewDate;
-  return typeof next === 'string' && next <= now;
-};
 
 export function topicPaths(all: ContentDocument[]) {
   const byId = new Map(all.map((topic) => [topic.id, topic]));
@@ -44,25 +41,19 @@ export function topicPaths(all: ContentDocument[]) {
 export type DeckSummary = { deck: ContentDocument; notes: number; due: number };
 // A section with no topicId holds the decks with no topic.
 export type DeckSection = { topicId: string | null; title: string; decks: DeckSummary[] };
-export type Library = { sections: DeckSection[]; notes: number; ungroupedNotes: number };
+export type Library = { sections: DeckSection[]; archived: DeckSection[]; notes: number; ungroupedNotes: number };
 
-export function readLibrary(db: Database, userId: string): Library {
-  const now = new Date().toISOString();
-  const allDecks = decks(db, userId).sort(byTitle);
-  const paths = topicPaths(topics(db, userId));
-  const notes = allNotes(db, userId);
-  const counts = new Map<string, { notes: number; due: number }>();
-  for (const note of notes) {
-    const count = counts.get(note.topicId) ?? { notes: 0, due: 0 };
-    count.notes += 1;
-    if (isDue(note, now)) count.due += 1;
-    counts.set(note.topicId, count);
-  }
+function countBy(docs: ContentDocument[]) {
+  const counts = new Map<unknown, number>();
+  for (const doc of docs) counts.set(doc.topicId, (counts.get(doc.topicId) ?? 0) + 1);
+  return counts;
+}
 
+function sectionsOf(deckDocs: ContentDocument[], paths: Map<string, string>, notes: Map<unknown, number>, due: Map<unknown, number>) {
   const sections = new Map<string, DeckSection>();
   const loose: DeckSection = { topicId: null, title: ungrouped, decks: [] };
-  for (const deck of allDecks) {
-    const summary = { deck, notes: 0, due: 0, ...counts.get(deck.id) };
+  for (const deck of [...deckDocs].sort(byTitle)) {
+    const summary = { deck, notes: notes.get(deck.id) ?? 0, due: due.get(deck.id) ?? 0 };
     const title = paths.get(deck.topicId);
     if (title === undefined) {
       loose.decks.push(summary);
@@ -72,13 +63,24 @@ export function readLibrary(db: Database, userId: string): Library {
     section.decks.push(summary);
     sections.set(deck.topicId, section);
   }
+  return [
+    ...[...sections.values()].sort((a, b) => a.title.localeCompare(b.title)),
+    ...(loose.decks.length ? [loose] : []),
+  ];
+}
 
-  const deckIds = new Set(allDecks.map((deck) => deck.id));
+export function readLibrary(db: Database, userId: string): Library {
+  const active = decks(db, userId);
+  const archived = archivedDecks(db, userId);
+  const paths = topicPaths(topics(db, userId));
+  const notes = allNotes(db, userId);
+  const noteCounts = countBy(notes);
+  const dueCounts = countBy(dueNotes(db, userId));
+
+  const deckIds = new Set([...active, ...archived].map((deck) => deck.id));
   return {
-    sections: [
-      ...[...sections.values()].sort((a, b) => a.title.localeCompare(b.title)),
-      ...(loose.decks.length ? [loose] : []),
-    ],
+    sections: sectionsOf(active, paths, noteCounts, dueCounts),
+    archived: sectionsOf(archived, paths, noteCounts, dueCounts),
     notes: notes.length,
     ungroupedNotes: notes.filter((note) => !deckIds.has(note.topicId)).length,
   };
@@ -87,6 +89,7 @@ export function readLibrary(db: Database, userId: string): Library {
 export type DeckDetail = {
   deck: ContentDocument;
   topic?: string;
+  archived: boolean;
   notes: ContentDocument[];
   due: number;
   cards: number;
@@ -95,13 +98,13 @@ export type DeckDetail = {
 export function readDeck(db: Database, userId: string, deckId: string): DeckDetail | undefined {
   const deck = getDocument(db, userId, deckId);
   if (deck?.contentType !== 'deck') return undefined;
-  const now = new Date().toISOString();
   const notes = notesByDeck(db, userId, deckId).sort(byTitle);
   return {
     deck,
     topic: topicPaths(topics(db, userId)).get(deck.topicId),
+    archived: deck.isArchived === true,
     notes,
-    due: notes.filter((note) => isDue(note, now)).length,
+    due: dueNotes(db, userId).filter((note) => note.topicId === deckId).length,
     cards: notes.reduce((sum, note) => sum + (note.flashcard ? 1 : 0) + (note.cloze ? 1 : 0), 0),
   };
 }
@@ -174,6 +177,11 @@ export const moveDeck =
   (deckId: string, topicId: string | null): Change<ContentDocument> =>
   (db, userId) =>
     updateDocument(db, userId, deckId, { topicId });
+
+export const archiveDeck =
+  (deckId: string, isArchived: boolean): Change<ContentDocument> =>
+  (db, userId) =>
+    updateDocument(db, userId, deckId, { isArchived });
 
 export const deleteDeck =
   (deckId: string): Change<void> =>

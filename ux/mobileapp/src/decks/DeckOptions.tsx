@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ChevronIcon, FolderIcon, PencilIcon, TrashIcon } from '@/components/icons';
+import { ArchiveIcon, ChevronIcon, FolderIcon, PencilIcon, TrashIcon } from '@/components/icons';
 import { useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
-import { colorDeck, deleteDeck, moveDeck, plural, renameDeck } from './library';
+import { archiveDeck, colorDeck, deleteDeck, moveDeck, plural, renameDeck } from './library';
 import { TopicPicker } from './TopicPicker';
 import { Button, ColourPicker, Swatch } from './ui';
 
@@ -25,6 +25,10 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
   const [name, setName] = useState(String(deck.title ?? ''));
   const title = String(deck.title ?? '');
   const color = deckColor(deck);
+  const archived = deck.isArchived === true;
+  const archiving = archived
+    ? { label: 'Unarchive deck', hint: 'Its notes come up for revision again' }
+    : { label: 'Archive deck', hint: 'Pauses its revision; notes are kept' };
 
   const rename = () => {
     write(renameDeck(deck.id, name.trim()));
@@ -32,6 +36,10 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
   };
   const move = (topicId: string | null) => {
     write(moveDeck(deck.id, topicId));
+    onClose();
+  };
+  const toggleArchive = () => {
+    write(archiveDeck(deck.id, !archived));
     onClose();
   };
   const remove = () => {
@@ -142,6 +150,19 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
                     <Text style={[styles.itemValue, { color: colors.secondary }]}>{topic ?? 'No topic'}</Text>
                     <ChevronIcon color={colors.secondary} />
                   </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={archiving.label}
+                    accessibilityHint={archiving.hint}
+                    onPress={toggleArchive}
+                    style={[styles.item, styles.tallItem, { backgroundColor: colors.card, borderTopColor: colors.divider, borderTopWidth: 1 }]}
+                  >
+                    <ArchiveIcon color={colors.ink} />
+                    <View style={styles.itemText}>
+                      <Text style={[styles.itemTitle, { color: colors.ink }]}>{archiving.label}</Text>
+                      <Text style={[styles.itemHint, { color: colors.secondary }]}>{archiving.hint}</Text>
+                    </View>
+                  </Pressable>
                 </View>
 
                 <Pressable
@@ -224,6 +245,23 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: fonts.bodySemiBold,
     fontSize: 15,
+  },
+  tallItem: {
+    height: undefined,
+    minHeight: 56,
+    paddingVertical: 8,
+  },
+  itemText: {
+    flex: 1,
+    gap: 1,
+  },
+  itemTitle: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+  },
+  itemHint: {
+    fontFamily: fonts.body,
+    fontSize: 12,
   },
   itemValue: {
     fontFamily: fonts.body,

@@ -1,7 +1,14 @@
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 import { clearSession, saveSession } from './auth/session';
-import { createDocument, deleteDocument, updateDocument, type NewDocument } from './storage/content';
+import {
+  createDocument,
+  deleteDocument,
+  documentsToPush,
+  getDocument,
+  updateDocument,
+  type NewDocument,
+} from './storage/content';
 import { openAppDatabase } from './storage/database';
 import { content } from './storage/schema';
 import { user } from './test/fakes';
@@ -343,6 +350,58 @@ describe('what search and All notes leave out', () => {
 
     expect(await screen.findByRole('link', { name: 'Mitochondria of another account' })).toBeVisible();
     expect(result('Mitochondria')).toBeNull();
+  });
+});
+
+describe('a note in an archived deck', () => {
+  beforeEach(() =>
+    seed(
+      { ...deck('old', 'Old mitochondria course'), isArchived: true },
+      note('paused', 'Mitochondria basics', { topicId: 'old' }),
+      note('loose', 'Mitosis vs meiosis'),
+    ),
+  );
+
+  test('has a card that search opens, and answering it reschedules the note and records the review day', async () => {
+    const due = '2020-01-01T00:00:00.000Z';
+    await seed(
+      note('paused-card', 'Cristae', {
+        topicId: 'old',
+        flashcard: { front: 'Why is the inner membrane folded?', back: 'More surface' },
+        reviewData: { easeFactor: 2.5, interval: 1, repetitions: 1, nextReviewDate: due },
+      }),
+    );
+    await renderRouter('./src/app', { initialUrl: '/search' });
+    await search('inner membrane');
+
+    await fireEvent.press(await screen.findByRole('link', { name: 'Flashcard: Why is the inner membrane folded?' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
+
+    expect(screen).toHavePathname('/search');
+    const db = await openAppDatabase();
+    expect(getDocument(db, user.id, 'paused-card')?.reviewData.nextReviewDate).not.toBe(due);
+    expect(documentsToPush(db, user.id).filter((doc) => doc.contentType === 'reviewDay')).toHaveLength(1);
+  });
+
+  test('is found by search, naming its deck, while the deck is not', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('mito');
+
+    expect(await screen.findByRole('link', { name: 'Mitochondria basics' })).toHaveTextContent(/Old mitochondria course$/);
+    expect(screen.queryByText(/^Decks ·/)).toBeNull();
+  });
+
+  test('is listed in All notes, not as Ungrouped, and opens', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    expect(await screen.findByRole('button', { name: 'All · 2' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ungrouped · 1' })).toBeVisible();
+    await fireEvent.press(screen.getByRole('link', { name: 'Mitochondria basics' }));
+
+    expect(screen).toHavePathname('/note/paused');
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria basics');
   });
 });
 

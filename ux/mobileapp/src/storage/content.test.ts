@@ -1,6 +1,7 @@
 import { openDatabase, type Database } from './database';
 import {
   allNotes,
+  archivedDecks,
   createDocument,
   decks,
   decksByTopic,
@@ -9,6 +10,7 @@ import {
   dueNotes,
   getDocument,
   notesByDeck,
+  searchDecks,
   searchNotes,
   tags,
   topics,
@@ -185,6 +187,58 @@ test('a review that moves the next review date takes the note out of due notes',
   updateDocument(db, alice, 'n1', { reviewData: { nextReviewDate: '2026-03-04T09:00:00.000Z', interval: 3 } });
 
   expect(dueNotes(db, alice)).toEqual([]);
+});
+
+test('a note in an archived deck is not due until the deck is unarchived, and stays in the note lists', () => {
+  const due = { reviewData: { nextReviewDate: '2026-02-01T00:00:00.000Z' } };
+  createDocument(db, { id: 'paused', userId: alice, contentType: 'deck', title: 'Paused', isArchived: true });
+  createDocument(db, { id: 'active', userId: alice, contentType: 'deck', title: 'Active' });
+  note(alice, 'in-paused', { topicId: 'paused', ...due });
+  note(alice, 'in-active', { topicId: 'active', ...due });
+  note(alice, 'no-deck', due);
+
+  expect(ids(dueNotes(db, alice))).toEqual(['in-active', 'no-deck']);
+  expect(ids(allNotes(db, alice))).toEqual(['in-active', 'in-paused', 'no-deck']);
+  expect(ids(notesByDeck(db, alice, 'paused'))).toEqual(['in-paused']);
+  expect(ids(searchNotes(db, alice, 'in-'))).toEqual(['in-active', 'in-paused']);
+
+  updateDocument(db, alice, 'paused', { isArchived: false });
+
+  expect(ids(dueNotes(db, alice))).toEqual(['in-active', 'in-paused', 'no-deck']);
+});
+
+test("another user's archived deck, or a deleted one, pauses no note", () => {
+  const due = { reviewData: { nextReviewDate: '2026-02-01T00:00:00.000Z' } };
+  createDocument(db, { id: 'd1', userId: bob, contentType: 'deck', title: 'Bob’s', isArchived: true });
+  createDocument(db, { id: 'd2', userId: alice, contentType: 'deck', title: 'Gone', isArchived: true });
+  deleteDocument(db, alice, 'd2');
+  note(alice, 'n1', { topicId: 'd1', ...due });
+  note(alice, 'n2', { topicId: 'd2', ...due });
+
+  expect(ids(dueNotes(db, alice))).toEqual(['n1', 'n2']);
+});
+
+test('archived decks are left out of the deck list and deck search, and listed on their own', () => {
+  createDocument(db, { id: 'd1', userId: alice, contentType: 'deck', title: 'Cells' });
+  createDocument(db, { id: 'd2', userId: alice, contentType: 'deck', title: 'Cell walls', isArchived: true });
+  createDocument(db, { id: 'd3', userId: bob, contentType: 'deck', title: 'Cell cycle', isArchived: true });
+
+  expect(ids(decks(db, alice))).toEqual(['d1']);
+  expect(ids(archivedDecks(db, alice))).toEqual(['d2']);
+  expect(ids(searchDecks(db, alice, 'cell'))).toEqual(['d1']);
+
+  updateDocument(db, alice, 'd2', { isArchived: false });
+
+  expect(ids(decks(db, alice))).toEqual(['d1', 'd2']);
+  expect(archivedDecks(db, alice)).toEqual([]);
+});
+
+test('a review day is in neither the deck list nor the archived decks', () => {
+  createDocument(db, { id: 'reviewDay-alice-2026-03-01', userId: alice, contentType: 'reviewDay', date: '2026-03-01' });
+  createDocument(db, { id: 'd1', userId: alice, contentType: 'deck', title: 'Paused', isArchived: true });
+
+  expect(decks(db, alice)).toEqual([]);
+  expect(ids(archivedDecks(db, alice))).toEqual(['d1']);
 });
 
 test('decks by topic returns the decks whose topicId is the topic', () => {

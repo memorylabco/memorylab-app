@@ -6,7 +6,8 @@ import {
   type Checkpoint,
   type ContentDocument,
 } from '@memorylab/core';
-import { and, eq, lte, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, lte, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 
 import type { Database } from './database';
 import { content, syncCheckpoints } from './schema';
@@ -174,8 +175,28 @@ export function notesByDeck(db: Database, userId: string, deckId: string): Conte
   return documents(db, userId, ...isNote, eq(content.topicId, deckId));
 }
 
+const deck = alias(content, 'deck');
+
+// An archived deck's notes are kept but don't come up for revision.
+function notInArchivedDeck(db: Database) {
+  return notExists(
+    db
+      .select({ id: deck.id })
+      .from(deck)
+      .where(
+        and(
+          eq(deck.userId, content.userId),
+          eq(deck.id, content.topicId),
+          eq(deck.contentType, 'deck'),
+          eq(deck.archived, true),
+          eq(deck.deleted, false),
+        ),
+      ),
+  );
+}
+
 export function dueNotes(db: Database, userId: string, by: Date = new Date()): ContentDocument[] {
-  return documents(db, userId, ...isNote, lte(content.nextReviewDate, by.toISOString()));
+  return documents(db, userId, ...isNote, lte(content.nextReviewDate, by.toISOString()), notInArchivedDeck(db));
 }
 
 // Matches the raw markdown, as the web's search does.
@@ -204,14 +225,20 @@ export function searchCards(db: Database, userId: string, query: string): CardMa
   });
 }
 
+const isActiveDeck = [eq(content.contentType, 'deck'), eq(content.archived, false)];
+
 export function searchDecks(db: Database, userId: string, query: string): ContentDocument[] {
   const text = query.trim().toLowerCase();
   if (!text) return [];
-  return documents(db, userId, eq(content.contentType, 'deck'), ne(sql`instr(${content.titleLower}, ${text})`, 0));
+  return documents(db, userId, ...isActiveDeck, ne(sql`instr(${content.titleLower}, ${text})`, 0));
 }
 
 export function decks(db: Database, userId: string): ContentDocument[] {
-  return documents(db, userId, eq(content.contentType, 'deck'));
+  return documents(db, userId, ...isActiveDeck);
+}
+
+export function archivedDecks(db: Database, userId: string): ContentDocument[] {
+  return documents(db, userId, eq(content.contentType, 'deck'), eq(content.archived, true));
 }
 
 export function decksByTopic(db: Database, userId: string, topicId: string): ContentDocument[] {

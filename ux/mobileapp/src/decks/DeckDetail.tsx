@@ -53,7 +53,8 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
     );
   }
 
-  const { deck, topic, notes, due, cards } = detail;
+  const { deck, topic, archived, notes, due, cards } = detail;
+  const overline = [topic, archived && 'Archived'].filter(Boolean).join(' · ');
   const title = String(deck.title ?? '');
   const color = deckColor(deck);
   const now = new Date();
@@ -96,7 +97,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
         )}
         <Swatch color={color} size={wide ? 56 : 52} radius={wide ? 16 : 14} />
         <View style={styles.flex}>
-          {topic && <Text style={[styles.topic, { color: colors.secondary }]}>{topic}</Text>}
+          {overline && <Text style={[styles.topic, { color: colors.secondary }]}>{overline}</Text>}
           <Text accessibilityRole="header" style={[styles.title, wide && styles.wideTitle, { color: colors.ink }]}>
             {title}
           </Text>
@@ -111,7 +112,9 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
               onPress={() => router.push('/capture')}
               style={styles.wideButton}
             />
-            <Button label={reviseLabel} variant="accent" onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })} style={styles.wideButton} />
+            {!archived && (
+              <Button label={reviseLabel} variant="accent" onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })} style={styles.wideButton} />
+            )}
           </>
         )}
       </View>
@@ -141,18 +144,21 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
 
       {!wide && (
         <View style={styles.actions}>
-          <Button
-            label={reviseLabel}
-            variant="accent"
-            icon={<ReviseIcon color={colors.onAccent} size={18} />}
-            onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })}
-            style={styles.flex}
-          />
+          {!archived && (
+            <Button
+              label={reviseLabel}
+              variant="accent"
+              icon={<ReviseIcon color={colors.onAccent} size={18} />}
+              onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })}
+              style={styles.flex}
+            />
+          )}
           <Button
             label="Note"
             variant="outline"
             icon={<PlusIcon color={colors.ink} size={16} />}
             onPress={() => router.push('/capture')}
+            style={archived && styles.flex}
           />
         </View>
       )}
@@ -162,7 +168,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
       ) : (
         <View style={[styles.notes, { backgroundColor: colors.card, borderColor: colors.border }]}>
           {notes.map((note, index) => {
-            const next = when(note, now);
+            const next = archived ? undefined : when(note, now);
             const noteKinds = kinds(note);
             const whenText = next && (
               <Text

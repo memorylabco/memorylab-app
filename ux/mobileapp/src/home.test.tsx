@@ -155,6 +155,22 @@ test('Home leaves out another account\'s notes and deleted or archived notes', a
   expect(screen.queryByRole('link', { name: /^Their deck/ })).toBeNull();
 });
 
+test('Home leaves out an archived deck and the notes due in it', async () => {
+  deck('cells', 'Cell Biology');
+  deck('old', 'Old course', { isArchived: true });
+  note('Mine', { topicId: 'cells' });
+  note('Paused', { topicId: 'old' });
+  note('Also paused', { topicId: 'old' });
+
+  await openHome();
+
+  expect(within(todaysRevision()).getByText('1')).toBeVisible();
+  expect(within(todaysRevision()).getByText('note due')).toBeVisible();
+  expect(within(todaysRevision()).getByText('1 deck')).toBeVisible();
+  expect(screen.getByRole('link', { name: /^Cell Biology/ })).toBeVisible();
+  expect(screen.queryByRole('link', { name: /^Old course/ })).toBeNull();
+});
+
 test('Your decks shows each deck\'s colour, notes, topic path and due count, most due first', async () => {
   topic('t-bio', 'Biology');
   topic('t-lang', 'Languages');

@@ -224,6 +224,31 @@ test('another account\'s notes and deleted or archived notes never come up', asy
   expect(getDocument(db, 'someone-else', 'Theirs')?.reviewData).toEqual(reviewData(daysAgo(1)));
 });
 
+test('an archived deck\'s notes never come up, and the deck is not offered', async () => {
+  deck('cells', 'Cell Biology');
+  deck('old', 'Old course', { isArchived: true });
+  note('Mine', { topicId: 'cells' });
+  note('Paused', { topicId: 'old' });
+
+  await openRevise();
+
+  expect(screen.queryByRole('checkbox', { name: 'Old course' })).toBeNull();
+  expect(screen.getByRole('button', { name: /^Start · 1 note/ })).toBeVisible();
+  await startSession();
+  expect(await answerEveryCard()).toEqual(['Mine']);
+});
+
+test('with only an archived deck\'s notes due, Revise is all caught up and counts none of them coming up', async () => {
+  deck('old', 'Old course', { isArchived: true });
+  note('paused-now', { topicId: 'old' });
+  note('paused-tomorrow', { topicId: 'old', reviewData: reviewData(daysAhead(1)) });
+
+  await openRevise();
+
+  expect(screen.getByRole('header', { name: 'All caught up' })).toBeVisible();
+  expect(screen.queryByText('Coming up')).toBeNull();
+});
+
 test('cards come oldest due first, and a session holds at most the notes the settings allow', async () => {
   createDocument(db, { id: 'settings', userId: user.id, contentType: 'settings', revisionNotesCount: 2 });
   note('a-newest', { reviewData: reviewData(daysAgo(1)) });

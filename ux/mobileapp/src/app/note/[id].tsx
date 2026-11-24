@@ -22,7 +22,7 @@ export default function NoteScreen() {
     useCallback(
       (db: Database, userId: string) => {
         const note = getDocument(db, userId, id);
-        return note?.contentType === 'note' ? { note, ...noteChoices(db, userId) } : null;
+        return note?.contentType === 'note' ? { note, ...noteChoices(db, userId, note.topicId) } : null;
       },
       [id],
     ),

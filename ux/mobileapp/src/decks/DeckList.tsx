@@ -10,6 +10,11 @@ import { DeckOptions } from './DeckOptions';
 import { plural, readLibrary, type DeckSection, type DeckSummary } from './library';
 import { IconButton, Swatch } from './ui';
 
+const statuses = [
+  { label: 'Active', archived: false },
+  { label: 'Archived', archived: true },
+];
+
 type Props = {
   compact: boolean;
   selected?: string;
@@ -20,8 +25,10 @@ export function DeckList({ compact, selected, onOpen }: Props) {
   const colors = useColors();
   const router = useRouter();
   const library = useContent(readLibrary);
+  const [showArchived, setShowArchived] = useState(false);
+  const sections = showArchived ? library.archived : library.sections;
   const [options, setOptions] = useState<{ deckId: string; topic?: string }>();
-  const optionsFor = options && findSummary(library.sections, options.deckId);
+  const optionsFor = options && findSummary(sections, options.deckId);
 
   return (
     <ScrollView contentContainerStyle={[styles.list, compact && styles.compactList]}>
@@ -50,37 +57,66 @@ export function DeckList({ compact, selected, onOpen }: Props) {
         )}
       </View>
 
-      <Pressable
-        accessibilityRole="link"
-        onPress={() => router.push('/all-notes')}
-        style={[
-          styles.allNotes,
-          compact ? styles.compactAllNotes : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 },
-        ]}
-      >
-        <View style={[styles.allNotesIcon, compact && styles.compactAllNotesIcon, { backgroundColor: colors.plus }]}>
-          {!compact && <NoteIcon color={colors.onPlus} />}
-        </View>
-        <View style={styles.flex}>
-          <Text style={[styles.deckTitle, { color: colors.ink }]}>All notes</Text>
-          {!compact && (
-            <Text style={[styles.meta, { color: colors.secondary }]}>
-              {plural(library.notes, 'note')} · {library.ungroupedNotes} ungrouped
-            </Text>
-          )}
-        </View>
-        {compact ? (
-          <Text style={[styles.meta, { color: colors.secondary }]}>{library.notes}</Text>
-        ) : (
-          <ChevronIcon color={colors.secondary} />
-        )}
-      </Pressable>
+      <View accessibilityRole="tablist" style={[styles.status, { backgroundColor: colors.chip }]}>
+        {statuses.map((tab) => {
+          const selected = tab.archived === showArchived;
+          return (
+            <Pressable
+              key={tab.label}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              onPress={() => setShowArchived(tab.archived)}
+              style={[styles.statusTab, selected && { backgroundColor: colors.card }]}
+            >
+              <Text
+                style={[
+                  styles.statusLabel,
+                  selected && styles.statusSelected,
+                  { color: selected ? colors.ink : colors.secondary },
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
-      {library.sections.length === 0 && (
-        <Text style={[styles.empty, { color: colors.secondary }]}>Your decks will show here.</Text>
+      {!showArchived && (
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => router.push('/all-notes')}
+          style={[
+            styles.allNotes,
+            compact ? styles.compactAllNotes : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 },
+          ]}
+        >
+          <View style={[styles.allNotesIcon, compact && styles.compactAllNotesIcon, { backgroundColor: colors.plus }]}>
+            {!compact && <NoteIcon color={colors.onPlus} />}
+          </View>
+          <View style={styles.flex}>
+            <Text style={[styles.deckTitle, { color: colors.ink }]}>All notes</Text>
+            {!compact && (
+              <Text style={[styles.meta, { color: colors.secondary }]}>
+                {plural(library.notes, 'note')} · {library.ungroupedNotes} ungrouped
+              </Text>
+            )}
+          </View>
+          {compact ? (
+            <Text style={[styles.meta, { color: colors.secondary }]}>{library.notes}</Text>
+          ) : (
+            <ChevronIcon color={colors.secondary} />
+          )}
+        </Pressable>
       )}
 
-      {library.sections.map((section) => (
+      {sections.length === 0 && (
+        <Text style={[styles.empty, { color: colors.secondary }]}>
+          {showArchived ? 'Decks you archive will show here.' : 'Your decks will show here.'}
+        </Text>
+      )}
+
+      {sections.map((section) => (
         <View key={section.topicId ?? ''} accessibilityLabel={`${section.title} decks`} style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.secondary }]}>
@@ -147,7 +183,8 @@ function DeckRow({
   const title = String(deck.title ?? '');
   const color = deckColor(deck);
   const label = [title, deckColorName(color)].filter(Boolean).join(', ');
-  const dueLabel = due > 0 ? `${due} due` : 'Up to date';
+  const archived = deck.isArchived === true;
+  const dueLabel = archived ? undefined : due > 0 ? `${due} due` : 'Up to date';
   const pill = [styles.due, { color: colors.onAccentTint, backgroundColor: colors.accentTint }];
 
   if (compact) {
@@ -155,7 +192,7 @@ function DeckRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityValue={{ text: dueLabel }}
+        accessibilityValue={{ text: archived ? plural(notes, 'note') : dueLabel }}
         accessibilityState={{ selected }}
         onPress={onOpen}
         style={[
@@ -165,6 +202,7 @@ function DeckRow({
       >
         <Swatch color={color} size={28} radius={8} />
         <Text style={[styles.flex, styles.compactDeckTitle, { color: colors.ink }]}>{title}</Text>
+        {archived && <Text style={[styles.meta, { color: colors.secondary }]}>{plural(notes, 'note')}</Text>}
         {due > 0 && <Text style={pill}>{due}</Text>}
       </Pressable>
     );
@@ -175,7 +213,7 @@ function DeckRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityValue={{ text: `${plural(notes, 'note')}, ${dueLabel}` }}
+        accessibilityValue={{ text: [plural(notes, 'note'), dueLabel].filter(Boolean).join(', ') }}
         onPress={onOpen}
         style={styles.rowMain}
       >
@@ -184,7 +222,7 @@ function DeckRow({
           <Text style={[styles.deckTitle, { color: colors.ink }]}>{title}</Text>
           <Text style={[styles.meta, { color: colors.secondary }]}>{plural(notes, 'note')}</Text>
         </View>
-        <Text style={due > 0 ? pill : [styles.upToDate, { color: colors.secondary }]}>{dueLabel}</Text>
+        {dueLabel && <Text style={due > 0 ? pill : [styles.upToDate, { color: colors.secondary }]}>{dueLabel}</Text>}
       </Pressable>
       <IconButton label={`Options for ${title}`} onPress={onOptions} style={styles.options}>
         <MoreIcon color={colors.secondary} vertical />
@@ -268,6 +306,26 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
+  },
+  status: {
+    flexDirection: 'row',
+    gap: 2,
+    padding: 3,
+    borderRadius: 14,
+  },
+  statusTab: {
+    flex: 1,
+    height: 38,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusLabel: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+  },
+  statusSelected: {
+    fontFamily: fonts.bodyBold,
   },
   empty: {
     fontFamily: fonts.body,

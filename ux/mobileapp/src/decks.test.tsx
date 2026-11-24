@@ -1,7 +1,7 @@
 import { Dimensions } from 'react-native';
 import { fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
 
-import { createDocument, getDocument, topics } from './storage/content';
+import { createDocument, getDocument, topics, updateDocument } from './storage/content';
 import { openAppDatabase, type Database } from './storage/database';
 import { content } from './storage/schema';
 import { user } from './test/fakes';
@@ -494,4 +494,99 @@ test('a note due later today says so, rather than tomorrow', async () => {
   expect(within(screen.getByLabelText('Later')).getByText('Later today')).toBeVisible();
   expect(within(screen.getByLabelText('Tomorrow morning')).getByText('Tomorrow')).toBeVisible();
   expect(within(screen.getByLabelText('Two days on')).getByText('In 2 days')).toBeVisible();
+});
+
+test('archiving a deck takes it from Active to Archived, with its notes kept and not ungrouped', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  expect(screen.getByRole('tab', { name: 'Active' })).toBeSelected();
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for Cell Biology' }));
+  expect(screen.getByText('Pauses its revision; notes are kept')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Archive deck/ }));
+
+  expect(screen.queryByText('Cell Biology')).toBeNull();
+  expect(within(section('Biology')).getByText('Genetics')).toBeVisible();
+  expect(getDocument(db, user.id, 'd-cell')).toMatchObject({ isArchived: true, title: 'Cell Biology' });
+  expect(getDocument(db, user.id, 'n-mito')?.topicId).toBe('d-cell');
+  expect(within(screen.getByRole('link', { name: /All notes/ })).getByText('3 notes · 0 ungrouped')).toBeVisible();
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }));
+
+  expect(screen.getByRole('tab', { name: 'Archived' })).toBeSelected();
+  expect(within(section('Biology')).getByText('Cell Biology')).toBeVisible();
+  expect(within(section('Biology')).getByText('2 notes')).toBeVisible();
+  expect(within(section('Biology')).queryByText('1 due')).toBeNull();
+  expect(screen.queryByText('Genetics')).toBeNull();
+  expect(screen.queryByText('Spanish verbs')).toBeNull();
+});
+
+test('unarchiving a deck from the Archived list puts it back on Active', async () => {
+  seedLibrary();
+  updateDocument(db, user.id, 'd-gen', { isArchived: true });
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  expect(screen.queryByText('Genetics')).toBeNull();
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for Genetics' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Unarchive deck/ }));
+
+  expect(screen.queryByText('Genetics')).toBeNull();
+  expect(screen.getByText('Decks you archive will show here.')).toBeVisible();
+  expect(getDocument(db, user.id, 'd-gen')?.isArchived).toBe(false);
+  await fireEvent.press(screen.getByRole('tab', { name: 'Active' }));
+  expect(within(section('Biology')).getByText('Genetics')).toBeVisible();
+});
+
+test('an archived deck opens from the Archived list to its notes, with no revision', async () => {
+  seedLibrary();
+  updateDocument(db, user.id, 'd-cell', { isArchived: true });
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }));
+  await fireEvent.press(screen.getByText('Cell Biology'));
+
+  expect(screen).toHavePathname('/deck/d-cell');
+  expect(screen.getByText('Biology · Archived')).toBeVisible();
+  expect(screen.getByText('Mitochondria')).toBeVisible();
+  expect(within(screen.getByLabelText('Mitochondria')).queryByText('Due today')).toBeNull();
+  expect(within(screen.getByLabelText('Due today')).getByText('0')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Revise/ })).toBeNull();
+});
+
+test('a deck archived from its own screen stays open without revision, and unarchiving brings revision back', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Deck options' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Archive deck/ }));
+
+  expect(screen.getByRole('header', { name: 'Cell Biology' })).toBeVisible();
+  expect(screen.getByText('Biology · Archived')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Revise/ })).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Deck options' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Unarchive deck/ }));
+
+  expect(screen.queryByText('Biology · Archived')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Revise 1 due' })).toBeVisible();
+  expect(getDocument(db, user.id, 'd-cell')?.isArchived).toBe(false);
+});
+
+test('on a tablet the Archived list opens an archived deck beside it', async () => {
+  setWindowSize(1194, 834);
+  seedLibrary();
+  updateDocument(db, user.id, 'd-verbs', { isArchived: true });
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  expect(screen.queryByText('Spanish verbs')).toBeNull();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }));
+  const row = screen.getByRole('button', { name: 'Spanish verbs' });
+  expect(within(row).getByText('1 note')).toBeVisible();
+  expect(row).toHaveAccessibilityValue({ text: '1 note' });
+  await fireEvent.press(screen.getByText('Spanish verbs'));
+
+  expect(screen).toHavePathname('/decks');
+  expect(screen.getByRole('header', { name: 'Spanish verbs' })).toBeVisible();
+  expect(screen.getByText('Ser and estar')).toBeVisible();
 });

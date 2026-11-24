@@ -1,14 +1,20 @@
 import type { ContentDocument } from '@memorylab/core';
 
-import { decks } from '@/storage/content';
+import { archivedDecks, decks } from '@/storage/content';
 import type { Database } from '@/storage/database';
 
 import { plainText } from './plainText';
 
 export const ungrouped = 'Ungrouped';
 
+// A note in an archived deck is still in that deck.
 export function deckTitles(db: Database, userId: string): Map<string, string> {
-  return new Map(decks(db, userId).map((deck) => [deck.id, typeof deck.title === 'string' ? deck.title : '']));
+  return new Map(
+    [...decks(db, userId), ...archivedDecks(db, userId)].map((deck) => [
+      deck.id,
+      typeof deck.title === 'string' ? deck.title : '',
+    ]),
+  );
 }
 
 // A note whose deck was deleted, or never reached this phone, counts as having none.

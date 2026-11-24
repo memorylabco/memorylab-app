@@ -1,6 +1,6 @@
 import type { ContentDocument, ReviewResponse } from '@memorylab/core';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -26,9 +26,9 @@ import {
   type Exercise,
   type RevisionSettings,
 } from '@/revise/revision';
-import { getDocument } from '@/storage/content';
-import { appDatabase } from '@/storage/database';
-import { useWrite } from '@/storage/useContent';
+import { archivedDecks, getDocument } from '@/storage/content';
+import { appDatabase, type Database } from '@/storage/database';
+import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 
 type Card = { note: ContentDocument; deck?: string; exercise?: Exercise };
@@ -65,12 +65,30 @@ function useEndSession() {
   return () => goBack(router, '/revise');
 }
 
-function RevisionSession({ cards, settings, startedAt, single }: Session) {
+const archivedDeckIds = (db: Database, userId: string) =>
+  archivedDecks(db, userId)
+    .map((deck) => deck.id)
+    .sort()
+    .join(',');
+
+function RevisionSession({ cards: sessionCards, settings, startedAt, single }: Session) {
   const colors = useColors();
   const endSession = useEndSession();
   const write = useWrite();
+  const [cards, setCards] = useState(sessionCards);
   const [index, setIndex] = useState(0);
   const [tally, setTally] = useState({ Easy: 0, Hard: 0 });
+  const paused = useContent(archivedDeckIds);
+
+  // A deck archived during a session, as by a sync, takes its cards not yet answered with it.
+  useEffect(() => {
+    if (single || !paused) return;
+    const ids = new Set(paused.split(','));
+    setCards((current) => {
+      const kept = current.filter((card, at) => at < index || !ids.has(card.note.topicId));
+      return kept.length === current.length ? current : kept;
+    });
+  }, [paused]);
 
   if (index >= cards.length) return <SessionComplete {...tally} startedAt={startedAt} />;
 

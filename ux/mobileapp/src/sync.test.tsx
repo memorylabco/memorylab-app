@@ -171,3 +171,60 @@ test('answering a card in revision reaches the server', async () => {
 
   await waitFor(() => expect(server.get('n1')?.reviewData.nextReviewDate).not.toBe(due));
 });
+
+test('a deck archived on the phone reaches the server archived, and unarchived when unarchived', async () => {
+  deck('d-gen', 'Genetics');
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await waitFor(() => expect(server.get('d-gen')).toMatchObject({ title: 'Genetics' }));
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for Genetics' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Archive deck/ }));
+
+  await waitFor(() => expect(server.get('d-gen')).toMatchObject({ title: 'Genetics', isArchived: true }));
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for Genetics' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Unarchive deck/ }));
+
+  await waitFor(() => expect(server.get('d-gen')).toMatchObject({ title: 'Genetics', isArchived: false }));
+});
+
+test('a deck archived on the web during a session drops the cards from it that are left', async () => {
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const [oldest, older, old] = [daysAgo(3), daysAgo(2), daysAgo(1)];
+  server.save({ id: 'd-cell', contentType: 'deck', title: 'Cell Biology' });
+  server.save({ id: 'd-gen', contentType: 'deck', title: 'Genetics' });
+  server.save({ id: 'n1', title: 'Mitochondria', content: '', topicId: 'd-cell', reviewData: { nextReviewDate: oldest } });
+  server.save({ id: 'n2', title: 'Alleles', content: '', topicId: 'd-gen', reviewData: { nextReviewDate: older } });
+  server.save({ id: 'n3', title: 'Dominance', content: '', topicId: 'd-gen', reviewData: { nextReviewDate: old } });
+  await renderRouter('./src/app', { initialUrl: '/' });
+  await waitFor(() => expect(getDocument(db, user.id, 'n3')).toBeDefined());
+  await fireEvent.press(screen.getByRole('tab', { name: 'Revise' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Start/ }));
+  expect(screen.getByText('Card 1 of 3')).toBeVisible();
+
+  server.save({ id: 'd-gen', isArchived: true, updatedAt: Date.now() });
+  await act(() => jest.advanceTimersByTimeAsync(60_000));
+  await waitFor(() => expect(getDocument(db, user.id, 'd-gen')?.isArchived).toBe(true));
+
+  expect(await screen.findByText('Card 1 of 1')).toBeVisible();
+  const reveal = screen.queryByRole('button', { name: /^(Show answer|Reveal answers|Show note)$/ });
+  if (reveal) await fireEvent.press(reveal);
+  await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
+  expect(getDocument(db, user.id, 'n2')?.reviewData.nextReviewDate).toBe(older);
+  expect(getDocument(db, user.id, 'n3')?.reviewData.nextReviewDate).toBe(old);
+});
+
+test('a deck archived on the web moves to Archived on the phone, and its notes stop coming up', async () => {
+  const due = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  server.save({ id: 'd-gen', contentType: 'deck', title: 'Genetics', isArchived: true });
+  server.save({ id: 'n1', title: 'Alleles', content: '', topicId: 'd-gen', reviewData: { nextReviewDate: due } });
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await waitFor(() => expect(getDocument(db, user.id, 'n1')).toBeDefined());
+
+  expect(screen.queryByText('Genetics')).toBeNull();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }));
+  expect(screen.getByText('Genetics')).toBeVisible();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Revise' }));
+  expect(screen.getByRole('header', { name: 'All caught up' })).toBeVisible();
+});

@@ -77,6 +77,16 @@ export const PencilIcon = (props: IconProps) => <StrokeIcon paths={['M4 20h4l10-
 export const FolderIcon = (props: IconProps) => (
   <StrokeIcon paths={['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z']} {...props} />
 );
+export const ArchiveIcon = (props: IconProps) => (
+  <StrokeIcon
+    paths={[
+      'M4.5 4h15A1.5 1.5 0 0 1 21 5.5v2A1.5 1.5 0 0 1 19.5 9h-15A1.5 1.5 0 0 1 3 7.5v-2A1.5 1.5 0 0 1 4.5 4z',
+      'M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9',
+      'M10 13h4',
+    ]}
+    {...props}
+  />
+);
 export const DashIcon = (props: IconProps) => <StrokeIcon paths={['M5 12h14']} {...props} />;
 export const NoteIcon = (props: IconProps) => <StrokeIcon size={18} paths={['M6 3h9l4 4v14H6z', 'M9 12h7M9 16h5']} {...props} />;
 export const TrashIcon = (props: IconProps) => (

@@ -208,6 +208,17 @@ test('the deck picker offers only the signed-in user\'s decks, and a note saved 
   expect(savedNotes()[0].topicId).toBeNull();
 });
 
+test('the deck picker leaves out archived decks', async () => {
+  seedDeck(user.id, 'mine', 'Cell Biology');
+  createDocument(db, { id: 'old', userId: user.id, contentType: 'deck', title: 'Old course', isArchived: true });
+  await openCapture();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Deck: Ungrouped' }));
+
+  expect(screen.getByRole('button', { name: 'Cell Biology' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Old course' })).toBeNull();
+});
+
 test('tags offered are the signed-in user\'s, and a typed tag is kept as typed, trimmed and once', async () => {
   seedNote(user.id, 'mine', ['organelles', 'Energy']);
   seedNote('someone-else', 'theirs', ['secret']);

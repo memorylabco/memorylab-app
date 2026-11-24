@@ -168,6 +168,25 @@ test('a note moved to another deck leaves its old deck and shows in the new one'
   expect(storedNote()).toMatchObject({ topicId: 'd-gen', reviewData });
 });
 
+test('a note in an archived deck shows that deck, offers no other archived deck, and stays in it when saved', async () => {
+  createDocument(db, { id: 'd-gen', userId: user.id, contentType: 'deck', title: 'Genetics' });
+  createDocument(db, { id: 'd-old', userId: user.id, contentType: 'deck', title: 'Old course', isArchived: true });
+  createDocument(db, { id: 'd-older', userId: user.id, contentType: 'deck', title: 'Older course', isArchived: true });
+  pulled({ ...mitochondria, topicId: 'd-old' });
+  await openNote();
+
+  expect(screen.getByRole('button', { name: 'Deck: Old course' })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Deck: Old course' }));
+  expect(screen.getByRole('button', { name: 'Genetics' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Older course' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Deck: Old course' }));
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria, the powerhouse');
+  await save();
+
+  await waitFor(() => expect(storedNote()?.title).toBe('Mitochondria, the powerhouse'));
+  expect(storedNote()?.topicId).toBe('d-old');
+});
+
 test('an archived note is kept but leaves its deck', async () => {
   seed();
   await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
