@@ -1,16 +1,18 @@
+import { usePreventRemove } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { CloseIcon } from '@/components/icons';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CloseIcon, TrashIcon } from '@/components/icons';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import type { NoteFields } from '@/storage/content';
 import { fonts, useColors } from '@/theme';
 import { CardEditor, type CardKind } from './CardEditor';
 import { suggestForCapture, type CaptureInput } from './captureSuggest';
-import { canSave, noteFields, withTag, type NoteDraft } from './draft';
+import { canSave, hasWriting, noteFields, withTag, type NoteDraft } from './draft';
 import { linkedNotes, MIN_WORDS, noteWords } from './linkSuggestions';
 import { DictateButton, DictationBar, PillButton } from './parts';
 import { useAiGate, useAskOnPause } from './useAskOnPause';
@@ -31,10 +33,12 @@ type Props = {
   footer?: ReactNode;
   /** Drafts cards and suggests a deck, tags and links while online, and says when AI is off. */
   ai?: boolean;
+  /** Asks Discard or Keep editing before the screen closes with text or a card written, except by saving. */
+  askToDiscard?: boolean;
 };
 
 /** The note form capture opens, and an opened note is edited in. */
-export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, footer, ai = false }: Props) {
+export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, footer, ai = false, askToDiscard = false }: Props) {
   const colors = useColors();
   const auth = useAuth();
   const editor = useRef<NoteEditorHandle>(null);
@@ -50,6 +54,10 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const cardTarget = useRef<((text: string) => void) | null>(null);
+  const [cardWritten, setCardWritten] = useState(false);
+  const [discard, setDiscard] = useState<(() => void) | null>(null);
+  const [closing, setClosing] = useState(false);
+  const leavingOnSave = useRef(false);
 
   const dictation = useDictation((text) => {
     if (cardTarget.current) cardTarget.current(text);
@@ -58,6 +66,18 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
   const onDictationTarget = useCallback((target: ((text: string) => void) | null) => {
     cardTarget.current = target;
   }, []);
+
+  const written = hasWriting(draft) || cardWritten || dictation.heard.trim() !== '';
+  usePreventRemove(askToDiscard && written && !closing, ({ repeat }) => {
+    const close = () => {
+      setClosing(true);
+      repeat();
+    };
+    if (leavingOnSave.current) return close();
+    // Stopping settles the words heard so far into the note.
+    if (dictation.listening) dictation.stop();
+    setDiscard(() => close);
+  });
 
   const update = (changes: Partial<NoteDraft>) => setDraft((current) => ({ ...current, ...changes }));
   const deck = decks.find((option) => option.id === draft.deckId);
@@ -92,12 +112,14 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
       const content = await editor.current.getMarkdown();
       const ready = { ...draft, content };
       if (canSave(ready)) {
+        leavingOnSave.current = true;
         await onSave(noteFields(ready));
         return;
       }
     } catch {
       setSaveFailed(true);
     }
+    leavingOnSave.current = false;
     setSaving(false);
   };
 
@@ -338,6 +360,7 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
             draft={draft[card] ? undefined : draftCard}
             dictation={dictation}
             onDictationTarget={onDictationTarget}
+            onWritten={setCardWritten}
             onAdd={(added) => {
               update(added);
               setCard(null);
@@ -347,6 +370,18 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
               update({ [card]: undefined });
               setCard(null);
             }}
+          />
+        )}
+
+        {discard && (
+          <ConfirmDialog
+            icon={<TrashIcon color={colors.danger} size={24} />}
+            title="Discard this note?"
+            message="It hasn’t been saved, so what you’ve written will be lost."
+            confirm="Discard"
+            cancel="Keep editing"
+            onConfirm={discard}
+            onCancel={() => setDiscard(null)}
           />
         )}
       </KeyboardAvoidingView>

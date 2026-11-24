@@ -6,6 +6,7 @@ import {
   appendWords,
   canAddCloze,
   canAddFlashcard,
+  cardHasWriting,
   clozeAnswers,
   clozePreview,
   emptyCloze,
@@ -31,6 +32,8 @@ type Props = {
   dictation: Dictation;
   /** Where dictated words go while this editor is open. */
   onDictationTarget(target: ((text: string) => void) | null): void;
+  /** Says whether either card has text, drafted or not, while this editor is open. */
+  onWritten(written: boolean): void;
   onAdd(card: { flashcard: Flashcard } | { cloze: Cloze }): void;
   onDiscard(): void;
   onRemove(): void;
@@ -121,6 +124,11 @@ export function CardEditor(props: Props) {
     });
   }, [field, onDictationTarget, editCloze, editFlashcard]);
   useEffect(() => () => onDictationTarget(null), [onDictationTarget]);
+
+  const { onWritten } = props;
+  const written = cardHasWriting(flashcard, cloze);
+  useEffect(() => onWritten(written), [onWritten, written]);
+  useEffect(() => () => onWritten(false), [onWritten]);
 
   const switchTo = (next: CardKind) => {
     setKind(next);

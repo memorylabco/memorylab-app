@@ -446,6 +446,7 @@ test('replies that arrive after the user left capture are dropped', async () => 
   await waitFor(() => expect(suggestCalls('flashcard')).toHaveLength(1));
   await press('Discard');
   await press('Close');
+  await press('Discard');
   await waitFor(() => expect(openPages.size).toBe(0));
   await act(async () => release());
   await pause(2000);

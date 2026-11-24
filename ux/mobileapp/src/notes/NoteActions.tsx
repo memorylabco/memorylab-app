@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { TrashIcon } from '@/components/icons';
-import { Button } from '@/decks/ui';
 import { fonts, useColors } from '@/theme';
 
 type Props = {
@@ -38,31 +38,16 @@ export function NoteActions({ title, onArchive, onDelete }: Props) {
       </Pressable>
 
       {confirming && (
-        <Modal visible transparent animationType="fade" onRequestClose={() => setConfirming(false)}>
-          <View style={styles.centre}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Keep note"
-              onPress={() => setConfirming(false)}
-              style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
-            />
-            <View accessibilityRole="alert" style={[styles.alert, { backgroundColor: colors.card }]}>
-              <View style={[styles.alertIcon, { backgroundColor: colors.dangerTint }]}>
-                <TrashIcon color={colors.danger} size={24} />
-              </View>
-              <Text accessibilityRole="header" style={[styles.alertTitle, { color: colors.ink }]}>
-                Delete “{title.trim() || 'Untitled note'}”?
-              </Text>
-              <Text style={[styles.alertBody, { color: colors.onChip }]}>
-                The note and its cards are deleted from every device, and leave your revision schedule.
-              </Text>
-              <View style={styles.alertButtons}>
-                <Button label="Delete note" variant="danger" onPress={onDelete} />
-                <Button label="Cancel" variant="outline" onPress={() => setConfirming(false)} />
-              </View>
-            </View>
-          </View>
-        </Modal>
+        <ConfirmDialog
+          icon={<TrashIcon color={colors.danger} size={24} />}
+          title={`Delete “${title.trim() || 'Untitled note'}”?`}
+          message="The note and its cards are deleted from every device, and leave your revision schedule."
+          confirm="Delete note"
+          cancel="Cancel"
+          backdropLabel="Keep note"
+          onConfirm={onDelete}
+          onCancel={() => setConfirming(false)}
+        />
       )}
     </View>
   );
@@ -99,39 +84,5 @@ const styles = StyleSheet.create({
   },
   danger: {
     fontFamily: fonts.bodyBold,
-  },
-  centre: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  alert: {
-    borderRadius: 28,
-    padding: 24,
-    gap: 14,
-    maxWidth: 420,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  alertIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  alertTitle: {
-    fontFamily: fonts.display,
-    fontSize: 22,
-    lineHeight: 28,
-  },
-  alertBody: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    lineHeight: 23,
-  },
-  alertButtons: {
-    gap: 10,
-    paddingTop: 6,
   },
 });

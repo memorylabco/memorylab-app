@@ -49,6 +49,12 @@ export const canAddCloze = (card: Cloze) => clozeAnswers(card.text).length > 0;
 
 export const canSave = (draft: NoteDraft) => draft.content.trim() !== '';
 
+export const hasWriting = (draft: NoteDraft) =>
+  draft.title.trim() !== '' || draft.content.trim() !== '' || !!draft.flashcard || !!draft.cloze;
+
+export const cardHasWriting = (flashcard: Flashcard, cloze: Cloze) =>
+  [flashcard.front, flashcard.back, flashcard.hint, cloze.title, cloze.text].some((field) => field.trim() !== '');
+
 export function noteFields(draft: NoteDraft): NoteFields {
   return {
     title: draft.title,

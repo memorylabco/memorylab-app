@@ -270,6 +270,7 @@ test('a reply that arrives after the user left capture is dropped', async () => 
   await pause(2000);
   await waitFor(() => expect(completions('relate-recall')).toHaveLength(1));
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Discard' }));
   await waitFor(() => expect(openPages.size).toBe(0));
   await act(async () => release());
   await pause(2000);
@@ -292,6 +293,7 @@ test('a note is not sent when capture closes while the sign-in is being refreshe
   await pause(2000);
   await waitFor(() => expect(network.requests.some((r) => r.url.pathname.endsWith('/authenticate/refresh'))).toBe(true));
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Discard' }));
   await waitFor(() => expect(openPages.size).toBe(0));
   await act(async () => release());
   await pause(2000);

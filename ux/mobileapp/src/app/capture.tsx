@@ -19,6 +19,7 @@ export default function CaptureScreen() {
       ai
       decks={stored.decks}
       knownTags={stored.tags}
+      askToDiscard
       onClose={() => router.back()}
       onSave={(fields) => {
         write((db, userId) => createNote(db, userId, randomUUID(), fields));

@@ -1,0 +1,203 @@
+import { sql } from 'drizzle-orm';
+import { DeviceEventEmitter } from 'react-native';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+
+import { allNotes, createDocument } from './storage/content';
+import { openAppDatabase, type Database } from './storage/database';
+import { content } from './storage/schema';
+import { editorPage, editorText, typeInEditor } from './test/editorPage';
+import { acceptIdToken, speech, user } from './test/fakes';
+import { signedIn } from './test/signedIn';
+
+// The tests run as iOS, which has no back button.
+jest.mock('react-native/Libraries/Utilities/BackHandler', () =>
+  jest.requireActual('react-native/Libraries/Utilities/BackHandler.android'),
+);
+
+let db: Database;
+
+beforeEach(async () => {
+  await signedIn();
+  acceptIdToken('stored-id-token');
+  db = await openAppDatabase();
+  db.run(sql`drop trigger if exists full_disk`);
+  db.delete(content).run();
+});
+
+async function openCapture() {
+  await renderRouter('./src/app', { initialUrl: '/capture' });
+  await editorPage();
+}
+
+const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+
+const pressClose = () => press('Close');
+
+// As Android sends its back button and back gesture.
+const pressBack = () => act(async () => void DeviceEventEmitter.emit('hardwareBackPress'));
+
+// As iOS does: a sheet whose dismissal is prevented springs back and reports the attempt.
+async function swipeDown() {
+  const [sheet] = screen.container.queryAll((node) => node.type === 'RNSModalScreen');
+  if (sheet.props.gestureEnabled === false) return;
+  await act(async () => {
+    const event = { nativeEvent: { dismissCount: 1 } };
+    if (sheet.props.preventNativeDismiss) sheet.props.onNativeDismissCancelled(event);
+    else sheet.props.onDismissed(event);
+  });
+}
+
+const exits = [
+  ['Close', pressClose],
+  ['Swiping the sheet down', swipeDown],
+  ['Android’s back button', pressBack],
+] as const;
+
+const asking = () => screen.queryByRole('header', { name: 'Discard this note?' });
+
+async function save() {
+  const button = screen.getByRole('button', { name: 'Save' });
+  await waitFor(() => expect(button).toBeEnabled(), { timeout: 5000 });
+  await fireEvent.press(button);
+}
+
+test.each(exits)('%s closes capture at once when only a deck and tags are picked', async (_, leave) => {
+  createDocument(db, { id: 'cells', userId: user.id, contentType: 'deck', title: 'Cell Biology' });
+  await openCapture();
+  await press('Deck: Ungrouped');
+  await press('Cell Biology');
+  await press('Add tag');
+  await fireEvent.changeText(screen.getByLabelText('New tag'), 'organelles');
+  await fireEvent(screen.getByLabelText('New tag'), 'submitEditing');
+
+  await leave();
+
+  await waitFor(() => expect(screen).toHavePathname('/'));
+  expect(asking()).toBeNull();
+});
+
+test.each(exits)('%s asks before closing a note with text, and Discard closes it without saving', async (_, leave) => {
+  await openCapture();
+  await typeInEditor('Cristae');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+
+  await leave();
+
+  expect(asking()).toBeVisible();
+  expect(screen).toHavePathname('/capture');
+  await press('Discard');
+  await waitFor(() => expect(screen).toHavePathname('/'));
+  expect(allNotes(db, user.id)).toEqual([]);
+});
+
+test('Keep editing returns to the note with everything written and picked still there', async () => {
+  createDocument(db, { id: 'cells', userId: user.id, contentType: 'deck', title: 'Cell Biology' });
+  await openCapture();
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
+  await typeInEditor('Two membranes');
+  await press('Deck: Ungrouped');
+  await press('Cell Biology');
+  await press('Add tag');
+  await fireEvent.changeText(screen.getByLabelText('New tag'), 'organelles');
+  await fireEvent(screen.getByLabelText('New tag'), 'submitEditing');
+
+  await pressClose();
+  await press('Keep editing');
+
+  expect(asking()).toBeNull();
+  expect(screen).toHavePathname('/capture');
+  expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria');
+  expect(editorText()).toBe('Two membranes');
+  await save();
+  await waitFor(() => expect(allNotes(db, user.id)).toHaveLength(1));
+  expect(allNotes(db, user.id)[0]).toMatchObject({
+    title: 'Mitochondria',
+    content: 'Two membranes',
+    topicId: 'cells',
+    tags: ['organelles'],
+  });
+});
+
+test('a title alone is asked about before closing', async () => {
+  await openCapture();
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
+
+  await pressClose();
+
+  expect(asking()).toBeVisible();
+});
+
+test('a card added to a note with no text is asked about before closing', async () => {
+  await openCapture();
+  await press('Add flashcard');
+  await fireEvent.changeText(screen.getByLabelText('Front'), 'Why folds?');
+  await fireEvent.changeText(screen.getByLabelText('Back'), 'Surface area');
+  await press('Add card');
+
+  await pressClose();
+
+  expect(asking()).toBeVisible();
+});
+
+test('a card still being written is asked about, and Keep editing returns to it as written', async () => {
+  await openCapture();
+  await press('Add cloze');
+  await fireEvent.changeText(screen.getByLabelText('Cloze text'), 'The {{matrix}} holds');
+
+  await swipeDown();
+
+  expect(asking()).toBeVisible();
+  await press('Keep editing');
+  expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The {{matrix}} holds');
+  expect(screen.getByRole('button', { name: 'Add card' })).toBeEnabled();
+});
+
+test('a card opened and left empty on an empty note closes at once', async () => {
+  await openCapture();
+  await press('Add flashcard');
+
+  await pressBack();
+
+  await waitFor(() => expect(screen).toHavePathname('/'));
+});
+
+test('a card written and then discarded leaves nothing to ask about', async () => {
+  await openCapture();
+  await press('Add flashcard');
+  await fireEvent.changeText(screen.getByLabelText('Front'), 'Why folds?');
+  await press('Discard');
+
+  await pressClose();
+
+  await waitFor(() => expect(screen).toHavePathname('/'));
+});
+
+test('dictation still listening stops when capture asks, and Keep editing keeps the words heard', async () => {
+  await openCapture();
+  await press('Dictate');
+  await waitFor(() => expect(speech.listening).toBe(true));
+  await act(async () => speech.say('have two membranes', false));
+
+  await pressClose();
+
+  expect(asking()).toBeVisible();
+  expect(speech.listening).toBe(false);
+  await press('Keep editing');
+  expect(editorText()).toBe('have two membranes');
+  await save();
+  await waitFor(() => expect(allNotes(db, user.id)).toHaveLength(1));
+  expect(allNotes(db, user.id)[0].content).toBe('have two membranes');
+});
+
+test('after a note fails to save, closing capture still asks', async () => {
+  db.run(sql`create trigger full_disk before insert on content begin select raise(fail, 'database or disk is full'); end`);
+  await openCapture();
+  await typeInEditor('Cristae');
+  await save();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Memory Lab couldn’t save this note. Try again.');
+
+  await pressClose();
+
+  expect(asking()).toBeVisible();
+  expect(screen).toHavePathname('/capture');
+});
