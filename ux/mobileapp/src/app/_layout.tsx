@@ -7,6 +7,7 @@ import { Text, useColorScheme, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
+import { DailyReminders } from '@/reminders/dailyReminder';
 import { openAppDatabase } from '@/storage/database';
 import { ContentSync } from '@/sync/useContentSync';
 import { dark, fontAssets, light } from '@/theme';
@@ -96,6 +97,7 @@ function Routes() {
         </Stack.Protected>
       </Stack>
       {status === 'signedIn' && <ContentSync />}
+      <DailyReminders />
       <StatusBar style="auto" />
     </ThemeProvider>
   );

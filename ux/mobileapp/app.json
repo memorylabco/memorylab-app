@@ -42,6 +42,12 @@
       "expo-secure-store",
       "expo-apple-authentication",
       [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false
+        }
+      ],
+      [
         "expo-speech-recognition",
         {
           "microphonePermission": "Memory Lab uses the microphone when you dictate a note.",

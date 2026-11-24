@@ -233,6 +233,150 @@ export const fakeOnDeviceSpeech = {
   },
 };
 
+// --- expo-notifications ----------------------------------------------------------
+
+type PermissionState = 'undetermined' | 'granted' | 'denied';
+
+type ScheduledNotification = {
+  identifier: string;
+  content: { title?: string | null; body?: string | null; data?: Record<string, unknown>; sound?: unknown };
+  trigger: { type: 'date'; date: Date | number; channelId?: string };
+};
+
+type NotificationResponse = {
+  actionIdentifier: string;
+  notification: { date: number; request: ScheduledNotification };
+};
+
+const notificationTapListeners = new Set<(response: NotificationResponse) => void>();
+
+const defaultAction = 'expo.modules.notifications.actions.DEFAULT';
+
+// The notifications of a phone whose user answers the permission prompt as the test says.
+export const notifications = {
+  permission: 'undetermined' as PermissionState,
+  answer: 'granted' as 'granted' | 'denied',
+  prompts: 0,
+  channels: new Map<string, { name: string }>(),
+  scheduled: [] as ScheduledNotification[],
+  scheduleFails: false,
+  cancelFails: false,
+  // The tap the app last heard of, such as the one that launched it.
+  lastResponse: null as NotificationResponse | null,
+  /** Taps a scheduled notification as though the phone had shown it, while the app runs in the background. */
+  tap(notification: ScheduledNotification) {
+    const response = { actionIdentifier: defaultAction, notification: { date: Date.now(), request: structuredClone(notification) } };
+    notifications.lastResponse = response;
+    for (const listener of notificationTapListeners) listener(response);
+  },
+  /** Leaves a tap on a scheduled notification for the app to find when it launches. */
+  launchFrom(notification: ScheduledNotification) {
+    notifications.lastResponse = { actionIdentifier: defaultAction, notification: { date: Date.now(), request: structuredClone(notification) } };
+  },
+};
+
+const iosStatus = { undetermined: 0, denied: 1, granted: 2 } as const;
+
+const permissionResponse = () => {
+  const { permission } = notifications;
+  return {
+    status: permission,
+    granted: permission === 'granted',
+    canAskAgain: permission === 'undetermined',
+    expires: 'never',
+    ...(Platform.OS === 'ios' ? { ios: { status: iosStatus[permission] } } : {}),
+  };
+};
+
+export const fakeNotifications = {
+  DEFAULT_ACTION_IDENTIFIER: defaultAction,
+  SchedulableTriggerInputTypes: { DATE: 'date', DAILY: 'daily', TIME_INTERVAL: 'timeInterval' },
+  AndroidImportance: { DEFAULT: 3, HIGH: 4 },
+  IosAuthorizationStatus: { NOT_DETERMINED: 0, DENIED: 1, AUTHORIZED: 2, PROVISIONAL: 3, EPHEMERAL: 4 },
+  getPermissionsAsync: async () => permissionResponse(),
+  requestPermissionsAsync: async () => {
+    // Android 13 shows no prompt until the app has a notification channel.
+    const prompts = Platform.OS !== 'android' || notifications.channels.size > 0;
+    if (notifications.permission === 'undetermined' && prompts) {
+      notifications.prompts += 1;
+      notifications.permission = notifications.answer;
+    }
+    return permissionResponse();
+  },
+  setNotificationChannelAsync: async (id: string, channel: { name: string }) => {
+    if (Platform.OS !== 'android') return null;
+    notifications.channels.set(id, { name: channel.name });
+    return { id, ...channel };
+  },
+  scheduleNotificationAsync: async ({ identifier, content, trigger }: Partial<ScheduledNotification>) => {
+    if (trigger?.type !== 'date') throw new Error(`unexpected trigger ${JSON.stringify(trigger)}`);
+    // iOS refuses a date that has passed.
+    if (new Date(trigger.date).getTime() <= Date.now()) throw new Error('The trigger date has passed');
+    if (notifications.scheduleFails) throw new Error('Failed to schedule the notification');
+    const id = identifier ?? randomUUID();
+    notifications.scheduled = notifications.scheduled.filter((n) => n.identifier !== id);
+    notifications.scheduled.push({ identifier: id, content: structuredClone(content ?? {}), trigger: { ...trigger } });
+    return id;
+  },
+  getAllScheduledNotificationsAsync: async () => structuredClone(notifications.scheduled),
+  cancelScheduledNotificationAsync: async (identifier: string) => {
+    notifications.scheduled = notifications.scheduled.filter((n) => n.identifier !== identifier);
+  },
+  cancelAllScheduledNotificationsAsync: async () => {
+    if (notifications.cancelFails) throw new Error('Failed to cancel the notifications');
+    notifications.scheduled = [];
+  },
+  addNotificationResponseReceivedListener(listener: (response: NotificationResponse) => void) {
+    notificationTapListeners.add(listener);
+    return { remove: () => notificationTapListeners.delete(listener) };
+  },
+  getLastNotificationResponse: () => notifications.lastResponse,
+  clearLastNotificationResponse: () => {
+    notifications.lastResponse = null;
+  },
+};
+
+// --- @react-native-community/datetimepicker ----------------------------------------
+
+type TimePickerProps = {
+  value: Date;
+  mode?: string;
+  display?: string;
+  onValueChange?: (event: { nativeEvent: { timestamp: number; utcOffset: number } }, date: Date) => void;
+  onDismiss?: () => void;
+};
+
+// The phone's time picker: a wheel on iOS, a dialog on Android.
+export const timePicker = {
+  shown: undefined as TimePickerProps | undefined,
+  /** Sets the picker to a time, as the user would. */
+  pick(hour: number, minute: number) {
+    const shown = timePicker.shown;
+    if (!shown) throw new Error('No time picker is open');
+    if (shown.mode !== 'time') throw new Error(`The picker is picking a ${shown.mode ?? 'date'}`);
+    const date = new Date(shown.value);
+    date.setHours(hour, minute, 0, 0);
+    shown.onValueChange?.({ nativeEvent: { timestamp: date.getTime(), utcOffset: -date.getTimezoneOffset() } }, date);
+  },
+  /** Closes Android's dialog with Cancel. */
+  dismiss() {
+    timePicker.shown?.onDismiss?.();
+  },
+};
+
+function FakeDateTimePicker(props: TimePickerProps) {
+  const { useEffect } = require('react') as typeof import('react');
+  useEffect(() => {
+    timePicker.shown = props;
+    return () => {
+      if (timePicker.shown === props) timePicker.shown = undefined;
+    };
+  });
+  return null;
+}
+
+export const fakeDateTimePicker = { __esModule: true, default: FakeDateTimePicker };
+
 // --- fetch: the content API and Firebase Auth's REST API ---------------------
 
 type Request = { method: string; url: URL; headers: Record<string, string>; body: any };
@@ -530,4 +674,14 @@ export function resetFakes() {
   speech.downloadsRequested = [];
   speech.listening = false;
   speech.startedWith = [];
+  notifications.permission = 'undetermined';
+  notifications.answer = 'granted';
+  notifications.prompts = 0;
+  notifications.channels.clear();
+  notifications.scheduled = [];
+  notifications.scheduleFails = false;
+  notifications.cancelFails = false;
+  notifications.lastResponse = null;
+  notificationTapListeners.clear();
+  timePicker.shown = undefined;
 }

@@ -28,9 +28,12 @@ function changed() {
   for (const listener of writeListeners) listener();
 }
 
-function subscribe(listener: () => void) {
+/** Calls the listener after every write, from the screens or from a sync. */
+export function onContentChanged(listener: () => void) {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 export function useUserId() {
@@ -41,7 +44,7 @@ export function useContent<T>(read: (db: Database, userId: string) => T): T {
   // The memo is keyed on writes and focus, which the compiler can't see.
   'use no memo';
   const userId = useUserId();
-  const written = useSyncExternalStore(subscribe, () => version);
+  const written = useSyncExternalStore(onContentChanged, () => version);
   const [focused, setFocused] = useState(0);
   useFocusEffect(useCallback(() => setFocused((count) => count + 1), []));
   return useMemo(() => read(appDatabase(), userId), [read, userId, written, focused]);

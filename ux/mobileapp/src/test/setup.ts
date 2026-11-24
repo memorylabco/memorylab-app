@@ -13,6 +13,8 @@ jest.mock('@react-native-google-signin/google-signin', () => require('./fakes').
 jest.mock('expo-speech-recognition', () => require('./fakes').fakeSpeechRecognition);
 jest.mock('../../modules/on-device-speech', () => require('./fakes').fakeOnDeviceSpeech);
 jest.mock('expo-network', () => require('./fakes').fakeNetwork);
+jest.mock('expo-notifications', () => require('./fakes').fakeNotifications);
+jest.mock('@react-native-community/datetimepicker', () => require('./fakes').fakeDateTimePicker);
 
 beforeEach(() => {
   resetFakes();

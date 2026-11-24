@@ -1,11 +1,20 @@
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAccount } from '@/account/useAccount';
 import { languageName, useDictationLanguage } from '@/capture/dictationLanguage';
 import { ChevronIcon, ProfileIcon } from '@/components/icons';
+import {
+  defaultReminder,
+  formatReminderTime,
+  saveReminder,
+  turnReminderOn,
+  useDailyReminder,
+  type DailyReminder,
+} from '@/reminders/dailyReminder';
 import { documentsToPush } from '@/storage/content';
 import { type Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
@@ -64,6 +73,11 @@ export default function ProfileScreen() {
             {user?.email ? <Text style={[styles.email, { color: colors.secondary }]}>{user.email}</Text> : null}
           </View>
         </View>
+
+        <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
+          Revision
+        </Text>
+        <DailyReminderCard />
 
         <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
           App
@@ -145,6 +159,114 @@ export default function ProfileScreen() {
   );
 }
 
+function DailyReminderCard() {
+  const colors = useColors();
+  const { reminder, allowed, failed: unscheduled } = useDailyReminder();
+  const [refused, setRefused] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // The time on iOS's wheel, which would jump back while the choice is written.
+  const [picking, setPicking] = useState<Date | null>(null);
+  const kept = reminder ?? defaultReminder;
+  const on = reminder?.on === true && allowed === true && !unscheduled;
+  const blocked = allowed === false && (refused || reminder?.on === true);
+  const time = formatReminderTime(kept);
+
+  async function keep(change: () => Promise<unknown>) {
+    setFailed(false);
+    try {
+      await change();
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  const toggle = (value: boolean) =>
+    keep(async () => {
+      if (!value) return saveReminder({ ...kept, on: false });
+      setRefused(false);
+      setRefused(!(await turnReminderOn(kept)));
+    });
+
+  const pick = (date: Date) => {
+    if (Platform.OS === 'android') setPicking(null);
+    else setPicking(date);
+    void keep(() => saveReminder({ ...kept, hour: date.getHours(), minute: date.getMinutes() }));
+  };
+
+  return (
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={[styles.row, styles.valueRow]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Reminder time, ${time}`}
+          accessibilityState={{ disabled: reminder === undefined }}
+          disabled={reminder === undefined}
+          onPress={() => setPicking(timeOf(kept))}
+          style={[styles.grow, styles.labelled]}
+        >
+          <Text style={[styles.rowLabel, { color: colors.ink }]}>Daily reminder</Text>
+          <Text style={[styles.meta, { color: colors.secondary }]}>{reminder === null ? 'Couldn’t read' : time}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityLabel="Daily reminder"
+          accessibilityState={{ checked: on, disabled: reminder === undefined }}
+          disabled={reminder === undefined}
+          hitSlop={8}
+          onPress={() => void toggle(!on)}
+          style={[styles.switch, { backgroundColor: on ? colors.ink : colors.strongBorder }, on && styles.switchOn]}
+        >
+          <View style={[styles.knob, { backgroundColor: on ? colors.accent : colors.onHero }]} />
+        </Pressable>
+      </View>
+      {picking && (
+        <View style={Platform.OS === 'ios' && [styles.picker, { borderTopColor: colors.divider }]}>
+          <DateTimePicker
+            mode="time"
+            value={picking}
+            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+            onValueChange={(_, date) => pick(date)}
+            onDismiss={() => setPicking(null)}
+          />
+          {Platform.OS === 'ios' && (
+            <Pressable accessibilityRole="button" onPress={() => setPicking(null)} style={styles.done}>
+              <Text style={[styles.rowLabel, { color: colors.link }]}>Done</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+      {blocked && (
+        <View style={[styles.notice, { borderTopColor: colors.divider }]}>
+          <Text style={[styles.noticeText, { color: colors.ink }]}>
+            Memory Lab can’t send notifications. Allow them in Settings, then turn this on.
+          </Text>
+          <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()} style={styles.noticeLink}>
+            <Text style={[styles.rowLabel, { color: colors.link }]}>Open Settings</Text>
+          </Pressable>
+        </View>
+      )}
+      {unscheduled && allowed !== false && (
+        <Text accessibilityRole="alert" style={[styles.notice, styles.noticeText, { color: colors.danger, borderTopColor: colors.divider }]}>
+          {reminder?.on
+            ? 'Memory Lab couldn’t schedule the reminder on this phone. Turn it on to try again.'
+            : 'Memory Lab couldn’t cancel this phone’s reminders yet. It will try again when you next open the app.'}
+        </Text>
+      )}
+      {failed && (
+        <Text accessibilityRole="alert" style={[styles.notice, styles.noticeText, { color: colors.danger, borderTopColor: colors.divider }]}>
+          Memory Lab couldn’t keep this choice on the phone. Try again.
+        </Text>
+      )}
+    </View>
+  );
+}
+
+const timeOf = ({ hour, minute }: DailyReminder) => {
+  const date = new Date();
+  date.setHours(hour, minute, 0, 0);
+  return date;
+};
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 16, gap: 14, width: '100%', maxWidth: 560 },
@@ -170,6 +292,16 @@ const styles = StyleSheet.create({
   valueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8 },
   grow: { flexGrow: 1, flexShrink: 1 },
   value: { fontFamily: fonts.body, fontSize: 15 },
+  labelled: { paddingVertical: 8 },
+  meta: { fontFamily: fonts.body, fontSize: 12 },
+  switch: { width: 52, height: 32, borderRadius: 16, padding: 3, flexDirection: 'row' },
+  switchOn: { justifyContent: 'flex-end' },
+  knob: { width: 26, height: 26, borderRadius: 13 },
+  picker: { borderTopWidth: 1, alignItems: 'center' },
+  done: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
+  notice: { borderTopWidth: 1, paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
+  noticeText: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
+  noticeLink: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   rowLabel: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
   bold: { fontFamily: fonts.bodyBold },
   warning: { padding: 14, gap: 10 },

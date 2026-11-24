@@ -5,6 +5,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg';
 
 import { phoneTabBarHeight } from '@/components/TabBar';
+import { comingReminders, useDailyReminder, whenReminded } from '@/reminders/dailyReminder';
 import { comingUp, dueDecks, minutesFor, notes, revisionSettings, sessionSize, type DueDeck } from '@/revise/revision';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import type { Database } from '@/storage/database';
@@ -14,20 +15,23 @@ import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 export default function ReviseScreen() {
   const { deck } = useLocalSearchParams<{ deck?: string }>();
   const tick = useRefreshWhileOpen();
+  const { reminder, allowed, failed } = useDailyReminder();
+  const reminding = reminder?.on && allowed && !failed ? reminder : undefined;
   const read = useCallback(
     (db: Database, userId: string) => ({
       tick,
       decks: dueDecks(db, userId),
       settings: revisionSettings(db, userId),
       comingUp: comingUp(db, userId),
+      nextReminder: reminding && comingReminders(db, userId, reminding)[0],
     }),
-    [tick],
+    [tick, reminding],
   );
   const state = useContent(read);
   return state.decks.length ? (
     <Picker key={deck} decks={state.decks} only={deck} sessionLimit={state.settings.sessionLimit} />
   ) : (
-    <AllCaughtUp {...state.comingUp} />
+    <AllCaughtUp {...state.comingUp} reminder={state.nextReminder && whenReminded(state.nextReminder.at)} />
   );
 }
 
@@ -171,7 +175,7 @@ function DeckRow({
   );
 }
 
-function AllCaughtUp({ tomorrow, week }: { tomorrow: number; week: number }) {
+function AllCaughtUp({ tomorrow, week, reminder }: { tomorrow: number; week: number; reminder?: string }) {
   const colors = useColors();
   return (
     <Screen>
@@ -187,7 +191,9 @@ function AllCaughtUp({ tomorrow, week }: { tomorrow: number; week: number }) {
         <Text accessibilityRole="header" style={[styles.subtitle, { color: colors.ink }]}>
           All caught up
         </Text>
-        <Text style={[styles.lead, styles.centred, { color: colors.secondary }]}>Nothing is due right now.</Text>
+        <Text style={[styles.lead, styles.centred, { color: colors.secondary }]}>
+          {reminder ? `Nothing is due right now. We’ll remind you ${reminder}.` : 'Nothing is due right now.'}
+        </Text>
       </View>
       {week > 0 && (
         <View style={[styles.list, { backgroundColor: colors.card, borderColor: colors.border }]}>
