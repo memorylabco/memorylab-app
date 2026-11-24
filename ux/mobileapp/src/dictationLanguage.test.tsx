@@ -293,4 +293,49 @@ describe('on an iPhone or iPad', () => {
     expect(speech.startedWith).toEqual([expect.objectContaining({ lang: 'fr-FR', requiresOnDeviceRecognition: true })]);
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  test('dictation in a language the phone can’t recognise on the device says so without asking for the microphone', async () => {
+    speech.serverOnly = ['en-US'];
+    await openCapture();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This phone can’t recognise English (US) offline, so dictation is off. Pick another language in Profile, under Dictation language.',
+    );
+    expect(speech.permissionRequests).toBe(0);
+    expect(speech.startedWith).toEqual([]);
+  });
+
+  test('dictation in a language the phone recognises on the device asks for the microphone, then listens', async () => {
+    let answer!: () => void;
+    speech.permissionHeld = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await openCapture();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+    await waitFor(() => expect(speech.permissionRequests).toBe(1));
+    expect(speech.startedWith).toEqual([]);
+    await act(async () => answer());
+
+    await waitFor(() => expect(screen.getByText('Listening… on-device')).toBeVisible());
+    expect(speech.startedWith).toEqual([expect.objectContaining({ lang: 'en-US', requiresOnDeviceRecognition: true })]);
+  });
+
+  test('closing capture while the phone checks the language neither asks for the microphone nor starts it', async () => {
+    let answer!: () => void;
+    speech.onDeviceCheckHeld = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await openCapture();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await act(async () => answer());
+
+    expect(speech.permissionRequests).toBe(0);
+    expect(speech.startedWith).toEqual([]);
+    expect(speech.listening).toBe(false);
+  });
 });

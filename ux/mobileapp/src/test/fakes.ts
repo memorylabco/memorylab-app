@@ -116,6 +116,7 @@ const emitSpeech = <K extends keyof SpeechEvents>(name: K, event?: Parameters<Sp
 // The recognizer of a phone that hears only what the test says.
 export const speech = {
   permission: 'granted' as 'granted' | 'denied',
+  permissionRequests: 0,
   // A test can hold the permission prompt open until it resolves this promise.
   permissionHeld: undefined as Promise<void> | undefined,
   onDevice: true,
@@ -124,6 +125,8 @@ export const speech = {
   installed: ['en-US', 'fr-FR'],
   // The languages an iPhone lists but recognises only on Apple's servers.
   serverOnly: [] as string[],
+  // A test can hold the app's own on-device check, on iOS, until it resolves this promise.
+  onDeviceCheckHeld: undefined as Promise<void> | undefined,
   localesFail: false,
   // A test can hold the language list open until it resolves this promise.
   localesHeld: undefined as Promise<void> | undefined,
@@ -159,6 +162,7 @@ export const fakeSpeechRecognition = {
     supportsOnDeviceRecognition: () => (ios() ? iosRecognisesOnDevice(phoneLanguage) : speech.onDevice),
     isRecognitionAvailable: () => true,
     requestPermissionsAsync: async () => {
+      speech.permissionRequests += 1;
       await speech.permissionHeld;
       const granted = speech.permission === 'granted';
       return { granted, status: speech.permission, canAskAgain: !granted, expires: 'never' };
@@ -222,7 +226,10 @@ export const fakeSpeechRecognition = {
 
 export const fakeOnDeviceSpeech = {
   OnDeviceSpeech: {
-    supportsOnDeviceRecognition: async (locale: string) => iosRecognisesOnDevice(locale),
+    supportsOnDeviceRecognition: async (locale: string) => {
+      await speech.onDeviceCheckHeld;
+      return iosRecognisesOnDevice(locale);
+    },
   },
 };
 
@@ -510,11 +517,13 @@ export function resetFakes() {
   connectivityListeners.clear();
   idTokenExpiry.clear();
   speech.permission = 'granted';
+  speech.permissionRequests = 0;
   speech.permissionHeld = undefined;
   speech.onDevice = true;
   speech.locales = ['en-GB', 'en-US', 'fr-FR'];
   speech.installed = ['en-US', 'fr-FR'];
   speech.serverOnly = [];
+  speech.onDeviceCheckHeld = undefined;
   speech.localesFail = false;
   speech.localesHeld = undefined;
   speech.download = 'download_success';

@@ -100,20 +100,27 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
       setProblem(messages.noOnDevice);
       return;
     }
-    const [{ granted }, language] = await Promise.all([
-      ExpoSpeechRecognitionModule.requestPermissionsAsync(),
+    const askPermission = () => ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    // Asking iOS first would show its prompt for a language dictation can't use.
+    const [earlyPermission, language] = await Promise.all([
+      ios ? undefined : askPermission(),
       readDictationLanguage().catch(() => null),
     ]);
-    const offDevice = ios && language !== null && !(await iosRecognisesOnDevice(language));
     if (!mounted.current) return;
     if (language === null) {
       setProblem(messages.unread);
       return;
     }
-    if (offDevice) {
-      setProblem(messages.languageOffDevice(language));
-      return;
+    if (ios) {
+      const onDevice = await iosRecognisesOnDevice(language);
+      if (!mounted.current) return;
+      if (!onDevice) {
+        setProblem(messages.languageOffDevice(language));
+        return;
+      }
     }
+    const { granted } = earlyPermission ?? (await askPermission());
+    if (!mounted.current) return;
     if (!granted) {
       setProblem(messages.denied);
       return;
