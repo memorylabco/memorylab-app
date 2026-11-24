@@ -12,7 +12,7 @@ export type NoteRowData = {
   edited?: string;
 };
 
-function Highlighted({ text, query, lines, style }: { text: string; query: string; lines: number; style: StyleProp<TextStyle> }) {
+export function Highlighted({ text, query, lines, style }: { text: string; query: string; lines: number; style: StyleProp<TextStyle> }) {
   const colors = useColors();
   return (
     <Text style={style} numberOfLines={lines}>

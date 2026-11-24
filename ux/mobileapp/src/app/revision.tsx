@@ -24,21 +24,29 @@ import {
   type Exercise,
   type RevisionSettings,
 } from '@/revise/revision';
+import { getDocument } from '@/storage/content';
 import { appDatabase } from '@/storage/database';
 import { useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 
-type Card = { note: ContentDocument; deck?: string };
-type Session = { cards: Card[]; settings: RevisionSettings; startedAt: number };
+type Card = { note: ContentDocument; deck?: string; exercise?: Exercise };
+// A single card is one opened from search, so answering it goes back there.
+type Session = { cards: Card[]; settings: RevisionSettings; startedAt: number; single?: boolean };
 
 export default function RevisionScreen() {
-  const { decks } = useLocalSearchParams<{ decks?: string }>();
+  const { decks, note: noteId, card } = useLocalSearchParams<{ decks?: string; note?: string; card?: string }>();
   const userId = useAuth().user!.id;
   const [session] = useState<Session | null>(() => {
-    if (typeof decks !== 'string' || !decks) return null;
     const db = appDatabase();
     const settings = revisionSettings(db, userId);
     const titles = deckTitles(db, userId);
+    if (typeof noteId === 'string' && noteId) {
+      const note = getDocument(db, userId, noteId);
+      if (!note || note.contentType !== 'note' || note.isArchived === true) return null;
+      const exercise = exercisesOf(note).find((e) => e === card);
+      return { cards: [{ note, deck: deckTitle(note, titles), exercise }], settings, startedAt: Date.now(), single: true };
+    }
+    if (typeof decks !== 'string' || !decks) return null;
     const cards = sessionNotes(db, userId, new Set(decks.split(',')), settings.sessionLimit).map((note) => ({
       note,
       deck: deckTitle(note, titles),
@@ -55,8 +63,9 @@ function useEndSession() {
   return () => goBack(router, '/revise');
 }
 
-function RevisionSession({ cards, settings, startedAt }: Session) {
+function RevisionSession({ cards, settings, startedAt, single }: Session) {
   const colors = useColors();
+  const endSession = useEndSession();
   const write = useWrite();
   const [index, setIndex] = useState(0);
   const [tally, setTally] = useState({ Easy: 0, Hard: 0 });
@@ -68,7 +77,8 @@ function RevisionSession({ cards, settings, startedAt }: Session) {
     if (write((db, userId) => review(db, userId, card.note.id, response, settings.hardIntervalMultiplier)) === 'reviewed') {
       setTally((current) => ({ ...current, [response]: current[response] + 1 }));
     }
-    setIndex((current) => current + 1);
+    if (single) endSession();
+    else setIndex((current) => current + 1);
   };
 
   return (
@@ -137,7 +147,7 @@ function Progress({ position, total }: { position: number; total: number }) {
 const exerciseNames: Record<Exercise, string> = { flashcard: 'flashcard', cloze: 'cloze', note: 'note' };
 
 function CardView({
-  card: { note, deck },
+  card,
   settings,
   onAnswer,
 }: {
@@ -145,10 +155,11 @@ function CardView({
   settings: RevisionSettings;
   onAnswer: (response: ReviewResponse) => void;
 }) {
+  const { note, deck } = card;
   const colors = useColors();
   const isTablet = useIsTablet();
   const exercises = exercisesOf(note);
-  const [exercise, setExercise] = useState(exercises[0]);
+  const [exercise, setExercise] = useState(card.exercise ?? exercises[0]);
   const [revealed, setRevealed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const others = exercises.filter((e) => e !== exercise);

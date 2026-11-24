@@ -1,7 +1,7 @@
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 import { clearSession, saveSession } from './auth/session';
-import { createDocument, deleteDocument, type NewDocument } from './storage/content';
+import { createDocument, deleteDocument, updateDocument, type NewDocument } from './storage/content';
 import { openAppDatabase } from './storage/database';
 import { content } from './storage/schema';
 import { user } from './test/fakes';
@@ -81,7 +81,7 @@ describe('search', () => {
     await screen.findByText('Notes · 3');
     await search('  ');
 
-    expect(await screen.findByText('Search your notes by title or content.')).toBeVisible();
+    expect(await screen.findByText('Search your notes, cards and decks.')).toBeVisible();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
@@ -90,7 +90,7 @@ describe('search', () => {
 
     await search('photosynthesis');
 
-    expect(await screen.findByText('No notes match “photosynthesis”.')).toBeVisible();
+    expect(await screen.findByText('Nothing matches “photosynthesis”.')).toBeVisible();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
@@ -139,6 +139,140 @@ describe('search', () => {
   });
 });
 
+describe('search for cards and decks', () => {
+  const flashcard = 'Flashcard: Why is the inner mitochondrial membrane folded into cristae?';
+  const cloze = 'Cloze: The matrix holds the enzymes of the ___ and the mitochondrion’s own ___.';
+
+  beforeEach(() =>
+    seed(
+      deck('cell', 'Cell Biology'),
+      deck('mito-deck', 'Mitochondria'),
+      note('structure', 'Mitochondria — structure', { topicId: 'cell', content: 'Two membranes.' }),
+      note('cristae', 'Cristae', {
+        topicId: 'cell',
+        flashcard: { front: 'Why is the inner mitochondrial membrane folded into cristae?', back: 'More surface for ATP synthase' },
+      }),
+      note('matrix', 'The matrix', {
+        topicId: 'cell',
+        cloze: { text: 'The matrix holds the enzymes of the {{Krebs cycle}} and the mitochondrion’s own {{DNA}}.' },
+      }),
+      note('cap', 'CAP theorem', { content: 'Pick two.' }),
+    ),
+  );
+
+  test('finds flashcards and clozes by their text, and lists them under Cards with their kind', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('mito');
+
+    expect(await screen.findByText('Cards · 2')).toBeVisible();
+    expect(result(flashcard)).toBeVisible();
+    expect(result(cloze)).toBeVisible();
+
+    await search('synthase');
+
+    expect(await screen.findByText('Cards · 1')).toBeVisible();
+    expect(result(flashcard)).toBeVisible();
+    expect(result(cloze)).toBeNull();
+
+    await search('krebs');
+
+    expect(await screen.findByText('Cards · 1')).toBeVisible();
+    expect(result(cloze)).toBeVisible();
+  });
+
+  test('a flashcard with no front shows its note’s title, as its revision card does, and not its answer', async () => {
+    await seed(note('atp', 'ATP synthase', { flashcard: { front: '', back: 'Makes ATP from a proton gradient' } }));
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('proton');
+
+    expect(await screen.findByRole('link', { name: 'Flashcard: ATP synthase' })).toBeVisible();
+    expect(screen.queryByText('Makes ATP from a proton gradient')).toBeNull();
+  });
+
+  test('finds decks by title, and a deck result opens the deck', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('biology');
+
+    expect(await screen.findByText('Decks · 1')).toBeVisible();
+    expect(screen.queryByText(/^Notes ·/)).toBeNull();
+    await fireEvent.press(screen.getByRole('link', { name: 'Cell Biology' }));
+
+    expect(screen).toHavePathname('/deck/cell');
+    expect(await screen.findByRole('header', { name: 'Cell Biology' })).toBeVisible();
+  });
+
+  test('the All, Notes, Cards and Decks filters show only that kind of result', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+    await search('mito');
+
+    expect(await screen.findByRole('button', { name: 'All' })).toBeSelected();
+    expect(screen.getByText('Notes · 1')).toBeVisible();
+    expect(screen.getByText('Cards · 2')).toBeVisible();
+    expect(screen.getByText('Decks · 1')).toBeVisible();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Notes' }));
+    expect(screen.getByRole('button', { name: 'Notes' })).toBeSelected();
+    expect(result('Mitochondria — structure')).toBeVisible();
+    expect(result(flashcard)).toBeNull();
+    expect(result('Mitochondria')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cards' }));
+    expect(result(flashcard)).toBeVisible();
+    expect(result(cloze)).toBeVisible();
+    expect(result('Mitochondria — structure')).toBeNull();
+    expect(result('Mitochondria')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Decks' }));
+    expect(result('Mitochondria')).toBeVisible();
+    expect(result('Mitochondria — structure')).toBeNull();
+    expect(result(flashcard)).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'All' }));
+    expect(result('Mitochondria — structure')).toBeVisible();
+    expect(result(flashcard)).toBeVisible();
+    expect(result('Mitochondria')).toBeVisible();
+  });
+
+  test('a filter with no matches says so', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+    await search('cap');
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Cards' }));
+
+    expect(screen.getByText('No cards match “cap”.')).toBeVisible();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  test('a flashcard result opens its revision card, and answering it goes back to search', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Search notes' }));
+    await search('cristae');
+
+    await fireEvent.press(await screen.findByRole('link', { name: flashcard }));
+
+    expect(screen).toHavePathname('/revision');
+    expect(screen.getByTestId('revision-card')).toHaveTextContent(/^Flashcard.*Why is the inner mitochondrial membrane folded into cristae\?/);
+    await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
+
+    expect(screen).toHavePathname('/search');
+  });
+
+  test('a cloze result opens its revision card as a cloze', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+    await search('krebs');
+
+    await fireEvent.press(await screen.findByRole('link', { name: cloze }));
+
+    expect(screen).toHavePathname('/revision');
+    expect(screen.getByTestId('revision-card')).toHaveTextContent(/^Cloze/);
+    expect(screen.getByRole('button', { name: 'Reveal answers' })).toBeVisible();
+  });
+});
+
 describe('what search and All notes leave out', () => {
   beforeEach(() =>
     seed(
@@ -146,7 +280,15 @@ describe('what search and All notes leave out', () => {
       { ...note('theirs', 'Mitochondria of another account'), userId: otherUser },
       note('archived', 'Mitochondria, archived', { isArchived: true }),
       note('deleted', 'Mitochondria, deleted'),
-    ).then(async () => deleteDocument(await openAppDatabase(), user.id, 'deleted')),
+      note('theirs-card', 'Theirs', { userId: otherUser, flashcard: { front: 'Mitochondria of theirs?', back: '' } }),
+      note('archived-card', 'Archived', { isArchived: true, flashcard: { front: 'Mitochondria archived?', back: '' } }),
+      note('deleted-card', 'Deleted', { cloze: { text: '{{Mitochondria}} deleted' } }),
+      { ...deck('theirs-deck', 'Mitochondria deck of theirs'), userId: otherUser },
+      deck('deleted-deck', 'Mitochondria deck, deleted'),
+    ).then(async () => {
+      const db = await openAppDatabase();
+      for (const id of ['deleted', 'deleted-card', 'deleted-deck']) deleteDocument(db, user.id, id);
+    }),
   );
 
   test('search shows only the signed-in user’s live notes', async () => {
@@ -159,6 +301,16 @@ describe('what search and All notes leave out', () => {
     expect(result('Mitochondria of another account')).toBeNull();
     expect(result('Mitochondria, archived')).toBeNull();
     expect(result('Mitochondria, deleted')).toBeNull();
+  });
+
+  test('search shows only the signed-in user’s live cards and decks', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('mito');
+
+    expect(await screen.findByText('Notes · 1')).toBeVisible();
+    expect(screen.queryByText(/^Cards ·/)).toBeNull();
+    expect(screen.queryByText(/^Decks ·/)).toBeNull();
   });
 
   test('All notes shows only the signed-in user’s live notes', async () => {
@@ -249,6 +401,117 @@ describe('All notes', () => {
 
     expect(await screen.findByRole('link', { name: 'Big-O of common sorts' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'All · 5' })).toBeVisible();
+  });
+});
+
+describe('All notes tags', () => {
+  beforeEach(() =>
+    seed(
+      deck('cell', 'Cell Biology'),
+      note('respiration', 'Cellular respiration', { topicId: 'cell', tags: ['exam-1', 'energy'] }),
+      note('mitosis', 'Mitosis vs meiosis', { tags: ['exam-1'] }),
+      note('cap', 'CAP theorem', { tags: ['databases'] }),
+      note('ser', 'Ser vs estar'),
+    ),
+  );
+
+  async function pickTag(tag: string) {
+    await fireEvent.press(await screen.findByRole('button', { name: 'Tags' }));
+    await fireEvent.press(screen.getByRole('button', { name: `#${tag}` }));
+  }
+
+  test('Tags lists the user’s tags, and picking one shows only the notes with it', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Tags' }));
+    for (const tag of ['databases', 'energy', 'exam-1']) {
+      expect(screen.getByRole('button', { name: `#${tag}` })).toBeVisible();
+    }
+    await fireEvent.press(screen.getByRole('button', { name: '#exam-1' }));
+
+    expect(screen.getByRole('button', { name: '#exam-1' })).toBeSelected();
+    expect(result('Cellular respiration')).toBeVisible();
+    expect(result('Mitosis vs meiosis')).toBeVisible();
+    expect(result('CAP theorem')).toBeNull();
+    expect(result('Ser vs estar')).toBeNull();
+  });
+
+  test('a tag narrows Ungrouped too', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    await pickTag('exam-1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Ungrouped · 3' }));
+
+    expect(result('Mitosis vs meiosis')).toBeVisible();
+    expect(result('Cellular respiration')).toBeNull();
+    expect(result('CAP theorem')).toBeNull();
+  });
+
+  test('pressing the picked tag again shows every note', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+    await pickTag('databases');
+    expect(result('Ser vs estar')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: '#databases' }));
+
+    expect(screen.queryByRole('button', { name: '#databases' })).toBeNull();
+    for (const title of ['Cellular respiration', 'Mitosis vs meiosis', 'CAP theorem', 'Ser vs estar']) {
+      expect(result(title)).toBeVisible();
+    }
+  });
+
+  test('a tag that no listed note has says so', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    await pickTag('energy');
+    await fireEvent.press(screen.getByRole('button', { name: 'Ungrouped · 3' }));
+
+    expect(screen.getByText('No notes here have #energy.')).toBeVisible();
+  });
+});
+
+describe('All notes sort', () => {
+  const at = (day: number) => new Date(2026, 10, day, 12).getTime();
+
+  beforeEach(async () => {
+    jest.useFakeTimers({ now: at(1) });
+    await seed(note('mitosis', 'Mitosis vs meiosis'));
+    jest.setSystemTime(at(2));
+    await seed(note('cap', 'CAP theorem'));
+    jest.setSystemTime(at(3));
+    await seed(note('ser', 'Ser vs estar'));
+    jest.setSystemTime(at(4));
+    updateDocument(await openAppDatabase(), user.id, 'mitosis', { content: 'Edited last.' });
+    jest.setSystemTime(at(5));
+  });
+
+  const order = async () => (await screen.findAllByRole('link')).map((row) => row.props.accessibilityLabel);
+
+  test.each([
+    ['Recently edited', ['Mitosis vs meiosis', 'Ser vs estar', 'CAP theorem']],
+    ['Least recently edited', ['CAP theorem', 'Ser vs estar', 'Mitosis vs meiosis']],
+    ['Newest first', ['Ser vs estar', 'CAP theorem', 'Mitosis vs meiosis']],
+    ['Oldest first', ['Mitosis vs meiosis', 'CAP theorem', 'Ser vs estar']],
+    ['Title A–Z', ['CAP theorem', 'Mitosis vs meiosis', 'Ser vs estar']],
+    ['Title Z–A', ['Ser vs estar', 'Mitosis vs meiosis', 'CAP theorem']],
+  ])('sorts by %s', async (label, titles) => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sort: Recently edited' }));
+    await fireEvent.press(screen.getByRole('radio', { name: label }));
+
+    expect(await order()).toEqual(titles);
+    expect(screen.getByRole('button', { name: `Sort: ${label}` })).toBeVisible();
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  test('the sort menu marks the current sort', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sort: Recently edited' }));
+
+    expect(screen.getByRole('radio', { name: 'Recently edited' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Title A–Z' })).not.toBeChecked();
   });
 });
 

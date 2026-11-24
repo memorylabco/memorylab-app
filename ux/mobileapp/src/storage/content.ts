@@ -183,6 +183,26 @@ export function searchNotes(db: Database, userId: string, query: string): Conten
   );
 }
 
+export type CardMatch = { note: ContentDocument; card: 'flashcard' | 'cloze' };
+
+export function searchCards(db: Database, userId: string, query: string): CardMatch[] {
+  const text = query.trim().toLowerCase();
+  if (!text) return [];
+  const has = (value: unknown) => lowered(value).includes(text);
+  return allNotes(db, userId).flatMap((note) => {
+    const found: CardMatch[] = [];
+    if (has(note.flashcard?.front) || has(note.flashcard?.back)) found.push({ note, card: 'flashcard' });
+    if (has(note.cloze?.text)) found.push({ note, card: 'cloze' });
+    return found;
+  });
+}
+
+export function searchDecks(db: Database, userId: string, query: string): ContentDocument[] {
+  const text = query.trim().toLowerCase();
+  if (!text) return [];
+  return documents(db, userId, eq(content.contentType, 'deck'), ne(sql`instr(${content.titleLower}, ${text})`, 0));
+}
+
 export function decks(db: Database, userId: string): ContentDocument[] {
   return documents(db, userId, eq(content.contentType, 'deck'));
 }

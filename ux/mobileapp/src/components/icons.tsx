@@ -72,6 +72,7 @@ function StrokeIcon({ color, size = 20, strokeWidth = 2, paths }: IconProps & { 
 }
 
 export const ChevronIcon = (props: IconProps) => <StrokeIcon size={16} paths={['M9 6l6 6-6 6']} {...props} />;
+export const ChevronDownIcon = (props: IconProps) => <StrokeIcon size={14} strokeWidth={2.2} paths={['M6 9l6 6 6-6']} {...props} />;
 export const PencilIcon = (props: IconProps) => <StrokeIcon paths={['M4 20h4l10-10-4-4L4 16v4z', 'M13.5 6.5l4 4']} {...props} />;
 export const FolderIcon = (props: IconProps) => (
   <StrokeIcon paths={['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z']} {...props} />

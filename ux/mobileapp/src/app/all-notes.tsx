@@ -3,58 +3,93 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Chip } from '@/components/Chip';
 import { goBack } from '@/components/goBack';
-import { BackIcon, SearchIcon } from '@/components/icons';
+import { BackIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/components/icons';
 import { NoteList, type NoteRowData } from '@/components/NoteList';
 import { cardsLabel, deckTitle, deckTitles, editedLabel, snippet, textOf, titleOf } from '@/notes/notes';
-import { allNotes } from '@/storage/content';
+import { allNotes, tags } from '@/storage/content';
 import type { Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
-type Row = NoteRowData & { ungrouped: boolean };
+type Row = NoteRowData & { ungrouped: boolean; tags: unknown[]; sortTitle: string; createdAt: number; updatedAt: number };
 
 function rows(db: Database, userId: string): Row[] {
   const titles = deckTitles(db, userId);
   const now = Date.now();
-  return allNotes(db, userId)
-    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-    .map((note) => ({
-      id: note.id,
-      title: titleOf(note),
-      snippet: snippet(textOf(note), ''),
-      meta: cardsLabel(note),
-      edited: editedLabel(note.updatedAt, now),
-      ungrouped: deckTitle(note, titles) === undefined,
-    }));
+  return allNotes(db, userId).map((note) => ({
+    id: note.id,
+    title: titleOf(note),
+    snippet: snippet(textOf(note), ''),
+    meta: cardsLabel(note),
+    edited: editedLabel(note.updatedAt, now),
+    ungrouped: deckTitle(note, titles) === undefined,
+    tags: Array.isArray(note.tags) ? note.tags : [],
+    sortTitle: typeof note.title === 'string' ? note.title : '',
+    createdAt: note.createdAt || 0,
+    updatedAt: note.updatedAt || 0,
+  }));
 }
 
-function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress(): void }) {
+// The web's six sort options, named for the phone.
+const sorts = [
+  { label: 'Recently edited', compare: (a: Row, b: Row) => b.updatedAt - a.updatedAt },
+  { label: 'Least recently edited', compare: (a: Row, b: Row) => a.updatedAt - b.updatedAt },
+  { label: 'Newest first', compare: (a: Row, b: Row) => b.createdAt - a.createdAt },
+  { label: 'Oldest first', compare: (a: Row, b: Row) => a.createdAt - b.createdAt },
+  { label: 'Title A–Z', compare: (a: Row, b: Row) => a.sortTitle.localeCompare(b.sortTitle) },
+  { label: 'Title Z–A', compare: (a: Row, b: Row) => b.sortTitle.localeCompare(a.sortTitle) },
+];
+type Sort = (typeof sorts)[number];
+
+function SortMenu({ current, onPick }: { current: Sort; onPick(sort: Sort): void }) {
   const colors = useColors();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={[
-        styles.chip,
-        selected ? { backgroundColor: colors.ink } : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 },
-      ]}
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel="Sort"
+      style={[styles.menu, { backgroundColor: colors.card, borderColor: colors.border }]}
     >
-      <Text style={[styles.chipText, { color: selected ? colors.background : colors.ink }, selected && styles.chipSelected]}>
-        {label}
-      </Text>
-    </Pressable>
+      {sorts.map((sort, index) => {
+        const checked = sort === current;
+        return (
+          <Pressable
+            key={sort.label}
+            accessibilityRole="radio"
+            accessibilityLabel={sort.label}
+            accessibilityState={{ checked }}
+            onPress={() => onPick(sort)}
+            style={[styles.menuItem, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
+          >
+            <Text style={[styles.menuText, { color: colors.ink }, checked && styles.menuChecked]}>{sort.label}</Text>
+            {checked && <CheckIcon color={colors.ink} />}
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
+
+type Menu = 'sort' | 'tags';
 
 export default function AllNotesScreen() {
   const colors = useColors();
   const router = useRouter();
   const [onlyUngrouped, setOnlyUngrouped] = useState(false);
+  const [tag, setTag] = useState<string>();
+  const [sort, setSort] = useState(sorts[0]);
+  const [open, setOpen] = useState<Menu>();
   const notes = useContent(rows);
+  const allTags = useContent(tags);
   const ungroupedNotes = notes.filter((note) => note.ungrouped);
-  const shown = onlyUngrouped ? ungroupedNotes : notes;
+  const shown = (onlyUngrouped ? ungroupedNotes : notes)
+    .filter((note) => tag === undefined || note.tags.includes(tag))
+    .sort(sort.compare);
+  const toggle = (menu: Menu) => setOpen((current) => (current === menu ? undefined : menu));
+
+  let empty = onlyUngrouped ? 'Every note is in a deck.' : 'No notes yet.';
+  if (tag !== undefined) empty = `No notes here have #${tag}.`;
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -71,12 +106,49 @@ export default function AllNotesScreen() {
           <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
             All notes
           </Text>
-          <Text style={[styles.sort, { color: colors.secondary }]}>Recently edited</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Sort: ${sort.label}`}
+            accessibilityState={{ expanded: open === 'sort' }}
+            onPress={() => toggle('sort')}
+            style={styles.sort}
+          >
+            <Text style={[styles.sortText, { color: colors.body }]}>{sort.label}</Text>
+            <ChevronDownIcon color={colors.body} />
+          </Pressable>
         </View>
-        <View style={styles.chips}>
+        {open === 'sort' && (
+          <SortMenu
+            current={sort}
+            onPick={(picked) => {
+              setSort(picked);
+              setOpen(undefined);
+            }}
+          />
+        )}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Chip label={`All · ${notes.length}`} selected={!onlyUngrouped} onPress={() => setOnlyUngrouped(false)} />
           <Chip label={`Ungrouped · ${ungroupedNotes.length}`} selected={onlyUngrouped} onPress={() => setOnlyUngrouped(true)} />
-        </View>
+          {tag !== undefined && <Chip label={`#${tag}`} selected onPress={() => setTag(undefined)} />}
+          {allTags.length > 0 && <Chip label="Tags" selected={open === 'tags'} onPress={() => toggle('tags')} />}
+        </ScrollView>
+        {open === 'tags' && (
+          <View style={styles.tagList}>
+            {allTags
+              .filter((each) => each !== tag)
+              .map((each) => (
+                <Chip
+                  key={each}
+                  label={`#${each}`}
+                  selected={false}
+                  onPress={() => {
+                    setTag(each);
+                    setOpen(undefined);
+                  }}
+                />
+              ))}
+          </View>
+        )}
         {onlyUngrouped && (
           <View style={[styles.hint, { backgroundColor: colors.accentTint }]}>
             <Text style={[styles.hintText, { color: colors.onAccentTint }]}>
@@ -87,9 +159,7 @@ export default function AllNotesScreen() {
         {shown.length > 0 ? (
           <NoteList notes={shown} snippetLines={1} />
         ) : (
-          <Text style={[styles.message, { color: colors.secondary }]}>
-            {onlyUngrouped ? 'Every note is in a deck.' : 'No notes yet.'}
-          </Text>
+          <Text style={[styles.message, { color: colors.secondary }]}>{empty}</Text>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -121,7 +191,7 @@ const styles = StyleSheet.create({
   },
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
   },
   title: {
@@ -131,25 +201,42 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
   },
   sort: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  sortText: {
     fontFamily: fonts.bodySemiBold,
     fontSize: 14,
+  },
+  menu: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  menuItem: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  menuText: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+  },
+  menuChecked: {
+    fontFamily: fonts.bodySemiBold,
   },
   chips: {
     flexDirection: 'row',
     gap: 8,
   },
-  chip: {
-    height: 34,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    justifyContent: 'center',
-  },
-  chipText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-  },
-  chipSelected: {
-    fontFamily: fonts.bodyBold,
+  tagList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   hint: {
     borderRadius: 14,
