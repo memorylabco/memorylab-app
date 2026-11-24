@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } fro
 import Svg, { Path, Rect } from 'react-native-svg';
 
 import { fonts, light, useColors, type Colors } from '@/theme';
+import { languageCode, languageName } from './dictationLanguage';
 import type { Dictation } from './useDictation';
 
 // The accent is the same in both themes, so the ink on it is too.
@@ -98,12 +99,13 @@ export function DictateButton({ dictation }: { dictation: Dictation }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Dictate"
+      accessibilityHint={dictation.language && `Listens in ${languageName(dictation.language)}`}
       onPress={() => void dictation.start()}
       style={[styles.dictate, { backgroundColor: colors.plus }]}
     >
       <MicIcon color={colors.onPlus} />
       <Text style={[styles.pillText, { color: colors.onPlus }]}>Dictate</Text>
-      <Text style={[styles.language, { color: colors.onPlus }]}>EN</Text>
+      {dictation.language && <Text style={[styles.language, { color: colors.onPlus }]}>{languageCode(dictation.language)}</Text>}
     </Pressable>
   );
 }

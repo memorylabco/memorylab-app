@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
-export const dictationLanguage = 'en-US';
+import { defaultDictationLanguage, languageName, readDictationLanguage, useDictationLanguage } from './dictationLanguage';
 
 const messages = {
   denied: 'Memory Lab can’t hear you. Allow the microphone and speech recognition for Memory Lab in Settings.',
   noOnDevice: 'This phone can’t recognise speech offline, so dictation is off.',
-  language: 'This phone has no offline speech model for English yet. Download one in its speech settings.',
+  notDownloaded: (language: string) =>
+    `This phone hasn’t downloaded ${languageName(language)} for dictation yet. Pick it again in Profile, under Dictation language, to download it.`,
   failed: 'Dictation stopped. Try again.',
+  unread: 'Memory Lab couldn’t read the dictation language on this phone. Try again.',
 };
 
 // Errors that only mean the user said nothing, or stopped.
@@ -15,6 +17,8 @@ const quietEndings = new Set(['aborted', 'no-speech', 'speech-timeout']);
 
 export type Dictation = {
   listening: boolean;
+  /** The language dictation listens in, as a BCP-47 tag, once read from the phone. */
+  language: string | undefined;
   /** What the recognizer has heard so far and not yet settled. */
   heard: string;
   problem: string | null;
@@ -29,6 +33,8 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
   const [problem, setProblem] = useState<string | null>(null);
   const onHeardRef = useRef(onHeard);
   onHeardRef.current = onHeard;
+  const chosenLanguage = useDictationLanguage();
+  const listeningIn = useRef(defaultDictationLanguage);
   const unsettled = useRef('');
   const active = useRef(false);
 
@@ -57,7 +63,7 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
       event.error === 'not-allowed'
         ? messages.denied
         : event.error === 'language-not-supported'
-          ? messages.language
+          ? messages.notDownloaded(listeningIn.current)
           : messages.failed,
     );
   });
@@ -83,16 +89,24 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
       setProblem(messages.noOnDevice);
       return;
     }
-    const { granted } = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    const [{ granted }, language] = await Promise.all([
+      ExpoSpeechRecognitionModule.requestPermissionsAsync(),
+      readDictationLanguage().catch(() => null),
+    ]);
     if (!mounted.current) return;
+    if (language === null) {
+      setProblem(messages.unread);
+      return;
+    }
     if (!granted) {
       setProblem(messages.denied);
       return;
     }
     // Set before the start event arrives, so closing the screen in between still aborts.
     active.current = true;
+    listeningIn.current = language;
     ExpoSpeechRecognitionModule.start({
-      lang: dictationLanguage,
+      lang: language,
       interimResults: true,
       continuous: true,
       requiresOnDeviceRecognition: true,
@@ -102,5 +116,5 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
 
   const stop = useCallback(() => ExpoSpeechRecognitionModule.stop(), []);
 
-  return { listening, heard, problem, start, stop };
+  return { listening, language: chosenLanguage ?? undefined, heard, problem, start, stop };
 }

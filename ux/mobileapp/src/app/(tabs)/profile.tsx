@@ -4,7 +4,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAccount } from '@/account/useAccount';
-import { ProfileIcon } from '@/components/icons';
+import { languageName, useDictationLanguage } from '@/capture/dictationLanguage';
+import { ChevronIcon, ProfileIcon } from '@/components/icons';
 import { documentsToPush } from '@/storage/content';
 import { type Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
@@ -18,6 +19,9 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user, signOut } = useAccount();
   const unsynced = useContent(unsyncedCount);
+  const dictationLanguage = useDictationLanguage();
+  const dictationLanguageShown =
+    dictationLanguage === null ? 'Couldn’t read' : dictationLanguage && languageName(dictationLanguage);
   const [warning, setWarning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -59,6 +63,24 @@ export default function ProfileScreen() {
             <Text style={[styles.name, { color: colors.ink }]}>{user?.name}</Text>
             {user?.email ? <Text style={[styles.email, { color: colors.secondary }]}>{user.email}</Text> : null}
           </View>
+        </View>
+
+        <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
+          App
+        </Text>
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Dictation language${dictationLanguageShown ? `, ${dictationLanguageShown}` : ''}`}
+            onPress={() => router.push('/dictation-language')}
+            style={[styles.row, styles.valueRow]}
+          >
+            <Text style={[styles.rowLabel, styles.grow, { color: colors.ink }]}>Dictation language</Text>
+            {dictationLanguageShown && (
+              <Text style={[styles.value, { color: colors.secondary }]}>{dictationLanguageShown}</Text>
+            )}
+            <ChevronIcon color={colors.secondary} />
+          </Pressable>
         </View>
 
         <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
@@ -145,6 +167,9 @@ const styles = StyleSheet.create({
   },
   row: { minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 },
   divided: { borderTopWidth: 1 },
+  valueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8 },
+  grow: { flexGrow: 1, flexShrink: 1 },
+  value: { fontFamily: fonts.body, fontSize: 15 },
   rowLabel: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
   bold: { fontFamily: fonts.bodyBold },
   warning: { padding: 14, gap: 10 },

@@ -21,7 +21,7 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 export const secureStore = new Map<string, string>();
 
 // A test can hold every read until it resolves this promise, or make reads fail.
-export const secureStoreReads = { held: undefined as Promise<void> | undefined, fail: false };
+export const secureStoreReads = { held: undefined as Promise<void> | undefined, fail: false, failKey: undefined as string | undefined };
 
 // A test can hold every write and delete until it resolves this promise.
 export const secureStoreWrites = { held: undefined as Promise<void> | undefined, failDeletes: false };
@@ -29,7 +29,7 @@ export const secureStoreWrites = { held: undefined as Promise<void> | undefined,
 export const fakeSecureStore = {
   getItemAsync: async (key: string) => {
     await secureStoreReads.held;
-    if (secureStoreReads.fail) throw new Error('User interaction is not allowed.');
+    if (secureStoreReads.fail || secureStoreReads.failKey === key) throw new Error('User interaction is not allowed.');
     return secureStore.get(key) ?? null;
   },
   setItemAsync: async (key: string, value: string) => {
@@ -117,6 +117,14 @@ export const speech = {
   // A test can hold the permission prompt open until it resolves this promise.
   permissionHeld: undefined as Promise<void> | undefined,
   onDevice: true,
+  // What getSupportedLocales reports: every language the on-device recognizer knows, and those already downloaded.
+  locales: ['en-GB', 'en-US', 'fr-FR'],
+  installed: ['en-US', 'fr-FR'],
+  localesFail: false,
+  // A test can hold the language list open until it resolves this promise.
+  localesHeld: undefined as Promise<void> | undefined,
+  download: 'download_success' as 'download_success' | 'download_scheduled' | 'opened_dialog' | 'fails',
+  downloadsRequested: [] as string[],
   listening: false,
   startedWith: [] as Record<string, unknown>[],
   say(transcript: string, isFinal = true) {
@@ -151,6 +159,11 @@ export const fakeSpeechRecognition = {
         emitSpeech('end');
         return;
       }
+      if (options.requiresOnDeviceRecognition === true && !speech.installed.includes(options.lang as string)) {
+        emitSpeech('error', { error: 'language-not-supported', message: 'Requested language is supported, but not yet downloaded.' });
+        emitSpeech('end');
+        return;
+      }
       // With no network, only on-device recognition can hear anything.
       if (options.requiresOnDeviceRecognition !== true && network.offline) {
         emitSpeech('error', { error: 'network', message: 'Network request failed' });
@@ -162,6 +175,17 @@ export const fakeSpeechRecognition = {
     },
     stop: endSpeech,
     abort: endSpeech,
+    getSupportedLocales: async () => {
+      await speech.localesHeld;
+      if (speech.localesFail) throw new Error('error_5');
+      return { locales: [...speech.locales], installedLocales: [...speech.installed] };
+    },
+    androidTriggerOfflineModelDownload: async ({ locale }: { locale: string }) => {
+      speech.downloadsRequested.push(locale);
+      if (speech.download === 'fails') throw new Error('Failed to download model.');
+      if (speech.download === 'download_success') speech.installed.push(locale);
+      return { status: speech.download, message: '' };
+    },
   },
   useSpeechRecognitionEvent<K extends keyof SpeechEvents>(name: K, listener: SpeechEvents[K]) {
     const { useEffect, useRef } = require('react') as typeof import('react');
@@ -437,6 +461,7 @@ export function resetFakes() {
   secureStore.clear();
   secureStoreReads.held = undefined;
   secureStoreReads.fail = false;
+  secureStoreReads.failKey = undefined;
   secureStoreWrites.held = undefined;
   secureStoreWrites.failDeletes = false;
   google.cancels = false;
@@ -464,6 +489,12 @@ export function resetFakes() {
   speech.permission = 'granted';
   speech.permissionHeld = undefined;
   speech.onDevice = true;
+  speech.locales = ['en-GB', 'en-US', 'fr-FR'];
+  speech.installed = ['en-US', 'fr-FR'];
+  speech.localesFail = false;
+  speech.localesHeld = undefined;
+  speech.download = 'download_success';
+  speech.downloadsRequested = [];
   speech.listening = false;
   speech.startedWith = [];
 }
