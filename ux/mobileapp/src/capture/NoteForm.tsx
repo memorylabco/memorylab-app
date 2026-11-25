@@ -1,13 +1,14 @@
 import { useKeyboard } from '@10play/tentap-editor';
 import { usePreventRemove } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CloseIcon, KeyboardDownIcon, TrashIcon } from '@/components/icons';
+import { useKeyboardLift } from '@/components/keyboardLift';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import type { NoteFields } from '@/storage/content';
@@ -45,6 +46,7 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
   const auth = useAuth();
   const editor = useRef<NoteEditorHandle>(null);
   const { isKeyboardUp } = useKeyboard();
+  const aboveKeyboard = useKeyboardLift();
   const [draft, setDraft] = useState(initial);
   const gate = useAiGate(ai);
   const links = useLinkSuggestions(gate.allowed, draft.title, draft.content);
@@ -134,8 +136,8 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
   const missing = (['flashcard', 'cloze'] as const).filter((kind) => !draft[kind]);
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
+      <View style={[styles.screen, { paddingBottom: aboveKeyboard.lift }]} onLayout={aboveKeyboard.onLayout}>
         <View
           style={styles.screen}
           accessibilityElementsHidden={card !== null}
@@ -375,26 +377,31 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
         </View>
 
         {card !== null && (
-          <CardEditor
-            kind={card}
-            kinds={draft[card] ? [card] : missing}
-            flashcard={draft.flashcard}
-            cloze={draft.cloze}
-            editing={!!draft[card]}
-            draft={draft[card] ? undefined : draftCard}
-            dictation={dictation}
-            onDictationTarget={onDictationTarget}
-            onWritten={setCardWritten}
-            onAdd={(added) => {
-              update(added);
-              setCard(null);
-            }}
-            onDiscard={() => setCard(null)}
-            onRemove={() => {
-              update({ [card]: undefined });
-              setCard(null);
-            }}
-          />
+          <View
+            // An absolutely placed view covers its parent's padding too.
+            style={[StyleSheet.absoluteFill, { bottom: aboveKeyboard.lift }]}
+          >
+            <CardEditor
+              kind={card}
+              kinds={draft[card] ? [card] : missing}
+              flashcard={draft.flashcard}
+              cloze={draft.cloze}
+              editing={!!draft[card]}
+              draft={draft[card] ? undefined : draftCard}
+              dictation={dictation}
+              onDictationTarget={onDictationTarget}
+              onWritten={setCardWritten}
+              onAdd={(added) => {
+                update(added);
+                setCard(null);
+              }}
+              onDiscard={() => setCard(null)}
+              onRemove={() => {
+                update({ [card]: undefined });
+                setCard(null);
+              }}
+            />
+          </View>
         )}
 
         {discard && (
@@ -408,7 +415,7 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
             onCancel={() => setDiscard(null)}
           />
         )}
-      </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   );
 }
