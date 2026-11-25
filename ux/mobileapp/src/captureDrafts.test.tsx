@@ -1,6 +1,6 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
-import { allNotes, createDocument } from './storage/content';
+import { allNotes, createDocument, getDocument } from './storage/content';
 import { openAppDatabase, type Database } from './storage/database';
 import { content } from './storage/schema';
 import { editorPage, typeInEditor } from './test/editorPage';
@@ -456,19 +456,216 @@ test('replies that arrive after the user left capture are dropped', async () => 
   errors.mockRestore();
 });
 
-test('editing a saved note asks the AI for nothing', async () => {
-  seedDeck(user.id, 'cells', 'Cell Biology');
-  createDocument(db, { id: 'n-mito', userId: user.id, contentType: 'note', title: 'Mitochondria', content: 'Two membranes.', tags: [] });
-  replying({ deckId: 'cells' });
+test('a card added on the + screen reopens with its text and Redraft, and asks for nothing until Redraft is tapped', async () => {
+  let drafts = 0;
+  network.suggest = (capture) => {
+    drafts += Number(capture.kind === 'flashcard');
+    return {
+      flashcard: capture.kind === 'flashcard' ? { front: `Front ${drafts}`, back: `Back ${drafts}`, hint: '' } : null,
+      cloze: null,
+      deckId: null,
+      tags: [],
+    };
+  };
+  await openCapture();
+
+  await writeNote();
+  await press('Add flashcard');
+  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue('Front 1'));
+  await press('Add card');
+  await press('Edit flashcard');
+  expect(screen.getByLabelText('Front')).toHaveDisplayValue('Front 1');
+  expect(screen.getByRole('button', { name: 'Redraft' })).toBeVisible();
+  await pause(1000);
+  expect(suggestCalls('flashcard')).toHaveLength(1);
+
+  await press('Redraft');
+  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue('Front 2'));
+  await press('Done');
+  await save();
+
+  expect((await saved()).flashcard).toEqual({ front: 'Front 2', back: 'Back 2', hint: '' });
+});
+
+const written = { front: 'What folds into cristae?', back: 'The inner membrane', hint: 'Not the outer one' };
+const writtenCloze = { title: 'Matrix', text: 'The {{matrix}} holds the Krebs cycle', answers: ['matrix'] };
+
+function seedNote(fields: Record<string, unknown> = {}) {
+  createDocument(db, {
+    id: 'n-mito',
+    userId: user.id,
+    contentType: 'note',
+    title: 'Mitochondria',
+    content: 'Mitochondria have two membranes.',
+    tags: [],
+    ...fields,
+  });
+}
+
+async function openNote() {
   await renderRouter('./src/app', { initialUrl: '/note/n-mito' });
   await editorPage();
   fakePauses();
+}
 
+const storedNote = () => getDocument(db, user.id, 'n-mito');
+
+test('on a note’s screen, + Flashcard and + Cloze draft from the note as it is on screen, and no deck, tags or links are suggested', async () => {
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  seedTags(user.id, 'mine', ['organelles']);
+  seedNote();
+  replying({ deckId: 'cells', tags: ['organelles'] });
+  network.model = (preset) => (preset === 'relate-recall' ? JSON.stringify({ indices: [0] }) : '');
+  await openNote();
+
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria, the powerhouse');
   await type('Mitochondria have two membranes, and the inner one folds into cristae.');
   await pause(5000);
   await press('Add flashcard');
+  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue(flashcard.front));
+  expect(screen.getByText(DRAFTED)).toBeVisible();
+  expect(suggestCalls('flashcard')).toHaveLength(1);
+  expect(suggestCalls('flashcard')[0].body.capture).toEqual({
+    kind: 'flashcard',
+    title: 'Mitochondria, the powerhouse',
+    content: 'Mitochondria have two membranes, and the inner one folds into cristae.',
+    decks: [{ id: 'cells', title: 'Cell Biology' }],
+    tags: ['organelles'],
+  });
+  await press('Add card');
+  await press('Add cloze');
+  await waitFor(() => expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue(cloze.text));
+  expect(suggestCalls('cloze')).toHaveLength(1);
+  await press('Add card');
+  await pause(5000);
+
+  expect(suggestCalls(null)).toEqual([]);
+  expect(linkCalls()).toEqual([]);
+  expect(screen.queryByText(SUGGESTED)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Suggested tag organelles' })).toBeNull();
+  await save();
+  await waitFor(() => expect(storedNote()?.flashcard).toEqual(flashcard));
+  expect(storedNote()?.cloze).toEqual(cloze);
+});
+
+test('a note’s screen drafts a card only once the note on screen has three words', async () => {
+  replying();
+  seedNote({ content: 'Organelles.' });
+  await openNote();
+
+  await press('Add flashcard');
   await pause(1000);
+  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
+  await press('Discard');
+  await type('Two membranes.');
+  await press('Add flashcard');
+  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue(flashcard.front));
+
+  expect(suggestCalls()).toHaveLength(1);
+  expect(suggestCalls('flashcard')[0].body.capture).toMatchObject({ title: 'Mitochondria', content: 'Two membranes.' });
+});
+
+test('offline, a note’s screen says AI drafting is off and asks for no draft, even once back online', async () => {
+  replying();
+  seedNote({ flashcard: written });
+  setOffline(true);
+  await openNote();
+
+  await waitFor(() => expect(screen.getByText(/^Offline\./)).toBeVisible());
+  await press('Add cloze');
+  await pause(1000);
+  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
+  await press('Discard');
+  await press('Edit flashcard');
+  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
+  await press('Done');
+
+  await act(async () => setOffline(false));
+  await waitFor(() => expect(screen.queryByText(/^Offline\./)).toBeNull());
+  await press('Add cloze');
+  await pause(1000);
+  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
+  await press('Discard');
+  await press('Edit flashcard');
+  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
 
   expect(suggestCalls()).toEqual([]);
-  expect(screen.queryByText(SUGGESTED)).toBeNull();
+});
+
+test('a written card on a note’s screen opens with its text and Redraft, and is drafted only when Redraft is tapped', async () => {
+  replying();
+  seedNote({ flashcard: written });
+  await openNote();
+
+  await press('Edit flashcard');
+  expect(screen.getByLabelText('Front')).toHaveDisplayValue(written.front);
+  expect(screen.getByLabelText('Back')).toHaveDisplayValue(written.back);
+  expect(screen.getByRole('button', { name: 'Redraft' })).toBeVisible();
+  await pause(5000);
+  expect(suggestCalls()).toEqual([]);
+
+  await press('Redraft');
+  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue(flashcard.front));
+  expect(screen.getByLabelText('Back')).toHaveDisplayValue(flashcard.back);
+  expect(suggestCalls()).toHaveLength(1);
+  expect(suggestCalls('flashcard')[0].body.capture).toMatchObject({ title: 'Mitochondria', content: 'Mitochondria have two membranes.' });
+  await press('Done');
+  await save();
+
+  await waitFor(() => expect(storedNote()?.flashcard).toEqual(flashcard));
+});
+
+test('Discard, before or after a redraft arrives, leaves the written card as it was before the editor opened', async () => {
+  replying();
+  seedNote({ flashcard: written, cloze: writtenCloze });
+  await openNote();
+
+  await press('Edit flashcard');
+  await press('Redraft');
+  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue(flashcard.front));
+  await press('Discard');
+  expect(screen.getByText(written.front)).toBeVisible();
+
+  let release!: () => void;
+  network.held = new Promise((resolve) => (release = resolve));
+  await press('Edit cloze');
+  await press('Redraft');
+  await waitFor(() => expect(suggestCalls('cloze')).toHaveLength(1));
+  await press('Discard');
+  await act(async () => release());
+  await pause(1000);
+  expect(screen.getByText(writtenCloze.text)).toBeVisible();
+
+  await press('Edit flashcard');
+  expect(screen.getByLabelText('Front')).toHaveDisplayValue(written.front);
+  expect(screen.getByLabelText('Back')).toHaveDisplayValue(written.back);
+  expect(screen.getByLabelText('Hint (optional)')).toHaveDisplayValue(written.hint);
+  await press('Done');
+  await save();
+
+  await waitFor(() => expect(screen).toHavePathname('/'));
+  expect(storedNote()).toMatchObject({ flashcard: written, cloze: writtenCloze });
+});
+
+test('a redraft that arrives after the user edited the written card leaves their edits', async () => {
+  replying();
+  seedNote({ flashcard: written });
+  let release!: () => void;
+  network.held = new Promise((resolve) => (release = resolve));
+  await openNote();
+
+  await press('Edit flashcard');
+  await press('Redraft');
+  await waitFor(() => expect(suggestCalls('flashcard')).toHaveLength(1));
+  await fireEvent.changeText(screen.getByLabelText('Back'), 'The folded inner membrane');
+  await act(async () => release());
+  await pause(1000);
+
+  expect(screen.getByLabelText('Front')).toHaveDisplayValue(written.front);
+  expect(screen.getByLabelText('Back')).toHaveDisplayValue('The folded inner membrane');
+  expect(screen.getByText(KEPT)).toBeVisible();
+  await press('Done');
+  await save();
+
+  await waitFor(() => expect(storedNote()?.flashcard).toEqual({ ...written, back: 'The folded inner membrane' }));
 });

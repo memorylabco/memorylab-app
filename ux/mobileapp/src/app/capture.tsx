@@ -16,7 +16,8 @@ export default function CaptureScreen() {
     <NoteForm
       heading="New note"
       initial={emptyDraft}
-      ai
+      drafts
+      suggestions
       decks={stored.decks}
       knownTags={stored.tags}
       askToDiscard

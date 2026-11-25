@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { TrashIcon } from '@/components/icons';
 import { fonts, useColors } from '@/theme';
 import {
   appendWords,
@@ -26,8 +27,7 @@ type Props = {
   kinds: CardKind[];
   flashcard?: Flashcard;
   cloze?: Cloze;
-  editing: boolean;
-  /** Drafts a card of the kind opened with from the note; given only while capture may use the AI. */
+  /** Drafts a card of the kind opened with from the note; given only while the AI may be used. */
   draft?: (kind: CardKind, signal: AbortSignal) => Promise<Flashcard | Cloze | null>;
   dictation: Dictation;
   /** Where dictated words go while this editor is open. */
@@ -35,19 +35,27 @@ type Props = {
   /** Says whether either card has text, drafted or not, while this editor is open. */
   onWritten(written: boolean): void;
   onAdd(card: { flashcard: Flashcard } | { cloze: Cloze }): void;
+  /** Closes the editor, leaving the card as it was when the editor opened. */
   onDiscard(): void;
   onRemove(): void;
 };
 
 type Field = 'front' | 'back' | 'hint' | 'title' | 'text';
 
-type Drafting = 'drafting' | 'drafted' | 'kept' | 'failed';
+type Drafting = 'ready' | 'drafting' | 'drafted' | 'kept' | 'failed';
 
 const draftingText: Record<Drafting, string> = {
+  ready: 'Tap Redraft to replace this card with a draft from your note.',
   drafting: 'Drafting from your note…',
   drafted: 'Drafted from your note. Edit anything, then add it.',
   kept: 'Kept your edits. Tap Redraft for a new draft.',
   failed: 'Couldn’t draft this card. Write it yourself, or tap Redraft.',
+};
+
+const redraftingText: Record<Drafting, string> = {
+  ...draftingText,
+  drafted: 'Drafted from your note. Tap Discard to keep the card as it was.',
+  failed: 'Couldn’t draft this card, so it’s unchanged. Tap Redraft to try again.',
 };
 
 export function CardEditor(props: Props) {
@@ -58,9 +66,11 @@ export function CardEditor(props: Props) {
   const [field, setField] = useState<Field>(props.kind === 'flashcard' ? 'front' : 'text');
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const { onDictationTarget } = props;
+  const written = (props.kind === 'flashcard' ? props.flashcard : props.cloze) !== undefined;
 
   const drafted = props.kind;
-  const [drafting, setDrafting] = useState<Drafting | null>(null);
+  const [drafting, setDrafting] = useState<Exclude<Drafting, 'ready'> | null>(null);
+  const status = drafting ?? (written && props.draft ? 'ready' : null);
   const pending = useRef<AbortController | null>(null);
   const draft = useRef(props.draft);
   useEffect(() => {
@@ -88,9 +98,9 @@ export function CardEditor(props: Props) {
   }, [drafted]);
 
   useEffect(() => {
-    redraft();
+    if (!written) redraft();
     return () => pending.current?.abort();
-  }, [redraft]);
+  }, [redraft, written]);
 
   // The user's edit wins over a draft still on its way.
   const edited = useCallback(
@@ -126,8 +136,8 @@ export function CardEditor(props: Props) {
   useEffect(() => () => onDictationTarget(null), [onDictationTarget]);
 
   const { onWritten } = props;
-  const written = cardHasWriting(flashcard, cloze);
-  useEffect(() => onWritten(written), [onWritten, written]);
+  const hasWriting = cardHasWriting(flashcard, cloze);
+  useEffect(() => onWritten(hasWriting), [onWritten, hasWriting]);
   useEffect(() => () => onWritten(false), [onWritten]);
 
   const switchTo = (next: CardKind) => {
@@ -160,7 +170,7 @@ export function CardEditor(props: Props) {
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { borderColor: colors.border }]}>
         <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
-          {props.editing ? 'Edit card' : 'New card'}
+          {written ? 'Edit card' : 'New card'}
         </Text>
       </View>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
@@ -181,13 +191,13 @@ export function CardEditor(props: Props) {
             ))}
           </View>
         )}
-        {drafting && kind === drafted && (
+        {status && kind === drafted && (
           <View style={[styles.drafting, { backgroundColor: colors.accentTint, borderColor: colors.border }]}>
             <Text style={[styles.badge, { color: onAccent, backgroundColor: colors.accent }]}>AI</Text>
             <Text accessibilityLiveRegion="polite" style={[styles.draftingText, { color: colors.ink }]}>
-              {draftingText[drafting]}
+              {(written ? redraftingText : draftingText)[status]}
             </Text>
-            {props.draft && <PillButton label="Redraft" variant="outline" disabled={drafting === 'drafting'} onPress={redraft} />}
+            {props.draft && <PillButton label="Redraft" variant="outline" disabled={status === 'drafting'} onPress={redraft} />}
           </View>
         )}
         {kind === 'flashcard' ? (
@@ -225,19 +235,31 @@ export function CardEditor(props: Props) {
             )}
           </>
         )}
+        {written && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Remove card"
+            accessibilityState={{ disabled: props.dictation.listening }}
+            disabled={props.dictation.listening}
+            onPress={props.onRemove}
+            style={[
+              styles.remove,
+              { backgroundColor: colors.dangerTint, borderColor: colors.dangerBorder },
+              props.dictation.listening && styles.disabled,
+            ]}
+          >
+            <TrashIcon color={colors.danger} />
+            <Text style={[styles.removeText, { color: colors.danger }]}>Remove card</Text>
+          </Pressable>
+        )}
       </ScrollView>
       <DictationBar dictation={props.dictation} />
       <View style={[styles.footer, { borderColor: colors.border }]}>
         <DictateButton dictation={props.dictation} />
         <View style={styles.spacer} />
+        <PillButton label="Discard" variant="outline" disabled={props.dictation.listening} onPress={props.onDiscard} />
         <PillButton
-          label={props.editing ? 'Remove card' : 'Discard'}
-          variant="outline"
-          disabled={props.dictation.listening}
-          onPress={props.editing ? props.onRemove : props.onDiscard}
-        />
-        <PillButton
-          label={props.editing ? 'Done' : 'Add card'}
+          label={written ? 'Done' : 'Add card'}
           disabled={!ready || props.dictation.listening}
           onPress={() => props.onAdd(kind === 'flashcard' ? { flashcard } : { cloze })}
         />
@@ -327,6 +349,22 @@ const styles = StyleSheet.create({
   },
   makeBlank: {
     alignSelf: 'flex-start',
+  },
+  remove: {
+    height: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderRadius: 16,
+  },
+  removeText: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 15,
+  },
+  disabled: {
+    opacity: 0.4,
   },
   preview: {
     borderWidth: StyleSheet.hairlineWidth,

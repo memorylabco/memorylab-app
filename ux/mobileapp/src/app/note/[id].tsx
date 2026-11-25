@@ -36,6 +36,7 @@ export default function NoteScreen() {
       key={stored.note.id}
       heading="Edit note"
       initial={draftOf(stored.note)}
+      drafts
       decks={stored.decks}
       knownTags={stored.tags}
       onClose={close}
