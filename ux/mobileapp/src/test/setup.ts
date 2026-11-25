@@ -16,6 +16,10 @@ jest.mock('expo-network', () => require('./fakes').fakeNetwork);
 jest.mock('expo-notifications', () => require('./fakes').fakeNotifications);
 jest.mock('@react-native-community/datetimepicker', () => require('./fakes').fakeDateTimePicker);
 jest.mock('react-native/Libraries/Utilities/dismissKeyboard', () => require('./fakes').fakeDismissKeyboard);
+jest.mock('react-native/Libraries/Utilities/NativeAppearance', () => require('./fakes').fakeAppearance);
+// React Native's preset fixes useColorScheme at light; the real one reads the fake appearance.
+jest.unmock('react-native/Libraries/Utilities/useColorScheme');
+jest.mock('react-native/Libraries/Components/StatusBar/NativeStatusBarManagerIOS', () => require('./fakes').fakeStatusBarManager);
 
 beforeEach(() => {
   resetFakes();

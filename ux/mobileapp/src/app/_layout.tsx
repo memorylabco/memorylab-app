@@ -11,6 +11,7 @@ import { DailyReminders } from '@/reminders/dailyReminder';
 import { openAppDatabase } from '@/storage/database';
 import { ContentSync } from '@/sync/useContentSync';
 import { dark, fontAssets, light } from '@/theme';
+import { useThemeChoice } from '@/themeChoice';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -47,7 +48,9 @@ function Routes() {
   const { status, readSessionAgain } = useAuth();
   const [fontsLoaded, fontError] = useFonts(fontAssets);
   const [database, setDatabase] = useState<'opening' | 'ready' | Error>('opening');
-  const ready = (fontsLoaded || fontError != null) && database !== 'opening' && status !== 'loading';
+  // Drawing before the theme is applied would flash the phone's appearance.
+  const theme = useThemeChoice();
+  const ready = (fontsLoaded || fontError != null) && database !== 'opening' && status !== 'loading' && theme !== undefined;
 
   useEffect(() => {
     openAppDatabase().then(
@@ -85,6 +88,7 @@ function Routes() {
           <Stack.Screen name="dictation-language" />
           <Stack.Screen name="notes-per-session" />
           <Stack.Screen name="hard-interval" />
+          <Stack.Screen name="theme" />
           <Stack.Screen name="revision" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="deck/[id]" />
           <Stack.Screen name="new-deck" options={{ presentation: 'modal' }} />

@@ -9,12 +9,13 @@ import { fonts, useColors } from '@/theme';
 type Props<T> = {
   title: string;
   text: string;
-  choices: { value: T; label: string }[];
-  chosen: T;
+  choices: readonly { value: T; label: string }[];
+  chosen: T | undefined;
   onChoose: (value: T) => void;
+  message?: string;
 };
 
-export function ChoiceScreen<T>({ title, text, choices, chosen, onChoose }: Props<T>) {
+export function ChoiceScreen<T>({ title, text, choices, chosen, onChoose, message }: Props<T>) {
   const colors = useColors();
   const router = useRouter();
 
@@ -28,6 +29,11 @@ export function ChoiceScreen<T>({ title, text, choices, chosen, onChoose }: Prop
           {title}
         </Text>
         <Text style={[styles.text, { color: colors.secondary }]}>{text}</Text>
+        {message && (
+          <Text accessibilityRole="alert" style={[styles.message, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+            {message}
+          </Text>
+        )}
         <View
           accessibilityRole="radiogroup"
           accessibilityLabel={title}
@@ -65,6 +71,7 @@ const styles = StyleSheet.create({
   back: { width: 44, height: 44, borderRadius: 22, marginLeft: -8, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
   text: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
+  message: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 12 },
   card: { borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8 },
   rowLabel: { flex: 1, fontFamily: fonts.bodySemiBold, fontSize: 15 },

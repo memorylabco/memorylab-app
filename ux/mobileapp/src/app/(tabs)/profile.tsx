@@ -20,6 +20,7 @@ import { documentsToPush } from '@/storage/content';
 import { type Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet } from '@/theme';
+import { themeNames, useThemeChoice } from '@/themeChoice';
 
 const unsyncedCount = (db: Database, userId: string) => documentsToPush(db, userId).length;
 
@@ -33,6 +34,8 @@ export default function ProfileScreen() {
   const dictationLanguage = useDictationLanguage();
   const dictationLanguageShown =
     dictationLanguage === null ? 'Couldn’t read' : dictationLanguage && languageName(dictationLanguage);
+  const theme = useThemeChoice();
+  const themeShown = theme === null ? 'Couldn’t read' : theme && themeNames[theme];
   const [warning, setWarning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -101,6 +104,7 @@ export default function ProfileScreen() {
             )}
             <ChevronIcon color={colors.secondary} />
           </Pressable>
+          <ValueRow label="Theme" value={themeShown} onPress={() => router.push('/theme')} />
         </View>
 
         <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
@@ -165,17 +169,17 @@ export default function ProfileScreen() {
   );
 }
 
-function ValueRow({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+function ValueRow({ label, value, onPress }: { label: string; value: string | undefined; onPress: () => void }) {
   const colors = useColors();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${label}, ${value}`}
+      accessibilityLabel={value ? `${label}, ${value}` : label}
       onPress={onPress}
       style={[styles.row, styles.valueRow, styles.divided, { borderTopColor: colors.divider }]}
     >
       <Text style={[styles.rowLabel, styles.grow, { color: colors.ink }]}>{label}</Text>
-      <Text style={[styles.value, { color: colors.secondary }]}>{value}</Text>
+      {value && <Text style={[styles.value, { color: colors.secondary }]}>{value}</Text>}
       <ChevronIcon color={colors.secondary} />
     </Pressable>
   );

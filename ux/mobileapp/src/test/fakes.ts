@@ -23,19 +23,32 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 export const secureStore = new Map<string, string>();
 
 // A test can hold every read until it resolves this promise, or make reads fail.
-export const secureStoreReads = { held: undefined as Promise<void> | undefined, fail: false, failKey: undefined as string | undefined };
+export const secureStoreReads = {
+  held: undefined as Promise<void> | undefined,
+  // Or hold the answers to reads of one key, which hold the value stored when they were asked.
+  heldKey: undefined as { key: string; until: Promise<void> } | undefined,
+  fail: false,
+  failKey: undefined as string | undefined,
+};
 
-// A test can hold every write and delete until it resolves this promise.
-export const secureStoreWrites = { held: undefined as Promise<void> | undefined, failDeletes: false };
+// A test can hold every write and delete until it resolves this promise, or make them fail.
+export const secureStoreWrites = { held: undefined as Promise<void> | undefined, failSets: false, failDeletes: false };
 
 export const fakeSecureStore = {
   getItemAsync: async (key: string) => {
     await secureStoreReads.held;
+    if (secureStoreReads.heldKey?.key === key) {
+      const { until } = secureStoreReads.heldKey;
+      const value = secureStore.get(key) ?? null;
+      await until;
+      return value;
+    }
     if (secureStoreReads.fail || secureStoreReads.failKey === key) throw new Error('User interaction is not allowed.');
     return secureStore.get(key) ?? null;
   },
   setItemAsync: async (key: string, value: string) => {
     await secureStoreWrites.held;
+    if (secureStoreWrites.failSets) throw new Error('The Keychain could not save the item.');
     secureStore.set(key, value);
   },
   deleteItemAsync: async (key: string) => {
@@ -393,6 +406,73 @@ function FakeDateTimePicker(props: TimePickerProps) {
 
 export const fakeDateTimePicker = { __esModule: true, default: FakeDateTimePicker };
 
+// --- The phone's light or dark appearance ------------------------------------------
+
+type Scheme = 'light' | 'dark';
+
+// As on iOS: the phone's setting, and the app's override of it, which its windows and native views draw in.
+export const appearance = {
+  phone: 'light' as Scheme,
+  override: null as Scheme | null,
+  // The scheme React Native last told the app about.
+  reported: 'light' as Scheme,
+};
+
+const appScheme = () => appearance.override ?? appearance.phone;
+
+function reportAppearance() {
+  if (appScheme() === appearance.reported) return;
+  appearance.reported = appScheme();
+  DeviceEventEmitter.emit('appearanceChanged', { colorScheme: appearance.reported });
+}
+
+/** Turns the phone light or dark, as the user would in Settings, while the app runs. */
+export function setPhoneAppearance(scheme: Scheme) {
+  appearance.phone = scheme;
+  reportAppearance();
+}
+
+/** The scheme the phone draws the app's native views in, such as the keyboard, the time picker and alerts. */
+export const nativeAppearance = () => appScheme();
+
+/** A new launch's windows start with no override. */
+export function relaunchAppearance() {
+  appearance.override = null;
+  reportAppearance();
+}
+
+export const fakeAppearance = {
+  __esModule: true,
+  default: {
+    getColorScheme: () => appearance.reported,
+    setColorScheme(style: Scheme | 'auto' | 'unspecified') {
+      appearance.override = style === 'light' || style === 'dark' ? style : null;
+      reportAppearance();
+    },
+    addListener() {},
+    removeListeners() {},
+  },
+};
+
+// --- The status bar ----------------------------------------------------------------
+
+// React Native sends the style only when it changes, so it carries over between a file's tests as its own record does.
+export const statusBar = { style: undefined as string | undefined };
+
+export const fakeStatusBarManager = {
+  __esModule: true,
+  default: {
+    getConstants: () => ({ HEIGHT: 42 }),
+    getHeight: (callback: (result: { height: number }) => void) => callback({ height: 42 }),
+    addListener() {},
+    removeListeners() {},
+    setStyle(style?: string | null) {
+      statusBar.style = style ?? undefined;
+    },
+    setHidden() {},
+  },
+};
+
 // --- The phone's keyboard --------------------------------------------------------
 
 type KeyboardOwner = 'field' | 'page';
@@ -695,9 +775,11 @@ export const fakeFetch = async (
 export function resetFakes() {
   secureStore.clear();
   secureStoreReads.held = undefined;
+  secureStoreReads.heldKey = undefined;
   secureStoreReads.fail = false;
   secureStoreReads.failKey = undefined;
   secureStoreWrites.held = undefined;
+  secureStoreWrites.failSets = false;
   secureStoreWrites.failDeletes = false;
   google.cancels = false;
   google.fails = undefined;
@@ -747,5 +829,7 @@ export function resetFakes() {
   notifications.lastResponse = null;
   notificationTapListeners.clear();
   timePicker.shown = undefined;
+  appearance.phone = 'light';
+  relaunchAppearance();
   hideKeyboard();
 }

@@ -1,5 +1,5 @@
-import { useColorScheme } from 'react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
+import { setPhoneAppearance } from './test/fakes';
 import { signedIn } from './test/signedIn';
 
 beforeEach(signedIn);
@@ -12,7 +12,7 @@ const schemes = [
 test.each(schemes)(
   'in $scheme mode the text and the + button take the $scheme colours',
   async ({ scheme, ink, plus }) => {
-    jest.mocked(useColorScheme).mockReturnValue(scheme);
+    setPhoneAppearance(scheme);
     await renderRouter('./src/app');
 
     expect(screen.getByRole('header', { name: 'Memory Lab' })).toHaveStyle({ color: ink });

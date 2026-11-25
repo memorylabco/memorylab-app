@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRef } from 'react';
-import { useColorScheme } from 'react-native';
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { setPhoneAppearance } from '../test/fakes';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 
 const { openPages }: typeof import('../../__mocks__/react-native-webview') = require('react-native-webview');
@@ -56,7 +56,7 @@ const schemes = [
 ] as const;
 
 test.each(schemes)('in $scheme mode shows the text in the $scheme colours', async ({ scheme, ink, background, webView }) => {
-  jest.mocked(useColorScheme).mockReturnValue(scheme);
+  setPhoneAppearance(scheme);
   const { document } = await openNote('# Verbs\n\n**ser** and estar');
   const window = document.defaultView!;
 
@@ -67,12 +67,10 @@ test.each(schemes)('in $scheme mode shows the text in the $scheme colours', asyn
 });
 
 test('takes the dark colours when the phone turns dark with the note open', async () => {
-  jest.mocked(useColorScheme).mockReturnValue('light');
-  const { document, rerender } = await openNote('Mitochondria have two membranes.');
+  const { document } = await openNote('Mitochondria have two membranes.');
   const paragraph = document.querySelector('.ProseMirror p')!;
 
-  jest.mocked(useColorScheme).mockReturnValue('dark');
-  await rerender(<NoteEditor markdown="Mitochondria have two membranes." />);
+  await act(() => setPhoneAppearance('dark'));
 
   await waitFor(() => expect(document.defaultView!.getComputedStyle(paragraph).color).toBe('rgb(243, 239, 234)'));
 });
