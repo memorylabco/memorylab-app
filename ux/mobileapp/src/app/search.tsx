@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -14,7 +14,7 @@ import { Highlighted, NoteRow } from '@/components/NoteRow';
 import { TextField } from '@/components/TextField';
 import { deckTitle, deckTitles, snippet, textOf, titleOf, ungrouped } from '@/notes/notes';
 import { plainText } from '@/notes/plainText';
-import { allNotes, searchCards, searchDecks, searchNotes, type CardMatch } from '@/storage/content';
+import { noteCounts, searchCards, searchDecks, searchNotes, type CardMatch } from '@/storage/content';
 import type { Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -37,10 +37,8 @@ function cardText({ note, card }: CardMatch) {
 
 function results(db: Database, userId: string, query: string): Results {
   const titles = deckTitles(db, userId);
-  const counts = new Map<string, number>();
-  for (const note of allNotes(db, userId)) {
-    if (typeof note.topicId === 'string') counts.set(note.topicId, (counts.get(note.topicId) ?? 0) + 1);
-  }
+  const decks = searchDecks(db, userId, query);
+  const counts = noteCounts(db, userId, decks.map((deck) => deck.id));
   return {
     notes: searchNotes(db, userId, query).map((note) => ({
       kind: 'note',
@@ -53,7 +51,7 @@ function results(db: Database, userId: string, query: string): Results {
       id: `${match.note.id}:${match.card}`,
       match,
     })),
-    decks: searchDecks(db, userId, query).map((deck) => ({
+    decks: decks.map((deck) => ({
       kind: 'deck',
       id: deck.id,
       title: typeof deck.title === 'string' && deck.title ? deck.title : 'Untitled deck',
@@ -104,12 +102,23 @@ function DeckResult({ deck, place, query }: { deck: DeckItem; place: Place; quer
 
 const nothing: Record<Filter, string> = { All: 'Nothing matches', Notes: 'No notes match', Cards: 'No cards match', Decks: 'No decks match' };
 
+const typingPause = 200;
+
 export default function SearchScreen() {
   const colors = useColors();
   const router = useRouter();
   const [text, setText] = useState('');
+  const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('All');
-  const query = text.trim();
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(typing.current), []);
+  const changeText = (next: string) => {
+    setText(next);
+    clearTimeout(typing.current);
+    const typed = next.trim();
+    if (typed) typing.current = setTimeout(() => setQuery(typed), typingPause);
+    else setQuery('');
+  };
   const found = useContent(
     useCallback((db: Database, userId: string) => (query ? results(db, userId, query) : none), [query]),
   );
@@ -136,7 +145,7 @@ export default function SearchScreen() {
             returnKeyType="search"
             clearButtonMode="while-editing"
             value={text}
-            onChangeText={setText}
+            onChangeText={changeText}
             style={[styles.input, { color: colors.ink }]}
           />
         </View>

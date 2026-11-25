@@ -21,6 +21,10 @@ export const content = sqliteTable(
     titleLower: text('title_lower').notNull(),
     contentLower: text('content_lower').notNull(),
     pendingPush: integer('pending_push', { mode: 'boolean' }).notNull(),
+    // Null in rows stored before they were added, until the database is opened.
+    frontLower: text('front_lower'),
+    backLower: text('back_lower'),
+    clozeLower: text('cloze_lower'),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.id] }),

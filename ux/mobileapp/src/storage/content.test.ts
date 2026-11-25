@@ -1,4 +1,9 @@
+import { sql } from 'drizzle-orm';
+import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
+
+import migrations from '../../drizzle/migrations';
 import { openDatabase, type Database } from './database';
+import { openDriver } from './driver';
 import {
   allNotes,
   archivedDecks,
@@ -10,6 +15,7 @@ import {
   dueNotes,
   getDocument,
   notesByDeck,
+  searchCards,
   searchDecks,
   searchNotes,
   tags,
@@ -272,6 +278,35 @@ test('search treats % and _ as plain characters', () => {
 
   expect(ids(searchNotes(db, alice, '0%'))).toEqual(['percent']);
   expect(ids(searchNotes(db, alice, 'e_c'))).toEqual(['underscore']);
+});
+
+test('a note stored before card text was kept for search is found by its card text, and is not pushed again', async () => {
+  const name = 'before-card-search.db';
+  const before = openDriver(name);
+  await migrate(before, { ...migrations, journal: { ...migrations.journal, entries: migrations.journal.entries.slice(0, 2) } });
+  const stored = {
+    id: 'old',
+    userId: alice,
+    contentType: 'note',
+    title: 'Gefühle',
+    content: '',
+    flashcard: { front: 'Was ist ÄRGER?', back: 'Une ÉCOLE' },
+    cloze: { text: 'L’{{ÉTÉ}} est chaud' },
+    createdAt: 1,
+    updatedAt: 1,
+    _deleted: false,
+  };
+  before.run(sql`
+    insert into content (user_id, id, document, content_type, deleted, archived, topic_id, next_review_date, title_lower, content_lower, pending_push)
+    values (${alice}, 'old', ${JSON.stringify(stored)}, 'note', 0, 0, null, null, 'gefühle', '', 0)
+  `);
+
+  const db = await openDatabase(name);
+
+  expect(searchCards(db, alice, 'ärger')).toEqual([{ note: stored, card: 'flashcard' }]);
+  expect(searchCards(db, alice, 'école')).toEqual([{ note: stored, card: 'flashcard' }]);
+  expect(searchCards(db, alice, 'été')).toEqual([{ note: stored, card: 'cloze' }]);
+  expect(documentsToPush(db, alice)).toEqual([]);
 });
 
 test('a search for nothing returns all notes', () => {

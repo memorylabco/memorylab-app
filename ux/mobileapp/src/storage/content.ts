@@ -6,7 +6,7 @@ import {
   type Checkpoint,
   type ContentDocument,
 } from '@memorylab/core';
-import { and, eq, lte, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull, lte, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 
 import type { Database } from './database';
@@ -16,6 +16,17 @@ export type NewDocument = Pick<ContentDocument, 'id' | 'userId' | 'contentType'>
 
 function lowered(value: unknown) {
   return typeof value === 'string' ? value.toLowerCase() : '';
+}
+
+// SQLite's lower() and LIKE fold only ASCII, so search matches on copies lowered here.
+function loweredColumns(doc: ContentDocument) {
+  return {
+    titleLower: lowered(doc.title),
+    contentLower: lowered(doc.content),
+    frontLower: lowered(doc.flashcard?.front),
+    backLower: lowered(doc.flashcard?.back),
+    clozeLower: lowered(doc.cloze?.text),
+  };
 }
 
 function columnsOf(doc: ContentDocument, pendingPush = true) {
@@ -28,11 +39,25 @@ function columnsOf(doc: ContentDocument, pendingPush = true) {
     archived: doc.isArchived === true,
     topicId: typeof doc.topicId === 'string' ? doc.topicId : null,
     nextReviewDate: typeof doc.reviewData?.nextReviewDate === 'string' ? doc.reviewData.nextReviewDate : null,
-    // SQLite's lower() and LIKE fold only ASCII, so search matches on copies lowered here.
-    titleLower: lowered(doc.title),
-    contentLower: lowered(doc.content),
+    ...loweredColumns(doc),
     pendingPush,
   };
+}
+
+export function fillLoweredColumns(db: Database): void {
+  const rows = db
+    .select({ userId: content.userId, id: content.id, document: content.document })
+    .from(content)
+    .where(isNull(content.frontLower))
+    .all();
+  db.transaction((tx) => {
+    for (const row of rows) {
+      tx.update(content)
+        .set(loweredColumns(row.document))
+        .where(and(eq(content.userId, row.userId), eq(content.id, row.id)))
+        .run();
+    }
+  });
 }
 
 export function createDocument(db: Database, doc: NewDocument): ContentDocument {
@@ -199,16 +224,14 @@ export function dueNotes(db: Database, userId: string, by: Date = new Date()): C
   return documents(db, userId, ...isNote, lte(content.nextReviewDate, by.toISOString()), notInArchivedDeck(db));
 }
 
+// instr, unlike LIKE, gives % and _ no meaning.
+const contains = (column: SQLWrapper, text: string) => ne(sql`instr(${column}, ${text})`, 0);
+
 // Matches the raw markdown, as the web's search does.
 export function searchNotes(db: Database, userId: string, query: string): ContentDocument[] {
   const text = query.trim().toLowerCase();
   if (!text) return allNotes(db, userId);
-  return documents(
-    db,
-    userId,
-    ...isNote,
-    or(ne(sql`instr(${content.titleLower}, ${text})`, 0), ne(sql`instr(${content.contentLower}, ${text})`, 0))!,
-  );
+  return documents(db, userId, ...isNote, or(contains(content.titleLower, text), contains(content.contentLower, text))!);
 }
 
 export type CardMatch = { note: ContentDocument; card: 'flashcard' | 'cloze' };
@@ -216,13 +239,29 @@ export type CardMatch = { note: ContentDocument; card: 'flashcard' | 'cloze' };
 export function searchCards(db: Database, userId: string, query: string): CardMatch[] {
   const text = query.trim().toLowerCase();
   if (!text) return [];
-  const has = (value: unknown) => lowered(value).includes(text);
-  return allNotes(db, userId).flatMap((note) => {
-    const found: CardMatch[] = [];
-    if (has(note.flashcard?.front) || has(note.flashcard?.back)) found.push({ note, card: 'flashcard' });
-    if (has(note.cloze?.text)) found.push({ note, card: 'cloze' });
-    return found;
-  });
+  const flashcard = or(contains(content.frontLower, text), contains(content.backLower, text))!;
+  const cloze = contains(content.clozeLower, text);
+  return db
+    .select({ note: content.document, flashcard, cloze })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.deleted, false), ...isNote, or(flashcard, cloze)))
+    .all()
+    .flatMap((row): CardMatch[] => [
+      ...(row.flashcard ? [{ note: row.note, card: 'flashcard' as const }] : []),
+      ...(row.cloze ? [{ note: row.note, card: 'cloze' as const }] : []),
+    ]);
+}
+
+/** Counts each deck's notes, as allNotes lists them. */
+export function noteCounts(db: Database, userId: string, deckIds: string[]): Map<string, number> {
+  if (deckIds.length === 0) return new Map();
+  const rows = db
+    .select({ deckId: content.topicId, notes: count() })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.deleted, false), ...isNote, inArray(content.topicId, deckIds)))
+    .groupBy(content.topicId)
+    .all();
+  return new Map(rows.map((row) => [row.deckId!, row.notes]));
 }
 
 const isActiveDeck = [eq(content.contentType, 'deck'), eq(content.archived, false)];
@@ -230,7 +269,7 @@ const isActiveDeck = [eq(content.contentType, 'deck'), eq(content.archived, fals
 export function searchDecks(db: Database, userId: string, query: string): ContentDocument[] {
   const text = query.trim().toLowerCase();
   if (!text) return [];
-  return documents(db, userId, ...isActiveDeck, ne(sql`instr(${content.titleLower}, ${text})`, 0));
+  return documents(db, userId, ...isActiveDeck, contains(content.titleLower, text));
 }
 
 export function decks(db: Database, userId: string): ContentDocument[] {

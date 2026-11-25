@@ -1,4 +1,4 @@
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 import { clearSession, saveSession } from './auth/session';
 import {
@@ -18,6 +18,7 @@ import { signedIn } from './test/signedIn';
 const otherUser = 'uid-2';
 
 beforeEach(async () => {
+  jest.useFakeTimers();
   await signedIn();
   const db = await openAppDatabase();
   db.delete(content).run();
@@ -41,8 +42,17 @@ function deck(id: string, title: string): NewDocument {
 const searchBox = () => screen.getByLabelText('Search notes');
 const result = (title: string) => screen.queryByRole('link', { name: title });
 
-async function search(text: string) {
+const pause = 200;
+
+const wait = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+
+async function type(text: string) {
   await fireEvent.changeText(searchBox(), text);
+}
+
+async function search(text: string) {
+  await type(text);
+  await wait(pause);
 }
 
 describe('search', () => {
@@ -72,6 +82,62 @@ describe('search', () => {
     expect(await screen.findByText('Notes · 1')).toBeVisible();
     expect(result('Mitosis vs meiosis')).toBeVisible();
     expect(result('Cellular respiration')).toBeNull();
+  });
+
+  test('searches once typing pauses, for the last text typed', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await type('mito');
+    await wait(pause / 2);
+    await type('mitos');
+    await wait(pause / 2);
+
+    expect(screen.queryByText(/^Notes ·/)).toBeNull();
+    expect(screen.getByText('Search your notes, cards and decks.')).toBeVisible();
+
+    await wait(pause / 2);
+
+    expect(screen.getByText('Notes · 1')).toBeVisible();
+    expect(result('Mitosis vs meiosis')).toBeVisible();
+  });
+
+  test('keeps the last results while typing goes on, and never shows results for text typed before the last', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+    await search('cap');
+    expect(screen.getByText('Notes · 1')).toBeVisible();
+
+    await type('mitos');
+    await wait(pause / 2);
+    await type('mitoc');
+    await wait(pause / 2);
+
+    expect(result('CAP theorem')).toBeVisible();
+    expect(result('Mitosis vs meiosis')).toBeNull();
+
+    await wait(pause / 2);
+
+    expect(screen.getByText('Notes · 2')).toBeVisible();
+    expect(result('Mitochondria — structure')).toBeVisible();
+    expect(result('Cellular respiration')).toBeVisible();
+    expect(result('Mitosis vs meiosis')).toBeNull();
+    expect(result('CAP theorem')).toBeNull();
+  });
+
+  test('clearing the field shows at once what search looks through, even before typing pauses', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+    await search('mito');
+
+    await type('');
+
+    expect(screen.getByText('Search your notes, cards and decks.')).toBeVisible();
+    expect(screen.queryByRole('link')).toBeNull();
+
+    await type('cap');
+    await type('');
+    await wait(pause);
+
+    expect(screen.getByText('Search your notes, cards and decks.')).toBeVisible();
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   test('ignores case', async () => {
@@ -189,6 +255,84 @@ describe('search for cards and decks', () => {
     expect(result(cloze)).toBeVisible();
   });
 
+  test('finds cards and decks by letters outside English, ignoring their case', async () => {
+    await seed(
+      deck('economics', 'Économie'),
+      note('anger', 'Gefühle', { flashcard: { front: 'Was ist Ärger?', back: 'Anger' } }),
+      note('school', 'French', { flashcard: { front: 'What is a school?', back: 'Une ÉCOLE' } }),
+      note('summer', 'Seasons', { cloze: { text: 'L’{{ÉTÉ}} est chaud' } }),
+    );
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('ärger');
+    expect(result('Flashcard: Was ist Ärger?')).toBeVisible();
+
+    await search('école');
+    expect(result('Flashcard: What is a school?')).toBeVisible();
+
+    await search('été');
+    expect(result('Cloze: L’___ est chaud')).toBeVisible();
+
+    await search('économie');
+    expect(result('Économie')).toBeVisible();
+  });
+
+  test('a % or _ in the query matches only itself in a card', async () => {
+    await seed(
+      note('percent', 'Percent', { flashcard: { front: 'Is it 100% sure?', back: '' } }),
+      note('thousand', 'Thousand', { flashcard: { front: 'Is it 1000 sure?', back: '' } }),
+      note('underscore', 'Underscore', { cloze: { text: 'snake_case names {{variables}}' } }),
+      note('space', 'Space', { cloze: { text: 'snake case names {{words}}' } }),
+    );
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('0%');
+    expect(screen.getByText('Cards · 1')).toBeVisible();
+    expect(result('Flashcard: Is it 100% sure?')).toBeVisible();
+
+    await search('e_c');
+    expect(screen.getByText('Cards · 1')).toBeVisible();
+    expect(result('Cloze: snake_case names ___')).toBeVisible();
+  });
+
+  test('a note whose flashcard and cloze both match is listed under Cards once for each', async () => {
+    await seed(
+      note('both', 'Mitosis', {
+        flashcard: { front: 'Mitosis makes?', back: 'Two cells' },
+        cloze: { text: 'Mitosis makes {{two}} cells' },
+      }),
+    );
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('mitosis makes');
+
+    expect(screen.getByText('Cards · 2')).toBeVisible();
+    expect(result('Flashcard: Mitosis makes?')).toBeVisible();
+    expect(result('Cloze: Mitosis makes ___ cells')).toBeVisible();
+  });
+
+  test('a deck result counts the deck’s live notes, and none of another account’s', async () => {
+    await seed(
+      deck('genetics', 'Cell genetics'),
+      note('genes', 'Genes', { topicId: 'genetics' }),
+      note('archived', 'Archived', { topicId: 'cell', isArchived: true }),
+      note('deleted', 'Deleted', { topicId: 'cell' }),
+      { ...note('theirs', 'Theirs', { topicId: 'cell' }), userId: otherUser },
+    );
+    deleteDocument(await openAppDatabase(), user.id, 'deleted');
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('cell');
+
+    expect(screen.getByText('Decks · 2')).toBeVisible();
+    expect(result('Cell Biology')).toHaveTextContent(/3 notes$/);
+    expect(result('Cell genetics')).toHaveTextContent(/1 note$/);
+
+    await search('mitochondria');
+
+    expect(result('Mitochondria')).toHaveTextContent(/0 notes$/);
+  });
+
   test('a flashcard with no front shows its note’s title, as its revision card does, and not its answer', async () => {
     await seed(note('atp', 'ATP synthase', { flashcard: { front: '', back: 'Makes ATP from a proton gradient' } }));
     await renderRouter('./src/app', { initialUrl: '/search' });
@@ -267,6 +411,20 @@ describe('search for cards and decks', () => {
     await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
 
     expect(screen).toHavePathname('/search');
+  });
+
+  test('coming back to search shows its results at once, with a note added meanwhile', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+    await search('cristae');
+    await fireEvent.press(screen.getByRole('link', { name: flashcard }));
+
+    await seed(note('folds', 'Folds of cristae'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
+
+    expect(screen).toHavePathname('/search');
+    expect(result(flashcard)).toBeVisible();
+    expect(result('Folds of cristae')).toBeVisible();
   });
 
   test('a cloze result opens its revision card as a cloze', async () => {
