@@ -141,3 +141,13 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
 
   return { listening, language: chosenLanguage ?? undefined, heard, problem, start, stop };
 }
+
+/** Dictation for a `CardEditor`, which takes what is heard while it is open; `onHeard` takes it otherwise. */
+export function useCardDictation(onHeard?: (text: string) => void) {
+  const card = useRef<((text: string) => void) | null>(null);
+  const dictation = useDictation((text) => (card.current ?? onHeard)?.(text));
+  const onDictationTarget = useCallback((target: ((text: string) => void) | null) => {
+    card.current = target;
+  }, []);
+  return { dictation, onDictationTarget };
+}

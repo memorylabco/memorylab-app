@@ -172,6 +172,33 @@ test('answering a card in revision reaches the server', async () => {
   await waitFor(() => expect(server.get('n1')?.reviewData.nextReviewDate).not.toBe(due));
 });
 
+test('a card edited offline in revision reaches the server when the phone reconnects, still due as it was', async () => {
+  const due = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  server.save({
+    id: 'n1',
+    title: 'Mitochondria',
+    content: 'Two membranes.',
+    flashcard: { front: 'What folds into cristae?', back: 'The inner membrane', hint: '' },
+    reviewData: { easeFactor: 2.5, interval: 1, repetitions: 1, nextReviewDate: due },
+  });
+  await renderRouter('./src/app', { initialUrl: '/' });
+  await waitFor(() => expect(getDocument(db, user.id, 'n1')).toBeDefined());
+  await act(async () => setOffline(true));
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Revise' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Start/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit flashcard' }));
+  await fireEvent.changeText(screen.getByLabelText('Back'), 'The inner one');
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await act(async () => {});
+  expect(server.get('n1')?.flashcard.back).toBe('The inner membrane');
+  await act(async () => setOffline(false));
+
+  await waitFor(() =>
+    expect(server.get('n1')).toMatchObject({ flashcard: { back: 'The inner one' }, reviewData: { nextReviewDate: due } }),
+  );
+});
+
 test('a deck archived on the phone reaches the server archived, and unarchived when unarchived', async () => {
   deck('d-gen', 'Genetics');
   await renderRouter('./src/app', { initialUrl: '/decks' });

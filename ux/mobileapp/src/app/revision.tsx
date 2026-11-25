@@ -6,8 +6,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { CardEditor, type CardKind } from '@/capture/CardEditor';
+import { draftOf, storedCloze } from '@/capture/draft';
+import { NoteTextEditor } from '@/capture/NoteTextEditor';
+import { useCardDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
-import { CloseIcon } from '@/components/icons';
+import { CloseIcon, PencilIcon } from '@/components/icons';
+import { useKeyboardLift } from '@/components/keyboardLift';
 import { plural } from '@/decks/library';
 import { deckTitle, deckTitles, titleOf } from '@/notes/notes';
 import { Inline, Markdown } from '@/revise/Markdown';
@@ -26,7 +31,7 @@ import {
   type Exercise,
   type RevisionSettings,
 } from '@/revise/revision';
-import { archivedDecks, getDocument } from '@/storage/content';
+import { archivedDecks, getDocument, updateDocument } from '@/storage/content';
 import { appDatabase, type Database } from '@/storage/database';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
@@ -71,13 +76,17 @@ const archivedDeckIds = (db: Database, userId: string) =>
     .sort()
     .join(',');
 
+type Editing = { note: ContentDocument; exercise: Exercise };
+
 function RevisionSession({ cards: sessionCards, settings, startedAt, single }: Session) {
   const colors = useColors();
   const endSession = useEndSession();
   const write = useWrite();
+  const aboveKeyboard = useKeyboardLift();
   const [cards, setCards] = useState(sessionCards);
   const [index, setIndex] = useState(0);
   const [tally, setTally] = useState({ Easy: 0, Hard: 0 });
+  const [editing, setEditing] = useState<Editing | null>(null);
   const paused = useContent(archivedDeckIds);
 
   // A deck archived during a session, as by a sync, takes its cards not yet answered with it.
@@ -101,11 +110,84 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
     else setIndex((current) => current + 1);
   };
 
+  const saveEdit = (noteId: string, changes: Partial<ContentDocument>) => {
+    const edited = write((db, userId) => updateDocument(db, userId, noteId, changes));
+    setCards((current) => current.map((shown) => (shown.note.id === noteId ? { ...shown, note: edited } : shown)));
+    setEditing(null);
+  };
+
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-      <Progress position={index + 1} total={cards.length} />
-      <CardView key={card.note.id} card={card} settings={settings} onAnswer={answer} />
+    <SafeAreaView style={[styles.grow, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
+      <View style={styles.grow} onLayout={aboveKeyboard.onLayout}>
+        <View
+          style={styles.session}
+          accessibilityElementsHidden={editing !== null}
+          importantForAccessibility={editing ? 'no-hide-descendants' : 'auto'}
+        >
+          <Progress position={index + 1} total={cards.length} />
+          <CardView
+            key={card.note.id}
+            card={card}
+            settings={settings}
+            onAnswer={answer}
+            onEdit={(exercise) => setEditing({ note: card.note, exercise })}
+          />
+        </View>
+        {editing && (
+          <View style={[StyleSheet.absoluteFill, { bottom: aboveKeyboard.lift }]}>
+            {editing.exercise === 'note' ? (
+              <NoteTextEditor
+                initial={draftOf(editing.note)}
+                onSave={(fields) => saveEdit(editing.note.id, fields)}
+                onCancel={() => setEditing(null)}
+              />
+            ) : (
+              <EditCard
+                note={editing.note}
+                kind={editing.exercise}
+                onSave={(changes) => saveEdit(editing.note.id, changes)}
+                onCancel={() => setEditing(null)}
+              />
+            )}
+          </View>
+        )}
+      </View>
     </SafeAreaView>
+  );
+}
+
+function EditCard({
+  note,
+  kind,
+  onSave,
+  onCancel,
+}: {
+  note: ContentDocument;
+  kind: CardKind;
+  onSave(changes: Partial<ContentDocument>): void;
+  onCancel(): void;
+}) {
+  const { dictation, onDictationTarget } = useCardDictation();
+  const [saveFailed, setSaveFailed] = useState(false);
+  const { flashcard, cloze } = draftOf(note);
+  return (
+    <CardEditor
+      kind={kind}
+      kinds={[kind]}
+      flashcard={flashcard}
+      cloze={cloze}
+      dictation={dictation}
+      onDictationTarget={onDictationTarget}
+      saveFailed={saveFailed}
+      onAdd={(card) => {
+        try {
+          onSave('flashcard' in card ? card : { cloze: storedCloze(card.cloze) });
+        } catch {
+          setSaveFailed(true);
+        }
+      }}
+      onDiscard={onCancel}
+    />
   );
 }
 
@@ -170,10 +252,12 @@ function CardView({
   card,
   settings,
   onAnswer,
+  onEdit,
 }: {
   card: Card;
   settings: RevisionSettings;
   onAnswer: (response: ReviewResponse) => void;
+  onEdit: (exercise: Exercise) => void;
 }) {
   const { note, deck } = card;
   const colors = useColors();
@@ -191,6 +275,11 @@ function CardView({
     setRevealed(false);
     setMenuOpen(false);
   };
+  const edit = () => {
+    setMenuOpen(false);
+    onEdit(exercise);
+  };
+  const editLabel = `Edit ${exerciseNames[exercise]}`;
 
   return (
     <ScrollView contentContainerStyle={styles.body}>
@@ -203,25 +292,33 @@ function CardView({
             <Chip exercise={exercise} colors={colors} />
             {deck && <Text style={[styles.deck, { color: colors.secondary }]}>{deck}</Text>}
           </View>
-          {revealed && exercise !== 'flashcard' ? (
-            <Pressable accessibilityRole="button" onPress={() => setRevealed(false)} style={styles.topAction}>
-              <Text style={[styles.topActionText, { color: colors.secondary }]}>Hide</Text>
-            </Pressable>
-          ) : (
-            !revealed &&
-            others.length > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="More options"
-                onPress={() => setMenuOpen((open) => !open)}
-                style={styles.topAction}
-              >
-                <Svg width={20} height={20} viewBox="0 0 24 24" fill={colors.secondary}>
-                  <Path d="M5 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z" />
-                </Svg>
-              </Pressable>
-            )
-          )}
+          <View style={styles.topActions}>
+            {revealed ? (
+              <>
+                <Pressable accessibilityRole="button" accessibilityLabel={editLabel} onPress={edit} style={styles.topAction}>
+                  <PencilIcon color={colors.secondary} />
+                </Pressable>
+                {exercise !== 'flashcard' && (
+                  <Pressable accessibilityRole="button" onPress={() => setRevealed(false)} style={styles.topAction}>
+                    <Text style={[styles.topActionText, { color: colors.secondary }]}>Hide</Text>
+                  </Pressable>
+                )}
+              </>
+            ) : (
+              others.length > 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="More options"
+                  onPress={() => setMenuOpen((open) => !open)}
+                  style={styles.topAction}
+                >
+                  <Svg width={20} height={20} viewBox="0 0 24 24" fill={colors.secondary}>
+                    <Path d="M5 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z" />
+                  </Svg>
+                </Pressable>
+              )
+            )}
+          </View>
         </View>
         {menuOpen && (
           <View style={[styles.menu, { borderColor: colors.border }]}>
@@ -254,18 +351,28 @@ function CardView({
         {revealed ? (
           <Feedback note={note} settings={settings} colors={colors} onAnswer={onAnswer} />
         ) : (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              setRevealed(true);
-              setMenuOpen(false);
-            }}
-            style={[styles.reveal, { backgroundColor: colors.ink }]}
-          >
-            <Text style={[styles.buttonText, { color: colors.background }]}>
-              {exercise === 'flashcard' ? 'Show answer' : exercise === 'cloze' ? 'Reveal answers' : 'Show note'}
-            </Text>
-          </Pressable>
+          <View style={styles.revealRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={editLabel}
+              onPress={edit}
+              style={[styles.edit, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <PencilIcon color={colors.ink} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setRevealed(true);
+                setMenuOpen(false);
+              }}
+              style={[styles.reveal, styles.grow, { backgroundColor: colors.ink }]}
+            >
+              <Text style={[styles.buttonText, { color: colors.background }]}>
+                {exercise === 'flashcard' ? 'Show answer' : exercise === 'cloze' ? 'Reveal answers' : 'Show note'}
+              </Text>
+            </Pressable>
+          </View>
         )}
       </View>
     </ScrollView>
@@ -526,6 +633,13 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 20,
   },
+  grow: {
+    flex: 1,
+  },
+  session: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
   progressRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -636,12 +750,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     flexShrink: 1,
   },
+  topActions: {
+    flexDirection: 'row',
+    marginRight: -10,
+  },
   topAction: {
     minWidth: 44,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: -10,
   },
   topActionText: {
     fontFamily: fonts.bodySemiBold,
@@ -754,6 +871,18 @@ const styles = StyleSheet.create({
   footer: {
     fontFamily: fonts.body,
     fontSize: 13,
+  },
+  revealRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  edit: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   reveal: {
     height: 56,

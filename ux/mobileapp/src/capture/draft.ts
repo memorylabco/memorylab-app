@@ -43,6 +43,8 @@ export const clozeAnswers = (text: string) => [...text.matchAll(blank)].map((mat
 
 export const clozePreview = (text: string) => text.replace(blank, '_____');
 
+export const storedCloze = (cloze: Cloze) => ({ ...cloze, answers: clozeAnswers(cloze.text) });
+
 export const canAddFlashcard = (card: Flashcard) => card.front.trim() !== '' && card.back.trim() !== '';
 
 export const canAddCloze = (card: Cloze) => clozeAnswers(card.text).length > 0;
@@ -62,7 +64,7 @@ export function noteFields(draft: NoteDraft): NoteFields {
     tags: draft.tags,
     topicId: draft.deckId,
     ...(draft.flashcard && { flashcard: draft.flashcard }),
-    ...(draft.cloze && { cloze: { ...draft.cloze, answers: clozeAnswers(draft.cloze.text) } }),
+    ...(draft.cloze && { cloze: storedCloze(draft.cloze) }),
   };
 }
 

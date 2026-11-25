@@ -1,13 +1,12 @@
-import { useKeyboard } from '@10play/tentap-editor';
 import { usePreventRemove } from 'expo-router';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { CloseIcon, KeyboardDownIcon, TrashIcon } from '@/components/icons';
+import { CloseIcon, TrashIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
@@ -17,9 +16,10 @@ import { CardEditor, type CardKind } from './CardEditor';
 import { suggestForCapture, type CaptureInput } from './captureSuggest';
 import { canSave, hasWriting, noteFields, withTag, type NoteDraft } from './draft';
 import { linkedNotes, MIN_WORDS, noteWords } from './linkSuggestions';
-import { DictateButton, DictationBar, PillButton } from './parts';
+import { NoteToolbar } from './NoteToolbar';
+import { DictationBar, PillButton } from './parts';
 import { useAiGate, useAskOnPause } from './useAskOnPause';
-import { useDictation } from './useDictation';
+import { useCardDictation } from './useDictation';
 import { useLinkSuggestions } from './useLinkSuggestions';
 
 export type DeckOption = { id: string; title: string; color?: string };
@@ -58,7 +58,6 @@ export function NoteForm({
   const colors = useColors();
   const auth = useAuth();
   const editor = useRef<NoteEditorHandle>(null);
-  const { isKeyboardUp } = useKeyboard();
   const aboveKeyboard = useKeyboardLift();
   const [draft, setDraft] = useState(initial);
   const gate = useAiGate(drafts || suggestions);
@@ -71,19 +70,12 @@ export function NoteForm({
   const [card, setCard] = useState<CardKind | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const cardTarget = useRef<((text: string) => void) | null>(null);
   const [cardWritten, setCardWritten] = useState(false);
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const [closing, setClosing] = useState(false);
   const leavingOnSave = useRef(false);
 
-  const dictation = useDictation((text) => {
-    if (cardTarget.current) cardTarget.current(text);
-    else editor.current?.insertDictation(text);
-  });
-  const onDictationTarget = useCallback((target: ((text: string) => void) | null) => {
-    cardTarget.current = target;
-  }, []);
+  const { dictation, onDictationTarget } = useCardDictation((text) => editor.current?.insertDictation(text));
 
   const written = hasWriting(draft) || cardWritten || dictation.heard.trim() !== '';
   usePreventRemove(askToDiscard && written && !closing, ({ repeat }) => {
@@ -96,11 +88,6 @@ export function NoteForm({
     if (dictation.listening) dictation.stop();
     setDiscard(() => close);
   });
-
-  const hideKeyboard = () => {
-    editor.current?.blur();
-    Keyboard.dismiss();
-  };
 
   const update = (changes: Partial<NoteDraft>) => setDraft((current) => ({ ...current, ...changes }));
   const deck = decks.find((option) => option.id === draft.deckId);
@@ -365,28 +352,7 @@ export function NoteForm({
           </ScrollView>
 
           <DictationBar dictation={card === null ? dictation : { ...dictation, problem: null, listening: false }} />
-          <View style={[styles.toolbar, { borderColor: colors.border }]}>
-            <ToolButton label="Bold" onPress={() => editor.current?.toggleBold()}>
-              <Path d="M7 4h6a4 4 0 0 1 0 8H7z" />
-              <Path d="M7 12h7a4 4 0 0 1 0 8H7z" />
-            </ToolButton>
-            <ToolButton label="Bulleted list" onPress={() => editor.current?.toggleBulletList()}>
-              <Path d="M9 6h11M9 12h11M9 18h11" />
-              <Path d="M4 6h.01M4 12h.01M4 18h.01" />
-            </ToolButton>
-            <View style={styles.spacer} />
-            <DictateButton dictation={dictation} />
-            {isKeyboardUp && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Hide keyboard"
-                onPress={hideKeyboard}
-                style={[styles.tool, styles.hideKeyboard, { backgroundColor: colors.chip }]}
-              >
-                <KeyboardDownIcon color={colors.ink} />
-              </Pressable>
-            )}
-          </View>
+          <NoteToolbar editor={editor} dictation={dictation} />
         </View>
 
         {card !== null && (
@@ -445,17 +411,6 @@ function CardRow({ kind, text, onPress }: { kind: string; text: string; onPress(
       <Text numberOfLines={1} style={[styles.cardText, { color: colors.ink }]}>
         {text}
       </Text>
-    </Pressable>
-  );
-}
-
-function ToolButton({ label, onPress, children }: { label: string; onPress(): void; children: React.ReactNode }) {
-  const colors = useColors();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.tool}>
-      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-        {children}
-      </Svg>
     </Pressable>
   );
 }
@@ -655,27 +610,5 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 14,
     minHeight: 44,
-  },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  tool: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  spacer: {
-    flex: 1,
-  },
-  hideKeyboard: {
-    marginLeft: 4,
   },
 });

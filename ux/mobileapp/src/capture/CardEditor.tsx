@@ -33,11 +33,12 @@ type Props = {
   /** Where dictated words go while this editor is open. */
   onDictationTarget(target: ((text: string) => void) | null): void;
   /** Says whether either card has text, drafted or not, while this editor is open. */
-  onWritten(written: boolean): void;
+  onWritten?(written: boolean): void;
   onAdd(card: { flashcard: Flashcard } | { cloze: Cloze }): void;
   /** Closes the editor, leaving the card as it was when the editor opened. */
   onDiscard(): void;
-  onRemove(): void;
+  onRemove?(): void;
+  saveFailed?: boolean;
 };
 
 type Field = 'front' | 'back' | 'hint' | 'title' | 'text';
@@ -137,8 +138,8 @@ export function CardEditor(props: Props) {
 
   const { onWritten } = props;
   const hasWriting = cardHasWriting(flashcard, cloze);
-  useEffect(() => onWritten(hasWriting), [onWritten, hasWriting]);
-  useEffect(() => () => onWritten(false), [onWritten]);
+  useEffect(() => onWritten?.(hasWriting), [onWritten, hasWriting]);
+  useEffect(() => () => onWritten?.(false), [onWritten]);
 
   const switchTo = (next: CardKind) => {
     setKind(next);
@@ -174,6 +175,11 @@ export function CardEditor(props: Props) {
         </Text>
       </View>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        {props.saveFailed && (
+          <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+            Memory Lab couldn’t save this card. Try again.
+          </Text>
+        )}
         {props.kinds.length > 1 && (
           <View accessibilityRole="tablist" accessibilityLabel="Card type" style={[styles.tabs, { backgroundColor: colors.border }]}>
             {props.kinds.map((option) => (
@@ -235,7 +241,7 @@ export function CardEditor(props: Props) {
             )}
           </>
         )}
-        {written && (
+        {written && props.onRemove && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Remove card"
@@ -301,6 +307,13 @@ const styles = StyleSheet.create({
   },
   field: {
     gap: 6,
+  },
+  saveFailed: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    padding: 12,
+    borderRadius: 12,
   },
   drafting: {
     flexDirection: 'row',
