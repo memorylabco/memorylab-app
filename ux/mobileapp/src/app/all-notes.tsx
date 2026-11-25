@@ -1,35 +1,45 @@
+import type { ContentDocument } from '@memorylab/core';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { placeOf } from '@/components/cardRow';
 import { Chip } from '@/components/Chip';
 import { goBack } from '@/components/goBack';
 import { BackIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/components/icons';
-import { NoteList, type NoteRowData } from '@/components/NoteList';
+import { NoteRow, type NoteRowData } from '@/components/NoteRow';
 import { cardsLabel, deckTitle, deckTitles, editedLabel, snippet, textOf, titleOf } from '@/notes/notes';
 import { allNotes, tags } from '@/storage/content';
 import type { Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
-type Row = NoteRowData & { ungrouped: boolean; tags: unknown[]; sortTitle: string; createdAt: number; updatedAt: number };
+type Row = { note: ContentDocument; ungrouped: boolean; tags: unknown[]; sortTitle: string; createdAt: number; updatedAt: number };
 
-function rows(db: Database, userId: string): Row[] {
+function rows(db: Database, userId: string): { notes: Row[]; now: number } {
   const titles = deckTitles(db, userId);
-  const now = Date.now();
-  return allNotes(db, userId).map((note) => ({
+  return {
+    notes: allNotes(db, userId).map((note) => ({
+      note,
+      ungrouped: deckTitle(note, titles) === undefined,
+      tags: Array.isArray(note.tags) ? note.tags : [],
+      sortTitle: typeof note.title === 'string' ? note.title : '',
+      createdAt: note.createdAt || 0,
+      updatedAt: note.updatedAt || 0,
+    })),
+    now: Date.now(),
+  };
+}
+
+function rowData({ note, updatedAt }: Row, now: number): NoteRowData {
+  return {
     id: note.id,
     title: titleOf(note),
     snippet: snippet(textOf(note), ''),
     meta: cardsLabel(note),
-    edited: editedLabel(note.updatedAt, now),
-    ungrouped: deckTitle(note, titles) === undefined,
-    tags: Array.isArray(note.tags) ? note.tags : [],
-    sortTitle: typeof note.title === 'string' ? note.title : '',
-    createdAt: note.createdAt || 0,
-    updatedAt: note.updatedAt || 0,
-  }));
+    edited: editedLabel(updatedAt, now),
+  };
 }
 
 // The web's six sort options, named for the phone.
@@ -80,7 +90,7 @@ export default function AllNotesScreen() {
   const [tag, setTag] = useState<string>();
   const [sort, setSort] = useState(sorts[0]);
   const [open, setOpen] = useState<Menu>();
-  const notes = useContent(rows);
+  const { notes, now } = useContent(rows);
   const allTags = useContent(tags);
   const ungroupedNotes = notes.filter((note) => note.ungrouped);
   const shown = (onlyUngrouped ? ungroupedNotes : notes)
@@ -101,67 +111,72 @@ export default function AllNotesScreen() {
           <SearchIcon color={colors.ink} />
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.titleRow}>
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-            All notes
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Sort: ${sort.label}`}
-            accessibilityState={{ expanded: open === 'sort' }}
-            onPress={() => toggle('sort')}
-            style={styles.sort}
-          >
-            <Text style={[styles.sortText, { color: colors.body }]}>{sort.label}</Text>
-            <ChevronDownIcon color={colors.body} />
-          </Pressable>
-        </View>
-        {open === 'sort' && (
-          <SortMenu
-            current={sort}
-            onPick={(picked) => {
-              setSort(picked);
-              setOpen(undefined);
-            }}
-          />
-        )}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          <Chip label={`All · ${notes.length}`} selected={!onlyUngrouped} onPress={() => setOnlyUngrouped(false)} />
-          <Chip label={`Ungrouped · ${ungroupedNotes.length}`} selected={onlyUngrouped} onPress={() => setOnlyUngrouped(true)} />
-          {tag !== undefined && <Chip label={`#${tag}`} selected onPress={() => setTag(undefined)} />}
-          {allTags.length > 0 && <Chip label="Tags" selected={open === 'tags'} onPress={() => toggle('tags')} />}
-        </ScrollView>
-        {open === 'tags' && (
-          <View style={styles.tagList}>
-            {allTags
-              .filter((each) => each !== tag)
-              .map((each) => (
-                <Chip
-                  key={each}
-                  label={`#${each}`}
-                  selected={false}
-                  onPress={() => {
-                    setTag(each);
-                    setOpen(undefined);
-                  }}
-                />
-              ))}
+      <FlatList
+        testID="all-notes"
+        data={shown}
+        keyExtractor={(row) => row.note.id}
+        renderItem={({ item, index }) => <NoteRow note={rowData(item, now)} place={placeOf(index, shown.length)} snippetLines={1} />}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <View style={styles.titleRow}>
+              <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+                All notes
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Sort: ${sort.label}`}
+                accessibilityState={{ expanded: open === 'sort' }}
+                onPress={() => toggle('sort')}
+                style={styles.sort}
+              >
+                <Text style={[styles.sortText, { color: colors.body }]}>{sort.label}</Text>
+                <ChevronDownIcon color={colors.body} />
+              </Pressable>
+            </View>
+            {open === 'sort' && (
+              <SortMenu
+                current={sort}
+                onPick={(picked) => {
+                  setSort(picked);
+                  setOpen(undefined);
+                }}
+              />
+            )}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              <Chip label={`All · ${notes.length}`} selected={!onlyUngrouped} onPress={() => setOnlyUngrouped(false)} />
+              <Chip label={`Ungrouped · ${ungroupedNotes.length}`} selected={onlyUngrouped} onPress={() => setOnlyUngrouped(true)} />
+              {tag !== undefined && <Chip label={`#${tag}`} selected onPress={() => setTag(undefined)} />}
+              {allTags.length > 0 && <Chip label="Tags" selected={open === 'tags'} onPress={() => toggle('tags')} />}
+            </ScrollView>
+            {open === 'tags' && (
+              <View style={styles.tagList}>
+                {allTags
+                  .filter((each) => each !== tag)
+                  .map((each) => (
+                    <Chip
+                      key={each}
+                      label={`#${each}`}
+                      selected={false}
+                      onPress={() => {
+                        setTag(each);
+                        setOpen(undefined);
+                      }}
+                    />
+                  ))}
+              </View>
+            )}
+            {onlyUngrouped && (
+              <View style={[styles.hint, { backgroundColor: colors.accentTint }]}>
+                <Text style={[styles.hintText, { color: colors.onAccentTint }]}>
+                  Ungrouped notes still come up for revision. Move them into a deck to keep things tidy.
+                </Text>
+              </View>
+            )}
           </View>
-        )}
-        {onlyUngrouped && (
-          <View style={[styles.hint, { backgroundColor: colors.accentTint }]}>
-            <Text style={[styles.hintText, { color: colors.onAccentTint }]}>
-              Ungrouped notes still come up for revision. Move them into a deck to keep things tidy.
-            </Text>
-          </View>
-        )}
-        {shown.length > 0 ? (
-          <NoteList notes={shown} snippetLines={1} />
-        ) : (
-          <Text style={[styles.message, { color: colors.secondary }]}>{empty}</Text>
-        )}
-      </ScrollView>
+        }
+        ListEmptyComponent={<Text style={[styles.message, { color: colors.secondary }]}>{empty}</Text>}
+        contentContainerStyle={styles.content}
+      />
     </SafeAreaView>
   );
 }
@@ -187,7 +202,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 6,
     paddingBottom: 24,
+  },
+  header: {
     gap: 14,
+    paddingBottom: 14,
   },
   titleRow: {
     flexDirection: 'row',

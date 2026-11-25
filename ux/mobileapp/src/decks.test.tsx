@@ -5,6 +5,7 @@ import { createDocument, getDocument, topics, updateDocument } from './storage/c
 import { openAppDatabase, type Database } from './storage/database';
 import { content } from './storage/schema';
 import { user } from './test/fakes';
+import { scrollToEnd } from './test/scroll';
 import { signedIn } from './test/signedIn';
 
 const other = 'uid-2';
@@ -154,6 +155,24 @@ test('on a phone a deck opens to its notes, and back returns to the list', async
   await fireEvent.press(screen.getByRole('button', { name: 'Back to decks' }));
 
   expect(screen).toHavePathname('/decks');
+});
+
+test('a deck with many notes draws only its first rows, and scrolling to the end shows the last', async () => {
+  const count = 1200;
+  const title = (n: number) => `Note ${String(n).padStart(4, '0')}`;
+  deck('d-big', 'Big deck');
+  for (let n = 1; n <= count; n++) note(`n-${n}`, title(n), { topicId: 'd-big' });
+  await renderRouter('./src/app', { initialUrl: '/deck/d-big' });
+
+  expect(screen.getByRole('header', { name: 'Big deck' })).toBeVisible();
+  expect(within(screen.getByLabelText('Notes')).getByText(String(count))).toBeVisible();
+  expect(screen.getByRole('link', { name: title(1) })).toBeVisible();
+  expect(screen.getAllByRole('link').length).toBeLessThan(count);
+  expect(screen.queryByRole('link', { name: title(count) })).toBeNull();
+
+  await scrollToEnd(screen.getByTestId('deck-notes'), count);
+
+  expect(await screen.findByRole('link', { name: title(count) })).toBeVisible();
 });
 
 test('a deck shows its note, due and exercise counts', async () => {

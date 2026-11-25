@@ -1,8 +1,9 @@
 import { deckColor, type ContentDocument } from '@memorylab/core';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { cardRow, placeOf, type Place } from '@/components/cardRow';
 import { BackIcon, MoreIcon, PlusIcon, ReviseIcon } from '@/components/icons';
 import { textOf, titleOf } from '@/notes/notes';
 import { useContent } from '@/storage/useContent';
@@ -33,6 +34,61 @@ function when(note: ContentDocument, now: Date) {
 const snippet = (note: ContentDocument) => textOf(note).split('\n')[0];
 
 const kinds = (note: ContentDocument) => [note.flashcard && 'Flashcard', note.cloze && 'Cloze'].filter(Boolean) as string[];
+
+type NoteProps = { note: ContentDocument; place: Place; archived: boolean; wide: boolean; now: Date };
+
+function DeckNote({ note, place, archived, wide, now }: NoteProps) {
+  const colors = useColors();
+  const router = useRouter();
+  const next = archived ? undefined : when(note, now);
+  const noteKinds = kinds(note);
+  const whenText = next && (
+    <Text
+      style={
+        next.due
+          ? [styles.due, { color: colors.onAccentTint, backgroundColor: colors.accentTint }]
+          : [styles.later, { color: colors.secondary }]
+      }
+    >
+      {next.label}
+    </Text>
+  );
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={titleOf(note)}
+      onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
+      style={[styles.note, wide && styles.wideNote, cardRow(place, colors, { width: 1, separator: colors.divider })]}
+    >
+      <View style={[styles.noteMain, wide && styles.flex]}>
+        <View style={styles.noteTitleRow}>
+          <Text style={[styles.noteTitle, { color: colors.ink }]}>{titleOf(note)}</Text>
+          {!wide && whenText}
+        </View>
+        <Text numberOfLines={1} style={[styles.meta, { color: colors.secondary }]}>
+          {snippet(note)}
+        </Text>
+        {!wide && noteKinds.length > 0 && (
+          <View style={styles.kinds}>
+            {noteKinds.map((kind) => (
+              <Text key={kind} style={[styles.kind, { color: colors.onChip, backgroundColor: colors.chip }]}>
+                {kind}
+              </Text>
+            ))}
+          </View>
+        )}
+      </View>
+      {wide && (
+        <>
+          <Text style={[styles.wideKinds, { color: colors.onChip }]}>
+            {noteKinds.length ? noteKinds.join(' · ') : 'No cards'}
+          </Text>
+          <View style={styles.wideWhen}>{whenText}</View>
+        </>
+      )}
+    </Pressable>
+  );
+}
 
 export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
   const colors = useColors();
@@ -75,155 +131,107 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
   ];
 
   return (
-    <ScrollView contentContainerStyle={[styles.screen, wide && styles.wideScreen]}>
-      {!wide && (
-        <View style={styles.topBar}>
-          {onBack ? (
-            <IconButton label="Back to decks" onPress={onBack}>
-              <BackIcon color={colors.ink} />
-            </IconButton>
-          ) : (
-            <View />
-          )}
-          {optionsButton}
-        </View>
-      )}
-
-      <View style={styles.heading}>
-        {wide && onBack && (
-          <IconButton label="Back to decks" onPress={onBack} style={styles.back}>
-            <BackIcon color={colors.ink} />
-          </IconButton>
+    <>
+      <FlatList
+        testID="deck-notes"
+        data={notes}
+        keyExtractor={(note) => note.id}
+        renderItem={({ item, index }) => (
+          <DeckNote note={item} place={placeOf(index, notes.length)} archived={archived} wide={wide} now={now} />
         )}
-        <Swatch color={color} size={wide ? 56 : 52} radius={wide ? 16 : 14} />
-        <View style={styles.flex}>
-          {overline && <Text style={[styles.topic, { color: colors.secondary }]}>{overline}</Text>}
-          <Text accessibilityRole="header" style={[styles.title, wide && styles.wideTitle, { color: colors.ink }]}>
-            {title}
-          </Text>
-        </View>
-        {wide && (
-          <>
-            {optionsButton}
-            <Button
-              label="Note"
-              variant="outline"
-              icon={<PlusIcon color={colors.ink} size={16} />}
-              onPress={() => router.push('/capture')}
-              style={styles.wideButton}
-            />
-            {!archived && (
-              <Button label={reviseLabel} variant="accent" onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })} style={styles.wideButton} />
-            )}
-          </>
-        )}
-      </View>
-
-      <View
-        style={[
-          styles.stats,
-          wide ? styles.wideStats : [styles.statsCard, { backgroundColor: colors.card, borderColor: colors.border }],
-        ]}
-      >
-        {stats.map((stat, index) => (
-          <View
-            key={stat.label}
-            accessibilityLabel={stat.label}
-            style={[
-              styles.stat,
-              wide
-                ? [styles.wideStat, { backgroundColor: colors.card, borderColor: colors.border }]
-                : index > 0 && { borderLeftWidth: 1, borderLeftColor: colors.divider },
-            ]}
-          >
-            <Text style={[styles.statValue, { color: colors.ink }]}>{stat.value}</Text>
-            <Text style={[styles.statLabel, { color: colors.secondary }]}>{stat.label}</Text>
-          </View>
-        ))}
-      </View>
-
-      {!wide && (
-        <View style={styles.actions}>
-          {!archived && (
-            <Button
-              label={reviseLabel}
-              variant="accent"
-              icon={<ReviseIcon color={colors.onAccent} size={18} />}
-              onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })}
-              style={styles.flex}
-            />
-          )}
-          <Button
-            label="Note"
-            variant="outline"
-            icon={<PlusIcon color={colors.ink} size={16} />}
-            onPress={() => router.push('/capture')}
-            style={archived && styles.flex}
-          />
-        </View>
-      )}
-
-      {notes.length === 0 ? (
-        <Text style={[styles.meta, { color: colors.secondary }]}>No notes in this deck yet.</Text>
-      ) : (
-        <View style={[styles.notes, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          {notes.map((note, index) => {
-            const next = archived ? undefined : when(note, now);
-            const noteKinds = kinds(note);
-            const whenText = next && (
-              <Text
-                style={
-                  next.due
-                    ? [styles.due, { color: colors.onAccentTint, backgroundColor: colors.accentTint }]
-                    : [styles.later, { color: colors.secondary }]
-                }
-              >
-                {next.label}
-              </Text>
-            );
-            return (
-              <Pressable
-                key={note.id}
-                accessibilityRole="link"
-                accessibilityLabel={titleOf(note)}
-                onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
-                style={[
-                  styles.note,
-                  wide && styles.wideNote,
-                  index > 0 && { borderTopWidth: 1, borderTopColor: colors.divider },
-                ]}
-              >
-                <View style={[styles.noteMain, wide && styles.flex]}>
-                  <View style={styles.noteTitleRow}>
-                    <Text style={[styles.noteTitle, { color: colors.ink }]}>{titleOf(note)}</Text>
-                    {!wide && whenText}
-                  </View>
-                  <Text numberOfLines={1} style={[styles.meta, { color: colors.secondary }]}>
-                    {snippet(note)}
-                  </Text>
-                  {!wide && noteKinds.length > 0 && (
-                    <View style={styles.kinds}>
-                      {noteKinds.map((kind) => (
-                        <Text key={kind} style={[styles.kind, { color: colors.onChip, backgroundColor: colors.chip }]}>
-                          {kind}
-                        </Text>
-                      ))}
-                    </View>
-                  )}
-                </View>
-                {wide && (
-                  <>
-                    <Text style={[styles.wideKinds, { color: colors.onChip }]}>
-                      {noteKinds.length ? noteKinds.join(' · ') : 'No cards'}
-                    </Text>
-                    <View style={styles.wideWhen}>{whenText}</View>
-                  </>
+        ListHeaderComponent={
+          <View style={[styles.header, wide && styles.wideHeader]}>
+            {!wide && (
+              <View style={styles.topBar}>
+                {onBack ? (
+                  <IconButton label="Back to decks" onPress={onBack}>
+                    <BackIcon color={colors.ink} />
+                  </IconButton>
+                ) : (
+                  <View />
                 )}
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+                {optionsButton}
+              </View>
+            )}
+
+            <View style={styles.heading}>
+              {wide && onBack && (
+                <IconButton label="Back to decks" onPress={onBack} style={styles.back}>
+                  <BackIcon color={colors.ink} />
+                </IconButton>
+              )}
+              <Swatch color={color} size={wide ? 56 : 52} radius={wide ? 16 : 14} />
+              <View style={styles.flex}>
+                {overline && <Text style={[styles.topic, { color: colors.secondary }]}>{overline}</Text>}
+                <Text accessibilityRole="header" style={[styles.title, wide && styles.wideTitle, { color: colors.ink }]}>
+                  {title}
+                </Text>
+              </View>
+              {wide && (
+                <>
+                  {optionsButton}
+                  <Button
+                    label="Note"
+                    variant="outline"
+                    icon={<PlusIcon color={colors.ink} size={16} />}
+                    onPress={() => router.push('/capture')}
+                    style={styles.wideButton}
+                  />
+                  {!archived && (
+                    <Button label={reviseLabel} variant="accent" onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })} style={styles.wideButton} />
+                  )}
+                </>
+              )}
+            </View>
+
+            <View
+              style={[
+                styles.stats,
+                wide ? styles.wideStats : [styles.statsCard, { backgroundColor: colors.card, borderColor: colors.border }],
+              ]}
+            >
+              {stats.map((stat, index) => (
+                <View
+                  key={stat.label}
+                  accessibilityLabel={stat.label}
+                  style={[
+                    styles.stat,
+                    wide
+                      ? [styles.wideStat, { backgroundColor: colors.card, borderColor: colors.border }]
+                      : index > 0 && { borderLeftWidth: 1, borderLeftColor: colors.divider },
+                  ]}
+                >
+                  <Text style={[styles.statValue, { color: colors.ink }]}>{stat.value}</Text>
+                  <Text style={[styles.statLabel, { color: colors.secondary }]}>{stat.label}</Text>
+                </View>
+              ))}
+            </View>
+
+            {!wide && (
+              <View style={styles.actions}>
+                {!archived && (
+                  <Button
+                    label={reviseLabel}
+                    variant="accent"
+                    icon={<ReviseIcon color={colors.onAccent} size={18} />}
+                    onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })}
+                    style={styles.flex}
+                  />
+                )}
+                <Button
+                  label="Note"
+                  variant="outline"
+                  icon={<PlusIcon color={colors.ink} size={16} />}
+                  onPress={() => router.push('/capture')}
+                  style={archived && styles.flex}
+                />
+              </View>
+            )}
+          </View>
+        }
+        ListEmptyComponent={<Text style={[styles.meta, { color: colors.secondary }]}>No notes in this deck yet.</Text>}
+        contentContainerStyle={[styles.screen, wide && styles.wideScreen]}
+      />
 
       {options && (
         <DeckOptions
@@ -237,7 +245,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
           }}
         />
       )}
-    </ScrollView>
+    </>
   );
 }
 
@@ -249,12 +257,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 24,
-    gap: 16,
   },
   wideScreen: {
     paddingHorizontal: 36,
     paddingTop: 36,
+  },
+  header: {
+    gap: 16,
+    paddingBottom: 16,
+  },
+  wideHeader: {
     gap: 18,
+    paddingBottom: 18,
   },
   missing: {
     padding: 20,
@@ -329,11 +343,6 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     gap: 10,
-  },
-  notes: {
-    borderWidth: 1,
-    borderRadius: 20,
-    overflow: 'hidden',
   },
   note: {
     gap: 6,

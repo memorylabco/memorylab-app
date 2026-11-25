@@ -1,15 +1,16 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { deckColor } from '@memorylab/core';
+import { deckColor, type ContentDocument } from '@memorylab/core';
 import { plural } from '@/decks/library';
 import { Swatch } from '@/decks/ui';
+import { cardRow, placeOf, type Place } from '@/components/cardRow';
 import { Chip } from '@/components/Chip';
 import { goBack } from '@/components/goBack';
 import { SearchIcon } from '@/components/icons';
-import { Highlighted, NoteList, type NoteRowData } from '@/components/NoteList';
+import { Highlighted, NoteRow } from '@/components/NoteRow';
 import { TextField } from '@/components/TextField';
 import { deckTitle, deckTitles, snippet, textOf, titleOf, ungrouped } from '@/notes/notes';
 import { plainText } from '@/notes/plainText';
@@ -18,9 +19,11 @@ import type { Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
-type CardRow = { id: string; note: string; card: CardMatch['card']; kind: string; text: string };
-type DeckRow = { id: string; title: string; color: string | undefined; notes: number };
-type Results = { notes: NoteRowData[]; cards: CardRow[]; decks: DeckRow[] };
+type NoteItem = { kind: 'note'; id: string; note: ContentDocument; deck: string };
+type CardItem = { kind: 'card'; id: string; match: CardMatch };
+type DeckItem = { kind: 'deck'; id: string; title: string; color: string | undefined; notes: number };
+type Item = NoteItem | CardItem | DeckItem;
+type Results = { notes: NoteItem[]; cards: CardItem[]; decks: DeckItem[] };
 
 const filters = ['All', 'Notes', 'Cards', 'Decks'] as const;
 type Filter = (typeof filters)[number];
@@ -40,19 +43,18 @@ function results(db: Database, userId: string, query: string): Results {
   }
   return {
     notes: searchNotes(db, userId, query).map((note) => ({
+      kind: 'note',
       id: note.id,
-      title: titleOf(note),
-      snippet: snippet(textOf(note), query),
-      meta: deckTitle(note, titles) ?? ungrouped,
+      note,
+      deck: deckTitle(note, titles) ?? ungrouped,
     })),
     cards: searchCards(db, userId, query).map((match) => ({
+      kind: 'card',
       id: `${match.note.id}:${match.card}`,
-      note: match.note.id,
-      card: match.card,
-      kind: match.card === 'cloze' ? 'Cloze' : 'Flashcard',
-      text: cardText(match),
+      match,
     })),
     decks: searchDecks(db, userId, query).map((deck) => ({
+      kind: 'deck',
       id: deck.id,
       title: typeof deck.title === 'string' && deck.title ? deck.title : 'Untitled deck',
       color: deckColor(deck),
@@ -63,60 +65,40 @@ function results(db: Database, userId: string, query: string): Results {
 
 const none: Results = { notes: [], cards: [], decks: [] };
 
-function Section({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+function CardResult({ match, place, query }: { match: CardMatch; place: Place; query: string }) {
   const colors = useColors();
+  const router = useRouter();
+  const kind = match.card === 'cloze' ? 'Cloze' : 'Flashcard';
+  const text = cardText(match);
   return (
-    <View style={styles.section}>
-      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.secondary }]}>
-        {title} · {count}
-      </Text>
-      {children}
-    </View>
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`${kind}: ${text}`}
+      onPress={() => router.push({ pathname: '/revision', params: { note: match.note.id, card: match.card } })}
+      style={[styles.row, cardRow(place, colors)]}
+    >
+      <Text style={[styles.kind, { color: colors.secondary }]}>{kind}</Text>
+      <Highlighted text={text} query={query} lines={2} style={[styles.cardText, { color: colors.ink }]} />
+    </Pressable>
   );
 }
 
-function CardList({ cards, query }: { cards: CardRow[]; query: string }) {
+function DeckResult({ deck, place, query }: { deck: DeckItem; place: Place; query: string }) {
   const colors = useColors();
   const router = useRouter();
   return (
-    <View style={[styles.list, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      {cards.map((card, index) => (
-        <Pressable
-          key={card.id}
-          accessibilityRole="link"
-          accessibilityLabel={`${card.kind}: ${card.text}`}
-          onPress={() => router.push({ pathname: '/revision', params: { note: card.note, card: card.card } })}
-          style={[styles.row, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
-        >
-          <Text style={[styles.kind, { color: colors.secondary }]}>{card.kind}</Text>
-          <Highlighted text={card.text} query={query} lines={2} style={[styles.cardText, { color: colors.ink }]} />
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
-function DeckResults({ decks, query }: { decks: DeckRow[]; query: string }) {
-  const colors = useColors();
-  const router = useRouter();
-  return (
-    <View style={[styles.list, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      {decks.map((deck, index) => (
-        <Pressable
-          key={deck.id}
-          accessibilityRole="link"
-          accessibilityLabel={deck.title}
-          onPress={() => router.push({ pathname: '/deck/[id]', params: { id: deck.id } })}
-          style={[styles.row, styles.deckRow, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
-        >
-          <Swatch color={deck.color} size={32} radius={10} />
-          <View style={styles.deckText}>
-            <Highlighted text={deck.title} query={query} lines={2} style={[styles.deckTitle, { color: colors.ink }]} />
-            <Text style={[styles.kind, { color: colors.secondary }]}>{plural(deck.notes, 'note')}</Text>
-          </View>
-        </Pressable>
-      ))}
-    </View>
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={deck.title}
+      onPress={() => router.push({ pathname: '/deck/[id]', params: { id: deck.id } })}
+      style={[styles.row, styles.deckRow, cardRow(place, colors)]}
+    >
+      <Swatch color={deck.color} size={32} radius={10} />
+      <View style={styles.deckText}>
+        <Highlighted text={deck.title} query={query} lines={2} style={[styles.deckTitle, { color: colors.ink }]} />
+        <Text style={[styles.kind, { color: colors.secondary }]}>{plural(deck.notes, 'note')}</Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -132,36 +114,13 @@ export default function SearchScreen() {
     useCallback((db: Database, userId: string) => (query ? results(db, userId, query) : none), [query]),
   );
   const shows = (kind: Filter) => filter === 'All' || filter === kind;
-  const notes = shows('Notes') ? found.notes : [];
-  const cards = shows('Cards') ? found.cards : [];
-  const decks = shows('Decks') ? found.decks : [];
-
-  let body;
-  if (!query) {
-    body = <Text style={[styles.message, { color: colors.secondary }]}>Search your notes, cards and decks.</Text>;
-  } else if (notes.length + cards.length + decks.length === 0) {
-    body = <Text style={[styles.message, { color: colors.secondary }]}>{nothing[filter]} “{query}”.</Text>;
-  } else {
-    body = (
-      <>
-        {notes.length > 0 && (
-          <Section title="Notes" count={notes.length}>
-            <NoteList notes={notes} query={query} />
-          </Section>
-        )}
-        {cards.length > 0 && (
-          <Section title="Cards" count={cards.length}>
-            <CardList cards={cards} query={query} />
-          </Section>
-        )}
-        {decks.length > 0 && (
-          <Section title="Decks" count={decks.length}>
-            <DeckResults decks={decks} query={query} />
-          </Section>
-        )}
-      </>
-    );
-  }
+  const groups: { key: Filter; data: Item[] }[] = [
+    { key: 'Notes', data: found.notes },
+    { key: 'Cards', data: found.cards },
+    { key: 'Decks', data: found.decks },
+  ];
+  const sections = groups.filter((section) => shows(section.key) && section.data.length > 0);
+  const empty = query ? `${nothing[filter]} “${query}”.` : 'Search your notes, cards and decks.';
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -190,9 +149,30 @@ export default function SearchScreen() {
           <Chip key={kind} label={kind} selected={filter === kind} onPress={() => setFilter(kind)} />
         ))}
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        {body}
-      </ScrollView>
+      <SectionList
+        testID="search-results"
+        sections={sections}
+        keyExtractor={(item) => item.id}
+        stickySectionHeadersEnabled={false}
+        keyboardShouldPersistTaps="handled"
+        renderSectionHeader={({ section }) => (
+          <Text
+            accessibilityRole="header"
+            style={[styles.sectionTitle, section.key !== sections[0].key && styles.laterSection, { color: colors.secondary }]}
+          >
+            {section.key} · {section.data.length}
+          </Text>
+        )}
+        renderItem={({ item, index, section }) => {
+          const place = placeOf(index, section.data.length);
+          if (item.kind === 'card') return <CardResult match={item.match} place={place} query={query} />;
+          if (item.kind === 'deck') return <DeckResult deck={item} place={place} query={query} />;
+          const note = { id: item.id, title: titleOf(item.note), snippet: snippet(textOf(item.note), query), meta: item.deck };
+          return <NoteRow note={note} place={place} query={query} />;
+        }}
+        ListEmptyComponent={<Text style={[styles.message, { color: colors.secondary }]}>{empty}</Text>}
+        contentContainerStyle={styles.content}
+      />
     </SafeAreaView>
   );
 }
@@ -242,22 +222,17 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 20,
     paddingBottom: 24,
-    gap: 20,
-  },
-  section: {
-    gap: 8,
   },
   sectionTitle: {
     paddingHorizontal: 4,
+    paddingBottom: 8,
     fontFamily: fonts.bodyBold,
     fontSize: 13,
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
-  list: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 20,
-    overflow: 'hidden',
+  laterSection: {
+    paddingTop: 20,
   },
   row: {
     paddingVertical: 14,

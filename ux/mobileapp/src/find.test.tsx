@@ -12,6 +12,7 @@ import {
 import { openAppDatabase } from './storage/database';
 import { content } from './storage/schema';
 import { user } from './test/fakes';
+import { scrollToEnd } from './test/scroll';
 import { signedIn } from './test/signedIn';
 
 const otherUser = 'uid-2';
@@ -613,6 +614,84 @@ describe('All notes rows', () => {
     expect(rows[2]).toHaveTextContent(/^Ser vs estarMon/);
     expect(rows[3]).toHaveTextContent(/^Big-O of common sorts11 Nov.*Flashcard$/);
     expect(rows[4]).toHaveTextContent(/^Photosynthesis overview9 Nov.*Cloze$/);
+  });
+});
+
+describe('a long list of notes', () => {
+  const count = 1200;
+  const title = (n: number) => `Note ${String(n).padStart(4, '0')}`;
+
+  // Note 0001 is edited first, so it sorts last, and alone has no deck and a tag.
+  beforeEach(async () => {
+    const start = new Date(2026, 10, 1).getTime();
+    jest.useFakeTimers({ now: start });
+    const db = await openAppDatabase();
+    createDocument(db, deck('cell', 'Cell Biology'));
+    createDocument(db, note('n1', title(1), { tags: ['rare'], content: 'The only one about photosynthesis.' }));
+    for (let n = 2; n <= count; n++) {
+      jest.setSystemTime(start + n * 60_000);
+      createDocument(db, note(`n${n}`, title(n), { topicId: 'cell' }));
+    }
+  });
+
+  test('All notes draws only its first rows, and scrolling to the end shows the last note', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    expect(await screen.findByRole('button', { name: `All · ${count}` })).toBeVisible();
+    expect(result(title(count))).toBeVisible();
+    expect(screen.getAllByRole('link').length).toBeLessThan(count);
+    expect(result(title(1))).toBeNull();
+
+    await scrollToEnd(screen.getByTestId('all-notes'), count);
+
+    expect(await screen.findByRole('link', { name: title(1) })).toBeVisible();
+  });
+
+  test('sorting on All notes reaches a note beyond the rows drawn', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sort: Recently edited' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Least recently edited' }));
+
+    expect(screen.getAllByRole('link')[0].props.accessibilityLabel).toBe(title(1));
+  });
+
+  test('Ungrouped and a tag on All notes reach a note beyond the rows drawn', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Ungrouped · 1' }));
+    expect(result(title(1))).toBeVisible();
+
+    await fireEvent.press(screen.getByRole('button', { name: `All · ${count}` }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Tags' }));
+    await fireEvent.press(screen.getByRole('button', { name: '#rare' }));
+
+    expect(screen.getAllByRole('link').map((row) => row.props.accessibilityLabel)).toEqual([title(1)]);
+  });
+
+  test('search finds a note beyond the rows All notes draws', async () => {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('photosynthesis');
+
+    expect(await screen.findByText('Notes · 1')).toBeVisible();
+    expect(result(title(1))).toBeVisible();
+  });
+
+  test('search draws only the first of many results, and scrolling to the end reaches the decks', async () => {
+    await seed(deck('notebook', 'Notebook'));
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('note');
+
+    expect(await screen.findByText(`Notes · ${count}`)).toBeVisible();
+    expect(screen.getAllByRole('link').length).toBeLessThan(count);
+    expect(screen.queryByText('Decks · 1')).toBeNull();
+
+    await scrollToEnd(screen.getByTestId('search-results'), count);
+
+    expect(await screen.findByText('Decks · 1')).toBeVisible();
+    expect(result('Notebook')).toBeVisible();
   });
 });
 

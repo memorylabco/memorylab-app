@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } fro
 
 import { matches } from '@/notes/notes';
 import { fonts, useColors } from '@/theme';
+import { cardRow, type Place } from './cardRow';
 
 export type NoteRowData = {
   id: string;
@@ -29,40 +30,32 @@ export function Highlighted({ text, query, lines, style }: { text: string; query
   );
 }
 
-export function NoteList({ notes, query = '', snippetLines = 2 }: { notes: NoteRowData[]; query?: string; snippetLines?: number }) {
+type Props = { note: NoteRowData; place: Place; query?: string; snippetLines?: number };
+
+export function NoteRow({ note, place, query = '', snippetLines = 2 }: Props) {
   const colors = useColors();
   const router = useRouter();
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      {notes.map((note, index) => (
-        <Pressable
-          key={note.id}
-          accessibilityRole="link"
-          accessibilityLabel={note.title}
-          onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
-          style={[styles.row, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
-        >
-          <View style={styles.titleLine}>
-            <Highlighted text={note.title} query={query} lines={2} style={[styles.title, { color: colors.ink }]} />
-            {note.edited && <Text style={[styles.edited, { color: colors.secondary }]}>{note.edited}</Text>}
-          </View>
-          {note.snippet !== '' && (
-            <Highlighted text={note.snippet} query={query} lines={snippetLines} style={[styles.snippet, { color: colors.secondary }]} />
-          )}
-          <Text style={[styles.meta, { color: colors.secondary }]}>{note.meta}</Text>
-        </Pressable>
-      ))}
-    </View>
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={note.title}
+      onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
+      style={[styles.row, cardRow(place, colors)]}
+    >
+      <View style={styles.titleLine}>
+        <Highlighted text={note.title} query={query} lines={2} style={[styles.title, { color: colors.ink }]} />
+        {note.edited && <Text style={[styles.edited, { color: colors.secondary }]}>{note.edited}</Text>}
+      </View>
+      {note.snippet !== '' && (
+        <Highlighted text={note.snippet} query={query} lines={snippetLines} style={[styles.snippet, { color: colors.secondary }]} />
+      )}
+      <Text style={[styles.meta, { color: colors.secondary }]}>{note.meta}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 20,
-    overflow: 'hidden',
-  },
   row: {
     paddingVertical: 14,
     paddingHorizontal: 16,
