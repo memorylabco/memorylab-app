@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { DeviceEventEmitter, Platform } from 'react-native';
 
 // Jest runs on Node; the app's type-check doesn't include Node's types.
 const { createHash, randomUUID } = require('node:crypto') as {
@@ -393,6 +393,51 @@ function FakeDateTimePicker(props: TimePickerProps) {
 
 export const fakeDateTimePicker = { __esModule: true, default: FakeDateTimePicker };
 
+// --- The phone's keyboard --------------------------------------------------------
+
+type KeyboardOwner = 'field' | 'page';
+
+// React Native reports the system keyboard with the same events whichever view it types into.
+export const keyboard = {
+  // One of React Native's text fields or a web page's editable element, or null while the keyboard is down.
+  for: null as KeyboardOwner | null,
+};
+
+const emitKeyboard = (names: string[], height: number) => {
+  const endCoordinates = { screenX: 0, screenY: 844 - height, width: 390, height };
+  for (const name of names) DeviceEventEmitter.emit(name, { duration: ios() ? 250 : 0, easing: 'keyboard', endCoordinates });
+};
+
+export function showKeyboard(owner: KeyboardOwner) {
+  const wasUp = keyboard.for !== null;
+  keyboard.for = owner;
+  if (!wasUp) emitKeyboard(ios() ? ['keyboardWillShow', 'keyboardDidShow'] : ['keyboardDidShow'], 336);
+}
+
+export function hideKeyboard() {
+  if (keyboard.for === null) return;
+  keyboard.for = null;
+  emitKeyboard(ios() ? ['keyboardWillHide', 'keyboardDidHide'] : ['keyboardDidHide'], 0);
+}
+
+// Keyboard.dismiss blurs React Native's focused text field, and leaves a web page's keyboard up.
+const dismissKeyboard = () => {
+  if (keyboard.for === 'field') hideKeyboard();
+};
+
+export const fakeDismissKeyboard = { __esModule: true, default: dismissKeyboard };
+
+/**
+ * Drags a scroll view's content, as the user would. iOS puts the keyboard away itself, whichever view
+ * has it; on Android, React Native's ScrollView calls Keyboard.dismiss.
+ */
+export function dragContent(scrollView: { props: { keyboardDismissMode?: string; onScrollBeginDrag?: (event: object) => void } }) {
+  const mode = scrollView.props.keyboardDismissMode;
+  if (ios() && (mode === 'on-drag' || mode === 'interactive')) hideKeyboard();
+  if (!ios() && mode === 'on-drag') dismissKeyboard();
+  scrollView.props.onScrollBeginDrag?.({ nativeEvent: {} });
+}
+
 // --- fetch: the content API and Firebase Auth's REST API ---------------------
 
 type Request = { method: string; url: URL; headers: Record<string, string>; body: any };
@@ -702,4 +747,5 @@ export function resetFakes() {
   notifications.lastResponse = null;
   notificationTapListeners.clear();
   timePicker.shown = undefined;
+  hideKeyboard();
 }

@@ -15,6 +15,7 @@ jest.mock('../../modules/on-device-speech', () => require('./fakes').fakeOnDevic
 jest.mock('expo-network', () => require('./fakes').fakeNetwork);
 jest.mock('expo-notifications', () => require('./fakes').fakeNotifications);
 jest.mock('@react-native-community/datetimepicker', () => require('./fakes').fakeDateTimePicker);
+jest.mock('react-native/Libraries/Utilities/dismissKeyboard', () => require('./fakes').fakeDismissKeyboard);
 
 beforeEach(() => {
   resetFakes();

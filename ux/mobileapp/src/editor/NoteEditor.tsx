@@ -14,6 +14,7 @@ type BridgeInstances = MarkdownEditorInstance & DictationEditorInstance & NoteLi
 export type NoteEditorHandle = BridgeInstances & {
     toggleBold: () => void;
     toggleBulletList: () => void;
+    blur: () => void;
   };
 
 type Props = {
@@ -57,6 +58,7 @@ export function NoteEditor({ markdown, onChange, ref }: Props) {
       insertNoteLink: (noteId, title) => editor.insertNoteLink(noteId, title),
       toggleBold: () => editor.toggleBold(),
       toggleBulletList: () => editor.toggleBulletList(),
+      blur: () => editor.blur(),
     }),
     [editor],
   );

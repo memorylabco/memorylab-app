@@ -131,6 +131,16 @@ export function WarningIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+export function KeyboardDownIcon({ color, size = 22 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={1.8}>
+      <Rect x="2.5" y="3" width="19" height="11" rx="2" />
+      <Path d="M6 6.5h.01M9 6.5h.01M12 6.5h.01M15 6.5h.01M18 6.5h.01M7 10.5h10" />
+      <Path d="M9 18l3 3 3-3" />
+    </Svg>
+  );
+}
+
 export function CheckIcon({ color, size = 16 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={3}>

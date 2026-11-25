@@ -2,6 +2,8 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
+import { hideKeyboard, keyboard, showKeyboard } from '../src/test/fakes';
+
 type Props = {
   source?: { html?: string };
   style?: StyleProp<ViewStyle>;
@@ -70,6 +72,15 @@ export const WebView = forwardRef<object, Props>(function WebView(props, ref) {
     });
     const window = dom.window as PageWindow;
     page.current = window;
+    // The phone's keyboard is up while an editable element of the page has the focus.
+    const editable = (target: EventTarget | null) =>
+      target instanceof window.Element && target.closest('[contenteditable="true"]') !== null;
+    window.addEventListener('focusin', (event) => {
+      if (editable(event.target)) showKeyboard('page');
+    });
+    window.addEventListener('focusout', (event) => {
+      if (!editable((event as FocusEvent).relatedTarget) && keyboard.for === 'page') hideKeyboard();
+    });
     openPages.add(window);
     const injected = latest.current.injectedJavaScript;
     if (injected) window.eval(injected);

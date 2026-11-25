@@ -163,7 +163,7 @@ export function CardEditor(props: Props) {
           {props.editing ? 'Edit card' : 'New card'}
         </Text>
       </View>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {props.kinds.length > 1 && (
           <View accessibilityRole="tablist" accessibilityLabel="Card type" style={[styles.tabs, { backgroundColor: colors.border }]}>
             {props.kinds.map((option) => (

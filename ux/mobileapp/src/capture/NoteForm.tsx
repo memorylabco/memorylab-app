@@ -1,12 +1,13 @@
+import { useKeyboard } from '@10play/tentap-editor';
 import { usePreventRemove } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { CloseIcon, TrashIcon } from '@/components/icons';
+import { CloseIcon, KeyboardDownIcon, TrashIcon } from '@/components/icons';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import type { NoteFields } from '@/storage/content';
@@ -43,6 +44,7 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
   const colors = useColors();
   const auth = useAuth();
   const editor = useRef<NoteEditorHandle>(null);
+  const { isKeyboardUp } = useKeyboard();
   const [draft, setDraft] = useState(initial);
   const gate = useAiGate(ai);
   const links = useLinkSuggestions(gate.allowed, draft.title, draft.content);
@@ -79,6 +81,11 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
     if (dictation.listening) dictation.stop();
     setDiscard(() => close);
   });
+
+  const hideKeyboard = () => {
+    editor.current?.blur();
+    Keyboard.dismiss();
+  };
 
   const update = (changes: Partial<NoteDraft>) => setDraft((current) => ({ ...current, ...changes }));
   const deck = decks.find((option) => option.id === draft.deckId);
@@ -158,7 +165,13 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
             </View>
           )}
 
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            contentContainerStyle={styles.body}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            // Android's drag dismissal blurs only React Native's text fields, not the editor's web view.
+            onScrollBeginDrag={() => editor.current?.blur()}
+          >
             {saveFailed && (
               <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
                 Memory Lab couldn’t save this note. Try again.
@@ -348,6 +361,16 @@ export function NoteForm({ heading, initial, decks, knownTags, onSave, onClose, 
             </ToolButton>
             <View style={styles.spacer} />
             <DictateButton dictation={dictation} />
+            {isKeyboardUp && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Hide keyboard"
+                onPress={hideKeyboard}
+                style={[styles.tool, styles.hideKeyboard, { backgroundColor: colors.chip }]}
+              >
+                <KeyboardDownIcon color={colors.ink} />
+              </Pressable>
+            )}
           </View>
         </View>
 
@@ -632,5 +655,8 @@ const styles = StyleSheet.create({
   },
   spacer: {
     flex: 1,
+  },
+  hideKeyboard: {
+    marginLeft: 4,
   },
 });

@@ -57,6 +57,7 @@ export default function NewDeckScreen() {
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         <View style={styles.nameRow}>
           <Swatch color={color} size={72} radius={20} />
