@@ -15,6 +15,7 @@ import {
   useDailyReminder,
   type DailyReminder,
 } from '@/reminders/dailyReminder';
+import { revisionSettings, times } from '@/revise/revision';
 import { documentsToPush } from '@/storage/content';
 import { type Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
@@ -28,6 +29,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user, signOut } = useAccount();
   const unsynced = useContent(unsyncedCount);
+  const { sessionLimit, hardIntervalMultiplier } = useContent(revisionSettings);
   const dictationLanguage = useDictationLanguage();
   const dictationLanguageShown =
     dictationLanguage === null ? 'Couldn’t read' : dictationLanguage && languageName(dictationLanguage);
@@ -77,7 +79,11 @@ export default function ProfileScreen() {
         <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
           Revision
         </Text>
-        <DailyReminderCard />
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <DailyReminderRows />
+          <ValueRow label="Notes per session" value={String(sessionLimit)} onPress={() => router.push('/notes-per-session')} />
+          <ValueRow label="Hard interval" value={times(hardIntervalMultiplier)} onPress={() => router.push('/hard-interval')} />
+        </View>
 
         <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
           App
@@ -159,7 +165,23 @@ export default function ProfileScreen() {
   );
 }
 
-function DailyReminderCard() {
+function ValueRow({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${value}`}
+      onPress={onPress}
+      style={[styles.row, styles.valueRow, styles.divided, { borderTopColor: colors.divider }]}
+    >
+      <Text style={[styles.rowLabel, styles.grow, { color: colors.ink }]}>{label}</Text>
+      <Text style={[styles.value, { color: colors.secondary }]}>{value}</Text>
+      <ChevronIcon color={colors.secondary} />
+    </Pressable>
+  );
+}
+
+function DailyReminderRows() {
   const colors = useColors();
   const { reminder, allowed, failed: unscheduled } = useDailyReminder();
   const [refused, setRefused] = useState(false);
@@ -194,7 +216,7 @@ function DailyReminderCard() {
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <>
       <View style={[styles.row, styles.valueRow]}>
         <Pressable
           accessibilityRole="button"
@@ -257,7 +279,7 @@ function DailyReminderCard() {
           Memory Lab couldn’t keep this choice on the phone. Try again.
         </Text>
       )}
-    </View>
+    </>
   );
 }
 

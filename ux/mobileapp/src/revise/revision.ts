@@ -1,4 +1,11 @@
-import { byDueDate, calculateReviewData, reviewStreak, type ContentDocument, type ReviewResponse } from '@memorylab/core';
+import {
+  byDueDate,
+  calculateReviewData,
+  DEFAULT_HARD_INTERVAL_MULTIPLIER,
+  reviewStreak,
+  type ContentDocument,
+  type ReviewResponse,
+} from '@memorylab/core';
 
 import { topicPaths } from '@/decks/library';
 import {
@@ -19,14 +26,26 @@ export const noDeck = 'none';
 // The web's default when the settings hold no revisionNotesCount.
 const defaultSessionLimit = 10;
 
-export type RevisionSettings = { sessionLimit: number; hardIntervalMultiplier?: number };
+export const sessionLimits = [5, 10, 15, 20, 25, 30];
+
+// Written out, as steps of 0.1 added up drift off the values the web stores.
+export const hardIntervalMultipliers = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
+
+export type RevisionSettings = { sessionLimit: number; hardIntervalMultiplier: number };
 
 export function revisionSettings(db: Database, userId: string): RevisionSettings {
   const doc = settings(db, userId);
   return {
     sessionLimit: typeof doc?.revisionNotesCount === 'number' ? doc.revisionNotesCount : defaultSessionLimit,
-    hardIntervalMultiplier: typeof doc?.hardIntervalMultiplier === 'number' ? doc.hardIntervalMultiplier : undefined,
+    hardIntervalMultiplier:
+      typeof doc?.hardIntervalMultiplier === 'number' ? doc.hardIntervalMultiplier : DEFAULT_HARD_INTERVAL_MULTIPLIER,
   };
+}
+
+/** Shows a multiplier as "× 0.5", in full if it is off the web's steps. */
+export function times(multiplier: number) {
+  const step = multiplier.toFixed(1);
+  return `× ${Number(step) === multiplier ? step : multiplier}`;
 }
 
 export type DueDeck = { key: string; title: string; topic?: string; color?: string; due: number };

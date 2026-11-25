@@ -259,8 +259,36 @@ export function reviewDates(db: Database, userId: string): string[] {
   return documents(db, userId, eq(content.contentType, reviewDayType)).map((doc) => doc.date as string);
 }
 
+// The web must give a new settings document this id too, or an account can get two.
+const settingsId = (userId: string) => `settings-${userId}`;
+
+const createdAt = (doc: ContentDocument) => (typeof doc.createdAt === 'number' ? doc.createdAt : Infinity);
+
+// The web has created settings documents with random ids, so an account can hold several.
 export function settings(db: Database, userId: string): ContentDocument | undefined {
-  return documents(db, userId, eq(content.contentType, 'settings'))[0];
+  const all = documents(db, userId, eq(content.contentType, 'settings'));
+  return (
+    all.find((doc) => doc.id === settingsId(userId)) ??
+    all.sort((a, b) => createdAt(a) - createdAt(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]
+  );
+}
+
+/** Changes only the given fields, as the settings document also holds the web's. */
+export function changeSettings(db: Database, userId: string, changes: Record<string, unknown>): ContentDocument {
+  const current = settings(db, userId);
+  if (current) return updateDocument(db, userId, current.id, changes);
+  const id = settingsId(userId);
+  const deleted = stored(db, userId, id);
+  if (!deleted) return createDocument(db, { ...changes, id, userId, contentType: 'settings' });
+  // A deleted document still holds the id, but none of the settings it held.
+  const removed = Object.fromEntries(Object.keys(deleted).map((field) => [field, undefined]));
+  return updateDocument(db, userId, id, {
+    ...removed,
+    serverEtag: deleted.serverEtag,
+    contentType: 'settings',
+    ...changes,
+    _deleted: false,
+  });
 }
 
 // The web lists tags from archived notes too, so they can be managed.

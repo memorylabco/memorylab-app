@@ -1,0 +1,71 @@
+import { useRouter } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { goBack } from '@/components/goBack';
+import { BackIcon, CheckIcon } from '@/components/icons';
+import { fonts, useColors } from '@/theme';
+
+type Props<T> = {
+  title: string;
+  text: string;
+  choices: { value: T; label: string }[];
+  chosen: T;
+  onChoose: (value: T) => void;
+};
+
+export function ChoiceScreen<T>({ title, text, choices, chosen, onChoose }: Props<T>) {
+  const colors = useColors();
+  const router = useRouter();
+
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to profile" onPress={() => goBack(router, '/profile')} style={styles.back}>
+          <BackIcon color={colors.ink} />
+        </Pressable>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+          {title}
+        </Text>
+        <Text style={[styles.text, { color: colors.secondary }]}>{text}</Text>
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel={title}
+          style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
+        >
+          {choices.map(({ value, label }, index) => {
+            const checked = value === chosen;
+            return (
+              <Pressable
+                key={label}
+                accessibilityRole="radio"
+                accessibilityLabel={label}
+                accessibilityState={{ checked }}
+                onPress={() => onChoose(value)}
+                style={[
+                  styles.row,
+                  { backgroundColor: checked ? colors.picked : colors.card },
+                  index > 0 && { borderTopWidth: 1, borderTopColor: colors.divider },
+                ]}
+              >
+                <Text style={[styles.rowLabel, { color: colors.ink }]}>{label}</Text>
+                {checked && <CheckIcon color={colors.ink} />}
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, paddingHorizontal: 20 },
+  content: { gap: 14, paddingTop: 8, paddingBottom: 24, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  back: { width: 44, height: 44, borderRadius: 22, marginLeft: -8, alignItems: 'center', justifyContent: 'center' },
+  title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
+  text: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
+  card: { borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
+  row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8 },
+  rowLabel: { flex: 1, fontFamily: fonts.bodySemiBold, fontSize: 15 },
+});
