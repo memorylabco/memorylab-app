@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Dimensions,
-  Keyboard,
-  LayoutAnimation,
-  Platform,
-  type KeyboardEvent,
-  type KeyboardMetrics,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { Dimensions, Keyboard, Platform, type KeyboardEvent, type KeyboardMetrics, type LayoutChangeEvent } from 'react-native';
 
 type Box = { y: number; height: number };
 
@@ -26,19 +18,11 @@ export function keyboardLift(keyboard: KeyboardMetrics | null, windowHeight: num
 /** Lifts a view's content above the iPhone keyboard as `paddingBottom`. Android resizes the window instead. */
 export function useKeyboardLift() {
   const [lift, setLift] = useState(0);
-  const measured = useRef({ keyboard: null as KeyboardMetrics | null, container: null as Box | null, view: null as Box | null, lift: 0 });
+  const measured = useRef({ keyboard: null as KeyboardMetrics | null, container: null as Box | null, view: null as Box | null });
 
-  const update = useCallback((event?: KeyboardEvent) => {
+  const update = useCallback(() => {
     const { keyboard, container, view } = measured.current;
-    const next = container && view ? keyboardLift(keyboard, Dimensions.get('window').height, container, view) : 0;
-    if (next === measured.current.lift) return;
-    measured.current.lift = next;
-    if (event?.duration && event.easing) {
-      // React Native on iOS reads a layout animation's duration under 10 ms as seconds.
-      const duration = Math.max(event.duration, 10);
-      LayoutAnimation.configureNext({ duration, update: { duration, type: LayoutAnimation.Types[event.easing] } });
-    }
-    setLift(next);
+    setLift(container && view ? keyboardLift(keyboard, Dimensions.get('window').height, container, view) : 0);
   }, []);
 
   useEffect(() => {
@@ -47,15 +31,15 @@ export function useKeyboardLift() {
     const show = (event: KeyboardEvent) => {
       shown = true;
       measured.current.keyboard = event.endCoordinates;
-      update(event);
+      update();
     };
     const subscriptions = [
       Keyboard.addListener('keyboardWillShow', show),
       Keyboard.addListener('keyboardWillChangeFrame', (event) => shown && show(event)),
-      Keyboard.addListener('keyboardWillHide', (event) => {
+      Keyboard.addListener('keyboardWillHide', () => {
         shown = false;
         measured.current.keyboard = null;
-        update(event);
+        update();
       }),
     ];
     return () => subscriptions.forEach((subscription) => subscription.remove());

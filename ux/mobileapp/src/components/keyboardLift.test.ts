@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { DeviceEventEmitter, Dimensions, Platform, type KeyboardMetrics, type LayoutChangeEvent } from 'react-native';
+import { DeviceEventEmitter, Dimensions, LayoutAnimation, Platform, type KeyboardMetrics, type LayoutChangeEvent } from 'react-native';
 
 import { keyboardLift, useKeyboardLift } from './keyboardLift';
 
@@ -54,6 +54,18 @@ describe('useKeyboardLift', () => {
 
     await emit('keyboardWillChangeFrame', withSuggestions);
     expect(result.current.lift).toBe(336 - 34);
+  });
+
+  test('moves the content at once as the keyboard opens and closes, without animating it', async () => {
+    const animate = jest.spyOn(LayoutAnimation, 'configureNext');
+    const result = await renderOnFullScreen();
+
+    await emit('keyboardWillShow', withSuggestions);
+    expect(result.current.lift).toBe(336 - 34);
+    await emit('keyboardWillHide', { screenX: 0, screenY: 844, width: 390, height: 336 });
+    expect(result.current.lift).toBe(0);
+
+    expect(animate).not.toHaveBeenCalled();
   });
 
   test('stays down while a hidden keyboard moves, as an iPad’s floating keyboard does', async () => {
