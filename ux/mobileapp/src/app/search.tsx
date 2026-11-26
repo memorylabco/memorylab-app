@@ -129,6 +129,7 @@ export default function SearchScreen() {
     { key: 'Decks', data: found.decks },
   ];
   const sections = groups.filter((section) => shows(section.key) && section.data.length > 0);
+  const firstSection = sections[0]?.key;
   const empty = query ? `${nothing[filter]} “${query}”.` : 'Search your notes, cards and decks.';
 
   return (
@@ -167,7 +168,7 @@ export default function SearchScreen() {
         renderSectionHeader={({ section }) => (
           <Text
             accessibilityRole="header"
-            style={[styles.sectionTitle, section.key !== sections[0].key && styles.laterSection, { color: colors.secondary }]}
+            style={[styles.sectionTitle, section.key !== firstSection && styles.laterSection, { color: colors.secondary }]}
           >
             {section.key} · {section.data.length}
           </Text>
