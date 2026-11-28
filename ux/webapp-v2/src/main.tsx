@@ -12,6 +12,7 @@ import { AuthProvider } from './auth/AuthProvider';
 import { contentApiUrl } from './auth/config';
 import { browserAuthServices } from './auth/firebase';
 import { ToastProvider } from './components/Toast';
+import { RestoreDrafts } from './notes/drafts';
 import { routes } from './routes';
 import { startStorage } from './storage/storage';
 import { StorageProvider } from './storage/StorageProvider';
@@ -30,6 +31,7 @@ createRoot(document.getElementById('root')!).render(
         <ToastProvider>
           <AuthProvider services={authServices}>
             <SyncAccount />
+            <RestoreDrafts />
             <RouterProvider router={router} />
           </AuthProvider>
         </ToastProvider>

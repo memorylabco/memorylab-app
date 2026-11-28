@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { Storage } from '../storage/storage';
+import { clearDraft, writeDraft } from './drafts';
+import type { NoteText } from './noteText';
 
-export type NoteText = { title: string; content: string };
+export type { NoteText };
 
 export type SaveStatus = 'new' | 'unsaved' | 'saved' | 'failed';
 
@@ -20,6 +22,9 @@ type Saver = {
   failed: boolean;
   timer: number;
   since: number;
+  /** The text storage last confirmed, or null before a new note is created. */
+  base: NoteText | null;
+  inFlight: Map<number, NoteText>;
 };
 
 const statusOf = (state: Saver): SaveStatus =>
@@ -28,6 +33,7 @@ const statusOf = (state: Saver): SaveStatus =>
 /**
  * Saves a note's title and markdown after a pause in editing, and at once when the page hides or the editor goes away.
  * A new note is created as soon as it holds text, never before, and again at the next save if storage refused it.
+ * Every edit is also kept as a draft until storage confirms it, since the page can't wait for a save as it closes.
  */
 export function useNoteSaver({
   storage,
@@ -49,6 +55,8 @@ export function useNoteSaver({
   const [status, setStatus] = useState<SaveStatus>(isNew ? 'new' : 'saved');
   const latest = useRef({ storage, userId, id, read, hasText, onCreated });
   latest.current = { storage, userId, id, read, hasText, onCreated };
+  const [opened] = useState(() => (isNew ? null : read()));
+  const [editor] = useState(() => crypto.randomUUID());
   const saver = useRef<Saver>({
     created: isNew ? 'no' : 'yes',
     attempted: false,
@@ -58,6 +66,8 @@ export function useNoteSaver({
     failed: false,
     timer: 0,
     since: 0,
+    base: opened,
+    inFlight: new Map(),
   });
 
   const save = () => {
@@ -69,18 +79,24 @@ export function useNoteSaver({
     const { storage, userId, id, read, onCreated } = latest.current;
     const creating = state.created === 'no';
     if (creating) state.created = 'creating';
+    const text = read();
+    state.inFlight.set(revision, text);
     const write = creating
-      ? storage.write('createNote', userId, id, { ...read(), tags: [], topicId: null })
-      : storage.write('updateDocument', userId, id, read());
+      ? storage.write('createNote', userId, id, { ...text, tags: [], topicId: null })
+      : storage.write('updateDocument', userId, id, text);
     write.then(
       () => {
         if (creating) state.created = 'yes';
+        state.inFlight.delete(revision);
+        if (revision > state.saved) state.base = text;
         state.saved = Math.max(state.saved, revision);
         if (state.saved === state.sent) state.failed = false;
+        if (state.saved === state.edited) clearDraft(userId, id, editor, revision);
         setStatus(statusOf(state));
       },
       () => {
         if (creating) state.created = 'no';
+        state.inFlight.delete(revision);
         // Only the latest write's failure leaves edits unsaved; a newer write carries the same text.
         if (revision === state.sent) {
           state.sent = state.saved;
@@ -101,6 +117,14 @@ export function useNoteSaver({
     const now = Date.now();
     if (state.sent === state.edited) state.since = now;
     state.edited += 1;
+    const { userId, id, read } = latest.current;
+    writeDraft(userId, id, {
+      editor,
+      revision: state.edited,
+      text: read(),
+      bases: [...(state.base ? [state.base] : []), ...state.inFlight.values()],
+      mayCreate: state.created !== 'yes',
+    });
     setStatus('unsaved');
     if (!state.attempted && state.created === 'no') return save();
     window.clearTimeout(state.timer);

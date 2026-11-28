@@ -2,12 +2,14 @@ import { test as base, expect, type Page } from '@playwright/test';
 
 import { startContentApi, type ContentApi } from './contentApi';
 import type { CallArgs, CallResult, ReadName, WriteName } from '../calls';
+import type { AppHarness } from '../harness/app';
 import type { Harness } from '../harness/harness';
 import type { TestAction } from '../protocol';
 
 declare global {
   interface Window {
     harness: Harness;
+    app: AppHarness;
     setVisibility(state: DocumentVisibilityState): void;
   }
 }
@@ -69,6 +71,29 @@ function tabOf(page: Page) {
   };
 }
 
+export type AppTab = ReturnType<typeof appOf>;
+
+function appOf(page: Page) {
+  return {
+    page,
+    title: page.getByRole('textbox', { name: 'Title' }),
+    editor: page.getByRole('textbox', { name: 'Note' }),
+    status: page.getByRole('status'),
+    path: () => page.evaluate(() => window.app.path()),
+    read: <N extends ReadName>(name: N, ...args: CallArgs<N>) =>
+      page.evaluate(([name, args]) => window.app.storage.read(name as never, ...(args as [never])), [name, args] as const) as Promise<
+        CallResult<N>
+      >,
+    write: <N extends WriteName>(name: N, ...args: CallArgs<N>) =>
+      page.evaluate(([name, args]) => window.app.storage.write(name as never, ...(args as [never])), [name, args] as const) as Promise<
+        CallResult<N>
+      >,
+    holds: (timeout = 15_000) => expect.poll(() => page.evaluate(() => window.app.storage.state().holder), { timeout }).toBe(true),
+    test: (action: TestAction) => page.evaluate((action) => window.app.storage.test(action), action),
+    close: () => page.close(),
+  };
+}
+
 export type Status = { holder: boolean; vfs?: string; open: boolean; requestsIgnored: number };
 
 type OpenOptions = {
@@ -86,7 +111,12 @@ type Fixtures = {
   /** The sync test host to send the content API's requests on to, in place of documents in memory. */
   upstream: string | undefined;
   /** Opens pages of the storage harness on one database of this test's own. */
-  tabs: { open(options?: OpenOptions): Promise<Tab>; name: string };
+  tabs: {
+    open(options?: OpenOptions): Promise<Tab>;
+    /** Opens the app's screens at a path, signed in as `user`, on the same database. */
+    openApp(path: string, options?: { hidden?: boolean; user?: string }): Promise<AppTab>;
+    name: string;
+  };
 };
 
 export const test = base.extend<Fixtures>({
@@ -121,6 +151,14 @@ export const test = base.extend<Fixtures>({
         await page.goto(`/src/storage/harness/harness.html?${query}`);
         await page.waitForFunction(() => 'harness' in window);
         return tabOf(page);
+      },
+      async openApp(path, { hidden = false, user } = {}) {
+        const page = await context.newPage();
+        const query = new URLSearchParams({ db: name, path, ...(user ? { user } : {}) });
+        if (hidden) query.set('hidden', '');
+        await page.goto(`/src/storage/harness/app.html?${query}`);
+        await page.waitForFunction(() => 'app' in window);
+        return appOf(page);
       },
     });
   },

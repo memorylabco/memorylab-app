@@ -24,7 +24,7 @@ export default defineConfig(({ mode }) => ({
   // The browser tests build the storage harness beside the app, and only they do.
   build:
     mode === 'harness'
-      ? { outDir: 'dist-harness', rollupOptions: { input: ['index.html', 'src/storage/harness/harness.html'] } }
+      ? { outDir: 'dist-harness', rollupOptions: { input: ['index.html', 'src/storage/harness/harness.html', 'src/storage/harness/app.html'] } }
       : {},
   test: {
     environment: 'jsdom',

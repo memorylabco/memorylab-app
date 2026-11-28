@@ -10,6 +10,7 @@ import { useOnline } from '../frame/frameData';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { NoteDetails } from './details/NoteDetails';
 import { QuizMe } from './details/QuizMe';
+import { AfterDrafts } from './drafts';
 import { BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
 import { useNoteSaver, type NoteText, type SaveStatus } from './useNoteSaver';
 import './NoteScreen.css';
@@ -43,7 +44,9 @@ export function NoteScreen() {
   return session.isNew ? (
     <NoteForm key={session.key} userId={user.id} id={session.id} isNew initial={{ title: '', content: '' }} />
   ) : (
-    <SavedNote key={session.key} userId={user.id} id={session.id} />
+    <AfterDrafts key={session.key} userId={user.id} noteId={session.id}>
+      <SavedNote userId={user.id} id={session.id} />
+    </AfterDrafts>
   );
 }
 

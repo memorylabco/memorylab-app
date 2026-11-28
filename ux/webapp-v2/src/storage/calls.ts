@@ -44,6 +44,7 @@ import {
 } from '@memorylab/storage';
 
 import { frameContent } from '../frame/frameContent';
+import { saveNoteText } from '../notes/noteText';
 import { syncStatus } from '../sync/syncStatus';
 
 /** The storage functions a screen can read by name. */
@@ -90,6 +91,7 @@ export const writes = {
   removeUserData,
   saveAgentCheckpoint,
   saveAgentCheckpointWrites,
+  saveNoteText,
   saveRating,
   saveThreadCheckpoint,
   storePull,

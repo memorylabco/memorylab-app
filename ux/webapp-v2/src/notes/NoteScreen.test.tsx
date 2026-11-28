@@ -138,6 +138,19 @@ describe('a note', () => {
     await waitFor(() => expect(app.note('n1')?.content).toBe('ser!'));
   });
 
+  it('opens with the last edit when you come back to it after storage refused to save it', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    app.refuseNext('updateDocument');
+    const user = await typeInNote('!');
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: /^All notes/ }));
+    await waitFor(() => expect(app.updatesTo('n1')).toBe(1));
+
+    await act(() => app.router.navigate('/notes/n1'));
+
+    expect(await editor()).toHaveTextContent('ser!');
+    expect(app.note('n1')?.content).toBe('ser!');
+  });
+
   it('saves nothing when nothing was edited', async () => {
     const app = openApp('/notes/n1', aNote('ser'));
     await editor();
