@@ -55,6 +55,7 @@ export type Harness = {
   fire(key: string, name: string, ...args: unknown[]): void;
   fired(key: string): Fired | undefined;
   setToken(cached: string, refreshed: string): void;
+  changes: number;
 };
 
 const harness: Harness = {
@@ -70,6 +71,8 @@ const harness: Harness = {
   setToken(cached, refreshed) {
     tokens = { cached, refreshed };
   },
+  changes: 0,
 };
+storage.onChange(() => harness.changes++);
 
 Object.assign(window, { harness });

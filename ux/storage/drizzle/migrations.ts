@@ -19,12 +19,19 @@ export default {
         "when": 1795644278441,
         "tag": "0002_card_search",
         "breakpoints": true
+      },
+      {
+        "idx": 3,
+        "when": 1795830647587,
+        "tag": "0003_agent_checkpoints",
+        "breakpoints": true
       }
     ]
   },
   "migrations": {
     "m0000": "CREATE TABLE `content` (\n\t`user_id` text NOT NULL,\n\t`id` text NOT NULL,\n\t`document` text NOT NULL,\n\t`content_type` text NOT NULL,\n\t`deleted` integer NOT NULL,\n\t`archived` integer NOT NULL,\n\t`topic_id` text,\n\t`next_review_date` text,\n\t`title_lower` text NOT NULL,\n\t`content_lower` text NOT NULL,\n\t`pending_push` integer NOT NULL,\n\tPRIMARY KEY(`user_id`, `id`)\n);\n--> statement-breakpoint\nCREATE INDEX `content_by_type` ON `content` (`user_id`,`content_type`);--> statement-breakpoint\nCREATE INDEX `content_by_topic` ON `content` (`user_id`,`topic_id`);--> statement-breakpoint\nCREATE INDEX `content_by_review` ON `content` (`user_id`,`next_review_date`);",
     "m0001": "CREATE TABLE `sync_checkpoints` (\n\t`user_id` text PRIMARY KEY NOT NULL,\n\t`checkpoint` text NOT NULL\n);\n",
-    "m0002": "ALTER TABLE `content` ADD `front_lower` text;--> statement-breakpoint\nALTER TABLE `content` ADD `back_lower` text;--> statement-breakpoint\nALTER TABLE `content` ADD `cloze_lower` text;"
+    "m0002": "ALTER TABLE `content` ADD `front_lower` text;--> statement-breakpoint\nALTER TABLE `content` ADD `back_lower` text;--> statement-breakpoint\nALTER TABLE `content` ADD `cloze_lower` text;",
+    "m0003": "CREATE TABLE `agent_checkpoint_writes` (\n\t`user_id` text NOT NULL,\n\t`thread_id` text NOT NULL,\n\t`checkpoint_id` text NOT NULL,\n\t`task_id` text NOT NULL,\n\t`idx` integer NOT NULL,\n\t`channel` text NOT NULL,\n\t`type` text NOT NULL,\n\t`value` text NOT NULL,\n\tPRIMARY KEY(`user_id`, `thread_id`, `checkpoint_id`, `task_id`, `idx`)\n);\n--> statement-breakpoint\nCREATE TABLE `agent_checkpoints` (\n\t`user_id` text NOT NULL,\n\t`thread_id` text NOT NULL,\n\t`namespace` text NOT NULL,\n\t`checkpoint_id` text NOT NULL,\n\t`checkpoint` text NOT NULL,\n\t`metadata` text NOT NULL,\n\tPRIMARY KEY(`user_id`, `thread_id`, `namespace`)\n);\n"
   }
 };

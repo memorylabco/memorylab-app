@@ -201,3 +201,18 @@ test('every tab shows the same count of edits not yet sent, after each write and
   await expect(a.unsent).toHaveText('0');
   await expect(b.unsent).toHaveText('0');
 });
+
+test("a write to the Study AI's checkpoints starts no sync, as sync never sends them", async ({ api, tabs }) => {
+  const a = await tabs.open({ token: 'token-a' });
+  await a.holds();
+  await expect.poll(() => api.pulls().length).toBeGreaterThan(0);
+  await wait(500);
+  const before = api.received.length;
+
+  await a.write('saveAgentCheckpoint', 'alice', { threadId: 't1', namespace: 'quiz:1', checkpointId: 'cp-1', checkpoint: '{}', metadata: '{}' });
+  await wait(1000);
+
+  expect(api.received.length).toBe(before);
+  await a.write('createNote', 'alice', 'n1', note('A note'));
+  await expect.poll(() => !!api.server.get('n1')).toBe(true);
+});

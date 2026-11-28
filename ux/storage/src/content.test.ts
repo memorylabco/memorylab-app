@@ -8,6 +8,7 @@ import { openDatabase, openDriver } from './test/nodeDatabase';
 import {
   allNotes,
   archivedDecks,
+  archivedNotes,
   createDocument,
   decks,
   decksByTopic,
@@ -16,6 +17,7 @@ import {
   dueNotes,
   getDocument,
   notesByDeck,
+  pages,
   searchCards,
   searchDecks,
   searchNotes,
@@ -140,6 +142,32 @@ test('archived notes are left out of the note lists, as on the web', () => {
   expect(ids(notesByDeck(db, alice, 'd1'))).toEqual(['kept']);
   expect(ids(dueNotes(db, alice))).toEqual(['kept']);
   expect(ids(searchNotes(db, alice, 'e'))).toEqual(['kept']);
+});
+
+test('archived notes are listed on their own, without deleted notes or archived decks', () => {
+  note(alice, 'kept');
+  note(alice, 'archived', { isArchived: true });
+  note(alice, 'gone', { isArchived: true });
+  deleteDocument(db, alice, 'gone');
+  createDocument(db, { id: 'd1', userId: alice, contentType: 'deck', title: 'Deck', isArchived: true });
+  note(bob, 'theirs', { isArchived: true });
+
+  expect(ids(archivedNotes(db, alice))).toEqual(['archived']);
+
+  updateDocument(db, alice, 'archived', { isArchived: false });
+
+  expect(archivedNotes(db, alice)).toEqual([]);
+});
+
+test('pages are the user\'s pages, without archived or deleted ones', () => {
+  createDocument(db, { id: 'p1', userId: alice, contentType: 'page', title: 'Kept' });
+  createDocument(db, { id: 'p2', userId: alice, contentType: 'page', title: 'Archived', isArchived: true });
+  createDocument(db, { id: 'p3', userId: alice, contentType: 'page', title: 'Gone' });
+  deleteDocument(db, alice, 'p3');
+  createDocument(db, { id: 'p4', userId: bob, contentType: 'page', title: 'Theirs' });
+  note(alice, 'n1');
+
+  expect(ids(pages(db, alice))).toEqual(['p1']);
 });
 
 test('all notes includes notes with no deck and leaves out decks and topics', () => {

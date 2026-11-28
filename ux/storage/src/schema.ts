@@ -33,3 +33,32 @@ export const content = sqliteTable(
     index('content_by_review').on(table.userId, table.nextReviewDate),
   ],
 );
+
+// The Study AI's state between steps stays in the browser that ran it: sync reads only `content` and `sync_checkpoints`.
+export const agentCheckpoints = sqliteTable(
+  'agent_checkpoints',
+  {
+    userId: text('user_id').notNull(),
+    threadId: text('thread_id').notNull(),
+    namespace: text('namespace').notNull(),
+    checkpointId: text('checkpoint_id').notNull(),
+    checkpoint: text('checkpoint').notNull(),
+    metadata: text('metadata').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.threadId, table.namespace] })],
+);
+
+export const agentCheckpointWrites = sqliteTable(
+  'agent_checkpoint_writes',
+  {
+    userId: text('user_id').notNull(),
+    threadId: text('thread_id').notNull(),
+    checkpointId: text('checkpoint_id').notNull(),
+    taskId: text('task_id').notNull(),
+    idx: integer('idx').notNull(),
+    channel: text('channel').notNull(),
+    type: text('type').notNull(),
+    value: text('value').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.threadId, table.checkpointId, table.taskId, table.idx] })],
+);

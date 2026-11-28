@@ -14,7 +14,7 @@ import { and, count, eq, inArray, isNull, lte, ne, notExists, or, sql, type SQL,
 import { alias } from 'drizzle-orm/sqlite-core';
 
 import type { Database } from './database';
-import { content, syncCheckpoints } from './schema';
+import { agentCheckpoints, agentCheckpointWrites, content, syncCheckpoints } from './schema';
 
 export type NewDocument = Pick<ContentDocument, 'id' | 'userId' | 'contentType'> & Record<string, unknown>;
 
@@ -140,6 +140,8 @@ export function removeUserData(db: Database, userId: string): void {
   db.transaction((tx) => {
     tx.delete(content).where(eq(content.userId, userId)).run();
     tx.delete(syncCheckpoints).where(eq(syncCheckpoints.userId, userId)).run();
+    tx.delete(agentCheckpoints).where(eq(agentCheckpoints.userId, userId)).run();
+    tx.delete(agentCheckpointWrites).where(eq(agentCheckpointWrites.userId, userId)).run();
   });
 }
 
@@ -392,4 +394,12 @@ export function editNote(db: Database, userId: string, id: string, fields: NoteF
 
 export function archiveNote(db: Database, userId: string, id: string): ContentDocument {
   return updateDocument(db, userId, id, { isArchived: true });
+}
+
+export function archivedNotes(db: Database, userId: string): ContentDocument[] {
+  return documents(db, userId, eq(content.contentType, 'note'), eq(content.archived, true));
+}
+
+export function pages(db: Database, userId: string): ContentDocument[] {
+  return documents(db, userId, eq(content.contentType, 'page'), eq(content.archived, false));
 }

@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 
 import { createSyncTables, forgetFirstSync } from '../sync/syncStatus';
 import { workerSync, type WorkerSync } from '../sync/workerSync';
-import { reads, writes } from './calls';
+import { reads, unseenWrites, writes } from './calls';
 import type { Broadcast, Call, Reply, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
 import { installPool, openDriver, type WasmDriver } from './wasmDriver';
 
@@ -218,7 +218,7 @@ async function answer(held: Hold, call: Call): Promise<Reply | undefined> {
     const database = await openFor(held);
     if (!database || held.lost) return undefined;
     const result = execute(database, call);
-    if (Object.hasOwn(writes, call.name)) {
+    if (Object.hasOwn(writes, call.name) && !unseenWrites.has(call.name)) {
       changed();
       if (call.name === 'removeUserData') {
         sync?.removed(call.args[0] as string);

@@ -48,6 +48,8 @@ function tabOf(page: Page) {
       await expect.poll(() => page.evaluate((key) => window.harness.fired(key)?.settled, key), { timeout }).toBe(true);
       return page.evaluate((key) => window.harness.fired(key)!, key);
     },
+    /** How many times this tab's screens were told to read again. */
+    changes: () => page.evaluate(() => window.harness.changes),
     holder: () => page.evaluate(() => window.harness.storage.state().holder),
     holds: (timeout = 15_000) =>
       expect.poll(() => page.evaluate(() => window.harness.storage.state().holder), { timeout }).toBe(true),

@@ -1,12 +1,16 @@
 import {
+  agentCheckpoint,
+  agentCheckpointWrites,
   allNotes,
   archiveNote,
   archivedDecks,
+  archivedNotes,
   changeSettings,
   createDocument,
   createNote,
   decks,
   decksByTopic,
+  deleteAgentThread,
   deleteDeck,
   deleteDocument,
   documentsToPush,
@@ -15,9 +19,13 @@ import {
   getDocument,
   noteCounts,
   notesByDeck,
+  pages,
   recordReviewDay,
   removeUserData,
   reviewDates,
+  saveAgentCheckpoint,
+  saveAgentCheckpointWrites,
+  saveThreadCheckpoint,
   searchCards,
   searchDecks,
   searchNotes,
@@ -35,8 +43,11 @@ import { syncStatus } from '../sync/syncStatus';
 
 /** The storage functions a screen can read by name. */
 export const reads = {
+  agentCheckpoint,
+  agentCheckpointWrites,
   allNotes,
   archivedDecks,
+  archivedNotes,
   decks,
   decksByTopic,
   documentsToPush,
@@ -44,6 +55,7 @@ export const reads = {
   getDocument,
   noteCounts,
   notesByDeck,
+  pages,
   reviewDates,
   searchCards,
   searchDecks,
@@ -55,21 +67,32 @@ export const reads = {
   topics,
 };
 
-/** The storage functions a screen can write with by name; each one makes every tab read again. */
+/** The storage functions a screen can write with by name; each one but `unseenWrites` makes every tab read again. */
 export const writes = {
   archiveNote,
   changeSettings,
   createDocument,
   createNote,
+  deleteAgentThread,
   deleteDeck,
   deleteDocument,
   editNote,
   recordReviewDay,
   removeUserData,
+  saveAgentCheckpoint,
+  saveAgentCheckpointWrites,
+  saveThreadCheckpoint,
   storePull,
   storePush,
   updateDocument,
 };
+
+/** Writes to the Study AI's own tables, which no screen reads and sync never sends, so they make no tab read again and start no sync. */
+export const unseenWrites: ReadonlySet<string> = new Set<keyof typeof writes>([
+  'saveAgentCheckpoint',
+  'saveAgentCheckpointWrites',
+  'deleteAgentThread',
+]);
 
 type Calls = typeof reads & typeof writes;
 
