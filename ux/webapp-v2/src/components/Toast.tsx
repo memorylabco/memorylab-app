@@ -6,6 +6,8 @@ export type ToastOptions = {
   title: ReactNode;
   action?: { label: string; onClick: () => void };
   timeout?: number;
+  /** Called once the toast closes, however it closes. */
+  onClose?: () => void;
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -37,10 +39,11 @@ export function useToast() {
   const manager = BaseToast.useToastManager();
   return useMemo(
     () => ({
-      show({ title, action, timeout }: ToastOptions) {
+      show({ title, action, timeout, onClose }: ToastOptions) {
         const id: string = manager.add({
           title,
           timeout,
+          onClose,
           actionProps: action && {
             children: action.label,
             onClick: () => {

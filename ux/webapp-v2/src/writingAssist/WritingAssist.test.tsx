@@ -1,0 +1,509 @@
+import { createDocument, createNote, getDocument, type Database } from '@memorylab/storage';
+import { getSchema } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { FakeFirebase } from '../test/fakeFirebase';
+import { revisionApp } from '../revision/test/revisionApp';
+import { closeApps, openApp } from '../test/renderApp';
+import { testStorage } from '../test/testStorage';
+import { fakeWritingAssist, type WritingRequest } from './test/fakeWritingAssist';
+
+// Saves wait for a pause in typing.
+const saved = { timeout: 4000 };
+
+let online = true;
+
+beforeEach(() => {
+  localStorage.clear();
+  online = true;
+  vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
+});
+
+afterEach(() => {
+  closeApps();
+  vi.restoreAllMocks();
+});
+
+function setOnline(value: boolean) {
+  online = value;
+  act(() => {
+    window.dispatchEvent(new Event(value ? 'online' : 'offline'));
+  });
+}
+
+function signedInId(firebase: FakeFirebase): string {
+  let id = '';
+  firebase.onUserChanged((user) => (id = user?.id ?? ''))();
+  return id;
+}
+
+const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+const doc = (...blocks: unknown[]) => ({ type: 'doc', content: blocks });
+
+const simplified = (request: WritingRequest) => (request.selected === 'The matrix holds the enzymes.' ? 'The matrix has enzymes.' : 'Shorter.');
+
+function open(path: string, seed: (db: Database, userId: string) => void, answer: (request: WritingRequest) => string = simplified) {
+  const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
+  const userId = signedInId(firebase);
+  const { db, storage, sent, ...control } = testStorage();
+  seed(db, userId);
+  const ai = fakeWritingAssist(firebase, answer);
+  openApp(path, firebase, storage);
+  const updatesTo = (id: string) => sent.filter((write) => write.args[1] === id).length;
+  return { ai, db, userId, document: (id: string) => getDocument(db, userId, id), updatesTo, ...control };
+}
+
+const aNote = (content: string, title = 'Mitochondria') => (db: Database, userId: string) =>
+  createNote(db, userId, 'n1', { title, content, tags: [], topicId: null });
+
+const aPage = (content: unknown) => (db: Database, userId: string) =>
+  createDocument(db, { id: 'p1', userId, contentType: 'page', title: 'Spanish verbs', content });
+
+const noteEditor = () => screen.findByRole('textbox', { name: 'Note' });
+const pageEditor = () => screen.findByRole('textbox', { name: 'Page' });
+const prompt = () => screen.findByRole('dialog', { name: 'Ask AI about the selected text' });
+const queryPrompt = () => screen.queryByRole('dialog', { name: 'Ask AI about the selected text' });
+const draftTexts = () =>
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith('memorylab-draft/'))
+    .map((key) => (JSON.parse(localStorage.getItem(key)!) as { text: { content: string } }).text.content);
+
+function textNodeWith(body: HTMLElement, text: string) {
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.textContent!.includes(text)) return node;
+  }
+  throw new Error(`No text node holds “${text}”`);
+}
+
+// jsdom lays out no text, so a selection is made as a drag across the text would leave it.
+async function select(body: HTMLElement, text: string) {
+  const user = userEvent.setup();
+  await user.click(body);
+  const node = textNodeWith(body, text);
+  const start = node.textContent!.indexOf(text);
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, start + text.length);
+  act(() => {
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  return user;
+}
+
+function caretAfter(body: HTMLElement, text: string) {
+  const node = textNodeWith(body, text);
+  act(() => {
+    getSelection()!.collapse(node, node.textContent!.indexOf(text) + text.length);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+}
+
+const pressAsk = (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Control>}j{/Control}');
+
+async function askToSimplify(body: HTMLElement, text: string) {
+  const user = await select(body, text);
+  await pressAsk(user);
+  await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+  return user;
+}
+
+const answerShown = async (text: string | RegExp) => expect(await within(await prompt()).findByText(text)).toBeInTheDocument();
+
+describe('⌘J on a selection', () => {
+  it('opens the prompt, and asks the AI about the selected text with the note around it', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold the membrane. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+
+    const user = await select(body, 'The matrix holds the enzymes.');
+    await pressAsk(user);
+
+    expect(within(await prompt()).getByRole('textbox', { name: 'Ask AI to change the selection' })).toHaveFocus();
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    await answerShown('The matrix has enzymes.');
+    expect(app.ai.sent).toEqual([
+      {
+        context: expect.stringContaining('Cristae fold the membrane.'),
+        selected: 'The matrix holds the enzymes.',
+        request: expect.stringMatching(/simpl/i),
+      },
+    ]);
+    expect(app.ai.sent[0]!.context).toContain('Mitochondria');
+  });
+
+  it('asks what is typed in the prompt', async () => {
+    const app = open('/notes/n1', aNote('The matrix holds the enzymes.'));
+    const user = await select(await noteEditor(), 'matrix');
+    await pressAsk(user);
+
+    await user.type(within(await prompt()).getByRole('textbox', { name: 'Ask AI to change the selection' }), 'Translate it to Spanish{Enter}');
+
+    await answerShown('Shorter.');
+    expect(app.ai.sent.map((request) => [request.selected, request.request])).toEqual([['matrix', 'Translate it to Spanish']]);
+  });
+
+  it('takes Enter and Escape that end an input method’s composition as part of it', async () => {
+    const app = open('/notes/n1', aNote('The matrix holds the enzymes.'));
+    const user = await select(await noteEditor(), 'matrix');
+    await pressAsk(user);
+    const field = within(await prompt()).getByRole('textbox', { name: 'Ask AI to change the selection' });
+    await user.type(field, 'かんたんに');
+
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+
+    expect(queryPrompt()).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(app.ai.sent).toEqual([]);
+  });
+
+  it('leaves ⌘J to the browser, and opens nothing, when no text is selected', async () => {
+    const app = open('/notes/n1', aNote('The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    await userEvent.setup().click(body);
+    caretAfter(body, 'matrix');
+
+    const notPrevented = fireEvent.keyDown(body, { key: 'j', code: 'KeyJ', ctrlKey: true });
+
+    expect(notPrevented).toBe(true);
+    expect(queryPrompt()).not.toBeInTheDocument();
+    expect(app.ai.sent).toEqual([]);
+  });
+
+  it('takes ⌘J from the browser when text is selected', async () => {
+    open('/notes/n1', aNote('The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    await select(body, 'matrix');
+
+    const notPrevented = fireEvent.keyDown(body, { key: 'j', code: 'KeyJ', ctrlKey: true });
+
+    expect(notPrevented).toBe(false);
+    expect(await prompt()).toBeInTheDocument();
+  });
+});
+
+describe('applying the answer to a note', () => {
+  it('replaces the selection, and saves markdown that opens again exactly as it showed', async () => {
+    const markdown = '## Matrix\n\n- one\n- two\n\n**Cristae** fold. The matrix holds the enzymes.';
+    const app = open('/notes/n1', aNote(markdown), () => 'It holds *enzymes* and [DNA] <here>.');
+    const body = await noteEditor();
+
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('It holds *enzymes* and [DNA] <here>.');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    expect(queryPrompt()).not.toBeInTheDocument();
+    expect(body.querySelector(':scope > p')).toHaveTextContent('Cristae fold. It holds *enzymes* and [DNA] <here>.');
+    await waitFor(() => expect(app.document('n1')?.content).toContain('It holds'), saved);
+    const stored = String(app.document('n1')!.content);
+    expect(stored.startsWith('## Matrix\n\n- one\n- two\n\n**Cristae** fold. It holds ')).toBe(true);
+
+    closeApps();
+    const reopened = open('/notes/n1', (db, userId) => createNote(db, userId, 'n1', { title: 'Mitochondria', content: stored, tags: [], topicId: null }));
+    const again = await noteEditor();
+    expect(again.querySelector('h2')).toHaveTextContent('Matrix');
+    expect(again.querySelector(':scope > p strong')).toHaveTextContent('Cristae');
+    expect(again.querySelector(':scope > p')).toHaveTextContent('Cristae fold. It holds *enzymes* and [DNA] <here>.');
+    expect(again.querySelectorAll('li')).toHaveLength(2);
+    // Opening it writes nothing back.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(reopened.updatesTo('n1')).toBe(0);
+  });
+
+  it('replaces where the selection was, though the note was written in elsewhere since', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes. The end.'));
+    const body = await noteEditor();
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('The matrix has enzymes.');
+
+    await user.click(body);
+    caretAfter(body, 'Cristae');
+    await user.keyboard(' really');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    expect(body).toHaveTextContent('Cristae really fold. The matrix has enzymes. The end.');
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae really fold. The matrix has enzymes. The end.'), saved);
+  });
+
+  it('replaces with ⌘↵ from the prompt', async () => {
+    open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('The matrix has enzymes.');
+
+    await user.keyboard('{Control>}{Enter}{/Control}');
+
+    expect(body).toHaveTextContent('Cristae fold. The matrix has enzymes.');
+  });
+
+  it('inserts the answer as a paragraph below the selection’s, leaving the selection as it was', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.\n\nThe end.'));
+    const body = await noteEditor();
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('The matrix has enzymes.');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Insert below' }));
+
+    await waitFor(
+      () => expect(app.document('n1')?.content).toBe('Cristae fold. The matrix holds the enzymes.\n\nThe matrix has enzymes.\n\nThe end.'),
+      saved,
+    );
+  });
+
+  it('puts an answer of several lines in as paragraphs', async () => {
+    const app = open('/notes/n1', aNote('Before. The matrix holds the enzymes. After.'), () => 'First line.\nSecond line.');
+    const body = await noteEditor();
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown(/First line\./);
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Before. First line.\n\nSecond line. After.'), saved);
+  });
+
+  it('is one step for the editor’s Undo, as typing is', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('The matrix has enzymes.');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+    expect(body).toHaveTextContent('Cristae fold. The matrix has enzymes.');
+
+    await user.click(body);
+    await user.keyboard('{Control>}z{/Control}');
+
+    expect(body).toHaveTextContent('Cristae fold. The matrix holds the enzymes.');
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae fold. The matrix holds the enzymes.'), saved);
+  });
+
+  it('keeps typing straight after Replace a step of its own for Undo', async () => {
+    open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('The matrix has enzymes.');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await user.keyboard('!');
+    expect(body).toHaveTextContent('Cristae fold. The matrix has enzymes.!');
+    await user.keyboard('{Control>}z{/Control}');
+    expect(body).toHaveTextContent('Cristae fold. The matrix has enzymes.');
+    await user.keyboard('{Control>}z{/Control}');
+    expect(body).toHaveTextContent('Cristae fold. The matrix holds the enzymes.');
+  });
+
+  it('puts the selection back with the toast’s Undo', async () => {
+    open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('The matrix has enzymes.');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    const toast = (await screen.findByText('Replaced with the AI version')).closest('.ml-toast') as HTMLElement;
+    await user.click(within(toast).getByRole('button', { name: 'Undo' }));
+
+    expect(body).toHaveTextContent('Cristae fold. The matrix holds the enzymes.');
+  });
+
+  it('keeps a draft of the replaced text until storage has it', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('The matrix has enzymes.');
+    app.holdReplies();
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(draftTexts()).toEqual(['Cristae fold. The matrix has enzymes.']), saved);
+  });
+});
+
+describe('applying the answer to a page', () => {
+  it('replaces the selection, keeping the page in v1’s schema', async () => {
+    const original = doc({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Ser' }] }, paragraph('Ser is for traits. The matrix holds the enzymes.'));
+    const app = open('/pages/p1', aPage(original), () => 'Line one.\nLine two.');
+    const body = await pageEditor();
+
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown(/Line one\./);
+    expect(app.ai.sent[0]!.context).toContain('Ser is for traits.');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    const expected = doc(
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Ser' }] },
+      paragraph('Ser is for traits. Line one.'),
+      paragraph('Line two.'),
+    );
+    await waitFor(() => expect(app.document('p1')?.content).toEqual(expected), saved);
+    expect(() => getSchema([StarterKit]).nodeFromJSON(app.document('p1')!.content).check()).not.toThrow();
+  });
+});
+
+describe('dismissing the answer', () => {
+  it('changes nothing with Discard or Escape, and saves nothing', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    let user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('The matrix has enzymes.');
+    await user.click(within(await prompt()).getByRole('button', { name: /Discard/ }));
+    expect(queryPrompt()).not.toBeInTheDocument();
+
+    user = await askToSimplify(body, 'Cristae fold.');
+    await answerShown('Shorter.');
+    await user.keyboard('{Escape}');
+    expect(queryPrompt()).not.toBeInTheDocument();
+
+    expect(body).toHaveTextContent('Cristae fold. The matrix holds the enzymes.');
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(app.updatesTo('n1')).toBe(0);
+    expect(draftTexts()).toEqual([]);
+  });
+
+  it('shows the discarded answer again from the toast', async () => {
+    open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('The matrix has enzymes.');
+    await user.click(within(await prompt()).getByRole('button', { name: /Discard/ }));
+
+    const toast = (await screen.findByText(/^Discarded/)).closest('.ml-toast') as HTMLElement;
+    await user.click(within(toast).getByRole('button', { name: 'Show again' }));
+    await answerShown('The matrix has enzymes.');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    expect(body).toHaveTextContent('Cristae fold. The matrix has enzymes.');
+  });
+
+  it('offers Show again no longer once another selection is asked about', async () => {
+    open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    let user = await askToSimplify(body, 'Cristae fold.');
+    await answerShown('Shorter.');
+    await user.click(within(await prompt()).getByRole('button', { name: /Discard/ }));
+    expect(await screen.findByRole('button', { name: 'Show again' })).toBeInTheDocument();
+
+    user = await select(body, 'The matrix holds the enzymes.');
+    await pressAsk(user);
+
+    await prompt();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Show again' })).not.toBeInTheDocument());
+  });
+
+  it('applies nothing when the answer comes after the prompt was closed', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    const release = app.ai.hold();
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await waitFor(() => expect(app.ai.sent).toHaveLength(1));
+    await user.keyboard('{Escape}');
+
+    await act(async () => release());
+
+    expect(app.ai.signals[0]?.aborted).toBe(true);
+    expect(queryPrompt()).not.toBeInTheDocument();
+    expect(screen.queryByText('The matrix has enzymes.')).not.toBeInTheDocument();
+    expect(body).toHaveTextContent('Cristae fold. The matrix holds the enzymes.');
+  });
+
+  it('applies nothing when the answer comes after the note was left', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    const release = app.ai.hold();
+    const user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await waitFor(() => expect(app.ai.sent).toHaveLength(1));
+
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    await act(async () => release());
+
+    expect(app.ai.signals[0]?.aborted).toBe(true);
+    expect(queryPrompt()).not.toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(app.document('n1')?.content).toBe('Cristae fold. The matrix holds the enzymes.');
+  });
+});
+
+describe('offline', () => {
+  it('says AI is paused, and asks nothing', async () => {
+    const app = open('/notes/n1', aNote('The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    setOnline(false);
+
+    const user = await select(body, 'matrix');
+    await pressAsk(user);
+
+    expect(await within(await prompt()).findByText(/offline/i)).toBeInTheDocument();
+    expect(within(await prompt()).getByRole('textbox', { name: 'Ask AI to change the selection' })).toBeDisabled();
+    expect(within(await prompt()).getByRole('radio', { name: 'Simplify' })).toBeDisabled();
+    expect(app.ai.sent).toEqual([]);
+  });
+
+  it('ends a request in flight cleanly when the connection drops', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    app.ai.hold();
+    await askToSimplify(body, 'The matrix holds the enzymes.');
+    await waitFor(() => expect(app.ai.sent).toHaveLength(1));
+
+    setOnline(false);
+
+    await waitFor(() => expect(app.ai.signals[0]?.aborted).toBe(true));
+    expect(await within(await prompt()).findByText(/offline/i)).toBeInTheDocument();
+    expect(within(await prompt()).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(await prompt()).getByRole('button', { name: 'Replace' })).toBeDisabled();
+    expect(body).toHaveTextContent('Cristae fold. The matrix holds the enzymes.');
+  });
+});
+
+describe('in the revision session’s edit panel', () => {
+  it('replaces the selection, and Escape in the prompt leaves the panel open', async () => {
+    const app = revisionApp();
+    fakeWritingAssist(app.firebase, simplified);
+    const id = app.note({ title: 'Mitochondria', content: 'Cristae fold. The matrix holds the enzymes.' });
+    app.open(`/revision/session?notes=${id}`);
+    await screen.findByText(/^\d+ of \d+$/);
+    await userEvent.setup().keyboard('e');
+    const panel = await screen.findByRole('dialog', { name: 'Edit note' });
+    const body = await within(panel).findByRole('textbox', { name: 'Note' });
+
+    let user = await askToSimplify(body, 'Cristae fold.');
+    await answerShown('Shorter.');
+    await user.keyboard('{Escape}');
+    expect(queryPrompt()).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Edit note' })).toBeInTheDocument();
+
+    user = await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('The matrix has enzymes.');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    expect(screen.getByRole('dialog', { name: 'Edit note' })).toBeInTheDocument();
+    await waitFor(() => expect(app.stored(id)?.content).toBe('Cristae fold. The matrix has enzymes.'), saved);
+  });
+
+  it('changes nothing once Done has started waiting for the note to save', async () => {
+    const app = revisionApp();
+    fakeWritingAssist(app.firebase, simplified);
+    const id = app.note({ title: 'Mitochondria', content: 'Cristae fold. The matrix holds the enzymes.' });
+    app.open(`/revision/session?notes=${id}`);
+    await screen.findByText(/^\d+ of \d+$/);
+    const user = userEvent.setup();
+    await user.keyboard('e');
+    const panel = await screen.findByRole('dialog', { name: 'Edit note' });
+    await user.type(within(panel).getByRole('textbox', { name: 'Title' }), ' structure');
+    const body = await within(panel).findByRole('textbox', { name: 'Note' });
+    await askToSimplify(body, 'The matrix holds the enzymes.');
+    await answerShown('The matrix has enzymes.');
+
+    const release = app.hold();
+    await user.click(screen.getByRole('button', { name: /^Done · back to card/ }));
+    fireEvent.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+    act(release);
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit note' })).not.toBeInTheDocument());
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(app.stored(id)).toMatchObject({ title: 'Mitochondria structure', content: 'Cristae fold. The matrix holds the enzymes.' });
+  });
+});

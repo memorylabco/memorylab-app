@@ -13,6 +13,8 @@ import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useTextOnScreen } from '../studyAi/onScreen';
 import { insertNoteLink } from '../suggestions/relatedNotes';
 import { useNoteSuggestions } from '../suggestions/useNoteSuggestions';
+import { AskSelection } from '../writingAssist/askSelection';
+import { WritingAssist } from '../writingAssist/WritingAssist';
 import { ConflictNotice } from './ConflictNotice';
 import { NoteDetails } from './details/NoteDetails';
 import { QuizMe } from './details/QuizMe';
@@ -102,6 +104,8 @@ function SavedNote({
   return null;
 }
 
+const contextOf = ({ title, content }: NoteText) => [title.trim(), content].filter(Boolean).join('\n\n');
+
 export const statusLabel = (status: SaveStatus, online: boolean) => {
   switch (status) {
     case 'new':
@@ -179,6 +183,7 @@ function NoteForm({
       editing: [
         NoteLinkEditing.configure({ onOpen: (noteId) => noteId && navigate(`/notes/${noteId}`) }),
         NoteLinkTrigger,
+        AskSelection,
         Placeholder.configure({ placeholder: 'Write your note' }),
       ],
     }),
@@ -225,6 +230,7 @@ function NoteForm({
           />
           <EditorContent editor={editor} />
           <LinkPicker editor={editor} userId={userId} noteId={id} title={() => titleRef.current} />
+          <WritingAssist editor={editor} context={() => contextOf(read())} readOnly={readOnly} />
         </article>
       </div>
       {!flush && <NoteDetails userId={userId} id={id} isNew={isNew} suggestions={suggestions.panel} />}

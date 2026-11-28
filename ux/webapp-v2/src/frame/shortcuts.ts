@@ -8,7 +8,7 @@ function onApple() {
 }
 
 // ⌘ on Apple devices, Ctrl everywhere else.
-function withShortcutKey(event: KeyboardEvent) {
+export function withShortcutKey(event: KeyboardEvent) {
   return onApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 }
 

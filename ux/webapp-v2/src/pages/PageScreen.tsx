@@ -20,6 +20,8 @@ import { statusLabel, Toolbar } from '../notes/NoteScreen';
 import { useNoteSaver, type NoteText } from '../notes/useNoteSaver';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useTextOnScreen } from '../studyAi/onScreen';
+import { AskSelection } from '../writingAssist/askSelection';
+import { WritingAssist } from '../writingAssist/WritingAssist';
 import { ExtractPanel } from './extract/ExtractPanel';
 import { wholeText } from './extract/pageText';
 import { SelectionTools } from './extract/SelectionTools';
@@ -130,6 +132,8 @@ function edited(updatedAt: unknown, now = Date.now()) {
   return `Edited ${new Date(updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
 }
 
+const contextOf = ({ title, content }: NoteText) => [title.trim(), pagePlainText(content)].filter(Boolean).join('\n\n');
+
 type Target = { id: string; title: string; depth: number };
 
 // A page beneath this one is left out with every page under it, so the page can't move inside itself.
@@ -197,7 +201,7 @@ function PageForm({
   });
 
   const editor = useEditor({
-    extensions: [...pageExtensions, Placeholder.configure({ placeholder: 'Start writing' })],
+    extensions: [...pageExtensions, AskSelection, Placeholder.configure({ placeholder: 'Start writing' })],
     content: pageContentOf(initial.content) as Content,
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
@@ -316,6 +320,7 @@ function PageForm({
         <article className="note-sheet page-sheet">
           <EditorContent editor={editor} />
           {page && <SelectionTools editor={editor} extraction={extraction} />}
+          <WritingAssist editor={editor} context={() => contextOf(read())} />
         </article>
 
         {subPages.length > 0 && (
