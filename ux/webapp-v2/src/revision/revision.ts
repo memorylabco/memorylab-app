@@ -95,10 +95,21 @@ export function deckSession(
   return notes.slice(0, sessionSize(notes.length, sessionLimit));
 }
 
-/** The given notes in their order, leaving out any deleted, archived or not a note, up to the session limit. */
-export function givenSession(found: (ContentDocument | undefined)[], sessionLimit: number): ContentDocument[] {
+/**
+ * The given notes in their order, leaving out any deleted, archived, in an archived deck or not a note, up to the
+ * session limit.
+ */
+export function givenSession(
+  found: (ContentDocument | undefined)[],
+  sessionLimit: number,
+  archivedDeckIds: ReadonlySet<string>,
+): ContentDocument[] {
   const notes = found.filter(
-    (doc): doc is ContentDocument => doc?.contentType === 'note' && doc.isArchived !== true && doc._deleted !== true,
+    (doc): doc is ContentDocument =>
+      doc?.contentType === 'note' &&
+      doc.isArchived !== true &&
+      doc._deleted !== true &&
+      !(typeof doc.topicId === 'string' && archivedDeckIds.has(doc.topicId)),
   );
   const once = [...new Map(notes.map((note) => [note.id, note])).values()];
   return once.slice(0, sessionSize(once.length, sessionLimit));

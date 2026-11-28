@@ -43,6 +43,7 @@ import {
   type Database,
 } from '@memorylab/storage';
 
+import { archiveContent } from '../archive/archiveContent';
 import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
 import { deckContent, deckSearch } from '../decks/deckContent';
 import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck } from '../decks/deckWrites';
@@ -58,6 +59,7 @@ export const reads = {
   agentCheckpoint,
   agentCheckpointWrites,
   allNotes,
+  archiveContent,
   archivedDecks,
   archivedNotes,
   deckContent,

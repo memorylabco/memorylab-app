@@ -53,7 +53,7 @@ export function RevisionSession() {
       let cards: ContentDocument[] = [];
       if (given.length > 0) {
         const found = await Promise.all(given.map((id) => storage.read('getDocument', userId, id)));
-        cards = givenSession(found, settings.sessionLimit);
+        cards = givenSession(found, settings.sessionLimit, new Set(archived.map((deck) => deck.id)));
       } else if (decks.length > 0) {
         const due = await storage.read('notesDueToday', userId, new Date());
         cards = deckSession(due, active, new Set(decks), settings.sessionLimit);

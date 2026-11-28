@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { ComponentGallery } from './ComponentGallery';
+import { Archive } from './archive/Archive';
 import { ExtensionSignIn } from './auth/ExtensionSignIn';
 import { RequireSignIn } from './auth/RequireSignIn';
 import { SignIn } from './auth/SignIn';
@@ -32,7 +33,7 @@ export const screens: RouteObject[] = [
     element: <NoteScreen />,
   },
   { path: 'connections', handle: at('connections'), element: <Placeholder title="Connections" /> },
-  { path: 'archive', handle: at('archive'), element: <Placeholder title="Archive" /> },
+  { path: 'archive', handle: at('archive'), element: <Archive /> },
   {
     path: 'decks/:deckId',
     handle: { place: (params) => ({ screen: 'deck', deckId: params.deckId! }) } satisfies PlaceHandle,

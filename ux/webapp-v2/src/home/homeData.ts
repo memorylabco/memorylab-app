@@ -273,6 +273,7 @@ export function readHome(sources: HomeSources): Home {
   const { now, dueToday, dueSoon, notes, decks, archivedDecks, topics, reviews } = sources;
   const deckById = new Map(decks.map((deck) => [deck.id, deck]));
   const anyDeck = new Map([...decks, ...archivedDecks].map((deck) => [deck.id, deck]));
+  const archivedDeckIds = new Set<unknown>(archivedDecks.map((deck) => deck.id));
   const paths = topicTitles(topics);
   const notesByDeck = new Map<unknown, number>();
   for (const note of notes) notesByDeck.set(note.topicId, (notesByDeck.get(note.topicId) ?? 0) + 1);
@@ -322,7 +323,7 @@ export function readHome(sources: HomeSources): Home {
     hard: notesFoundHard(reviews, hardSessions)
       .flatMap((id) => {
         const note = noteById.get(id);
-        return note ? [{ id, title: noteTitle(note), deck: deckName(note), rating: latest.get(id)!.rating }] : [];
+        return note && !archivedDeckIds.has(note.topicId) ? [{ id, title: noteTitle(note), deck: deckName(note), rating: latest.get(id)!.rating }] : [];
       })
       .slice(0, hardLimit),
   };
