@@ -12,6 +12,7 @@ import { NoteScreen } from './notes/NoteScreen';
 import { RevisionPicker } from './revision/RevisionPicker';
 import { RevisionSession } from './revision/RevisionSession';
 import { Placeholder } from './screens/Placeholder';
+import { ManageTags } from './tags/ManageTags';
 
 const at = (screen: PlainScreen): PlaceHandle => ({ place: () => ({ screen }) });
 
@@ -19,7 +20,7 @@ const at = (screen: PlainScreen): PlaceHandle => ({ place: () => ({ screen }) })
 export const screens: RouteObject[] = [
   { index: true, handle: at('home'), element: <Home /> },
   { path: 'revision', handle: at('revision'), element: <RevisionPicker /> },
-  { path: 'notes', handle: at('notes'), element: <AllNotes /> },
+  { path: 'notes', handle: at('notes'), element: <AllNotes headerActions={<ManageTags />} /> },
   { path: 'notes/new', handle: at('new-note'), element: <NoteScreen /> },
   {
     path: 'notes/:noteId',

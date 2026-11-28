@@ -39,7 +39,7 @@ export function makeBlank(cloze: string, start: number, end: number): string {
   return `${cloze.slice(0, start)}{{${cloze.slice(start, end)}}}${cloze.slice(end)}`;
 }
 
-const folded = (tag: string) => tag.toLocaleLowerCase();
+export const folded = (tag: string) => tag.toLocaleLowerCase();
 
 export const sameTag = (a: string, b: string) => folded(a) === folded(b);
 

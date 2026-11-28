@@ -48,6 +48,7 @@ import { deckContent, deckSearch } from '../decks/deckContent';
 import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
 import { syncStatus } from '../sync/syncStatus';
+import { removeTag, renameTag, tagList } from '../tags/tagList';
 
 /** The storage functions a screen can read by name. */
 export const reads = {
@@ -79,6 +80,7 @@ export const reads = {
   settings,
   syncCheckpoint,
   syncStatus,
+  tagList,
   tags,
   topics,
 };
@@ -97,7 +99,9 @@ export const writes = {
   editNote,
   moveNotes,
   recordReviewDay,
+  removeTag,
   removeUserData,
+  renameTag,
   saveAgentCheckpoint,
   saveAgentCheckpointWrites,
   saveNoteText,

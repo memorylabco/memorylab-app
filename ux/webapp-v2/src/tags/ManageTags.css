@@ -1,0 +1,205 @@
+.tags-open {
+  box-sizing: border-box;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-14);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-12);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.tags-open:hover {
+  filter: brightness(0.97);
+}
+
+.tags-open:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.tags {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.tags-problem {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-10);
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+  font-size: var(--text-14);
+  line-height: var(--leading-14);
+}
+
+.tags-find {
+  box-sizing: border-box;
+  height: var(--control-lg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-12);
+  background: var(--color-background);
+  color: var(--color-secondary);
+}
+
+.tags-find:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.tags-find input {
+  flex-grow: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-14);
+}
+
+.tags-find input:focus {
+  outline: none;
+}
+
+.tags-find-count {
+  font-size: var(--text-13);
+  white-space: nowrap;
+}
+
+.tags-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(-1 * var(--space-12));
+  padding: 0;
+  list-style: none;
+}
+
+.tags-row {
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-14);
+}
+
+.tags-row + .tags-row {
+  border-top: 1px solid var(--color-divider);
+}
+
+.tags-row[data-open] {
+  background: var(--color-raised);
+}
+
+.tags-empty {
+  padding: var(--space-16) var(--space-12);
+  font-size: var(--text-14);
+  color: var(--color-secondary);
+}
+
+.tags-plain {
+  min-height: 52px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.tags-row-label {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-10);
+}
+
+.tags-row-name {
+  font-size: var(--text-15);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.tags-row-count {
+  font-size: var(--text-13);
+  color: var(--color-secondary);
+  white-space: nowrap;
+}
+
+.tags-delete {
+  color: var(--color-danger);
+}
+
+.tags-rename {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-10) 0;
+}
+
+.tags-rename-label {
+  font-size: var(--text-12);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-secondary);
+}
+
+.tags-rename-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.tags-rename-row input {
+  box-sizing: border-box;
+  flex: 1 1 200px;
+  min-width: 0;
+  height: var(--control-lg);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-strong-border);
+  border-radius: var(--radius-12);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-15);
+}
+
+.tags-rename-row input:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.tags-rename-row .ml-button {
+  height: var(--control-lg);
+}
+
+.tags-merge-hint {
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-10);
+  background: var(--color-accent-tint);
+  color: var(--color-on-accent-tint);
+  font-size: var(--text-13);
+  line-height: 20px;
+}
+
+.tags-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-10) 0;
+}
+
+.tags-confirm-text {
+  flex: 1 1 220px;
+  font-size: var(--text-14);
+  line-height: var(--leading-14);
+}
