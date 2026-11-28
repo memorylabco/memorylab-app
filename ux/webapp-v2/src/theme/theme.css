@@ -1,0 +1,171 @@
+/* Light values come from the redesign canvas; dark values are the phone's (ux/mobileapp/src/theme.ts) for the same role. */
+:root {
+  color-scheme: light;
+
+  --color-background: #f6f5f2;
+  --color-ink: #1c1a17;
+  --color-body: #3b3631;
+  --color-secondary: #5e5850;
+  --color-card: #ffffff;
+  --color-raised: #fbfaf8;
+  --color-hover: #f6f5f2;
+  --color-border: #e4e0d9;
+  --color-strong-border: #d9d3ca;
+  --color-divider: #eeeae4;
+  --color-chip: #f1eee9;
+  --color-on-chip: #3b3631;
+  --color-radio: #a59d92;
+  --color-accent: #fba73b;
+  --color-on-accent: #2a1a05;
+  --color-accent-tint: #fef1de;
+  --color-on-accent-tint: #1c1a17;
+  --color-picked: #fff8ee;
+  --color-link: #a3560a;
+  --color-focus: #fba73b;
+  --color-primary: #1c1a17;
+  --color-on-primary: #ffffff;
+  --color-danger: #b42318;
+  --color-danger-tint: #fdecea;
+  --color-danger-border: #f0c9c4;
+  --color-danger-fill: #b42318;
+  --color-on-danger-fill: #ffffff;
+  --color-hero: #1c1a17;
+  --color-on-hero: #ffffff;
+  --color-on-hero-secondary: #cfc9c0;
+  --color-hero-chip: #2e2a25;
+  --color-on-hero-chip: #fba73b;
+  --color-scrim: rgba(28, 26, 23, 0.42);
+
+  --shadow-dialog: 0 24px 60px rgba(28, 26, 23, 0.28);
+  --shadow-popup: 0 18px 44px rgba(28, 26, 23, 0.18);
+  --shadow-toast: 0 14px 36px rgba(28, 26, 23, 0.28);
+  --shadow-thumb: 0 1px 3px rgba(28, 26, 23, 0.14);
+
+  --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-body: 'Open Sans', system-ui, sans-serif;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-extrabold: 800;
+
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-15: 15px;
+  --text-17: 17px;
+  --text-22: 22px;
+  --text-32: 32px;
+  --leading-13: 19px;
+  --leading-14: 21px;
+  --leading-15: 23px;
+  --leading-17: 28px;
+  --leading-22: 28px;
+  --leading-32: 40px;
+  --tracking-label: 0.4px;
+  --tracking-display: -0.6px;
+
+  --radius-3: 3px;
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-16: 16px;
+  --radius-18: 18px;
+  --radius-24: 24px;
+  --radius-pill: 999px;
+
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-28: 28px;
+
+  --control-xl: 48px;
+  --control-lg: 44px;
+  --control-md: 40px;
+  --control-sm: 36px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-background: #121110;
+  --color-ink: #f3efea;
+  --color-body: #dcd6ce;
+  --color-secondary: #b5ada3;
+  --color-card: #1e1c1a;
+  --color-raised: #1a1816;
+  --color-hover: #121110;
+  --color-border: #34302b;
+  --color-strong-border: #4a443d;
+  --color-divider: #2a2723;
+  --color-chip: #2a2723;
+  --color-on-chip: #d9d2c8;
+  --color-radio: #7a7268;
+  --color-accent: #fba73b;
+  --color-on-accent: #2a1a05;
+  --color-accent-tint: #3a2a14;
+  --color-on-accent-tint: #fbc57a;
+  --color-picked: #2a2116;
+  --color-link: #fbc57a;
+  --color-focus: #fba73b;
+  --color-primary: #fba73b;
+  --color-on-primary: #1c1a17;
+  --color-danger: #ff8a7a;
+  --color-danger-tint: #2e1a18;
+  --color-danger-border: #5a2a24;
+  --color-danger-fill: #b42318;
+  --color-on-danger-fill: #ffffff;
+  --color-hero: #26231f;
+  --color-on-hero: #f3efea;
+  --color-on-hero-secondary: #b5ada3;
+  --color-hero-chip: #3a2a14;
+  --color-on-hero-chip: #fbc57a;
+  --color-scrim: rgba(0, 0, 0, 0.6);
+
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.45);
+  --shadow-popup: 0 18px 44px rgba(0, 0, 0, 0.45);
+  --shadow-toast: 0 14px 36px rgba(0, 0, 0, 0.45);
+  --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+html {
+  background: var(--color-background);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-15);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-extrabold);
+}
+
+a {
+  color: var(--color-link);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

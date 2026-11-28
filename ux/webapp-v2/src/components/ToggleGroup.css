@@ -1,0 +1,32 @@
+.ml-toggle-group {
+  display: inline-flex;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-14);
+  background: var(--color-chip);
+}
+
+.ml-toggle {
+  height: var(--control-sm);
+  padding: 0 var(--space-16);
+  border: none;
+  border-radius: var(--radius-10);
+  background: transparent;
+  color: var(--color-on-chip);
+  font-family: var(--font-body);
+  font-size: var(--text-14);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.ml-toggle[data-pressed] {
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-weight: var(--weight-bold);
+  box-shadow: var(--shadow-thumb);
+}
+
+.ml-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
