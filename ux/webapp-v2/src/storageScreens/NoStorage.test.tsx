@@ -14,7 +14,7 @@ const signedIn = () => new FakeFirebase({ signedInAs: 'ada@example.com', restore
 const screens = [
   { path: '/', opened: findApp },
   { path: '/notes', opened: findApp },
-  { path: '/settings', opened: findApp },
+  { path: '/settings', opened: () => screen.findByRole('dialog', { name: 'Settings' }) },
   { path: '/revision/session', opened: () => screen.findByRole('main') },
 ];
 

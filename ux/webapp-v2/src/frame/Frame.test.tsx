@@ -196,7 +196,6 @@ describe('the screens', () => {
       '/notes': 'All notes',
       '/connections': 'Connections',
       '/archive': 'Archive',
-      '/settings': 'Settings',
       '/nowhere': 'Not found',
     };
     for (const [path, name] of Object.entries(paths)) {

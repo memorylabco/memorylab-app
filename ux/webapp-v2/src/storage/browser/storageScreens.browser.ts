@@ -210,9 +210,10 @@ test.describe('no lasting storage', () => {
         : await playwright.webkit.launch();
     const page = await (await browser.newContext({ baseURL })).newPage();
 
-    for (const path of ['/', '/notes', '/settings']) {
+    const opened = { '/': app, '/notes': app, '/settings': (on: Page) => on.getByRole('dialog', { name: 'Settings' }) };
+    for (const [path, screen] of Object.entries(opened)) {
       await page.goto(`/src/storage/harness/app.html?db=private&path=${encodeURIComponent(path)}`);
-      await expect(app(page)).toBeVisible();
+      await expect(screen(page)).toBeVisible();
       await expect(page.getByText(warning)).toBeVisible();
     }
 

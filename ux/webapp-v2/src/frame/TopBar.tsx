@@ -13,6 +13,7 @@ import {
 } from '../components/icons';
 import type { SyncState } from './frameData';
 import { shortcutKeyLabel } from './shortcuts';
+import { openedOverApp } from '../settings/link';
 import './TopBar.css';
 
 export type Crumb = { label: string; to?: string };
@@ -120,7 +121,7 @@ export function TopBar({
           <StudyAIIcon />
           <span>Study AI</span>
         </Button>
-        <Link to="/settings" className="top-bar-profile" aria-label="Profile and settings">
+        <Link to="/settings" state={openedOverApp} className="top-bar-profile" aria-label="Profile and settings">
           <ProfileIcon />
         </Link>
       </div>

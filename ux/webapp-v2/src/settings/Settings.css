@@ -1,0 +1,114 @@
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  padding-bottom: var(--space-4);
+}
+
+.settings a.ml-button {
+  text-decoration: none;
+}
+
+.settings-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-14);
+  padding: var(--space-14) var(--space-16);
+  border-radius: var(--radius-16);
+  background: var(--color-background);
+}
+
+.settings-avatar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.settings-name {
+  flex-grow: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-15);
+  font-weight: var(--weight-bold);
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.settings-section + .settings-section {
+  padding-top: var(--space-20);
+  border-top: 1px solid var(--color-divider);
+}
+
+.settings-section-title {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-12);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-secondary);
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-height: 52px;
+}
+
+.settings-row-text {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.settings-label {
+  font-size: var(--text-15);
+  font-weight: var(--weight-semibold);
+}
+
+.settings-note {
+  font-size: var(--text-13);
+  color: var(--color-secondary);
+}
+
+.settings-error {
+  margin: 0;
+  font-size: var(--text-14);
+  color: var(--color-danger);
+}
+
+.settings-delete-note {
+  margin: 0;
+  font-size: var(--text-14);
+  color: var(--color-secondary);
+}
+
+.settings-understand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  font-size: var(--text-15);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.settings-understand input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-danger-fill);
+}

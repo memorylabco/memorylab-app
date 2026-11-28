@@ -13,9 +13,9 @@ import { PageScreen } from './pages/PageScreen';
 import { RevisionPicker } from './revision/RevisionPicker';
 import { RevisionSession } from './revision/RevisionSession';
 import { Placeholder } from './screens/Placeholder';
+import { SettingsScreen } from './settings/Settings';
 import { FirstSync } from './storageScreens/FirstSync';
 import { NoStorageBanner } from './storageScreens/NoStorageBanner';
-import { SignOutButton } from './storageScreens/SignOut';
 import { AllNotesWithSuggestions } from './suggestions/DeckSuggestion';
 import { ManageTags } from './tags/ManageTags';
 
@@ -53,11 +53,7 @@ export const screens: RouteObject[] = [
   {
     path: 'settings',
     handle: at('settings'),
-    element: (
-      <Placeholder title="Settings">
-        <SignOutButton />
-      </Placeholder>
-    ),
+    element: <SettingsScreen />,
   },
   { path: '*', handle: at('not-found'), element: <Placeholder title="Not found" /> },
 ];

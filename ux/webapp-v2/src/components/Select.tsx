@@ -12,9 +12,11 @@ export type SelectProps<Value extends string> = {
   value: Value;
   onValueChange: (value: Value) => void;
   disabled?: boolean;
+  /** The id of text that describes the choice, beside the label. */
+  describedBy?: string;
 };
 
-export function Select<Value extends string>({ label, hideLabel, items, value, onValueChange, disabled }: SelectProps<Value>) {
+export function Select<Value extends string>({ label, hideLabel, items, value, onValueChange, disabled, describedBy }: SelectProps<Value>) {
   return (
     <BaseSelect.Root
       items={items as SelectItem<Value>[]}
@@ -25,7 +27,7 @@ export function Select<Value extends string>({ label, hideLabel, items, value, o
       disabled={disabled}
     >
       <BaseSelect.Label className={hideLabel ? 'ml-visually-hidden' : 'ml-select-label'}>{label}</BaseSelect.Label>
-      <BaseSelect.Trigger className="ml-select">
+      <BaseSelect.Trigger className="ml-select" aria-describedby={describedBy}>
         <BaseSelect.Value />
         <BaseSelect.Icon className="ml-select-icon">
           <ChevronDownIcon />
