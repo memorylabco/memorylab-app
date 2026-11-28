@@ -1,0 +1,68 @@
+import { expect, note, test } from './fixtures';
+
+test('serves v2 without cross-origin isolation', async ({ page }) => {
+  const response = await page.goto('/');
+
+  expect(response?.headers()['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
+  expect(response?.headers()['cross-origin-embedder-policy']).toBeUndefined();
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(false);
+});
+
+test('opens the database on the origin private file system and stores what a tab writes', async ({ tabs }) => {
+  const tab = await tabs.open();
+
+  const created = await tab.write('createNote', 'alice', 'n1', note('One'));
+
+  expect(await tab.read('getDocument', 'alice', 'n1')).toEqual(created);
+  expect((await tab.test('status')).vfs).toBe('opfs-sahpool');
+  expect(await tab.page.evaluate(() => crossOriginIsolated)).toBe(false);
+});
+
+test('keeps what a tab wrote across a reload', async ({ tabs }) => {
+  const tab = await tabs.open();
+  await tab.write('createNote', 'alice', 'kept', note('Kept'));
+
+  await tab.page.reload();
+  await tab.page.waitForFunction(() => 'harness' in window);
+
+  expect(await tab.read('getDocument', 'alice', 'kept')).toMatchObject({ id: 'kept', title: 'Kept' });
+});
+
+test('reports a write that fails', async ({ tabs }) => {
+  const tab = await tabs.open();
+
+  await expect(tab.write('updateDocument', 'alice', 'missing', { title: 'Nothing' })).rejects.toThrow(/No document missing/);
+});
+
+test('reports lasting storage where the browser keeps it', async ({ tabs }) => {
+  const tab = await tabs.open();
+
+  await expect(tab.lasting).toHaveText('true');
+});
+
+test('reports no lasting storage where the browser keeps none, and fails each call', async ({ baseURL, browserName, playwright }) => {
+  test.skip(browserName === 'chromium', "Chromium's incognito keeps the origin private file system in memory, and says nothing");
+  // A WebKit context without a profile on disk is what Safari's private windows run in.
+  const browser =
+    browserName === 'firefox'
+      ? await playwright.firefox.launch({ firefoxUserPrefs: { 'browser.privatebrowsing.autostart': true } })
+      : await playwright.webkit.launch();
+  const page = await (await browser.newContext({ baseURL })).newPage();
+  await page.goto('/src/storage/harness/harness.html?db=private');
+
+  await expect(page.getByTestId('lasting')).toHaveText('false');
+  await expect(page.evaluate(() => window.harness.storage.read('allNotes', 'alice'))).rejects.toThrow(/no lasting storage/);
+  await browser.close();
+});
+
+for (const agreed of [true, false]) {
+  test(`reports that the browser ${agreed ? 'agreed' : 'declined'} to keep its storage`, async ({ context, tabs }) => {
+    // Chrome decides silently and Firefox asks the user, so the test gives the browser's answer itself.
+    await context.addInitScript((agreed) => {
+      navigator.storage.persist = () => Promise.resolve(agreed);
+    }, agreed);
+    const tab = await tabs.open();
+
+    await expect.poll(async () => (await tab.state()).persisted).toBe(agreed);
+  });
+}

@@ -1,0 +1,100 @@
+import type { CallArgs, CallResult, ReadName, WriteName } from './calls';
+import type { Call, TestAction, ToPage, ToWorker } from './protocol';
+
+export type StorageState = {
+  /** Whether this tab's worker holds the database, rather than sending its calls to the tab that does. */
+  holder: boolean;
+  /** False where the browser keeps no lasting storage, so the database can't open. Undefined until known. */
+  lasting: boolean | undefined;
+  /** Whether the browser agreed to keep this site's storage when space runs low. Undefined until it answers. */
+  persisted: boolean | undefined;
+};
+
+export type Storage = {
+  read<N extends ReadName>(name: N, ...args: CallArgs<N>): Promise<CallResult<N>>;
+  write<N extends WriteName>(name: N, ...args: CallArgs<N>): Promise<CallResult<N>>;
+  /** Calls the listener after every write, in any tab. */
+  onChange(listener: () => void): () => void;
+  state(): StorageState;
+  onState(listener: () => void): () => void;
+  /** For the storage harness only. */
+  test(action: TestAction): Promise<unknown>;
+};
+
+type Waiting = { resolve: (value: never) => void; reject: (reason: Error) => void };
+
+/** Starts this tab's storage worker, which opens the database on the origin private file system or reaches the tab that has. */
+export function startStorage({ name = 'memorylab' }: { name?: string } = {}): Storage {
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'storage' });
+  const send = (message: ToWorker) => worker.postMessage(message);
+  const waiting = new Map<string, Waiting>();
+  const changeListeners = new Set<() => void>();
+  const stateListeners = new Set<() => void>();
+  let state: StorageState = { holder: false, lasting: undefined, persisted: undefined };
+
+  const setState = (changes: Partial<StorageState>) => {
+    state = { ...state, ...changes };
+    for (const listener of stateListeners) listener();
+  };
+
+  worker.onmessage = ({ data }: MessageEvent<ToPage>) => {
+    switch (data.kind) {
+      case 'reply': {
+        const call = waiting.get(data.id);
+        waiting.delete(data.id);
+        if (data.ok) call?.resolve(data.result as never);
+        else call?.reject(new Error(data.error));
+        return;
+      }
+      case 'changed':
+        for (const listener of changeListeners) listener();
+        return;
+      case 'state':
+        setState({ holder: data.holder, ...(data.lasting === undefined ? {} : { lasting: data.lasting }) });
+        return;
+      case 'test':
+        waiting.get(data.id)?.resolve(data.result as never);
+        waiting.delete(data.id);
+        return;
+    }
+  };
+
+  const visible = () => document.visibilityState === 'visible';
+  send({ kind: 'start', name, visible: visible() });
+  document.addEventListener('visibilitychange', () => send({ kind: 'visibility', visible: visible() }));
+
+  navigator.storage?.persist?.().then(
+    (persisted) => setState({ persisted }),
+    () => setState({ persisted: false }),
+  );
+
+  const call = (name: string, args: unknown[]) => {
+    const message: Call = { id: crypto.randomUUID(), name, args, sentAt: Date.now() };
+    return new Promise<never>((resolve, reject) => {
+      waiting.set(message.id, { resolve, reject });
+      send({ kind: 'call', call: message });
+    });
+  };
+
+  const listen = (listeners: Set<() => void>) => (listener: () => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+
+  return {
+    read: (name, ...args) => call(name, args),
+    write: (name, ...args) => call(name, args),
+    onChange: listen(changeListeners),
+    state: () => state,
+    onState: listen(stateListeners),
+    test: (action) => {
+      const id = crypto.randomUUID();
+      return new Promise((resolve, reject) => {
+        waiting.set(id, { resolve, reject });
+        send({ kind: 'test', id, action });
+      });
+    },
+  };
+}

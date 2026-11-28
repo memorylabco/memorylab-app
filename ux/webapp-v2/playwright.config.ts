@@ -1,0 +1,23 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const port = 4317;
+
+export default defineConfig({
+  testDir: './src/storage/browser',
+  testMatch: '**/*.browser.ts',
+  timeout: 60_000,
+  forbidOnly: !!process.env.CI,
+  reporter: process.env.CI ? [['list'], ['github']] : 'list',
+  use: { baseURL: `http://localhost:${port}` },
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+  ],
+  webServer: {
+    command: `vite build --mode harness && vite preview --mode harness --port ${port} --strictPort`,
+    port,
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+  },
+});
