@@ -1,5 +1,4 @@
 import type { RouteObject } from 'react-router';
-import { AllNotes } from './allNotes/AllNotes';
 import { ComponentGallery } from './ComponentGallery';
 import { ExtensionSignIn } from './auth/ExtensionSignIn';
 import { RequireSignIn } from './auth/RequireSignIn';
@@ -13,6 +12,7 @@ import { PageScreen } from './pages/PageScreen';
 import { RevisionPicker } from './revision/RevisionPicker';
 import { RevisionSession } from './revision/RevisionSession';
 import { Placeholder } from './screens/Placeholder';
+import { AllNotesWithSuggestions } from './suggestions/DeckSuggestion';
 import { ManageTags } from './tags/ManageTags';
 
 const at = (screen: PlainScreen): PlaceHandle => ({ place: () => ({ screen }) });
@@ -21,7 +21,7 @@ const at = (screen: PlainScreen): PlaceHandle => ({ place: () => ({ screen }) })
 export const screens: RouteObject[] = [
   { index: true, handle: at('home'), element: <Home /> },
   { path: 'revision', handle: at('revision'), element: <RevisionPicker /> },
-  { path: 'notes', handle: at('notes'), element: <AllNotes headerActions={<ManageTags />} /> },
+  { path: 'notes', handle: at('notes'), element: <AllNotesWithSuggestions headerActions={<ManageTags />} /> },
   { path: 'notes/new', handle: at('new-note'), element: <NoteScreen /> },
   {
     path: 'notes/:noteId',

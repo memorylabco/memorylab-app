@@ -1,3 +1,5 @@
+import { authorisedFetch } from '../auth/authorisedFetch';
+
 export type ToolCall = { id: string; name: string; arguments: string };
 
 /** A tool the model may call; `parameters` is its JSON Schema, as a string. */
@@ -25,17 +27,14 @@ export type AiOptions = {
 
 /** Calls the content API's completion endpoints as the signed-in user. */
 export function aiClient({ baseUrl, idToken }: AiOptions): Ai {
+  const send = authorisedFetch(baseUrl, idToken);
   async function post(path: string, options: Completion, signal?: AbortSignal) {
-    const body = JSON.stringify({ messages: options.messages, tools: options.tools, preset: options.preset });
-    const send = async (token: string) =>
-      fetch(`${baseUrl}${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-USER-AUTH': token },
-        body,
-        signal,
-      });
-    let response = await send(await idToken());
-    if (response.status === 401) response = await send(await idToken(true));
+    const response = await send(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: options.messages, tools: options.tools, preset: options.preset }),
+      signal,
+    });
     if (!response.ok) {
       const error = await response.text().catch(() => '');
       throw new Error(`${path} failed: ${error || response.statusText}`);

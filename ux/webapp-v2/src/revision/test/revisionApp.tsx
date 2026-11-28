@@ -29,6 +29,7 @@ export function revisionApp() {
   };
 
   return {
+    firebase,
     db,
     userId,
     storage,

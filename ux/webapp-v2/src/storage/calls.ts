@@ -49,6 +49,7 @@ import { createDeck } from '../decks/deckWrites';
 import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
 import { archivePage, deletePage, movePage, pageFamily, savePageText, unarchivePage } from '../pages/pageStore';
+import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
 import { removeTag, renameTag, tagList } from '../tags/tagList';
 
@@ -86,10 +87,12 @@ export const reads = {
   tagList,
   tags,
   topics,
+  ungroupedNotes,
 };
 
 /** The storage functions a screen can write with by name; each one but `unseenWrites` makes every tab read again. */
 export const writes = {
+  acceptDeckSuggestion,
   archiveNote,
   archiveNotes,
   archivePage,
