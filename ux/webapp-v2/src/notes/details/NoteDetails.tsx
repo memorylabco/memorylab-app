@@ -1,17 +1,20 @@
 import type { ContentDocument } from '@memorylab/core';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { Button } from '../../components/Button';
 import { ChevronDownIcon, OfflineIcon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
 import { useOnline } from '../../frame/frameData';
 import { useQuery } from '../../storage/StorageProvider';
-import { clozeParts } from '../../revision/revision';
+import { NoteLinkIcon } from '../toolbarIcons';
 import { CardForm } from './CardForm';
-import { DeckChoices, deckChoices, Swatch, TagChoices, ungrouped } from './choices';
+import { DeckChoices, deckChoices, Swatch, TagChoices, ungrouped, type DeckChoice } from './choices';
+import { CardText, DraftCard } from './DraftCard';
 import {
   clozeOf,
   flashcardOf,
+  sameTag,
   storedCard,
   tagsOf,
   withTag,
@@ -19,6 +22,7 @@ import {
   type Cloze,
   type Flashcard,
 } from './fields';
+import type { DraftCard as Draft, PanelSuggestions } from './suggestions';
 import { useNoteDetails } from './useNoteDetails';
 import './NoteDetails.css';
 
@@ -29,8 +33,8 @@ type Props = {
   id: string;
   /** A new note takes details only once the editor has created it. */
   isNew: boolean;
-  /** Where the AI's suggestions go, beside what the user picked; they wait for a connection. */
-  suggestions?: { details?: ReactNode; cards?: ReactNode };
+  /** The AI's suggestions, shown beside what the user picked while there is a connection. */
+  suggestions?: PanelSuggestions;
 };
 
 /** The note's deck, tags and cards, each saved on its own as it changes. */
@@ -42,6 +46,16 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
   const { data: knownTags } = useQuery('tags', userId);
   const ready = decks && topics && knownTags && (note || isNew);
   const disabled = !note;
+  const shown = online ? suggestions : undefined;
+  const choices = decks && topics ? deckChoices(decks, topics) : [];
+  // Once the user picks a deck, even Ungrouped, no suggestion replaces it.
+  const [deckChosen, setDeckChosen] = useState(false);
+  const suggestedDeck =
+    deckChosen || note?.topicId ? undefined : choices.find((choice) => choice.id !== null && choice.id === shown?.deckId);
+  const tags = tagsOf(note);
+  const suggestedTags = (shown?.tags ?? []).filter((tag) => !tags.some((kept) => sameTag(kept, tag)));
+  const links = shown?.links;
+  const hasSuggestions = !!suggestedDeck || suggestedTags.length > 0 || (links?.related.length ?? 0) > 0;
 
   return (
     <aside className="note-details" aria-label="Note details">
@@ -65,20 +79,49 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
             </h2>
             <div className="note-panel-field">
               <span className="note-panel-label">Deck</span>
-              <DeckPicker note={note} decks={decks} topics={topics} disabled={disabled} change={change} />
+              <DeckPicker
+                note={note}
+                choices={choices}
+                suggested={suggestedDeck}
+                disabled={disabled}
+                change={change}
+                onChosen={() => setDeckChosen(true)}
+              />
             </div>
             <div className="note-panel-field">
               <span className="note-panel-label">Tags</span>
-              <Tags note={note} knownTags={knownTags} disabled={disabled} change={change} />
+              <Tags note={note} knownTags={knownTags} suggested={suggestedTags} disabled={disabled} change={change} />
             </div>
-            {online && suggestions?.details}
+            {links && (links.linked.length > 0 || links.related.length > 0) && (
+              <div className="note-panel-field">
+                <span className="note-panel-label">Linked notes</span>
+                <div className="note-tags">
+                  {links.linked.map((linked) => (
+                    <Link key={linked.id} to={`/notes/${linked.id}`} className="note-linked">
+                      <NoteLinkIcon size={14} />
+                      {linked.title}
+                    </Link>
+                  ))}
+                  {links.related.map((related) => (
+                    <button
+                      key={related.id}
+                      type="button"
+                      className="note-suggestion"
+                      aria-label={`Link ${related.title}`}
+                      disabled={disabled}
+                      onClick={() => links.onLink(related)}
+                    >
+                      + {related.title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {hasSuggestions && (
+              <span className="note-panel-hint">Dashed items are AI suggestions. Click one to add it.</span>
+            )}
           </section>
-          <Cards
-            note={note}
-            disabled={disabled}
-            change={change}
-            suggestions={online ? suggestions?.cards : undefined}
-          />
+          <Cards note={note} disabled={disabled} change={change} draft={shown?.draft} />
           {failed && (
             <p className="note-panel-failed" role="alert">
               Memory Lab couldn’t save that change. Try again.
@@ -92,54 +135,72 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
 
 function DeckPicker({
   note,
-  decks,
-  topics,
+  choices,
+  suggested,
   disabled,
   change,
+  onChosen,
 }: {
   note: ContentDocument | undefined;
-  decks: ContentDocument[];
-  topics: ContentDocument[];
+  choices: DeckChoice[];
+  /** The AI's deck, which clicking takes and opens the picker to change. */
+  suggested?: DeckChoice;
   disabled: boolean;
   change: Change;
+  onChosen: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const choices = deckChoices(decks, topics);
-  const current = choices.find((choice) => choice.id !== null && choice.id === note?.topicId) ?? ungrouped;
+  const current = suggested ?? choices.find((choice) => choice.id !== null && choice.id === note?.topicId) ?? ungrouped;
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      title="Deck"
-      align="start"
-      trigger={
-        <button type="button" className="note-deck" aria-label={`Deck: ${current.title}`} disabled={disabled}>
-          <Swatch color={current.color} />
-          <span>{current.title}</span>
-          <ChevronDownIcon size={14} />
-        </button>
-      }
-    >
-      <DeckChoices
-        choices={choices}
-        onChoose={(choice) => {
-          setOpen(false);
-          if (choice.id !== (note?.topicId ?? null)) change({ topicId: choice.id });
-        }}
-      />
-    </Popover>
+    <div className="note-deck-row">
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        title="Deck"
+        align="start"
+        trigger={
+          <button
+            type="button"
+            className={suggested ? 'note-deck note-deck-suggested' : 'note-deck'}
+            aria-label={suggested ? `Deck: ${current.title}, suggested` : `Deck: ${current.title}`}
+            disabled={disabled}
+            onClick={() => {
+              if (!suggested) return;
+              onChosen();
+              change({ topicId: suggested.id });
+            }}
+          >
+            <Swatch color={current.color} />
+            <span>{current.title}</span>
+            <ChevronDownIcon size={14} />
+          </button>
+        }
+      >
+        <DeckChoices
+          choices={choices}
+          onChoose={(choice) => {
+            setOpen(false);
+            onChosen();
+            if (choice.id !== (note?.topicId ?? null)) change({ topicId: choice.id });
+          }}
+        />
+      </Popover>
+      {suggested && <span className="note-panel-hint">Suggested · click to change</span>}
+    </div>
   );
 }
 
 function Tags({
   note,
   knownTags,
+  suggested,
   disabled,
   change,
 }: {
   note: ContentDocument | undefined;
   knownTags: string[];
+  suggested: string[];
   disabled: boolean;
   change: Change;
 }) {
@@ -168,6 +229,18 @@ function Tags({
           </button>
         </span>
       ))}
+      {suggested.map((tag) => (
+        <button
+          key={tag}
+          type="button"
+          className="note-suggestion"
+          aria-label={`Suggested tag ${tag}`}
+          disabled={disabled}
+          onClick={() => add(tag)}
+        >
+          + #{tag}
+        </button>
+      ))}
       <Popover
         open={open}
         onOpenChange={setOpen}
@@ -185,18 +258,25 @@ function Tags({
   );
 }
 
-type Editing = { kind: CardKind; adding: boolean } | null;
+type Editing = {
+  kind: CardKind;
+  adding: boolean;
+  /** Shown as the AI's draft, before it is added or opened in the form. */
+  drafting?: boolean;
+  start?: Flashcard | Cloze;
+  drafted?: boolean;
+} | null;
 
 function Cards({
   note,
   disabled,
   change,
-  suggestions,
+  draft,
 }: {
   note: ContentDocument | undefined;
   disabled: boolean;
   change: Change;
-  suggestions?: ReactNode;
+  draft?: Draft;
 }) {
   const [editing, setEditing] = useState<Editing>(null);
   const cards = { flashcard: flashcardOf(note), cloze: clozeOf(note) };
@@ -212,17 +292,34 @@ function Cards({
   // One form at a time, so opening another can't drop what this one holds.
   const busy = disabled || editing !== null;
 
-  const form = (kind: CardKind) =>
-    editing?.kind === kind && note ? (
+  const form = (kind: CardKind) => {
+    if (editing?.kind !== kind || !note) return null;
+    if (editing.drafting) {
+      return (
+        <DraftCard
+          kind={kind}
+          draft={draft}
+          saving={saving}
+          onAdd={(card) => save(change(storedCard(note, kind, card)))}
+          onEdit={(card) => setEditing({ kind, adding: true, start: card, drafted: card !== undefined })}
+          onDiscard={() => setEditing(null)}
+        />
+      );
+    }
+    return (
       <CardForm
         kind={kind}
         card={editing.adding ? undefined : cards[kind]}
+        start={editing.start}
+        drafted={editing.drafted}
+        draft={draft}
         saving={saving}
         onCancel={() => setEditing(null)}
         onSave={(card) => save(change(storedCard(note, kind, card)))}
         onRemove={editing.adding ? undefined : () => save(change({ [kind]: undefined }))}
       />
-    ) : null;
+    );
+  };
 
   const shown = (kind: CardKind) => {
     const card = cards[kind];
@@ -242,7 +339,7 @@ function Cards({
             Edit
           </Button>
         </div>
-        {kind === 'flashcard' ? <FlashcardText card={card as Flashcard} /> : <ClozeText card={card as Cloze} />}
+        <CardText kind={kind} card={card} />
       </div>
     );
   };
@@ -256,7 +353,6 @@ function Cards({
       </h2>
       {shown('flashcard')}
       {shown('cloze')}
-      {suggestions}
       {addable.length > 0 && (
         <div className="note-card-add">
           {addable.map((kind) => (
@@ -264,7 +360,7 @@ function Cards({
               key={kind}
               aria-label={kind === 'flashcard' ? 'Add flashcard' : 'Add cloze'}
               disabled={busy}
-              onClick={() => setEditing({ kind, adding: true })}
+              onClick={() => setEditing({ kind, adding: true, drafting: draft !== undefined })}
             >
               {kind === 'flashcard' ? '+ Flashcard' : '+ Cloze'}
             </Button>
@@ -272,33 +368,5 @@ function Cards({
         </div>
       )}
     </section>
-  );
-}
-
-function FlashcardText({ card }: { card: Flashcard }) {
-  return (
-    <>
-      <span className="note-card-front">{card.front}</span>
-      <span className="note-card-back">{card.back}</span>
-    </>
-  );
-}
-
-function ClozeText({ card }: { card: Cloze }) {
-  return (
-    <>
-      {card.title && <span className="note-card-front">{card.title}</span>}
-      <span className="note-card-cloze">
-        {clozeParts(card.text).map((part, at) =>
-          'answer' in part ? (
-            <mark key={at} className="note-card-blank">
-              {part.answer}
-            </mark>
-          ) : (
-            <span key={at}>{part.text}</span>
-          ),
-        )}
-      </span>
-    </>
   );
 }

@@ -247,6 +247,8 @@ describe('the details and the text', () => {
 
 describe('the cards', () => {
   it('are stored in the shape v1 and the phone store', async () => {
+    // Offline, + Flashcard opens the form to write in rather than an AI draft.
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const user = userEvent.setup();
     const app = noteApp();
     app.deck(input.deck.title, { id: input.deck.id });

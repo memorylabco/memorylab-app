@@ -287,3 +287,93 @@
 .note-card-fieldset {
   display: contents;
 }
+
+.note-deck-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.note-deck-suggested,
+.note-suggestion {
+  border: 1.5px dashed var(--color-link);
+  background: var(--color-picked);
+  color: var(--color-link);
+}
+
+.note-suggestion {
+  height: 32px;
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-pill);
+  font-family: inherit;
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.note-suggestion:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.note-suggestion:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.note-panel-hint {
+  font-size: 12px;
+  color: var(--color-secondary);
+}
+
+.note-panel > .note-panel-hint {
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--color-divider);
+}
+
+.note-linked {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-pill);
+  background: var(--color-chip);
+  color: var(--color-on-chip);
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.note-card-draft {
+  gap: var(--space-10);
+  border: 1.5px dashed var(--color-link);
+  background: var(--color-picked);
+}
+
+.note-card-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.note-card-ai {
+  font-size: 12px;
+  font-weight: var(--weight-semibold);
+  color: var(--color-link);
+}
+
+.note-card-ai-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-10);
+  background: var(--color-picked);
+}
+
+.note-card-ai-strip .note-card-help {
+  flex: 1 1 160px;
+}

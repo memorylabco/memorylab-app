@@ -11,6 +11,8 @@ import { useOnline } from '../frame/frameData';
 import { LinkPicker } from '../linkPicker/LinkPicker';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useTextOnScreen } from '../studyAi/onScreen';
+import { insertNoteLink } from '../suggestions/relatedNotes';
+import { useNoteSuggestions } from '../suggestions/useNoteSuggestions';
 import { ConflictNotice } from './ConflictNotice';
 import { NoteDetails } from './details/NoteDetails';
 import { QuizMe } from './details/QuizMe';
@@ -105,6 +107,13 @@ function NoteForm({
     () => () => ({ title: titleRef.current, content: editorRef.current ? writeNoteMarkdown(editorRef.current) : initial.content }),
   );
   useTextOnScreen(id, read);
+  const suggestions = useNoteSuggestions({
+    userId,
+    id,
+    isNew,
+    read,
+    onLink: (linked) => editorRef.current && insertNoteLink(editorRef.current, linked),
+  });
 
   const { status, changed, conflict, keepMine, takeOther } = useNoteSaver({
     storage,
@@ -120,6 +129,7 @@ function NoteForm({
       titleRef.current = next.title;
       setTitle(next.title);
       if (editorRef.current) showNoteMarkdown(editorRef.current, next.content);
+      suggestions.changed();
     },
     adopted,
   });
@@ -137,7 +147,10 @@ function NoteForm({
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     editorProps: { attributes: { role: 'textbox', 'aria-label': 'Note', 'aria-multiline': 'true', class: 'note-body' } },
-    onUpdate: () => changed(),
+    onUpdate: () => {
+      changed();
+      suggestions.changed();
+    },
   });
   editorRef.current = editor;
 
@@ -164,13 +177,14 @@ function NoteForm({
               titleRef.current = event.target.value;
               setTitle(event.target.value);
               changed();
+              suggestions.changed();
             }}
           />
           <EditorContent editor={editor} />
           <LinkPicker editor={editor} userId={userId} noteId={id} title={() => titleRef.current} />
         </article>
       </div>
-      <NoteDetails userId={userId} id={id} isNew={isNew} />
+      <NoteDetails userId={userId} id={id} isNew={isNew} suggestions={suggestions.panel} />
     </div>
   );
 }
