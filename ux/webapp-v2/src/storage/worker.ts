@@ -25,6 +25,8 @@ const writeLifeMs = 60 * 60 * 1000;
 
 let name = '';
 let lockName = '';
+// Held by this worker alone, so the lock manager's list of holders shows this worker's client id.
+let selfLockName = '';
 let channel: BroadcastChannel | undefined;
 let visible = false;
 let unavailable = false;
@@ -35,6 +37,8 @@ let db: WasmDriver | undefined;
 type Hold = { lost: boolean };
 let hold: Hold | undefined;
 let queued: AbortController | undefined;
+// Losing a lock request this tab has since replaced, as when it takes the lock from itself, loses nothing.
+let requests = 0;
 
 // Calls from this tab's page that no holder has answered yet.
 const pending = new Map<string, Call>();
@@ -46,11 +50,12 @@ let sync: WorkerSync | undefined;
 let syncing = false;
 const tokens = new Map<string, { resolve: (token: string) => void; reject: (reason: Error) => void }>();
 
-// The storage harness's stand-ins for a holder that stops answering.
+// The storage harness's stand-ins for a holder that stops answering, or hears late that its lock was taken.
 let stalled = false;
 let muted = false;
 let requestsIgnored = 0;
 let backlog: (() => void)[] | undefined;
+let unheard: (() => void)[] | undefined;
 const whenAwake = (task: () => void) => (backlog ? backlog.push(task) : task());
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -92,28 +97,55 @@ function requestLock(steal: boolean) {
   queued = undefined;
   const controller = new AbortController();
   if (!steal) queued = controller;
-  const held: Hold = { lost: false };
+  const request = ++requests;
   let granted = false;
   navigator.locks
     .request(lockName, steal ? { steal: true } : { signal: controller.signal }, () => {
       granted = true;
       whenAwake(() => {
         if (queued === controller) queued = undefined;
-        hold = held;
-        setState();
-        sync?.holding();
-        void enter(held);
+        take();
       });
       // Kept until the worker ends with its tab, or another tab takes it.
       return new Promise<void>(() => {});
     })
     .catch(() => {
-      if (granted) whenAwake(() => lose(held));
+      if (!granted) return;
+      const hear = () =>
+        whenAwake(() => {
+          if (request === requests) lose();
+        });
+      if (unheard) unheard.push(hear);
+      else hear();
     });
 }
 
-function claim() {
-  if (!hold && !unavailable && lockName) requestLock(true);
+/** Takes the database for a tab in view, unless it already holds it. */
+async function claim() {
+  if (!visible || unavailable || !lockName) return;
+  if (hold && (await holdsLock())) return;
+  if (visible) requestLock(true);
+}
+
+/** Tells the tabs in view to take the database from this one, out of view. */
+async function sayHidden() {
+  if (!visible && hold && (await holdsLock()) && !visible) broadcast({ type: 'hidden' });
+}
+
+/** Whether this worker holds the database's lock as the lock manager has it now, not as this worker last heard. */
+async function holdsLock(): Promise<boolean> {
+  const { held = [] } = await navigator.locks.query();
+  const self = held.find((lock) => lock.name === selfLockName)?.clientId;
+  return self !== undefined && held.some((lock) => lock.name === lockName && lock.clientId === self);
+}
+
+function take() {
+  if (!hold) {
+    hold = { lost: false };
+    setState();
+    sync?.holding();
+  }
+  void enter(hold);
 }
 
 async function enter(held: Hold) {
@@ -121,7 +153,7 @@ async function enter(held: Hold) {
   if (held.lost) return;
   broadcast({ type: 'ready' });
   // A tab in view takes over from one out of view that was next in line.
-  if (!visible) broadcast({ type: 'hidden' });
+  void sayHidden();
   for (const call of [...pending.values()]) {
     pending.delete(call.id);
     fromPage(call);
@@ -129,9 +161,10 @@ async function enter(held: Hold) {
   scheduleIdle();
 }
 
-function lose(held: Hold) {
+function lose() {
+  const held = hold;
+  if (!held) return;
   held.lost = true;
-  if (hold !== held) return;
   hold = undefined;
   setState();
   sync?.released();
@@ -322,8 +355,7 @@ function onBroadcast(data: Broadcast) {
       for (const call of [...pending.values()]) send(call);
       return;
     case 'hidden':
-      if (visible) claim();
-      return;
+      return void claim();
     case 'changed':
       post({ kind: 'changed' });
       return;
@@ -340,10 +372,10 @@ function setVisible(next: boolean) {
   visible = next;
   if (visible) {
     clearIdle();
-    claim();
+    void claim();
     if (hold) sync?.sync();
   } else if (hold) {
-    broadcast({ type: 'hidden' });
+    void sayHidden();
     scheduleIdle();
   }
 }
@@ -366,6 +398,8 @@ async function start(databaseName: string, startsVisible: boolean, settings: Syn
     return;
   }
   lockName = `${name}-database`;
+  selfLockName = `${lockName}-${tab}`;
+  void navigator.locks.request(selfLockName, () => new Promise<void>(() => {}));
   requestLock(visible);
 }
 
@@ -382,6 +416,15 @@ function test(action: TestAction): unknown {
     case 'age':
       for (const call of pending.values()) call.sentAt -= 2 * writeLifeMs;
       return null;
+    case 'deafen':
+      unheard = [];
+      return null;
+    case 'hear': {
+      const news = unheard ?? [];
+      unheard = undefined;
+      for (const hear of news) hear();
+      return null;
+    }
     case 'freeze':
       backlog = [];
       return null;

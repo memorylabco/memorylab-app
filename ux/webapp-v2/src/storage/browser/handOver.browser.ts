@@ -118,7 +118,8 @@ test('the tab that comes into view takes the database over', async ({ tabs }) =>
   await b.setVisible(true);
 
   await b.holds();
-  expect(await a.holder()).toBe(false);
+  // A tab hears that its lock was taken some time after the tab that took it holds it.
+  await expect.poll(() => a.holder()).toBe(false);
   await a.write('createNote', 'alice', 'from-hidden-a', note('From hidden a'));
   expect(await present(b, 'from-hidden-a')).toBe(true);
 });
@@ -140,6 +141,29 @@ test('a tab in view takes the database from a holder that goes out of view', asy
   await b.holds();
 });
 
+test('a tab that comes back into view takes the database, though it hears late that another tab took it', async ({ tabs }) => {
+  const a = await tabs.open();
+  await a.holds();
+  const b = await tabs.open({ hidden: true });
+  // As a worker still opening the file on a slow machine answers its page before it hears that its lock was taken.
+  await a.test('deafen');
+  await b.setVisible(true);
+  await b.holds();
+  await b.fire('from-b', 'createNote', 'alice', 'from-b', note('From b'));
+  await a.fire('from-a', 'createNote', 'alice', 'from-a', note('From a'));
+
+  // Two windows side by side, both in view.
+  await a.setVisible(false);
+  await a.setVisible(true);
+  await a.test('hear');
+
+  await expect.poll(() => b.holder()).toBe(false);
+  expect(await a.holder()).toBe(true);
+  expect(await a.settled('from-a')).toMatchObject({ ok: true });
+  expect(await b.settled('from-b')).toMatchObject({ ok: true });
+  expect((await b.read('allNotes', 'alice')).map((doc) => doc.id).sort()).toEqual(['from-a', 'from-b']);
+});
+
 test('a tab in view takes the database from a tab out of view that holds it next', async ({ tabs }) => {
   const a = await tabs.open();
   await a.holds();
@@ -156,7 +180,7 @@ test('a tab in view takes the database from a tab out of view that holds it next
   await a.close();
 
   await inView.holds();
-  expect(await next.holder()).toBe(false);
+  await expect.poll(() => next.holder()).toBe(false);
 });
 
 test('when the holding tab is frozen in the background, the tab in use takes the database over', async ({

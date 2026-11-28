@@ -4,7 +4,7 @@ export type Call = { id: string; name: string; args: unknown[]; sentAt: number }
 export type Reply = { id: string; ok: true; result: unknown } | { id: string; ok: false; error: string };
 
 /** What only the storage harness sends, to stand in for what a test can't make a browser do. */
-export type TestAction = 'status' | 'stall' | 'mute' | 'freeze' | 'thaw' | 'age';
+export type TestAction = 'status' | 'stall' | 'mute' | 'freeze' | 'thaw' | 'age' | 'deafen' | 'hear';
 
 export type SyncSettings = { contentApiUrl: string; everyMs?: number };
 

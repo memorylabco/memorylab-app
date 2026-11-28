@@ -2,7 +2,10 @@ import type { CallArgs, CallResult, ReadName, WriteName } from './calls';
 import type { Call, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
 
 export type StorageState = {
-  /** Whether this tab's worker holds the database, rather than sending its calls to the tab that does. */
+  /**
+   * Whether this tab's worker holds the database, rather than sending its calls to the tab that does. It turns false
+   * only once the worker hears that another tab took the database, which can be after that tab reports it holds it.
+   */
   holder: boolean;
   /** False where the browser keeps no lasting storage, so the database can't open. Undefined until known. */
   lasting: boolean | undefined;
