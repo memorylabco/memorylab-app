@@ -6,4 +6,6 @@ export * from './relatedNotes';
 export * from './deckColors';
 export { byDueDate } from './reviewOrder';
 export * from './reviewDays';
+export * from './reviewLog';
+export type { ReviewRating } from './reviewRating';
 export { laterWrite, sameRevision, type PushRow } from './syncConflicts';

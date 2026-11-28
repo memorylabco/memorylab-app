@@ -4,7 +4,7 @@ export const reviewDayType = 'reviewDay';
 
 export type ReviewDay = Pick<ContentDocument, 'id' | 'userId' | 'contentType'> & { date: string };
 
-function localDate(time: Date): string {
+export function localDate(time: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`;
 }
