@@ -252,6 +252,12 @@
   background: var(--color-border);
 }
 
+.sidebar-swatch[data-none] {
+  box-sizing: border-box;
+  border: 1.5px dashed var(--color-border);
+  background: transparent;
+}
+
 .sidebar-page {
   display: flex;
   align-items: center;

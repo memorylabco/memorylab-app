@@ -10,7 +10,7 @@ export function homeDatabase() {
   const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
   let userId = '';
   firebase.onUserChanged((user) => (userId = user!.id))();
-  const { db, storage } = testStorage();
+  const { db, storage, refuseReads } = testStorage();
 
   const deck = (id: string, title: string, fields: Record<string, unknown> = {}) =>
     createDocument(db, { id, userId, contentType: 'deck', title, ...fields });
@@ -24,5 +24,5 @@ export function homeDatabase() {
     return { path: currentPath };
   }
 
-  return { db, userId, storage, firebase, deck, note, openHome };
+  return { db, userId, storage, refuseReads, firebase, deck, note, openHome };
 }

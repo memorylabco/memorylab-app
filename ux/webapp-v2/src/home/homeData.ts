@@ -11,6 +11,8 @@ import {
   type WeekDay,
 } from '@memorylab/core';
 
+import { topicPaths } from '../frame/topicPaths';
+
 /** Up next's "soon": today and the six local days after it. */
 export const soonDays = 7;
 const upNextLimit = 6;
@@ -52,20 +54,8 @@ function swatchOf(deck: ContentDocument | undefined): string | undefined {
     ?.hex;
 }
 
-function topicPaths(topics: ContentDocument[]): Map<string, string> {
-  const byId = new Map(topics.map((topic) => [topic.id, topic]));
-  const path = (topic: ContentDocument) => {
-    const titles = [String(topic.title ?? '')];
-    const seen = new Set([topic.id]);
-    let parent = byId.get(topic.parentId);
-    while (parent && !seen.has(parent.id)) {
-      titles.unshift(String(parent.title ?? ''));
-      seen.add(parent.id);
-      parent = byId.get(parent.parentId);
-    }
-    return titles.join(' › ');
-  };
-  return new Map(topics.map((topic) => [topic.id, path(topic)]));
+function topicTitles(topics: ContentDocument[]): Map<string, string> {
+  return new Map([...topicPaths(topics)].map(([id, path]) => [id, path.join(' › ')]));
 }
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -283,7 +273,7 @@ export function readHome(sources: HomeSources): Home {
   const { now, dueToday, dueSoon, notes, decks, archivedDecks, topics, reviews } = sources;
   const deckById = new Map(decks.map((deck) => [deck.id, deck]));
   const anyDeck = new Map([...decks, ...archivedDecks].map((deck) => [deck.id, deck]));
-  const paths = topicPaths(topics);
+  const paths = topicTitles(topics);
   const notesByDeck = new Map<unknown, number>();
   for (const note of notes) notesByDeck.set(note.topicId, (notesByDeck.get(note.topicId) ?? 0) + 1);
   const deckName = (note: ContentDocument) => {

@@ -100,6 +100,10 @@ export function TopBar({
             <OfflineIcon />
             <span>Offline · saved on this device</span>
           </span>
+        ) : sync === 'syncing' ? (
+          <span className="top-bar-synced">
+            <span>Syncing…</span>
+          </span>
         ) : (
           <span className="top-bar-synced">
             <SyncedIcon />

@@ -1,6 +1,7 @@
 import { nodeStorage } from '../agent/test/nodeStorage';
 import type { WriteName } from '../storage/calls';
 import type { Storage } from '../storage/storage';
+import { createSyncTables } from '../sync/syncStatus';
 
 export type SentWrite = { name: WriteName; args: unknown[] };
 
@@ -8,11 +9,13 @@ export type SentWrite = { name: WriteName; args: unknown[] };
  * The storage worker's calls run on better-sqlite3 in this thread. `hold()` makes every write wait, still to run
  * for real, until the test releases it. `refuse()` fails every call, as the worker does where the browser keeps no
  * lasting storage, and `refuseNext()` fails the next write of a name, as it does when SQLite throws.
+ * `refuseReads()` fails every read from then on, while writes still run.
  * `holdReplies()` lets writes run but keeps their replies until `releaseReply()` lets the oldest arrive.
  * `sent` keeps every write in the order it was sent.
  */
 export function testStorage() {
   const { db, storage: calls } = nodeStorage();
+  createSyncTables(db);
   const listeners = new Set<() => void>();
   const sent: SentWrite[] = [];
   const refusedNext = new Set<WriteName>();
@@ -20,11 +23,13 @@ export function testStorage() {
   let holdingReplies = false;
   let held: Promise<void> | undefined;
   let refusal: string | undefined;
+  let readRefusal: string | undefined;
   const refused = () => (refusal ? Promise.reject(new Error(refusal)) : undefined);
   const reply = () => (holdingReplies ? new Promise<void>((release) => heldReplies.push(release)) : undefined);
 
   const storage: Storage = {
-    read: (name, ...args) => refused() ?? calls.read(name, ...args),
+    read: (name, ...args) =>
+      refused() ?? (readRefusal ? Promise.reject(new Error(readRefusal)) : calls.read(name, ...args)),
     async write(name, ...args) {
       sent.push({ name, args });
       if (refusedNext.delete(name)) {
@@ -72,6 +77,9 @@ export function testStorage() {
     hold,
     refuse,
     refuseNext: (name: WriteName) => refusedNext.add(name),
+    refuseReads: (message: string) => {
+      readRefusal = message;
+    },
     holdReplies: () => {
       holdingReplies = true;
     },

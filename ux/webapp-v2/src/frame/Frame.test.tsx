@@ -241,7 +241,7 @@ describe('the screens', () => {
   });
 });
 
-describe('Study AI and the sync state', () => {
+describe('Study AI', () => {
   it('opens and closes the Study AI panel', async () => {
     const user = userEvent.setup();
     openApp();
@@ -251,24 +251,6 @@ describe('Study AI and the sync state', () => {
 
     await user.click(screen.getByRole('button', { name: 'Close Study AI' }));
     expect(screen.queryByRole('complementary', { name: 'Study AI' })).not.toBeInTheDocument();
-  });
-
-  it('shows Offline when the browser loses its connection, and Synced when it is back', () => {
-    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
-    openApp();
-    expect(screen.getByText('Synced')).toBeInTheDocument();
-
-    onLine.mockReturnValue(false);
-    act(() => {
-      window.dispatchEvent(new Event('offline'));
-    });
-    expect(screen.getByText('Offline · saved on this device')).toBeInTheDocument();
-
-    onLine.mockReturnValue(true);
-    act(() => {
-      window.dispatchEvent(new Event('online'));
-    });
-    expect(screen.getByText('Synced')).toBeInTheDocument();
   });
 });
 

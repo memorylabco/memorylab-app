@@ -159,7 +159,7 @@ function Topic({ group, place }: { group: DeckGroup; place: Place }) {
       <button type="button" className="sidebar-topic" aria-expanded={open} onClick={() => setOpen(!open)}>
         <ChevronRightIcon className="sidebar-chevron" />
         <span className="sidebar-grow">{title}</span>
-        {!open && <span className="sidebar-count">{group.decks.length}</span>}
+        {!open && <span className="sidebar-count">{group.decks.length + (group.notInDeck ? 1 : 0)}</span>}
       </button>
       {open && (
         <ul className="sidebar-list">
@@ -168,6 +168,15 @@ function Topic({ group, place }: { group: DeckGroup; place: Place }) {
               <Deck deck={deck} on={place.screen === 'deck' && place.deckId === deck.id} />
             </li>
           ))}
+          {group.notInDeck && (
+            <li>
+              <Link to="/notes?filter=ungrouped" className="sidebar-row sidebar-deck">
+                <span className="sidebar-swatch" data-none="" aria-hidden="true" />
+                <span className="sidebar-grow sidebar-ellipsis">Not in a deck</span>
+                <Due count={group.notInDeck.due} />
+              </Link>
+            </li>
+          )}
         </ul>
       )}
     </li>

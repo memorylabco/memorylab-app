@@ -232,15 +232,40 @@ export function dueNotes(db: Database, userId: string, by: Date = new Date()): C
   return documents(db, userId, ...isNote, lte(content.nextReviewDate, by.toISOString()), notInArchivedDeck(db));
 }
 
+function dueWithin(db: Database, days: number, now: Date): SQL[] {
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+  return [...isNote, lt(content.nextReviewDate, end.toISOString()), notInArchivedDeck(db)];
+}
+
 /** The notes due before the local day `days` after the one `now` falls on, overdue notes included. */
 export function notesDueWithin(db: Database, userId: string, days: number, now: Date = new Date()): ContentDocument[] {
-  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
-  return documents(db, userId, ...isNote, lt(content.nextReviewDate, end.toISOString()), notInArchivedDeck(db));
+  return documents(db, userId, ...dueWithin(db, days, now));
 }
 
 /** The notes due by the end of the local day, which Home, Revise and the sidebar all count as due today. */
 export function notesDueToday(db: Database, userId: string, now: Date = new Date()): ContentDocument[] {
   return notesDueWithin(db, userId, 1, now);
+}
+
+export type DeckCount = { deckId: string | null; count: number };
+
+function countByDeck(db: Database, userId: string, conditions: SQL[]): DeckCount[] {
+  return db
+    .select({ deckId: content.topicId, count: count() })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.deleted, false), ...conditions))
+    .groupBy(content.topicId)
+    .all();
+}
+
+/** Counts notesDueToday's notes by the deck each names, without reading them. */
+export function notesDueTodayByDeck(db: Database, userId: string, now: Date = new Date()): DeckCount[] {
+  return countByDeck(db, userId, dueWithin(db, 1, now));
+}
+
+/** Counts allNotes' notes by the deck each names, without reading them. */
+export function noteCountsByDeck(db: Database, userId: string): DeckCount[] {
+  return countByDeck(db, userId, isNote);
 }
 
 // instr, unlike LIKE, gives % and _ no meaning.
@@ -418,6 +443,23 @@ export function archivedNotes(db: Database, userId: string): ContentDocument[] {
   return documents(db, userId, eq(content.contentType, 'note'), eq(content.archived, true));
 }
 
+const isActivePage = [eq(content.contentType, 'page'), eq(content.archived, false)];
+
 export function pages(db: Database, userId: string): ContentDocument[] {
-  return documents(db, userId, eq(content.contentType, 'page'), eq(content.archived, false));
+  return documents(db, userId, ...isActivePage);
+}
+
+export type PageOutline = { id: string; title: unknown; parentId: unknown };
+
+/** The pages `pages` lists, without their content. */
+export function pageOutlines(db: Database, userId: string): PageOutline[] {
+  return db
+    .select({
+      id: content.id,
+      title: sql<unknown>`json_extract(${content.document}, '$.title')`,
+      parentId: sql<unknown>`json_extract(${content.document}, '$.parentId')`,
+    })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.deleted, false), ...isActivePage))
+    .all();
 }

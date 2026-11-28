@@ -1,0 +1,2 @@
+CREATE INDEX `content_counts` ON `content` (`user_id`,`content_type`,`deleted`,`archived`,`topic_id`,`next_review_date`);--> statement-breakpoint
+CREATE INDEX `content_by_push` ON `content` (`user_id`,`pending_push`);

@@ -31,6 +31,16 @@ export const content = sqliteTable(
     index('content_by_type').on(table.userId, table.contentType),
     index('content_by_topic').on(table.userId, table.topicId),
     index('content_by_review').on(table.userId, table.nextReviewDate),
+    // Covers the counts, which would otherwise read every document to reach the columns after it.
+    index('content_counts').on(
+      table.userId,
+      table.contentType,
+      table.deleted,
+      table.archived,
+      table.topicId,
+      table.nextReviewDate,
+    ),
+    index('content_by_push').on(table.userId, table.pendingPush),
   ],
 );
 

@@ -43,6 +43,7 @@ import {
   type Database,
 } from '@memorylab/storage';
 
+import { frameContent } from '../frame/frameContent';
 import { syncStatus } from '../sync/syncStatus';
 
 /** The storage functions a screen can read by name. */
@@ -56,6 +57,7 @@ export const reads = {
   decksByTopic,
   documentsToPush,
   dueNotes,
+  frameContent,
   getDocument,
   noteCounts,
   notesByDeck,
