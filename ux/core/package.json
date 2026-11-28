@@ -18,5 +18,8 @@
     "vitest": "^1.6.1"
   },
   "author": "Jacy Gao",
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "ts-fsrs": "^6.0.1"
+  }
 }

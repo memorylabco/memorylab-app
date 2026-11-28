@@ -10,8 +10,13 @@
     "noEmit": true,
     "skipLibCheck": true,
     // Keeps any package import, such as react or rxdb, out of the mobile app's code.
+    // Only the packages whose declarations are listed in "include" resolve.
     "noResolve": true
   },
-  "include": ["src/**/*.ts"],
+  "include": [
+    "src/**/*.ts",
+    "../../node_modules/ts-fsrs/dist/**/*.d.mts",
+    "../../node_modules/@open-spaced-repetition/srs-kit/dist/esm/**/*.d.ts"
+  ],
   "exclude": ["src/**/*.test.ts"]
 }

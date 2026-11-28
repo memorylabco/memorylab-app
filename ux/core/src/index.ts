@@ -1,4 +1,5 @@
 export * from './asrs';
+export * from './fsrs';
 export type { ContentDocument } from './contentDocument';
 export type { Checkpoint, PullResponse, SyncStatus } from './syncModels';
 export { stripNoteLinks } from './noteLinks';
