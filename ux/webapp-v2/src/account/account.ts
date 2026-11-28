@@ -91,7 +91,7 @@ export async function sendThenSignOut(session: Session, signal?: AbortSignal) {
 /** Deletes the account on the server once sync has stopped, then signs out. */
 export async function deleteAccount(session: Session) {
   const { storage, user, contentApiUrl } = session;
-  // A push still on its way could otherwise land after the server has deleted everything.
+  // No tab syncs the account or takes its writes while the server deletes it.
   const resume = await storage.haltAccount(user.id);
   try {
     const response = await fetch(`${contentApiUrl}/account/delete`, {

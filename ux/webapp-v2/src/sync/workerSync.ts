@@ -7,6 +7,7 @@ import { finishFirstSync } from './syncStatus';
 // The most /sync/pull sends at once.
 const pullBatchSize = 500;
 const defaultEveryMs = 60_000;
+const defaultLastRequestWaitMs = 10_000;
 
 type Hold = { lost: boolean };
 
@@ -23,7 +24,10 @@ export type SyncHost = {
 };
 
 /** Syncs the account's content from the tab holding the database, one run at a time. */
-export function workerSync(host: SyncHost, { contentApiUrl, everyMs = defaultEveryMs }: SyncSettings) {
+export function workerSync(
+  host: SyncHost,
+  { contentApiUrl, everyMs = defaultEveryMs, lastRequestWaitMs = defaultLastRequestWaitMs }: SyncSettings,
+) {
   let userId: string | undefined;
   // Moves on whenever the sync under way must stop writing.
   let generation = 0;
@@ -106,15 +110,18 @@ export function workerSync(host: SyncHost, { contentApiUrl, everyMs = defaultEve
       stop();
     },
     /**
-     * Stops syncing an account, and settles once a request already sent for it has finished, or at once without
-     * `wait`. The returned function lets it sync again, once the account's halt is recorded or given up.
+     * Stops syncing an account, and settles once a request already sent for it has finished or been given up on, or
+     * at once without `wait`. The returned function lets it sync again, once the account's halt is recorded or given up.
      */
     async halt(user: string, wait = true): Promise<() => void> {
       halting.set(user, (halting.get(user) ?? 0) + 1);
       if (user === userId) {
         // A request already sent can land on the server whether or not it's aborted.
         generation++;
-        if (wait) await running?.catch(() => undefined);
+        if (wait && running && !(await settlesWithin(running, lastRequestWaitMs))) {
+          // The server takes back a push that lands after its account was deleted.
+          inFlight?.abort();
+        }
       }
       return () => {
         const left = (halting.get(user) ?? 1) - 1;
@@ -133,3 +140,11 @@ export function workerSync(host: SyncHost, { contentApiUrl, everyMs = defaultEve
 }
 
 export type WorkerSync = ReturnType<typeof workerSync>;
+
+function settlesWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  return Promise.race([work.then(() => true, () => true), timedOut]).finally(() => clearTimeout(timer));
+}

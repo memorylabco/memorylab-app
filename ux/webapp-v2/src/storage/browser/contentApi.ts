@@ -19,6 +19,9 @@ export async function startContentApi({ userId, upstream }: { userId: string; up
   let stepping = false;
   let allowed = 0;
   const waiting: (() => void)[] = [];
+  // Requests to a path the server takes and never answers, until the test ends.
+  const unanswered = new Set<string>();
+  const hung: (() => void)[] = [];
 
   const letThrough = () => {
     while (waiting.length && (!stepping || allowed > 0)) {
@@ -48,6 +51,10 @@ export async function startContentApi({ userId, upstream }: { userId: string; up
     const token = req.headers['x-user-auth'];
     const path = (req.url ?? '').replace(/^\/api/, '');
     received.push({ path, token: typeof token === 'string' ? token : null, body: text ? JSON.parse(text) : undefined, at: Date.now() });
+    if (unanswered.has(path)) {
+      await new Promise<void>((resolve) => hung.push(resolve));
+      return req.socket.destroy();
+    }
     await new Promise<void>((resolve) => {
       waiting.push(resolve);
       letThrough();
@@ -111,6 +118,8 @@ export async function startContentApi({ userId, upstream }: { userId: string; up
     },
     pulls: () => received.filter((request) => request.path === '/sync/pull'),
     mostInFlight: () => mostInFlight,
+    /** How many requests are being answered now, including any whose browser has given up on them. */
+    inFlight: () => inFlight,
     /** Holds every request until `allow` lets it through. */
     step() {
       stepping = true;
@@ -120,6 +129,10 @@ export async function startContentApi({ userId, upstream }: { userId: string; up
       letThrough();
     },
     waiting: () => waiting.length,
+    /** Takes every request to `path` from now on and never answers it. */
+    neverAnswer(path: string) {
+      unanswered.add(path);
+    },
     flow() {
       stepping = false;
       letThrough();
@@ -128,6 +141,7 @@ export async function startContentApi({ userId, upstream }: { userId: string; up
       new Promise<void>((resolve) => {
         stepping = false;
         letThrough();
+        for (const resolve of hung) resolve();
         http.closeAllConnections();
         http.close(() => resolve());
       }),

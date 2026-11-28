@@ -181,11 +181,27 @@ test('deleting the account waits for a push already sent, deletes it on the serv
   expect(await a.settled('delete')).toMatchObject({ ok: true });
   const paths = api.received.map((request) => request.path);
   expect(paths.indexOf('/account/delete')).toBeGreaterThan(paths.lastIndexOf('/sync/push'));
-  console.log('PATHS', api.received.map((r) => r.path));
   expect(api.server.get('n1')).toBeUndefined();
   expect(await a.read('allNotes', 'alice')).toEqual([]);
   await expect.poll(() => a.path()).toBe('/login');
 });
+
+for (const action of ['signOut', 'deleteAccount'] as const) {
+  test(`${action} gives up on a push the server never answers, then finishes`, async ({ api, tabs }) => {
+    const a = await tabs.openApp('/', { token: 'token-a', lastRequestWaitMs: 1000 });
+    await a.holds();
+    await expect.poll(async () => (await a.read('syncStatus', 'alice')).finished).toBe(true);
+    api.neverAnswer('/sync/push');
+    await a.write('createNote', 'alice', 'n1', verbs);
+    await expect.poll(() => api.received.map((request) => request.path)).toContain('/sync/push');
+
+    await a.fire(action, action);
+
+    expect(await a.settled(action)).toMatchObject({ ok: true });
+    expect(await a.read('allNotes', 'alice')).toEqual([]);
+    await expect.poll(() => a.path()).toBe('/login');
+  });
+}
 
 test('a tab signed in while the server deletes the account can write nothing for it', async ({ api, tabs }) => {
   const a = await signedIn(tabs);

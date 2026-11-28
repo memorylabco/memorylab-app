@@ -49,3 +49,40 @@ test('a note written in v2 with the network off reaches the phone once the brows
 
   await expect.poll(async () => (await v2.read('getDocument', user, 'n1'))?.title).toBe('Edited on the phone');
 });
+
+test.describe('an account deleted while a request is on the server', () => {
+  // A deleted account can't push again, so each run deletes one of its own.
+  test.use({ apiUser: async ({}, use) => use(`v2-delete-${randomUUID()}`) });
+
+  const testHost = (path: string, method = 'POST') => fetch(`${host}/test${path}`, { method });
+
+  test('a push the server took before the deletion, from a tab that lost the database meanwhile, leaves nothing on the server', async ({
+    api,
+    apiUser: deleted,
+    tabs,
+  }) => {
+    api.accept('token-a', 'token-b');
+    const a = await tabs.openApp('/', { token: 'token-a', user: deleted });
+    await a.holds();
+    await expect.poll(async () => (await a.read('syncStatus', deleted)).finished).toBe(true);
+
+    await testHost(`/hold-next-write/${deleted}`);
+    await a.write('createNote', deleted, 'n1', note('Sent before the deletion'));
+    await expect.poll(async () => (await testHost(`/held/${deleted}`, 'GET')).json()).toBe(true);
+    await a.fire('delete', 'deleteAccount');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(api.received.map((request) => request.path)).not.toContain('/account/delete');
+    await tabs.openApp('/', { token: 'token-b', user: deleted });
+
+    expect(await a.settled('delete')).toMatchObject({ ok: true });
+    await testHost(`/release/${deleted}`);
+    await expect.poll(() => api.inFlight()).toBe(0);
+
+    const pulled = await fetch(`${host}/sync/pull`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-USER-AUTH': `test-user:${deleted}` },
+      body: JSON.stringify({ checkpoint: null, batchSize: 100 }),
+    });
+    expect(((await pulled.json()).documents as { id: string }[]).map((document) => document.id)).toEqual([]);
+  });
+});

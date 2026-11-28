@@ -10,7 +10,15 @@ const userId = params.get('user') ?? 'alice';
 const contentApiUrl = params.get('api');
 const storage = startStorage({
   name,
-  ...(contentApiUrl ? { sync: { contentApiUrl, everyMs: Number(params.get('syncEveryMs')) || undefined } } : {}),
+  ...(contentApiUrl
+    ? {
+        sync: {
+          contentApiUrl,
+          everyMs: Number(params.get('syncEveryMs')) || undefined,
+          lastRequestWaitMs: Number(params.get('lastRequestWaitMs')) || undefined,
+        },
+      }
+    : {}),
 });
 
 // Stands in for Firebase, which keeps an ID token until it expires and gets a new one when made to refresh.

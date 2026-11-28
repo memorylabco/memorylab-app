@@ -22,7 +22,15 @@ const params = new URLSearchParams(location.search);
 const contentApiUrl = params.get('api');
 const storage = startStorage({
   name: params.get('db') ?? 'harness',
-  ...(contentApiUrl ? { sync: { contentApiUrl, everyMs: Number(params.get('syncEveryMs')) || undefined } } : {}),
+  ...(contentApiUrl
+    ? {
+        sync: {
+          contentApiUrl,
+          everyMs: Number(params.get('syncEveryMs')) || undefined,
+          lastRequestWaitMs: Number(params.get('lastRequestWaitMs')) || undefined,
+        },
+      }
+    : {}),
 });
 const token = params.get('token') ?? '';
 const user: SignedInUser = { id: params.get('user') ?? 'alice', email: 'ada@example.com', idToken: async () => token };

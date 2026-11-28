@@ -6,7 +6,12 @@ export type Reply = { id: string; ok: true; result: unknown } | { id: string; ok
 /** What only the storage harness sends, to stand in for what a test can't make a browser do. */
 export type TestAction = 'status' | 'stall' | 'mute' | 'freeze' | 'thaw' | 'age' | 'deafen' | 'hear';
 
-export type SyncSettings = { contentApiUrl: string; everyMs?: number };
+export type SyncSettings = {
+  contentApiUrl: string;
+  everyMs?: number;
+  /** How long a sign-out or an account deletion waits for a request already sent before giving up on it. */
+  lastRequestWaitMs?: number;
+};
 
 export type ToWorker =
   | { kind: 'start'; name: string; visible: boolean; sync?: SyncSettings }

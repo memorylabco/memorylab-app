@@ -126,6 +126,8 @@ type OpenOptions = {
   /** Signs the tab in with this ID token, so it syncs with the test's content API. */
   token?: string;
   syncEveryMs?: number;
+  /** How long a sign-out waits for a request already sent. */
+  lastRequestWaitMs?: number;
 };
 
 type Fixtures = {
@@ -142,7 +144,14 @@ type Fixtures = {
     /** `token` signs it in to the test's content API, as `open` does. */
     openApp(
       path: string,
-      options?: { hidden?: boolean; user?: string; draftsFull?: boolean; token?: string; syncEveryMs?: number },
+      options?: {
+        hidden?: boolean;
+        user?: string;
+        draftsFull?: boolean;
+        token?: string;
+        syncEveryMs?: number;
+        lastRequestWaitMs?: number;
+      },
     ): Promise<AppTab>;
     name: string;
   };
@@ -168,7 +177,7 @@ export const test = base.extend<Fixtures>({
     const name = `test-${testInfo.testId}-${Date.now()}`;
     await use({
       name,
-      async open({ hidden = false, user, token, syncEveryMs } = {}) {
+      async open({ hidden = false, user, token, syncEveryMs, lastRequestWaitMs } = {}) {
         const page = await context.newPage();
         const query = new URLSearchParams({ db: name, ...(user ? { user } : {}) });
         if (hidden) query.set('hidden', '');
@@ -177,11 +186,12 @@ export const test = base.extend<Fixtures>({
           query.set('token', token);
         }
         if (syncEveryMs) query.set('syncEveryMs', String(syncEveryMs));
+        if (lastRequestWaitMs) query.set('lastRequestWaitMs', String(lastRequestWaitMs));
         await page.goto(`/src/storage/harness/harness.html?${query}`);
         await page.waitForFunction(() => 'harness' in window);
         return tabOf(page);
       },
-      async openApp(path, { hidden = false, user, draftsFull = false, token, syncEveryMs } = {}) {
+      async openApp(path, { hidden = false, user, draftsFull = false, token, syncEveryMs, lastRequestWaitMs } = {}) {
         const page = await context.newPage();
         if (draftsFull) await page.addInitScript(fillDrafts);
         const query = new URLSearchParams({ db: name, path, ...(user ? { user } : {}) });
@@ -191,6 +201,7 @@ export const test = base.extend<Fixtures>({
           query.set('token', token);
         }
         if (syncEveryMs) query.set('syncEveryMs', String(syncEveryMs));
+        if (lastRequestWaitMs) query.set('lastRequestWaitMs', String(lastRequestWaitMs));
         await page.goto(`/src/storage/harness/app.html?${query}`);
         await page.waitForFunction(() => 'app' in window);
         return appOf(page);
