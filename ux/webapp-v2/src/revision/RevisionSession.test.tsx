@@ -1,0 +1,459 @@
+import { localDate, schedulingSettings } from '@memorylab/core';
+import { deleteDocument, saveRating } from '@memorylab/storage';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { revisionApp } from './test/revisionApp';
+
+const day = 86_400_000;
+const dueAgo = (days: number) => ({ nextReviewDate: new Date(Date.now() - days * day).toISOString() });
+
+const progress = () => screen.findByText(/^\d+ of \d+$/);
+const rateButton = (rating: string) => screen.getByRole('button', { name: new RegExp(`^${rating}\\b`) });
+const ratingNames = () =>
+  screen
+    .getAllByRole('button')
+    .map((button) => /^(Forgot|Hard|Easy)\b/.exec(button.textContent ?? '')?.[1])
+    .filter(Boolean);
+
+/** The days until the note comes back that a rating button says. */
+function daysShown(rating: string): number {
+  const text = rateButton(rating).textContent ?? '';
+  if (text.includes('Tomorrow')) return 1;
+  const days = /Next in (\d+) days/.exec(text);
+  if (!days) throw new Error(`No gap in "${text}"`);
+  return Number(days[1]);
+}
+
+/** The local days from the review to the note's next one, as stored. */
+function daysStored(reviewData: { nextReviewDate: string; lastReviewDate: string }) {
+  const localDay = (iso: string) => Date.parse(localDate(new Date(iso))) / day;
+  return localDay(reviewData.nextReviewDate) - localDay(reviewData.lastReviewDate);
+}
+
+async function reveal(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: /^Show answer/ }));
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('a card', () => {
+  it('asks a flashcard, a cloze or a note’s title, and reveals its answer', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const cells = app.deck('Cell Biology');
+    app.note({
+      title: 'Mitochondria',
+      topicId: cells,
+      reviewData: dueAgo(3),
+      flashcard: { front: 'Why is the inner membrane folded?', back: 'For more surface area.', hint: 'Think about what happens on it.' },
+    });
+    app.note({ title: 'Respiration', topicId: cells, reviewData: dueAgo(2), cloze: { text: 'The Krebs cycle runs in the {{matrix}}.' } });
+    app.note({ title: 'Golgi apparatus', topicId: cells, content: 'Packages proteins.', reviewData: dueAgo(1) });
+    app.open(`/revision/session?decks=${cells}`);
+
+    expect(await progress()).toHaveTextContent('1 of 3');
+    const flashcard = screen.getByRole('article', { name: 'Flashcard' });
+    expect(within(flashcard).getByText('Why is the inner membrane folded?')).toBeInTheDocument();
+    expect(within(flashcard).getByText('Think about what happens on it.')).toBeInTheDocument();
+    expect(within(flashcard).getByText('Cell Biology')).toBeInTheDocument();
+    expect(within(flashcard).getByText(/From note: Mitochondria/)).toBeInTheDocument();
+    expect(within(flashcard).queryByText('For more surface area.')).not.toBeInTheDocument();
+    await reveal(user);
+    expect(within(flashcard).getByText('For more surface area.')).toBeInTheDocument();
+    await user.click(rateButton('Easy'));
+
+    expect(await progress()).toHaveTextContent('2 of 3');
+    const cloze = screen.getByRole('article', { name: 'Cloze' });
+    expect(within(cloze).queryByText('matrix')).not.toBeInTheDocument();
+    expect(within(cloze).getByText('[1]')).toBeInTheDocument();
+    await reveal(user);
+    expect(within(cloze).getByText('matrix')).toBeInTheDocument();
+    await user.click(rateButton('Easy'));
+
+    expect(await progress()).toHaveTextContent('3 of 3');
+    const note = screen.getByRole('article', { name: 'Note' });
+    expect(within(note).getByText('Golgi apparatus')).toBeInTheDocument();
+    expect(within(note).queryByText('Packages proteins.')).not.toBeInTheDocument();
+    await reveal(user);
+    expect(within(note).getByText('Packages proteins.')).toBeInTheDocument();
+  });
+
+  it('runs full screen, without the sidebar or top bar', async () => {
+    const app = revisionApp();
+    const id = app.note();
+    app.open(`/revision/session?notes=${id}`);
+
+    await progress();
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
+  });
+});
+
+describe('rating', () => {
+  it('shows on Hard and Easy the gap that rating gives, and saves the review', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const first = app.note({ title: 'First', reviewData: dueAgo(2) });
+    const second = app.note({ title: 'Second', reviewData: dueAgo(1) });
+    app.open(`/revision/session?notes=${first},${second}`);
+
+    await reveal(user);
+    expect(ratingNames()).toEqual(['Hard', 'Easy']);
+    const easy = daysShown('Easy');
+    await user.click(rateButton('Easy'));
+    await progress();
+    await reveal(user);
+    const hard = daysShown('Hard');
+    await user.click(rateButton('Hard'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(daysStored(app.stored(first)!.reviewData)).toBe(easy);
+    expect(daysStored(app.stored(second)!.reviewData)).toBe(hard);
+    expect(app.stored(`review-${first}-${localDate(new Date())}`)).toMatchObject({ noteId: first, rating: 'Easy' });
+    expect(app.stored(`review-${second}-${localDate(new Date())}`)).toMatchObject({ noteId: second, rating: 'Hard' });
+  });
+
+  it('puts Forgot first, bringing the note back tomorrow, with the Forgot setting on', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    app.settings({ forgotButton: true });
+    const id = app.note();
+    app.open(`/revision/session?notes=${id}`);
+
+    await reveal(user);
+    expect(ratingNames()).toEqual(['Forgot', 'Hard', 'Easy']);
+    expect(daysShown('Forgot')).toBe(1);
+    await user.click(rateButton('Forgot'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(daysStored(app.stored(id)!.reviewData)).toBe(1);
+  });
+
+  describe('across local midnight', () => {
+    const reviewedBefore = (now: Date) => ({
+      easeFactor: 2.5,
+      interval: 2,
+      repetitions: 2,
+      lastReviewDate: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2, 9).toISOString(),
+      nextReviewDate: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9).toISOString(),
+    });
+
+    it('shows the next day’s gaps from midnight, and rates with them', async () => {
+      const beforeMidnight = new Date(2026, 10, 28, 23, 59, 59, 800);
+      vi.useFakeTimers({ now: beforeMidnight, toFake: ['Date'] });
+      const user = userEvent.setup();
+      const app = revisionApp();
+      const id = app.note({ reviewData: reviewedBefore(beforeMidnight) });
+      app.open(`/revision/session?notes=${id}`);
+      await reveal(user);
+      const lateEvening = daysShown('Easy');
+
+      vi.setSystemTime(new Date(2026, 10, 29, 0, 0, 1));
+      await waitFor(() => expect(daysShown('Easy')).not.toBe(lateEvening));
+      const afterMidnight = daysShown('Easy');
+      await user.click(rateButton('Easy'));
+
+      await screen.findByRole('heading', { name: 'Session complete' });
+      expect(daysStored(app.stored(id)!.reviewData)).toBe(afterMidnight);
+    });
+
+    it('shows the new day’s gaps instead of rating when a button is pressed after midnight but before they change', async () => {
+      const evening = new Date(2026, 10, 28, 22, 0);
+      vi.useFakeTimers({ now: evening, toFake: ['Date'] });
+      const user = userEvent.setup();
+      const app = revisionApp();
+      const id = app.note({ reviewData: reviewedBefore(evening) });
+      app.open(`/revision/session?notes=${id}`);
+      await reveal(user);
+      const lateEvening = daysShown('Easy');
+
+      vi.setSystemTime(new Date(2026, 10, 29, 0, 30));
+      await user.click(rateButton('Easy'));
+
+      expect(app.stored(id)!.reviewData.repetitions).toBe(2);
+      const afterMidnight = daysShown('Easy');
+      expect(afterMidnight).not.toBe(lateEvening);
+      await user.click(rateButton('Easy'));
+
+      await screen.findByRole('heading', { name: 'Session complete' });
+      expect(daysStored(app.stored(id)!.reviewData)).toBe(afterMidnight);
+    });
+  });
+
+  it('reschedules a note that isn’t due yet, like any review', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const notDue = { nextReviewDate: new Date(Date.now() + 5 * day).toISOString() };
+    const id = app.note({ title: 'Not due for days', reviewData: notDue });
+    app.open(`/revision/session?notes=${id}`);
+
+    await reveal(user);
+    const easy = daysShown('Easy');
+    await user.click(rateButton('Easy'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(app.stored(id)!.reviewData.nextReviewDate).not.toBe(notDue.nextReviewDate);
+    expect(daysStored(app.stored(id)!.reviewData)).toBe(easy);
+    expect(app.stored(`review-${id}-${localDate(new Date())}`)).toMatchObject({ rating: 'Easy' });
+  });
+
+  it('shows the gaps from a rating saved elsewhere during the session before rating with them', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ reviewData: dueAgo(1) });
+    app.open(`/revision/session?notes=${id}`);
+    await reveal(user);
+
+    saveRating(app.db, app.userId, id, 'Forgot', schedulingSettings({}), new Date());
+    await user.click(rateButton('Easy'));
+
+    expect(app.stored(`review-${id}-${localDate(new Date())}`)).toMatchObject({ rating: 'Forgot' });
+    const shown = daysShown('Easy');
+    await user.click(rateButton('Easy'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(app.stored(`review-${id}-${localDate(new Date())}`)).toMatchObject({ rating: 'Easy' });
+    expect(daysStored(app.stored(id)!.reviewData)).toBe(shown);
+  });
+
+  it('moves past a note deleted elsewhere during the session', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const ids = [app.note({ title: 'First', reviewData: dueAgo(2) }), app.note({ title: 'Second', reviewData: dueAgo(1) })];
+    app.open(`/revision/session?notes=${ids.join(',')}`);
+    await reveal(user);
+
+    deleteDocument(app.db, app.userId, ids[0]);
+    await user.click(rateButton('Easy'));
+
+    expect(await progress()).toHaveTextContent('1 of 1');
+    expect(screen.getByText('Second')).toBeInTheDocument();
+  });
+
+  it('rates once for a double press or a held key', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const first = app.note({ title: 'First', reviewData: dueAgo(2) });
+    const second = app.note({ title: 'Second', reviewData: dueAgo(1) });
+    app.open(`/revision/session?notes=${first},${second}`);
+    await reveal(user);
+
+    const release = app.hold();
+    await user.dblClick(rateButton('Easy'));
+    await user.keyboard('{2>3}');
+    await user.keyboard('1');
+    act(release);
+
+    expect(await progress()).toHaveTextContent('2 of 2');
+    expect(app.stored(first)!.reviewData.repetitions).toBe(1);
+    expect(app.stored(`review-${first}-${localDate(new Date())}`)).toMatchObject({ rating: 'Easy' });
+    expect(app.stored(second)!.reviewData.repetitions).toBeUndefined();
+  });
+});
+
+describe('the keys', () => {
+  it('reveal with Space, then rate Hard with 1 and Easy with 2', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const first = app.note({ title: 'First', reviewData: dueAgo(2) });
+    const second = app.note({ title: 'Second', reviewData: dueAgo(1) });
+    app.open(`/revision/session?notes=${first},${second}`);
+    await progress();
+
+    await user.keyboard('1');
+    expect(app.stored(first)!.reviewData.repetitions).toBeUndefined();
+    await user.keyboard(' ');
+    expect(rateButton('Hard')).toBeInTheDocument();
+    await user.keyboard('1');
+    expect(await progress()).toHaveTextContent('2 of 2');
+    await user.keyboard(' 2');
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(app.stored(`review-${first}-${localDate(new Date())}`)).toMatchObject({ rating: 'Hard' });
+    expect(app.stored(`review-${second}-${localDate(new Date())}`)).toMatchObject({ rating: 'Easy' });
+  });
+
+  it('rate Forgot with 1, Hard with 2 and Easy with 3 with the Forgot setting on', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    app.settings({ forgotButton: true });
+    const ids = [app.note({ reviewData: dueAgo(3) }), app.note({ reviewData: dueAgo(2) }), app.note({ reviewData: dueAgo(1) })];
+    app.open(`/revision/session?notes=${ids.join(',')}`);
+    await progress();
+
+    await user.keyboard(' 1');
+    expect(await progress()).toHaveTextContent('2 of 3');
+    await user.keyboard(' 2');
+    expect(await progress()).toHaveTextContent('3 of 3');
+    await user.keyboard(' 3');
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    const today = localDate(new Date());
+    expect(ids.map((id) => app.stored(`review-${id}-${today}`)?.rating)).toEqual(['Forgot', 'Hard', 'Easy']);
+  });
+
+  it('do nothing while typing in a field', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note();
+    app.open(`/revision/session?notes=${id}`);
+    await progress();
+    const field = document.body.appendChild(document.createElement('input'));
+
+    await user.click(field);
+    await user.keyboard(' ');
+    expect(screen.queryByRole('button', { name: /^Easy/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Show answer/ }));
+    await user.click(field);
+    await user.keyboard('2');
+
+    expect(app.stored(id)!.reviewData.repetitions).toBeUndefined();
+    field.remove();
+  });
+
+  it('do nothing while the card’s menu is open', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note();
+    app.open(`/revision/session?notes=${id}`);
+    await progress();
+
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await screen.findByRole('menu');
+    await user.keyboard(' ');
+    expect(screen.queryByRole('button', { name: /^Easy/ })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+
+    await user.keyboard(' ');
+    expect(rateButton('Easy')).toBeInTheDocument();
+  });
+});
+
+describe('the card’s menu', () => {
+  it('opens the note', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note();
+    const { path } = app.open(`/revision/session?notes=${id}`);
+    await progress();
+
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Open note' }));
+
+    expect(path()).toBe(`/notes/${id}`);
+  });
+
+  it('archives the note, taking it out of the rest of the session', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const ids = [app.note({ title: 'First', reviewData: dueAgo(3) }), app.note({ title: 'Second', reviewData: dueAgo(2) })];
+    ids.push(app.note({ title: 'Third', reviewData: dueAgo(1) }));
+    app.open(`/revision/session?notes=${ids.join(',')}`);
+    expect(await progress()).toHaveTextContent('1 of 3');
+
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+
+    await waitFor(() => expect(screen.getByText(/^\d+ of \d+$/)).toHaveTextContent('1 of 2'));
+    expect(screen.getByText('Second')).toBeInTheDocument();
+    expect(app.stored(ids[0])!.isArchived).toBe(true);
+    expect(app.stored(ids[0])!.reviewData.repetitions).toBeUndefined();
+  });
+
+  it('leaves the keys working while the archive’s toast shows', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const ids = [app.note({ title: 'First', reviewData: dueAgo(2) }), app.note({ title: 'Second', reviewData: dueAgo(1) })];
+    app.open(`/revision/session?notes=${ids.join(',')}`);
+    await progress();
+
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    await screen.findByText(/Note archived/);
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    await user.keyboard(' 2');
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(app.stored(`review-${ids[1]}-${localDate(new Date())}`)).toMatchObject({ rating: 'Easy' });
+  });
+});
+
+describe('a session whose notes can’t be read', () => {
+  it('says so, and offers the way home', async () => {
+    const app = revisionApp();
+    const id = app.note();
+    app.refuse('This browser keeps no lasting storage');
+    const { path } = app.open(`/revision/session?notes=${id}`);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your notes couldn’t be read');
+    expect(path()).toBe(`/revision/session?notes=${id}`);
+    expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
+  });
+});
+
+describe('a session of given notes, as Home’s Practise these starts', () => {
+  it('holds exactly those notes in that order, without the picker, skipping deleted and archived ones', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const later = app.note({ title: 'Later', reviewData: dueAgo(1) });
+    const sooner = app.note({ title: 'Sooner', reviewData: dueAgo(5) });
+    const archived = app.note({ title: 'Archived', isArchived: true });
+    const { path } = app.open(`/revision/session?notes=${later},missing,${archived},${sooner}`);
+
+    expect(await progress()).toHaveTextContent('1 of 2');
+    expect(path()).toBe(`/revision/session?notes=${later},missing,${archived},${sooner}`);
+    expect(screen.queryByRole('dialog', { name: 'Start revision' })).not.toBeInTheDocument();
+    expect(screen.getByText('Later')).toBeInTheDocument();
+    await reveal(user);
+    await user.click(rateButton('Easy'));
+    expect(await progress()).toHaveTextContent('2 of 2');
+    expect(screen.getByText('Sooner')).toBeInTheDocument();
+  });
+
+  it('holds no more than the notes-per-session setting', async () => {
+    const app = revisionApp();
+    app.settings({ revisionNotesCount: 5 });
+    const ids = Array.from({ length: 7 }, (_, n) => app.note({ title: `Note ${n}` }));
+    app.open(`/revision/session?notes=${ids.join(',')}`);
+
+    expect(await progress()).toHaveTextContent('1 of 5');
+    expect(screen.getByText('Note 0')).toBeInTheDocument();
+  });
+
+  it('goes to the picker when none of them is left', async () => {
+    const app = revisionApp();
+    const archived = app.note({ isArchived: true });
+    const { path } = app.open(`/revision/session?notes=${archived},missing`);
+
+    await screen.findByRole('dialog', { name: 'Start revision' });
+    expect(path()).toBe('/revision');
+  });
+});
+
+describe('Session complete', () => {
+  it('counts the notes revised, offers no Play again, and goes back home', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const ids = [app.note({ reviewData: dueAgo(2) }), app.note({ reviewData: dueAgo(1) })];
+    const { path } = app.open(`/revision/session?notes=${ids.join(',')}`);
+    await progress();
+
+    await user.keyboard(' 1');
+    await progress();
+    await user.keyboard(' 2');
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(screen.getByText(/^2 notes revised in 1 minute\./)).toHaveTextContent('1 marked Hard comes back sooner.');
+    expect(screen.getByText('1-day streak')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /play again/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /play again/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Back to home' }));
+    expect(path()).toBe('/');
+  });
+});

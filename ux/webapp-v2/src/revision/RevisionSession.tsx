@@ -1,0 +1,448 @@
+import { ratingGaps, reviewStreak, stripNoteLinks, type ContentDocument, type ReviewRating } from '@memorylab/core';
+import { useEffect, useRef, useState, type Ref } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+
+import { useAuth } from '../auth/AuthProvider';
+import { CloseIcon } from '../components/icons';
+import { Menu, MenuItem } from '../components/Menu';
+import { useToast } from '../components/Toast';
+import { useQuery, useStorage } from '../storage/StorageProvider';
+import {
+  clozeParts,
+  deckSession,
+  exerciseOf,
+  gapLabel,
+  givenSession,
+  minutesFor,
+  notes,
+  noteTitle,
+  ratingsOffered,
+  revisionSettings,
+  type Exercise,
+  type RevisionSettings,
+} from './revision';
+import { useToday } from './useToday';
+import './Revision.css';
+
+type Session = { cards: ContentDocument[]; deckTitles: Map<string, string>; settings: RevisionSettings };
+
+const idsIn = (value: string | null) => (value ? value.split(',').filter(Boolean) : []);
+
+/**
+ * `?decks=<id>,…` revises the notes due in those decks, as the picker starts it. `?notes=<id>,…` revises exactly
+ * those notes in that order, due or not, as Home's "Practise these" starts it.
+ */
+export function RevisionSession() {
+  const userId = useAuth().user!.id;
+  const storage = useStorage();
+  const [params] = useSearchParams();
+  const given = idsIn(params.get('notes'));
+  const decks = idsIn(params.get('decks'));
+  const key = JSON.stringify([given, decks]);
+  // Null when there's nothing to revise, and 'failed' when the notes couldn't be read.
+  const [session, setSession] = useState<Session | null | 'failed'>();
+
+  useEffect(() => {
+    let stopped = false;
+    const build = async (): Promise<Session | null> => {
+      const settings = revisionSettings(await storage.read('settings', userId));
+      const [active, archived] = await Promise.all([storage.read('decks', userId), storage.read('archivedDecks', userId)]);
+      const deckTitles = new Map(
+        [...active, ...archived].map((deck) => [deck.id, typeof deck.title === 'string' ? deck.title : '']),
+      );
+      let cards: ContentDocument[] = [];
+      if (given.length > 0) {
+        const found = await Promise.all(given.map((id) => storage.read('getDocument', userId, id)));
+        cards = givenSession(found, settings.sessionLimit);
+      } else if (decks.length > 0) {
+        const due = await storage.read('notesDueToday', userId, new Date());
+        cards = deckSession(due, active, new Set(decks), settings.sessionLimit);
+      }
+      return cards.length > 0 ? { cards, deckTitles, settings } : null;
+    };
+    build().then(
+      (built) => !stopped && setSession(built),
+      () => !stopped && setSession('failed'),
+    );
+    return () => {
+      stopped = true;
+    };
+  }, [storage, userId, key]);
+
+  if (session === null) return <Navigate to="/revision" replace state={{ closesTo: '/' }} />;
+  if (session === 'failed') return <SessionFailed />;
+  if (!session) return null;
+  return <SessionRun {...session} />;
+}
+
+type Tally = Record<ReviewRating, number>;
+
+function isTyping(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
+  );
+}
+
+// A toast is a dialog too, but inside a live region, and it takes no keys.
+const somethingOpen = () =>
+  [...document.querySelectorAll('[role="menu"], [role="dialog"], [role="alertdialog"]')].some(
+    (open) => !open.closest('[aria-live]'),
+  );
+
+function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
+  const userId = useAuth().user!.id;
+  const storage = useStorage();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { today, catchUp } = useToday();
+  const [cards, setCards] = useState(initialCards);
+  const [index, setIndex] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const [tally, setTally] = useState<Tally>({ Forgot: 0, Hard: 0, Easy: 0 });
+  const [startedAt] = useState(() => Date.now());
+  const busy = useRef(false);
+  const cardRef = useRef<HTMLElement>(null);
+
+  const card = cards[index] as ContentDocument | undefined;
+  const offered = ratingsOffered(settings);
+  const done = !card;
+
+  const reveal = () => {
+    setRevealed(true);
+    // So Space, pressed again, lands on no rating button.
+    cardRef.current?.focus();
+  };
+
+  const rate = async (rating: ReviewRating) => {
+    if (!card || busy.current) return;
+    const time = new Date();
+    if (catchUp(time)) return;
+    busy.current = true;
+    try {
+      // Another tab or device may have rated, archived or deleted the note since the session began.
+      const current = await storage.read('getDocument', userId, card.id);
+      if (!current || current.isArchived === true) {
+        setCards((shown) => shown.filter((note) => note.id !== card.id));
+        setRevealed(false);
+        return;
+      }
+      if (JSON.stringify(current.reviewData ?? null) !== JSON.stringify(card.reviewData ?? null)) {
+        setCards((shown) => shown.map((note) => (note.id === card.id ? current : note)));
+        return;
+      }
+      await storage.write('saveRating', userId, card.id, rating, settings, time);
+      setTally((current) => ({ ...current, [rating]: current[rating] + 1 }));
+      setRevealed(false);
+      setIndex((current) => current + 1);
+    } catch {
+      toast.show({ title: 'Couldn’t save that rating. Try again.' });
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const archive = async () => {
+    if (!card || busy.current) return;
+    busy.current = true;
+    try {
+      await storage.write('archiveNote', userId, card.id);
+      setCards((current) => current.filter((shown) => shown.id !== card.id));
+      setRevealed(false);
+      toast.show({ title: 'Note archived. It won’t come up in revision.' });
+    } catch {
+      toast.show({ title: 'Couldn’t archive the note. Try again.' });
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const keys = useRef({ revealed, offered, reveal, rate, done });
+  keys.current = { revealed, offered, reveal, rate, done };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isTyping(event.target) || somethingOpen()) return;
+      const current = keys.current;
+      if (current.done) return;
+      if (event.key === ' ') {
+        event.preventDefault();
+        if (!event.repeat && !current.revealed) current.reveal();
+        return;
+      }
+      const rating = /^[1-9]$/.test(event.key) ? current.offered[Number(event.key) - 1] : undefined;
+      if (!rating || event.repeat || !current.revealed) return;
+      event.preventDefault();
+      void current.rate(rating);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const sessionDecks = [...new Set(cards.map((shown) => deckTitles.get(shown.topicId)).filter(Boolean))].join(', ');
+  const total = cards.length;
+  const position = Math.min(index + 1, total);
+
+  return (
+    <div className="session">
+      <header className="session-header">
+        <Link to="/" className="session-end">
+          <CloseIcon size={16} />
+          End session
+        </Link>
+        <div className="session-progress">
+          <div className="session-progress-labels">
+            <span>{`${done ? total : position} of ${total}`}</span>
+            {sessionDecks && <span className="session-decks">{sessionDecks}</span>}
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Session progress"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={done ? total : index}
+            className="session-track"
+          >
+            <div className="session-fill" style={{ width: `${total ? ((done ? total : index) / total) * 100 : 100}%` }} />
+          </div>
+        </div>
+        <span className="session-left">{done ? 'Done' : `~${minutesFor(total - index)} min left`}</span>
+      </header>
+
+      <main className="session-main">
+        {card ? (
+          <div className="session-column">
+            <CardView
+              key={card.id}
+              ref={cardRef}
+              note={card}
+              deck={deckTitles.get(card.topicId)}
+              revealed={revealed}
+              onOpenNote={() => navigate(`/notes/${card.id}`)}
+              onArchive={archive}
+            />
+            <div className="session-actions">
+              {revealed ? (
+                <RatingButtons note={card} settings={settings} today={today} offered={offered} onRate={rate} />
+              ) : (
+                <button type="button" className="session-reveal" onClick={reveal}>
+                  Show answer
+                  <kbd className="session-kbd" data-on="dark">
+                    Space
+                  </kbd>
+                </button>
+              )}
+            </div>
+            <p className="session-hint">
+              {settings.forgotButton
+                ? 'Space shows the answer · 1 Forgot · 2 Hard · 3 Easy'
+                : 'Space shows the answer · 1 Hard · 2 Easy'}
+            </p>
+          </div>
+        ) : (
+          <SessionComplete tally={tally} startedAt={startedAt} forgotButton={settings.forgotButton} />
+        )}
+      </main>
+    </div>
+  );
+}
+
+function SessionFailed() {
+  return (
+    <div className="session">
+      <main className="session-main">
+        <section className="session-complete">
+          <p role="alert" className="session-failed">
+            Your notes couldn’t be read, so this session can’t start. Reload the page to try again.
+          </p>
+          <Link to="/" className="session-home">
+            Back to home
+          </Link>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function RatingButtons({
+  note,
+  settings,
+  today,
+  offered,
+  onRate,
+}: {
+  note: ContentDocument;
+  settings: RevisionSettings;
+  today: Date;
+  offered: ReviewRating[];
+  onRate: (rating: ReviewRating) => void;
+}) {
+  const gaps = ratingGaps(note.reviewData, settings, today);
+  return (
+    <div className="session-ratings" style={{ gridTemplateColumns: `repeat(${offered.length}, minmax(0, 1fr))` }}>
+      {offered.map((rating, at) => (
+        <button
+          key={rating}
+          type="button"
+          className="session-rating"
+          data-rating={rating}
+          onClick={() => onRate(rating)}
+        >
+          <span className="session-rating-name">
+            {rating} <kbd className="session-kbd">{at + 1}</kbd>
+          </span>
+          <span className="session-rating-gap">{gapLabel(gaps[rating])}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const exerciseNames: Record<Exercise, string> = { flashcard: 'Flashcard', cloze: 'Cloze', note: 'Note' };
+
+const textOf = (value: unknown) => (typeof value === 'string' ? stripNoteLinks(value) : '');
+
+function CardView({
+  note,
+  deck,
+  revealed,
+  onOpenNote,
+  onArchive,
+  ref,
+}: {
+  note: ContentDocument;
+  deck?: string;
+  revealed: boolean;
+  onOpenNote: () => void;
+  onArchive: () => void;
+  ref: Ref<HTMLElement>;
+}) {
+  const exercise = exerciseOf(note);
+  const title = noteTitle(note);
+
+  return (
+    <article ref={ref} tabIndex={-1} aria-label={exerciseNames[exercise]} className="session-card">
+      <div className="session-card-top">
+        <div className="session-card-labels">
+          <span className="session-chip">{exerciseNames[exercise]}</span>
+          {deck && <span className="session-card-deck">{deck}</span>}
+        </div>
+        <Menu
+          trigger={
+            <button type="button" aria-label="More options" className="session-more">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.8" />
+                <circle cx="12" cy="12" r="1.8" />
+                <circle cx="19" cy="12" r="1.8" />
+              </svg>
+            </button>
+          }
+        >
+          <MenuItem onClick={onOpenNote}>Open note</MenuItem>
+          <MenuItem onClick={onArchive}>Archive</MenuItem>
+        </Menu>
+      </div>
+
+      <div className="session-card-body">
+        {exercise === 'flashcard' && <FlashcardFace note={note} revealed={revealed} />}
+        {exercise === 'cloze' && <ClozeFace text={textOf(note.cloze?.text)} revealed={revealed} />}
+        {exercise === 'note' && <NoteFace note={note} title={title} revealed={revealed} />}
+      </div>
+
+      <p className="session-source">From note: {title}</p>
+    </article>
+  );
+}
+
+function Answer({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="session-answer">
+      <span className="session-answer-label">{label}</span>
+      <p className="session-answer-text">{text}</p>
+    </div>
+  );
+}
+
+function FlashcardFace({ note, revealed }: { note: ContentDocument; revealed: boolean }) {
+  // The web falls back to the note's own title and content for a missing side.
+  const front = textOf(note.flashcard?.front) || noteTitle(note);
+  const back = textOf(note.flashcard?.back) || textOf(note.content);
+  const hint = textOf(note.flashcard?.hint);
+  return (
+    <>
+      <p className="session-prompt">{front}</p>
+      {!revealed && hint && <p className="session-card-hint">{hint}</p>}
+      {revealed && <Answer label="Answer" text={back} />}
+    </>
+  );
+}
+
+function ClozeFace({ text, revealed }: { text: string; revealed: boolean }) {
+  const parts = clozeParts(text);
+  return (
+    <>
+      <p className="session-cloze">
+        {parts.map((part, at) =>
+          !('answer' in part) ? (
+            <span key={at}>{part.text}</span>
+          ) : revealed ? (
+            <mark key={at} className="session-filled">
+              {part.answer}
+            </mark>
+          ) : (
+            <span key={at} className="session-blank">
+              [{part.blank}]
+            </span>
+          ),
+        )}
+      </p>
+      {!revealed && <p className="session-card-hint">Fill the blanks in your head, then show the answer.</p>}
+    </>
+  );
+}
+
+function NoteFace({ note, title, revealed }: { note: ContentDocument; title: string; revealed: boolean }) {
+  return (
+    <>
+      <p className="session-prompt">{title}</p>
+      {!revealed && <p className="session-card-hint">Recall what you wrote in this note.</p>}
+      {revealed && <Answer label="Your note" text={textOf(note.content)} />}
+    </>
+  );
+}
+
+function comesBack(count: number, rating: string, when: string) {
+  return count === 1 ? `1 marked ${rating} comes back ${when}.` : `${count} marked ${rating} come back ${when}.`;
+}
+
+function SessionComplete({ tally, startedAt, forgotButton }: { tally: Tally; startedAt: number; forgotButton: boolean }) {
+  const userId = useAuth().user!.id;
+  const dates = useQuery('reviewDates', userId).data;
+  const [finishedAt] = useState(() => new Date());
+  const revised = tally.Forgot + tally.Hard + tally.Easy;
+  const minutes = Math.max(1, Math.round((finishedAt.getTime() - startedAt) / 60_000));
+  const streak = dates ? reviewStreak(dates, finishedAt) : 0;
+  const marked =
+    [tally.Forgot ? comesBack(tally.Forgot, 'Forgot', 'tomorrow') : '', tally.Hard ? comesBack(tally.Hard, 'Hard', 'sooner') : '']
+      .filter(Boolean)
+      .join(' ') || (forgotButton ? 'Nothing marked Forgot or Hard.' : 'Nothing marked Hard.');
+
+  return (
+    <section className="session-complete" aria-labelledby="session-complete-title">
+      <span className="session-complete-mark">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+      </span>
+      <div className="session-complete-text">
+        <h1 id="session-complete-title">Session complete</h1>
+        <p>{`${notes(revised)} revised in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}. ${marked}`}</p>
+      </div>
+      {streak > 0 && <span className="session-streak">{`${streak}-day streak`}</span>}
+      <Link to="/" className="session-home">
+        Back to home
+      </Link>
+    </section>
+  );
+}

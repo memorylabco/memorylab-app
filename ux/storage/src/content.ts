@@ -5,12 +5,14 @@ import {
   reviewDay,
   reviewDayType,
   reviewDocument,
+  reviewType,
   type Checkpoint,
   type ContentDocument,
   type ReviewRating,
+  type SavedReview,
   type SchedulingSettings,
 } from '@memorylab/core';
-import { and, count, eq, inArray, isNull, lte, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull, lt, lte, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 
 import type { Database } from './database';
@@ -230,6 +232,17 @@ export function dueNotes(db: Database, userId: string, by: Date = new Date()): C
   return documents(db, userId, ...isNote, lte(content.nextReviewDate, by.toISOString()), notInArchivedDeck(db));
 }
 
+/** The notes due before the local day `days` after the one `now` falls on, overdue notes included. */
+export function notesDueWithin(db: Database, userId: string, days: number, now: Date = new Date()): ContentDocument[] {
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+  return documents(db, userId, ...isNote, lt(content.nextReviewDate, end.toISOString()), notInArchivedDeck(db));
+}
+
+/** The notes due by the end of the local day, which Home, Revise and the sidebar all count as due today. */
+export function notesDueToday(db: Database, userId: string, now: Date = new Date()): ContentDocument[] {
+  return notesDueWithin(db, userId, 1, now);
+}
+
 // instr, unlike LIKE, gives % and _ no meaning.
 const contains = (column: SQLWrapper, text: string) => ne(sql`instr(${column}, ${text})`, 0);
 
@@ -323,6 +336,11 @@ export function saveRating(
     recordReviewDay(tx, userId, time);
     return rated;
   });
+}
+
+/** Every rating's review document, which records the note, its rating and the local date it was saved on. */
+export function reviews(db: Database, userId: string): SavedReview[] {
+  return documents(db, userId, eq(content.contentType, reviewType)) as unknown as SavedReview[];
 }
 
 export function reviewDates(db: Database, userId: string): string[] {

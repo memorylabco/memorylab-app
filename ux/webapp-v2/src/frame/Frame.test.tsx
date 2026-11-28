@@ -185,7 +185,6 @@ describe('the screens', () => {
   it('opens each screen at its path, inside the sidebar and top bar', () => {
     const paths = {
       '/': 'Home',
-      '/revision': 'Revise',
       '/notes': 'All notes',
       '/notes/new': 'New note',
       '/notes/n1': 'Note',
@@ -203,14 +202,6 @@ describe('the screens', () => {
       expect(screen.getByRole('navigation', { name: 'Breadcrumb' }), path).toBeInTheDocument();
       unmount();
     }
-  });
-
-  it('runs a revision session full screen, without the sidebar or top bar', () => {
-    openApp('/revision/session');
-
-    expect(heading()).toHaveTextContent('Revision');
-    expect(sidebar()).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
   });
 
   it('follows the sidebar, marking where you are in the sidebar and the breadcrumbs', async () => {

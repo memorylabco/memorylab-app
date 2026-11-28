@@ -5,6 +5,8 @@ import { RequireSignIn } from './auth/RequireSignIn';
 import { SignIn } from './auth/SignIn';
 import { AppLayout } from './frame/AppLayout';
 import type { PlaceHandle, PlainScreen } from './frame/place';
+import { RevisionPicker } from './revision/RevisionPicker';
+import { RevisionSession } from './revision/RevisionSession';
 import { Placeholder } from './screens/Placeholder';
 
 const at = (screen: PlainScreen): PlaceHandle => ({ place: () => ({ screen }) });
@@ -12,7 +14,7 @@ const at = (screen: PlainScreen): PlaceHandle => ({ place: () => ({ screen }) })
 // The screens inside the sidebar and top bar. v2 has no Decks page: the sidebar lists the decks.
 export const screens: RouteObject[] = [
   { index: true, handle: at('home'), element: <Placeholder title="Home" /> },
-  { path: 'revision', handle: at('revision'), element: <Placeholder title="Revise" /> },
+  { path: 'revision', handle: at('revision'), element: <RevisionPicker /> },
   { path: 'notes', handle: at('notes'), element: <Placeholder title="All notes" /> },
   { path: 'notes/new', handle: at('new-note'), element: <Placeholder title="New note" /> },
   {
@@ -43,14 +45,7 @@ export const routes: RouteObject[] = [
     element: <RequireSignIn />,
     children: [
       { path: '/', element: <AppLayout />, children: screens },
-      {
-        path: '/revision/session',
-        element: (
-          <main>
-            <Placeholder title="Revision" />
-          </main>
-        ),
-      },
+      { path: '/revision/session', element: <RevisionSession /> },
     ],
   },
   { path: '/gallery', element: <ComponentGallery /> },
