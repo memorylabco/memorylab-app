@@ -161,7 +161,7 @@ describe('⌘K for search', () => {
     await user.keyboard('{Meta>}k{/Meta}');
 
     const search = screen.getByRole('dialog', { name: 'Search' });
-    const field = within(search).getByRole('searchbox', { name: 'Search notes, decks and pages' });
+    const field = within(search).getByRole('combobox', { name: 'Search notes, decks and pages' });
     expect(field).toHaveFocus();
     await user.keyboard('n');
     expect(field).toHaveValue('n');

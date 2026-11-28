@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
-import { Dialog } from '../components/Dialog';
 import { NewDeck } from '../decks/NewDeck';
+import { SearchDialog } from '../search/SearchDialog';
 import { crumbsFor } from './crumbs';
 import type { FrameData } from './frameData';
 import { usePlace } from './place';
@@ -137,15 +137,7 @@ export function Frame({ data }: { data: FrameData }) {
         </div>
       </div>
 
-      <Dialog title="Search" open={dialog === 'search'} onOpenChange={closeDialog} size="lg">
-        <input
-          type="search"
-          className="frame-search-field"
-          aria-label="Search notes, decks and pages"
-          placeholder="Search notes, decks and pages"
-          autoFocus
-        />
-      </Dialog>
+      <SearchDialog open={dialog === 'search'} onOpenChange={closeDialog} />
       {dialog === 'new-deck' && <NewDeck onClose={() => setDialog(null)} />}
     </div>
   );
