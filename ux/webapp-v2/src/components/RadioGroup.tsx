@@ -18,9 +18,17 @@ export type RadioGroupProps<Value extends string> = {
   value: Value;
   onValueChange: (value: Value) => void;
   variant?: 'cards' | 'swatches';
+  disabled?: boolean;
 };
 
-export function RadioGroup<Value extends string>({ label, options, value, onValueChange, variant = 'cards' }: RadioGroupProps<Value>) {
+export function RadioGroup<Value extends string>({
+  label,
+  options,
+  value,
+  onValueChange,
+  variant = 'cards',
+  disabled,
+}: RadioGroupProps<Value>) {
   const id = useId();
   return (
     <div className="ml-radio-field">
@@ -32,6 +40,7 @@ export function RadioGroup<Value extends string>({ label, options, value, onValu
         className="ml-radio-group"
         data-variant={variant}
         value={value}
+        disabled={disabled}
         onValueChange={(next) => onValueChange(next as Value)}
       >
         {options.map((option, index) =>

@@ -1,0 +1,197 @@
+.deck-options-main,
+.deck-options-move {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: calc(-1 * var(--space-6));
+}
+
+.deck-options-item,
+.deck-options-topic,
+.deck-options-back {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  height: var(--control-lg);
+  padding: 0 var(--space-12);
+  border: none;
+  border-radius: var(--radius-12);
+  background: transparent;
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: var(--text-14);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.deck-options-item:hover,
+.deck-options-topic:hover,
+.deck-options-back:hover {
+  background: var(--color-hover);
+}
+
+.deck-options-item:focus-visible,
+.deck-options-topic:focus-visible,
+.deck-options-back:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.deck-options-item[data-danger] {
+  color: var(--color-danger);
+}
+
+.deck-options-grow {
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.deck-options-value {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-13);
+  font-weight: var(--weight-regular);
+  color: var(--color-secondary);
+}
+
+.deck-options-colour {
+  padding: var(--space-8) var(--space-12) var(--space-10);
+}
+
+.deck-options-colour .ml-radio-legend {
+  font-size: var(--text-12);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-secondary);
+}
+
+.deck-options-colour .ml-radio-group {
+  gap: var(--space-8);
+}
+
+.deck-options-colour .ml-swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-10);
+}
+
+.deck-options-separator {
+  height: 1px;
+  margin: var(--space-4) var(--space-8);
+  background: var(--color-divider);
+}
+
+.deck-options-back {
+  height: var(--control-md);
+  gap: var(--space-8);
+  padding: 0 var(--space-10);
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  color: var(--color-secondary);
+}
+
+.deck-options-back-icon {
+  transform: rotate(180deg);
+}
+
+.deck-options-topics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.deck-options-topic {
+  height: var(--control-md);
+  gap: var(--space-10);
+}
+
+.deck-options-topic[aria-pressed='true'] {
+  background: var(--color-accent-tint);
+  color: var(--color-on-accent-tint);
+  font-weight: var(--weight-bold);
+}
+
+.deck-options-form,
+.deck-options-new-topic {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-6);
+}
+
+.deck-options-new-topic {
+  gap: var(--space-4);
+}
+
+.deck-options-label {
+  font-size: var(--text-12);
+  font-weight: var(--weight-bold);
+  color: var(--color-secondary);
+}
+
+.deck-options-form .deck-options-label {
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.deck-options-input {
+  box-sizing: border-box;
+  flex-grow: 1;
+  min-width: 0;
+  height: var(--control-md);
+  padding: 0 var(--space-10);
+  border: 1px solid var(--color-strong-border);
+  border-radius: var(--radius-10);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: var(--text-14);
+}
+
+.deck-options-form .deck-options-input {
+  height: var(--control-lg);
+  border-radius: var(--radius-12);
+  font-size: var(--text-15);
+}
+
+.deck-options-input:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.deck-options-row,
+.deck-options-buttons {
+  display: flex;
+  gap: var(--space-6);
+}
+
+.deck-options-buttons {
+  justify-content: flex-end;
+}
+
+.deck-options-problem {
+  margin: 0;
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-12);
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+}
+
+.deck-options-hint {
+  margin: 0;
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+  color: var(--color-secondary);
+}

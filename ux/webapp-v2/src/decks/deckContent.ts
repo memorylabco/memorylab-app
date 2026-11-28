@@ -29,6 +29,7 @@ export type DeckContent =
       state: 'active' | 'archived';
       title: unknown;
       color: unknown;
+      topicId: string | null;
       topicPath: string[];
       notes: number;
       dueToday: number;
@@ -142,6 +143,7 @@ export function deckContent(db: Database, userId: string, deckId: string, now: D
     state: deck.archived ? 'archived' : 'active',
     title: deck.document.title,
     color: deck.document.customization?.color,
+    topicId: typeof topicId === 'string' ? topicId : null,
     topicPath: (typeof topicId === 'string' && topicPaths(topics(db, userId)).get(topicId)) || [],
     notes: countOf(noteCountsByDeck(db, userId), deckId),
     dueToday: countOf(notesDueTodayByDeck(db, userId, now), deckId),

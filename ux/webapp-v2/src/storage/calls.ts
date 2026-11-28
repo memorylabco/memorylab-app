@@ -45,7 +45,7 @@ import {
 
 import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
 import { deckContent, deckSearch } from '../decks/deckContent';
-import { createDeck } from '../decks/deckWrites';
+import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck } from '../decks/deckWrites';
 import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
 import { archivePage, deletePage, movePage, pageFamily, savePageText, unarchivePage } from '../pages/pageStore';
@@ -93,10 +93,12 @@ export const reads = {
 /** The storage functions a screen can write with by name; each one but `unseenWrites` makes every tab read again. */
 export const writes = {
   acceptDeckSuggestion,
+  archiveDeck,
   archiveNote,
   archiveNotes,
   archivePage,
   changeSettings,
+  colourDeck,
   createDeck,
   createDocument,
   createNote,
@@ -106,11 +108,14 @@ export const writes = {
   deleteNotes,
   deletePage,
   editNote,
+  moveDeck,
   moveNotes,
   movePage,
   recordReviewDay,
+  removeDeck,
   removeTag,
   removeUserData,
+  renameDeck,
   renameTag,
   saveAgentCheckpoint,
   saveAgentCheckpointWrites,

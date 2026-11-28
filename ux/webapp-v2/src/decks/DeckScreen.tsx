@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
 import { useWindowedRows } from '../allNotes/useWindowedRows';
@@ -9,7 +9,7 @@ import { QuizMe } from '../notes/details/QuizMe';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
 import type { DeckContent, DeckNoteRow } from './deckContent';
-import { DeckOptionsButton } from './DeckOptionsButton';
+import { DeckOptions } from './DeckOptions';
 import { cardCount, dueThisWeek, filterCounts, noteRow, shownRows, type Filter, type NoteRow } from './deckRows';
 import './Deck.css';
 
@@ -31,9 +31,14 @@ export function DeckScreen() {
 function Deck({ userId, deckId }: { userId: string; deckId: string }) {
   const { today } = useToday();
   const [search, setSearch] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const query = useQuery('deckContent', userId, deckId, today);
   const searched = useQuery('deckSearch', userId, deckId, search);
-  const deck = query.data;
+  const lastOpen = useRef<OpenDeck | null>(null);
+  const read = query.data;
+  if (read && read.state !== 'missing' && read.state !== 'deleted') lastOpen.current = read;
+  // Deleted here, the deck and its delete dialog stay until the screen leaves for All notes.
+  const deck = deleting && read?.state === 'deleted' && lastOpen.current ? lastOpen.current : read;
 
   if (!deck) return <div className="deck">{query.error && <ReadFailed error={query.error} stale={false} />}</div>;
   if (deck.state === 'missing' || deck.state === 'deleted') return <Gone deleted={deck.state === 'deleted'} />;
@@ -41,7 +46,7 @@ function Deck({ userId, deckId }: { userId: string; deckId: string }) {
   return (
     <div className="deck">
       {query.error && <ReadFailed error={query.error} stale />}
-      <Header deckId={deckId} deck={deck} />
+      <Header deckId={deckId} deck={deck} onDeleting={setDeleting} />
       <Counts deck={deck} />
       <Notes
         rows={deck.rows}
@@ -82,9 +87,17 @@ function Gone({ deleted }: { deleted: boolean }) {
   );
 }
 
-function Header({ deckId, deck }: { deckId: string; deck: OpenDeck }) {
+function Header({ deckId, deck, onDeleting }: { deckId: string; deck: OpenDeck; onDeleting: (deleting: boolean) => void }) {
   const color = typeof deck.color === 'string' ? deck.color : undefined;
   const archived = deck.state === 'archived';
+  const summary = {
+    title: deckTitle(deck.title),
+    color,
+    topicId: deck.topicId,
+    topicPath: deck.topicPath,
+    archived,
+    notes: deck.notes,
+  };
   const overline = [deck.topicPath.join(' › '), archived && 'Archived'].filter(Boolean).join(' · ');
   return (
     <>
@@ -95,7 +108,7 @@ function Header({ deckId, deck }: { deckId: string; deck: OpenDeck }) {
           <h1>{deckTitle(deck.title)}</h1>
         </div>
         <div className="deck-actions">
-          <DeckOptionsButton deckId={deckId} />
+          <DeckOptions deckId={deckId} deck={summary} onDeleting={onDeleting} />
           <Link to="/notes/new" className="deck-button">
             <PlusIcon size={16} />
             Note

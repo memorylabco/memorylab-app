@@ -47,6 +47,11 @@
   background: var(--color-accent-tint);
 }
 
+.ml-radio-card:has([data-disabled]) {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .ml-radio {
   box-sizing: border-box;
   flex-shrink: 0;
