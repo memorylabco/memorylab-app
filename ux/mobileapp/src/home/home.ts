@@ -1,8 +1,7 @@
 import { deckColor, reviewStreak, reviewWeek, type WeekDay } from '@memorylab/core';
+import { allNotes, decks, reviewDates, topics, type Database } from '@memorylab/storage';
 import { topicPaths } from '@/decks/library';
 import { dueDecks } from '@/revise/revision';
-import { allNotes, decks, reviewDates, topics } from '@/storage/content';
-import type { Database } from '@/storage/database';
 
 const shownDecks = 3;
 

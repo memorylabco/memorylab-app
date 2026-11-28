@@ -1,5 +1,4 @@
-import { decks, getDocument, tags } from '@/storage/content';
-import type { Database } from '@/storage/database';
+import { decks, getDocument, tags, type Database } from '@memorylab/storage';
 
 import type { DeckOption } from './NoteForm';
 

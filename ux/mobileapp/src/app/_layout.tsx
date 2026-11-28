@@ -8,7 +8,7 @@ import { Text, useColorScheme, View } from 'react-native';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
 import { DailyReminders } from '@/reminders/dailyReminder';
-import { openAppDatabase } from '@/storage/database';
+import { openAppDatabase } from '@/storage/appDatabase';
 import { ContentSync } from '@/sync/useContentSync';
 import { dark, fontAssets, light } from '@/theme';
 import { useThemeChoice } from '@/themeChoice';

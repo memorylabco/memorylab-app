@@ -1,5 +1,5 @@
 import { useAuth } from '@/auth/AuthProvider';
-import { appDatabase } from '@/storage/database';
+import { appDatabase } from '@/storage/appDatabase';
 import { useUserId } from '@/storage/useContent';
 
 import { suggestLinks, type Complete, type LinkedNote } from './linkSuggestions';

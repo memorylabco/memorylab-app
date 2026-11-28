@@ -1,7 +1,7 @@
 import Sqlite from 'better-sqlite3';
 import { renderRouter, screen } from 'expo-router/testing-library';
 
-import { appDatabaseName } from './storage/database';
+import { appDatabaseName } from './storage/appDatabase';
 import { databasePath } from './storage/nodeDriver';
 import { signedIn } from './test/signedIn';
 

@@ -1,10 +1,10 @@
 import { calculateReviewData, type ContentDocument } from '@memorylab/core';
+import { createDocument, documentsToPush, getDocument, type Database } from '@memorylab/storage';
 import { and, eq, sql } from 'drizzle-orm';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 
-import { createDocument, documentsToPush, getDocument } from './storage/content';
-import { openAppDatabase, type Database } from './storage/database';
-import { content } from './storage/schema';
+import { openAppDatabase } from './storage/appDatabase';
+import { content } from '@memorylab/storage/schema';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { speech, user } from './test/fakes';
 import { signedIn } from './test/signedIn';

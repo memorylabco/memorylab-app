@@ -1,10 +1,10 @@
 import type { ContentDocument } from '@memorylab/core';
+import { createDocument, documentsToPush, type Database } from '@memorylab/storage';
 import { and, eq } from 'drizzle-orm';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
-import { createDocument, documentsToPush } from './storage/content';
-import { openAppDatabase, type Database } from './storage/database';
-import { content } from './storage/schema';
+import { openAppDatabase } from './storage/appDatabase';
+import { content } from '@memorylab/storage/schema';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { user } from './test/fakes';
 import { signedIn } from './test/signedIn';

@@ -1,6 +1,6 @@
 import { useAuth } from '@/auth/AuthProvider';
 import { HttpError } from '@/auth/api';
-import { removeUserData } from '@/storage/content';
+import { removeUserData } from '@memorylab/storage';
 import { useWrite } from '@/storage/useContent';
 import { haltSync, resumeSync } from '@/sync/useContentSync';
 

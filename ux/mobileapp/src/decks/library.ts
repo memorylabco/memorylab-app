@@ -1,5 +1,4 @@
 import { withDeckColor, type ContentDocument } from '@memorylab/core';
-import { randomUUID } from 'expo-crypto';
 import {
   allNotes,
   archivedDecks,
@@ -11,8 +10,9 @@ import {
   notesByDeck,
   topics,
   updateDocument,
-} from '@/storage/content';
-import type { Database } from '@/storage/database';
+  type Database,
+} from '@memorylab/storage';
+import { randomUUID } from 'expo-crypto';
 import type { Change } from '@/storage/useContent';
 
 export const ungrouped = 'Ungrouped';

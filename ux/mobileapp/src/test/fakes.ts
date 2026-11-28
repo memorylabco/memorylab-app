@@ -1,3 +1,4 @@
+import { contentServer as serverFor, type ContentServer } from '@memorylab/storage/test/contentServer';
 import { DeviceEventEmitter, Platform } from 'react-native';
 
 // Jest runs on Node; the app's type-check doesn't include Node's types.
@@ -571,82 +572,10 @@ export const fakeNetwork = {
 
 // --- The content API's sync endpoints ------------------------------------------
 
-type ServerDocument = { [field: string]: any; id: string; updatedAt: number };
+export type { ContentServer };
 
-type PushRow = { newDocumentState?: ServerDocument; assumedMasterState?: ServerDocument | null };
-
-// What ContentDto.ClearServerFields strips from a pushed document.
-const clientFields = (doc: ServerDocument) =>
-  Object.fromEntries(
-    Object.entries(doc).filter(([name]) => name !== 'serverEtag' && (!name.startsWith('_') || name === '_deleted')),
-  ) as ServerDocument;
-
-/** The signed-in user's documents on the content API, which pulls read in save order, as its change feed does. */
-export function contentServer() {
-  let saves = 0;
-  const saved = new Map<string, { doc: ServerDocument; etag: string; save: number }>();
-  const pulls: { checkpoint?: unknown; batchSize?: number }[] = [];
-  const pushes: PushRow[][] = [];
-
-  const copy = (id: string): ServerDocument | undefined => {
-    const entry = saved.get(id);
-    return entry && { ...structuredClone(entry.doc), serverEtag: entry.etag };
-  };
-
-  const write = (doc: ServerDocument) => {
-    saves += 1;
-    saved.set(doc.id, { doc: structuredClone(doc), etag: `"etag-${saves}"`, save: saves });
-  };
-
-  const server = {
-    pulls,
-    pushes,
-    // A page can be shorter than the batch while more is left, or longer, as one transactional batch arrives whole.
-    pageSize: undefined as number | undefined,
-    /** Saves a document as another client's accepted push would. */
-    save(doc: Record<string, unknown> & { id: string }) {
-      const previous = saved.get(doc.id)?.doc;
-      write({ userId: user.id, contentType: 'note', createdAt: 1000, updatedAt: 1000, _deleted: false, ...previous, ...doc });
-    },
-    get: copy,
-    deleteAll() {
-      saved.clear();
-    },
-    pull(body: any): Reply {
-      pulls.push(structuredClone(body));
-      const token = body?.checkpoint?.token;
-      const after = typeof token === 'string' ? Number(token.replace('save-', '')) : 0;
-      const batchSize = server.pageSize ?? Math.min(Math.max(Number(body?.batchSize) || 100, 1), 500);
-      const page = [...saved.values()]
-        .filter((entry) => entry.save > after)
-        .sort((a, b) => a.save - b.save)
-        .slice(0, batchSize);
-      const last = page.length ? page[page.length - 1].save : after;
-      return { status: 200, body: { documents: page.map((entry) => copy(entry.doc.id)), checkpoint: { token: `save-${last}` } } };
-    },
-    push(body: any): Reply {
-      if (!Array.isArray(body)) return { status: 400, body: 'Invalid push request.' };
-      pushes.push(structuredClone(body));
-      const conflicts = [];
-      for (const row of body as PushRow[]) {
-        if (!row.newDocumentState) return { status: 500 };
-        const next = { ...clientFields(row.newDocumentState), userId: user.id };
-        const current = saved.get(next.id);
-        if (!current) {
-          write(next);
-        } else if (!row.assumedMasterState || row.assumedMasterState.serverEtag !== current.etag) {
-          conflicts.push(copy(next.id));
-        } else {
-          write({ ...next, createdAt: current.doc.createdAt });
-        }
-      }
-      return { status: 200, body: conflicts };
-    },
-  };
-  return server;
-}
-
-export type ContentServer = ReturnType<typeof contentServer>;
+/** The signed-in user's documents on the content API. */
+export const contentServer = () => serverFor(user.id);
 
 // When each ID token Firebase issued expires.
 const idTokenExpiry = new Map<string, number>();

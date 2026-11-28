@@ -1,4 +1,5 @@
 import type { ContentDocument, ReviewResponse } from '@memorylab/core';
+import { archivedDecks, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -31,8 +32,7 @@ import {
   type Exercise,
   type RevisionSettings,
 } from '@/revise/revision';
-import { archivedDecks, getDocument, updateDocument } from '@/storage/content';
-import { appDatabase, type Database } from '@/storage/database';
+import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 

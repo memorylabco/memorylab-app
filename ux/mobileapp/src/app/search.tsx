@@ -4,6 +4,7 @@ import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { deckColor, type ContentDocument } from '@memorylab/core';
+import { noteCounts, searchCards, searchDecks, searchNotes, type CardMatch, type Database } from '@memorylab/storage';
 import { plural } from '@/decks/library';
 import { Swatch } from '@/decks/ui';
 import { cardRow, placeOf, type Place } from '@/components/cardRow';
@@ -14,8 +15,6 @@ import { Highlighted, NoteRow } from '@/components/NoteRow';
 import { TextField } from '@/components/TextField';
 import { deckTitle, deckTitles, snippet, textOf, titleOf, ungrouped } from '@/notes/notes';
 import { plainText } from '@/notes/plainText';
-import { noteCounts, searchCards, searchDecks, searchNotes, type CardMatch } from '@/storage/content';
-import type { Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 

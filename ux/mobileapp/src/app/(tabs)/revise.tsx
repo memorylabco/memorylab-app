@@ -8,7 +8,7 @@ import { phoneTabBarHeight } from '@/components/TabBar';
 import { comingReminders, useDailyReminder, whenReminded } from '@/reminders/dailyReminder';
 import { comingUp, dueDecks, minutesFor, notes, revisionSettings, sessionSize, type DueDeck } from '@/revise/revision';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
-import type { Database } from '@/storage/database';
+import type { Database } from '@memorylab/storage';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 

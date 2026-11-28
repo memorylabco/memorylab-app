@@ -1,9 +1,9 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { AppState, Linking, Platform, type AppStateStatus } from 'react-native';
 
-import { createDocument } from './storage/content';
-import { openAppDatabase, type Database } from './storage/database';
-import { content, syncCheckpoints } from './storage/schema';
+import { createDocument, type Database } from '@memorylab/storage';
+import { openAppDatabase } from './storage/appDatabase';
+import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { acceptIdToken, contentServer, network, notifications, secureStoreReads, timePicker, user } from './test/fakes';
 import { signedIn } from './test/signedIn';
 

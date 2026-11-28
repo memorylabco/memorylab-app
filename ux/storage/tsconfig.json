@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    // The package runs in React Native and in a browser worker, so it gets fetch's types but no DOM.
+    "lib": ["ES2022", "WebWorker"],
+    "types": [],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts", "drizzle/migrations.ts"],
+  "exclude": ["src/**/*.test.ts", "src/test/**"]
+}

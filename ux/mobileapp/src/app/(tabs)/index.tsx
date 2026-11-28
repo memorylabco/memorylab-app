@@ -5,13 +5,13 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg';
 
 import type { WeekDay } from '@memorylab/core';
+import type { Database } from '@memorylab/storage';
 
 import { FlameIcon, LogoMark, SearchIcon } from '@/components/icons';
 import { phoneTabBarHeight } from '@/components/TabBar';
 import { plural } from '@/decks/library';
 import { greeting, longDate, readHome, weekFromMonday, type HomeDeck } from '@/home/home';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
-import type { Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 

@@ -1,6 +1,6 @@
 import { ChoiceScreen } from '@/components/ChoiceScreen';
 import { notes, revisionSettings, sessionLimits } from '@/revise/revision';
-import { changeSettings } from '@/storage/content';
+import { changeSettings } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
 
 export default function NotesPerSessionScreen() {

@@ -1,6 +1,5 @@
 import type { ContentDocument } from '@memorylab/core';
-
-import type { NoteFields } from '@/storage/content';
+import type { NoteFields } from '@memorylab/storage';
 
 // The fields the web's note editor (RevisionNoteEditor) keeps for each card.
 export type Flashcard = { front: string; back: string; hint: string };

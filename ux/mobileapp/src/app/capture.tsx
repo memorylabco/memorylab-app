@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { noteChoices } from '@/capture/choices';
 import { emptyDraft } from '@/capture/draft';
 import { NoteForm } from '@/capture/NoteForm';
-import { createNote } from '@/storage/content';
+import { createNote } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
 
 export default function CaptureScreen() {

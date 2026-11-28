@@ -1,9 +1,10 @@
+import type { Database } from '@memorylab/storage';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
 
-import { appDatabase, type Database } from './database';
+import { appDatabase } from './appDatabase';
 
 // Screens read storage synchronously, so a write only has to tell them to read again.
 let version = 0;

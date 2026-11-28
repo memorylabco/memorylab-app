@@ -1,7 +1,7 @@
 import type { Checkpoint, ContentDocument, PullResponse, PushRow } from '@memorylab/core';
 
-import { documentsToPush, storePull, storePush, syncCheckpoint } from '@/storage/content';
-import type { Database } from '@/storage/database';
+import { documentsToPush, storePull, storePush, syncCheckpoint } from './content';
+import type { Database } from './database';
 
 export type Request = (path: string, init: RequestInit) => Promise<Response>;
 

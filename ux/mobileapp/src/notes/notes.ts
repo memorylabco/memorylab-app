@@ -1,7 +1,5 @@
 import type { ContentDocument } from '@memorylab/core';
-
-import { archivedDecks, decks } from '@/storage/content';
-import type { Database } from '@/storage/database';
+import { archivedDecks, decks, type Database } from '@memorylab/storage';
 
 import { plainText } from './plainText';
 

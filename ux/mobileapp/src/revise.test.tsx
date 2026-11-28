@@ -1,11 +1,18 @@
 import { calculateReviewData, type ContentDocument } from '@memorylab/core';
+import {
+  createDocument,
+  documentsToPush,
+  getDocument,
+  storePull,
+  updateDocument,
+  type Database,
+} from '@memorylab/storage';
 import { router } from 'expo-router';
 import { AppState, Dimensions, type AppStateStatus } from 'react-native';
 import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
 
-import { createDocument, documentsToPush, getDocument, storePull, updateDocument } from './storage/content';
-import { openAppDatabase, type Database } from './storage/database';
-import { content } from './storage/schema';
+import { openAppDatabase } from './storage/appDatabase';
+import { content } from '@memorylab/storage/schema';
 import { user } from './test/fakes';
 import { signedIn } from './test/signedIn';
 

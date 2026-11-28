@@ -1,4 +1,5 @@
 import type { ContentDocument } from '@memorylab/core';
+import { allNotes, tags, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -10,8 +11,6 @@ import { goBack } from '@/components/goBack';
 import { BackIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/components/icons';
 import { NoteRow, type NoteRowData } from '@/components/NoteRow';
 import { cardsLabel, deckTitle, deckTitles, editedLabel, snippet, textOf, titleOf } from '@/notes/notes';
-import { allNotes, tags } from '@/storage/content';
-import type { Database } from '@/storage/database';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 

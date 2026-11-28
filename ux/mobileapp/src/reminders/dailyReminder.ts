@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { notes } from '@/revise/revision';
-import { dueNotes } from '@/storage/content';
-import { appDatabase, type Database } from '@/storage/database';
+import { dueNotes, type Database } from '@memorylab/storage';
+import { appDatabase } from '@/storage/appDatabase';
 import { onContentChanged, useUserId } from '@/storage/useContent';
 
 // Notifications are allowed per phone, so the reminder is kept on the phone, not synced.

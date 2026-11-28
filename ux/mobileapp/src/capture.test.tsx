@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { initializeReviewData } from '@memorylab/core';
+import { allNotes, createDocument, type Database } from '@memorylab/storage';
 import { sql } from 'drizzle-orm';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 
-import { allNotes, createDocument } from './storage/content';
-import { openAppDatabase, type Database } from './storage/database';
-import { content } from './storage/schema';
+import { openAppDatabase } from './storage/appDatabase';
+import { content } from '@memorylab/storage/schema';
 import { acceptIdToken, network, speech, user } from './test/fakes';
 import { signedIn } from './test/signedIn';
 

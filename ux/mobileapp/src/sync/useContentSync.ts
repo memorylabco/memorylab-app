@@ -1,11 +1,10 @@
+import { syncContent } from '@memorylab/storage';
 import { addNetworkStateListener } from 'expo-network';
 import { useEffect, useRef } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { appDatabase } from '@/storage/database';
+import { appDatabase } from '@/storage/appDatabase';
 import { contentChanged, onLocalWrite, useUserId } from '@/storage/useContent';
-
-import { syncContent } from './sync';
 
 const pollMs = 60_000;
 

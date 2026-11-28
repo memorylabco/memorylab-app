@@ -4,9 +4,9 @@ import { useAccount } from './account/useAccount';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 
 import { saveSession } from './auth/session';
-import { createDocument, documentsToPush, getDocument } from './storage/content';
-import { openAppDatabase } from './storage/database';
-import { content } from './storage/schema';
+import { createDocument, documentsToPush, getDocument } from '@memorylab/storage';
+import { openAppDatabase } from './storage/appDatabase';
+import { content } from '@memorylab/storage/schema';
 import { acceptIdToken, network, secureStoreHolds, secureStoreWrites, user } from './test/fakes';
 
 const deleteRequests = () => network.requests.filter((r) => r.url.pathname.endsWith('/account/delete'));

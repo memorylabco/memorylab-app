@@ -9,8 +9,7 @@ const [babelJest, babel] = preset.transform[scripts];
 module.exports = {
   preset: 'jest-expo',
   setupFilesAfterEnv: ['<rootDir>/src/test/setup.ts'],
-  // The sync API tests need the sync test host; jest.api.config.js runs them.
-  testPathIgnorePatterns: ['/node_modules/', '\\.api\\.test\\.ts$'],
+  resolver: '<rootDir>/jest.resolver.js',
   // npm nests some of Expo's own packages, such as expo-modules-core, inside expo here.
   modulePaths: [path.join(__dirname, 'node_modules/expo/node_modules')],
   // 10tap publishes its TypeScript source for React Native.
@@ -22,5 +21,8 @@ module.exports = {
     '^react$': react,
     '^react/(.*)$': `${react}/$1`,
     '^\\./driver$': path.join(__dirname, 'src/storage/nodeDriver.ts'),
+    // jest-expo would map tsconfig.json's drizzle-orm paths to its folders, skipping its exports.
+    '^drizzle-orm$': 'drizzle-orm',
+    '^drizzle-orm/(.*)$': 'drizzle-orm/$1',
   },
 };

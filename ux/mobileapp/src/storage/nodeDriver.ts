@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import * as schema from './schema';
+import * as schema from '@memorylab/storage/schema';
 
 // Jest swaps this in for ./driver, because expo-sqlite is native.
 const directory = mkdtempSync(path.join(tmpdir(), 'memorylab-'));

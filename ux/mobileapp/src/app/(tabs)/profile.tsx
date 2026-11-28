@@ -16,8 +16,7 @@ import {
   type DailyReminder,
 } from '@/reminders/dailyReminder';
 import { revisionSettings, times } from '@/revise/revision';
-import { documentsToPush } from '@/storage/content';
-import { type Database } from '@/storage/database';
+import { documentsToPush, type Database } from '@memorylab/storage';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet } from '@/theme';
 import { themeNames, useThemeChoice } from '@/themeChoice';

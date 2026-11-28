@@ -1,8 +1,8 @@
 import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
 
-import { createDocument, updateDocument } from './storage/content';
-import { openAppDatabase, type Database } from './storage/database';
-import { content } from './storage/schema';
+import { createDocument, updateDocument, type Database } from '@memorylab/storage';
+import { openAppDatabase } from './storage/appDatabase';
+import { content } from '@memorylab/storage/schema';
 import { user } from './test/fakes';
 import { signedIn } from './test/signedIn';
 

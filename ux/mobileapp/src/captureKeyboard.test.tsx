@@ -2,9 +2,9 @@ import { and, eq } from 'drizzle-orm';
 import { Platform } from 'react-native';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
-import { allNotes, createDocument } from './storage/content';
-import { openAppDatabase, type Database } from './storage/database';
-import { content } from './storage/schema';
+import { allNotes, createDocument, type Database } from '@memorylab/storage';
+import { openAppDatabase } from './storage/appDatabase';
+import { content } from '@memorylab/storage/schema';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { dragContent, hideKeyboard, keyboard, showKeyboard, user } from './test/fakes';
 import { signedIn } from './test/signedIn';

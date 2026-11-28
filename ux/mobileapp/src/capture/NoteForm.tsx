@@ -10,7 +10,7 @@ import { CloseIcon, TrashIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
-import type { NoteFields } from '@/storage/content';
+import type { NoteFields } from '@memorylab/storage';
 import { fonts, useColors } from '@/theme';
 import { CardEditor, type CardKind } from './CardEditor';
 import { suggestForCapture, type CaptureInput } from './captureSuggest';

@@ -8,9 +8,9 @@ import {
   getDocument,
   updateDocument,
   type NewDocument,
-} from './storage/content';
-import { openAppDatabase } from './storage/database';
-import { content } from './storage/schema';
+} from '@memorylab/storage';
+import { openAppDatabase } from './storage/appDatabase';
+import { content } from '@memorylab/storage/schema';
 import { user } from './test/fakes';
 import { scrollToEnd } from './test/scroll';
 import { signedIn } from './test/signedIn';

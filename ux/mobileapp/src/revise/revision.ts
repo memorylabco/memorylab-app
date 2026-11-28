@@ -6,8 +6,6 @@ import {
   type ContentDocument,
   type ReviewResponse,
 } from '@memorylab/core';
-
-import { topicPaths } from '@/decks/library';
 import {
   decks,
   dueNotes,
@@ -17,9 +15,11 @@ import {
   settings,
   topics,
   updateDocument,
-} from '@/storage/content';
+  type Database,
+} from '@memorylab/storage';
+
+import { topicPaths } from '@/decks/library';
 import { deckTitle, deckTitles, ungrouped } from '@/notes/notes';
-import type { Database } from '@/storage/database';
 
 export const noDeck = 'none';
 

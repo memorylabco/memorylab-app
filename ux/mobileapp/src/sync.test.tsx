@@ -1,8 +1,8 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
-import { createDocument, getDocument } from './storage/content';
-import { openAppDatabase, type Database } from './storage/database';
-import { content, syncCheckpoints } from './storage/schema';
+import { createDocument, getDocument, type Database } from '@memorylab/storage';
+import { openAppDatabase } from './storage/appDatabase';
+import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { acceptIdToken, contentServer, network, secureStoreWrites, setOffline, user, type ContentServer } from './test/fakes';
 import { signedIn } from './test/signedIn';
 

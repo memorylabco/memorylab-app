@@ -10,10 +10,9 @@ import {
   type NoteRef,
   type NoteWithContent,
 } from '@memorylab/core';
+import { allNotes, type Database } from '@memorylab/storage';
 
 import { titleOf } from '@/notes/notes';
-import { allNotes } from '@/storage/content';
-import type { Database } from '@/storage/database';
 
 export type LinkedNote = NoteRef;
 

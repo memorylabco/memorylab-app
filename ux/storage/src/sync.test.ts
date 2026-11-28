@@ -1,8 +1,12 @@
-import { allNotes, createNote, deleteDocument, documentsToPush, editNote, getDocument, removeUserData } from '../storage/content';
-import { openDatabase, type Database } from '../storage/database';
-import { review } from '../revise/revision';
-import { acceptIdToken, contentServer, env, network, user, type ContentServer } from '../test/fakes';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+import { allNotes, createNote, deleteDocument, documentsToPush, editNote, getDocument, removeUserData } from './content';
+import type { Database } from './database';
+import { contentServer, network, serverRequest, type ContentServer } from './test/contentServer';
+import { openDatabase } from './test/nodeDatabase';
 import { syncContent } from './sync';
+
+const user = { id: 'uid-1' };
 
 let server: ContentServer;
 let opened = 0;
@@ -10,23 +14,19 @@ let opened = 0;
 const at = (minute: number) => new Date(Date.parse('2026-03-01T09:00:00.000Z') + minute * 60_000);
 
 beforeEach(() => {
-  jest.useFakeTimers({ now: at(0), advanceTimers: true });
-  server = network.server = contentServer();
-  acceptIdToken('phone-id-token');
+  vi.useFakeTimers({ now: at(0), shouldAdvanceTime: true });
+  server = contentServer(user.id);
+  network.offline = false;
+  network.held = undefined;
 });
 
 afterEach(() => {
-  jest.useRealTimers();
+  vi.useRealTimers();
 });
 
 const phone = () => openDatabase(`sync-${++opened}.db`);
 
-// What the app's authorizedFetch sends.
-function request(path: string, init: RequestInit) {
-  const headers = new Headers(init.headers);
-  headers.set('X-USER-AUTH', 'phone-id-token');
-  return fetch(`${env.contentApiUrl}${path}`, { ...init, headers });
-}
+const request = serverRequest(() => server);
 
 const sync = (db: Database, stopped?: () => boolean) => syncContent(db, user.id, request, { stopped });
 
@@ -174,9 +174,9 @@ describe('two phones editing the same note offline', () => {
 
   test('the later edit wins on both, even when it reaches the server first', async () => {
     const { first, second } = await bothHold('Original');
-    jest.setSystemTime(at(1));
+    vi.setSystemTime(at(1));
     editNote(first, user.id, 'n1', note('Earlier edit'));
-    jest.setSystemTime(at(2));
+    vi.setSystemTime(at(2));
     editNote(second, user.id, 'n1', note('Later edit'));
 
     await sync(second);
@@ -191,9 +191,9 @@ describe('two phones editing the same note offline', () => {
 
   test('the later edit wins on both when it reaches the server second', async () => {
     const { first, second } = await bothHold('Original');
-    jest.setSystemTime(at(1));
+    vi.setSystemTime(at(1));
     editNote(second, user.id, 'n1', note('Earlier edit'));
-    jest.setSystemTime(at(2));
+    vi.setSystemTime(at(2));
     editNote(first, user.id, 'n1', note('Later edit'));
 
     await sync(second);
@@ -208,9 +208,9 @@ describe('two phones editing the same note offline', () => {
 
   test('a delete later than the other phone’s edit deletes the note on both', async () => {
     const { first, second } = await bothHold('Original');
-    jest.setSystemTime(at(1));
+    vi.setSystemTime(at(1));
     editNote(second, user.id, 'n1', note('Earlier edit'));
-    jest.setSystemTime(at(2));
+    vi.setSystemTime(at(2));
     deleteDocument(first, user.id, 'n1');
 
     await sync(second);
@@ -224,7 +224,7 @@ describe('two phones editing the same note offline', () => {
 
   test('edits made in the same millisecond keep the server’s copy, as the web does', async () => {
     const { first, second } = await bothHold('Original');
-    jest.setSystemTime(at(1));
+    vi.setSystemTime(at(1));
     editNote(first, user.id, 'n1', note('First phone'));
     editNote(second, user.id, 'n1', note('Second phone'));
 
@@ -236,41 +236,13 @@ describe('two phones editing the same note offline', () => {
   });
 });
 
-test('two phones reviewing on the same day end with one review day, pushed no more than once again', async () => {
-  const due = { nextReviewDate: '2026-02-01T00:00:00.000Z' };
-  server.save({ id: 'n1', title: 'First', reviewData: due });
-  server.save({ id: 'n2', title: 'Second', reviewData: due });
-  const first = await phone();
-  const second = await phone();
-  await sync(first);
-  await sync(second);
-  jest.setSystemTime(new Date(2026, 2, 1, 9, 0));
-  acceptIdToken('phone-id-token');
-
-  review(first, user.id, 'n1', 'Easy');
-  jest.advanceTimersByTime(60_000);
-  review(second, user.id, 'n2', 'Easy');
-  await sync(first);
-  await sync(second);
-  await sync(first);
-
-  const id = 'reviewDay-uid-1-2026-03-01';
-  expect(server.get(id)).toMatchObject({ contentType: 'reviewDay', date: '2026-03-01' });
-  expect(getDocument(first, user.id, id)).toMatchObject({ date: '2026-03-01', serverEtag: server.get(id)!.serverEtag });
-  expect(getDocument(second, user.id, id)).toMatchObject({ date: '2026-03-01', serverEtag: server.get(id)!.serverEtag });
-  expect(documentsToPush(first, user.id)).toEqual([]);
-  expect(documentsToPush(second, user.id)).toEqual([]);
-  // The first phone's create, the second's refused create, and its replace with the server's ETag.
-  expect(pushedRows().filter((row) => row.newDocumentState?.id === id)).toHaveLength(3);
-});
-
 test('an edit made while a push is on its way is pushed by the next sync', async () => {
   const db = await phone();
   createNote(db, user.id, 'n1', note('Sent'));
   const release = held();
 
   const syncing = sync(db);
-  jest.setSystemTime(at(1));
+  vi.setSystemTime(at(1));
   editNote(db, user.id, 'n1', note('Typed while sending'));
   release();
   await syncing;

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { beforeEach, expect, test } from 'vitest';
 
-import { allNotes, createNote, documentsToPush, editNote, recordReviewDay, reviewDates } from '../storage/content';
-import { openDatabase, type Database } from '../storage/database';
+import { allNotes, createNote, documentsToPush, editNote, recordReviewDay, reviewDates } from './content';
+import type { Database } from './database';
+import { openDatabase } from './test/nodeDatabase';
 import { syncContent } from './sync';
 
 const apiUrl = process.env.CONTENT_API_URL;

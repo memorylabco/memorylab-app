@@ -16,16 +16,15 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p editor-web",
     "pretest": "npm run editor:build",
     "test": "jest",
-    "test:api": "jest -c jest.api.config.js",
     "preexport": "npm run editor:build",
-    "export": "expo export --platform ios --platform android",
-    "db:generate": "node scripts/generate-migration.mjs"
+    "export": "expo export --platform ios --platform android"
   },
   "dependencies": {
     "@10play/tentap-editor": "1.1.0",
     "@expo-google-fonts/open-sans": "^0.4.2",
     "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@memorylab/core": "*",
+    "@memorylab/storage": "*",
     "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-google-signin/google-signin": "^17.0.0",
     "@tiptap/core": "3.13.0",
@@ -66,9 +65,7 @@
     "@types/jest": "^30.0.0",
     "@types/jsdom": "^21.1.7",
     "@types/react": "~19.3.0",
-    "babel-plugin-inline-import": "^3.0.0",
     "better-sqlite3": "^13.2.0",
-    "drizzle-kit": "^0.31.11",
     "jest": "^30.0.0",
     "jest-expo": "~58.0.15",
     "jsdom": "^23.2.0",

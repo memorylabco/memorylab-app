@@ -9,8 +9,7 @@ import { NoteForm } from '@/capture/NoteForm';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
 import { NoteActions } from '@/notes/NoteActions';
-import { archiveNote, deleteDocument, editNote, getDocument } from '@/storage/content';
-import type { Database } from '@/storage/database';
+import { archiveNote, deleteDocument, editNote, getDocument, type Database } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 

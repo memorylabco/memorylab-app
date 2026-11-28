@@ -1,9 +1,10 @@
 import { sql } from 'drizzle-orm';
-import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import migrations from '../../drizzle/migrations';
-import { openDatabase, type Database } from './database';
-import { openDriver } from './driver';
+import migrations from '../drizzle/migrations';
+import type { Database } from './database';
+import { migrate } from './migrate';
+import { openDatabase, openDriver } from './test/nodeDatabase';
 import {
   allNotes,
   archivedDecks,
@@ -30,12 +31,12 @@ let db: Database;
 let opened = 0;
 
 beforeEach(async () => {
-  jest.useFakeTimers({ now: new Date('2026-03-01T09:00:00.000Z') });
+  vi.useFakeTimers({ now: new Date('2026-03-01T09:00:00.000Z') });
   db = await openDatabase(`content-${++opened}.db`);
 });
 
 afterEach(() => {
-  jest.useRealTimers();
+  vi.useRealTimers();
 });
 
 const ids = (docs: { id: string }[]) => docs.map((doc) => doc.id).sort();
@@ -95,7 +96,7 @@ test('creating a document sets createdAt and updatedAt to now and marks it for t
 
 test('updating a document sets updatedAt to now, keeps createdAt and marks it for the next push', () => {
   note(alice, 'n1');
-  jest.setSystemTime(new Date('2026-03-05T10:00:00.000Z'));
+  vi.setSystemTime(new Date('2026-03-05T10:00:00.000Z'));
 
   const updated = updateDocument(db, alice, 'n1', { content: 'new', createdAt: 0, updatedAt: 1 });
 
@@ -109,7 +110,7 @@ test('deleting a document marks it deleted for the next push and hides it from e
   note(alice, 'n1', { topicId: 'd1', reviewData: { nextReviewDate: '2026-02-01T00:00:00.000Z' } });
   createDocument(db, { id: 'd1', userId: alice, contentType: 'deck', title: 'Deck', topicId: 't1' });
   createDocument(db, { id: 't1', userId: alice, contentType: 'topic', title: 'Topic' });
-  jest.setSystemTime(new Date('2026-03-05T10:00:00.000Z'));
+  vi.setSystemTime(new Date('2026-03-05T10:00:00.000Z'));
 
   deleteDocument(db, alice, 'n1');
   deleteDocument(db, alice, 'd1');
@@ -183,7 +184,7 @@ test('due notes are those whose next review is now or earlier', () => {
 
   expect(ids(dueNotes(db, alice))).toEqual(['now', 'past']);
 
-  jest.setSystemTime(new Date('2026-03-02T00:00:00.000Z'));
+  vi.setSystemTime(new Date('2026-03-02T00:00:00.000Z'));
   expect(ids(dueNotes(db, alice))).toEqual(['future', 'now', 'past']);
 });
 
@@ -283,7 +284,7 @@ test('search treats % and _ as plain characters', () => {
 test('a note stored before card text was kept for search is found by its card text, and is not pushed again', async () => {
   const name = 'before-card-search.db';
   const before = openDriver(name);
-  await migrate(before, { ...migrations, journal: { ...migrations.journal, entries: migrations.journal.entries.slice(0, 2) } });
+  migrate(before, { ...migrations, journal: { ...migrations.journal, entries: migrations.journal.entries.slice(0, 2) } });
   const stored = {
     id: 'old',
     userId: alice,

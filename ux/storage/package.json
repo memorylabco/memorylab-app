@@ -1,0 +1,37 @@
+{
+  "name": "@memorylab/storage",
+  "version": "1.0.0",
+  "description": "Content storage and the sync client the phone and web v2 share, on any synchronous SQLite driver",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts",
+    "./migrations": "./drizzle/migrations.ts",
+    "./test/contentServer": "./src/test/contentServer.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:api": "vitest run --config vitest.api.config.ts",
+    "db:generate": "node scripts/generate-migration.mjs",
+    "db:bundle": "node scripts/bundle-migrations.mjs",
+    "db:check": "node scripts/bundle-migrations.mjs --check"
+  },
+  "dependencies": {
+    "@memorylab/core": "*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^25.0.1",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "~6.0.3",
+    "vitest": "^1.6.1"
+  },
+  "author": "Jacy Gao",
+  "license": "MIT"
+}

@@ -1,6 +1,6 @@
 import { ChoiceScreen } from '@/components/ChoiceScreen';
 import { hardIntervalMultipliers, revisionSettings, times } from '@/revise/revision';
-import { changeSettings } from '@/storage/content';
+import { changeSettings } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
 
 export default function HardIntervalScreen() {
