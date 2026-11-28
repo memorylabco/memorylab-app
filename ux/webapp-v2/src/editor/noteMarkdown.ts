@@ -118,12 +118,11 @@ function blocks(node: JSONContent, path = ''): Block[] {
 }
 
 /**
- * Writes the note as markdown that reads back as the editor shows it. Text loaded from markdown goes out as it came in,
+ * Writes the note, or another document in its schema, as markdown that reads back as the editor shows it. Text loaded from markdown goes out as it came in,
  * and text the user typed is escaped only in the blocks where markdown would otherwise read it as formatting.
  */
-export function writeNoteMarkdown(editor: Editor): string {
+export function writeNoteMarkdown(editor: Editor, doc: JSONContent = editor.getJSON()): string {
   const manager = editor.markdown as MarkdownManager;
-  const doc = editor.getJSON();
   const wanted = blocks(doc);
   const escaping = new Map<JSONContent, Escaping>();
 

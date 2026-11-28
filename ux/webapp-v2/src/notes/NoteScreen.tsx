@@ -5,8 +5,10 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
+import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
+import { LinkPicker } from '../linkPicker/LinkPicker';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useTextOnScreen } from '../studyAi/onScreen';
 import { ConflictNotice } from './ConflictNotice';
@@ -126,6 +128,7 @@ function NoteForm({
     extensions: noteExtensions({
       editing: [
         NoteLinkEditing.configure({ onOpen: (noteId) => noteId && navigate(`/notes/${noteId}`) }),
+        NoteLinkTrigger,
         Placeholder.configure({ placeholder: 'Write your note' }),
       ],
     }),
@@ -142,7 +145,7 @@ function NoteForm({
     <div className="note-screen">
       <div className="note-column">
         <div className="note-tools">
-          <Toolbar editor={editor} />
+          <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} />
           <span className="note-tools-gap" />
           <span className="note-status" role="status">
             {statusLabel(status, online)}
@@ -164,6 +167,7 @@ function NoteForm({
             }}
           />
           <EditorContent editor={editor} />
+          <LinkPicker editor={editor} userId={userId} noteId={id} title={() => titleRef.current} />
         </article>
       </div>
       <NoteDetails userId={userId} id={id} isNew={isNew} />
@@ -171,7 +175,8 @@ function NoteForm({
   );
 }
 
-export function Toolbar({ editor }: { editor: Editor }) {
+/** The editor's formatting buttons; Link a note is offered only with `onLinkNote`. */
+export function Toolbar({ editor, onLinkNote }: { editor: Editor; onLinkNote?: () => void }) {
   const active = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
@@ -201,7 +206,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
       {tool('Numbered list', active.orderedList, command((chain) => chain.toggleOrderedList()), <NumberedListIcon />)}
       {tool('Code', active.codeBlock, command((chain) => chain.toggleCodeBlock()), <CodeIcon />)}
       <span className="note-toolbar-divider" aria-hidden="true" />
-      <button type="button" className="note-tool" aria-label="Link a note" title="Link a note" disabled>
+      <button type="button" className="note-tool" aria-label="Link a note" title="Link a note" disabled={!onLinkNote} onClick={onLinkNote}>
         <NoteLinkIcon />
       </button>
     </div>
