@@ -16,9 +16,15 @@ type App = ReturnType<typeof settingsApp>;
 type Opened = ReturnType<App['open']>;
 type User = ReturnType<typeof userEvent.setup>;
 
-const settingsDialog = () => screen.findByRole('dialog', { name: 'Settings' });
 const combobox = (name: string) => screen.getByRole('combobox', { name });
 const toggle = (name: string) => screen.getByRole('switch', { name });
+
+async function settingsDialog() {
+  const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+  // The settings stay disabled until the settings document is read.
+  await waitFor(() => expect(toggle('Forgot button')).toBeEnabled());
+  return dialog;
+}
 
 async function choose(user: User, name: string, option: string) {
   await user.click(combobox(name));
@@ -218,7 +224,7 @@ describe('the email reminder', () => {
       timezone: 'Australia/Sydney',
       reminderUtcTime: '21:00:00',
     });
-    expect(combobox('Send it at')).toHaveTextContent('8:00 am');
+    await waitFor(() => expect(combobox('Send it at')).toHaveTextContent('8:00 am'));
   });
 
   it('sends it at the time picked, by this device’s offset from UTC today', async () => {
@@ -298,7 +304,7 @@ describe('the email reminder', () => {
 
     await waitFor(() => expect(app.stored(`settings-${app.userId}`)).toMatchObject({ reminderEnabled: false }));
     expect(app.stored(`settings-${app.userId}`)).toMatchObject({ reminderTime: '18:00', reminderUtcTime: '07:00:00' });
-    expect(screen.queryByRole('combobox', { name: 'Send it at' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Send it at' })).not.toBeInTheDocument());
   });
 });
 

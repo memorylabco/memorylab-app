@@ -120,7 +120,9 @@ describe('a new note', () => {
 
   it('saves none of the suggestions until each is clicked', async () => {
     const user = setup();
-    const { app, cells, krebs, newNote } = seed();
+    // Fewer than the panel shows, so both are offered however the notes' ages rank them.
+    const related = ['Krebs cycle', 'Glycolysis'];
+    const { app, cells, krebs, newNote } = seed({ related: (candidates) => candidates.filter((title) => related.includes(title)) });
     const { id } = newNote();
 
     await writeNote(user);
