@@ -1,0 +1,200 @@
+import { deckColor } from '@memorylab/core';
+import { useId, useState } from 'react';
+import { Link } from 'react-router';
+
+import { Button } from '../../components/Button';
+import { OfflineIcon } from '../../components/icons';
+import { useQuery } from '../../storage/StorageProvider';
+import type { Draft } from './extractNotes';
+import type { SavedFromPage } from './extractStore';
+import { savable, type Extraction } from './useExtraction';
+import '../../notes/details/NoteDetails.css';
+import './Extract.css';
+
+const notes = (count: number) => (count === 1 ? '1 note' : `${count} notes`);
+
+/** The AI's drafts of notes from the page, and the notes already saved from it. */
+export function ExtractPanel({
+  userId,
+  pageId,
+  extraction,
+  pageText,
+}: {
+  userId: string;
+  pageId: string;
+  extraction: Extraction;
+  pageText: () => string;
+}) {
+  const { state, online, saving, saveFailed } = extraction;
+  const headingId = useId();
+  const drafts = state.kind === 'drafts' ? state.drafts : [];
+
+  return (
+    <aside className="note-details" aria-label="Notes from this page">
+      {!online && (
+        <div className="note-offline">
+          <OfflineIcon className="note-offline-icon" size={20} />
+          <span className="note-offline-text">
+            <strong>Extracting notes needs a connection.</strong>
+            <span>It comes back on its own when you’re online. Drafts you have still save here.</span>
+          </span>
+        </div>
+      )}
+      <section className="note-panel" aria-labelledby={headingId}>
+        {state.kind === 'drafts' ? (
+          <div className="extract-heading">
+            <h2 id={headingId} className="note-panel-heading">
+              {notes(drafts.length)} from {state.from === 'selection' ? 'your selection' : 'this page'}
+            </h2>
+            <span className="extract-hint">AI drafts. Save the ones you want to revise.</span>
+          </div>
+        ) : (
+          <div className="extract-heading">
+            <h2 id={headingId} className="note-panel-heading">
+              Extract notes
+            </h2>
+            <span className="extract-hint">
+              Select text on the page and choose Extract notes, or extract from the whole page.
+            </span>
+          </div>
+        )}
+        {state.kind === 'extracting' && (
+          <p role="status" className="extract-message">
+            Extracting notes…
+          </p>
+        )}
+        {state.kind === 'nothing' && <p className="extract-message">The AI found nothing to make a note of here.</p>}
+        {state.kind === 'failed' && (
+          <p role="alert" className="note-panel-failed">
+            The AI couldn’t extract notes. Try again.
+          </p>
+        )}
+        {state.kind === 'stopped' && (
+          <p className="extract-message">You went offline, so the AI stopped. Extract again once you’re back.</p>
+        )}
+        {drafts.map((draft) => (
+          <DraftCard key={draft.id} draft={draft} extraction={extraction} />
+        ))}
+        {saveFailed && (
+          <p role="alert" className="note-panel-failed">
+            Memory Lab couldn’t save {drafts.length === 1 ? 'this note' : 'these notes'}. Try again.
+          </p>
+        )}
+        {drafts.length > 1 && (
+          <Button
+            variant="accent"
+            size="lg"
+            disabled={saving || !drafts.some(savable)}
+            onClick={() => extraction.save(drafts.map((draft) => draft.id))}
+          >
+            {drafts.length === 2 ? 'Save both' : `Save all ${drafts.length}`}
+          </Button>
+        )}
+        <Button
+          variant={state.kind === 'drafts' ? 'ghost' : 'secondary'}
+          disabled={!online || state.kind === 'extracting'}
+          onClick={() => extraction.extract(pageText(), 'page')}
+        >
+          Extract from the whole page
+        </Button>
+      </section>
+      <SavedFromThisPage userId={userId} pageId={pageId} />
+    </aside>
+  );
+}
+
+function DraftCard({ draft, extraction }: { draft: Draft; extraction: Extraction }) {
+  const [editing, setEditing] = useState(false);
+
+  return (
+    <article className="extract-draft" aria-label={draft.title || 'Untitled draft'}>
+      {editing ? (
+        <>
+          <label className="note-card-field">
+            <span className="note-card-label">Title</span>
+            <input
+              className="note-card-input"
+              disabled={extraction.saving}
+              value={draft.title}
+              onChange={(event) => extraction.change(draft.id, { title: event.target.value, content: draft.content })}
+            />
+          </label>
+          <label className="note-card-field">
+            <span className="note-card-label">Note</span>
+            <textarea
+              className="note-card-input"
+              rows={4}
+              disabled={extraction.saving}
+              value={draft.content}
+              onChange={(event) => extraction.change(draft.id, { title: draft.title, content: event.target.value })}
+            />
+          </label>
+        </>
+      ) : (
+        <>
+          <span className="extract-draft-title">{draft.title}</span>
+          <span className="extract-draft-body">{draft.content}</span>
+        </>
+      )}
+      <div className="extract-draft-actions">
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={extraction.saving || !savable(draft)}
+          onClick={() => extraction.save([draft.id])}
+        >
+          Save note
+        </Button>
+        <Button size="sm" disabled={extraction.saving} onClick={() => setEditing(!editing)}>
+          {editing ? 'Done' : 'Edit'}
+        </Button>
+        <Button variant="ghost" size="sm" disabled={extraction.saving} onClick={() => extraction.discard(draft.id)}>
+          Discard
+        </Button>
+      </div>
+    </article>
+  );
+}
+
+const kindsOf = (note: SavedFromPage) => {
+  const kinds = [note.flashcard ? 'Flashcard' : '', note.cloze ? 'Cloze' : ''].filter(Boolean);
+  return kinds.length > 0 ? kinds.join(' · ') : 'No cards';
+};
+
+const titleOf = (note: SavedFromPage) =>
+  typeof note.title === 'string' && note.title.trim() ? note.title : 'Untitled note';
+
+function SavedFromThisPage({ userId, pageId }: { userId: string; pageId: string }) {
+  const headingId = useId();
+  const { data: saved } = useQuery('notesFromPage', userId, pageId);
+  const { data: decks } = useQuery('decks', userId);
+  if (!saved || saved.length === 0) return null;
+  const deckOf = new Map(decks?.map((deck) => [deck.id, deck]));
+  const listed = [...saved].sort((a, b) => titleOf(a).localeCompare(titleOf(b)) || a.id.localeCompare(b.id));
+
+  return (
+    <section className="note-panel extract-saved" aria-labelledby={headingId}>
+      <h2 id={headingId} className="note-panel-heading">
+        Already saved from this page · {saved.length}
+      </h2>
+      <ul>
+        {listed.map((note) => {
+          const deck = typeof note.topicId === 'string' ? deckOf.get(note.topicId) : undefined;
+          return (
+            <li key={note.id}>
+              <Link to={`/notes/${note.id}`} className="extract-saved-note">
+                <span
+                  className="extract-saved-swatch"
+                  style={deck ? { backgroundColor: deckColor(deck) } : undefined}
+                  aria-hidden="true"
+                />
+                <span className="extract-saved-title">{titleOf(note)}</span>
+                <span className="extract-saved-kinds">{kindsOf(note)}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

@@ -1,0 +1,136 @@
+.extract-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.extract-hint,
+.extract-message {
+  margin: 0;
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+  color: var(--color-secondary);
+}
+
+.extract-draft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-14);
+  border-radius: var(--radius-14);
+  border: 1.5px dashed var(--color-link);
+  background: var(--color-picked);
+}
+
+.extract-draft-title {
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+}
+
+.extract-draft-body {
+  font-size: var(--text-13);
+  line-height: 19px;
+  color: var(--color-body);
+  white-space: pre-line;
+}
+
+.extract-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.extract-saved {
+  gap: var(--space-8);
+}
+
+.extract-saved ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.extract-saved-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: 40px;
+  color: var(--color-ink);
+  font-size: var(--text-14);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.extract-saved-note:hover {
+  color: var(--color-link);
+}
+
+.extract-saved-swatch {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--color-strong-border);
+}
+
+.extract-saved-title {
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.extract-saved-kinds {
+  font-size: var(--text-12);
+  font-weight: var(--weight-regular);
+  color: var(--color-secondary);
+  white-space: nowrap;
+}
+
+.extract-tools {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-12);
+  background: var(--color-hero);
+  box-shadow: var(--shadow-popup);
+}
+
+.extract-tool {
+  height: var(--control-sm);
+  min-width: var(--control-sm);
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-on-hero);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  font-family: inherit;
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.extract-tool[aria-pressed='true'] {
+  background: var(--color-hero-chip);
+}
+
+.extract-tool-main {
+  padding: 0 var(--space-12);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.extract-tool:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.extract-tool:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}

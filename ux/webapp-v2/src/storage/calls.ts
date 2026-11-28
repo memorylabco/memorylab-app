@@ -50,6 +50,7 @@ import { deckContent, deckSearch } from '../decks/deckContent';
 import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck } from '../decks/deckWrites';
 import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
+import { notesFromPage, saveExtractedNotes } from '../pages/extract/extractStore';
 import { archivePage, deletePage, movePage, pageFamily, savePageText, unarchivePage } from '../pages/pageStore';
 import { saveCardFields } from '../revision/cardFields';
 import { search } from '../search/searchContent';
@@ -79,6 +80,7 @@ export const reads = {
   notesByDeck,
   notesDueToday,
   notesDueWithin,
+  notesFromPage,
   notesList,
   pageFamily,
   pages,
@@ -129,6 +131,7 @@ export const writes = {
   saveAgentCheckpoint,
   saveAgentCheckpointWrites,
   saveCardFields,
+  saveExtractedNotes,
   saveNoteText,
   savePageText,
   saveRating,

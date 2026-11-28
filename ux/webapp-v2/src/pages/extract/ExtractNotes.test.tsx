@@ -1,0 +1,423 @@
+import type { ContentDocument } from '@memorylab/core';
+import { createDocument, deleteDocument } from '@memorylab/storage';
+import { content } from '@memorylab/storage/schema';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { and, eq } from 'drizzle-orm';
+import { StrictMode } from 'react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AuthProvider } from '../../auth/AuthProvider';
+import { routes } from '../../routes';
+import { StorageProvider } from '../../storage/StorageProvider';
+import { FakeFirebase } from '../../test/fakeFirebase';
+import { testAuthServices } from '../../test/renderApp';
+import { testStorage } from '../../test/testStorage';
+import { fakeInsightExtraction, type Insight } from './test/fakeInsightExtraction';
+
+const text = (value: string) => ({ type: 'text', text: value });
+const paragraph = (value: string) => ({ type: 'paragraph', content: [text(value)] });
+const listItem = (value: string) => ({ type: 'listItem', content: [paragraph(value)] });
+
+const mitchell = 'Mitchell proposed that the electron transport chain pumps protons across the inner membrane.';
+
+// The Page board's page, as v1 stores it.
+const week3 = {
+  type: 'doc',
+  content: [
+    { type: 'heading', attrs: { level: 2 }, content: [text('Chemiosmotic theory')] },
+    paragraph(mitchell),
+    {
+      type: 'bulletList',
+      content: [listItem('How was the gradient first measured?'), listItem('Why does uncoupling produce heat?')],
+    },
+  ],
+};
+
+const drafted: Insight[] = [
+  { title: 'Chemiosmotic theory', content: 'The chain pumps protons; ATP synthase uses the flow back to make ATP.' },
+  { title: 'Reception of Mitchell’s theory', content: 'Doubted for about ten years.' },
+];
+
+let online = true;
+
+beforeEach(() => {
+  localStorage.clear();
+  online = true;
+  vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function goOffline() {
+  online = false;
+  act(() => void window.dispatchEvent(new Event('offline')));
+}
+
+function signedInId(firebase: FakeFirebase): string {
+  let id = '';
+  firebase.onUserChanged((user) => (id = user?.id ?? ''))();
+  return id;
+}
+
+function openPage({
+  notes = [],
+  insights = drafted,
+  page = week3,
+}: { notes?: Partial<ContentDocument>[]; insights?: Insight[]; page?: unknown } = {}) {
+  const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
+  const userId = signedInId(firebase);
+  const { db, storage, sent, ...control } = testStorage();
+  createDocument(db, { id: 'week-3', userId, contentType: 'page', title: 'Week 3 — Energy', content: page });
+  for (const note of notes) {
+    const id = crypto.randomUUID();
+    createDocument(db, { id, userId, contentType: 'note', content: '', ...note });
+    // A new document is never stored deleted.
+    if (note._deleted) deleteDocument(db, userId, id);
+  }
+  const ai = fakeInsightExtraction(firebase, () => insights);
+  const router = createMemoryRouter(routes, { initialEntries: ['/pages/week-3'] });
+  const view = render(
+    <StrictMode>
+      <StorageProvider storage={storage}>
+        <AuthProvider services={testAuthServices(firebase)}>
+          <RouterProvider router={router} />
+        </AuthProvider>
+      </StorageProvider>
+    </StrictMode>,
+  );
+  const notesSaved = () =>
+    db
+      .select({ document: content.document, pendingPush: content.pendingPush })
+      .from(content)
+      .where(and(eq(content.userId, userId), eq(content.contentType, 'note')))
+      .all();
+  const writes = (name: string) => sent.filter((write) => write.name === name);
+  return { ...view, ...control, db, userId, router, ai, notesSaved, writes };
+}
+
+const aside = async () => within(await screen.findByRole('complementary', { name: 'Notes from this page' }));
+const draft = async (title: string) => within(await screen.findByRole('article', { name: title }));
+
+// The user drags across one block of the page, as a click and a drag there would select it.
+async function select(user: ReturnType<typeof userEvent.setup>, block: string) {
+  const body = await screen.findByRole('textbox', { name: 'Page' });
+  await user.click(body);
+  const element = within(body).getByText(block);
+  act(() => {
+    getSelection()!.selectAllChildren(element);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+}
+
+async function extractFromSelection(user: ReturnType<typeof userEvent.setup>, block = mitchell) {
+  await select(user, block);
+  const toolbar = within(await screen.findByRole('toolbar', { name: 'Selection' }));
+  await user.click(toolbar.getByRole('button', { name: 'Extract notes' }));
+}
+
+async function extractFromPage(user: ReturnType<typeof userEvent.setup>) {
+  await user.click((await aside()).getByRole('button', { name: 'Extract from the whole page' }));
+}
+
+describe('extracting notes from a page', () => {
+  it("sends the text you selected with v1's insight-extraction preset, and shows what the AI drafted", async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+
+    await extractFromSelection(user);
+
+    const panel = await aside();
+    expect(await panel.findByRole('heading', { name: '2 notes from your selection' })).toBeInTheDocument();
+    expect(app.ai.sent.map(({ text, userId }) => ({ text, userId }))).toEqual([{ text: mitchell, userId: app.userId }]);
+    expect((await draft('Chemiosmotic theory')).getByText(drafted[0]!.content)).toBeInTheDocument();
+    expect((await draft('Reception of Mitchell’s theory')).getByText(drafted[1]!.content)).toBeInTheDocument();
+  });
+
+  it("sends the whole page as its text, each heading, paragraph and list item on a line, not as TipTap's JSON", async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+
+    await extractFromPage(user);
+
+    expect(await (await aside()).findByRole('heading', { name: '2 notes from this page' })).toBeInTheDocument();
+    expect(app.ai.sent.map((sent) => sent.text)).toEqual([
+      [
+        'Chemiosmotic theory',
+        mitchell,
+        'How was the gradient first measured?',
+        'Why does uncoupling produce heat?',
+      ].join('\n'),
+    ]);
+  });
+
+  it('sends a line break inside a paragraph as a new line, from the page or a selection', async () => {
+    const user = userEvent.setup();
+    const app = openPage({
+      page: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [text('ser'), { type: 'hardBreak' }, text('estar')] }],
+      },
+    });
+
+    await extractFromPage(user);
+    await draft('Chemiosmotic theory');
+    const body = await screen.findByRole('textbox', { name: 'Page' });
+    await user.click(body);
+    act(() => {
+      getSelection()!.selectAllChildren(body.querySelector('p')!);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    await user.click(
+      within(await screen.findByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Extract notes' }),
+    );
+
+    await waitFor(() => expect(app.ai.sent.map((sent) => sent.text)).toEqual(['ser\nestar', 'ser\nestar']));
+  });
+
+  it('asks once when Extract is pressed twice', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    const release = app.ai.hold();
+
+    await user.dblClick((await aside()).getByRole('button', { name: 'Extract from the whole page' }));
+    release();
+
+    expect(await draft('Chemiosmotic theory')).toBeTruthy();
+    expect(app.ai.sent).toHaveLength(1);
+  });
+
+  it('says so when the AI drafts nothing, or the request fails', async () => {
+    const user = userEvent.setup();
+    const app = openPage({ insights: [] });
+
+    await extractFromPage(user);
+    expect(await (await aside()).findByText('The AI found nothing to make a note of here.')).toBeInTheDocument();
+
+    app.ai.fail = 500;
+    await extractFromPage(user);
+    expect(await (await aside()).findByRole('alert')).toHaveTextContent('The AI couldn’t extract notes. Try again.');
+  });
+});
+
+describe('saving the drafts', () => {
+  it('saves a draft with Save note as a note from this page, marked for push, and lists it as already saved', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromPage(user);
+
+    await user.click((await draft('Reception of Mitchell’s theory')).getByRole('button', { name: 'Save note' }));
+
+    const panel = await aside();
+    const saved = within(await panel.findByRole('region', { name: 'Already saved from this page · 1' }));
+    const link = saved.getByRole('link', { name: /Reception of Mitchell’s theory/ });
+    const [note] = app.notesSaved();
+    expect(link).toHaveAttribute('href', `/notes/${note!.document.id}`);
+    expect(note!.document).toMatchObject({
+      title: drafted[1]!.title,
+      content: drafted[1]!.content,
+      referenceId: 'week-3',
+    });
+    expect(note!.pendingPush).toBe(true);
+    expect(panel.queryByRole('article', { name: 'Reception of Mitchell’s theory' })).not.toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: 'Save both' })).not.toBeInTheDocument();
+  });
+
+  it('saves both drafts with Save both in one write, once when it is pressed twice', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromPage(user);
+    await draft('Chemiosmotic theory');
+    const release = app.hold();
+
+    await user.dblClick((await aside()).getByRole('button', { name: 'Save both' }));
+    release();
+
+    expect(
+      await (await aside()).findByRole('region', { name: 'Already saved from this page · 2' }),
+    ).toBeInTheDocument();
+    expect(app.writes('saveExtractedNotes')).toHaveLength(1);
+    expect(
+      app
+        .notesSaved()
+        .map((note) => note.document.title)
+        .sort(),
+    ).toEqual(drafted.map((each) => each.title).sort());
+    expect(app.notesSaved().every((note) => note.document.referenceId === 'week-3' && note.pendingPush)).toBe(true);
+  });
+
+  it('saves a draft that markdown would misread so that the note opens as it was drafted', async () => {
+    const user = userEvent.setup();
+    const drafting = { title: 'Stoichiometry', content: '- 2 * 3 = 6, *not italic* and [[not a link]]' };
+    const app = openPage({ insights: [drafting] });
+    await extractFromPage(user);
+    await user.click((await draft('Stoichiometry')).getByRole('button', { name: 'Save note' }));
+    await waitFor(() => expect(app.notesSaved()).toHaveLength(1));
+
+    await act(() => app.router.navigate(`/notes/${app.notesSaved()[0]!.document.id}`));
+
+    expect(await screen.findByRole('textbox', { name: 'Note' })).toHaveTextContent(drafting.content, {
+      normalizeWhitespace: false,
+    });
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Stoichiometry');
+  });
+
+  it('saves the draft as you changed it with Edit', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromPage(user);
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Edit' }));
+
+    const editing = await draft('Chemiosmotic theory');
+    await user.clear(editing.getByRole('textbox', { name: 'Title' }));
+    await user.type(editing.getByRole('textbox', { name: 'Title' }), 'Proton gradient');
+    await user.type(editing.getByRole('textbox', { name: 'Note' }), ' First measured in 1966.');
+    await user.click(editing.getByRole('button', { name: 'Save note' }));
+
+    await waitFor(() => expect(app.notesSaved()).toHaveLength(1));
+    expect(app.notesSaved()[0]!.document).toMatchObject({
+      title: 'Proton gradient',
+      content: `${drafted[0]!.content} First measured in 1966.`,
+    });
+  });
+
+  it('cannot be changed while it saves', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromPage(user);
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Edit' }));
+    const release = app.hold();
+
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Save note' }));
+
+    const saving = await draft('Chemiosmotic theory');
+    expect(saving.getByRole('textbox', { name: 'Title' })).toBeDisabled();
+    expect(saving.getByRole('textbox', { name: 'Note' })).toBeDisabled();
+    expect(saving.getByRole('button', { name: 'Done' })).toBeDisabled();
+    release();
+    await waitFor(() => expect(app.notesSaved()).toHaveLength(1));
+  });
+
+  it('leaves out of Save both a draft whose title or text was cleared, keeping it as a draft', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromPage(user);
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Edit' }));
+    await user.clear((await draft('Chemiosmotic theory')).getByRole('textbox', { name: 'Note' }));
+
+    await user.click((await aside()).getByRole('button', { name: 'Save both' }));
+
+    await waitFor(() => expect(app.notesSaved()).toHaveLength(1));
+    expect(app.notesSaved()[0]!.document.title).toBe(drafted[1]!.title);
+    expect(await draft('Chemiosmotic theory')).toBeTruthy();
+  });
+
+  it('drops a draft with Discard, saving nothing', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromPage(user);
+
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Discard' }));
+
+    const panel = await aside();
+    expect(panel.queryByRole('article', { name: 'Chemiosmotic theory' })).not.toBeInTheDocument();
+    expect(panel.getByRole('heading', { name: '1 note from this page' })).toBeInTheDocument();
+    expect(app.writes('saveExtractedNotes')).toHaveLength(0);
+  });
+
+  it('keeps the drafts, and says so, when storage could not save them', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromPage(user);
+    await draft('Chemiosmotic theory');
+    app.refuseNext('saveExtractedNotes');
+
+    await user.click((await aside()).getByRole('button', { name: 'Save both' }));
+
+    expect(await (await aside()).findByRole('alert')).toHaveTextContent(
+      'Memory Lab couldn’t save these notes. Try again.',
+    );
+    expect(await draft('Chemiosmotic theory')).toBeTruthy();
+    expect(app.notesSaved()).toEqual([]);
+  });
+});
+
+describe('offline', () => {
+  it('is off, and says so', async () => {
+    const user = userEvent.setup();
+    online = false;
+    const app = openPage();
+
+    const panel = await aside();
+    expect(panel.getByText('Extracting notes needs a connection.')).toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'Extract from the whole page' })).toBeDisabled();
+    await select(user, mitchell);
+    expect(
+      within(await screen.findByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Extract notes' }),
+    ).toBeDisabled();
+    expect(app.ai.sent).toEqual([]);
+  });
+
+  it('stops the request when the connection drops while the AI drafts, and shows nothing it sends later', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    const release = app.ai.hold();
+    await extractFromPage(user);
+    expect(await (await aside()).findByText('Extracting notes…')).toBeInTheDocument();
+
+    goOffline();
+
+    expect(
+      await (await aside()).findByText('You went offline, so the AI stopped. Extract again once you’re back.'),
+    ).toBeInTheDocument();
+    expect(app.ai.sent[0]!.aborted()).toBe(true);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('article', { name: 'Chemiosmotic theory' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the drafts it has, which save while offline', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromPage(user);
+    await draft('Chemiosmotic theory');
+
+    goOffline();
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Save note' }));
+
+    await waitFor(() => expect(app.notesSaved()).toHaveLength(1));
+  });
+});
+
+describe('Already saved from this page', () => {
+  it('lists the notes saved from it, by v1 too, with their cards, but none archived, deleted or from another page', async () => {
+    const fromPage = { referenceId: 'week-3', topicId: null };
+    openPage({
+      notes: [
+        { ...fromPage, title: 'Electron transport chain', flashcard: { front: 'Complexes?', back: 'Four' } },
+        { ...fromPage, title: 'Uncoupling proteins', cloze: { text: 'UCP1 makes {{c1::heat}}', answers: ['heat'] } },
+        { ...fromPage, title: 'ATP synthase as a rotor' },
+        { ...fromPage, title: 'Archived', isArchived: true },
+        { ...fromPage, title: 'Deleted', _deleted: true },
+        { referenceId: 'week-4', title: 'From another page' },
+      ],
+    });
+
+    const saved = within(await (await aside()).findByRole('region', { name: 'Already saved from this page · 3' }));
+    expect(saved.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'ATP synthase as a rotorNo cards',
+      'Electron transport chainFlashcard',
+      'Uncoupling proteinsCloze',
+    ]);
+  });
+
+  it('is left out while nothing has been saved from the page', async () => {
+    openPage();
+
+    expect((await aside()).queryByRole('region', { name: /Already saved/ })).not.toBeInTheDocument();
+  });
+});

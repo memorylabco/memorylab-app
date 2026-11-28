@@ -20,6 +20,10 @@ import { statusLabel, Toolbar } from '../notes/NoteScreen';
 import { useNoteSaver, type NoteText } from '../notes/useNoteSaver';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useTextOnScreen } from '../studyAi/onScreen';
+import { ExtractPanel } from './extract/ExtractPanel';
+import { wholeText } from './extract/pageText';
+import { SelectionTools } from './extract/SelectionTools';
+import { useExtraction } from './extract/useExtraction';
 import { pageContentOf, pageContentText, pagePlainText } from './pageContent';
 import '../notes/NoteScreen.css';
 import './PageScreen.css';
@@ -201,6 +205,7 @@ function PageForm({
     onUpdate: () => changed(),
   });
   editorRef.current = editor;
+  const extraction = useExtraction(userId, id, online);
 
   const tree = pageTree(family?.pages ?? []);
   const parent = parentId ? pageTrail(tree, parentId).at(-1) : undefined;
@@ -310,6 +315,7 @@ function PageForm({
         )}
         <article className="note-sheet page-sheet">
           <EditorContent editor={editor} />
+          {page && <SelectionTools editor={editor} extraction={extraction} />}
         </article>
 
         {subPages.length > 0 && (
@@ -331,6 +337,8 @@ function PageForm({
           </section>
         )}
       </div>
+
+      {page && <ExtractPanel userId={userId} pageId={id} extraction={extraction} pageText={() => wholeText(editor)} />}
 
       <Dialog title="Move to…" open={dialog === 'move'} onOpenChange={(open) => !open && setDialog(null)}>
         <div role="radiogroup" aria-label="Move to" className="page-targets">
