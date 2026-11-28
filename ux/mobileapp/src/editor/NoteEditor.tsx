@@ -30,6 +30,8 @@ const themeCss = (colors: Colors) => `
   body { color: ${colors.ink}; background-color: ${colors.background}; }
   a { color: ${colors.link}; }
   .highlight-background { background-color: ${colors.accentTint}; }
+  .ProseMirror blockquote { padding-left: 14px; border-left: 3px solid ${colors.border}; }
+  .ProseMirror hr { border: 0; border-top: 1px solid ${colors.border}; }
 `;
 
 export function NoteEditor({ markdown, onChange, ref }: Props) {

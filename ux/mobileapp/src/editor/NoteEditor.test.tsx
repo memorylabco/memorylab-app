@@ -66,6 +66,20 @@ test.each(schemes)('in $scheme mode shows the text in the $scheme colours', asyn
   expect(screen.getByTestId('webview')).toHaveStyle({ backgroundColor: webView });
 });
 
+test.each([
+  { scheme: 'light', border: 'rgb(228, 224, 217)' },
+  { scheme: 'dark', border: 'rgb(52, 48, 43)' },
+] as const)('in $scheme mode marks a quote down its left side and draws a rule, in the $scheme border colour', async ({ scheme, border }) => {
+  setPhoneAppearance(scheme);
+  const { document } = await openNote('> Mitochondria have two membranes.\n\n---\n\nAfter the quote.');
+  const window = document.defaultView!;
+
+  const quote = window.getComputedStyle(document.querySelector('.ProseMirror blockquote')!);
+  expect(quote.borderLeftStyle).toBe('solid');
+  expect(quote.borderLeftColor).toBe(border);
+  expect(window.getComputedStyle(document.querySelector('.ProseMirror hr')!).borderTopColor).toBe(border);
+});
+
 test('takes the dark colours when the phone turns dark with the note open', async () => {
   const { document } = await openNote('Mitochondria have two membranes.');
   const paragraph = document.querySelector('.ProseMirror p')!;
@@ -99,24 +113,19 @@ test.each(notes)('saves $name exactly as the web saves it after reading it', asy
   expect(await editor.current!.getMarkdown()).toBe(webReloads);
 });
 
-// The notes v1, v2 and the phone are all tested against, and what v1 saves for those it saves differently.
+// The notes v1, v2 and the phone are all tested against.
 const sharedNotes = path.join(__dirname, '../../../core/fixtures/note-markdown');
-const v1Records = path.join(fixtures, '../shared-note-markdown');
 
 const shared = fs
   .readdirSync(sharedNotes)
   .filter((file) => file.endsWith('.md'))
-  .map((file) => {
-    const markdown = fs.readFileSync(path.join(sharedNotes, file), 'utf8');
-    const record = path.join(v1Records, file);
-    return { name: file.slice(0, -'.md'.length), markdown, v1Saves: fs.existsSync(record) ? fs.readFileSync(record, 'utf8') : markdown };
-  });
+  .map((file) => ({ name: file.slice(0, -'.md'.length), markdown: fs.readFileSync(path.join(sharedNotes, file), 'utf8') }));
 
-test.each(shared)('saves the shared note $name exactly as v1 saves it', async ({ markdown, v1Saves }) => {
+test.each(shared)('saves the shared note $name unchanged', async ({ markdown }) => {
   const editor = createRef<NoteEditorHandle>();
   await render(<NoteEditor ref={editor} markdown={markdown} />);
 
-  expect(await editor.current!.getMarkdown()).toBe(v1Saves);
+  expect(await editor.current!.getMarkdown()).toBe(markdown);
 });
 
 test('shows a backslash-escaped character without its backslash', async () => {
