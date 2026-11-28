@@ -15,6 +15,8 @@ const dialog = () => screen.findByRole('dialog', { name: 'New deck' });
 
 async function openNewDeck(app: App, user: User) {
   const view = app.open('/');
+  // The frame opens once storage says the first sync has finished.
+  await screen.findByRole('navigation', { name: 'Main' });
   await user.click(within(sidebar()).getByRole('button', { name: 'New deck' }));
   return { ...view, dialog: await dialog() };
 }

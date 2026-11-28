@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../auth/AuthProvider';
+import { ToastProvider } from '../components/Toast';
 import { routes, screens } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { signedInServices } from '../test/renderApp';
@@ -10,15 +11,19 @@ import { testStorage } from '../test/testStorage';
 import { Frame } from './Frame';
 import type { FrameData } from './frameData';
 
-function openApp(path = '/', table: RouteObject[] = routes) {
+// Resolves once the frame shows, which waits for storage to say the first sync has finished.
+async function openApp(path = '/', table: RouteObject[] = routes) {
   const router = createMemoryRouter(table, { initialEntries: [path] });
   const view = render(
     <StorageProvider storage={testStorage().storage}>
-      <AuthProvider services={signedInServices()}>
-        <RouterProvider router={router} />
-      </AuthProvider>
+      <ToastProvider>
+        <AuthProvider services={signedInServices()}>
+          <RouterProvider router={router} />
+        </AuthProvider>
+      </ToastProvider>
     </StorageProvider>,
   );
+  await screen.findByRole('banner');
   return { router, ...view };
 }
 
@@ -41,7 +46,7 @@ describe('hiding the sidebar', () => {
   it('⌘\\ hides the sidebar completely on a Mac and brings it back, and Ctrl+\\ does nothing there', async () => {
     onPlatform('MacIntel');
     const user = userEvent.setup();
-    openApp();
+    await openApp();
 
     await user.keyboard('{Control>}\\{/Control}');
     expect(sidebar()).toBeInTheDocument();
@@ -60,7 +65,7 @@ describe('hiding the sidebar', () => {
   it('Ctrl+\\ hides and shows the sidebar on Windows, where ⌘ is not a shortcut key', async () => {
     onPlatform('Win32');
     const user = userEvent.setup();
-    openApp();
+    await openApp();
 
     await user.keyboard('{Meta>}\\{/Meta}');
     expect(sidebar()).toBeInTheDocument();
@@ -75,7 +80,7 @@ describe('hiding the sidebar', () => {
   it('works from inside a text field', async () => {
     onPlatform('Win32');
     const user = userEvent.setup();
-    openApp('/', withFixtureScreen());
+    await openApp('/', withFixtureScreen());
 
     await user.click(screen.getByRole('textbox', { name: 'Title' }));
     await user.keyboard('{Control>}\\{/Control}');
@@ -85,7 +90,7 @@ describe('hiding the sidebar', () => {
 
   it('moves focus between Hide sidebar and Show sidebar when you use the buttons', async () => {
     const user = userEvent.setup();
-    openApp();
+    await openApp();
 
     await user.click(screen.getByRole('button', { name: /^Hide sidebar/ }));
     expect(sidebar()).not.toBeInTheDocument();
@@ -98,16 +103,16 @@ describe('hiding the sidebar', () => {
 
   it('stays hidden after a reload, and shown once shown again', async () => {
     const user = userEvent.setup();
-    const first = openApp();
+    const first = await openApp();
     await user.click(screen.getByRole('button', { name: /^Hide sidebar/ }));
     first.unmount();
 
-    const second = openApp();
+    const second = await openApp();
     expect(sidebar()).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
     second.unmount();
 
-    openApp();
+    await openApp();
     expect(sidebar()).toBeInTheDocument();
   });
 });
@@ -115,7 +120,7 @@ describe('hiding the sidebar', () => {
 describe('N for a new note', () => {
   it('starts a new note when you are not typing', async () => {
     const user = userEvent.setup();
-    const { router } = openApp('/connections');
+    const { router } = await openApp('/connections');
 
     await user.keyboard('n');
 
@@ -125,7 +130,7 @@ describe('N for a new note', () => {
 
   it('types an n into an input, a textarea or an editable area instead', async () => {
     const user = userEvent.setup();
-    const { router } = openApp('/', withFixtureScreen());
+    const { router } = await openApp('/', withFixtureScreen());
 
     for (const name of ['Title', 'Summary', 'Body']) {
       await user.click(screen.getByRole('textbox', { name }));
@@ -139,7 +144,7 @@ describe('N for a new note', () => {
 
   it('leaves ⌘N and Ctrl+N to the browser', async () => {
     const user = userEvent.setup();
-    const { router } = openApp('/connections');
+    const { router } = await openApp('/connections');
 
     await user.keyboard('{Meta>}n{/Meta}{Control>}n{/Control}');
 
@@ -151,7 +156,7 @@ describe('⌘K for search', () => {
   it('opens search on a Mac, where typing n into it stays in the search', async () => {
     onPlatform('MacIntel');
     const user = userEvent.setup();
-    const { router } = openApp('/archive');
+    const { router } = await openApp('/archive');
 
     await user.keyboard('{Meta>}k{/Meta}');
 
@@ -166,7 +171,7 @@ describe('⌘K for search', () => {
   it('opens with Ctrl+K on Windows, and from the Search buttons', async () => {
     onPlatform('Win32');
     const user = userEvent.setup();
-    openApp();
+    await openApp();
 
     await user.keyboard('{Control>}k{/Control}');
     expect(screen.getByRole('dialog', { name: 'Search' })).toBeInTheDocument();
@@ -177,16 +182,16 @@ describe('⌘K for search', () => {
     expect(screen.getByRole('dialog', { name: 'Search' })).toBeInTheDocument();
   });
 
-  it('shows Ctrl rather than ⌘ in the hints on Windows', () => {
+  it('shows Ctrl rather than ⌘ in the hints on Windows', async () => {
     onPlatform('Win32');
-    openApp();
+    await openApp();
 
     expect(screen.getByRole('button', { name: /^Search/ })).toHaveTextContent('Ctrl K');
   });
 });
 
 describe('the screens', () => {
-  it('opens each screen at its path, inside the sidebar and top bar', () => {
+  it('opens each screen at its path, inside the sidebar and top bar', async () => {
     const paths = {
       '/notes': 'All notes',
       '/connections': 'Connections',
@@ -195,7 +200,7 @@ describe('the screens', () => {
       '/nowhere': 'Not found',
     };
     for (const [path, name] of Object.entries(paths)) {
-      const { unmount } = openApp(path);
+      const { unmount } = await openApp(path);
       expect(heading(), path).toHaveTextContent(name);
       expect(sidebar(), path).toBeInTheDocument();
       expect(screen.getByRole('navigation', { name: 'Breadcrumb' }), path).toBeInTheDocument();
@@ -203,7 +208,7 @@ describe('the screens', () => {
     }
   });
 
-  it('opens a new note, a note, a deck, a new page, a new sub-page and a page at their paths, inside the sidebar and top bar', () => {
+  it('opens a new note, a note, a deck, a new page, a new sub-page and a page at their paths, inside the sidebar and top bar', async () => {
     const paths = {
       '/notes/new': 'New note',
       '/notes/n1': 'Note',
@@ -213,7 +218,7 @@ describe('the screens', () => {
       '/pages/p1': 'Page',
     };
     for (const [path, name] of Object.entries(paths)) {
-      const { unmount } = openApp(path);
+      const { unmount } = await openApp(path);
       const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
       expect(within(trail).getByText(name), path).toHaveAttribute('aria-current', 'page');
       expect(sidebar(), path).toBeInTheDocument();
@@ -223,7 +228,7 @@ describe('the screens', () => {
 
   it('follows the sidebar, marking where you are in the sidebar and the breadcrumbs', async () => {
     const user = userEvent.setup();
-    openApp();
+    await openApp();
 
     await user.click(screen.getByRole('link', { name: /^All notes/ }));
 
@@ -234,13 +239,13 @@ describe('the screens', () => {
     expect(within(trail).getByText('All notes')).toHaveAttribute('aria-current', 'page');
   });
 
-  it("shows a deck's topic and a page's parents in the breadcrumbs", () => {
-    const { unmount } = openApp('/decks/verbs', framed(screens));
+  it("shows a deck's topic and a page's parents in the breadcrumbs", async () => {
+    const { unmount } = await openApp('/decks/verbs', framed(screens));
     const crumbs = () => within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getAllByRole('listitem');
     expect(crumbs().map((crumb) => crumb.textContent)).toEqual(['Decks', 'Languages', 'Spanish', 'Spanish verbs']);
     unmount();
 
-    openApp('/pages/atp', framed(screens));
+    await openApp('/pages/atp', framed(screens));
     expect(crumbs().map((crumb) => crumb.textContent)).toEqual(['Pages', 'Thesis reading', 'Week 3', 'ATP synthase']);
     const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(within(trail).getByRole('link', { name: 'Week 3' })).toHaveAttribute('href', '/pages/week-3');
@@ -250,7 +255,7 @@ describe('the screens', () => {
 describe('Study AI', () => {
   it('opens and closes the Study AI panel', async () => {
     const user = userEvent.setup();
-    openApp();
+    await openApp();
 
     await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
     expect(screen.getByRole('complementary', { name: 'Study AI' })).toBeInTheDocument();

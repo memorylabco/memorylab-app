@@ -2,7 +2,7 @@ import { openDatabase, type Database } from '@memorylab/storage';
 import type { SAHPoolUtil } from '@sqlite.org/sqlite-wasm';
 import { sql } from 'drizzle-orm';
 
-import { createSyncTables } from '../sync/syncStatus';
+import { createSyncTables, finishFirstSync } from '../sync/syncStatus';
 import { workerSync, type WorkerSync } from '../sync/workerSync';
 import { accountOf, createAccountTables, haltAccount, isHalted, removeAccount, resumeAccount, signInAccount } from './accounts';
 import { reads, unseenWrites, writes } from './calls';
@@ -232,6 +232,8 @@ const accountCalls = {
   signInAccount,
   removeAccount,
   removeUserData: (db: Database, userId: string) => void removeAccount(db, userId),
+  // The app harness opens screens on content that never synced, as a browser whose first sync finished long ago.
+  ...(import.meta.env.MODE === 'harness' ? { finishFirstSync } : {}),
 } as Record<string, StorageFunction>;
 /** The calls that first stop syncing their account and wait for a request already sent. */
 const waitsForSync = new Set(['haltAccount', 'removeAccount', 'removeUserData']);

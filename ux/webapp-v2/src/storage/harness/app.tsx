@@ -72,23 +72,32 @@ function ExposeAccount() {
   return null;
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <StorageProvider storage={storage}>
-      <ThemeProvider>
-        <ToastProvider>
-          <AuthProvider services={services}>
-            {contentApiUrl && <SyncAccount />}
-            <SignOutEverywhere />
-            <ExposeAccount />
-            <RestoreDrafts />
-            <RouterProvider router={router} />
-          </AuthProvider>
-        </ToastProvider>
-      </ThemeProvider>
-    </StorageProvider>
-  </StrictMode>,
-);
+// Without a content API nothing syncs, so the first sync is recorded as finished before any screen opens.
+const opening = contentApiUrl
+  ? Promise.resolve()
+  : storage.write('finishFirstSync' as never, ...([user.id] as never[])).then(
+      () => undefined,
+      () => undefined,
+    );
+
+const render = () =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <StorageProvider storage={storage}>
+        <ThemeProvider>
+          <ToastProvider>
+            <AuthProvider services={services}>
+              {contentApiUrl && <SyncAccount />}
+              <SignOutEverywhere />
+              <ExposeAccount />
+              <RestoreDrafts />
+              <RouterProvider router={router} />
+            </AuthProvider>
+          </ToastProvider>
+        </ThemeProvider>
+      </StorageProvider>
+    </StrictMode>,
+  );
 
 export type AppHarness = {
   storage: Storage;
@@ -119,3 +128,4 @@ const app: AppHarness = {
   unsent: () => account?.unsent,
 };
 Object.assign(window, { app });
+void opening.then(render);

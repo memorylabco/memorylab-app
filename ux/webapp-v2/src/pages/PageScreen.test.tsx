@@ -67,6 +67,8 @@ function openApp(url: string, pages: Seed = {}) {
 const editor = () => screen.findByRole('textbox', { name: 'Page' });
 const title = () => screen.findByRole('textbox', { name: 'Page title' });
 const main = () => within(screen.getByRole('main'));
+// The screens open once storage says the first sync has finished.
+const opened = () => screen.findByRole('main');
 
 async function typeInPage(text: string) {
   const user = userEvent.setup();
@@ -146,6 +148,7 @@ describe('a page', () => {
 
   it('is not edited or saved when it holds content this editor cannot show', async () => {
     const app = openApp('/pages/p1', { p1: { content: doc({ type: 'table', content: [] }) } });
+    await opened();
 
     expect(await main().findByText(/can’t be edited here/)).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Page' })).not.toBeInTheDocument();
@@ -158,6 +161,7 @@ describe('a page', () => {
     ['not on this device', {}],
   ])('says so when it was %s', async (_, pages) => {
     openApp('/pages/p1', pages);
+    await opened();
 
     expect(await main().findByText('This page was deleted, or isn’t on this device yet.')).toBeInTheDocument();
   });
@@ -205,6 +209,7 @@ describe('a new page', () => {
   it('is started inside the open page from Sub-page, and created there', async () => {
     const app = openApp('/pages/week-3', family);
     const user = userEvent.setup();
+    await opened();
 
     await user.click(await main().findByRole('link', { name: 'Sub-page' }));
 

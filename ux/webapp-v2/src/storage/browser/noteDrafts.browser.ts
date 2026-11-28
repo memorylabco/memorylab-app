@@ -43,6 +43,7 @@ test('a note keeps the last edit when its tab closes before storage saved it', a
 test('a new note is created with its text when its tab closes before storage created it', async ({ tabs }) => {
   const a = await tabs.openApp('/notes/new');
   await a.holds();
+  await expect(a.editor).toBeVisible();
   await a.test('freeze');
 
   await typeAtEnd(a, 'Hola');

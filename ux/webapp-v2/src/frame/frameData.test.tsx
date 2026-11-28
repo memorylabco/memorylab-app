@@ -277,15 +277,6 @@ describe('the sync state', () => {
     expect(syncState()).not.toHaveTextContent('Synced');
   });
 
-  it('says Syncing until the first sync has caught up', async () => {
-    storePull(home.db, home.userId, [pulled({ id: 'from-server' })], { token: 't1' });
-
-    await openHome();
-
-    await waitFor(() => expect(syncState()).toHaveTextContent('Syncing…'));
-    expect(syncState()).not.toHaveTextContent('Synced');
-  });
-
   it('says Offline, saved on this device, whenever the browser is offline, edits unsent or not', async () => {
     storePull(home.db, home.userId, [pulled({ id: 'from-server' })], { token: 't1' });
     finishFirstSync(home.db, home.userId);

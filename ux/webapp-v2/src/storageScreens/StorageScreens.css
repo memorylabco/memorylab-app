@@ -1,0 +1,143 @@
+.ml-first-sync {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-18);
+  text-align: center;
+}
+
+.ml-signin-card .ml-first-sync-heading {
+  font-size: 24px;
+  line-height: 30px;
+  letter-spacing: normal;
+}
+
+.ml-first-sync-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-14);
+  font-weight: var(--weight-semibold);
+  color: var(--color-secondary);
+}
+
+.ml-first-sync-number {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-extrabold);
+  font-size: 44px;
+  line-height: 52px;
+  color: var(--color-ink);
+}
+
+.ml-first-sync p {
+  margin: 0;
+  font-size: var(--text-15);
+  line-height: var(--leading-15);
+  color: var(--color-body);
+}
+
+.ml-first-sync-offline {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-12);
+  border-radius: var(--radius-pill);
+  background: var(--color-background);
+  color: var(--color-body);
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+}
+
+.ml-first-sync-account {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-6);
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--color-divider);
+  font-size: var(--text-13);
+  color: var(--color-secondary);
+}
+
+.ml-storage-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-link);
+  font: inherit;
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.ml-storage-link:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ml-no-storage {
+  position: fixed;
+  top: 76px;
+  left: var(--space-16);
+  right: var(--space-16);
+  max-width: 1040px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  padding: var(--space-14) var(--space-18);
+  background: var(--color-warning-tint);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-16);
+  box-shadow: var(--shadow-popup);
+  color: var(--color-warning);
+}
+
+/* Clear of the sidebar, as the content under it is. */
+body:has(.frame-sidebar) .ml-no-storage {
+  left: 272px;
+}
+
+@media (max-width: 559px) {
+  .ml-no-storage {
+    padding: var(--space-10) var(--space-12);
+  }
+
+  .ml-no-storage svg {
+    display: none;
+  }
+}
+
+@media (min-width: 720px) {
+  .ml-no-storage {
+    left: 40px;
+    right: 40px;
+  }
+
+  body:has(.frame-sidebar) .ml-no-storage {
+    left: 296px;
+  }
+}
+
+.ml-no-storage svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.ml-no-storage-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-14);
+  line-height: var(--leading-14);
+  color: var(--color-body);
+}
+
+.ml-no-storage-text strong {
+  font-size: var(--text-15);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}

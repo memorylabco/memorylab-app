@@ -2,7 +2,7 @@ import { nodeStorage } from '../agent/test/nodeStorage';
 import { createAccountTables, haltAccount, removeAccount, resumeAccount } from '../storage/accounts';
 import type { WriteName } from '../storage/calls';
 import type { Storage } from '../storage/storage';
-import { createSyncTables } from '../sync/syncStatus';
+import { createSyncTables, finishFirstSync } from '../sync/syncStatus';
 
 export type SentWrite = { name: WriteName; args: unknown[] };
 
@@ -14,8 +14,11 @@ export type SentWrite = { name: WriteName; args: unknown[] };
  * `holdReplies()` lets writes run but keeps their replies until `releaseReply()` lets the oldest arrive, or
  * `releaseNewestReply()` the newest.
  * `sent` keeps every write in the order it was sent.
+ *
+ * Each user's first sync has already finished in this browser, unless `firstSyncFinished` is false. With `lasting`
+ * false the browser keeps no lasting storage, and with `persisted` false it declined to keep this site's.
  */
-export function testStorage() {
+export function testStorage({ firstSyncFinished = true, lasting = true, persisted = true } = {}) {
   const { db, storage: calls } = nodeStorage();
   createSyncTables(db);
   createAccountTables(db);
@@ -26,15 +29,27 @@ export function testStorage() {
   const heldReplies: (() => void)[] = [];
   let holdingReplies = false;
   let held: Promise<void> | undefined;
-  let refusal: string | undefined;
+  let refusal: string | undefined = lasting ? undefined : 'This browser keeps no lasting storage';
   let readRefusal: string | undefined;
   const refused = () => (refusal ? Promise.reject(new Error(refusal)) : undefined);
+  const state = { holder: true, lasting, persisted };
+  const seen = new Set<string>();
+  // Marked once, so a removed account's first sync stays unfinished.
+  const synced = (args: unknown[]) => {
+    const userId = args[0];
+    if (!firstSyncFinished || typeof userId !== 'string' || seen.has(userId)) return;
+    seen.add(userId);
+    finishFirstSync(db, userId);
+  };
   const reply = () => (holdingReplies ? new Promise<void>((release) => heldReplies.push(release)) : undefined);
 
   const storage: Storage = {
-    read: (name, ...args) =>
-      refused() ?? (readRefusal ? Promise.reject(new Error(readRefusal)) : calls.read(name, ...args)),
+    read: (name, ...args) => {
+      synced(args);
+      return refused() ?? (readRefusal ? Promise.reject(new Error(readRefusal)) : calls.read(name, ...args));
+    },
     async write(name, ...args) {
+      synced(args);
       sent.push({ name, args });
       if (refusedNext.delete(name)) {
         await reply();
@@ -53,16 +68,19 @@ export function testStorage() {
         listeners.delete(listener);
       };
     },
-    state: () => ({ holder: true, lasting: true, persisted: true }),
+    state: () => state,
     onState: () => () => {},
     setAccount() {},
     sync() {},
     async haltAccount(userId) {
+      await refused();
       const deletion = crypto.randomUUID();
       haltAccount(db, userId, deletion);
       return async () => void resumeAccount(db, userId, deletion);
     },
     async removeAccount(userId, options) {
+      synced([userId]);
+      await refused();
       const removed = db.transaction((tx) => removeAccount(tx as unknown as typeof db, userId, options));
       if (!removed) return false;
       for (const listener of listeners) listener();

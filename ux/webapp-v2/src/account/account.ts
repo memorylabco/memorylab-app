@@ -24,10 +24,29 @@ async function leave({ user, firebase }: Session) {
   await firebase.signOut();
 }
 
+// Where the browser keeps no lasting storage, there is no copy to delete, and storage refuses every call.
+const keepsNothing = (storage: Storage) => storage.state().lasting === false;
+
 /** Deletes this browser's copy of the account, with any edits not yet sent, then signs out of every tab. */
 export async function signOut(session: Session) {
-  await session.storage.removeAccount(session.user.id);
+  if (!keepsNothing(session.storage)) await session.storage.removeAccount(session.user.id);
   await leave(session);
+}
+
+/**
+ * Signs out only if every edit has reached the server, deciding in the same transaction as the deletion. It returns
+ * how many edits haven't, which is 0 once it has signed out.
+ */
+export async function signOutIfSent(session: Session): Promise<number> {
+  const { storage, user } = session;
+  for (;;) {
+    if (keepsNothing(storage) || (await storage.removeAccount(user.id, { ifSent: true }))) {
+      await leave(session);
+      return 0;
+    }
+    const { unsent } = await storage.read('syncStatus', user.id);
+    if (unsent > 0) return unsent;
+  }
 }
 
 function allSent(storage: Storage, userId: string, signal?: AbortSignal) {
