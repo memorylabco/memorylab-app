@@ -1,0 +1,53 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { Button } from './Button';
+import { Dialog, DialogClose } from './Dialog';
+
+function NewDeck() {
+  return (
+    <Dialog
+      trigger={<Button>New deck</Button>}
+      title="New deck"
+      footer={
+        <>
+          <DialogClose>Cancel</DialogClose>
+          <Button variant="accent">Create deck</Button>
+        </>
+      }
+    >
+      <label>
+        Name <input />
+      </label>
+    </Dialog>
+  );
+}
+
+describe('Dialog', () => {
+  it('opens named by its title and moves focus inside', async () => {
+    const user = userEvent.setup();
+    render(<NewDeck />);
+
+    await user.click(screen.getByRole('button', { name: 'New deck' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'New deck' });
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+  });
+
+  it.each([
+    ['Escape', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    ['its close button', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Close' }))],
+    ['Cancel', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Cancel' }))],
+  ])('closes with %s and returns focus to the button that opened it', async (_how, close) => {
+    const user = userEvent.setup();
+    render(<NewDeck />);
+    const trigger = screen.getByRole('button', { name: 'New deck' });
+
+    await user.click(trigger);
+    await screen.findByRole('dialog', { name: 'New deck' });
+    await close(user);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+});

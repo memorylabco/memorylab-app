@@ -1,0 +1,37 @@
+import { AlertDialog as BaseAlertDialog } from '@base-ui/react/alert-dialog';
+import type { ReactElement, ReactNode } from 'react';
+import { Button, type ButtonProps } from './Button';
+import './dialog.css';
+
+export type AlertDialogProps = {
+  title: ReactNode;
+  description: ReactNode;
+  children?: ReactNode;
+  actions: ReactNode;
+  trigger?: ReactElement;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+};
+
+export function AlertDialog({ title, description, children, actions, trigger, open, onOpenChange }: AlertDialogProps) {
+  return (
+    <BaseAlertDialog.Root open={open} onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}>
+      {trigger && <BaseAlertDialog.Trigger render={trigger} />}
+      <BaseAlertDialog.Portal>
+        <BaseAlertDialog.Backdrop className="ml-dialog-backdrop" />
+        <BaseAlertDialog.Viewport className="ml-dialog-viewport ml-alert-dialog-viewport">
+          <BaseAlertDialog.Popup className="ml-dialog ml-alert-dialog">
+            <BaseAlertDialog.Title className="ml-alert-dialog-title">{title}</BaseAlertDialog.Title>
+            <BaseAlertDialog.Description className="ml-alert-dialog-description">{description}</BaseAlertDialog.Description>
+            {children}
+            <div className="ml-alert-dialog-actions">{actions}</div>
+          </BaseAlertDialog.Popup>
+        </BaseAlertDialog.Viewport>
+      </BaseAlertDialog.Portal>
+    </BaseAlertDialog.Root>
+  );
+}
+
+export function AlertDialogClose({ size = 'lg', ...props }: ButtonProps) {
+  return <BaseAlertDialog.Close render={<Button size={size} {...props} />} />;
+}

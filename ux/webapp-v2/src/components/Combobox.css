@@ -1,0 +1,114 @@
+.ml-combobox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.ml-combobox-label {
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+}
+
+.ml-combobox-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.ml-combobox-input {
+  box-sizing: border-box;
+  flex-grow: 1;
+  min-width: 0;
+  height: var(--control-xl);
+  padding: 0 var(--space-14);
+  border: 1px solid var(--color-strong-border);
+  border-radius: var(--radius-14);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-15);
+}
+
+.ml-combobox-input::placeholder {
+  color: var(--color-secondary);
+}
+
+.ml-combobox-input:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.ml-combobox-popup {
+  width: var(--anchor-width);
+  max-height: min(420px, var(--available-height));
+  overflow-y: auto;
+}
+
+.ml-combobox-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  outline: none;
+}
+
+.ml-combobox-list[data-empty] {
+  display: none;
+}
+
+.ml-combobox-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ml-combobox-item {
+  min-height: var(--control-lg);
+  padding: var(--space-10) var(--space-12);
+  font-size: var(--text-15);
+}
+
+.ml-combobox-item[data-kind='create'] {
+  font-size: var(--text-14);
+}
+
+.ml-combobox-empty:empty {
+  display: none;
+}
+
+.ml-combobox-empty {
+  padding: var(--space-12);
+  font-size: var(--text-14);
+  color: var(--color-secondary);
+}
+
+.ml-combobox[data-inline] {
+  gap: 0;
+}
+
+.ml-combobox[data-inline] .ml-combobox-field {
+  height: 64px;
+  padding: 0 var(--space-18);
+  border-bottom: 1px solid var(--color-divider);
+  color: var(--color-secondary);
+}
+
+.ml-combobox[data-inline] .ml-combobox-input {
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 18px;
+}
+
+.ml-combobox[data-inline] .ml-combobox-input:focus {
+  outline: none;
+}
+
+.ml-combobox-search-icon {
+  flex-shrink: 0;
+}
+
+.ml-combobox-inline-list {
+  padding: var(--space-8);
+}

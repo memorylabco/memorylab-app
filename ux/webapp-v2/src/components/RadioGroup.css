@@ -1,0 +1,115 @@
+.ml-radio-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.ml-radio-legend {
+  font-size: var(--text-15);
+  line-height: var(--leading-15);
+  color: var(--color-body);
+}
+
+.ml-radio-legend[data-variant='swatches'] {
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+
+.ml-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.ml-radio-group[data-variant='swatches'] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+}
+
+.ml-radio-card {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  width: 100%;
+  padding: var(--space-12) var(--space-14);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-14);
+  background: var(--color-card);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.ml-radio-card:has([data-checked]) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-tint);
+}
+
+.ml-radio {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: var(--space-2);
+  border: 2px solid var(--color-radio);
+  border-radius: var(--radius-pill);
+  background: var(--color-card);
+}
+
+.ml-radio[data-checked] {
+  border: 6px solid var(--color-ink);
+}
+
+.ml-radio:focus-visible,
+.ml-swatch:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.ml-radio-dot {
+  display: none;
+}
+
+.ml-radio-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ml-radio-label {
+  font-size: var(--text-15);
+  font-weight: var(--weight-bold);
+}
+
+.ml-radio-description {
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+  color: var(--color-secondary);
+}
+
+.ml-swatch {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-lg);
+  height: var(--control-lg);
+  border: 2px solid transparent;
+  border-radius: var(--radius-14);
+  cursor: pointer;
+}
+
+.ml-swatch[data-checked] {
+  border-color: var(--color-ink);
+  box-shadow: 0 0 0 3px var(--color-card) inset;
+}
+
+.ml-swatch-indicator {
+  display: flex;
+  color: var(--color-on-accent);
+}

@@ -1,0 +1,62 @@
+.ml-select-label {
+  font-size: var(--text-15);
+  font-weight: var(--weight-semibold);
+}
+
+.ml-select {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-width: 120px;
+  height: var(--control-md);
+  padding: 0 var(--space-10) 0 var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-12);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-14);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.ml-select:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.ml-select[data-disabled] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.ml-select-icon {
+  display: flex;
+  color: var(--color-secondary);
+}
+
+.ml-select-popup {
+  min-width: var(--anchor-width);
+  max-height: var(--available-height);
+  overflow-y: auto;
+}
+
+.ml-select-item {
+  min-height: var(--control-md);
+}
+
+.ml-select-item[data-selected] {
+  background: var(--color-accent-tint);
+  color: var(--color-on-accent-tint);
+  font-weight: var(--weight-bold);
+}
+
+.ml-select-item-text {
+  flex-grow: 1;
+}
+
+.ml-select-indicator {
+  display: flex;
+}

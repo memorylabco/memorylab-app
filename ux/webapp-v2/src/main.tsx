@@ -7,12 +7,15 @@ import './theme/theme.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ComponentGallery } from './ComponentGallery';
+import { ToastProvider } from './components/Toast';
 import { ThemeProvider } from './theme/ThemeProvider';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
-      <ComponentGallery />
+      <ToastProvider>
+        <ComponentGallery />
+      </ToastProvider>
     </ThemeProvider>
   </StrictMode>,
 );

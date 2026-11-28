@@ -1,0 +1,58 @@
+import { Toast as BaseToast } from '@base-ui/react/toast';
+import { useMemo, type ReactNode } from 'react';
+import './Toast.css';
+
+export type ToastOptions = {
+  title: ReactNode;
+  action?: { label: string; onClick: () => void };
+  timeout?: number;
+};
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  return (
+    <BaseToast.Provider>
+      {children}
+      <BaseToast.Portal>
+        <BaseToast.Viewport className="ml-toast-viewport">
+          <Toasts />
+        </BaseToast.Viewport>
+      </BaseToast.Portal>
+    </BaseToast.Provider>
+  );
+}
+
+function Toasts() {
+  const { toasts } = BaseToast.useToastManager();
+  return toasts.map((toast) => (
+    <BaseToast.Root key={toast.id} toast={toast} className="ml-toast">
+      <BaseToast.Content className="ml-toast-content">
+        <BaseToast.Title className="ml-toast-title" />
+        {toast.actionProps && <BaseToast.Action className="ml-toast-action" />}
+      </BaseToast.Content>
+    </BaseToast.Root>
+  ));
+}
+
+export function useToast() {
+  const manager = BaseToast.useToastManager();
+  return useMemo(
+    () => ({
+      show({ title, action, timeout }: ToastOptions) {
+        const id: string = manager.add({
+          title,
+          timeout,
+          actionProps: action && {
+            children: action.label,
+            onClick: () => {
+              action.onClick();
+              manager.close(id);
+            },
+          },
+        });
+        return id;
+      },
+      close: (id: string) => manager.close(id),
+    }),
+    [manager],
+  );
+}

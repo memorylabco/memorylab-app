@@ -1,0 +1,45 @@
+.ml-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.ml-tab-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.ml-tab {
+  box-sizing: border-box;
+  height: var(--control-sm);
+  padding: 0 var(--space-14);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.ml-tab[data-active] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.ml-tab:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.ml-tab-count {
+  font-weight: var(--weight-semibold);
+  opacity: 0.75;
+}
+
+.ml-tab-panel {
+  outline: none;
+}
