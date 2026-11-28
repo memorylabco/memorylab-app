@@ -10,7 +10,8 @@ export type SentWrite = { name: WriteName; args: unknown[] };
  * for real, until the test releases it. `refuse()` fails every call, as the worker does where the browser keeps no
  * lasting storage, and `refuseNext()` fails the next write of a name, as it does when SQLite throws.
  * `refuseReads()` fails every read from then on, while writes still run.
- * `holdReplies()` lets writes run but keeps their replies until `releaseReply()` lets the oldest arrive.
+ * `holdReplies()` lets writes run but keeps their replies until `releaseReply()` lets the oldest arrive, or
+ * `releaseNewestReply()` the newest.
  * `sent` keeps every write in the order it was sent.
  */
 export function testStorage() {
@@ -84,5 +85,6 @@ export function testStorage() {
       holdingReplies = true;
     },
     releaseReply: () => heldReplies.shift()?.(),
+    releaseNewestReply: () => heldReplies.pop()?.(),
   };
 }

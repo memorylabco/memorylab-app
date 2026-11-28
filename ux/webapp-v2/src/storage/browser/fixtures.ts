@@ -71,6 +71,14 @@ function tabOf(page: Page) {
   };
 }
 
+function fillDrafts() {
+  const setItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key: string, value: string) {
+    if (key.startsWith('memorylab-draft/')) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    setItem.call(this, key, value);
+  };
+}
+
 export type AppTab = ReturnType<typeof appOf>;
 
 function appOf(page: Page) {
@@ -114,7 +122,8 @@ type Fixtures = {
   tabs: {
     open(options?: OpenOptions): Promise<Tab>;
     /** Opens the app's screens at a path, signed in as `user`, on the same database. */
-    openApp(path: string, options?: { hidden?: boolean; user?: string }): Promise<AppTab>;
+    /** `draftsFull` makes every draft this page writes fail, as when localStorage is full. */
+    openApp(path: string, options?: { hidden?: boolean; user?: string; draftsFull?: boolean }): Promise<AppTab>;
     name: string;
   };
 };
@@ -152,8 +161,9 @@ export const test = base.extend<Fixtures>({
         await page.waitForFunction(() => 'harness' in window);
         return tabOf(page);
       },
-      async openApp(path, { hidden = false, user } = {}) {
+      async openApp(path, { hidden = false, user, draftsFull = false } = {}) {
         const page = await context.newPage();
+        if (draftsFull) await page.addInitScript(fillDrafts);
         const query = new URLSearchParams({ db: name, path, ...(user ? { user } : {}) });
         if (hidden) query.set('hidden', '');
         await page.goto(`/src/storage/harness/app.html?${query}`);

@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { useStorage } from '../storage/StorageProvider';
 import type { Storage } from '../storage/storage';
-import type { NoteText, NoteTextSaved } from './noteText';
+import type { NoteText } from './noteText';
 
 /**
  * An editor's text that storage hasn't confirmed, kept in localStorage because a page can write there as it closes,
@@ -71,8 +71,12 @@ function entries(userId: string, noteId?: string): Entry[] {
     .filter((entry): entry is Entry => !!entry && entry.userId === userId && (noteId === undefined || entry.noteId === noteId));
 }
 
-export function writeDraft(userId: string, noteId: string, draft: Draft) {
-  attempt(() => localStorage.setItem(keyOf(userId, noteId, tab), JSON.stringify({ ...draft, client })));
+/** Returns whether the draft was kept. */
+export function writeDraft(userId: string, noteId: string, draft: Draft): boolean {
+  return attempt(() => {
+    localStorage.setItem(keyOf(userId, noteId, tab), JSON.stringify({ ...draft, client }));
+    return true;
+  }) ?? false;
 }
 
 /** Forgets this tab's draft of a note once storage has its text, unless the editor has written a newer one. */
@@ -87,7 +91,10 @@ export function clearDrafts(userId: string) {
   for (const entry of entries(userId)) attempt(() => localStorage.removeItem(entry.key));
 }
 
-async function restore(storage: Storage, entry: Entry): Promise<NoteTextSaved | undefined> {
+/** A draft whose note was changed elsewhere after it was written, which the note's editor takes up. */
+export type AdoptedDraft = { key: string; draft: Draft; stored: NoteText };
+
+async function restore(storage: Storage, entry: Entry): Promise<AdoptedDraft | undefined> {
   const found = readDraft(entry.key);
   if (!found) return undefined;
   const { raw, draft } = found;
@@ -96,20 +103,35 @@ async function restore(storage: Storage, entry: Entry): Promise<NoteTextSaved | 
       bases: draft.bases,
       mayCreate: draft.mayCreate,
     });
-    // A draft of a deleted note is dropped with it, and one written over another edit is kept.
-    if (saved.kind !== 'conflict' && attempt(() => localStorage.getItem(entry.key)) === raw) {
-      attempt(() => localStorage.removeItem(entry.key));
-    }
-    return saved;
+    // A draft of a deleted note is dropped with it, and one that would write over another edit waits for its editor.
+    if (saved.kind === 'conflict') return { key: entry.key, draft, stored: saved.stored };
+    if (attempt(() => localStorage.getItem(entry.key)) === raw) attempt(() => localStorage.removeItem(entry.key));
+    return undefined;
   } catch {
     return undefined;
   }
 }
 
+/** Forgets a draft an editor has taken up as its own, unless it is this tab's, which that editor now writes. */
+export function dropDraft(key: string) {
+  if (parse(key)?.tab !== tab) attempt(() => localStorage.removeItem(key));
+}
+
+/**
+ * Forgets a taken-up draft whatever tab left it, once the editor that took it up has saved its text or dropped it,
+ * unless a newer editor has since written there.
+ */
+export function forgetDraft({ key, draft }: AdoptedDraft) {
+  const current = readDraft(key)?.draft;
+  if (current?.editor === draft.editor && current.revision === draft.revision) attempt(() => localStorage.removeItem(key));
+}
+
 // The lock manager grants a tab's lock only once that tab has gone, and to one waiting tab at a time.
 function afterTab(storage: Storage, owner: string, userId: string, noteId?: string) {
   return locks!.request(tabLock(owner), async () => {
-    for (const entry of entries(userId, noteId)) if (entry.tab === owner) await restore(storage, entry);
+    const adopted: (AdoptedDraft | undefined)[] = [];
+    for (const entry of entries(userId, noteId)) if (entry.tab === owner) adopted.push(await restore(storage, entry));
+    return adopted;
   });
 }
 
@@ -124,11 +146,13 @@ function watch(storage: Storage, owner: string, userId: string) {
 
 /**
  * Saves the drafts of a user's notes that closed tabs left, or of one note, with those this tab's earlier editors of it
- * left. A tab still open keeps its drafts, and they're saved here once it closes.
+ * left. A tab still open keeps its drafts, and they're saved here once it closes. Returns a draft that would have
+ * written over another edit to the note.
  */
-export async function restoreDrafts(storage: Storage, userId: string, noteId?: string) {
+export async function restoreDrafts(storage: Storage, userId: string, noteId?: string): Promise<AdoptedDraft | undefined> {
   const found = entries(userId, noteId);
-  const waits: Promise<unknown>[] = noteId === undefined ? [] : found.filter((entry) => entry.tab === tab).map((entry) => restore(storage, entry));
+  const waits: Promise<AdoptedDraft | undefined | (AdoptedDraft | undefined)[]>[] =
+    noteId === undefined ? [] : found.filter((entry) => entry.tab === tab).map((entry) => restore(storage, entry));
   const owners = new Map(found.filter((entry) => entry.tab !== tab).map((entry) => [entry.tab, readDraft(entry.key)?.draft.client]));
   if (locks && owners.size > 0) {
     const { held = [] } = await locks.query();
@@ -138,7 +162,7 @@ export async function restoreDrafts(storage: Storage, userId: string, noteId?: s
       else waits.push(afterTab(storage, owner, userId, noteId));
     }
   }
-  await Promise.all(waits);
+  return (await Promise.all(waits)).flat().find((adopted) => adopted !== undefined);
 }
 
 /** Saves the drafts closed tabs left for the signed-in user, and those of tabs that close later. */
@@ -160,20 +184,31 @@ export function RestoreDrafts() {
   return null;
 }
 
-/** Shows a saved note only once the drafts left for it are in storage, so it opens with them. */
-export function AfterDrafts({ userId, noteId, children }: { userId: string; noteId: string; children: ReactNode }) {
+/**
+ * Shows a saved note only once the drafts left for it are in storage, so it opens with them, or with a draft that would
+ * have written over another edit.
+ */
+export function AfterDrafts({
+  userId,
+  noteId,
+  children,
+}: {
+  userId: string;
+  noteId: string;
+  children: (adopted: AdoptedDraft | undefined) => ReactNode;
+}) {
   const storage = useStorage();
-  const [restored, setRestored] = useState(false);
+  const [restored, setRestored] = useState<{ adopted: AdoptedDraft | undefined }>();
 
   useEffect(() => {
     let current = true;
-    void restoreDrafts(storage, userId, noteId)
+    restoreDrafts(storage, userId, noteId)
       .catch(() => undefined)
-      .finally(() => current && setRestored(true));
+      .then((adopted) => current && setRestored({ adopted }));
     return () => {
       current = false;
     };
   }, [storage, userId, noteId]);
 
-  return restored ? children : null;
+  return restored ? children(restored.adopted) : null;
 }

@@ -1,3 +1,4 @@
+import type { ContentDocument } from '@memorylab/core';
 import { allNotes, createNote, getDocument, type Database } from '@memorylab/storage';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -46,13 +47,33 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ()
   );
   const note = (id: string) => getDocument(db, userId, id);
   const updatesTo = (id: string) => sent.filter((write) => write.name !== 'createNote' && write.args[1] === id).length;
-  return { ...view, router, db, userId, note, notes: () => allNotes(db, userId), updatesTo, ...control };
+  // As another tab or a sync stores a change to the note.
+  const writeElsewhere = (write: () => Promise<unknown>, { answered = true } = {}) =>
+    act(async () => {
+      const written = write();
+      // A held reply doesn't hold the write, nor the reads it makes the screen do.
+      await (answered ? written : new Promise((resolve) => setTimeout(resolve, 10)));
+    });
+  const changeElsewhere = (id: string, changes: { title?: string; content?: string; tags?: string[] }, options?: { answered?: boolean }) =>
+    writeElsewhere(() => storage.write('updateDocument', userId, id, changes), options);
+  // As sync pushes the note, then pulls the server's copy with these changes.
+  const syncElsewhere = async (id: string, changes: Partial<ContentDocument>, options?: { answered?: boolean }) => {
+    const pushed = getDocument(db, userId, id)!;
+    await writeElsewhere(() => storage.write('storePush', userId, [pushed], []), options);
+    await writeElsewhere(() => storage.write('storePull', userId, [{ ...pushed, serverEtag: 'pulled', ...changes }], { token: 'pulled' }), options);
+  };
+  return { ...view, router, db, userId, note, notes: () => allNotes(db, userId), updatesTo, changeElsewhere, syncElsewhere, ...control };
 }
 
 const aNote = (content: string, title = 'Verbs') => (db: Database, userId: string) =>
   createNote(db, userId, 'n1', { title, content, tags: ['spanish'], topicId: null });
 
 const editor = () => screen.findByRole('textbox', { name: 'Note' });
+// What a closing tab leaves for the next one to save.
+const draftTexts = () =>
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith('memorylab-draft/'))
+    .map((key) => (JSON.parse(localStorage.getItem(key)!) as { text: { content: string } }).text.content);
 const status = () => screen.getByRole('status');
 const title = () => screen.findByRole('textbox', { name: 'Title' });
 
@@ -140,10 +161,11 @@ describe('a note', () => {
 
   it('opens with the last edit when you come back to it after storage refused to save it', async () => {
     const app = openApp('/notes/n1', aNote('ser'));
-    app.refuseNext('updateDocument');
+    app.refuseNext('saveNoteText');
     const user = await typeInNote('!');
     await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: /^All notes/ }));
     await waitFor(() => expect(app.updatesTo('n1')).toBe(1));
+    expect(app.note('n1')?.content).toBe('ser');
 
     await act(() => app.router.navigate('/notes/n1'));
 
@@ -207,7 +229,7 @@ describe('a note', () => {
   it('says Saved once the latest save lands, though an earlier one failed', async () => {
     const app = openApp('/notes/n1', aNote('ser'));
     app.holdReplies();
-    app.refuseNext('updateDocument');
+    app.refuseNext('saveNoteText');
     const user = await typeInNote('!');
     await waitFor(() => expect(app.updatesTo('n1')).toBe(1), saved);
     await user.keyboard('?');
@@ -281,7 +303,7 @@ describe('a new note', () => {
 
   it('is created with all its text once storage takes it, after a failed first save', async () => {
     const app = openApp('/notes/new');
-    app.refuseNext('createNote');
+    app.refuseNext('saveNoteText');
 
     await typeInNote('Hola y adiós');
 
@@ -307,5 +329,229 @@ describe('a new note', () => {
     await typeInNote('Second');
 
     await waitFor(() => expect(app.notes().map((note) => note.content).sort()).toEqual(['First', 'Second']), saved);
+  });
+});
+
+describe('a note changed elsewhere while it is open', () => {
+  it('shows the change when it has no edits of its own', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    await editor();
+
+    await app.changeElsewhere('n1', { title: 'Verbs and nouns', content: 'ser y estar' });
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Note' })).toHaveTextContent('ser y estar'));
+    expect(await title()).toHaveValue('Verbs and nouns');
+    expect(status()).toHaveTextContent('Saved');
+  });
+
+  it('shows a change stored after its own save once storage answers that save', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    app.holdReplies();
+    await typeInNote('!');
+    await waitFor(() => expect(app.note('n1')?.content).toBe('ser!'), saved);
+
+    await app.changeElsewhere('n1', { content: 'ser! y estar' }, { answered: false });
+    await act(async () => app.releaseReply());
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Note' })).toHaveTextContent('ser! y estar'));
+    expect(status()).toHaveTextContent('Saved');
+  });
+
+  it('shows a copy pulled after its own save once storage answers that save, though the copy is dated earlier', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    app.holdReplies();
+    await typeInNote('!');
+    await waitFor(() => expect(app.note('n1')?.content).toBe('ser!'), saved);
+
+    await app.syncElsewhere('n1', { content: 'ser! y estar', updatedAt: 1 }, { answered: false });
+    await act(async () => app.releaseReply());
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Note' })).toHaveTextContent('ser! y estar'));
+    expect(status()).toHaveTextContent('Saved');
+  });
+
+  it('keeps the change in storage after later edits here', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    await editor();
+    await app.changeElsewhere('n1', { content: 'ser y estar' });
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Note' })).toHaveTextContent('ser y estar'));
+
+    await typeInNote('!');
+
+    await waitFor(() => expect(app.note('n1')?.content).toBe('ser y estar!'), saved);
+  });
+
+  it('does not write over the change when it has edits of its own, and says so', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    await typeInNote('!');
+
+    await app.changeElsewhere('n1', { content: 'ser y estar' });
+
+    expect(await screen.findByRole('alert', {}, saved)).toHaveTextContent(
+      'This note was changed somewhere else while you were editing it. Your changes aren’t saved yet.',
+    );
+    expect(status()).toHaveTextContent('Not saved');
+    expect(await editor()).toHaveTextContent('ser!');
+    expect(app.note('n1')?.content).toBe('ser y estar');
+  });
+
+  it('shows the other version beside your own', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    await typeInNote('!');
+    await app.changeElsewhere('n1', { title: 'Verbos', content: 'ser y estar' });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByText('See the other version', {}, saved));
+
+    const other = screen.getByRole('group', { name: 'The other version' });
+    expect(other).toHaveTextContent('Verbos');
+    expect(other).toHaveTextContent('ser y estar');
+  });
+
+  it('saves your version over the other one when you keep yours', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    await typeInNote('!');
+    await app.changeElsewhere('n1', { content: 'ser y estar' });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Keep my version' }, saved));
+
+    await waitFor(() => expect(app.note('n1')?.content).toBe('ser!'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+  });
+
+  it('keeps saving its text when only other fields, such as its tags, changed elsewhere', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    await typeInNote('!');
+
+    await app.changeElsewhere('n1', { tags: ['spanish', 'verbs'] });
+
+    await waitFor(() => expect(app.note('n1')?.content).toBe('ser!'), saved);
+    expect(app.note('n1')?.tags).toEqual(['spanish', 'verbs']);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('stays on the other version you used, though a later save of yours was still waiting for its reply', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = await typeInNote('!');
+    await app.changeElsewhere('n1', { content: 'ser y estar' });
+    app.holdReplies();
+    // The change elsewhere is one of them.
+    await waitFor(() => expect(app.updatesTo('n1')).toBe(2), saved);
+    await user.keyboard('?');
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    await act(async () => app.releaseReply());
+
+    await user.click(await screen.findByRole('button', { name: 'Use the other version' }));
+    await act(async () => app.releaseReply());
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(status()).toHaveTextContent('Saved');
+    expect(await editor()).toHaveTextContent('ser y estar');
+  });
+
+  it('shows a change stored after you used the other version, while a save from before was still waiting for its reply', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = await typeInNote('!');
+    await app.changeElsewhere('n1', { content: 'ser y estar' });
+    app.holdReplies();
+    // The change elsewhere is one of them.
+    await waitFor(() => expect(app.updatesTo('n1')).toBe(2), saved);
+    await user.keyboard('?');
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    await act(async () => app.releaseReply());
+    await user.click(await screen.findByRole('button', { name: 'Use the other version' }));
+
+    await app.changeElsewhere('n1', { content: 'ser y estar, y más' }, { answered: false });
+    await act(async () => app.releaseReply());
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Note' })).toHaveTextContent('ser y estar, y más'));
+  });
+
+  it('offers the latest other version, stored while its refused save waited for the reply', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    await typeInNote('!');
+    await app.changeElsewhere('n1', { content: 'ser y estar' });
+    app.holdReplies();
+    // The change elsewhere is one of them.
+    await waitFor(() => expect(app.updatesTo('n1')).toBe(2), saved);
+    await app.changeElsewhere('n1', { content: 'ser y estar, y más' }, { answered: false });
+    const user = userEvent.setup();
+
+    await act(async () => app.releaseReply());
+    await user.click(await screen.findByRole('button', { name: 'Use the other version' }));
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Note' })).toHaveTextContent('ser y estar, y más'));
+  });
+
+  it('saves your version when you keep it, though a later save of yours was still waiting for its reply', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = await typeInNote('!');
+    await app.changeElsewhere('n1', { content: 'ser y estar' });
+    app.holdReplies();
+    // The change elsewhere is one of them.
+    await waitFor(() => expect(app.updatesTo('n1')).toBe(2), saved);
+    await user.keyboard('?');
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    await act(async () => app.releaseReply());
+
+    await user.click(await screen.findByRole('button', { name: 'Keep my version' }));
+    await act(async () => app.releaseReply());
+    await act(async () => app.releaseReply());
+
+    await waitFor(() => expect(app.note('n1')?.content).toBe('ser!?'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(status()).toHaveTextContent('Saved');
+  });
+
+  it('keeps a newer edit of yours when an earlier visit to the note, which kept its version, hears back late', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = await typeInNote('!');
+    await app.changeElsewhere('n1', { content: 'ser y estar' });
+    await screen.findByRole('alert', {}, saved);
+    const leave = () =>
+      user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: /^All notes/ }));
+    await leave();
+    // Coming back takes up the draft left behind, as a full localStorage refuses the copy.
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    await act(() => app.router.navigate('/notes/n1'));
+    app.holdReplies();
+    await user.click(await screen.findByRole('button', { name: 'Keep my version' }));
+    await waitFor(() => expect(app.note('n1')?.content).toBe('ser!'));
+    await leave();
+    const sentBefore = app.updatesTo('n1');
+    await act(() => app.router.navigate('/notes/n1'));
+    // StrictMode runs the restore of the left-behind draft twice, and only the earlier visit's reply stays held.
+    await waitFor(() => expect(app.updatesTo('n1')).toBe(sentBefore + 2));
+    await act(async () => app.releaseNewestReply());
+    await act(async () => app.releaseNewestReply());
+    await typeInNote('?');
+
+    await act(async () => app.releaseReply());
+
+    expect(draftTexts()).toEqual(['ser!?']);
+  });
+
+  it('shows the other version and saves nothing when you use it', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    await typeInNote('!');
+    await app.changeElsewhere('n1', { content: 'ser y estar' });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Use the other version' }, saved));
+
+    expect(await editor()).toHaveTextContent('ser y estar');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(status()).toHaveTextContent('Saved');
+    expect(app.note('n1')?.content).toBe('ser y estar');
   });
 });

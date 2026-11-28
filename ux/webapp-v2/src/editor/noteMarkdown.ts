@@ -140,3 +140,26 @@ export function writeNoteMarkdown(editor: Editor): string {
     for (const node of raised) escaping.set(node, ((escaping.get(node) ?? 0) + 1) as Escaping);
   }
 }
+
+/**
+ * Shows another copy of the note's markdown in the editor by replacing only the part that differs, so the caret
+ * stays by the text around it and the page doesn't scroll. It is neither an edit to save nor a step to undo.
+ */
+export function showNoteMarkdown(editor: Editor, markdown: string) {
+  const manager = editor.markdown as MarkdownManager;
+  const parsed = manager.parse(markdown);
+  const next = parsed.content?.length ? editor.schema.nodeFromJSON(parsed) : editor.schema.topNodeType.createAndFill()!;
+  const { doc } = editor.state;
+  const start = doc.content.findDiffStart(next.content);
+  if (start === null) return;
+  let { a: endA, b: endB } = doc.content.findDiffEnd(next.content)!;
+  // The two ends overlap where the text around a change repeats, as when a letter is typed beside the same letter.
+  const overlap = start - Math.min(endA, endB);
+  if (overlap > 0) {
+    endA += overlap;
+    endB += overlap;
+  }
+  editor.view.dispatch(
+    editor.state.tr.replace(start, endA, next.slice(start, endB)).setMeta('preventUpdate', true).setMeta('addToHistory', false),
+  );
+}

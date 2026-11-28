@@ -5,12 +5,13 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
-import { noteExtensions, writeNoteMarkdown } from '../editor/noteMarkdown';
+import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
 import { useQuery, useStorage } from '../storage/StorageProvider';
+import { ConflictNotice } from './ConflictNotice';
 import { NoteDetails } from './details/NoteDetails';
 import { QuizMe } from './details/QuizMe';
-import { AfterDrafts } from './drafts';
+import { AfterDrafts, type AdoptedDraft } from './drafts';
 import { BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
 import { useNoteSaver, type NoteText, type SaveStatus } from './useNoteSaver';
 import './NoteScreen.css';
@@ -45,19 +46,19 @@ export function NoteScreen() {
     <NoteForm key={session.key} userId={user.id} id={session.id} isNew initial={{ title: '', content: '' }} />
   ) : (
     <AfterDrafts key={session.key} userId={user.id} noteId={session.id}>
-      <SavedNote userId={user.id} id={session.id} />
+      {(adopted) => <SavedNote userId={user.id} id={session.id} adopted={adopted} />}
     </AfterDrafts>
   );
 }
 
-function SavedNote({ userId, id }: { userId: string; id: string }) {
+function SavedNote({ userId, id, adopted }: { userId: string; id: string; adopted: AdoptedDraft | undefined }) {
   const { data: note, error } = useQuery('getDocument', userId, id);
-  // The form reads the note once, and from then on holds the latest text itself.
+  // The form opens with the note as first read, or with a draft it takes up, and then follows the note itself.
   const [initial, setInitial] = useState<NoteText | null>(null);
   if (!initial && note) {
-    setInitial({ title: text(note.title), content: text(note.content) });
+    setInitial(adopted?.draft.text ?? { title: text(note.title), content: text(note.content) });
   }
-  if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} />;
+  if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} adopted={adopted} />;
   if (error) return <p className="note-missing">This note couldn’t be opened.</p>;
   return null;
 }
@@ -70,20 +71,35 @@ const statusLabel = (status: SaveStatus, online: boolean) => {
       return 'Saving…';
     case 'failed':
       return 'Not saved yet';
+    case 'conflict':
+      return 'Not saved';
     case 'saved':
       return online ? 'Saved' : 'Saved on this device';
   }
 };
 
-function NoteForm({ userId, id, isNew, initial }: { userId: string; id: string; isNew: boolean; initial: NoteText }) {
+function NoteForm({
+  userId,
+  id,
+  isNew,
+  initial,
+  adopted,
+}: {
+  userId: string;
+  id: string;
+  isNew: boolean;
+  initial: NoteText;
+  adopted?: AdoptedDraft;
+}) {
   const storage = useStorage();
   const navigate = useNavigate();
   const online = useOnline();
   const [title, setTitle] = useState(initial.title);
   const titleRef = useRef(title);
   const editorRef = useRef<Editor | null>(null);
+  const { data: note } = useQuery('getDocument', userId, id);
 
-  const { status, changed } = useNoteSaver({
+  const { status, changed, conflict, keepMine, takeOther } = useNoteSaver({
     storage,
     userId,
     id,
@@ -92,6 +108,13 @@ function NoteForm({ userId, id, isNew, initial }: { userId: string; id: string; 
     // Formatting alone, such as an empty heading, writes markdown but no text.
     hasText: () => titleRef.current.trim() !== '' || (editorRef.current?.state.doc.textContent.trim() ?? '') !== '',
     onCreated: () => navigate(`/notes/${id}`, { replace: true }),
+    stored: note && { title: text(note.title), content: text(note.content) },
+    load: (next) => {
+      titleRef.current = next.title;
+      setTitle(next.title);
+      if (editorRef.current) showNoteMarkdown(editorRef.current, next.content);
+    },
+    adopted,
   });
 
   const editor = useEditor({
@@ -121,6 +144,7 @@ function NoteForm({ userId, id, isNew, initial }: { userId: string; id: string; 
           </span>
           <QuizMe />
         </div>
+        {conflict && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
         <article className="note-sheet">
           <input
             className="note-title"
