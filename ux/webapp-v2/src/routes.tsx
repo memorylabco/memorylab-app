@@ -5,6 +5,7 @@ import { ExtensionSignIn } from './auth/ExtensionSignIn';
 import { RequireSignIn } from './auth/RequireSignIn';
 import { SignIn } from './auth/SignIn';
 import { AppLayout } from './frame/AppLayout';
+import { DeckScreen } from './decks/DeckScreen';
 import { Home } from './home/Home';
 import type { PlaceHandle, PlainScreen } from './frame/place';
 import { NoteScreen } from './notes/NoteScreen';
@@ -30,7 +31,7 @@ export const screens: RouteObject[] = [
   {
     path: 'decks/:deckId',
     handle: { place: (params) => ({ screen: 'deck', deckId: params.deckId! }) } satisfies PlaceHandle,
-    element: <Placeholder title="Deck" />,
+    element: <DeckScreen />,
   },
   {
     path: 'pages/:pageId',

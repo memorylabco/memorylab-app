@@ -10,6 +10,17 @@
   gap: var(--space-6);
 }
 
+.ml-tab-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.ml-tab-row > .ml-tab-list {
+  flex: 1 1 360px;
+}
+
 .ml-tab {
   box-sizing: border-box;
   height: var(--control-sm);

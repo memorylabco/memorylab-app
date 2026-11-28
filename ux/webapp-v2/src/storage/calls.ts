@@ -44,6 +44,7 @@ import {
 } from '@memorylab/storage';
 
 import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
+import { deckContent, deckSearch } from '../decks/deckContent';
 import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
 import { syncStatus } from '../sync/syncStatus';
@@ -55,8 +56,10 @@ export const reads = {
   allNotes,
   archivedDecks,
   archivedNotes,
+  deckContent,
   decks,
   decksByTopic,
+  deckSearch,
   documentsToPush,
   dueNotes,
   frameContent,

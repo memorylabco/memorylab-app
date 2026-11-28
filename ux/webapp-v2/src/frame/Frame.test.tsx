@@ -191,7 +191,6 @@ describe('the screens', () => {
       '/notes': 'All notes',
       '/connections': 'Connections',
       '/archive': 'Archive',
-      '/decks/d1': 'Deck',
       '/pages/p1': 'Page',
       '/settings': 'Settings',
       '/nowhere': 'Not found',
@@ -205,8 +204,8 @@ describe('the screens', () => {
     }
   });
 
-  it('opens a new note and a note at their paths, inside the sidebar and top bar', () => {
-    for (const [path, name] of Object.entries({ '/notes/new': 'New note', '/notes/n1': 'Note' })) {
+  it('opens a new note, a note and a deck at their paths, inside the sidebar and top bar', () => {
+    for (const [path, name] of Object.entries({ '/notes/new': 'New note', '/notes/n1': 'Note', '/decks/d1': 'Deck' })) {
       const { unmount } = openApp(path);
       const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
       expect(within(trail).getByText(name), path).toHaveAttribute('aria-current', 'page');

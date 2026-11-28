@@ -5,14 +5,14 @@ import { useOnline } from '../../frame/frameData';
 const offlineReason = 'Quiz me needs a connection.';
 
 /** Quiz me, which waits until a quiz can start from a note, and says so offline. */
-export function QuizMe() {
+export function QuizMe({ className = 'note-quiz' }: { className?: string }) {
   const online = useOnline();
   const reason = useId();
   return (
     <>
       <button
         type="button"
-        className="note-quiz"
+        className={className}
         disabled
         title={online ? undefined : offlineReason}
         aria-describedby={online ? undefined : reason}

@@ -1,0 +1,264 @@
+import { memo, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+
+import { useWindowedRows } from '../allNotes/useWindowedRows';
+import { useAuth } from '../auth/AuthProvider';
+import { PlusIcon, SearchIcon } from '../components/icons';
+import { Tabs } from '../components/Tabs';
+import { QuizMe } from '../notes/details/QuizMe';
+import { useToday } from '../revision/useToday';
+import { useQuery } from '../storage/StorageProvider';
+import type { DeckContent, DeckNoteRow } from './deckContent';
+import { DeckOptionsButton } from './DeckOptionsButton';
+import { cardCount, dueThisWeek, filterCounts, noteRow, shownRows, type Filter, type NoteRow } from './deckRows';
+import './Deck.css';
+
+// A row's height before one is drawn and measured; every row is one line of title and one of text.
+const rowHeight = 65;
+
+const noMatches: string[] = [];
+
+const deckTitle = (title: unknown) => (typeof title === 'string' && title.trim() ? title : 'Untitled deck');
+
+/** `/decks/:deckId`: a deck's counts and a table of its notes. */
+export function DeckScreen() {
+  const { deckId = '' } = useParams();
+  const userId = useAuth().user?.id ?? '';
+  // A new deck starts with its own search, filter and rows shown.
+  return <Deck key={deckId} userId={userId} deckId={deckId} />;
+}
+
+function Deck({ userId, deckId }: { userId: string; deckId: string }) {
+  const { today } = useToday();
+  const [search, setSearch] = useState('');
+  const query = useQuery('deckContent', userId, deckId, today);
+  const searched = useQuery('deckSearch', userId, deckId, search);
+  const deck = query.data;
+
+  if (!deck) return <div className="deck">{query.error && <ReadFailed error={query.error} stale={false} />}</div>;
+  if (deck.state === 'missing' || deck.state === 'deleted') return <Gone deleted={deck.state === 'deleted'} />;
+
+  return (
+    <div className="deck">
+      {query.error && <ReadFailed error={query.error} stale />}
+      <Header deckId={deckId} deck={deck} />
+      <Counts deck={deck} />
+      <Notes
+        rows={deck.rows}
+        archived={deck.state === 'archived'}
+        search={search}
+        onSearch={setSearch}
+        matches={search.trim() ? (searched.error ? noMatches : (searched.data ?? noMatches)) : null}
+        searchFailed={search.trim() ? searched.error : undefined}
+      />
+    </div>
+  );
+}
+
+type OpenDeck = Extract<DeckContent, { rows: DeckNoteRow[] }>;
+
+function ReadFailed({ error, stale }: { error: Error; stale: boolean }) {
+  return (
+    <p role="alert" className="deck-error">
+      {stale ? 'This deck couldn’t be read again, so what it shows may be out of date.' : 'This deck couldn’t be read.'}{' '}
+      {error.message}
+    </p>
+  );
+}
+
+function Gone({ deleted }: { deleted: boolean }) {
+  return (
+    <div className="deck deck-gone">
+      <h1>{deleted ? 'This deck was deleted' : 'This deck isn’t here'}</h1>
+      <p>
+        {deleted
+          ? 'It was deleted on this device or another one.'
+          : 'This browser holds no deck at this address. It may have been deleted, or not have synced yet.'}
+      </p>
+      <Link to="/" className="deck-button">
+        Go to Home
+      </Link>
+    </div>
+  );
+}
+
+function Header({ deckId, deck }: { deckId: string; deck: OpenDeck }) {
+  const color = typeof deck.color === 'string' ? deck.color : undefined;
+  const archived = deck.state === 'archived';
+  const overline = [deck.topicPath.join(' › '), archived && 'Archived'].filter(Boolean).join(' · ');
+  return (
+    <>
+      <div className="deck-header">
+        <span className="deck-swatch" style={color ? { background: color } : undefined} />
+        <div className="deck-heading">
+          {overline && <span className="deck-overline">{overline}</span>}
+          <h1>{deckTitle(deck.title)}</h1>
+        </div>
+        <div className="deck-actions">
+          <DeckOptionsButton deckId={deckId} />
+          <Link to="/notes/new" className="deck-button">
+            <PlusIcon size={16} />
+            Note
+          </Link>
+          <QuizMe className="deck-button" />
+          {!archived && (
+            <Link to={`/revision?deck=${encodeURIComponent(deckId)}`} className="deck-button deck-revise">
+              {deck.dueToday > 0 ? `Revise · ${deck.dueToday} due` : 'Revise'}
+            </Link>
+          )}
+        </div>
+      </div>
+      {archived && (
+        <p className="deck-archived">This deck is archived. Its notes don’t come up for revision until it’s restored.</p>
+      )}
+    </>
+  );
+}
+
+function Counts({ deck }: { deck: OpenDeck }) {
+  const counts: [string, number][] = [
+    ['Notes', deck.notes],
+    ['Cards', cardCount(deck.rows)],
+    ['Due today', deck.dueToday],
+    ['Due this week', dueThisWeek(deck.rows)],
+  ];
+  return (
+    <section aria-label="Counts">
+      <dl className="deck-counts">
+        {counts.map(([label, value]) => (
+          <div key={label} className="deck-count">
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+const filterLabels: [Filter, string][] = [
+  ['all', 'All'],
+  ['due', 'Due'],
+  ['cards', 'Has cards'],
+  ['bare', 'No cards'],
+];
+
+function Notes({
+  rows,
+  archived,
+  search,
+  onSearch,
+  matches,
+  searchFailed,
+}: {
+  rows: DeckNoteRow[];
+  archived: boolean;
+  search: string;
+  onSearch: (search: string) => void;
+  matches: string[] | null;
+  searchFailed: Error | undefined;
+}) {
+  const [filter, setFilter] = useState<Filter>('all');
+  // "Edited 2 h ago" counts from when the rows were read.
+  const now = useMemo(() => new Date(), [rows]);
+  const counts = useMemo(() => filterCounts(rows), [rows]);
+  const shown = useMemo(() => shownRows(rows, filter, matches), [rows, filter, matches]);
+
+  const tabs = filterLabels.map(([value, label]) => ({ value, label, count: counts[value] }));
+  const searchBox = (
+    <label className="deck-search">
+      <SearchIcon size={16} />
+      <span className="ml-visually-hidden">Search this deck</span>
+      <input type="search" placeholder="Search this deck" value={search} onChange={(event) => onSearch(event.target.value)} />
+    </label>
+  );
+
+  return (
+    <Tabs label="Filter notes" tabs={tabs} value={filter} onValueChange={setFilter} beside={searchBox}>
+      {searchFailed && (
+        <p role="alert" className="deck-error">
+          This search couldn’t run. {searchFailed.message}
+        </p>
+      )}
+      {rows.length === 0 ? (
+        <p className="deck-empty">No notes in this deck yet.</p>
+      ) : (
+        <>
+          <NotesTable rows={shown} now={now} archived={archived} />
+          <p className="deck-footer">
+            {shown.length === rows.length
+              ? `${rows.length} ${rows.length === 1 ? 'note' : 'notes'}`
+              : `Showing ${shown.length} of ${rows.length} notes`}
+          </p>
+        </>
+      )}
+    </Tabs>
+  );
+}
+
+function NotesTable({ rows, now, archived }: { rows: DeckNoteRow[]; now: Date; archived: boolean }) {
+  const [body, { start, end, rowHeight: drawnHeight }] = useWindowedRows(rows.length, rowHeight);
+  return (
+    <div className="deck-table-frame">
+      <table className="deck-table" aria-label="Notes" aria-rowcount={rows.length + 1}>
+        <thead>
+          <tr aria-rowindex={1}>
+            <th scope="col">Note</th>
+            <th scope="col">Cards</th>
+            <th scope="col">Tags</th>
+            <th scope="col">Next review</th>
+            <th scope="col">Edited</th>
+          </tr>
+        </thead>
+        <tbody ref={body}>
+          {start > 0 && <Spacer height={start * drawnHeight} />}
+          {rows.slice(start, end).map((row, at) => (
+            <Row key={row.id} note={noteRow(row, now, archived)} index={start + at} />
+          ))}
+          {end < rows.length && <Spacer height={(rows.length - end) * drawnHeight} />}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Spacer({ height }: { height: number }) {
+  return (
+    <tr aria-hidden="true" style={{ height }}>
+      <td colSpan={5} />
+    </tr>
+  );
+}
+
+const sameRow = (a: { note: NoteRow; index: number }, b: { note: NoteRow; index: number }) =>
+  a.index === b.index && (Object.keys(a.note) as (keyof NoteRow)[]).every((key) => a.note[key] === b.note[key]);
+
+// Every write in any tab reads the deck again, so a row draws again only when what it shows changed.
+const Row = memo(function Row({ note, index }: { note: NoteRow; index: number }) {
+  const navigate = useNavigate();
+  const to = `/notes/${encodeURIComponent(note.id)}`;
+  return (
+    <tr
+      data-row
+      aria-rowindex={index + 2}
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest('a')) return;
+        if (window.getSelection()?.toString()) return;
+        navigate(to);
+      }}
+    >
+      <td>
+        <div className="deck-note">
+          <Link to={to} className="deck-note-title">
+            {note.title}
+          </Link>
+          <span className="deck-note-snippet">{note.snippet}</span>
+        </div>
+      </td>
+      <td className="deck-kinds">{note.kinds}</td>
+      <td className="deck-muted">{note.tags}</td>
+      <td>{note.due ? <span className="deck-due">{note.next}</span> : <span className="deck-later">{note.next}</span>}</td>
+      <td className="deck-muted deck-edited">{note.edited}</td>
+    </tr>
+  );
+}, sameRow);
