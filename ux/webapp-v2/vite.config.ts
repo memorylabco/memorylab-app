@@ -9,6 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    css: true,
     setupFiles: ['./src/test/oneReact.ts', './src/test/setup.ts'],
   },
 });

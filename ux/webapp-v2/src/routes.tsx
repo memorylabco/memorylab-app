@@ -1,0 +1,47 @@
+import type { RouteObject } from 'react-router';
+import { ComponentGallery } from './ComponentGallery';
+import { AppLayout } from './frame/AppLayout';
+import type { PlaceHandle, PlainScreen } from './frame/place';
+import { Placeholder } from './screens/Placeholder';
+
+const at = (screen: PlainScreen): PlaceHandle => ({ place: () => ({ screen }) });
+
+// The screens inside the sidebar and top bar. v2 has no Decks page: the sidebar lists the decks.
+export const screens: RouteObject[] = [
+  { index: true, handle: at('home'), element: <Placeholder title="Home" /> },
+  { path: 'revision', handle: at('revision'), element: <Placeholder title="Revise" /> },
+  { path: 'notes', handle: at('notes'), element: <Placeholder title="All notes" /> },
+  { path: 'notes/new', handle: at('new-note'), element: <Placeholder title="New note" /> },
+  {
+    path: 'notes/:noteId',
+    handle: { place: (params) => ({ screen: 'note', noteId: params.noteId! }) } satisfies PlaceHandle,
+    element: <Placeholder title="Note" />,
+  },
+  { path: 'connections', handle: at('connections'), element: <Placeholder title="Connections" /> },
+  { path: 'archive', handle: at('archive'), element: <Placeholder title="Archive" /> },
+  {
+    path: 'decks/:deckId',
+    handle: { place: (params) => ({ screen: 'deck', deckId: params.deckId! }) } satisfies PlaceHandle,
+    element: <Placeholder title="Deck" />,
+  },
+  {
+    path: 'pages/:pageId',
+    handle: { place: (params) => ({ screen: 'page', pageId: params.pageId! }) } satisfies PlaceHandle,
+    element: <Placeholder title="Page" />,
+  },
+  { path: 'settings', handle: at('settings'), element: <Placeholder title="Settings" /> },
+  { path: '*', handle: at('not-found'), element: <Placeholder title="Not found" /> },
+];
+
+export const routes: RouteObject[] = [
+  { path: '/', element: <AppLayout />, children: screens },
+  {
+    path: '/revision/session',
+    element: (
+      <main>
+        <Placeholder title="Revision" />
+      </main>
+    ),
+  },
+  { path: '/gallery', element: <ComponentGallery /> },
+];

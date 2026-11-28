@@ -11,6 +11,9 @@ import { Select } from './components/Select';
 import { Switch } from './components/Switch';
 import { Tabs } from './components/Tabs';
 import { useToast } from './components/Toast';
+import type { DeckGroup, PageNode } from './frame/frameData';
+import { Sidebar } from './frame/Sidebar';
+import { TopBar } from './frame/TopBar';
 import { ThemeToggle } from './theme/ThemeToggle';
 import './ComponentGallery.css';
 
@@ -25,6 +28,44 @@ const notes: Note[] = [
 ];
 
 const topics = ['Biology', 'Languages › Spanish', 'Engineering', 'History', 'Medicine'];
+
+const [orange, yellow, green, blue, purple] = deckSwatches;
+
+const deckGroups: DeckGroup[] = [
+  {
+    topicId: 'bio',
+    path: ['Biology'],
+    decks: [
+      { id: 'cell-biology', title: 'Cell Biology', color: orange.hex, due: 8 },
+      { id: 'genetics', title: 'Genetics', color: yellow.hex, due: 0 },
+    ],
+  },
+  { topicId: 'spanish', path: ['Languages', 'Spanish'], decks: [{ id: 'verbs', title: 'Spanish verbs', color: blue.hex, due: 6 }] },
+  {
+    topicId: 'eng',
+    path: ['Engineering'],
+    decks: [
+      { id: 'system-design', title: 'System Design', color: green.hex, due: 4 },
+      { id: 'algorithms', title: 'Algorithms', color: purple.hex, due: 0 },
+    ],
+  },
+  { topicId: null, path: [], decks: [{ id: 'misc', title: 'Odds and ends', due: 0 }] },
+];
+
+const pages: PageNode[] = [
+  {
+    id: 'thesis',
+    title: 'Thesis reading',
+    children: [
+      { id: 'week-3', title: 'Week 3 — Energy', children: [{ id: 'atp', title: 'ATP synthase', children: [] }] },
+      { id: 'week-4', title: 'Week 4 — Signalling', children: [] },
+    ],
+  },
+  { id: 'trip', title: 'Spanish trip prep', children: [{ id: 'phrases', title: 'Phrases', children: [] }] },
+  { id: 'interviews', title: 'Interview prep', children: [] },
+];
+
+const noop = () => {};
 
 // A page to look at the components in both themes until the screens use them.
 export function ComponentGallery() {
@@ -43,6 +84,45 @@ export function ComponentGallery() {
         <h1>Components</h1>
         <ThemeToggle />
       </header>
+
+      <section>
+        <h2>Sidebar and top bar</h2>
+        <div className="gallery-frame">
+          <div className="gallery-sidebar">
+            <Sidebar
+              place={{ screen: 'page', pageId: 'week-3' }}
+              due={18}
+              notes={572}
+              deckGroups={deckGroups}
+              pages={pages}
+              onHide={noop}
+              onSearch={noop}
+              onNewDeck={noop}
+              onNewPage={noop}
+            />
+          </div>
+          <div className="gallery-top-bars">
+            <TopBar
+              crumbs={[{ label: 'Pages' }, { label: 'Thesis reading', to: '/pages/thesis' }, { label: 'Week 3 — Energy' }]}
+              sync="synced"
+              sidebarHidden={false}
+              studyAIOpen={false}
+              onShowSidebar={noop}
+              onSearch={noop}
+              onStudyAI={noop}
+            />
+            <TopBar
+              crumbs={[{ label: 'All notes', to: '/notes' }, { label: 'Mitochondria — structure' }]}
+              sync="offline"
+              sidebarHidden
+              studyAIOpen={false}
+              onShowSidebar={noop}
+              onSearch={noop}
+              onStudyAI={noop}
+            />
+          </div>
+        </div>
+      </section>
 
       <section>
         <h2>Button</h2>

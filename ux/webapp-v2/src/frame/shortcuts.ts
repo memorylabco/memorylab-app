@@ -1,0 +1,60 @@
+import { useEffect, useRef } from 'react';
+
+type NavigatorWithHints = Navigator & { userAgentData?: { platform?: string } };
+
+function onApple() {
+  const platform = (navigator as NavigatorWithHints).userAgentData?.platform || navigator.platform;
+  return /mac|iphone|ipad|ipod/i.test(platform);
+}
+
+// ⌘ on Apple devices, Ctrl everywhere else.
+function withShortcutKey(event: KeyboardEvent) {
+  return onApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+}
+
+export function shortcutKeyLabel() {
+  return onApple() ? '⌘' : 'Ctrl';
+}
+
+function isTyping(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
+  );
+}
+
+export type FrameShortcuts = {
+  toggleSidebar: () => void;
+  search: () => void;
+  newNote: () => void;
+};
+
+export function useFrameShortcuts(shortcuts: FrameShortcuts) {
+  const latest = useRef(shortcuts);
+  latest.current = shortcuts;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey) return;
+      const key = event.key.toLowerCase();
+
+      if (withShortcutKey(event)) {
+        if (event.key === '\\' || event.code === 'Backslash') {
+          event.preventDefault();
+          latest.current.toggleSidebar();
+        } else if (key === 'k') {
+          event.preventDefault();
+          latest.current.search();
+        }
+        return;
+      }
+
+      if (key === 'n' && !event.metaKey && !event.ctrlKey && !event.repeat && !isTyping(event.target)) {
+        event.preventDefault();
+        latest.current.newNote();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+}

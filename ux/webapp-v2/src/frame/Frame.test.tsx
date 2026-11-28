@@ -1,0 +1,298 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { routes, screens } from '../routes';
+import { Frame } from './Frame';
+import type { FrameData } from './frameData';
+
+function openApp(path = '/', table: RouteObject[] = routes) {
+  const router = createMemoryRouter(table, { initialEntries: [path] });
+  const view = render(<RouterProvider router={router} />);
+  return { router, ...view };
+}
+
+function onPlatform(platform: string) {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+}
+
+const sidebar = () => screen.queryByRole('navigation', { name: 'Main' });
+const heading = () => screen.getByRole('heading', { level: 1 });
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('hiding the sidebar', () => {
+  it('⌘\\ hides the sidebar completely on a Mac and brings it back, and Ctrl+\\ does nothing there', async () => {
+    onPlatform('MacIntel');
+    const user = userEvent.setup();
+    openApp();
+
+    await user.keyboard('{Control>}\\{/Control}');
+    expect(sidebar()).toBeInTheDocument();
+
+    await user.keyboard('{Meta>}\\{/Meta}');
+    expect(sidebar()).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show sidebar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New note' })).toBeInTheDocument();
+
+    await user.keyboard('{Meta>}\\{/Meta}');
+    expect(sidebar()).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show sidebar' })).not.toBeInTheDocument();
+  });
+
+  it('Ctrl+\\ hides and shows the sidebar on Windows, where ⌘ is not a shortcut key', async () => {
+    onPlatform('Win32');
+    const user = userEvent.setup();
+    openApp();
+
+    await user.keyboard('{Meta>}\\{/Meta}');
+    expect(sidebar()).toBeInTheDocument();
+
+    await user.keyboard('{Control>}\\{/Control}');
+    expect(sidebar()).not.toBeInTheDocument();
+
+    await user.keyboard('{Control>}\\{/Control}');
+    expect(sidebar()).toBeInTheDocument();
+  });
+
+  it('works from inside a text field', async () => {
+    onPlatform('Win32');
+    const user = userEvent.setup();
+    openApp('/', withFixtureScreen());
+
+    await user.click(screen.getByRole('textbox', { name: 'Title' }));
+    await user.keyboard('{Control>}\\{/Control}');
+
+    expect(sidebar()).not.toBeInTheDocument();
+  });
+
+  it('moves focus between Hide sidebar and Show sidebar when you use the buttons', async () => {
+    const user = userEvent.setup();
+    openApp();
+
+    await user.click(screen.getByRole('button', { name: /^Hide sidebar/ }));
+    expect(sidebar()).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show sidebar' })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
+    expect(sidebar()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Hide sidebar/ })).toHaveFocus();
+  });
+
+  it('stays hidden after a reload, and shown once shown again', async () => {
+    const user = userEvent.setup();
+    const first = openApp();
+    await user.click(screen.getByRole('button', { name: /^Hide sidebar/ }));
+    first.unmount();
+
+    const second = openApp();
+    expect(sidebar()).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
+    second.unmount();
+
+    openApp();
+    expect(sidebar()).toBeInTheDocument();
+  });
+});
+
+describe('N for a new note', () => {
+  it('starts a new note when you are not typing', async () => {
+    const user = userEvent.setup();
+    const { router } = openApp('/connections');
+
+    await user.keyboard('n');
+
+    expect(router.state.location.pathname).toBe('/notes/new');
+    expect(heading()).toHaveTextContent('New note');
+  });
+
+  it('types an n into an input, a textarea or an editable area instead', async () => {
+    const user = userEvent.setup();
+    const { router } = openApp('/', withFixtureScreen());
+
+    for (const name of ['Title', 'Summary', 'Body']) {
+      await user.click(screen.getByRole('textbox', { name }));
+      await user.keyboard('n');
+      expect(router.state.location.pathname).toBe('/');
+    }
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('n');
+    expect(screen.getByRole('textbox', { name: 'Summary' })).toHaveValue('n');
+    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveTextContent('n');
+  });
+
+  it('leaves ⌘N and Ctrl+N to the browser', async () => {
+    const user = userEvent.setup();
+    const { router } = openApp('/connections');
+
+    await user.keyboard('{Meta>}n{/Meta}{Control>}n{/Control}');
+
+    expect(router.state.location.pathname).toBe('/connections');
+  });
+});
+
+describe('⌘K for search', () => {
+  it('opens search on a Mac, where typing n into it stays in the search', async () => {
+    onPlatform('MacIntel');
+    const user = userEvent.setup();
+    const { router } = openApp('/archive');
+
+    await user.keyboard('{Meta>}k{/Meta}');
+
+    const search = screen.getByRole('dialog', { name: 'Search' });
+    const field = within(search).getByRole('searchbox', { name: 'Search notes, decks and pages' });
+    expect(field).toHaveFocus();
+    await user.keyboard('n');
+    expect(field).toHaveValue('n');
+    expect(router.state.location.pathname).toBe('/archive');
+  });
+
+  it('opens with Ctrl+K on Windows, and from the Search buttons', async () => {
+    onPlatform('Win32');
+    const user = userEvent.setup();
+    openApp();
+
+    await user.keyboard('{Control>}k{/Control}');
+    expect(screen.getByRole('dialog', { name: 'Search' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Search' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Search/ }));
+    expect(screen.getByRole('dialog', { name: 'Search' })).toBeInTheDocument();
+  });
+
+  it('shows Ctrl rather than ⌘ in the hints on Windows', () => {
+    onPlatform('Win32');
+    openApp();
+
+    expect(screen.getByRole('button', { name: /^Search/ })).toHaveTextContent('Ctrl K');
+  });
+});
+
+describe('the screens', () => {
+  it('opens each screen at its path, inside the sidebar and top bar', () => {
+    const paths = {
+      '/': 'Home',
+      '/revision': 'Revise',
+      '/notes': 'All notes',
+      '/notes/new': 'New note',
+      '/notes/n1': 'Note',
+      '/connections': 'Connections',
+      '/archive': 'Archive',
+      '/decks/d1': 'Deck',
+      '/pages/p1': 'Page',
+      '/settings': 'Settings',
+      '/nowhere': 'Not found',
+    };
+    for (const [path, name] of Object.entries(paths)) {
+      const { unmount } = openApp(path);
+      expect(heading(), path).toHaveTextContent(name);
+      expect(sidebar(), path).toBeInTheDocument();
+      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }), path).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('runs a revision session full screen, without the sidebar or top bar', () => {
+    openApp('/revision/session');
+
+    expect(heading()).toHaveTextContent('Revision');
+    expect(sidebar()).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
+  });
+
+  it('follows the sidebar, marking where you are in the sidebar and the breadcrumbs', async () => {
+    const user = userEvent.setup();
+    openApp();
+
+    await user.click(screen.getByRole('link', { name: /^All notes/ }));
+
+    expect(heading()).toHaveTextContent('All notes');
+    expect(screen.getByRole('link', { name: /^All notes/ })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+    const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(trail).getByText('All notes')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it("shows a deck's topic and a page's parents in the breadcrumbs", () => {
+    const { unmount } = openApp('/decks/verbs', framed(screens));
+    const crumbs = () => within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getAllByRole('listitem');
+    expect(crumbs().map((crumb) => crumb.textContent)).toEqual(['Decks', 'Languages', 'Spanish', 'Spanish verbs']);
+    unmount();
+
+    openApp('/pages/atp', framed(screens));
+    expect(crumbs().map((crumb) => crumb.textContent)).toEqual(['Pages', 'Thesis reading', 'Week 3', 'ATP synthase']);
+    const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(trail).getByRole('link', { name: 'Week 3' })).toHaveAttribute('href', '/pages/week-3');
+  });
+});
+
+describe('Study AI and the sync state', () => {
+  it('opens and closes the Study AI panel', async () => {
+    const user = userEvent.setup();
+    openApp();
+
+    await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
+    expect(screen.getByRole('complementary', { name: 'Study AI' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Close Study AI' }));
+    expect(screen.queryByRole('complementary', { name: 'Study AI' })).not.toBeInTheDocument();
+  });
+
+  it('shows Offline when the browser loses its connection, and Synced when it is back', () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    openApp();
+    expect(screen.getByText('Synced')).toBeInTheDocument();
+
+    onLine.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(screen.getByText('Offline · saved on this device')).toBeInTheDocument();
+
+    onLine.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(screen.getByText('Synced')).toBeInTheDocument();
+  });
+});
+
+const fixture: FrameData = {
+  due: 6,
+  notes: 40,
+  sync: 'synced',
+  deckGroups: [{ topicId: 'spanish', path: ['Languages', 'Spanish'], decks: [{ id: 'verbs', title: 'Spanish verbs', due: 6 }] }],
+  pages: [
+    {
+      id: 'thesis',
+      title: 'Thesis reading',
+      children: [{ id: 'week-3', title: 'Week 3', children: [{ id: 'atp', title: 'ATP synthase', children: [] }] }],
+    },
+  ],
+};
+
+function framed(children: RouteObject[]): RouteObject[] {
+  return [{ element: <Frame data={fixture} />, children }];
+}
+
+function withFixtureScreen(): RouteObject[] {
+  return framed([
+    {
+      index: true,
+      element: (
+        <>
+          <input aria-label="Title" />
+          <textarea aria-label="Summary" />
+          <div role="textbox" aria-label="Body" contentEditable suppressContentEditableWarning />
+        </>
+      ),
+    },
+  ]);
+}

@@ -6,15 +6,19 @@ import '@fontsource/plus-jakarta-sans/800.css';
 import './theme/theme.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ComponentGallery } from './ComponentGallery';
+import { createBrowserRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import { ToastProvider } from './components/Toast';
+import { routes } from './routes';
 import { ThemeProvider } from './theme/ThemeProvider';
+
+const router = createBrowserRouter(routes);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
       <ToastProvider>
-        <ComponentGallery />
+        <RouterProvider router={router} />
       </ToastProvider>
     </ThemeProvider>
   </StrictMode>,

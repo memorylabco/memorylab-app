@@ -1,0 +1,13 @@
+.screen-placeholder {
+  box-sizing: border-box;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-28) 40px 48px;
+}
+
+.screen-placeholder h1 {
+  margin: 0;
+  font-size: var(--text-32);
+  line-height: var(--leading-32);
+  letter-spacing: var(--tracking-display);
+}
