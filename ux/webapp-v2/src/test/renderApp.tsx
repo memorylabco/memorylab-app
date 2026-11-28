@@ -7,9 +7,12 @@ import { extensionMessenger } from '../auth/extensionMessenger';
 import type { AuthServices } from '../auth/services';
 import { ToastProvider } from '../components/Toast';
 import { routes } from '../routes';
+import type { Storage } from '../storage/storage';
+import { StorageProvider } from '../storage/StorageProvider';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { fakeSystemColorScheme } from './colorScheme';
 import { FakeFirebase } from './fakeFirebase';
+import { testStorage } from './testStorage';
 
 // The signed-in app shows its sidebar on every screen.
 const appLandmark = 'nav[aria-label="Main"]';
@@ -45,7 +48,7 @@ export function closeApps() {
 }
 
 // Opens the app at a URL, as a new page load. The browser's navigations away and tab closes are recorded.
-export function openApp(url: string, firebase: FakeFirebase) {
+export function openApp(url: string, firebase: FakeFirebase, storage: Storage = testStorage().storage) {
   fakeSystemColorScheme('light');
   window.history.replaceState(null, '', url);
   const page = new AbortController();
@@ -60,13 +63,15 @@ export function openApp(url: string, firebase: FakeFirebase) {
   const router = createBrowserRouter(routes);
   const view = render(
     <StrictMode>
-      <ThemeProvider>
-        <ToastProvider>
-          <AuthProvider services={testAuthServices(firebase, browser, page.signal)}>
-            <RouterProvider router={router} />
-          </AuthProvider>
-        </ToastProvider>
-      </ThemeProvider>
+      <StorageProvider storage={storage}>
+        <ThemeProvider>
+          <ToastProvider>
+            <AuthProvider services={testAuthServices(firebase, browser, page.signal)}>
+              <RouterProvider router={router} />
+            </AuthProvider>
+          </ToastProvider>
+        </ThemeProvider>
+      </StorageProvider>
     </StrictMode>,
   );
   const close = () => {

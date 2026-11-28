@@ -1,5 +1,5 @@
-import { nodeStorage } from '../../agent/test/nodeStorage';
-import type { Storage } from '../../storage/storage';
+import { nodeStorage } from '../agent/test/nodeStorage';
+import type { Storage } from '../storage/storage';
 
 /**
  * The storage worker's calls run on better-sqlite3 in this thread. `hold()` makes every write wait, still to run

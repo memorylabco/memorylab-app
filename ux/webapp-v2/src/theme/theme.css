@@ -34,6 +34,12 @@
   --color-on-hero-secondary: #cfc9c0;
   --color-hero-chip: #2e2a25;
   --color-on-hero-chip: #fba73b;
+  --color-hero-raised: #25221e;
+  --color-hero-dot: #3a352f;
+  --color-chart-new: #e4e0d9;
+  --color-chart-learning: #f3cf9c;
+  --color-chart-young: #fba73b;
+  --color-chart-mature: #1c1a17;
   --color-scrim: rgba(28, 26, 23, 0.42);
   /* Google's mark keeps its own colours in both themes. */
   --color-google-blue: #4285f4;
@@ -134,6 +140,12 @@
   --color-on-hero-secondary: #b5ada3;
   --color-hero-chip: #3a2a14;
   --color-on-hero-chip: #fbc57a;
+  --color-hero-raised: #2e2a26;
+  --color-hero-dot: #3a3631;
+  --color-chart-new: #4a443d;
+  --color-chart-learning: #9a6a2c;
+  --color-chart-young: #fba73b;
+  --color-chart-mature: #f3efea;
   --color-scrim: rgba(0, 0, 0, 0.6);
   --color-google-blue: #4285f4;
   --color-google-green: #34a853;

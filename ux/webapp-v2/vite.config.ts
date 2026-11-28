@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 // v2 isn't cross-origin isolated: its database doesn't need it, and a popup keeps its opener.
 const headers = { 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' };
 
+// A zone ahead of UTC, with daylight saving, so a local day and a UTC day differ near midnight on every machine.
+if (process.env.VITEST) process.env.TZ = 'Australia/Sydney';
+
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
   resolve: {

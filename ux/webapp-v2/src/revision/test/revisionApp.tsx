@@ -9,7 +9,7 @@ import { routes } from '../../routes';
 import { StorageProvider } from '../../storage/StorageProvider';
 import { FakeFirebase } from '../../test/fakeFirebase';
 import { testAuthServices } from '../../test/renderApp';
-import { testStorage } from './testStorage';
+import { testStorage } from '../../test/testStorage';
 
 const day = 86_400_000;
 

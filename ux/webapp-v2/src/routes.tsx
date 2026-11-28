@@ -4,6 +4,7 @@ import { ExtensionSignIn } from './auth/ExtensionSignIn';
 import { RequireSignIn } from './auth/RequireSignIn';
 import { SignIn } from './auth/SignIn';
 import { AppLayout } from './frame/AppLayout';
+import { Home } from './home/Home';
 import type { PlaceHandle, PlainScreen } from './frame/place';
 import { RevisionPicker } from './revision/RevisionPicker';
 import { RevisionSession } from './revision/RevisionSession';
@@ -13,7 +14,7 @@ const at = (screen: PlainScreen): PlaceHandle => ({ place: () => ({ screen }) })
 
 // The screens inside the sidebar and top bar. v2 has no Decks page: the sidebar lists the decks.
 export const screens: RouteObject[] = [
-  { index: true, handle: at('home'), element: <Placeholder title="Home" /> },
+  { index: true, handle: at('home'), element: <Home /> },
   { path: 'revision', handle: at('revision'), element: <RevisionPicker /> },
   { path: 'notes', handle: at('notes'), element: <Placeholder title="All notes" /> },
   { path: 'notes/new', handle: at('new-note'), element: <Placeholder title="New note" /> },

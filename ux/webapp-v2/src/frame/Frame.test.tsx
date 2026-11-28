@@ -4,16 +4,20 @@ import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-rout
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../auth/AuthProvider';
 import { routes, screens } from '../routes';
+import { StorageProvider } from '../storage/StorageProvider';
 import { signedInServices } from '../test/renderApp';
+import { testStorage } from '../test/testStorage';
 import { Frame } from './Frame';
 import type { FrameData } from './frameData';
 
 function openApp(path = '/', table: RouteObject[] = routes) {
   const router = createMemoryRouter(table, { initialEntries: [path] });
   const view = render(
-    <AuthProvider services={signedInServices()}>
-      <RouterProvider router={router} />
-    </AuthProvider>,
+    <StorageProvider storage={testStorage().storage}>
+      <AuthProvider services={signedInServices()}>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </StorageProvider>,
   );
   return { router, ...view };
 }
@@ -184,7 +188,6 @@ describe('⌘K for search', () => {
 describe('the screens', () => {
   it('opens each screen at its path, inside the sidebar and top bar', () => {
     const paths = {
-      '/': 'Home',
       '/notes': 'All notes',
       '/notes/new': 'New note',
       '/notes/n1': 'Note',
