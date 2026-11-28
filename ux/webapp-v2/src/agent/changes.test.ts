@@ -1,0 +1,262 @@
+// @vitest-environment node
+import { syncContent } from '@memorylab/storage';
+import * as schema from '@memorylab/storage/schema';
+import { contentServer, serverRequest, type ContentServer } from '@memorylab/storage/test/contentServer';
+import { and, eq, sql } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+
+import type { AppliedBatch } from './changes';
+import { createStudyAgent } from './agent';
+import { streamReply } from './test/fakeAiEndpoint';
+import { agent, ai, context, db, reply, seedDeck, seedNote, startThread, storage, stored, useAgentHarness, userId } from './test/harness';
+import type { InterruptPayload, OperationDecision } from './types';
+
+useAgentHarness();
+
+const STREAM = '/ai/completion/stream';
+
+type Call = [name: string, args: Record<string, unknown>];
+type Review = Extract<InterruptPayload, { type: 'operation-review' }>;
+
+const toolCalls = (calls: Call[]) =>
+  streamReply({ toolCalls: calls.map(([name, args], i) => ({ id: `call_${i + 1}`, name, arguments: JSON.stringify(args) })) });
+
+async function propose(threadId: string, ...calls: Call[]): Promise<Review> {
+  reply(STREAM, toolCalls(calls));
+  let review: InterruptPayload | undefined;
+  await agent.sendMessage('Change my notes', threadId, { onInterrupt: (payload) => (review = payload) });
+  if (review?.type !== 'operation-review') throw new Error(`Expected a review, got ${JSON.stringify(review)}`);
+  return review;
+}
+
+// The answer to the turn's first review, carrying the answers to the rest.
+function answer(review: Review, approve: boolean[]): OperationDecision {
+  const [first, ...later] = review.plans!.map((plan, i) => ({ approvedActions: approve[i] ? plan.actions : [] }));
+  return { ...first!, later };
+}
+
+async function apply(threadId: string, review: Review, approve = review.plans!.map(() => true)) {
+  reply(STREAM, streamReply({ content: 'Done.' }));
+  let batch: AppliedBatch | undefined;
+  await agent.resume(threadId, answer(review, approve), { onApplied: (applied) => (batch = applied) });
+  return batch;
+}
+
+const undo = (batch: AppliedBatch) => storage.write('undoStudyAiChanges', userId!, batch.changes);
+
+const sync = (server: ContentServer) => syncContent(db, userId!, serverRequest(() => server));
+
+// As a full disk would, inside the write's own transaction.
+function failWritesTo(id: string) {
+  db.run(sql.raw(`create trigger "fail ${id}" before update on content when new.id = '${id}' begin select raise(abort, 'disk I/O error'); end`));
+}
+
+const toolAnswers = () =>
+  ai.sent
+    .at(-1)!
+    .body.messages.filter((message) => message.role === 'tool')
+    .map((message) => message.content);
+
+function notesTitled(title: string) {
+  return db
+    .select({ document: schema.content.document })
+    .from(schema.content)
+    .where(and(eq(schema.content.userId, userId!), sql`json_extract(${schema.content.document}, '$.title') = ${title}`))
+    .all()
+    .map((row) => row.document);
+}
+
+describe('a turn of changes', () => {
+  it('shows every change of the turn in each of its reviews', async () => {
+    const a = seedNote({ title: 'Sleep' });
+    const b = seedNote({ title: 'Dreams' });
+
+    const review = await propose(await startThread(), ['update_note', { id: a, title: 'Sleep stages' }], ['archive_note', { id: b }]);
+
+    expect(review.plans!.map((plan) => plan.description)).toEqual(['Update note', 'Archive note: "Dreams"']);
+  });
+
+  it('applies the changes answered with the first review, without asking again', async () => {
+    const a = seedNote({ title: 'Sleep' });
+    const b = seedNote({ title: 'Dreams' });
+    const threadId = await startThread();
+    const review = await propose(threadId, ['update_note', { id: a, title: 'Sleep stages' }], ['archive_note', { id: b }]);
+
+    await apply(threadId, review, [true, false]);
+
+    expect(stored(a)).toMatchObject({ title: 'Sleep stages' });
+    expect(stored(b)).toMatchObject({ isArchived: false });
+    expect(toolAnswers()).toEqual(['Note updated.', 'User declined.']);
+    expect(await agent.pendingQuestion(threadId)).toBeUndefined();
+  });
+
+  it('changes nothing when a write fails part-way through the batch, and tells the model', async () => {
+    const a = seedNote({ title: 'Sleep' });
+    const b = seedNote({ title: 'Dreams' });
+    failWritesTo(b);
+    const threadId = await startThread();
+    const review = await propose(threadId, ['update_note', { id: a, title: 'Sleep stages' }], ['update_note', { id: b, title: 'REM' }]);
+
+    expect(await apply(threadId, review)).toBeUndefined();
+
+    expect(stored(a)).toMatchObject({ title: 'Sleep' });
+    expect(stored(b)).toMatchObject({ title: 'Dreams' });
+    expect(toolAnswers()).toEqual([expect.stringContaining('Tool error'), expect.stringContaining('Tool error')]);
+    const results = (await agent.threadHistory(threadId)).filter((message) => message.role === 'operation-result');
+    expect(results.map((result) => result.role === 'operation-result' && result.failed)).toEqual([true, true]);
+  });
+
+  it('answers a read in the same turn as a change from the note as it was before the turn', async () => {
+    const a = seedNote({ title: 'Sleep' });
+    const threadId = await startThread();
+    const review = await propose(threadId, ['update_note', { id: a, title: 'Sleep stages' }], ['get_notes_by_id', { noteId: a }]);
+
+    await apply(threadId, review);
+
+    const [, read] = toolAnswers();
+    expect(read).toContain('Sleep');
+    expect(read).not.toContain('Sleep stages');
+  });
+
+  it('marks an approved change its tool could not make, and applies the rest', async () => {
+    const deck = seedDeck('Sleep');
+    const a = seedNote({ title: 'Sleep' });
+    const threadId = await startThread();
+    const review = await propose(
+      threadId,
+      ['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: deck }],
+      ['update_note', { id: a, title: 'Sleep stages' }],
+    );
+    await storage.write('deleteDocument', userId!, deck);
+
+    await apply(threadId, review);
+
+    expect(stored(a)).toMatchObject({ title: 'Sleep stages' });
+    const results = (await agent.threadHistory(threadId)).flatMap((message) => (message.role === 'operation-result' ? [message] : []));
+    expect(results.map(({ unchanged, batch }) => ({ unchanged: !!unchanged, batch: !!batch }))).toEqual([
+      { unchanged: true, batch: false },
+      { unchanged: false, batch: true },
+    ]);
+  });
+
+  it('pushes every change of the batch on the next sync', async () => {
+    const server = contentServer(userId!);
+    const deck = seedDeck('Sleep');
+    const a = seedNote({ title: 'Sleep', tags: [] });
+    await sync(server);
+    const threadId = await startThread();
+    const review = await propose(
+      threadId,
+      ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }],
+      ['update_note', { id: a, addTags: ['sleep'] }],
+      ['move_note', { noteIds: [a], deckId: deck }],
+    );
+
+    await apply(threadId, review);
+    await sync(server);
+
+    expect(server.get(a)).toMatchObject({ tags: ['sleep'], topicId: deck });
+    expect(server.get(notesTitled('Spindles')[0]!.id)).toMatchObject({ content: 'Bursts in N2.', _deleted: false });
+  });
+
+  it('applies a change once when the same answer is sent twice', async () => {
+    const threadId = await startThread();
+    const review = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
+
+    await apply(threadId, review);
+    await apply(threadId, review);
+
+    expect(notesTitled('Spindles')).toHaveLength(1);
+  });
+
+  it('offers the model only the write tools it is given', async () => {
+    const limited = createStudyAgent(context, { writes: ['create_note'] });
+    reply(STREAM, streamReply({ content: 'Hello.' }));
+
+    await limited.sendMessage('Hi', await limited.createThread('Chat'));
+
+    const offered = ai.sent[0]!.body.tools!.map((tool) => tool.name);
+    expect(offered).toContain('create_note');
+    expect(offered).not.toContain('update_note');
+    expect(offered).toContain('search_notes');
+  });
+});
+
+describe('Undo', () => {
+  it('restores what each change replaced, and the next sync sends the originals to the server', async () => {
+    const server = contentServer(userId!);
+    const deck = seedDeck('Sleep');
+    const a = seedNote({ title: 'Sleep', tags: ['rest'] });
+    const b = seedNote({ title: 'Dreams' });
+    const c = seedNote({ title: 'Naps' });
+    await sync(server);
+    const threadId = await startThread();
+    const review = await propose(
+      threadId,
+      ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }],
+      ['update_note', { id: a, title: 'Sleep stages', addTags: ['sleep'] }],
+      ['move_note', { noteIds: [a], deckId: deck }],
+      ['archive_note', { id: b }],
+      ['delete_note', { id: c }],
+    );
+    const batch = await apply(threadId, review);
+    await sync(server);
+    const created = notesTitled('Spindles')[0]!.id;
+    expect(server.get(a)).toMatchObject({ title: 'Sleep stages', topicId: deck });
+
+    expect(await undo(batch!)).toEqual({ kept: 0 });
+    await sync(server);
+
+    expect(server.get(a)).toMatchObject({ title: 'Sleep', tags: ['rest'], topicId: null });
+    expect(server.get(b)).toMatchObject({ isArchived: false });
+    expect(server.get(c)).toMatchObject({ _deleted: false });
+    expect(server.get(created)).toMatchObject({ _deleted: true });
+  });
+
+  it('leaves a field a sync has changed since, counts it, and restores the rest', async () => {
+    const server = contentServer(userId!);
+    const a = seedNote({ title: 'Sleep', tags: ['rest'] });
+    const b = seedNote({ title: 'Dreams' });
+    await sync(server);
+    const threadId = await startThread();
+    const review = await propose(
+      threadId,
+      ['update_note', { id: a, title: 'Sleep stages', addTags: ['sleep'] }],
+      ['update_note', { id: b, title: 'REM' }],
+    );
+    const batch = await apply(threadId, review);
+    await sync(server);
+    server.save({ id: a, title: 'Sleep, from the phone', updatedAt: Date.now() + 1000 });
+    await sync(server);
+
+    expect(await undo(batch!)).toEqual({ kept: 1 });
+
+    expect(stored(a)).toMatchObject({ title: 'Sleep, from the phone', tags: ['rest'] });
+    expect(stored(b)).toMatchObject({ title: 'Dreams' });
+  });
+
+  it('keeps a note it created that has been edited since', async () => {
+    const threadId = await startThread();
+    const review = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
+    const batch = await apply(threadId, review);
+    const created = notesTitled('Spindles')[0]!.id;
+    await storage.write('editNote', userId!, created, { title: 'Spindles', content: 'Bursts in N2, 11–16 Hz.' });
+
+    expect(await undo(batch!)).toEqual({ kept: 1 });
+
+    expect(stored(created)).toMatchObject({ content: 'Bursts in N2, 11–16 Hz.', _deleted: false });
+  });
+
+  it('changes nothing when a write fails part-way through', async () => {
+    const a = seedNote({ title: 'Sleep' });
+    const b = seedNote({ title: 'Dreams' });
+    const threadId = await startThread();
+    const review = await propose(threadId, ['update_note', { id: a, title: 'Sleep stages' }], ['update_note', { id: b, title: 'REM' }]);
+    const batch = await apply(threadId, review);
+    failWritesTo(b);
+
+    await expect(undo(batch!)).rejects.toThrow();
+
+    expect(stored(a)).toMatchObject({ title: 'Sleep stages' });
+  });
+});

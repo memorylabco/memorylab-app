@@ -2,12 +2,14 @@ import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langcha
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { Command, END, GraphInterrupt, START, StateGraph } from '@langchain/langgraph';
 
+import type { AppliedBatch } from './changes';
 import { StorageCheckpointSaver } from './checkpointSaver';
 import { ask, outsideAnyRun } from './interrupts';
 import type { AgentContext } from './context';
 import { signedInUser } from './context';
 import { operationPlan } from './plans';
 import { toServerMessages } from './serverMessages';
+import { stagingStorage } from './staging';
 import { AgentState, type AgentStateType, type QuizSession } from './state';
 import { agentTools, WRITE_TOOLS } from './tools';
 import type { StartQuizArgs } from './tools/interaction';
@@ -27,6 +29,8 @@ export type RunCallbacks = {
   onToolEnd?(name: string, ok: boolean): void;
   /** Called when the agent stops for the user; the run then returns '' and waits for `resume`. */
   onInterrupt?(payload: InterruptPayload): void;
+  /** Called once the user's approved changes are saved, with what Undo needs to put back. */
+  onApplied?(batch: AppliedBatch): void;
 };
 
 export type SendOptions = RunCallbacks & {
@@ -70,9 +74,19 @@ function nextDifficulty(difficulty: QuizDifficulty, correct: boolean): QuizDiffi
 
 const lastMessage = (state: AgentStateType) => state.messages[state.messages.length - 1] as AIMessage;
 
-/** The Study AI for one signed-in session: its tools read and write through storage, and threads are `thread` documents. */
-export function createStudyAgent(context: AgentContext, { writes = true }: { writes?: boolean } = {}) {
-  const tools = agentTools(context).filter((tool) => writes || !WRITE_TOOLS.has(tool.name));
+/**
+ * The Study AI for one signed-in session: its tools read and write through storage, and threads are `thread` documents.
+ * `writes` names the write tools the model is offered, or gives all or none.
+ */
+export function createStudyAgent(context: AgentContext, { writes = true }: { writes?: boolean | readonly string[] } = {}) {
+  const offered = (name: string) => !WRITE_TOOLS.has(name) || (Array.isArray(writes) ? writes.includes(name) : writes === true);
+  // A turn's writes wait in a batch while its tools run, and are saved together.
+  const staging = stagingStorage(context.storage);
+  // Write tools read the turn's earlier changes; read tools read the content as it was before the turn.
+  const writing = agentTools({ ...context, storage: staging.tools });
+  const tools = agentTools(context)
+    .map((tool) => (WRITE_TOOLS.has(tool.name) ? writing.find((candidate) => candidate.name === tool.name)! : tool))
+    .filter((tool) => offered(tool.name));
   const definitions = tools.map((tool) => tool.definition);
 
   // One run goes at a time, as the screen allows one message in flight.
@@ -94,6 +108,13 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
   const emitToolEnd = (name: string, ok: boolean) => {
     try {
       callbacks.onToolEnd?.(name, ok);
+    } catch {
+      // A screen's failure doesn't stop the run.
+    }
+  };
+  const emitApplied = (batch: AppliedBatch) => {
+    try {
+      callbacks.onApplied?.(batch);
     } catch {
       // A screen's failure doesn't stop the run.
     }
@@ -132,10 +153,18 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
     const declined: string[] = [];
     const results: HumanMessage[] = [];
     const overrides: Record<string, Record<string, unknown>> = {};
+    const plans: OperationPlan[] = [];
+    for (const call of writes) plans.push(await operationPlan(context, call.name, call.args));
+    const answered = new Map<number, OperationDecision>();
 
     for (const [index, call] of writes.entries()) {
-      const plan = await operationPlan(context, call.name, call.args);
-      const decision = ask<OperationDecision>(config, { type: 'operation-review', value: plan, index, total: writes.length });
+      const plan = plans[index]!;
+      let decision = answered.get(index);
+      if (!decision) {
+        decision = ask<OperationDecision>(config, { type: 'operation-review', value: plan, index, total: writes.length, plans });
+        const later = Array.isArray(decision.later) ? decision.later : [];
+        later.forEach((next, offset) => answered.set(index + 1 + offset, next));
+      }
       const approved = (decision.approvedActions?.length ?? 0) > 0;
       let finalPlan: OperationPlan = plan;
       if (!approved) {
@@ -155,7 +184,7 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
       results.push(
         new HumanMessage({
           content: '',
-          additional_kwargs: { operationResult: { plan: finalPlan, approved, index, total: writes.length } },
+          additional_kwargs: { operationResult: { plan: finalPlan, approved, index, total: writes.length, call: call.id } },
         }),
       );
     }
@@ -170,8 +199,10 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
 
     const calls = lastMessage(state).tool_calls ?? [];
     const answered = new Map<string, ToolMessage>();
+    const changed = new Set<string>();
     // A question stops the node, which runs again from the start once it's answered, so questions go before any change.
     const order = [...calls.filter((call) => call.name === 'ask_user'), ...calls.filter((call) => call.name !== 'ask_user')];
+    staging.open();
     for (const call of order) {
       if (declined.has(call.id!)) {
         answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content: 'User declined.' }));
@@ -182,10 +213,12 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
         answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content: `Unknown tool: ${call.name}` }));
         continue;
       }
+      const before = staging.size();
       try {
         emitStatus(TOOL_STATUS[call.name] ?? `Running ${call.name}...`);
         const args = overrides[call.id!] ? { ...call.args, ...overrides[call.id!] } : call.args;
         const result: unknown = await tool.run.invoke({ id: call.id, name: call.name, args, type: 'tool_call' }, config);
+        if (staging.size() > before) changed.add(call.id!);
         const answer =
           result instanceof ToolMessage
             ? result
@@ -217,20 +250,43 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
           };
         }
       } catch (error) {
-        if (error instanceof GraphInterrupt) throw error;
+        if (error instanceof GraphInterrupt) {
+          // The node runs again from the start once the question is answered.
+          staging.close();
+          throw error;
+        }
+        staging.dropAfter(before);
         emitToolEnd(call.name, false);
-        answered.set(
-          call.id!,
-          new ToolMessage({
-            tool_call_id: call.id!,
-            content: `Tool error: ${error instanceof Error ? error.message : String(error)}`,
-          }),
-        );
+        answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content: `Tool error: ${messageOf(error)}` }));
       }
     }
+    const writes = staging.close();
+
+    let batch: string | undefined;
+    let failed = false;
+    if (writes.length > 0) {
+      try {
+        const changes = await context.storage.write('applyStudyAiChanges', signedInUser(context), writes);
+        batch = crypto.randomUUID();
+        emitApplied({ id: batch, changes });
+      } catch (error) {
+        failed = true;
+        for (const id of changed) {
+          const content = `Tool error: Nothing was changed, as the changes couldn't be saved: ${messageOf(error)}`;
+          answered.set(id, new ToolMessage({ tool_call_id: id, content }));
+        }
+      }
+    }
+    const reviewed = (state.pendingOperationResults ?? []).map((message) => {
+      const result = message.additional_kwargs?.operationResult as Record<string, unknown> | undefined;
+      if (!result?.approved) return message;
+      // A tool that failed, or found nothing to change, made no change.
+      const outcome = !changed.has(result.call as string) ? { unchanged: true } : failed ? { failed: true } : { batch };
+      return new HumanMessage({ content: '', additional_kwargs: { operationResult: { ...result, ...outcome } } });
+    });
 
     return {
-      messages: [...calls.map((call) => answered.get(call.id!)!), ...clarifications, ...(state.pendingOperationResults ?? [])],
+      messages: [...calls.map((call) => answered.get(call.id!)!), ...clarifications, ...reviewed],
       pendingDeclinedIds: [],
       pendingOperationResults: [],
       pendingArgOverrides: {},
@@ -370,6 +426,7 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
     callbacks = {
       onStatus: run.onStatus,
       onToolEnd: run.onToolEnd,
+      onApplied: run.onApplied,
       onToken: (token) => {
         text += token;
         run.onToken?.(token);
@@ -488,7 +545,17 @@ function history(messages: BaseMessage[]): Message[] {
         });
         continue;
       }
-      const operation = kwargs.operationResult as { plan: OperationPlan; approved: boolean; index?: number; total?: number } | undefined;
+      const operation = kwargs.operationResult as
+        | {
+            plan: OperationPlan;
+            approved: boolean;
+            index?: number;
+            total?: number;
+            batch?: string;
+            failed?: boolean;
+            unchanged?: boolean;
+          }
+        | undefined;
       if (operation) {
         result.push({
           role: 'operation-result',
@@ -497,6 +564,9 @@ function history(messages: BaseMessage[]): Message[] {
           approved: operation.approved,
           index: operation.index ?? 0,
           total: operation.total ?? 1,
+          ...(operation.batch ? { batch: operation.batch } : {}),
+          ...(operation.failed ? { failed: true } : {}),
+          ...(operation.unchanged ? { unchanged: true } : {}),
         });
         continue;
       }
@@ -537,3 +607,5 @@ function history(messages: BaseMessage[]): Message[] {
   }
   return result;
 }
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

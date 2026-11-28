@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
+import type { AppliedChange } from '../agent/changes';
 import type { InterruptPayload, Message } from '../agent/types';
 import { useAuth } from '../auth/AuthProvider';
 import { contentApiUrl } from '../auth/config';
@@ -46,6 +47,11 @@ const shortQuote = (quote: string) => {
 
 const starting: Working = { text: '', steps: [], current: 'Thinking' };
 
+export type UndoState = { status: 'ready' } | { status: 'undoing' } | { status: 'undone'; kept: number } | { status: 'failed' };
+
+// What each batch applied in this page replaced, so Undo works until the page closes, whether or not the panel stays open.
+const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo: UndoState }>();
+
 /** Study AI's conversation in the panel: the agent loads when the panel first opens. */
 export function useStudyAi({ place, online }: { place: Place; online: boolean }) {
   const storage = useStorage();
@@ -69,6 +75,7 @@ export function useStudyAi({ place, online }: { place: Place; online: boolean })
   // Moves on when the user stops, switches thread or closes the panel, so a run still being prepared doesn't start.
   const generation = useRef(0);
   const agent = useRef<Session['agent'] | null>(null);
+  const [, batchesChanged] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
     if (!user) return;
@@ -191,6 +198,9 @@ export function useStudyAi({ place, online }: { place: Place; online: boolean })
           asked = true;
           setQuestion(payload);
         },
+        onApplied: (batch) => {
+          batches.set(batch.id, { userId, changes: batch.changes, undo: { status: 'ready' } });
+        },
       });
     } finally {
       // A Stop pressed after the run ended, while its history is read, stopped nothing.
@@ -279,6 +289,25 @@ export function useStudyAi({ place, online }: { place: Place; online: boolean })
     return exclusive(null, (current) => run(id, current, (callbacks) => session!.agent.resume(id, value, callbacks)));
   }
 
+  function undoState(batch: string | undefined): UndoState | undefined {
+    const applied = batch ? batches.get(batch) : undefined;
+    return applied?.userId === userId ? applied.undo : undefined;
+  }
+
+  async function undo(batch: string) {
+    const applied = batches.get(batch);
+    if (!applied || applied.userId !== userId || applied.undo.status === 'undoing' || applied.undo.status === 'undone') return;
+    applied.undo = { status: 'undoing' };
+    batchesChanged();
+    try {
+      const { kept } = await storage.write('undoStudyAiChanges', userId, applied.changes);
+      applied.undo = { status: 'undone', kept };
+    } catch {
+      applied.undo = { status: 'failed' };
+    }
+    batchesChanged();
+  }
+
   function leave(next: string | null) {
     if (busy) stop();
     generation.current++;
@@ -321,6 +350,8 @@ export function useStudyAi({ place, online }: { place: Place; online: boolean })
     stop,
     newThread,
     openThread,
+    undoState,
+    undo,
   };
 }
 

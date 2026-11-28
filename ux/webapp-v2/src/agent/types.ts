@@ -24,12 +24,23 @@ export type OperationAction = {
 export type OperationPlan = { description: string; actions: OperationAction[] };
 
 /** The user's answer to an operation review: no actions declines it. */
-export type OperationDecision = { approvedActions: OperationAction[] };
+export type OperationDecision = {
+  approvedActions: OperationAction[];
+  /** The answers to the turn's later reviews, which are then not asked. */
+  later?: OperationDecision[];
+};
 
 /** What the agent stops to ask the user; resume it with the answer. */
 export type InterruptPayload =
   | { type: 'clarification'; value: Omit<Question, 'correctAnswer'>[] }
-  | { type: 'operation-review'; value: OperationPlan; index: number; total: number }
+  | {
+      type: 'operation-review';
+      value: OperationPlan;
+      index: number;
+      total: number;
+      /** Every review of the turn, this one included, so one card can show them all. */
+      plans?: OperationPlan[];
+    }
   | {
       type: 'quiz-question';
       value: { question: Omit<Question, 'correctAnswer'>; correctAnswer: string; index: number; total: number };
@@ -48,5 +59,18 @@ export type Message =
       index: number;
       total: number;
     }
-  | { role: 'operation-result'; content: string; plan: OperationPlan; approved: boolean; index: number; total: number }
+  | {
+      role: 'operation-result';
+      content: string;
+      plan: OperationPlan;
+      approved: boolean;
+      index: number;
+      total: number;
+      /** The batch an approved change was applied in. */
+      batch?: string;
+      /** True when the batch couldn't be saved, so nothing was changed. */
+      failed?: boolean;
+      /** True when an approved change's tool failed, or found nothing to change. */
+      unchanged?: boolean;
+    }
   | { role: 'clarification-result'; content: string; question: string; answer: string };

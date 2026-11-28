@@ -10,6 +10,7 @@ import { useQuery } from '../storage/StorageProvider';
 import { Reply } from './Reply';
 import { useScreenContext, type ScreenContext } from './screenContext';
 import type { ThreadOutline } from './threads';
+import { ProposedChanges, ReviewedChanges } from './ChangesCard';
 import { useMainSelection } from './useMainSelection';
 import { useStudyAi, type Level, type StudyAi } from './useStudyAi';
 import './StudyAi.css';
@@ -101,12 +102,25 @@ function Bubble({ message }: { message: Message }) {
       );
     }
     case 'operation-result':
-      return (
-        <p className="study-ai-note">
-          {message.plan.description}: {message.approved ? 'applied' : 'declined'}
-        </p>
-      );
+      // The conversation shows a turn's results together, as one card.
+      return null;
   }
+}
+
+type Result = Extract<Message, { role: 'operation-result' }>;
+
+/** The history, with each turn's reviewed changes gathered into one entry that ends at `last`, the index of its last message. */
+function entries(history: Message[]) {
+  const shown: ({ message: Message; last: number } | { results: Result[]; last: number })[] = [];
+  history.forEach((message, index) => {
+    const previous = shown.at(-1);
+    if (message.role !== 'operation-result') shown.push({ message, last: index });
+    else if (previous && 'results' in previous && previous.last === index - 1 && message.index > 0) {
+      previous.results.push(message);
+      previous.last = index;
+    } else shown.push({ results: [message], last: index });
+  });
+  return shown;
 }
 
 function Steps({ working }: { working: NonNullable<StudyAi['working']> }) {
@@ -131,6 +145,7 @@ function Steps({ working }: { working: NonNullable<StudyAi['working']> }) {
 function Question({ question, onAnswer, disabled }: { question: InterruptPayload; onAnswer: (value: unknown) => void; disabled: boolean }) {
   const [text, setText] = useState('');
   const field = useId();
+  if (question.type === 'operation-review') return <ProposedChanges review={question} disabled={disabled} onAnswer={onAnswer} />;
   if (question.type === 'quiz-question') {
     return (
       <div className="study-ai-question">
@@ -175,14 +190,21 @@ function Conversation({ ai }: { ai: StudyAi }) {
       {keptAfter(0).map((entry, i) => (
         <Reply key={`k0-${i}`} markdown={entry.text} />
       ))}
-      {ai.history.map((message, index) => (
-        <Fragment key={index}>
-          <Bubble message={message} />
-          {keptAfter(index + 1).map((entry, i) => (
-            <Reply key={`k${index}-${i}`} markdown={entry.text} />
-          ))}
-        </Fragment>
-      ))}
+      {entries(ai.history).map((entry) => {
+        const batch = 'results' in entry ? entry.results.find((result) => result.batch)?.batch : undefined;
+        return (
+          <Fragment key={entry.last}>
+            {'results' in entry ? (
+              <ReviewedChanges results={entry.results} undo={ai.undoState(batch)} onUndo={() => batch && void ai.undo(batch)} />
+            ) : (
+              <Bubble message={entry.message} />
+            )}
+            {keptAfter(entry.last + 1).map((kept, i) => (
+              <Reply key={`k${entry.last}-${i}`} markdown={kept.text} />
+            ))}
+          </Fragment>
+        );
+      })}
       {ai.sentText !== null && ai.history.at(-1)?.content !== ai.sentText && <div className="study-ai-user">{ai.sentText}</div>}
       {ai.working && <Steps working={ai.working} />}
       {ai.working?.text && <Reply markdown={ai.working.text} />}

@@ -1,10 +1,12 @@
-import { createDocument, createNote, storePull, type Database } from '@memorylab/storage';
+import { createDocument, createNote, getDocument, storePull, updateDocument, type Database } from '@memorylab/storage';
+import { content } from '@memorylab/storage/schema';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WRITE_TOOLS } from '../agent/tools';
 import extensionThread from '../agent/test/extensionThread.json';
 import { completionReply, fakeAiEndpoint, finishingReply, generatingReply, streamReply } from '../agent/test/fakeAiEndpoint';
 import { AuthProvider } from '../auth/AuthProvider';
@@ -45,7 +47,7 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ()
   const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
   const userId = signedInId(firebase);
   ai = fakeAiEndpoint(contentApiUrl, (token) => firebase.verifyIdToken(token)?.id === userId);
-  const { db, storage, hold, holdReads } = testStorage();
+  const { db, storage, hold, holdReads, refuseNext } = testStorage();
   seed(db, userId);
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
@@ -59,7 +61,7 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ()
       </StorageProvider>
     </StrictMode>,
   );
-  return { db, userId, router, hold, holdReads };
+  return { db, userId, router, hold, holdReads, refuseNext };
 }
 
 const panel = () => screen.getByRole('complementary', { name: 'Study AI' });
@@ -635,4 +637,206 @@ describe('offline', () => {
     expect(within(panel()).getByText('Mitochondria make')).toBeInTheDocument();
     expect(within(panel()).getByRole('heading', { name: 'Study AI needs a connection' })).toBeInTheDocument();
   });
+});
+
+describe('changes it proposes', () => {
+  const toolCalls = (...calls: [string, Record<string, unknown>][]) =>
+    streamReply({ toolCalls: calls.map(([name, args], i) => ({ id: `call_${i + 1}`, name, arguments: JSON.stringify(args) })) });
+
+  const seedSleep = (db: Database, userId: string) => {
+    createDocument(db, { id: 'rest', userId, contentType: 'deck', title: 'Rest' });
+    createNote(db, userId, 'sleep', { title: 'Sleep', content: 'Stages of sleep.', tags: ['brain'], topicId: null, isArchived: false });
+    createNote(db, userId, 'naps', { title: 'Naps', content: 'Short sleep.', tags: [], topicId: null, isArchived: false });
+  };
+
+  const card = (name: string | RegExp) => within(panel()).findByRole('group', { name });
+  const toolAnswers = () => lastSent().body.messages.filter((message) => message.role === 'tool').map((message) => message.content);
+  const notesTitled = (db: Database, userId: string, title: string) =>
+    db
+      .select()
+      .from(content)
+      .all()
+      .filter((row) => row.userId === userId && row.document.title === title && !row.deleted);
+
+  it("shows the turn's changes in one card, changes nothing until Apply, then applies them all", async () => {
+    const { db, userId } = openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['move_note', { noteIds: ['sleep'], deckId: 'rest' }], ['update_note', { id: 'naps', addTags: ['rest'] }]));
+    await ask(user, 'Tidy up my sleep notes');
+
+    const review = await card('2 changes to review');
+    expect(review).toHaveTextContent('Move 1 note to Rest');
+    expect(review).toHaveTextContent('Edit Naps');
+    expect(getDocument(db, userId, 'sleep')).toMatchObject({ topicId: null });
+
+    ai.reply(STREAM, streamReply({ content: 'Done.' }));
+    await user.click(within(review).getByRole('button', { name: 'Apply 2 changes' }));
+
+    await within(panel()).findByText('Done.');
+    expect(await card('2 changes applied')).toBeInTheDocument();
+    expect(getDocument(db, userId, 'sleep')).toMatchObject({ topicId: 'rest' });
+    expect(getDocument(db, userId, 'naps')).toMatchObject({ tags: ['rest'] });
+  });
+
+  it('applies only the changes left ticked, with the new note as edited', async () => {
+    const { db, userId } = openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.' }], ['archive_note', { id: 'naps' }]));
+    await ask(user, 'Add a note on spindles and archive naps');
+    const review = await card('2 changes to review');
+
+    await user.click(within(review).getByRole('button', { name: 'Edit' }));
+    await user.click(within(review).getByRole('checkbox', { name: 'Archive Naps' }));
+    const title = within(review).getByRole('textbox', { name: 'Title' });
+    await user.clear(title);
+    await user.type(title, 'Sleep spindles');
+    ai.reply(STREAM, streamReply({ content: 'Added.' }));
+    await user.click(within(review).getByRole('button', { name: 'Apply 1 change' }));
+
+    await within(panel()).findByText('Added.');
+    expect(notesTitled(db, userId, 'Sleep spindles')).toHaveLength(1);
+    expect(notesTitled(db, userId, 'Spindles')).toHaveLength(0);
+    expect(toolAnswers()).toEqual([expect.stringContaining('Sleep spindles'), 'User declined.']);
+    expect(getDocument(db, userId, 'naps')).toMatchObject({ isArchived: false });
+  });
+
+  it('applies nothing on Cancel, and tells Study AI each change was declined', async () => {
+    const { db, userId } = openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['archive_note', { id: 'sleep' }], ['archive_note', { id: 'naps' }]));
+    await ask(user, 'Archive my sleep notes');
+    const review = await card('2 changes to review');
+
+    ai.reply(STREAM, streamReply({ content: 'Left as they are.' }));
+    await user.click(within(review).getByRole('button', { name: 'Cancel' }));
+
+    await within(panel()).findByText('Left as they are.');
+    expect(await card('Changes cancelled')).toBeInTheDocument();
+    expect(toolAnswers()).toEqual(['User declined.', 'User declined.']);
+    expect(getDocument(db, userId, 'sleep')).toMatchObject({ isArchived: false });
+  });
+
+  it('applies a change once when Apply is clicked twice', async () => {
+    const { db, userId } = openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]));
+    await ask(user, 'Add a note on spindles');
+    const review = await card('1 change to review');
+
+    ai.reply(STREAM, streamReply({ content: 'Added.' }));
+    await user.dblClick(within(review).getByRole('button', { name: 'Apply 1 change' }));
+
+    await within(panel()).findByText('Added.');
+    expect(notesTitled(db, userId, 'Spindles')).toHaveLength(1);
+  });
+
+  it('undoes the whole batch with Undo', async () => {
+    const { db, userId } = openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['move_note', { noteIds: ['sleep'], deckId: 'rest' }], ['update_note', { id: 'naps', title: 'Power naps' }]));
+    await ask(user, 'Tidy up my sleep notes');
+    ai.reply(STREAM, streamReply({ content: 'Done.' }));
+    await user.click(within(await card('2 changes to review')).getByRole('button', { name: 'Apply 2 changes' }));
+    const applied = await card('2 changes applied');
+
+    await user.click(within(applied).getByRole('button', { name: 'Undo' }));
+
+    expect(await card('Changes undone')).toBeInTheDocument();
+    expect(getDocument(db, userId, 'sleep')).toMatchObject({ topicId: null });
+    expect(getDocument(db, userId, 'naps')).toMatchObject({ title: 'Naps' });
+  });
+
+  it('leaves an edit made since in place on Undo, and says so', async () => {
+    const { db, userId } = openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(
+      STREAM,
+      toolCalls(['update_note', { id: 'sleep', title: 'Sleep stages', addTags: ['rest'] }], ['update_note', { id: 'naps', title: 'Power naps' }]),
+    );
+    await ask(user, 'Rename my sleep notes');
+    ai.reply(STREAM, streamReply({ content: 'Done.' }));
+    await user.click(within(await card('2 changes to review')).getByRole('button', { name: 'Apply 2 changes' }));
+    const applied = await card('2 changes applied');
+    // As another tab would.
+    updateDocument(db, userId, 'sleep', { title: 'Sleep, renamed by hand' });
+
+    await user.click(within(applied).getByRole('button', { name: 'Undo' }));
+
+    expect(await card('Changes undone')).toHaveTextContent('1 item changed since');
+    expect(getDocument(db, userId, 'sleep')).toMatchObject({ title: 'Sleep, renamed by hand', tags: ['brain'] });
+    expect(getDocument(db, userId, 'naps')).toMatchObject({ title: 'Naps' });
+  });
+
+  it("says when an approved change wasn't made", async () => {
+    const { db, userId } = openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: 'rest' }], ['archive_note', { id: 'naps' }]));
+    await ask(user, 'Add a note on spindles and archive naps');
+    const review = await card('2 changes to review');
+    // As another tab would.
+    updateDocument(db, userId, 'rest', { _deleted: true });
+
+    ai.reply(STREAM, streamReply({ content: 'The deck is gone.' }));
+    await user.click(within(review).getByRole('button', { name: 'Apply 2 changes' }));
+
+    const applied = await card('1 change applied');
+    expect(applied).toHaveTextContent('1 change wasn’t made.');
+    expect(applied).toHaveTextContent('Archive Naps');
+    expect(applied).not.toHaveTextContent('Create note Spindles');
+  });
+
+  it('says nothing was changed when the changes could not be saved', async () => {
+    const { db, userId, refuseNext } = openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['archive_note', { id: 'sleep' }]));
+    await ask(user, 'Archive sleep');
+    refuseNext('applyStudyAiChanges');
+
+    ai.reply(STREAM, streamReply({ content: 'That failed.' }));
+    await user.click(within(await card('1 change to review')).getByRole('button', { name: 'Apply 1 change' }));
+
+    expect(await card('Changes not applied')).toHaveTextContent('Nothing was changed.');
+    expect(getDocument(db, userId, 'sleep')).toMatchObject({ isArchived: false });
+  });
+
+  it('shows a card for each write tool it offers Study AI', async () => {
+    openApp('/', (db, userId) => {
+      seedSleep(db, userId);
+      createDocument(db, { id: 'health', userId, contentType: 'topic', title: 'Health' });
+    });
+    const examples: Record<string, [Record<string, unknown>, string]> = {
+      create_note: [{ title: 'Spindles', content: 'Bursts.', deckId: 'rest' }, 'Create note Spindles in Rest'],
+      update_note: [{ id: 'sleep', title: 'Sleep stages' }, 'Edit SleepRename to “Sleep stages”'],
+      move_note: [{ noteIds: ['sleep'], deckId: 'rest' }, 'Move 1 note to Rest'],
+      bulk_update_notes: [{ noteIds: ['sleep', 'naps'], addTags: ['rest'] }, 'Change 2 notes: add #rest'],
+      archive_note: [{ id: 'sleep' }, 'Archive Sleep'],
+      delete_note: [{ id: 'sleep' }, 'Delete Sleep'],
+      create_topic: [{ title: 'Health' }, 'Create topic Health'],
+      create_deck: [{ title: 'Naps', topicId: 'health' }, 'Create deck Naps in Health'],
+    };
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ content: 'Hello.' }));
+    await ask(user, 'Hi');
+    await within(panel()).findByText('Hello.');
+    const offered = lastSent().body.tools!.map((tool) => tool.name).filter((name) => WRITE_TOOLS.has(name));
+    expect(offered).not.toEqual([]);
+
+    for (const name of offered) {
+      expect(examples, `no example for ${name}`).toHaveProperty(name);
+      const [args, line] = examples[name]!;
+      await user.click(within(panel()).getByRole('button', { name: 'Start a new thread' }));
+      ai.reply(STREAM, toolCalls([name, args]));
+      await ask(user, `Try ${name}`);
+      expect(await card('1 change to review')).toHaveTextContent(line);
+    }
+  }, 30_000);
 });

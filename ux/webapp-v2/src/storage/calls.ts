@@ -43,6 +43,7 @@ import {
   type Database,
 } from '@memorylab/storage';
 
+import { applyStudyAiChanges, undoStudyAiChanges } from '../agent/changes';
 import { archiveContent } from '../archive/archiveContent';
 import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
 import { deckContent, deckSearch } from '../decks/deckContent';
@@ -99,6 +100,7 @@ export const reads = {
 /** The storage functions a screen can write with by name; each one but `unseenWrites` makes every tab read again. */
 export const writes = {
   acceptDeckSuggestion,
+  applyStudyAiChanges,
   archiveDeck,
   archiveNote,
   archiveNotes,
@@ -134,6 +136,7 @@ export const writes = {
   tagNotes,
   unarchiveNotes,
   unarchivePage,
+  undoStudyAiChanges,
   updateDocument,
 };
 

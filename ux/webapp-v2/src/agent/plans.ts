@@ -96,13 +96,13 @@ export async function operationPlan(
       const count = noteIds.length;
       return {
         description: `Move ${count} note${count !== 1 ? 's' : ''} to deck "${deckTitle}"`,
-        actions: [{ type: 'move_note', label, payload: { notes: label, deckTitle }, ...withBefore(before) }],
+        actions: [{ type: 'move_note', label, payload: { notes: label, deckTitle, count }, ...withBefore(before) }],
       };
     }
     case 'bulk_update_notes': {
       const noteIds = args.noteIds as string[];
       const { label } = await notesLabel(noteIds);
-      const payload: Record<string, unknown> = {};
+      const payload: Record<string, unknown> = { count: noteIds.length };
       if (label) payload.notes = label;
       const changes: string[] = [];
       if (args.addTags) {

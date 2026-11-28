@@ -89,7 +89,12 @@ export async function startContentApi({ userId, upstream }: { userId: string; up
     return { status: 204 };
   }
 
-  const http = createServer((req, res) => void handle(req, res));
+  const http = createServer((req, res) => {
+    handle(req, res).catch((error: unknown) => {
+      // A page that reloads cuts off its sync request as it is read.
+      if (!req.aborted && !req.destroyed) throw error;
+    });
+  });
   await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
   const { port } = http.address() as AddressInfo;
 

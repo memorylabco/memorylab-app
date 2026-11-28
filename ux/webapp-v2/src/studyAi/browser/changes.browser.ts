@@ -1,0 +1,111 @@
+import type { Page } from '@playwright/test';
+
+import { expect, test, type AppTab } from '../../storage/browser/fixtures';
+import { fakeAiRoute } from './fakeAiRoute';
+
+const TOKEN = 'browser-token';
+
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Study AI' });
+const card = (page: Page, name: string) => panel(page).getByRole('group', { name });
+
+async function ask(page: Page, question: string) {
+  const box = panel(page).getByRole('textbox', { name: 'Ask Study AI' });
+  await expect(box).toBeEnabled({ timeout: 15_000 });
+  await box.fill(question);
+  await panel(page).getByRole('button', { name: 'Send' }).click();
+}
+
+const call = (id: string, name: string, args: Record<string, unknown>) => ({ id, name, arguments: JSON.stringify(args) });
+
+// The thread is named after its first message, as the fake gives no title.
+async function reopenAfterReload(tab: AppTab, thread: string) {
+  await tab.page.reload();
+  await tab.page.waitForFunction(() => 'app' in window);
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await panel(tab.page).getByRole('button', { name: 'New thread', exact: true }).click();
+  await tab.page.getByRole('menuitem', { name: new RegExp(thread) }).click();
+}
+
+const titled = async (tab: AppTab, title: string) => (await tab.read('allNotes', 'alice')).filter((note) => note.title === title);
+
+test('a change waits through a reload, applies once, and Undo after a sync puts the originals back on the server', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN, syncEveryMs: 300 });
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'sleep', { title: 'Sleep', content: 'Stages of sleep.', tags: ['brain'], topicId: null, isArchived: false });
+  await expect.poll(() => api.server.get('sleep')?.title).toBe('Sleep');
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  ai.callTools([
+    call('call_1', 'create_note', { title: 'Spindles', content: 'Bursts in N2.' }),
+    call('call_2', 'update_note', { id: 'sleep', title: 'Sleep stages', addTags: ['rest'] }),
+  ]);
+  await ask(tab.page, 'Tidy up sleep');
+  await expect(card(tab.page, '2 changes to review')).toBeVisible();
+
+  await reopenAfterReload(tab, 'Tidy up sleep');
+  ai.reply('Done.');
+  await card(tab.page, '2 changes to review').getByRole('button', { name: 'Apply 2 changes' }).click();
+
+  await expect(panel(tab.page)).toContainText('Done.');
+  expect(await titled(tab, 'Spindles')).toHaveLength(1);
+  await expect.poll(() => api.server.get('sleep')?.title).toBe('Sleep stages');
+  const created = (await titled(tab, 'Spindles'))[0]!.id;
+  await expect.poll(() => api.server.get(created)?._deleted).toBe(false);
+
+  await card(tab.page, '2 changes applied').getByRole('button', { name: 'Undo' }).click();
+
+  await expect(card(tab.page, 'Changes undone')).toBeVisible();
+  await expect.poll(() => api.server.get('sleep')?.title).toBe('Sleep');
+  expect(api.server.get('sleep')?.tags).toEqual(['brain']);
+  await expect.poll(() => api.server.get(created)?._deleted).toBe(true);
+});
+
+test('Cancel after a reload applies nothing, and tells Study AI', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'naps', { title: 'Naps', content: 'Short sleep.', tags: [], topicId: null, isArchived: false });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  ai.callTools([call('call_1', 'archive_note', { id: 'naps' })]);
+  await ask(tab.page, 'Archive naps');
+  await expect(card(tab.page, '1 change to review')).toBeVisible();
+
+  await reopenAfterReload(tab, 'Archive naps');
+  ai.reply('Left it.');
+  await card(tab.page, '1 change to review').getByRole('button', { name: 'Cancel' }).click();
+
+  await expect(panel(tab.page)).toContainText('Left it.');
+  await expect(card(tab.page, 'Changes cancelled')).toBeVisible();
+  expect(await tab.read('getDocument', 'alice', 'naps')).toMatchObject({ isArchived: false });
+  expect(ai.stream().at(-1)!.body.messages).toContainEqual(expect.objectContaining({ role: 'tool', content: 'User declined.' }));
+});
+
+test('an edit after a reload applies as edited', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'naps', { title: 'Naps', content: 'Short sleep.', tags: [], topicId: null, isArchived: false });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  ai.callTools([
+    call('call_1', 'create_note', { title: 'Spindles', content: 'Bursts in N2.' }),
+    call('call_2', 'archive_note', { id: 'naps' }),
+  ]);
+  await ask(tab.page, 'Spindles and naps');
+  await expect(card(tab.page, '2 changes to review')).toBeVisible();
+
+  await reopenAfterReload(tab, 'Spindles and naps');
+  const review = card(tab.page, '2 changes to review');
+  await review.getByRole('button', { name: 'Edit' }).click();
+  await review.getByRole('checkbox', { name: 'Archive Naps' }).uncheck();
+  await review.getByRole('textbox', { name: 'Title' }).fill('Sleep spindles');
+  ai.reply('Added.');
+  await review.getByRole('button', { name: 'Apply 1 change' }).click();
+
+  await expect(panel(tab.page)).toContainText('Added.');
+  expect(await titled(tab, 'Sleep spindles')).toHaveLength(1);
+  expect(await titled(tab, 'Spindles')).toHaveLength(0);
+  expect(await tab.read('getDocument', 'alice', 'naps')).toMatchObject({ isArchived: false });
+});
