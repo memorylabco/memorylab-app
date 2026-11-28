@@ -56,6 +56,8 @@ export const AskSelection = Extension.create<Record<string, never>, AskStorage>(
           },
           handleKeyDown(view, event) {
             if (event.isComposing || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'j' || !withShortcutKey(event)) return false;
+            // The browser tells the editor of a new selection in a task of its own, which this key can come before.
+            view.dom.ownerDocument.dispatchEvent(new Event('selectionchange'));
             const { selection, doc } = view.state;
             if (!storage.onAsk || selection.empty || selection instanceof NodeSelection) return false;
             const { from, to } = TextSelection.between(doc.resolve(selection.from), doc.resolve(selection.to));

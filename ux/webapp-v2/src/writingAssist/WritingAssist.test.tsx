@@ -79,8 +79,9 @@ function textNodeWith(body: HTMLElement, text: string) {
   throw new Error(`No text node holds “${text}”`);
 }
 
-// jsdom lays out no text, so a selection is made as a drag across the text would leave it.
-async function select(body: HTMLElement, text: string) {
+// jsdom lays out no text, so a selection is made as a drag across the text would leave it. A browser tells the editor
+// of it in a task of its own, which a key pressed straight after can come before.
+async function select(body: HTMLElement, text: string, { told = true } = {}) {
   const user = userEvent.setup();
   await user.click(body);
   const node = textNodeWith(body, text);
@@ -91,7 +92,7 @@ async function select(body: HTMLElement, text: string) {
   act(() => {
     getSelection()!.removeAllRanges();
     getSelection()!.addRange(range);
-    document.dispatchEvent(new Event('selectionchange'));
+    if (told) document.dispatchEvent(new Event('selectionchange'));
   });
   return user;
 }
@@ -184,6 +185,18 @@ describe('⌘J on a selection', () => {
 
     expect(notPrevented).toBe(false);
     expect(await prompt()).toBeInTheDocument();
+  });
+
+  it('asks about text selected the moment before, which the browser has yet to tell the editor of', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold the membrane. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    const user = await select(body, 'The matrix holds the enzymes.', { told: false });
+
+    fireEvent.keyDown(body, { key: 'j', code: 'KeyJ', ctrlKey: true });
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+
+    await answerShown('The matrix has enzymes.');
+    expect(app.ai.sent.map((request) => request.selected)).toEqual(['The matrix holds the enzymes.']);
   });
 });
 
