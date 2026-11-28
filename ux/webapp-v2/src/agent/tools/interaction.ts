@@ -14,27 +14,34 @@ export const askUser = defineTool<{ question: string }>(
   },
 );
 
-export type StartQuizArgs = { topic: string; notes?: { title: string; content: string }[]; total: number };
+export type StartQuizArgs = {
+  topic: string;
+  notes?: { id?: string; title: string; content: string }[];
+  pageId?: string;
+  total: number;
+};
 
-// The graph's quiz nodes ask the questions once this has run.
+// The screen opens the quiz once this has run.
 export const startQuiz = defineTool<StartQuizArgs>(
   'start_quiz',
-  'Start a quiz session on the given topic. The quiz system asks all questions automatically — do not call any other quiz tools. ' +
-    'Call get_notes_by_topic or get_notes_by_deck first with includeContent: true to find relevant notes, then pass title and content for each note here.',
+  'Start a quiz session on the given topic. The quiz opens for the user in its own card and asks all the questions — do not ask any here. ' +
+    'Call get_notes_by_topic or get_notes_by_deck first with includeContent: true to find relevant notes, then pass the id, title and content of each note here. ' +
+    'To quiz on a page the user is viewing, pass its id as pageId instead. With neither, the quiz covers what the user is viewing.',
   {
     type: 'object',
     properties: {
       topic: string('The topic to quiz on'),
       notes: {
         type: 'array',
-        description: 'Reference notes from get_notes_by_topic or get_notes_by_deck (pass title and content for each)',
+        description: 'Reference notes from get_notes_by_topic or get_notes_by_deck (pass id, title and content for each)',
         items: {
           type: 'object',
-          properties: { title: { type: 'string' }, content: { type: 'string' } },
+          properties: { id: { type: 'string' }, title: { type: 'string' }, content: { type: 'string' } },
           required: ['title', 'content'],
           additionalProperties: false,
         },
       },
+      pageId: string('The id of a page to quiz on, from the context'),
       total: { type: 'integer', description: 'Total number of questions' },
     },
     required: ['topic', 'total'],

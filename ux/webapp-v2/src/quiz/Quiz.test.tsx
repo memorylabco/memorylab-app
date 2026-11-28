@@ -1,0 +1,818 @@
+import { initializeReviewData, type ContentDocument } from '@memorylab/core';
+import { deleteDocument, documentsToPush, getDocument, reviews, storePull, type Database } from '@memorylab/storage';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { completionReply, fakeAiEndpoint, finishingReply, streamReply, type AiReply } from '../agent/test/fakeAiEndpoint';
+import { AuthProvider } from '../auth/AuthProvider';
+import { contentApiUrl } from '../auth/config';
+import { ToastProvider } from '../components/Toast';
+import { routes } from '../routes';
+import { StorageProvider } from '../storage/StorageProvider';
+import { FakeFirebase } from '../test/fakeFirebase';
+import { testAuthServices } from '../test/renderApp';
+import { testStorage } from '../test/testStorage';
+
+const STREAM = '/ai/completion/stream';
+const COMPLETION = '/ai/completion';
+
+let ai: ReturnType<typeof fakeAiEndpoint>;
+
+// A finished quiz is saved through the agent, which loads LangChain; compiling it once here keeps that out of each test.
+beforeAll(async () => {
+  await Promise.all([import('../studyAi/StudyAiPanel'), import('../studyAi/session')]);
+}, 60_000);
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function signedInId(firebase: FakeFirebase): string {
+  let id = '';
+  firebase.onUserChanged((user) => (id = user?.id ?? ''))();
+  return id;
+}
+
+const REVIEW = { ...initializeReviewData(), repetitions: 3, nextReviewDate: '2026-12-01T09:00:00.000Z' };
+
+// Synced copies, so the only documents waiting to be pushed are those the quiz writes.
+function synced(userId: string, id: string, fields: Record<string, unknown> & { contentType: string }): ContentDocument {
+  return { id, userId, createdAt: 1, updatedAt: 1, _deleted: false, serverEtag: '"1"', ...fields } as ContentDocument;
+}
+
+function note(
+  userId: string,
+  id: string,
+  title: string,
+  content: string,
+  deck: string | null,
+  extra: Record<string, unknown> = {},
+) {
+  return synced(userId, id, {
+    contentType: 'note',
+    title,
+    content,
+    topicId: deck,
+    tags: [],
+    isArchived: false,
+    reviewData: REVIEW,
+    ...extra,
+  });
+}
+
+/** Cell Biology holds Mitochondria and Krebs cycle; Energy holds the electron transport chain. */
+function cellBiology(db: Database, userId: string, extra: Record<string, Record<string, unknown>> = {}) {
+  storePull(
+    db,
+    userId,
+    [
+      synced(userId, 'cells', { contentType: 'deck', title: 'Cell Biology' }),
+      synced(userId, 'energy', { contentType: 'deck', title: 'Energy' }),
+      note(userId, 'mito', 'Mitochondria', 'Cristae fold the inner membrane. See [[krebs|Krebs cycle]].', 'cells', extra.mito),
+      note(userId, 'krebs', 'Krebs cycle', 'Runs in the matrix.', 'cells', extra.krebs),
+      note(
+        userId,
+        'etc',
+        'Electron transport chain',
+        'Sits on the cristae. Protons build up in the intermembrane space.',
+        'energy',
+      ),
+    ],
+    { token: 'save-1' },
+  );
+}
+
+function openApp(path: string, seed: (db: Database, userId: string) => void = cellBiology) {
+  const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
+  const userId = signedInId(firebase);
+  ai = fakeAiEndpoint(contentApiUrl, (token) => firebase.verifyIdToken(token)?.id === userId);
+  const { db, storage, refuseNext, refuseNextRead } = testStorage();
+  seed(db, userId);
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <StrictMode>
+      <StorageProvider storage={storage}>
+        <ToastProvider>
+          <AuthProvider services={testAuthServices(firebase)}>
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </ToastProvider>
+      </StorageProvider>
+    </StrictMode>,
+  );
+  return { db, userId, router, refuseNext, refuseNextRead };
+}
+
+const option = (text: string, correct: boolean, noteId: string, why = '') => ({ text, correct, noteId, why });
+
+const KREBS = {
+  kind: 'fact',
+  question: 'Where does the Krebs cycle run?',
+  topic: 'where the Krebs cycle runs',
+  sourceId: 'krebs',
+  answer: 'In the matrix.',
+  explanation: 'its enzymes sit in the matrix, inside the inner membrane.',
+  options: [
+    option('The matrix', true, 'krebs'),
+    option('The cristae', false, 'etc', 'The cristae hold the electron transport chain.'),
+    option('The intermembrane space', false, 'etc', 'That’s where protons build up.'),
+    option('The nucleus', false, 'nowhere', 'The nucleus holds the cell’s DNA.'),
+  ],
+  card: { front: 'Where does the Krebs cycle run?', back: 'In the matrix.' },
+};
+
+const CRISTAE = {
+  kind: 'reason',
+  question: 'Why does a muscle cell have more cristae than a skin cell?',
+  topic: 'why cristae matter',
+  sourceId: 'mito',
+  answer: 'More inner membrane holds more of the machinery that makes ATP.',
+  explanation: 'more inner membrane holds more electron transport chains.',
+  options: [
+    option('There’s more inner membrane for the machinery that makes ATP', true, 'mito'),
+    option('There’s more room for the Krebs cycle', false, 'krebs', 'The Krebs cycle runs in the matrix.'),
+    option('Protons build up there', false, 'etc', 'Protons build up in the intermembrane space.'),
+  ],
+  card: { front: 'What on the inner membrane makes ATP?', back: 'The electron transport chain.' },
+};
+
+const questions = (...asked: unknown[]) => completionReply(JSON.stringify({ questions: asked }));
+
+const marked = (verdict: string, points: { kind: string; text: string }[]) =>
+  completionReply(JSON.stringify({ verdict, points }));
+
+/** A completion that arrives only once `release()` is called. */
+function heldCompletion(text: string): { reply: AiReply; release: () => void } {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      await released;
+      controller.enqueue(new TextEncoder().encode(JSON.stringify({ text })));
+      controller.close();
+    },
+  });
+  return { reply: { response: new Response(body, { headers: { 'Content-Type': 'application/json' } }), calls: [] }, release };
+}
+
+const sentWith = (preset: string) => ai.sent.filter((request) => request.body.preset === preset);
+
+const quizRequest = (index = -1) => JSON.parse(sentWith('quiz-questions').at(index)!.body.messages[0]!.content!);
+
+const quiz = () => screen.getByRole('dialog');
+
+async function startDeckQuiz(user: ReturnType<typeof userEvent.setup>, ...asked: unknown[]) {
+  ai.reply(COMPLETION, questions(...asked));
+  await user.click(await screen.findByRole('button', { name: 'Quiz me' }));
+  return screen.findByRole('dialog', { name: 'Cell Biology · from 2 notes' });
+}
+
+const choice = (name: string | RegExp) => within(quiz()).getByRole('radio', { name });
+
+async function finish(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(within(quiz()).getByRole('button', { name: 'See results' }));
+  return within(quiz()).findByRole('heading', { name: /right$/ });
+}
+
+function goOffline() {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  act(() => {
+    window.dispatchEvent(new Event('offline'));
+  });
+}
+
+describe('starting a quiz', () => {
+  it("quizzes a deck on its notes, with wrong options drawn from the user's notes", async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+
+    await startDeckQuiz(user, KREBS);
+
+    const sent = quizRequest();
+    expect(sent.material.map((item: { id: string }) => item.id).sort()).toEqual(['krebs', 'mito']);
+    expect(sent.material).toContainEqual(
+      expect.objectContaining({ id: 'krebs', title: 'Krebs cycle', content: 'Runs in the matrix.' }),
+    );
+    expect(sent.otherNotes).toContainEqual(expect.objectContaining({ id: 'etc', title: 'Electron transport chain' }));
+    expect(await within(quiz()).findByText('Where does the Krebs cycle run?')).toBeInTheDocument();
+    const choices = within(within(quiz()).getByRole('radiogroup', { name: 'Choices' })).getAllByRole('radio');
+    expect(choices).toHaveLength(3);
+    for (const name of ['The matrix', 'The cristae', 'The intermembrane space']) expect(choice(name)).toBeInTheDocument();
+  });
+
+  it('leaves out a question whose wrong options are not from the user’s notes', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    const invented = {
+      ...KREBS,
+      question: 'What does the Krebs cycle make?',
+      options: [option('NADH', true, 'krebs'), option('Glucose', false, 'nowhere'), option('Starch', false, '')],
+    };
+
+    await startDeckQuiz(user, invented, KREBS);
+
+    expect(await within(quiz()).findByText('Where does the Krebs cycle run?')).toBeInTheDocument();
+    expect(within(quiz()).getByText('Question 1 of 1')).toBeInTheDocument();
+    expect(within(quiz()).queryByText('What does the Krebs cycle make?')).not.toBeInTheDocument();
+  });
+
+  it('quizzes a note on itself and the notes it links to', async () => {
+    openApp('/notes/mito');
+    const user = userEvent.setup();
+    ai.reply(COMPLETION, questions(CRISTAE));
+
+    await user.click(await screen.findByRole('button', { name: 'Quiz me' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Mitochondria · from 2 notes' })).toBeInTheDocument();
+    expect(
+      quizRequest()
+        .material.map((item: { id: string }) => item.id)
+        .sort(),
+    ).toEqual(['krebs', 'mito']);
+  });
+
+  it('is off while offline, and says so', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    openApp('/decks/cells');
+
+    const button = await screen.findByRole('button', { name: 'Quiz me' });
+
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription('Quiz me needs a connection.');
+  });
+
+  it('stops taking answers when the connection drops, and says so', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    await within(quiz()).findByText('Where does the Krebs cycle run?');
+
+    goOffline();
+
+    expect(within(quiz()).getByRole('alert')).toHaveTextContent('The quiz needs a connection');
+    expect(choice('The matrix')).toBeDisabled();
+  });
+});
+
+describe('starting a quiz on nothing', () => {
+  it('says there is nothing to quiz on', async () => {
+    openApp('/decks/empty', (db, userId) => {
+      cellBiology(db, userId);
+      storePull(db, userId, [synced(userId, 'empty', { contentType: 'deck', title: 'Empty' })], { token: 'save-2' });
+    });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Quiz me' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Nothing to quiz on' })).toBeInTheDocument();
+    expect(sentWith('quiz-questions')).toHaveLength(0);
+  });
+});
+
+describe('a quiz whose notes can’t be read', () => {
+  it('says it couldn’t open, and opens on a second try', async () => {
+    const { refuseNextRead } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    refuseNextRead('quizMaterial');
+
+    await user.click(await screen.findByRole('button', { name: 'Quiz me' }));
+    expect(await screen.findByRole('dialog', { name: 'The quiz couldn’t open' })).toBeInTheDocument();
+    ai.reply(COMPLETION, questions(KREBS));
+    await user.click(within(quiz()).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Cell Biology · from 2 notes' })).toBeInTheDocument();
+  });
+
+  it('tells the model, in chat, that the quiz couldn’t open', async () => {
+    const { refuseNextRead } = openApp('/');
+    const user = userEvent.setup();
+    const panel = await openStudyAi(user);
+    refuseNextRead('quizMaterial');
+    ai.reply(COMPLETION, completionReply('Krebs quiz'));
+    ai.reply(
+      STREAM,
+      startQuizCall({
+        topic: 'Krebs cycle',
+        notes: [{ id: 'krebs', title: 'Krebs cycle', content: 'Runs in the matrix.' }],
+        total: 1,
+      }),
+    );
+    ai.reply(STREAM, streamReply({ content: 'The quiz couldn’t open.' }));
+
+    await ask(user, panel, 'Quiz me on the Krebs cycle');
+
+    await within(panel).findByText('The quiz couldn’t open.');
+    const toolAnswer = ai.sent
+      .filter((request) => request.path === STREAM)
+      .at(-1)!
+      .body.messages.find((message) => message.role === 'tool');
+    expect(toolAnswer?.content).toMatch(/^Tool error: The quiz couldn’t open/);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('answering', () => {
+  it('calls a typed answer partly right, though choices were shown while it was marked', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, CRISTAE);
+    const mark = heldCompletion(JSON.stringify({ verdict: 'partly', points: [{ kind: 'got', text: 'more ATP.' }] }));
+    ai.reply(COMPLETION, mark.reply);
+
+    await user.type(await within(quiz()).findByRole('textbox', { name: 'Your answer' }), 'More energy.');
+    await user.click(within(quiz()).getByRole('button', { name: 'Check answer' }));
+    await user.click(within(quiz()).getByRole('button', { name: 'Show choices' }));
+    mark.release();
+
+    expect(await within(quiz()).findByText('Partly right')).toBeInTheDocument();
+    expect(within(quiz()).queryByText('Right, with choices')).not.toBeInTheDocument();
+  });
+
+  it('keeps an answer given while a typed one was still being marked', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, CRISTAE);
+    const mark = heldCompletion(JSON.stringify({ verdict: 'missed', points: [{ kind: 'wrong', text: 'not so.' }] }));
+    ai.reply(COMPLETION, mark.reply);
+
+    await user.type(await within(quiz()).findByRole('textbox', { name: 'Your answer' }), 'Protons build up.');
+    await user.click(within(quiz()).getByRole('button', { name: 'Check answer' }));
+    await user.click(
+      within(within(quiz()).getByRole('radiogroup', { name: 'Questions' })).getByRole('radio', { name: 'Quick check' }),
+    );
+    await user.click(choice('There’s more inner membrane for the machinery that makes ATP'));
+    mark.release();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(within(quiz()).getByText('Right')).toBeInTheDocument();
+    expect(within(quiz()).queryByText('Not quite')).not.toBeInTheDocument();
+    expect(await finish(user)).toHaveTextContent('1 of 1 right');
+  });
+
+  it('asks a fact as multiple choice, and shows why a wrong pick is wrong', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+
+    await user.click(await within(quiz()).findByRole('radio', { name: 'The cristae' }));
+
+    expect(within(quiz()).getByText('Not quite')).toBeInTheDocument();
+    expect(choice(/The cristae/)).toHaveTextContent('The cristae hold the electron transport chain.');
+    expect(within(quiz()).getByText(/its enzymes sit in the matrix/)).toBeInTheDocument();
+  });
+
+  it('asks why in the user’s own words, has Study AI mark the answer, and takes “I was right”', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, CRISTAE);
+    ai.reply(
+      COMPLETION,
+      marked('partly', [
+        { kind: 'got', text: 'muscle cells need more ATP.' },
+        { kind: 'missed', text: 'the membrane holds the electron transport chain.' },
+      ]),
+    );
+
+    await user.type(await within(quiz()).findByRole('textbox', { name: 'Your answer' }), 'Muscles need more energy.');
+    await user.click(within(quiz()).getByRole('button', { name: 'Check answer' }));
+
+    expect(await within(quiz()).findByText('Partly right')).toBeInTheDocument();
+    expect(within(quiz()).getByText('the membrane holds the electron transport chain.')).toBeInTheDocument();
+    const sent = JSON.parse(sentWith('quiz-marking').at(-1)!.body.messages[0]!.content!);
+    expect(sent).toMatchObject({ question: CRISTAE.question, answer: CRISTAE.answer, response: 'Muscles need more energy.' });
+    expect(sent.note).toMatchObject({ title: 'Mitochondria' });
+
+    await user.click(within(quiz()).getByRole('button', { name: 'I was right' }));
+    expect(within(quiz()).getByText('Right')).toBeInTheDocument();
+    expect(await finish(user)).toHaveTextContent('1 of 1 right');
+  });
+
+  it('counts a right pick after “Show choices” as partly right', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, CRISTAE);
+
+    await user.click(await within(quiz()).findByRole('button', { name: 'Show choices' }));
+    await user.click(choice('There’s more inner membrane for the machinery that makes ATP'));
+
+    expect(within(quiz()).getByText('Right, with choices')).toBeInTheDocument();
+    const result = await finish(user);
+    expect(result).toHaveTextContent('0 of 1 right');
+    expect(within(quiz()).getByText('What on the inner membrane makes ATP?')).toBeInTheDocument();
+  });
+
+  it('asks in the format the Questions switch sets: Mixed, Quick check or Own words', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, CRISTAE, KREBS);
+    const mode = (name: string) =>
+      within(within(quiz()).getByRole('radiogroup', { name: 'Questions' })).getByRole('radio', { name });
+
+    expect(await within(quiz()).findByRole('textbox', { name: 'Your answer' })).toBeInTheDocument();
+
+    await user.click(mode('Quick check'));
+    expect(within(quiz()).queryByRole('textbox', { name: 'Your answer' })).not.toBeInTheDocument();
+    expect(choice('There’s more room for the Krebs cycle')).toBeInTheDocument();
+
+    await user.click(choice('There’s more inner membrane for the machinery that makes ATP'));
+    expect(within(quiz()).getByText('Right')).toBeInTheDocument();
+    await user.click(within(quiz()).getByRole('button', { name: 'Next question' }));
+    await user.click(mode('Own words'));
+    expect(within(quiz()).getByRole('textbox', { name: 'Your answer' })).toBeInTheDocument();
+    expect(within(quiz()).queryByRole('radiogroup', { name: 'Choices' })).not.toBeInTheDocument();
+
+    await user.click(mode('Mixed'));
+    expect(choice('The matrix')).toBeInTheDocument();
+  });
+});
+
+describe('a gap', () => {
+  it('becomes a flashcard on the note the question came from, waiting to be pushed', async () => {
+    const { db, userId } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+
+    await user.click(await within(quiz()).findByRole('button', { name: 'I don’t know' }));
+    await user.click(within(quiz()).getByRole('button', { name: 'Make a flashcard for this' }));
+
+    await waitFor(() =>
+      expect(getDocument(db, userId, 'krebs')?.flashcard).toEqual({
+        front: 'Where does the Krebs cycle run?',
+        back: 'In the matrix.',
+        hint: '',
+      }),
+    );
+    expect(getDocument(db, userId, 'krebs')).toMatchObject({
+      title: 'Krebs cycle',
+      content: 'Runs in the matrix.',
+      topicId: 'cells',
+    });
+    expect(documentsToPush(db, userId).map((doc) => doc.id)).toContain('krebs');
+    expect(within(quiz()).getByRole('button', { name: 'Flashcard added' })).toBeDisabled();
+  });
+
+  it('says so when its note was deleted while the quiz was open', async () => {
+    const { db, userId } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    await user.click(await within(quiz()).findByRole('button', { name: 'I don’t know' }));
+
+    deleteDocument(db, userId, 'krebs');
+    await user.click(within(quiz()).getByRole('button', { name: 'Make a flashcard for this' }));
+
+    expect(await within(quiz()).findByRole('button', { name: 'Krebs cycle was deleted' })).toBeDisabled();
+  });
+
+  it('says when its card couldn’t be added from the summary, and adds it on a second try', async () => {
+    const { db, userId, refuseNext } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    await user.click(await within(quiz()).findByRole('button', { name: 'I don’t know' }));
+    await finish(user);
+
+    refuseNext('addQuizCard');
+    await user.click(within(quiz()).getByRole('button', { name: 'Add the card' }));
+
+    expect(await within(quiz()).findByText('Couldn’t add this card. Try again.')).toBeInTheDocument();
+    await user.click(within(quiz()).getByRole('button', { name: 'Add the card' }));
+    await waitFor(() => expect(getDocument(db, userId, 'krebs')?.flashcard).toBeDefined());
+    expect(within(quiz()).getByText('Added to your notes')).toBeInTheDocument();
+  });
+
+  it('leaves the flashcard a note already has', async () => {
+    const card = { front: 'Krebs?', back: 'Matrix.', hint: '' };
+    const { db, userId } = openApp('/decks/cells', (db, userId) => cellBiology(db, userId, { krebs: { flashcard: card } }));
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+
+    await user.click(await within(quiz()).findByRole('button', { name: 'I don’t know' }));
+
+    expect(within(quiz()).getByRole('button', { name: 'Krebs cycle has a flashcard' })).toBeDisabled();
+    expect(getDocument(db, userId, 'krebs')?.flashcard).toEqual(card);
+  });
+});
+
+describe('a whole quiz', () => {
+  it('changes no revision dates, and writes no review', async () => {
+    const { db, userId } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS, CRISTAE);
+
+    await user.click(await within(quiz()).findByRole('radio', { name: 'The cristae' }));
+    await user.click(within(quiz()).getByRole('button', { name: 'Make a flashcard for this' }));
+    await user.click(within(quiz()).getByRole('button', { name: 'Next question' }));
+    await user.click(within(quiz()).getByRole('button', { name: 'I don’t know' }));
+    await finish(user);
+    await user.click(within(quiz()).getByRole('button', { name: 'Add the card' }));
+    await waitFor(() => expect(getDocument(db, userId, 'mito')?.flashcard).toBeDefined());
+
+    for (const id of ['mito', 'krebs', 'etc']) expect(getDocument(db, userId, id)?.reviewData).toEqual(REVIEW);
+    expect(reviews(db, userId)).toEqual([]);
+  });
+
+  it('is saved only as a Study AI thread, which “Ask why in Study AI” opens', async () => {
+    const { db, userId } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS, CRISTAE);
+
+    await user.click(await within(quiz()).findByRole('radio', { name: 'The matrix' }));
+    await user.click(within(quiz()).getByRole('button', { name: 'Next question' }));
+    await user.click(within(quiz()).getByRole('button', { name: 'I don’t know' }));
+    expect(await finish(user)).toHaveTextContent('1 of 2 right');
+
+    await waitFor(() => expect(documentsToPush(db, userId).map((doc) => doc.contentType)).toEqual(['thread']));
+    await user.click(within(quiz()).getByRole('button', { name: 'Ask why in Study AI' }));
+
+    await screen.findByRole('textbox', { name: 'Ask Study AI' });
+    const panel = screen.getByRole('complementary', { name: 'Study AI' });
+    expect(await within(panel).findByRole('button', { name: /Cell Biology quiz/ })).toBeInTheDocument();
+    const log = await within(panel).findByRole('log', { name: 'Conversation' });
+    expect(await within(log).findByText('1 of 2 right')).toBeInTheDocument();
+    expect(within(log).getByText('Quiz me on Cell Biology')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    ai.reply(STREAM, streamReply({ content: 'Its enzymes sit there.' }));
+    await user.type(within(panel).getByRole('textbox', { name: 'Ask Study AI' }), 'Why the matrix?');
+    await user.click(within(panel).getByRole('button', { name: 'Send' }));
+    await within(panel).findByText('Its enzymes sit there.');
+    const told = ai.sent
+      .filter((request) => request.path === STREAM)
+      .at(-1)!
+      .body.messages.map((message) => message.content ?? '')
+      .join('\n');
+    expect(told).toMatch(/Where does the Krebs cycle run\?.*right/);
+    expect(told).toMatch(/Why does a muscle cell have more cristae than a skin cell\?.*skipped/);
+  });
+
+  it('remembers nothing from one quiz to the next', async () => {
+    const { db, userId } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    await user.click(await within(quiz()).findByRole('radio', { name: 'The cristae' }));
+    await finish(user);
+    await waitFor(() => expect(documentsToPush(db, userId)).toHaveLength(1));
+
+    ai.reply(COMPLETION, questions(KREBS));
+    await user.click(within(quiz()).getByRole('button', { name: 'Play again' }));
+
+    await within(quiz()).findByText('Question 1 of 1');
+    expect(quizRequest(-1)).toEqual(quizRequest(0));
+    expect(within(quiz()).getByText('Where does the Krebs cycle run?')).toBeInTheDocument();
+    expect(within(quiz()).getByRole('radio', { name: 'The matrix' })).toBeEnabled();
+  });
+});
+
+describe('a quiz is never offered unasked', () => {
+  it('by a chat reply', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    const panel = await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Cristae'));
+    ai.reply(STREAM, streamReply({ content: 'Cristae fold the inner membrane. Want me to quiz you on it?' }));
+
+    await ask(user, panel, 'What are cristae?');
+
+    await within(panel).findByText(/Cristae fold the inner membrane/);
+    expect(within(panel).queryByRole('button', { name: /quiz/i })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('link', { name: /quiz/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(sentWith('quiz-questions')).toHaveLength(0);
+  });
+});
+
+async function openStudyAi(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
+  const box = await screen.findByRole('textbox', { name: 'Ask Study AI' });
+  // The agent loads when the panel first opens.
+  await waitFor(() => expect(box).toBeEnabled(), { timeout: 15_000 });
+  return screen.getByRole('complementary', { name: 'Study AI' });
+}
+
+async function ask(user: ReturnType<typeof userEvent.setup>, panel: HTMLElement, message: string) {
+  await user.type(within(panel).getByRole('textbox', { name: 'Ask Study AI' }), message);
+  await user.click(within(panel).getByRole('button', { name: 'Send' }));
+}
+
+const startQuizCall = (args: Record<string, unknown>) =>
+  streamReply({ toolCalls: [{ id: 'call_1', name: 'start_quiz', arguments: JSON.stringify(args) }] });
+
+describe('a quiz asked for in chat', () => {
+  it('opens on the notes the model chose, and is saved in that thread', async () => {
+    const { db, userId } = openApp('/');
+    const user = userEvent.setup();
+    const panel = await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Krebs quiz'));
+    ai.reply(
+      STREAM,
+      startQuizCall({
+        topic: 'Krebs cycle',
+        notes: [{ id: 'krebs', title: 'Krebs cycle', content: 'Runs in the matrix.' }],
+        total: 1,
+      }),
+    );
+    ai.reply(COMPLETION, questions(KREBS));
+    ai.reply(STREAM, streamReply({ content: 'Your quiz is open.' }));
+
+    await ask(user, panel, 'Quiz me on the Krebs cycle');
+
+    expect(await screen.findByRole('dialog', { name: 'Krebs cycle · from 1 note' })).toBeInTheDocument();
+    expect(quizRequest().material.map((item: { id: string }) => item.id)).toEqual(['krebs']);
+    await within(panel).findByText('Your quiz is open.');
+    const toolAnswer = ai.sent
+      .filter((request) => request.path === STREAM)
+      .at(-1)!
+      .body.messages.find((message) => message.role === 'tool');
+    expect(toolAnswer?.content).toMatch(/open/);
+
+    await user.click(await within(quiz()).findByRole('radio', { name: 'The matrix' }));
+    expect(await finish(user)).toHaveTextContent('1 of 1 right');
+    await user.click(within(quiz()).getByRole('button', { name: 'Done' }));
+
+    expect(await within(panel).findByText('1 of 1 right')).toBeInTheDocument();
+    expect(documentsToPush(db, userId).filter((doc) => doc.contentType === 'thread')).toHaveLength(1);
+  });
+
+  it('keeps the result when the quiz ends before the chat’s reply does', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    const panel = await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Krebs quiz'));
+    ai.reply(
+      STREAM,
+      startQuizCall({
+        topic: 'Krebs cycle',
+        notes: [{ id: 'krebs', title: 'Krebs cycle', content: 'Runs in the matrix.' }],
+        total: 1,
+      }),
+    );
+    ai.reply(COMPLETION, questions(KREBS));
+    const chat = finishingReply('Your quiz is open.');
+    ai.reply(STREAM, chat.reply);
+
+    await ask(user, panel, 'Quiz me on the Krebs cycle');
+    await user.click(await within(await screen.findByRole('dialog')).findByRole('radio', { name: 'The matrix' }));
+    await finish(user);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    chat.finish();
+    await user.click(within(quiz()).getByRole('button', { name: 'Done' }));
+
+    expect(await within(panel).findByText('1 of 1 right')).toBeInTheDocument();
+    expect(within(panel).getByText('Your quiz is open.')).toBeInTheDocument();
+  });
+
+  it('keeps a retried quiz in the thread that asked for it', async () => {
+    const { db, userId } = openApp('/');
+    const user = userEvent.setup();
+    const panel = await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Krebs quiz'));
+    ai.reply(
+      STREAM,
+      startQuizCall({
+        topic: 'Krebs cycle',
+        notes: [{ id: 'krebs', title: 'Krebs cycle', content: 'Runs in the matrix.' }],
+        total: 1,
+      }),
+    );
+    ai.reply(COMPLETION, { response: new Response('Overloaded', { status: 500 }), calls: [] });
+    ai.reply(STREAM, streamReply({ content: 'Your quiz is open.' }));
+
+    await ask(user, panel, 'Quiz me on the Krebs cycle');
+    await within(panel).findByText('Your quiz is open.');
+    ai.reply(COMPLETION, questions(KREBS));
+    await user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Try again' }));
+    await user.click(await within(quiz()).findByRole('radio', { name: 'The matrix' }));
+    await finish(user);
+    await user.click(within(quiz()).getByRole('button', { name: 'Done' }));
+
+    expect(await within(panel).findByText('1 of 1 right')).toBeInTheDocument();
+    expect(documentsToPush(db, userId).filter((doc) => doc.contentType === 'thread')).toHaveLength(1);
+  });
+
+  it('quizzes on no other note when a note the model names by id is gone', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    const panel = await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Krebs quiz'));
+    ai.reply(
+      STREAM,
+      startQuizCall({
+        topic: 'Krebs cycle',
+        notes: [{ id: 'deleted', title: 'Krebs cycle', content: 'Runs in the matrix.' }],
+        total: 1,
+      }),
+    );
+    ai.reply(STREAM, streamReply({ content: 'There are no notes on that.' }));
+
+    await ask(user, panel, 'Quiz me on the Krebs cycle');
+
+    await within(panel).findByText('There are no notes on that.');
+    const toolAnswer = ai.sent
+      .filter((request) => request.path === STREAM)
+      .at(-1)!
+      .body.messages.find((message) => message.role === 'tool');
+    expect(toolAnswer?.content).toMatch(/no notes/);
+    expect(sentWith('quiz-questions')).toHaveLength(0);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks as many questions as the model asked for, on the page on screen', async () => {
+    openApp('/pages/week3', (db, userId) => {
+      cellBiology(db, userId);
+      storePull(
+        db,
+        userId,
+        [
+          synced(userId, 'week3', {
+            contentType: 'page',
+            title: 'Week 3 — Energy',
+            content: {
+              type: 'doc',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Uncoupling makes heat.' }] }],
+            },
+          }),
+        ],
+        { token: 'save-2' },
+      );
+    });
+    const user = userEvent.setup();
+    const panel = await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Week 3 quiz'));
+    ai.reply(STREAM, startQuizCall({ topic: 'Week 3', total: 2 }));
+    ai.reply(COMPLETION, questions({ ...KREBS, sourceId: 'week3' }));
+    ai.reply(STREAM, streamReply({ content: 'Your quiz is open.' }));
+
+    await ask(user, panel, 'Quiz me twice on this page');
+
+    await screen.findByRole('dialog', { name: 'Week 3 — Energy · from the page' });
+    expect(quizRequest().count).toBe(2);
+  });
+
+  it('quizzes the page on screen when the model names no notes', async () => {
+    openApp('/pages/week3', (db, userId) => {
+      cellBiology(db, userId);
+      storePull(
+        db,
+        userId,
+        [
+          synced(userId, 'week3', {
+            contentType: 'page',
+            title: 'Week 3 — Energy',
+            content: {
+              type: 'doc',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Uncoupling makes heat.' }] }],
+            },
+          }),
+        ],
+        { token: 'save-2' },
+      );
+    });
+    const user = userEvent.setup();
+    const panel = await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Week 3 quiz'));
+    ai.reply(STREAM, startQuizCall({ topic: 'Week 3', total: 2 }));
+    ai.reply(COMPLETION, questions({ ...KREBS, sourceId: 'week3' }));
+    ai.reply(STREAM, streamReply({ content: 'Your quiz is open.' }));
+
+    await ask(user, panel, 'Quiz me on this page');
+
+    expect(await screen.findByRole('dialog', { name: 'Week 3 — Energy · from the page' })).toBeInTheDocument();
+    expect(quizRequest().material).toEqual([
+      expect.objectContaining({ id: 'week3', content: expect.stringContaining('Uncoupling makes heat.') }),
+    ]);
+  });
+});
+
+describe('a quiz on a selection', () => {
+  it('asks about the selected text, from the note it was selected in', async () => {
+    openApp('/notes/mito');
+    const user = userEvent.setup();
+    const panel = await openStudyAi(user);
+    const editor = await screen.findByRole('textbox', { name: 'Note' });
+    const text = await within(editor).findByText(/Cristae fold the inner membrane/);
+    const range = document.createRange();
+    const node = [...text.childNodes].find((child) => child.nodeType === Node.TEXT_NODE)!;
+    range.setStart(node, 0);
+    range.setEnd(node, 'Cristae fold the inner membrane.'.length);
+    act(() => {
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    ai.reply(COMPLETION, questions(CRISTAE));
+
+    await user.click(await within(panel).findByRole('button', { name: 'Quiz me on the selection' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Mitochondria · from your selection' })).toBeInTheDocument();
+    expect(quizRequest().material).toEqual([
+      expect.objectContaining({ id: 'mito', content: 'Cristae fold the inner membrane.' }),
+    ]);
+  });
+});

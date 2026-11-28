@@ -6,6 +6,8 @@ import { Button } from '../components/Button';
 import { CheckIcon, ChevronDownIcon, CloseIcon, PlusIcon } from '../components/icons';
 import { Menu, MenuItem } from '../components/Menu';
 import type { Place } from '../frame/place';
+import { QuizResult } from '../quiz/QuizResult';
+import { useQuiz } from '../quiz/QuizProvider';
 import { useQuery } from '../storage/StorageProvider';
 import { Reply } from './Reply';
 import { useScreenContext, type ScreenContext } from './screenContext';
@@ -101,11 +103,16 @@ function Bubble({ message }: { message: Message }) {
         </p>
       );
     }
+    case 'quiz-summary':
+      return <QuizResult record={message.record} />;
     case 'operation-result':
       // The conversation shows a turn's results together, as one card.
       return null;
   }
 }
+
+const selectedIn = (place: Place) =>
+  place.screen === 'note' ? { sourceId: place.noteId } : place.screen === 'page' ? { sourceId: place.pageId } : {};
 
 type Result = Extract<Message, { role: 'operation-result' }>;
 
@@ -340,10 +347,22 @@ function Composer({ ai, online, placeholder }: { ai: StudyAi; online: boolean; p
 }
 
 /** The Study AI panel beside the screen, which reads what the screen shows. */
-export function StudyAiPanel({ place, online, onClose }: { place: Place; online: boolean; onClose: () => void }) {
+export function StudyAiPanel({
+  place,
+  online,
+  thread,
+  onClose,
+}: {
+  place: Place;
+  online: boolean;
+  /** A thread to open, a new object each time it should open. */
+  thread?: { id: string } | null;
+  onClose: () => void;
+}) {
   const { user } = useAuth();
   const userId = user?.id ?? '';
-  const ai = useStudyAi({ place, online });
+  const ai = useStudyAi({ place, online, thread });
+  const quiz = useQuiz();
   const context = useScreenContext(userId, place);
   const selection = useMainSelection(JSON.stringify(place));
   const threads = useQuery('studyAiThreads', userId).data ?? [];
@@ -434,6 +453,11 @@ export function StudyAiPanel({ place, online, onClose }: { place: Place; online:
           <Button size="sm" onClick={() => ai.explain(selection)}>
             Explain the selection
           </Button>
+          {quiz && (
+            <Button size="sm" onClick={() => void quiz.start({ kind: 'selection', text: selection, ...selectedIn(place) })}>
+              Quiz me on the selection
+            </Button>
+          )}
         </div>
       )}
       <Composer ai={ai} online={online} placeholder={ai.explaining ? 'Ask a follow-up' : 'Ask about your notes, or ask for a quiz'} />

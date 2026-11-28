@@ -113,7 +113,7 @@ function Header({ deckId, deck, onDeleting }: { deckId: string; deck: OpenDeck; 
             <PlusIcon size={16} />
             Note
           </Link>
-          <QuizMe className="deck-button" />
+          <QuizMe className="deck-button" scope={{ kind: 'deck', deckId }} />
           {!archived && (
             <Link to={`/revision?deck=${encodeURIComponent(deckId)}`} className="deck-button deck-revise">
               {deck.dueToday > 0 ? `Revise · ${deck.dueToday} due` : 'Revise'}

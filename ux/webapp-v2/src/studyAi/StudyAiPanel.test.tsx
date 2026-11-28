@@ -498,39 +498,6 @@ describe('while a question is on its way', () => {
   });
 });
 
-describe('a quiz in the panel', () => {
-  it("keeps each answer's feedback, with the right answer, once the next question is asked", async () => {
-    openApp('/');
-    const user = userEvent.setup();
-    await openStudyAi(user);
-    const question = (text: string) => completionReply(JSON.stringify({ question: text, choices: ['ATP', 'DNA'], correctAnswer: 'ATP' }));
-    ai.reply(COMPLETION, completionReply('Quiz'));
-    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'start_quiz', arguments: '{"topic":"Cells","total":2}' }] }));
-    ai.reply(COMPLETION, question('What do mitochondria make?'));
-    await ask(user, 'Quiz me on cells');
-
-    await within(panel()).findByText('What do mitochondria make?');
-    ai.reply(STREAM, streamReply({ content: 'Incorrect. They make ATP.' }));
-    ai.reply(COMPLETION, question('What powers the cell?'));
-    await user.click(within(panel()).getByRole('button', { name: 'DNA' }));
-
-    await within(panel()).findByText('What powers the cell?');
-    const log = screen.getByRole('log', { name: 'Conversation' });
-    expect(within(log).getByText('Incorrect. They make ATP.')).toBeInTheDocument();
-    expect(log).toHaveTextContent(/What do mitochondria make\?.*DNA.*ATP/);
-
-    ai.reply(STREAM, streamReply({ content: 'Correct!' }));
-    ai.reply(STREAM, streamReply({ content: 'You got 1 out of 2.' }));
-    await user.click(within(panel()).getByRole('button', { name: 'ATP' }));
-
-    await within(panel()).findByText('You got 1 out of 2.');
-    const finished = screen.getByRole('log', { name: 'Conversation' });
-    expect(within(finished).getByText('Incorrect. They make ATP.')).toBeInTheDocument();
-    expect(within(finished).getAllByText('Correct!')).toHaveLength(1);
-    expect(finished).toHaveTextContent(/Correct!.*You got 1 out of 2\./);
-  });
-});
-
 describe('a question it asks', () => {
   it('shows the question, and carries on with the answer', async () => {
     openApp('/');

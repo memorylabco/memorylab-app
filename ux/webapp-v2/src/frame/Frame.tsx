@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 import { NewDeck } from '../decks/NewDeck';
+import { QuizProvider } from '../quiz/QuizProvider';
 import { SearchDialog } from '../search/SearchDialog';
 import { crumbsFor } from './crumbs';
 import type { FrameData } from './frameData';
@@ -53,6 +54,8 @@ export function Frame({ data }: { data: FrameData }) {
   const [hidden, setHidden] = useState(storedHidden);
   const [dialog, setDialog] = useState<FrameDialog | null>(null);
   const [studyAIOpen, setStudyAIOpen] = useState(false);
+  // A thread to show in Study AI, such as a quiz's; a new object each time, so the same thread opens again.
+  const [studyAiThread, setStudyAiThread] = useState<{ id: string } | null>(null);
   const hideRef = useRef<HTMLButtonElement>(null);
   const showRef = useRef<HTMLButtonElement>(null);
   const focusToggle = useRef(false);
@@ -83,7 +86,13 @@ export function Frame({ data }: { data: FrameData }) {
     if (!open) setDialog(null);
   };
 
-  return (
+  const openStudyAiThread = (id: string) => {
+    if (!studyAIOpen) studyAiPanel();
+    setStudyAiThread({ id });
+    setStudyAIOpen(true);
+  };
+
+  const frame = (
     <div className="frame">
       {!hidden && (
         <div className="frame-sidebar">
@@ -129,7 +138,12 @@ export function Frame({ data }: { data: FrameData }) {
                 onClose={() => setStudyAIOpen(false)}
               >
                 <Suspense fallback={<aside aria-label="Study AI" aria-busy="true" />}>
-                  <StudyAiPanel place={place} online={data.sync !== 'offline'} onClose={() => setStudyAIOpen(false)} />
+                  <StudyAiPanel
+                    place={place}
+                    online={data.sync !== 'offline'}
+                    thread={studyAiThread}
+                    onClose={() => setStudyAIOpen(false)}
+                  />
                 </Suspense>
               </StudyAiBoundary>
             </div>
@@ -141,4 +155,6 @@ export function Frame({ data }: { data: FrameData }) {
       {dialog === 'new-deck' && <NewDeck onClose={() => setDialog(null)} />}
     </div>
   );
+
+  return <QuizProvider onOpenThread={openStudyAiThread}>{frame}</QuizProvider>;
 }

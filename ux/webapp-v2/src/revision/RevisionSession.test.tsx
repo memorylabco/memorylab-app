@@ -436,7 +436,7 @@ describe('a session of given notes, as Home’s Practise these starts', () => {
 });
 
 describe('Session complete', () => {
-  it('counts the notes revised, offers no Play again, and goes back home', async () => {
+  it('counts the notes revised, offers no Play again or quiz, and goes back home', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
     const ids = [app.note({ reviewData: dueAgo(2) }), app.note({ reviewData: dueAgo(1) })];
@@ -452,6 +452,9 @@ describe('Session complete', () => {
     expect(screen.getByText('1-day streak')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /play again/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /play again/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/quiz/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /quiz/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /quiz/i })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('link', { name: 'Back to home' }));
     expect(path()).toBe('/');

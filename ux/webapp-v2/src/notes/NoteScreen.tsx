@@ -211,7 +211,7 @@ function NoteForm({
           <span className="note-status" role="status">
             {statusLabel(status, online)}
           </span>
-          {!flush && <QuizMe />}
+          {!flush && <QuizMe scope={isNew ? undefined : { kind: 'note', noteId: id }} />}
         </div>
         {conflict && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
         <article className="note-sheet">

@@ -13,6 +13,7 @@ import { stagingStorage } from './staging';
 import { AgentState, type AgentStateType, type QuizSession } from './state';
 import { agentTools, WRITE_TOOLS } from './tools';
 import type { StartQuizArgs } from './tools/interaction';
+import type { QuizRecord } from '../quiz/types';
 import type {
   InterruptPayload,
   Message,
@@ -31,6 +32,11 @@ export type RunCallbacks = {
   onInterrupt?(payload: InterruptPayload): void;
   /** Called once the user's approved changes are saved, with what Undo needs to put back. */
   onApplied?(batch: AppliedBatch): void;
+  /**
+   * Called when the model starts a quiz, which the screen then runs in its own card; resolves to the quiz's title,
+   * or null when there is nothing to quiz on. Without it, the thread asks the questions itself.
+   */
+  onQuiz?(request: StartQuizArgs): Promise<string | null>;
 };
 
 export type SendOptions = RunCallbacks & {
@@ -236,7 +242,19 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
             }),
           );
         }
-        if (call.name === 'start_quiz') {
+        if (call.name === 'start_quiz' && callbacks.onQuiz) {
+          let content: string;
+          try {
+            const opened = await callbacks.onQuiz(call.args as StartQuizArgs);
+            content = opened
+              ? `The quiz on "${opened}" is open for the user in its own card, and its result is saved in this thread when they finish. ` +
+                'Tell them in one short sentence. Ask no quiz questions here.'
+              : 'There are no notes to quiz the user on. Say so in one short sentence.';
+          } catch (error) {
+            content = `Tool error: The quiz couldn’t open: ${messageOf(error)}`;
+          }
+          answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content }));
+        } else if (call.name === 'start_quiz') {
           const { topic, notes = [], total } = call.args as StartQuizArgs;
           pendingQuiz = {
             topic,
@@ -427,6 +445,7 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
       onStatus: run.onStatus,
       onToolEnd: run.onToolEnd,
       onApplied: run.onApplied,
+      onQuiz: run.onQuiz,
       onToken: (token) => {
         text += token;
         run.onToken?.(token);
@@ -503,6 +522,19 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
       abortController?.abort();
     },
 
+    /**
+     * Saves a finished quiz in the thread, after `ask` when it is given. Saving the same quiz again replaces it, as
+     * its record and ask keep their ids.
+     */
+    async recordQuiz(threadId: string, record: QuizRecord, ask?: string): Promise<void> {
+      requireThread(threadId);
+      const messages = [
+        ...(ask ? [new HumanMessage({ id: `${record.id}-ask`, content: ask })] : []),
+        new HumanMessage({ id: record.id, content: '', additional_kwargs: { quizRecord: record } }),
+      ];
+      await outsideAnyRun(() => graph.updateState(threadConfig(threadId), { messages }, 'agent'));
+    },
+
     /** What the thread stopped to ask the user, if it is still waiting for the answer. */
     async pendingQuestion(threadId: string): Promise<InterruptPayload | undefined> {
       if (!threadId?.trim()) return undefined;
@@ -530,6 +562,10 @@ function history(messages: BaseMessage[]): Message[] {
   for (const message of messages) {
     if (message instanceof HumanMessage) {
       const kwargs = message.additional_kwargs ?? {};
+      if (kwargs.quizRecord) {
+        result.push({ role: 'quiz-summary', content: '', record: kwargs.quizRecord as QuizRecord });
+        continue;
+      }
       const quiz = kwargs.quizResult as
         | { question: string; choices: string[]; correctAnswer: string; userAnswer: string; index: number; total: number }
         | undefined;

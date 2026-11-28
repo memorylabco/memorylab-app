@@ -1,3 +1,5 @@
+import type { QuizRecord } from '../quiz/types';
+
 export type MentionType = 'note' | 'deck' | 'page' | 'topic' | 'thread';
 
 /** Something the user @-mentioned, whose content is sent to the model with the message. */
@@ -73,4 +75,5 @@ export type Message =
       /** True when an approved change's tool failed, or found nothing to change. */
       unchanged?: boolean;
     }
-  | { role: 'clarification-result'; content: string; question: string; answer: string };
+  | { role: 'clarification-result'; content: string; question: string; answer: string }
+  | { role: 'quiz-summary'; content: string; record: QuizRecord };

@@ -1,19 +1,23 @@
 import { useId } from 'react';
 
 import { useOnline } from '../../frame/frameData';
+import { useQuiz } from '../../quiz/QuizProvider';
+import type { QuizScope } from '../../quiz/types';
 
 const offlineReason = 'Quiz me needs a connection.';
 
-/** Quiz me, which waits until a quiz can start from a note, and says so offline. */
-export function QuizMe({ className = 'note-quiz' }: { className?: string }) {
+/** Quiz me on the scope, off without one, and saying so while offline. */
+export function QuizMe({ scope, className = 'note-quiz' }: { scope?: QuizScope; className?: string }) {
   const online = useOnline();
+  const quiz = useQuiz();
   const reason = useId();
   return (
     <>
       <button
         type="button"
         className={className}
-        disabled
+        disabled={!online || !quiz || !scope}
+        onClick={() => scope && void quiz?.start(scope)}
         title={online ? undefined : offlineReason}
         aria-describedby={online ? undefined : reason}
       >

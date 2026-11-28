@@ -1,0 +1,112 @@
+.quiz-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-14) var(--space-16);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-18);
+  box-shadow: var(--shadow-popup);
+}
+
+.quiz-result-label {
+  font-size: 12px;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-secondary);
+}
+
+.quiz-result-score {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-extrabold);
+  font-size: 22px;
+}
+
+.quiz-result-segments {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.quiz-result-segments span {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-border);
+}
+
+.quiz-result-segments [data-outcome='right'] {
+  background: var(--color-success);
+}
+
+.quiz-result-segments [data-outcome='partly'] {
+  background: var(--color-warning);
+}
+
+.quiz-result-segments [data-outcome='missed'] {
+  background: var(--color-danger);
+}
+
+.quiz-result-segments [data-outcome='skipped'] {
+  background: var(--color-secondary);
+}
+
+.quiz-result-cards {
+  font-size: 13px;
+  font-weight: var(--weight-bold);
+  color: var(--color-success);
+}
+
+.quiz-result-answers {
+  margin: 0;
+  padding-left: var(--space-18);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.quiz-result-answers li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.quiz-result-question {
+  font-weight: var(--weight-semibold);
+}
+
+.quiz-result-outcome {
+  color: var(--color-secondary);
+}
+
+.quiz-result-outcome[data-outcome='right'] {
+  color: var(--color-success);
+}
+
+.quiz-result-outcome[data-outcome='missed'] {
+  color: var(--color-danger);
+}
+
+.quiz-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.quiz-result-actions button {
+  height: 36px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-10);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.quiz-result-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

@@ -1,6 +1,8 @@
 import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 
 import type { AiMessage } from './ai';
+import { recordText } from '../quiz/record';
+import type { QuizRecord } from '../quiz/types';
 import type { MessageAttachment } from './types';
 
 type QuizResult = { question: string; correctAnswer: string; userAnswer: string; index: number; total: number };
@@ -9,6 +11,7 @@ const sameAnswer = (a: string, b: string) => a.trim().toLowerCase() === b.trim()
 
 function fromHuman(message: HumanMessage): AiMessage[] {
   const kwargs = message.additional_kwargs ?? {};
+  if (kwargs.quizRecord) return [{ role: 'user', content: recordText(kwargs.quizRecord as QuizRecord) }];
   const quiz = kwargs.quizResult as QuizResult | undefined;
   if (quiz) {
     const verdict = sameAnswer(quiz.userAnswer, quiz.correctAnswer) ? 'correct' : 'incorrect';

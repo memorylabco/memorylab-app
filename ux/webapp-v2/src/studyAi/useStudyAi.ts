@@ -5,6 +5,9 @@ import type { InterruptPayload, Message } from '../agent/types';
 import { useAuth } from '../auth/AuthProvider';
 import { contentApiUrl } from '../auth/config';
 import type { Place } from '../frame/place';
+import { useQuiz } from '../quiz/QuizProvider';
+import { onQuizSaved } from '../quiz/record';
+import type { QuizScope } from '../quiz/types';
 import { useStorage } from '../storage/StorageProvider';
 import { readScreenContext } from './screenContext';
 import type { Session } from './session';
@@ -47,14 +50,26 @@ const shortQuote = (quote: string) => {
 
 const starting: Working = { text: '', steps: [], current: 'Thinking' };
 
+/** What a quiz asked for in chat covers when the model names no notes and no page: the screen beside the panel. */
+function screenScope(place: Place, total: number): QuizScope | null {
+  if (place.screen === 'note') return { kind: 'note', noteId: place.noteId, total };
+  if (place.screen === 'deck') return { kind: 'deck', deckId: place.deckId, total };
+  if (place.screen === 'page') return { kind: 'page', pageId: place.pageId, total };
+  return null;
+}
+
 export type UndoState = { status: 'ready' } | { status: 'undoing' } | { status: 'undone'; kept: number } | { status: 'failed' };
 
 // What each batch applied in this page replaced, so Undo works until the page closes, whether or not the panel stays open.
 const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo: UndoState }>();
 
-/** Study AI's conversation in the panel: the agent loads when the panel first opens. */
-export function useStudyAi({ place, online }: { place: Place; online: boolean }) {
+/**
+ * Study AI's conversation in the panel: the agent loads when the panel first opens. A new `thread` object opens that
+ * thread.
+ */
+export function useStudyAi({ place, online, thread }: { place: Place; online: boolean; thread?: { id: string } | null }) {
   const storage = useStorage();
+  const quiz = useQuiz();
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const [session, setSession] = useState<Session | null>(null);
@@ -75,6 +90,8 @@ export function useStudyAi({ place, online }: { place: Place; online: boolean })
   // Moves on when the user stops, switches thread or closes the panel, so a run still being prepared doesn't start.
   const generation = useRef(0);
   const agent = useRef<Session['agent'] | null>(null);
+  // Settles once the run in flight has ended and saved its thread.
+  const runEnded = useRef<Promise<void>>(Promise.resolve());
   const [, batchesChanged] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
@@ -104,6 +121,19 @@ export function useStudyAi({ place, online }: { place: Place; online: boolean })
       generation.current++;
       agent.current?.abort();
     },
+    [],
+  );
+
+  useEffect(() => {
+    if (thread) void openThread(thread.id);
+  }, [thread]);
+
+  // A quiz saved in the thread on screen shows once no run is changing it.
+  useEffect(
+    () =>
+      onQuizSaved((id) => {
+        if (shown.current === id && !inFlight.current) void show(id);
+      }),
     [],
   );
 
@@ -137,6 +167,8 @@ export function useStudyAi({ place, online }: { place: Place; online: boolean })
   function exclusive(sent: string | null, work: (current: () => boolean) => Promise<void>): boolean {
     if (inFlight.current || !session || !online) return false;
     inFlight.current = true;
+    let ended!: () => void;
+    runEnded.current = new Promise<void>((resolve) => (ended = resolve));
     setRunning(true);
     const ticket = ++generation.current;
     stopping.current = false;
@@ -150,6 +182,7 @@ export function useStudyAi({ place, online }: { place: Place; online: boolean })
         if (!stopping.current) setFailed(true);
       } finally {
         inFlight.current = false;
+        ended();
         setRunning(false);
         setSentText(null);
         setWorking(null);
@@ -200,6 +233,19 @@ export function useStudyAi({ place, online }: { place: Place; online: boolean })
         },
         onApplied: (batch) => {
           batches.set(batch.id, { userId, changes: batch.changes, undo: { status: 'ready' } });
+        },
+        onQuiz: async ({ topic, notes, pageId, total }) => {
+          const scope: QuizScope | null = notes?.length
+            ? {
+                kind: 'notes',
+                topic,
+                notes: notes.map((note) => ({ ...(note.id ? { id: note.id } : {}), title: note.title })),
+                total,
+              }
+            : pageId
+              ? { kind: 'page', pageId, total }
+              : screenScope(place, total);
+          return scope && quiz ? quiz.start(scope, { threadId: id, after: runEnded.current, quiet: true }) : null;
         },
       });
     } finally {
