@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 import { Dialog } from '../components/Dialog';
 import { NewDeck } from '../decks/NewDeck';
@@ -7,8 +7,23 @@ import type { FrameData } from './frameData';
 import { usePlace } from './place';
 import { useFrameShortcuts } from './shortcuts';
 import { Sidebar } from './Sidebar';
+import { StudyAiBoundary } from './StudyAiBoundary';
 import { TopBar } from './TopBar';
 import './Frame.css';
+
+const loadStudyAiPanel = () =>
+  lazy(() => import('../studyAi/StudyAiPanel').then((module) => ({ default: module.StudyAiPanel })));
+
+// A lazy component keeps a failed load, so one that failed is replaced to fetch again the next time the panel opens.
+let StudyAiPanel = loadStudyAiPanel();
+let studyAiPanelFailed = false;
+
+function studyAiPanel() {
+  if (studyAiPanelFailed) {
+    StudyAiPanel = loadStudyAiPanel();
+    studyAiPanelFailed = false;
+  }
+}
 
 // Hiding the sidebar is kept per browser, so it stays hidden across reloads.
 const hiddenKey = 'memorylab-sidebar-hidden';
@@ -96,17 +111,28 @@ export function Frame({ data }: { data: FrameData }) {
           showSidebarRef={showRef}
           onShowSidebar={toggleFromButton}
           onSearch={() => setDialog('search')}
-          onStudyAI={() => setStudyAIOpen(!studyAIOpen)}
+          onStudyAI={() => {
+            if (!studyAIOpen) studyAiPanel();
+            setStudyAIOpen(!studyAIOpen);
+          }}
         />
         <div className="frame-body">
           <main className="frame-main">
             <Outlet />
           </main>
           {studyAIOpen && (
-            <aside aria-label="Study AI" className="frame-study-ai">
-              <h2>Study AI</h2>
-              {data.sync === 'offline' && <p>Study AI needs a connection.</p>}
-            </aside>
+            <div className="frame-study-ai">
+              <StudyAiBoundary
+                onFail={() => {
+                  studyAiPanelFailed = true;
+                }}
+                onClose={() => setStudyAIOpen(false)}
+              >
+                <Suspense fallback={<aside aria-label="Study AI" aria-busy="true" />}>
+                  <StudyAiPanel place={place} online={data.sync !== 'offline'} onClose={() => setStudyAIOpen(false)} />
+                </Suspense>
+              </StudyAiBoundary>
+            </div>
           )}
         </div>
       </div>

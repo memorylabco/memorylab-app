@@ -1,0 +1,18 @@
+import type { Database } from '@memorylab/storage';
+import { content } from '@memorylab/storage/schema';
+import { and, desc, eq, sql } from 'drizzle-orm';
+
+export type ThreadOutline = { id: string; name: string; updatedAt: number };
+
+const updatedAt = sql<number>`coalesce(json_extract(${content.document}, '$.updatedAt'), 0)`;
+
+/** The user's Study AI threads, most recently changed first, without their checkpoints. */
+export function studyAiThreads(db: Database, userId: string): ThreadOutline[] {
+  return db
+    .select({ id: content.id, name: sql<unknown>`json_extract(${content.document}, '$.name')`, updatedAt })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.contentType, 'thread'), eq(content.deleted, false)))
+    .orderBy(desc(updatedAt))
+    .all()
+    .map((row) => ({ id: row.id, name: typeof row.name === 'string' && row.name.trim() ? row.name : 'Untitled thread', updatedAt: row.updatedAt }));
+}

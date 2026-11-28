@@ -1,9 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const port = 4317;
+// Another checkout's server on the same port would be reused, and tested in place of this one.
+const port = Number(process.env.BROWSER_TEST_PORT ?? 4317);
 
 export default defineConfig({
-  testDir: './src/storage/browser',
+  testDir: './src',
   testMatch: '**/*.browser.ts',
   timeout: 60_000,
   forbidOnly: !!process.env.CI,

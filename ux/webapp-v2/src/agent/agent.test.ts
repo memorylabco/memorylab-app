@@ -5,6 +5,7 @@ import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest } from '@memorylab/storage/test/contentServer';
 import { describe, expect, it, vi } from 'vitest';
 
+import { createStudyAgent } from './agent';
 import { aiClient, threadTitle } from './ai';
 import { StorageCheckpointSaver } from './checkpointSaver';
 import extensionThread from './test/extensionThread.json';
@@ -175,6 +176,75 @@ describe('ask_user', () => {
     expect(asked).toEqual({ type: 'clarification', value: [{ question: 'Which deck?', choices: [] }] });
     expect(answer).toBe('Filed in Azure.');
     expect(ai.sent[1]!.body.messages).toContainEqual({ role: 'user', content: '[Clarification: "Which deck?" → "Azure"]' });
+  });
+});
+
+describe('a question waiting for an answer', () => {
+  it('is still waiting when the thread opens in a page loaded afresh, and the answer carries the run on', async () => {
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_1', name: 'ask_user', arguments: '{"question":"Which deck?"}' }] }));
+    await agent.sendMessage('File my note', threadId);
+
+    const reloaded = createStudyAgent(context);
+
+    expect(await reloaded.pendingQuestion(threadId)).toEqual({ type: 'clarification', value: [{ question: 'Which deck?', choices: [] }] });
+    reply('/ai/completion/stream', streamReply({ content: 'Filed in Azure.' }));
+    expect(await reloaded.resume(threadId, ['Azure'])).toBe('Filed in Azure.');
+    expect(await reloaded.pendingQuestion(threadId)).toBeUndefined();
+  });
+
+  it("isn't there on a thread that asked nothing, or one that doesn't exist", async () => {
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ content: 'Hello.' }));
+    await agent.sendMessage('Hi', threadId);
+
+    expect(await agent.pendingQuestion(threadId)).toBeUndefined();
+    expect(await agent.pendingQuestion('no-such-thread')).toBeUndefined();
+  });
+});
+
+describe('an agent made without its write tools', () => {
+  it('offers the model only the tools that change nothing', async () => {
+    const reader = createStudyAgent(context, { writes: false });
+    reply('/ai/completion/stream', streamReply({ content: 'Hello.' }));
+
+    await reader.sendMessage('Hi', await startThread());
+
+    const offered = ai.sent[0]!.body.tools!.map((tool) => tool.name);
+    expect(offered).toEqual(expect.arrayContaining(['search_notes', 'get_notes_by_id', 'ask_user']));
+    const writes = ['create_note', 'update_note', 'move_note', 'bulk_update_notes', 'archive_note', 'delete_note', 'create_topic', 'create_deck'];
+    expect(offered.filter((name) => writes.includes(name))).toEqual([]);
+  });
+});
+
+describe('tools the agent runs', () => {
+  it('tell the screen when each has finished, and whether it worked', async () => {
+    seedNote({ title: 'VMs' });
+    reply(
+      '/ai/completion/stream',
+      streamReply({
+        toolCalls: [
+          { id: 'call_1', name: 'search_notes', arguments: '{"query":"VMs"}' },
+          { id: 'call_2', name: 'search_notes', arguments: '{"limit":"many"}' },
+        ],
+      }),
+    );
+    reply('/ai/completion/stream', streamReply({ content: 'Found it.' }));
+    const events: string[] = [];
+
+    await agent.sendMessage('Find VMs', await startThread(), {
+      onStatus: (status) => events.push(status),
+      onToolEnd: (name, ok) => events.push(`${name} ${ok ? 'worked' : 'failed'}`),
+    });
+
+    expect(events).toEqual([
+      'Thinking...',
+      'Searching notes...',
+      'search_notes worked',
+      'Searching notes...',
+      'search_notes failed',
+      'Thinking...',
+    ]);
   });
 });
 

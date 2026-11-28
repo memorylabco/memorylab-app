@@ -67,6 +67,28 @@ export function streamReply(
   };
 }
 
+/** A stream that sends its first token, then waits until `finish()` ends it as the endpoint does. */
+export function finishingReply(first: string) {
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  const reply: AiReply = {
+    calls: [],
+    response: () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          async start(controller) {
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(first)}\n\n`));
+            await finished;
+            controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+            controller.close();
+          },
+        }),
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+  };
+  return { reply, finish };
+}
+
 /** A stream that sends its first token, if any, and then waits, as a model still generating does, until the request is aborted. */
 export function generatingReply(first?: string): AiReply {
   return {
@@ -89,7 +111,8 @@ export function completionReply(text: string): AiReply {
 }
 
 /** The content API's completion endpoints, answering only a request it would accept with the replies queued for it. */
-export function fakeAiEndpoint(baseUrl: string, token: string) {
+export function fakeAiEndpoint(baseUrl: string, token: string | ((token: string) => boolean)) {
+  const accepts = typeof token === 'string' ? (sent: string) => sent === token : token;
   const queued: Record<string, AiReply[]> = {};
   const sent: AiRequest[] = [];
 
@@ -97,7 +120,7 @@ export function fakeAiEndpoint(baseUrl: string, token: string) {
     if (!url.startsWith(baseUrl)) return new Response('Not found', { status: 404 });
     const path = url.slice(baseUrl.length);
     if (!PATHS.includes(path)) return new Response('Not found', { status: 404 });
-    if ((init.headers as Record<string, string> | undefined)?.['X-USER-AUTH'] !== token) {
+    if (!accepts((init.headers as Record<string, string> | undefined)?.['X-USER-AUTH'] ?? '')) {
       return new Response('Unauthorized', { status: 401 });
     }
     const body = JSON.parse(String(init.body ?? 'null'));

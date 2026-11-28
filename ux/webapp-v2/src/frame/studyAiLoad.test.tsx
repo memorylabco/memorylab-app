@@ -1,0 +1,44 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { expect, it, vi } from 'vitest';
+
+import { AuthProvider } from '../auth/AuthProvider';
+import { routes } from '../routes';
+import { StorageProvider } from '../storage/StorageProvider';
+import { signedInServices } from '../test/renderApp';
+import { testStorage } from '../test/testStorage';
+
+// As the browser fails to fetch the panel's code, offline before it was ever loaded.
+vi.doMock('../studyAi/StudyAiPanel', () => {
+  throw new TypeError('Failed to fetch dynamically imported module');
+});
+
+it("says Study AI couldn't load, and keeps the rest of the app, when its code can't be fetched", async () => {
+  const user = userEvent.setup();
+  render(
+    <StorageProvider storage={testStorage().storage}>
+      <AuthProvider services={signedInServices()}>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />
+      </AuthProvider>
+    </StorageProvider>,
+  );
+
+  await user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
+
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Study AI couldn’t load.');
+  expect(screen.getByRole('complementary', { name: 'Study AI' })).toContainElement(alert);
+  expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+
+  await user.click(within(screen.getByRole('complementary', { name: 'Study AI' })).getByRole('button', { name: 'Close Study AI' }));
+  expect(screen.queryByRole('complementary', { name: 'Study AI' })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Study AI couldn’t load.');
+  vi.doUnmock('../studyAi/StudyAiPanel');
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Close Study AI' }));
+  await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
+
+  expect(await screen.findByRole('textbox', { name: 'Ask Study AI' }, { timeout: 15_000 })).toBeInTheDocument();
+}, 30_000);

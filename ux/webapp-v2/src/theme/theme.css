@@ -32,6 +32,9 @@
   --color-danger-border: #f0c9c4;
   --color-danger-fill: #b42318;
   --color-on-danger-fill: #ffffff;
+  --color-success: #2f6b3f;
+  --color-on-success: #ffffff;
+  --color-success-tint: #e6f2e9;
   --color-hero: #1c1a17;
   --color-on-hero: #ffffff;
   --color-on-hero-secondary: #cfc9c0;
@@ -142,6 +145,10 @@
   --color-danger-border: #5a2a24;
   --color-danger-fill: #b42318;
   --color-on-danger-fill: #ffffff;
+  /* The phone has no success colour, so this is the canvas's green lightened to read on dark. */
+  --color-success: #6fbf86;
+  --color-on-success: #10200f;
+  --color-success-tint: #1f3326;
   --color-hero: #26231f;
   --color-on-hero: #f3efea;
   --color-on-hero-secondary: #b5ada3;

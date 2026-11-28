@@ -8,6 +8,7 @@ import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
 import { useQuery, useStorage } from '../storage/StorageProvider';
+import { useTextOnScreen } from '../studyAi/onScreen';
 import { ConflictNotice } from './ConflictNotice';
 import { NoteDetails } from './details/NoteDetails';
 import { QuizMe } from './details/QuizMe';
@@ -98,13 +99,17 @@ function NoteForm({
   const titleRef = useRef(title);
   const editorRef = useRef<Editor | null>(null);
   const { data: note } = useQuery('getDocument', userId, id);
+  const [read] = useState(
+    () => () => ({ title: titleRef.current, content: editorRef.current ? writeNoteMarkdown(editorRef.current) : initial.content }),
+  );
+  useTextOnScreen(id, read);
 
   const { status, changed, conflict, keepMine, takeOther } = useNoteSaver({
     storage,
     userId,
     id,
     isNew,
-    read: () => ({ title: titleRef.current, content: editorRef.current ? writeNoteMarkdown(editorRef.current) : initial.content }),
+    read,
     // Formatting alone, such as an empty heading, writes markdown but no text.
     hasText: () => titleRef.current.trim() !== '' || (editorRef.current?.state.doc.textContent.trim() ?? '') !== '',
     onCreated: () => navigate(`/notes/${id}`, { replace: true }),

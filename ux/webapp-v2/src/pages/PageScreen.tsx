@@ -19,6 +19,7 @@ import { AfterDrafts, type AdoptedDraft } from '../notes/drafts';
 import { statusLabel, Toolbar } from '../notes/NoteScreen';
 import { useNoteSaver, type NoteText } from '../notes/useNoteSaver';
 import { useQuery, useStorage } from '../storage/StorageProvider';
+import { useTextOnScreen } from '../studyAi/onScreen';
 import { pageContentOf, pageContentText, pagePlainText } from './pageContent';
 import '../notes/NoteScreen.css';
 import './PageScreen.css';
@@ -165,15 +166,18 @@ function PageForm({
   const stored = page && pageTextOf(page);
   const storedReadable = useMemo(() => !stored || readable(stored.content), [stored?.content]);
 
+  const [read] = useState(() => () => ({
+    title: titleRef.current,
+    content: editorRef.current ? JSON.stringify(editorRef.current.getJSON()) : initial.content,
+  }));
+  useTextOnScreen(id, read);
+
   const { status, changed, conflict, keepMine, takeOther } = useNoteSaver({
     storage,
     userId,
     id,
     isNew,
-    read: () => ({
-      title: titleRef.current,
-      content: editorRef.current ? JSON.stringify(editorRef.current.getJSON()) : initial.content,
-    }),
+    read,
     hasText: () => titleRef.current.trim() !== '' || (editorRef.current?.state.doc.textContent.trim() ?? '') !== '',
     onCreated: () => navigate(`/pages/${id}`, { replace: true }),
     stored,

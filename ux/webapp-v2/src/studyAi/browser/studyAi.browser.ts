@@ -1,0 +1,103 @@
+import type { Page } from '@playwright/test';
+
+import { expect, test } from '../../storage/browser/fixtures';
+import { fakeAiRoute } from './fakeAiRoute';
+
+const TOKEN = 'browser-token';
+
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Study AI' });
+
+async function ask(page: Page, question: string) {
+  const box = panel(page).getByRole('textbox', { name: 'Ask Study AI' });
+  await expect(box).toBeEnabled({ timeout: 15_000 });
+  await box.fill(question);
+  await panel(page).getByRole('button', { name: 'Send' }).click();
+}
+
+test('answers a question about the open note, reading another note through a tool, in this browser', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'etc', { title: 'Electron transport chain', content: 'Pumps protons across.', tags: [], topicId: null });
+  await tab.write('createNote', 'alice', 'mito', { title: 'Mitochondria', content: 'Cristae fold the inner membrane.', tags: [], topicId: null });
+  await expect(tab.editor).toHaveText('Cristae fold the inner membrane.');
+
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await expect(panel(tab.page)).toContainText('Reading Mitochondria');
+  ai.callTools([{ id: 'call_1', name: 'search_notes', arguments: '{"query":"electron"}' }]);
+  ai.reply(['The chain ', 'pumps protons.']);
+  await ask(tab.page, 'What does the chain do?');
+
+  await expect(panel(tab.page)).toContainText('The chain pumps protons.');
+  const [first, second] = ai.stream();
+  expect(first!.body.messages.at(-1)!.content).toContain('Cristae fold the inner membrane.');
+  const answered = second!.body.messages.find((message) => message.role === 'tool');
+  expect(answered?.toolCallId).toBe('call_1');
+  expect(answered?.content).toContain('Pumps protons across.');
+});
+
+test('a question it asked still waits after a reload, and the answer carries the run on', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.holds();
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  ai.callTools([{ id: 'call_1', name: 'ask_user', arguments: '{"question":"Which deck?"}' }]);
+  await ask(tab.page, 'File my note');
+  await expect(panel(tab.page)).toContainText('Which deck?');
+
+  await tab.page.reload();
+  await tab.page.waitForFunction(() => 'app' in window);
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await panel(tab.page).getByRole('button', { name: 'New thread', exact: true }).click();
+  await tab.page.getByRole('menuitem', { name: /File my note/ }).click();
+
+  await expect(panel(tab.page)).toContainText('Which deck?');
+  ai.reply('Filed in Cell Biology.');
+  await panel(tab.page).getByRole('textbox', { name: 'Your answer' }).fill('Cell Biology');
+  await panel(tab.page).getByRole('button', { name: 'Answer' }).click();
+
+  await expect(panel(tab.page)).toContainText('Filed in Cell Biology.');
+  expect(ai.stream().at(-1)!.body.messages).toContainEqual({ role: 'user', content: '[Clarification: "Which deck?" → "Cell Biology"]' });
+});
+
+test('follows each new answer down a conversation longer than the panel', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.holds();
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  const long = (n: number) => Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1} of answer ${n}.`).join('\n\n');
+
+  for (const n of [1, 2, 3]) {
+    ai.reply(long(n));
+    await ask(tab.page, `Question ${n}`);
+    await expect(panel(tab.page).getByText(`Paragraph 12 of answer ${n}.`)).toBeInViewport();
+  }
+});
+
+test('a request in flight ends cleanly when the connection drops, and Study AI is back once online', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.holds();
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  ai.hold();
+  await ask(tab.page, 'What do mitochondria do?');
+  await expect(panel(tab.page).getByRole('status')).toBeVisible();
+  await expect.poll(() => ai.stream().length).toBe(1);
+
+  await context.setOffline(true);
+  await ai.drop();
+
+  await expect(panel(tab.page).getByRole('heading', { name: 'Study AI needs a connection' })).toBeVisible();
+  await expect(panel(tab.page).getByRole('status')).toHaveCount(0);
+  await expect(panel(tab.page).getByRole('alert')).toHaveCount(0);
+  await expect(panel(tab.page).getByRole('textbox', { name: 'Ask Study AI' })).toBeDisabled();
+
+  await context.setOffline(false);
+  ai.reply('They make ATP.');
+  await ask(tab.page, 'What do mitochondria do?');
+  await expect(panel(tab.page)).toContainText('They make ATP.');
+});

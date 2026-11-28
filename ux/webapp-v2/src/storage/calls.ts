@@ -50,6 +50,7 @@ import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck }
 import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
 import { archivePage, deletePage, movePage, pageFamily, savePageText, unarchivePage } from '../pages/pageStore';
+import { studyAiThreads } from '../studyAi/threads';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
 import { removeTag, renameTag, tagList } from '../tags/tagList';
@@ -84,6 +85,7 @@ export const reads = {
   searchDecks,
   searchNotes,
   settings,
+  studyAiThreads,
   syncCheckpoint,
   syncStatus,
   tagList,

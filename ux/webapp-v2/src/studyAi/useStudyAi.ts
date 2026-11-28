@@ -1,0 +1,327 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { InterruptPayload, Message } from '../agent/types';
+import { useAuth } from '../auth/AuthProvider';
+import { contentApiUrl } from '../auth/config';
+import type { Place } from '../frame/place';
+import { useStorage } from '../storage/StorageProvider';
+import { readScreenContext } from './screenContext';
+import type { Session } from './session';
+
+export type Level = 'Simpler' | 'Standard' | 'Deeper';
+
+export type Explaining = { quote: string; source: string; level: Level };
+
+/** The run in flight: what it has written so far, and the steps it has taken. */
+export type Working = { text: string; steps: string[]; current: string };
+
+// Text the thread keeps no copy of, such as a stopped answer or a quiz answer's feedback, shown after the message it follows.
+type Kept = { after: number; text: string };
+
+type Callbacks = NonNullable<Parameters<Session['agent']['resume']>[2]>;
+
+const DONE: Record<string, string> = {
+  'Searching notes...': 'Searched your notes',
+  'Fetching topics...': 'Read your topics',
+  'Fetching decks...': 'Read your decks',
+  'Fetching pages...': 'Read your pages',
+  'Fetching notes...': 'Read your notes',
+  'Fetching note...': 'Read a note',
+  'Fetching tags...': 'Read your tags',
+  'Finding related notes...': 'Found related notes',
+};
+
+const present = (status: string) => status.replace(/\.\.\.$/, '');
+
+const AGAIN: Record<Level, string> = {
+  Simpler: 'Explain it again more simply, for someone new to it.',
+  Standard: 'Explain it again at a standard level.',
+  Deeper: 'Explain it again in more depth.',
+};
+
+const shortQuote = (quote: string) => {
+  const words = quote.trim().split(/\s+/);
+  return words.length > 4 ? `${words.slice(0, 4).join(' ')}…` : words.join(' ');
+};
+
+const starting: Working = { text: '', steps: [], current: 'Thinking' };
+
+/** Study AI's conversation in the panel: the agent loads when the panel first opens. */
+export function useStudyAi({ place, online }: { place: Place; online: boolean }) {
+  const storage = useStorage();
+  const { user } = useAuth();
+  const userId = user?.id ?? '';
+  const [session, setSession] = useState<Session | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [history, setHistory] = useState<Message[]>([]);
+  const [kept, setKept] = useState<Kept[]>([]);
+  const [sentText, setSentText] = useState<string | null>(null);
+  const [working, setWorking] = useState<Working | null>(null);
+  const [running, setRunning] = useState(false);
+  const [question, setQuestion] = useState<InterruptPayload | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [explaining, setExplaining] = useState<Explaining | null>(null);
+  const stopping = useRef(false);
+  const shown = useRef<string | null>(null);
+  // One run at a time: the agent shares its callbacks and its abort between runs.
+  const inFlight = useRef(false);
+  // Moves on when the user stops, switches thread or closes the panel, so a run still being prepared doesn't start.
+  const generation = useRef(0);
+  const agent = useRef<Session['agent'] | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    let stopped = false;
+    import('./session').then(
+      ({ startSession }) => {
+        if (!stopped) setSession(startSession({ storage, userId: user.id, baseUrl: contentApiUrl, idToken: user.idToken }));
+      },
+      () => {
+        if (!stopped) setLoadFailed(true);
+      },
+    );
+    return () => {
+      stopped = true;
+    };
+  }, [storage, user]);
+
+  useEffect(() => {
+    agent.current = session?.agent ?? null;
+    // A thread chosen while the agent was loading opens now.
+    if (session && shown.current) void show(shown.current);
+  }, [session]);
+
+  useEffect(
+    () => () => {
+      generation.current++;
+      agent.current?.abort();
+    },
+    [],
+  );
+
+  const busy = running;
+
+  const stop = useCallback(() => {
+    stopping.current = true;
+    generation.current++;
+    agent.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!online && busy) stop();
+  }, [online, busy, stop]);
+
+  async function show(id: string) {
+    if (!agent.current) return;
+    const [messages, asked] = await Promise.all([
+      agent.current.threadHistory(id),
+      agent.current.pendingQuestion(id).catch(() => undefined),
+    ]);
+    if (shown.current !== id) return;
+    setHistory(messages);
+    setQuestion(asked ?? null);
+  }
+
+  /**
+   * Starts `work` unless another run is in flight, showing the run as working from the start, and says whether it
+   * started. A cancelled run stays in flight until it has finished cleaning up.
+   */
+  function exclusive(sent: string | null, work: (current: () => boolean) => Promise<void>): boolean {
+    if (inFlight.current || !session || !online) return false;
+    inFlight.current = true;
+    setRunning(true);
+    const ticket = ++generation.current;
+    stopping.current = false;
+    setFailed(false);
+    setSentText(sent);
+    setWorking(starting);
+    void (async () => {
+      try {
+        await work(() => generation.current === ticket);
+      } catch {
+        if (!stopping.current) setFailed(true);
+      } finally {
+        inFlight.current = false;
+        setRunning(false);
+        setSentText(null);
+        setWorking(null);
+      }
+    })();
+    return true;
+  }
+
+  async function run(id: string, current: () => boolean, go: (callbacks: Callbacks) => Promise<string>) {
+    if (!current()) return;
+    // A question waiting for its answer stays on screen until another run starts.
+    setQuestion(null);
+    // Text written before the agent's last turn, such as a quiz answer's feedback, which the thread doesn't keep.
+    let earlier = '';
+    let text = '';
+    let asked = false;
+    const steps: string[] = [];
+    let step = 'Thinking';
+    let tool = '';
+    const update = () => setWorking({ text: earlier + text, steps: [...steps], current: step });
+    try {
+      await go({
+        onToken: (token) => {
+          text += token;
+          step = 'Writing the answer';
+          update();
+        },
+        onStatus: (status) => {
+          if (status === 'Thinking...') {
+            earlier += text;
+            text = '';
+            step = 'Thinking';
+          } else {
+            tool = status;
+            step = present(status);
+          }
+          update();
+        },
+        onToolEnd: (_name, ok) => {
+          const done = DONE[tool];
+          if (ok && done && steps.at(-1) !== done) steps.push(done);
+          step = 'Thinking';
+          update();
+        },
+        onInterrupt: (payload) => {
+          asked = true;
+          setQuestion(payload);
+        },
+      });
+    } finally {
+      // A Stop pressed after the run ended, while its history is read, stopped nothing.
+      const stopped = stopping.current;
+      if (shown.current === id) {
+        const messages = await session!.agent.threadHistory(id);
+        if (shown.current === id) {
+          const unsaved = stopped || asked;
+          const keep = earlier + (unsaved ? text : '');
+          // The agent's closing answer is saved, so what it wrote before that goes ahead of it.
+          const after = unsaved || !text ? messages.length : messages.length - 1;
+          if (keep.trim()) setKept((before) => [...before, { after, text: keep }]);
+          setHistory(messages);
+        }
+      }
+    }
+  }
+
+  async function startThread(name: string, current: () => boolean) {
+    if (!current()) return null;
+    const id = await session!.agent.createThread(name);
+    if (!current()) {
+      // The user moved on while it was being made, so nothing will ever be said in it.
+      await storage.write('deleteDocument', userId, id);
+      return null;
+    }
+    shown.current = id;
+    setThreadId(id);
+    return id;
+  }
+
+  async function attachments() {
+    const context = await readScreenContext(storage, userId, place).catch(() => null);
+    return { context, attachments: context?.attachments ?? [] };
+  }
+
+  function send(message: string) {
+    const text = message.trim();
+    if (!text) return false;
+    return exclusive(text, async (current) => {
+      // The screen is read before any new thread is made, so a run cancelled meanwhile leaves none behind.
+      const { attachments: sent } = await attachments();
+      let id = threadId;
+      if (!id) {
+        id = await startThread('New thread', current);
+        if (!id) return;
+        const named = id;
+        session!.title(text).then(
+          (name) => storage.write('updateDocument', userId, named, { name }),
+          () => {},
+        );
+      }
+      const thread = id;
+      await run(thread, current, (callbacks) => session!.agent.sendMessage(text, thread, { ...callbacks, attachments: sent }));
+    });
+  }
+
+  function explain(quote: string) {
+    return exclusive(null, async (current) => {
+      const { context, attachments: sent } = await attachments();
+      if (!current()) return;
+      const source = context?.title ?? 'this screen';
+      const message = `Explain this passage from “${source}”:\n\n“${quote}”`;
+      setSentText(message);
+      const id = await startThread(`Explain: ${shortQuote(quote)}`, current);
+      if (!id) return;
+      setExplaining({ quote, source, level: 'Standard' });
+      setHistory([]);
+      setKept([]);
+      await run(id, current, (callbacks) => session!.agent.sendMessage(message, id, { ...callbacks, attachments: sent }));
+    });
+  }
+
+  function changeLevel(level: Level) {
+    const id = threadId;
+    if (!explaining || !id) return false;
+    return exclusive(AGAIN[level], async (current) => {
+      setExplaining({ ...explaining, level });
+      await run(id, current, (callbacks) => session!.agent.sendMessage(AGAIN[level], id, callbacks));
+    });
+  }
+
+  function answer(value: unknown) {
+    const id = threadId;
+    if (!id) return false;
+    return exclusive(null, (current) => run(id, current, (callbacks) => session!.agent.resume(id, value, callbacks)));
+  }
+
+  function leave(next: string | null) {
+    if (busy) stop();
+    generation.current++;
+    shown.current = next;
+    setThreadId(next);
+    setSentText(null);
+    setWorking(null);
+    setHistory([]);
+    setKept([]);
+    setQuestion(null);
+    setFailed(false);
+    setExplaining(null);
+  }
+
+  function newThread() {
+    leave(null);
+  }
+
+  async function openThread(id: string) {
+    leave(id);
+    await show(id);
+  }
+
+  return {
+    ready: session !== null,
+    loadFailed,
+    threadId,
+    history,
+    kept,
+    sentText,
+    working,
+    question,
+    failed,
+    explaining,
+    busy,
+    send,
+    explain,
+    changeLevel,
+    answer,
+    stop,
+    newThread,
+    openThread,
+  };
+}
+
+export type StudyAi = ReturnType<typeof useStudyAi>;

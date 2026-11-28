@@ -2,6 +2,7 @@ import { stripNoteLinks, type ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from '../context';
 import { ownDocument } from '../context';
+import { pageContentText, pagePlainText } from '../../pages/pageContent';
 import { boolean, defineTool, string, strings } from './define';
 
 const SEARCH_LIMIT = 5;
@@ -9,19 +10,6 @@ const SEARCH_LIMIT = 5;
 const preview = (doc: ContentDocument) => stripNoteLinks(String(doc.content ?? '')).slice(0, 500);
 
 const includeContent = boolean('Include note content — set true when text is needed (e.g. quiz, summarisation)');
-
-type TipTapNode = { type?: string; text?: string; content?: TipTapNode[] };
-
-const BLOCKS = ['paragraph', 'heading', 'listItem', 'blockquote', 'codeBlock'];
-
-// A page's content is TipTap's JSON.
-function pageText(node: TipTapNode | undefined): string {
-  if (!node) return '';
-  if (typeof node.text === 'string') return node.text;
-  if (!Array.isArray(node.content)) return '';
-  const text = node.content.map(pageText).join('');
-  return BLOCKS.includes(node.type ?? '') ? `${text}\n` : text;
-}
 
 export function readTools(context: AgentContext) {
   const { storage } = context;
@@ -136,7 +124,7 @@ export function readTools(context: AgentContext) {
           id: doc.id,
           title: doc.title,
           topicId: doc.topicId ?? null,
-          ...(withContent ? { content: doc.content ? pageText(doc.content).trim() : '' } : {}),
+          ...(withContent ? { content: pagePlainText(pageContentText(doc.content)) } : {}),
         })),
       );
     },

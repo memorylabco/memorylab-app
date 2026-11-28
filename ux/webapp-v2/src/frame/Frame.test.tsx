@@ -260,9 +260,14 @@ describe('Study AI', () => {
     await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
     expect(screen.getByRole('complementary', { name: 'Study AI' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Close Study AI' }));
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Close Study AI' }));
     expect(screen.queryByRole('complementary', { name: 'Study AI' })).not.toBeInTheDocument();
-  });
+
+    await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
+    await screen.findByRole('textbox', { name: 'Ask Study AI' }, { timeout: 15_000 });
+    await user.click(within(screen.getByRole('complementary', { name: 'Study AI' })).getByRole('button', { name: 'Close Study AI' }));
+    expect(screen.queryByRole('complementary', { name: 'Study AI' })).not.toBeInTheDocument();
+  }, 30_000);
 });
 
 const fixture: FrameData = {

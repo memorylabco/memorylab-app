@@ -1,6 +1,6 @@
 import { nodeStorage } from '../agent/test/nodeStorage';
 import { createAccountTables, haltAccount, removeAccount, resumeAccount } from '../storage/accounts';
-import type { WriteName } from '../storage/calls';
+import type { ReadName, WriteName } from '../storage/calls';
 import type { Storage } from '../storage/storage';
 import { createSyncTables, finishFirstSync } from '../sync/syncStatus';
 
@@ -10,7 +10,8 @@ export type SentWrite = { name: WriteName; args: unknown[] };
  * The storage worker's calls run on better-sqlite3 in this thread. `hold()` makes every write wait, still to run
  * for real, until the test releases it. `refuse()` fails every call, as the worker does where the browser keeps no
  * lasting storage, and `refuseNext()` fails the next write of a name, as it does when SQLite throws.
- * `refuseReads()` fails every read from then on, while writes still run.
+ * `refuseReads()` fails every read from then on, while writes still run. `holdReads(name)` makes reads of one name wait,
+ * still to run for real, until the test releases them.
  * `holdReplies()` lets writes run but keeps their replies until `releaseReply()` lets the oldest arrive, or
  * `releaseNewestReply()` the newest.
  * `sent` keeps every write in the order it was sent.
@@ -31,6 +32,7 @@ export function testStorage({ firstSyncFinished = true, lasting = true, persiste
   let held: Promise<void> | undefined;
   let refusal: string | undefined = lasting ? undefined : 'This browser keeps no lasting storage';
   let readRefusal: string | undefined;
+  const heldReads = new Map<ReadName, { waiting: number; until: Promise<void> }>();
   const refused = () => (refusal ? Promise.reject(new Error(refusal)) : undefined);
   const state = { holder: true, lasting, persisted };
   const seen = new Set<string>();
@@ -46,7 +48,14 @@ export function testStorage({ firstSyncFinished = true, lasting = true, persiste
   const storage: Storage = {
     read: (name, ...args) => {
       synced(args);
-      return refused() ?? (readRefusal ? Promise.reject(new Error(readRefusal)) : calls.read(name, ...args));
+      const hold = heldReads.get(name);
+      if (hold) hold.waiting++;
+      return (
+        refused() ??
+        (readRefusal
+          ? Promise.reject(new Error(readRefusal))
+          : (hold?.until ?? Promise.resolve()).then(() => calls.read(name, ...args)))
+      );
     },
     async write(name, ...args) {
       synced(args);
@@ -107,6 +116,22 @@ export function testStorage({ firstSyncFinished = true, lasting = true, persiste
     return release;
   }
 
+  /** Holds reads of `name` until `release()`; `waiting()` counts the reads it has held. */
+  function holdReads(name: ReadName) {
+    let release!: () => void;
+    const hold = {
+      waiting: 0,
+      until: new Promise<void>((resolve) => {
+        release = () => {
+          heldReads.delete(name);
+          resolve();
+        };
+      }),
+    };
+    heldReads.set(name, hold);
+    return Object.assign(() => release(), { waiting: () => hold.waiting });
+  }
+
   const refuse = (message: string) => {
     refusal = message;
   };
@@ -116,6 +141,7 @@ export function testStorage({ firstSyncFinished = true, lasting = true, persiste
     storage,
     sent,
     hold,
+    holdReads,
     refuse,
     refuseNext: (name: WriteName) => refusedNext.add(name),
     refuseReads: (message: string) => {

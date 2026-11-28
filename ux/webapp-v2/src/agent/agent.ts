@@ -23,6 +23,8 @@ import type {
 export type RunCallbacks = {
   onToken?(token: string): void;
   onStatus?(status: string): void;
+  /** Called once a tool the status named has run; `ok` is false when it failed. */
+  onToolEnd?(name: string, ok: boolean): void;
   /** Called when the agent stops for the user; the run then returns '' and waits for `resume`. */
   onInterrupt?(payload: InterruptPayload): void;
 };
@@ -69,8 +71,8 @@ function nextDifficulty(difficulty: QuizDifficulty, correct: boolean): QuizDiffi
 const lastMessage = (state: AgentStateType) => state.messages[state.messages.length - 1] as AIMessage;
 
 /** The Study AI for one signed-in session: its tools read and write through storage, and threads are `thread` documents. */
-export function createStudyAgent(context: AgentContext) {
-  const tools = agentTools(context);
+export function createStudyAgent(context: AgentContext, { writes = true }: { writes?: boolean } = {}) {
+  const tools = agentTools(context).filter((tool) => writes || !WRITE_TOOLS.has(tool.name));
   const definitions = tools.map((tool) => tool.definition);
 
   // One run goes at a time, as the screen allows one message in flight.
@@ -85,6 +87,13 @@ export function createStudyAgent(context: AgentContext) {
   const emitStatus = (status: string) => {
     try {
       callbacks.onStatus?.(status);
+    } catch {
+      // A screen's failure doesn't stop the run.
+    }
+  };
+  const emitToolEnd = (name: string, ok: boolean) => {
+    try {
+      callbacks.onToolEnd?.(name, ok);
     } catch {
       // A screen's failure doesn't stop the run.
     }
@@ -116,9 +125,10 @@ export function createStudyAgent(context: AgentContext) {
   // Stops once for each write tool call, for the user to approve, edit or decline it.
   async function approvalNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
     // A call its schema refuses changes nothing, and the tools node tells the model why.
-    const writes = (lastMessage(state).tool_calls ?? []).filter(
-      (call) => WRITE_TOOLS.has(call.name) && !tools.find((tool) => tool.name === call.name)?.refuses(call.args),
-    );
+    const writes = (lastMessage(state).tool_calls ?? []).filter((call) => {
+      const tool = tools.find((candidate) => candidate.name === call.name);
+      return WRITE_TOOLS.has(call.name) && tool !== undefined && !tool.refuses(call.args);
+    });
     const declined: string[] = [];
     const results: HumanMessage[] = [];
     const overrides: Record<string, Record<string, unknown>> = {};
@@ -181,6 +191,7 @@ export function createStudyAgent(context: AgentContext) {
             ? result
             : new ToolMessage({ tool_call_id: call.id!, content: typeof result === 'string' ? result : JSON.stringify(result) });
         answered.set(call.id!, answer);
+        emitToolEnd(call.name, true);
 
         if (call.name === 'ask_user') {
           clarifications.push(
@@ -207,6 +218,7 @@ export function createStudyAgent(context: AgentContext) {
         }
       } catch (error) {
         if (error instanceof GraphInterrupt) throw error;
+        emitToolEnd(call.name, false);
         answered.set(
           call.id!,
           new ToolMessage({
@@ -357,6 +369,7 @@ export function createStudyAgent(context: AgentContext) {
     let asked: InterruptPayload | undefined;
     callbacks = {
       onStatus: run.onStatus,
+      onToolEnd: run.onToolEnd,
       onToken: (token) => {
         text += token;
         run.onToken?.(token);
@@ -431,6 +444,13 @@ export function createStudyAgent(context: AgentContext) {
 
     abort() {
       abortController?.abort();
+    },
+
+    /** What the thread stopped to ask the user, if it is still waiting for the answer. */
+    async pendingQuestion(threadId: string): Promise<InterruptPayload | undefined> {
+      if (!threadId?.trim()) return undefined;
+      const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
+      return state.tasks.flatMap((task) => task.interrupts)[0]?.value as InterruptPayload | undefined;
     },
 
     /** A thread's messages, as a screen shows them. */

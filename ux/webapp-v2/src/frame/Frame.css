@@ -37,17 +37,32 @@
 
 .frame-study-ai {
   box-sizing: border-box;
+  position: sticky;
+  top: 0;
   width: 400px;
+  /* The top bar is above it. */
+  height: calc(100vh - 64px);
   flex-shrink: 0;
-  padding: var(--space-20);
   border-left: 1px solid var(--color-border);
   background: var(--color-card);
 }
 
-.frame-study-ai h2 {
+.frame-study-ai-failed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-12) var(--space-12) var(--space-20);
+  color: var(--color-body);
+  font-size: var(--text-14);
+}
+
+.frame-study-ai-failed-header {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.frame-study-ai-failed p {
   margin: 0;
-  font-size: var(--text-17);
-  line-height: var(--leading-17);
 }
 
 .frame-search-field {

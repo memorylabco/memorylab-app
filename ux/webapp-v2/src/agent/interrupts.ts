@@ -2,7 +2,11 @@ import type { RunnableConfig } from '@langchain/core/runnables';
 import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons';
 import { interrupt } from '@langchain/langgraph';
 
+import { AsyncLocalStorage } from './asyncLocalStorageShim';
 import type { InterruptPayload } from './types';
+
+// LangGraph's browser build, unlike its Node one, sets up no AsyncLocalStorage, so interrupt() would find no run.
+AsyncLocalStorageProviderSingleton.initializeGlobalInstance(new AsyncLocalStorage());
 
 // The browser has no AsyncLocalStorage, and its stand-in holds one value for every run, which an await
 // elsewhere can change. interrupt() reads its run from it, so each call sets the step's own config just for itself.

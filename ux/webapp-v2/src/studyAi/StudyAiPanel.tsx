@@ -1,0 +1,420 @@
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+
+import type { InterruptPayload, Message } from '../agent/types';
+import { useAuth } from '../auth/AuthProvider';
+import { Button } from '../components/Button';
+import { CheckIcon, ChevronDownIcon, CloseIcon, PlusIcon } from '../components/icons';
+import { Menu, MenuItem } from '../components/Menu';
+import type { Place } from '../frame/place';
+import { useQuery } from '../storage/StorageProvider';
+import { Reply } from './Reply';
+import { useScreenContext, type ScreenContext } from './screenContext';
+import type { ThreadOutline } from './threads';
+import { useMainSelection } from './useMainSelection';
+import { useStudyAi, type Level, type StudyAi } from './useStudyAi';
+import './StudyAi.css';
+
+const LEVELS: Level[] = ['Simpler', 'Standard', 'Deeper'];
+
+function ChatIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 5h16v11H10l-5 4v-4H4z" />
+    </svg>
+  );
+}
+
+function NoteIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 3h9l4 4v14H6z" />
+      <path d="M14 3v5h5" />
+    </svg>
+  );
+}
+
+function SendIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="5" y="5" width="14" height="14" rx="2" />
+    </svg>
+  );
+}
+
+function NoConnectionIcon() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z" />
+      <path d="M3 3l18 18" />
+    </svg>
+  );
+}
+
+function day(time: number) {
+  const date = new Date(time);
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+function ContextChip({ context }: { context: ScreenContext }) {
+  return (
+    <div className="study-ai-context">
+      <NoteIcon />
+      <span>
+        Reading <strong>{context.title}</strong>
+        {context.linked > 0 && ` and ${context.linked} linked note${context.linked === 1 ? '' : 's'}`}
+      </span>
+    </div>
+  );
+}
+
+function Bubble({ message }: { message: Message }) {
+  switch (message.role) {
+    case 'user':
+      return <div className="study-ai-user">{message.content}</div>;
+    case 'assistant':
+      return <Reply markdown={message.content} />;
+    case 'clarification-result':
+      return (
+        <p className="study-ai-note">
+          {message.question} <strong>{message.answer}</strong>
+        </p>
+      );
+    case 'quiz-result': {
+      const right = message.userAnswer.trim().toLowerCase() === message.correctAnswer.trim().toLowerCase();
+      return (
+        <p className="study-ai-note">
+          {message.question.question} You answered <strong>{message.userAnswer}</strong>
+          {right ? ', which is right.' : <>. The answer is <strong>{message.correctAnswer}</strong>.</>}
+        </p>
+      );
+    }
+    case 'operation-result':
+      return (
+        <p className="study-ai-note">
+          {message.plan.description}: {message.approved ? 'applied' : 'declined'}
+        </p>
+      );
+  }
+}
+
+function Steps({ working }: { working: NonNullable<StudyAi['working']> }) {
+  return (
+    <div role="status" aria-live="polite" className="study-ai-steps">
+      {working.steps.map((step, i) => (
+        <span key={i} className="study-ai-step">
+          <span className="study-ai-step-done">
+            <CheckIcon size={11} />
+          </span>
+          {step}
+        </span>
+      ))}
+      <span className="study-ai-step" data-current="">
+        <span className="study-ai-spinner" aria-hidden="true" />
+        {working.current}
+      </span>
+    </div>
+  );
+}
+
+function Question({ question, onAnswer, disabled }: { question: InterruptPayload; onAnswer: (value: unknown) => void; disabled: boolean }) {
+  const [text, setText] = useState('');
+  const field = useId();
+  if (question.type === 'quiz-question') {
+    return (
+      <div className="study-ai-question">
+        <p>{question.value.question.question}</p>
+        <div className="study-ai-choices">
+          {question.value.question.choices.map((choice) => (
+            <Button key={choice} size="sm" disabled={disabled} onClick={() => onAnswer(choice)}>
+              {choice}
+            </Button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (question.type !== 'clarification') return null;
+  return (
+    <form
+      className="study-ai-question"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (text.trim()) onAnswer(question.value.map(() => text.trim()));
+      }}
+    >
+      {question.value.map((asked, i) => (
+        <p key={i}>{asked.question}</p>
+      ))}
+      <label htmlFor={field} className="ml-visually-hidden">
+        Your answer
+      </label>
+      <input id={field} className="study-ai-answer" value={text} disabled={disabled} onChange={(event) => setText(event.target.value)} />
+      <Button type="submit" size="sm" variant="primary" disabled={disabled || !text.trim()}>
+        Answer
+      </Button>
+    </form>
+  );
+}
+
+function Conversation({ ai }: { ai: StudyAi }) {
+  const keptAfter = (count: number) => ai.kept.filter((entry) => entry.after === count);
+  return (
+    <div role="log" aria-label="Conversation" className="study-ai-log">
+      {keptAfter(0).map((entry, i) => (
+        <Reply key={`k0-${i}`} markdown={entry.text} />
+      ))}
+      {ai.history.map((message, index) => (
+        <Fragment key={index}>
+          <Bubble message={message} />
+          {keptAfter(index + 1).map((entry, i) => (
+            <Reply key={`k${index}-${i}`} markdown={entry.text} />
+          ))}
+        </Fragment>
+      ))}
+      {ai.sentText !== null && ai.history.at(-1)?.content !== ai.sentText && <div className="study-ai-user">{ai.sentText}</div>}
+      {ai.working && <Steps working={ai.working} />}
+      {ai.working?.text && <Reply markdown={ai.working.text} />}
+      {ai.failed && (
+        <p role="alert" className="study-ai-failed">
+          Study AI couldn’t answer. Try again.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Explaining({ ai, online }: { ai: StudyAi; online: boolean }) {
+  const { explaining } = ai;
+  if (!explaining) return null;
+  return (
+    <>
+      <figure className="study-ai-quote">
+        <figcaption>
+          <NoteIcon size={13} />
+          Selected in {explaining.source}
+        </figcaption>
+        <blockquote>“{explaining.quote}”</blockquote>
+      </figure>
+      <div role="radiogroup" aria-label="Explanation level" className="study-ai-levels">
+        {LEVELS.map((level) => (
+          <button
+            key={level}
+            type="button"
+            role="radio"
+            aria-checked={explaining.level === level}
+            disabled={ai.busy || !online}
+            onClick={() => level !== explaining.level && ai.changeLevel(level)}
+          >
+            {level}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function ThreadList({ threads, onOpen }: { threads: ThreadOutline[]; onOpen: (id: string) => void }) {
+  if (!threads.length) return null;
+  return (
+    <section className="study-ai-offline-section study-ai-earlier">
+      <h3 className="study-ai-label">Earlier threads</h3>
+      {threads.map((thread) => (
+        <button key={thread.id} type="button" className="study-ai-thread" onClick={() => onOpen(thread.id)}>
+          <span>{thread.name}</span>
+          <span className="study-ai-thread-day">{day(thread.updatedAt)}</span>
+        </button>
+      ))}
+      <span className="study-ai-hint">You can read past threads offline.</span>
+    </section>
+  );
+}
+
+function Offline({ threads, onOpen }: { threads: ThreadOutline[]; onOpen: (id: string) => void }) {
+  return (
+    <div className="study-ai-offline">
+      <div className="study-ai-offline-hero">
+        <span className="study-ai-offline-icon">
+          <NoConnectionIcon />
+        </span>
+        <h2>Study AI needs a connection</h2>
+        <p>It comes back on its own when you’re online. Nothing you do offline is lost.</p>
+      </div>
+      <section className="study-ai-offline-section">
+        <h3 className="study-ai-label">Still works offline</h3>
+        <ul className="study-ai-works">
+          <li>Writing and editing notes</li>
+          <li>Flashcards and cloze cards you write yourself</li>
+          <li>Revising the notes due today</li>
+        </ul>
+      </section>
+      <section className="study-ai-offline-section">
+        <h3 className="study-ai-label">Paused until you’re back</h3>
+        <p className="study-ai-paused">
+          Chat and quizzes, AI card drafts, and deck, tag and link suggestions. Notes you write offline don’t get
+          suggestions later; ask for them here once you’re online.
+        </p>
+      </section>
+      <ThreadList threads={threads} onOpen={onOpen} />
+    </div>
+  );
+}
+
+function Composer({ ai, online, placeholder }: { ai: StudyAi; online: boolean; placeholder: string }) {
+  const [text, setText] = useState('');
+  const field = useId();
+  const off = !online || !ai.ready;
+  const submit = () => {
+    if (off || ai.busy || !text.trim()) return;
+    if (ai.send(text)) setText('');
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    }
+  };
+  let footer: ReactNode = 'Answers come from your notes. Study AI needs a connection.';
+  if (ai.busy) footer = 'Stop keeps what’s written so far.';
+  return (
+    <div className="study-ai-composer">
+      <div className="study-ai-field" data-off={!online || undefined}>
+        <label htmlFor={field} className="ml-visually-hidden">
+          Ask Study AI
+        </label>
+        <textarea
+          id={field}
+          rows={2}
+          value={text}
+          disabled={off}
+          placeholder={!online ? 'Study AI is offline' : placeholder}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        {ai.busy ? (
+          <Button variant="primary" iconOnly aria-label="Stop" onClick={ai.stop}>
+            <StopIcon />
+          </Button>
+        ) : (
+          <Button variant="accent" iconOnly aria-label="Send" disabled={off} onClick={submit}>
+            <SendIcon />
+          </Button>
+        )}
+      </div>
+      {online && <span className="study-ai-hint">{footer}</span>}
+    </div>
+  );
+}
+
+/** The Study AI panel beside the screen, which reads what the screen shows. */
+export function StudyAiPanel({ place, online, onClose }: { place: Place; online: boolean; onClose: () => void }) {
+  const { user } = useAuth();
+  const userId = user?.id ?? '';
+  const ai = useStudyAi({ place, online });
+  const context = useScreenContext(userId, place);
+  const selection = useMainSelection(JSON.stringify(place));
+  const threads = useQuery('studyAiThreads', userId).data ?? [];
+  const current = threads.find((thread) => thread.id === ai.threadId);
+  const title = current?.name ?? (ai.threadId ? 'New thread' : online ? 'New thread' : 'Study AI');
+  const showOffline = !online && !ai.threadId;
+
+  // The conversation follows what is added to it while the reader is at its end, and from every new message.
+  const body = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const onScroll = () => {
+    const element = body.current!;
+    following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+  };
+  useEffect(() => {
+    if (ai.busy) following.current = true;
+  }, [ai.busy]);
+  useLayoutEffect(() => {
+    if (following.current && body.current) body.current.scrollTop = body.current.scrollHeight;
+  });
+
+  return (
+    <aside aria-label="Study AI" className="study-ai">
+      <div className="study-ai-header">
+        <span className="study-ai-mark">
+          <ChatIcon />
+        </span>
+        {showOffline ? (
+          <span className="study-ai-title">{title}</span>
+        ) : (
+          <Menu
+            align="start"
+            trigger={
+              <button type="button" className="study-ai-title study-ai-title-button">
+                <span>{title}</span>
+                <ChevronDownIcon size={14} />
+              </button>
+            }
+          >
+            {threads.map((thread) => (
+              <MenuItem key={thread.id} onClick={() => void ai.openThread(thread.id)}>
+                <span className="study-ai-menu-thread">
+                  <span>{thread.name}</span>
+                  <span className="study-ai-thread-day">{day(thread.updatedAt)}</span>
+                </span>
+              </MenuItem>
+            ))}
+            {threads.length === 0 && <MenuItem disabled>No earlier threads</MenuItem>}
+          </Menu>
+        )}
+        {!online && <span className="study-ai-badge">Offline</span>}
+        {online && (
+          <Button iconOnly aria-label="Start a new thread" onClick={ai.newThread}>
+            <PlusIcon size={16} strokeWidth="2.4" />
+          </Button>
+        )}
+        <Button variant="ghost" iconOnly aria-label="Close Study AI" onClick={onClose}>
+          <CloseIcon size={16} />
+        </Button>
+      </div>
+
+      <div ref={body} className="study-ai-body" onScroll={onScroll}>
+        {showOffline ? (
+          <Offline threads={threads} onOpen={(id) => void ai.openThread(id)} />
+        ) : (
+          <>
+            {online && context && !ai.explaining && <ContextChip context={context} />}
+            <Explaining ai={ai} online={online} />
+            <Conversation ai={ai} />
+            {ai.question && <Question question={ai.question} disabled={ai.busy || !online} onAnswer={(value) => ai.answer(value)} />}
+            {!online && (
+              <div className="study-ai-offline-note">
+                <h2>Study AI needs a connection</h2>
+                <p>It comes back on its own when you’re online.</p>
+              </div>
+            )}
+            {ai.loadFailed && (
+              <p role="alert" className="study-ai-failed">
+                Study AI couldn’t load. Check your connection and open it again.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+
+      {online && selection && ai.ready && !ai.busy && (
+        <div className="study-ai-selection">
+          <Button size="sm" onClick={() => ai.explain(selection)}>
+            Explain the selection
+          </Button>
+        </div>
+      )}
+      <Composer ai={ai} online={online} placeholder={ai.explaining ? 'Ask a follow-up' : 'Ask about your notes, or ask for a quiz'} />
+    </aside>
+  );
+}

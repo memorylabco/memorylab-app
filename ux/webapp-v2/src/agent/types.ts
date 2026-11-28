@@ -1,4 +1,4 @@
-export type MentionType = 'note' | 'page' | 'topic' | 'thread';
+export type MentionType = 'note' | 'deck' | 'page' | 'topic' | 'thread';
 
 /** Something the user @-mentioned, whose content is sent to the model with the message. */
 export type MessageAttachment = {
