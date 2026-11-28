@@ -99,6 +99,26 @@ test.each(notes)('saves $name exactly as the web saves it after reading it', asy
   expect(await editor.current!.getMarkdown()).toBe(webReloads);
 });
 
+// The notes v1, v2 and the phone are all tested against, and what v1 saves for those it saves differently.
+const sharedNotes = path.join(__dirname, '../../../core/fixtures/note-markdown');
+const v1Records = path.join(fixtures, '../shared-note-markdown');
+
+const shared = fs
+  .readdirSync(sharedNotes)
+  .filter((file) => file.endsWith('.md'))
+  .map((file) => {
+    const markdown = fs.readFileSync(path.join(sharedNotes, file), 'utf8');
+    const record = path.join(v1Records, file);
+    return { name: file.slice(0, -'.md'.length), markdown, v1Saves: fs.existsSync(record) ? fs.readFileSync(record, 'utf8') : markdown };
+  });
+
+test.each(shared)('saves the shared note $name exactly as v1 saves it', async ({ markdown, v1Saves }) => {
+  const editor = createRef<NoteEditorHandle>();
+  await render(<NoteEditor ref={editor} markdown={markdown} />);
+
+  expect(await editor.current!.getMarkdown()).toBe(v1Saves);
+});
+
 test('shows a backslash-escaped character without its backslash', async () => {
   const editor = createRef<NoteEditorHandle>();
   await render(<NoteEditor ref={editor} markdown={'2 \\* 3 in C:\\\\Users'} />);

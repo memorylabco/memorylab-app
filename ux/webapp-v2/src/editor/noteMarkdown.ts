@@ -1,0 +1,142 @@
+import { renderNestedMarkdownContent, type Editor, type Extensions, type JSONContent } from '@tiptap/core';
+import CodeBlock from '@tiptap/extension-code-block';
+import Link from '@tiptap/extension-link';
+import { ListItem } from '@tiptap/extension-list';
+import { Markdown, type MarkdownManager } from '@tiptap/markdown';
+import StarterKit from '@tiptap/starter-kit';
+
+import { NoteLink, NoteLinkBracket } from './noteLink';
+import { EscapedCharacter, MarkupAsText } from './sourceText';
+
+const ALL_PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]/g;
+const INLINE_MARKUP = /[\\`*_[\]~<]/g;
+const LINE_START_MARKUP = /^(?:[#>+\-=]|\d{1,9}(?=[.)]))/;
+
+// How hard a block's typed text is escaped: not at all, where markdown would read it as markup, or every punctuation mark.
+type Escaping = 0 | 1 | 2;
+
+const longestFence = (code: string) => Math.max(0, ...[...code.matchAll(/^ {0,3}(`+)/gm)].map((match) => match[1]!.length));
+
+// A fence longer than any fence in the code, so a fence inside it stays inside.
+const FencedCodeBlock = CodeBlock.extend({
+  renderMarkdown: (node, helpers) => {
+    const code = helpers.renderChildren(node.content ?? []);
+    const fence = '`'.repeat(Math.max(3, longestFence(code) + 1));
+    return `${fence}${node.attrs?.language ?? ''}\n${code}\n${fence}`;
+  },
+});
+
+// Nested items are indented two spaces under any marker, as v1 and the phone write them.
+const NoteListItem = ListItem.extend({
+  renderMarkdown: (node, helpers, context) => {
+    const start = Number(context.meta?.parentAttrs?.start ?? 1);
+    const marker = context.parentType === 'orderedList' ? `${start + (context.index ?? 0)}. ` : '- ';
+    return renderNestedMarkdownContent(node, helpers, marker, context);
+  },
+});
+
+// Ranked after the other marks, so they are written around a link rather than inside it.
+const NoteLinkMark = Link.extend({ priority: 100 });
+
+/** The extensions that decide how v2 reads and writes a note's markdown, in the dialect v1 and the phone use. */
+export const noteExtensions = ({ editing = [] }: { editing?: Extensions } = {}): Extensions => [
+  StarterKit.configure({ code: false, codeBlock: false, listItem: false, link: false }),
+  FencedCodeBlock,
+  NoteListItem,
+  NoteLinkMark,
+  NoteMarkdown,
+  ...MarkupAsText,
+  EscapedCharacter,
+  NoteLink,
+  NoteLinkBracket,
+  ...editing,
+];
+
+type Encoder = { encodeTextForMarkdown: (text: string) => string };
+
+const NoteMarkdown = Markdown.extend({
+  onBeforeCreate(event) {
+    this.parent?.(event);
+    const { editor } = this;
+    // writeNoteMarkdown escapes text itself.
+    (editor.markdown as unknown as Encoder).encodeTextForMarkdown = (text) => text;
+    editor.getMarkdown = () => writeNoteMarkdown(editor);
+  },
+});
+
+const hasMark = (node: JSONContent, type: string) => node.marks?.some((mark) => mark.type === type) ?? false;
+
+function escapeText(node: JSONContent, escaping: Escaping, atLineStart: boolean): JSONContent {
+  const text = node.text ?? '';
+  const marks = node.marks?.filter((mark) => mark.type !== 'escapedCharacter');
+  if (hasMark(node, 'noteLinkBracket')) return node;
+  if (hasMark(node, 'escapedCharacter')) return { ...node, text: text.replace(ALL_PUNCTUATION, '\\$&'), marks };
+  if (escaping === 0) return node;
+  if (escaping === 2) return { ...node, text: text.replace(ALL_PUNCTUATION, '\\$&') };
+  const inline = text.replace(INLINE_MARKUP, '\\$&');
+  return { ...node, text: atLineStart ? inline.replace(LINE_START_MARKUP, (start) => (/\d/.test(start) ? `${start}\\` : `\\${start}`)) : inline };
+}
+
+const isTextblock = (node: JSONContent) => node.type === 'paragraph' || node.type === 'heading';
+
+function escapeBlocks(node: JSONContent, escaping: Map<JSONContent, Escaping>): JSONContent {
+  if (isTextblock(node)) {
+    const level = escaping.get(node) ?? 0;
+    return { ...node, content: node.content?.map((child, index) => (child.type === 'text' ? escapeText(child, level, index === 0) : child)) };
+  }
+  return node.content ? { ...node, content: node.content.map((child) => escapeBlocks(child, escaping)) } : node;
+}
+
+type Block = { node: JSONContent; key: string };
+
+const markKey = (marks: JSONContent['marks']) =>
+  JSON.stringify(
+    (marks ?? [])
+      .filter((mark) => mark.type !== 'escapedCharacter')
+      .map((mark) => [mark.type, mark.attrs ?? {}])
+      .sort(([a], [b]) => String(a).localeCompare(String(b))),
+  );
+
+// What a reader sees of a block: where it sits, its kind, and its text with formatting.
+function inlineKey(content: JSONContent[] = []) {
+  const runs: [string, string][] = [];
+  for (const child of content) {
+    const run: [string, string] = child.type === 'text' ? [markKey(child.marks), child.text ?? ''] : [child.type ?? '', ''];
+    const last = runs.at(-1);
+    if (child.type === 'text' && last && last[0] === run[0]) last[1] += run[1];
+    else runs.push(run);
+  }
+  return JSON.stringify(runs);
+}
+
+function blocks(node: JSONContent, path = ''): Block[] {
+  if (isTextblock(node) || node.type === 'codeBlock') {
+    if (!node.content?.length) return [];
+    return [{ node, key: `${path}/${node.type}:${JSON.stringify(node.attrs ?? {})}:${inlineKey(node.content)}` }];
+  }
+  return (node.content ?? []).flatMap((child) => blocks(child, `${path}/${node.type}`));
+}
+
+/**
+ * Writes the note as markdown that reads back as the editor shows it. Text loaded from markdown goes out as it came in,
+ * and text the user typed is escaped only in the blocks where markdown would otherwise read it as formatting.
+ */
+export function writeNoteMarkdown(editor: Editor): string {
+  const manager = editor.markdown as MarkdownManager;
+  const doc = editor.getJSON();
+  const wanted = blocks(doc);
+  const escaping = new Map<JSONContent, Escaping>();
+
+  for (;;) {
+    const markdown = manager.serialize(escapeBlocks(doc, escaping));
+    // The schema fills in the attributes a parse leaves at their defaults, such as a link's target.
+    const read = blocks(editor.schema.nodeFromJSON(manager.parse(markdown)).toJSON());
+    const splitLast = read.length > wanted.length;
+    const misread = wanted
+      .filter(({ key }, index) => read[index]?.key !== key || (splitLast && index === wanted.length - 1))
+      .map(({ node }) => node);
+    const raised = misread.filter((node) => (escaping.get(node) ?? 0) < 2);
+    if (raised.length === 0) return markdown;
+    for (const node of raised) escaping.set(node, ((escaping.get(node) ?? 0) + 1) as Escaping);
+  }
+}

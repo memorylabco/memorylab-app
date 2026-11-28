@@ -1,0 +1,1 @@
+The {{matrix}} holds the Krebs cycle enzymes, and {{cristae}} fold the inner membrane.
