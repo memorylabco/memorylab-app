@@ -6,16 +6,23 @@ export type Reply = { id: string; ok: true; result: unknown } | { id: string; ok
 /** What only the storage harness sends, to stand in for what a test can't make a browser do. */
 export type TestAction = 'status' | 'stall' | 'mute' | 'freeze' | 'thaw' | 'age';
 
+export type SyncSettings = { contentApiUrl: string; everyMs?: number };
+
 export type ToWorker =
-  | { kind: 'start'; name: string; visible: boolean }
+  | { kind: 'start'; name: string; visible: boolean; sync?: SyncSettings }
   | { kind: 'call'; call: Call }
   | { kind: 'visibility'; visible: boolean }
+  | { kind: 'account'; userId: string | null }
+  | ({ kind: 'token'; id: string } & ({ token: string } | { error: string }))
+  // The page's connection came back.
+  | { kind: 'sync' }
   | { kind: 'test'; id: string; action: TestAction };
 
 export type ToPage =
   | ({ kind: 'reply' } & Reply)
   | { kind: 'changed' }
   | { kind: 'state'; holder: boolean; lasting?: boolean }
+  | { kind: 'token'; id: string; refresh: boolean }
   | { kind: 'test'; id: string; result: unknown };
 
 /** What the workers of a database's tabs say to each other. */
@@ -24,4 +31,7 @@ export type Broadcast =
   | ({ type: 'reply'; to: string } & Reply)
   | { type: 'ready' }
   | { type: 'hidden' }
-  | { type: 'changed' };
+  | { type: 'changed' }
+  // For the holder: a tab's connection came back.
+  | { type: 'sync' }
+  | { type: 'removed'; userId: string };

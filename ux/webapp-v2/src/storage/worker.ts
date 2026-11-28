@@ -2,8 +2,10 @@ import { openDatabase, type Database } from '@memorylab/storage';
 import type { SAHPoolUtil } from '@sqlite.org/sqlite-wasm';
 import { sql } from 'drizzle-orm';
 
+import { createSyncTables, forgetFirstSync } from '../sync/syncStatus';
+import { workerSync, type WorkerSync } from '../sync/workerSync';
 import { reads, writes } from './calls';
-import type { Broadcast, Call, Reply, TestAction, ToPage, ToWorker } from './protocol';
+import type { Broadcast, Call, Reply, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
 import { installPool, openDriver, type WasmDriver } from './wasmDriver';
 
 // One of these runs for each tab. The one holding the database's Web Lock opens the file and answers every tab's calls.
@@ -39,6 +41,10 @@ const pending = new Map<string, Call>();
 
 let work: Promise<unknown> = Promise.resolve();
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+let sync: WorkerSync | undefined;
+let syncing = false;
+const tokens = new Map<string, { resolve: (token: string) => void; reject: (reason: Error) => void }>();
 
 // The storage harness's stand-ins for a holder that stops answering.
 let stalled = false;
@@ -95,6 +101,7 @@ function requestLock(steal: boolean) {
         if (queued === controller) queued = undefined;
         hold = held;
         setState();
+        sync?.holding();
         void enter(held);
       });
       // Kept until the worker ends with its tab, or another tab takes it.
@@ -127,6 +134,7 @@ function lose(held: Hold) {
   if (hold !== held) return;
   hold = undefined;
   setState();
+  sync?.released();
   void run(async () => letGo());
   requestLock(false);
 }
@@ -152,6 +160,7 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
   // A resent write finds its first result here, recorded in the write's own transaction.
   opened.run(sql`create table if not exists applied_writes (id text primary key, result text not null, at integer not null)`);
   opened.run(sql`delete from applied_writes where at < ${Date.now() - 2 * writeLifeMs}`);
+  createSyncTables(opened);
   db = opened;
   return db;
 }
@@ -169,7 +178,7 @@ function clearIdle() {
 
 function scheduleIdle() {
   clearIdle();
-  if (visible || !hold) return;
+  if (visible || !hold || syncing) return;
   idleTimer = setTimeout(
     () =>
       whenAwake(() => {
@@ -194,7 +203,10 @@ function execute(database: WasmDriver, call: Call): unknown {
     if (Date.now() - call.sentAt > writeLifeMs) throw new Error('This write is too old to apply. Read again, and write it again.');
     const result = write(tx as unknown as Database, ...call.args) ?? null;
     // A signed-out account's documents mustn't stay in the results, but their ids must, or a resent write applies again.
-    if (call.name === 'removeUserData') tx.run(sql`update applied_writes set result = 'null'`);
+    if (call.name === 'removeUserData') {
+      tx.run(sql`update applied_writes set result = 'null'`);
+      forgetFirstSync(tx as unknown as Database, call.args[0] as string);
+    }
     tx.run(sql`insert into applied_writes (id, result, at) values (${call.id}, ${JSON.stringify(result)}, ${Date.now()})`);
     return result;
   });
@@ -207,8 +219,13 @@ async function answer(held: Hold, call: Call): Promise<Reply | undefined> {
     if (!database || held.lost) return undefined;
     const result = execute(database, call);
     if (Object.hasOwn(writes, call.name)) {
-      broadcast({ type: 'changed' });
-      post({ kind: 'changed' });
+      changed();
+      if (call.name === 'removeUserData') {
+        sync?.removed(call.args[0] as string);
+        broadcast({ type: 'removed', userId: call.args[0] as string });
+      } else {
+        sync?.sync();
+      }
     }
     return { id: call.id, ok: true, result };
   } catch (err) {
@@ -216,6 +233,47 @@ async function answer(held: Hold, call: Call): Promise<Reply | undefined> {
   } finally {
     scheduleIdle();
   }
+}
+
+function changed() {
+  broadcast({ type: 'changed' });
+  post({ kind: 'changed' });
+}
+
+function startSync(settings: SyncSettings) {
+  sync = workerSync(
+    {
+      hold: () => hold,
+      open: (held) => run(() => openFor(held)),
+      token: (refresh) =>
+        new Promise((resolve, reject) => {
+          const id = crypto.randomUUID();
+          tokens.set(id, { resolve, reject });
+          post({ kind: 'token', id, refresh });
+        }),
+      stored: changed,
+      busy(busy) {
+        syncing = busy;
+        if (busy) clearIdle();
+        else scheduleIdle();
+      },
+      whenAwake,
+    },
+    settings,
+  );
+}
+
+function fromToken(data: Extract<ToWorker, { kind: 'token' }>) {
+  const waiting = tokens.get(data.id);
+  tokens.delete(data.id);
+  if ('token' in data) waiting?.resolve(data.token);
+  else waiting?.reject(new Error(data.error));
+}
+
+/** Syncs now if this tab holds the database, or asks the tab that does. */
+function syncSoon() {
+  if (hold) sync?.sync();
+  else broadcast({ type: 'sync' });
 }
 
 function send(call: Call) {
@@ -269,6 +327,12 @@ function onBroadcast(data: Broadcast) {
     case 'changed':
       post({ kind: 'changed' });
       return;
+    case 'sync':
+      if (hold) sync?.sync();
+      return;
+    case 'removed':
+      sync?.removed(data.userId);
+      return;
   }
 }
 
@@ -277,15 +341,17 @@ function setVisible(next: boolean) {
   if (visible) {
     clearIdle();
     claim();
+    if (hold) sync?.sync();
   } else if (hold) {
     broadcast({ type: 'hidden' });
     scheduleIdle();
   }
 }
 
-async function start(databaseName: string, startsVisible: boolean) {
+async function start(databaseName: string, startsVisible: boolean, settings: SyncSettings | undefined) {
   name = databaseName;
   visible = startsVisible;
+  if (settings) startSync(settings);
   channel = new BroadcastChannel(`${name}-storage`);
   channel.onmessage = ({ data }: MessageEvent<Broadcast>) => whenAwake(() => onBroadcast(data));
 
@@ -338,8 +404,14 @@ scope.onmessage = ({ data }) => {
   whenAwake(() => {
     switch (data.kind) {
       case 'start':
-        void start(data.name, data.visible);
+        void start(data.name, data.visible, data.sync);
         return;
+      case 'account':
+        return sync?.setUser(data.userId ?? undefined);
+      case 'token':
+        return fromToken(data);
+      case 'sync':
+        return syncSoon();
       case 'call':
         return fromPage(data.call);
       case 'visibility':

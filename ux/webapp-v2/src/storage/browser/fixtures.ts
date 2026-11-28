@@ -1,5 +1,6 @@
 import { test as base, expect, type Page } from '@playwright/test';
 
+import { startContentApi, type ContentApi } from './contentApi';
 import type { CallArgs, CallResult, ReadName, WriteName } from '../calls';
 import type { Harness } from '../harness/harness';
 import type { TestAction } from '../protocol';
@@ -29,6 +30,9 @@ function tabOf(page: Page) {
     page,
     notes: page.getByTestId('notes'),
     lasting: page.getByTestId('lasting'),
+    received: page.getByTestId('received'),
+    finished: page.getByTestId('finished'),
+    unsent: page.getByTestId('unsent'),
     read: <N extends ReadName>(name: N, ...args: CallArgs<N>) =>
       page.evaluate(([name, args]) => window.harness.storage.read(name as never, ...(args as [never])), [name, args] as const) as Promise<
         CallResult<N>
@@ -49,6 +53,15 @@ function tabOf(page: Page) {
       expect.poll(() => page.evaluate(() => window.harness.storage.state().holder), { timeout }).toBe(true),
     state: () => page.evaluate(() => window.harness.storage.state()),
     setVisible: (visible: boolean) => page.evaluate((state) => window.setVisibility(state), (visible ? 'visible' : 'hidden') as DocumentVisibilityState),
+    /** Gives the ID token Firebase would return from its cache, and the one it would return when made to refresh. */
+    setToken: (cached: string, refreshed = cached) =>
+      page.evaluate(([cached, refreshed]) => window.harness.setToken(cached, refreshed), [cached, refreshed] as const),
+    /** As the browser tells a page its connection is back. */
+    online: () => page.evaluate(() => window.dispatchEvent(new Event('online'))),
+    reload: async () => {
+      await page.reload();
+      await page.waitForFunction(() => 'harness' in window);
+    },
     test: (action: TestAction) => page.evaluate((action) => window.harness.storage.test(action), action) as Promise<Status>,
     close: () => page.close(),
   };
@@ -56,9 +69,22 @@ function tabOf(page: Page) {
 
 export type Status = { holder: boolean; vfs?: string; open: boolean; requestsIgnored: number };
 
+type OpenOptions = {
+  hidden?: boolean;
+  user?: string;
+  /** Signs the tab in with this ID token, so it syncs with the test's content API. */
+  token?: string;
+  syncEveryMs?: number;
+};
+
 type Fixtures = {
+  /** The content API the tabs sync with, holding the documents of `apiUser`. */
+  api: ContentApi;
+  apiUser: string;
+  /** The sync test host to send the content API's requests on to, in place of documents in memory. */
+  upstream: string | undefined;
   /** Opens pages of the storage harness on one database of this test's own. */
-  tabs: { open(options?: { hidden?: boolean; user?: string }): Promise<Tab>; name: string };
+  tabs: { open(options?: OpenOptions): Promise<Tab>; name: string };
 };
 
 export const test = base.extend<Fixtures>({
@@ -68,16 +94,28 @@ export const test = base.extend<Fixtures>({
     await use(context);
     await context.close();
   },
-  tabs: async ({ context }, use, testInfo) => {
+  apiUser: ['alice', { option: true }],
+  upstream: [undefined, { option: true }],
+  api: async ({ apiUser, upstream }, use) => {
+    const api = await startContentApi({ userId: apiUser, upstream });
+    await use(api);
+    await api.close();
+  },
+  tabs: async ({ context, api }, use, testInfo) => {
     await context.addInitScript(fakeVisibility);
     // Playwright's WebKit keeps OPFS outside its profiles, so a database from an earlier run can still be there.
     const name = `test-${testInfo.testId}-${Date.now()}`;
     await use({
       name,
-      async open({ hidden = false, user } = {}) {
+      async open({ hidden = false, user, token, syncEveryMs } = {}) {
         const page = await context.newPage();
         const query = new URLSearchParams({ db: name, ...(user ? { user } : {}) });
         if (hidden) query.set('hidden', '');
+        if (token) {
+          query.set('api', api.url);
+          query.set('token', token);
+        }
+        if (syncEveryMs) query.set('syncEveryMs', String(syncEveryMs));
         await page.goto(`/src/storage/harness/harness.html?${query}`);
         await page.waitForFunction(() => 'harness' in window);
         return tabOf(page);

@@ -62,6 +62,21 @@ test('a first sync reads every page of the server’s documents, sending back ea
   ]);
 });
 
+test('a sync can ask for larger pulls, up to what the server allows', async () => {
+  for (let n = 1; n <= 1200; n++) server.save({ id: `n${n}`, title: `Note ${n}` });
+  const db = await phone();
+
+  await syncContent(db, user.id, request, { pullBatchSize: 500 });
+
+  expect(allNotes(db, user.id)).toHaveLength(1200);
+  expect(server.pulls).toEqual([
+    { checkpoint: { token: null }, batchSize: 500 },
+    { checkpoint: { token: 'save-500' }, batchSize: 500 },
+    { checkpoint: { token: 'save-1000' }, batchSize: 500 },
+    { checkpoint: { token: 'save-1200' }, batchSize: 500 },
+  ]);
+});
+
 test.each([
   ['shorter', 30],
   ['longer', 150],

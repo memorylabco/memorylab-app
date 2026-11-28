@@ -1,0 +1,114 @@
+import { syncContent, type Database, type Request } from '@memorylab/storage';
+
+import type { SyncSettings } from '../storage/protocol';
+import { finishFirstSync } from './syncStatus';
+
+// The most /sync/pull sends at once.
+const pullBatchSize = 500;
+const defaultEveryMs = 60_000;
+
+type Hold = { lost: boolean };
+
+/** What the storage worker gives sync: its hold on the database, and its page's ID tokens. */
+export type SyncHost = {
+  hold(): Hold | undefined;
+  open(held: Hold): Promise<Database | undefined>;
+  token(refresh: boolean): Promise<string>;
+  /** Tells every tab that sync stored something. */
+  stored(): void;
+  /** Keeps the database file open while a sync runs. */
+  busy(syncing: boolean): void;
+  whenAwake(task: () => void): void;
+};
+
+/** Syncs the account's content from the tab holding the database, one run at a time. */
+export function workerSync(host: SyncHost, { contentApiUrl, everyMs = defaultEveryMs }: SyncSettings) {
+  let userId: string | undefined;
+  // Moves on whenever the sync under way must stop writing.
+  let generation = 0;
+  let running: Promise<void> | undefined;
+  let again = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let inFlight: AbortController | undefined;
+
+  const request =
+    (signal: AbortSignal): Request =>
+    async (path, init) => {
+      const send = async (refresh: boolean) => {
+        const headers = new Headers(init.headers);
+        headers.set('X-USER-AUTH', await host.token(refresh));
+        return fetch(`${contentApiUrl}${path}`, { ...init, headers, signal });
+      };
+      const response = await send(false);
+      // An ID token can expire or be revoked before Firebase's clock says so.
+      return response.status === 401 ? send(true) : response;
+    };
+
+  async function once() {
+    const held = host.hold();
+    const user = userId;
+    if (!held || !user) return;
+    const started = generation;
+    const stopped = () => held.lost || generation !== started;
+    const db = await host.open(held);
+    if (!db || stopped()) return;
+    const controller = (inFlight = new AbortController());
+    host.busy(true);
+    try {
+      await syncContent(db, user, request(controller.signal), { stopped, stored: host.stored, pullBatchSize });
+      if (!stopped() && finishFirstSync(db, user)) host.stored();
+    } catch {
+      // A failed sync leaves its changes pending for the next one.
+    } finally {
+      host.busy(false);
+    }
+  }
+
+  function sync() {
+    if (!host.hold() || !userId) return;
+    if (running) {
+      again = true;
+      return;
+    }
+    running = (async () => {
+      do {
+        again = false;
+        await once();
+      } while (again);
+    })().finally(() => {
+      running = undefined;
+    });
+  }
+
+  function stop() {
+    generation++;
+    inFlight?.abort();
+  }
+
+  return {
+    sync,
+    setUser(next: string | undefined) {
+      if (next !== userId) stop();
+      userId = next;
+      sync();
+    },
+    holding() {
+      clearInterval(timer);
+      timer = setInterval(() => host.whenAwake(sync), everyMs);
+      sync();
+    },
+    released() {
+      clearInterval(timer);
+      timer = undefined;
+      stop();
+    },
+    /** Stops syncing an account whose content was removed, until a page signs it in again. */
+    removed(user: string) {
+      if (user !== userId) return;
+      stop();
+      userId = undefined;
+    },
+  };
+}
+
+export type WorkerSync = ReturnType<typeof workerSync>;

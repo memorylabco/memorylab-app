@@ -4,24 +4,45 @@ import { startStorage, type Storage } from '../storage';
 import { StorageProvider, useQuery, useStorageState } from '../StorageProvider';
 
 // The browser tests drive this page: each test names its own database, so tests never share one.
-const name = new URLSearchParams(location.search).get('db') ?? 'harness';
-const storage = startStorage({ name });
+const params = new URLSearchParams(location.search);
+const name = params.get('db') ?? 'harness';
+const userId = params.get('user') ?? 'alice';
+const contentApiUrl = params.get('api');
+const storage = startStorage({
+  name,
+  ...(contentApiUrl ? { sync: { contentApiUrl, everyMs: Number(params.get('syncEveryMs')) || undefined } } : {}),
+});
+
+// Stands in for Firebase, which keeps an ID token until it expires and gets a new one when made to refresh.
+let tokens = { cached: params.get('token') ?? '', refreshed: params.get('token') ?? '' };
+if (contentApiUrl) {
+  storage.setAccount({
+    id: userId,
+    async idToken(refresh) {
+      if (refresh) tokens.cached = tokens.refreshed;
+      return tokens.cached;
+    },
+  });
+}
 
 type Fired = { settled: boolean; ok?: boolean; result?: unknown; error?: string };
 const fired: Record<string, Fired> = {};
 
 function Notes({ userId }: { userId: string }) {
   const notes = useQuery('allNotes', userId);
+  const status = useQuery('syncStatus', userId);
   const { lasting } = useStorageState();
   return (
     <>
       <p data-testid="notes">{notes.data === undefined ? 'loading' : notes.data.length}</p>
       <p data-testid="lasting">{String(lasting)}</p>
+      <p data-testid="received">{status.data?.received ?? 'loading'}</p>
+      <p data-testid="finished">{status.data === undefined ? 'loading' : String(status.data.finished)}</p>
+      <p data-testid="unsent">{status.data?.unsent ?? 'loading'}</p>
     </>
   );
 }
 
-const userId = new URLSearchParams(location.search).get('user') ?? 'alice';
 createRoot(document.getElementById('root')!).render(
   <StorageProvider storage={storage}>
     <Notes userId={userId} />
@@ -33,6 +54,7 @@ export type Harness = {
   /** Starts a call and returns at once, so a test can close a tab before it is answered. */
   fire(key: string, name: string, ...args: unknown[]): void;
   fired(key: string): Fired | undefined;
+  setToken(cached: string, refreshed: string): void;
 };
 
 const harness: Harness = {
@@ -45,6 +67,9 @@ const harness: Harness = {
     );
   },
   fired: (key) => fired[key],
+  setToken(cached, refreshed) {
+    tokens = { cached, refreshed };
+  },
 };
 
 Object.assign(window, { harness });

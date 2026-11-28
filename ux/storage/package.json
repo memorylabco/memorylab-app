@@ -10,7 +10,8 @@
     ".": "./src/index.ts",
     "./schema": "./src/schema.ts",
     "./migrations": "./drizzle/migrations.ts",
-    "./test/contentServer": "./src/test/contentServer.ts"
+    "./test/contentServer": "./src/test/contentServer.ts",
+    "./test/nodeDatabase": "./src/test/nodeDatabase.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",

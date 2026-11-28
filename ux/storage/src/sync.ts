@@ -9,9 +9,11 @@ export type SyncOptions = {
   // Checked before every write, so a stopped sync leaves storage as it found it.
   stopped?: () => boolean;
   stored?: () => void;
+  // The server sends at most 500.
+  pullBatchSize?: number;
 };
 
-const pullBatchSize = 100;
+const defaultPullBatchSize = 100;
 const pushBatchSize = 50;
 // A conflict the phone wins is pushed again at once, with the server's ETag.
 const pushRounds = 5;
@@ -48,7 +50,12 @@ async function push(db: Database, userId: string, request: Request, { stopped = 
   }
 }
 
-async function pull(db: Database, userId: string, request: Request, { stopped = () => false, stored }: SyncOptions) {
+async function pull(
+  db: Database,
+  userId: string,
+  request: Request,
+  { stopped = () => false, stored, pullBatchSize = defaultPullBatchSize }: SyncOptions,
+) {
   let checkpoint: Checkpoint = syncCheckpoint(db, userId) ?? { token: null };
   for (;;) {
     const reply = await post<PullResponse>(request, '/sync/pull', { checkpoint, batchSize: pullBatchSize });

@@ -9,17 +9,19 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { AuthProvider } from './auth/AuthProvider';
+import { contentApiUrl } from './auth/config';
 import { browserAuthServices } from './auth/firebase';
 import { ToastProvider } from './components/Toast';
 import { routes } from './routes';
 import { startStorage } from './storage/storage';
 import { StorageProvider } from './storage/StorageProvider';
+import { SyncAccount } from './sync/SyncAccount';
 import { ThemeProvider } from './theme/ThemeProvider';
 
 // Created before the first render, so /auth hears the extension's bridge announce itself.
 const authServices = browserAuthServices();
 const router = createBrowserRouter(routes);
-const storage = startStorage();
+const storage = startStorage({ sync: { contentApiUrl } });
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -27,6 +29,7 @@ createRoot(document.getElementById('root')!).render(
       <ThemeProvider>
         <ToastProvider>
           <AuthProvider services={authServices}>
+            <SyncAccount />
             <RouterProvider router={router} />
           </AuthProvider>
         </ToastProvider>

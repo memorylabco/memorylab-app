@@ -31,6 +31,8 @@ import {
   type Database,
 } from '@memorylab/storage';
 
+import { syncStatus } from '../sync/syncStatus';
+
 /** The storage functions a screen can read by name. */
 export const reads = {
   allNotes,
@@ -48,6 +50,7 @@ export const reads = {
   searchNotes,
   settings,
   syncCheckpoint,
+  syncStatus,
   tags,
   topics,
 };
