@@ -34,6 +34,7 @@
   --color-on-hero-secondary: #cfc9c0;
   --color-hero-chip: #2e2a25;
   --color-on-hero-chip: #fba73b;
+  --color-on-hero-danger: #ffb4a8;
   --color-hero-raised: #25221e;
   --color-hero-dot: #3a352f;
   --color-chart-new: #e4e0d9;
@@ -140,6 +141,7 @@
   --color-on-hero-secondary: #b5ada3;
   --color-hero-chip: #3a2a14;
   --color-on-hero-chip: #fbc57a;
+  --color-on-hero-danger: #ff8a7a;
   --color-hero-raised: #2e2a26;
   --color-hero-dot: #3a3631;
   --color-chart-new: #4a443d;

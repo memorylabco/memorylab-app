@@ -1,0 +1,312 @@
+.all-notes {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 32px 40px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  color: var(--color-ink);
+}
+
+.all-notes-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.all-notes-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-right: auto;
+}
+
+.all-notes-heading h1 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: var(--weight-extrabold);
+  font-size: var(--text-32);
+  line-height: var(--leading-32);
+  letter-spacing: -0.5px;
+}
+
+.all-notes-summary {
+  font-size: var(--text-14);
+  color: var(--color-secondary);
+}
+
+.all-notes-search {
+  box-sizing: border-box;
+  height: 42px;
+  flex: 0 1 320px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-12);
+  background: var(--color-card);
+  color: var(--color-secondary);
+}
+
+.all-notes-search:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.all-notes-search input {
+  flex-grow: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-14);
+}
+
+.all-notes-search input:focus {
+  outline: none;
+}
+
+.all-notes-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  margin-top: var(--space-8);
+}
+
+.all-notes-error {
+  margin: 0;
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-14);
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+  font-size: var(--text-14);
+}
+
+.all-notes-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-18);
+  border-radius: var(--radius-16);
+  background: var(--color-hero);
+  color: var(--color-on-hero);
+}
+
+.all-notes-bar-count {
+  flex-grow: 1;
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+}
+
+.all-notes-bar-button {
+  height: 38px;
+  padding: 0 var(--space-12);
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  border: none;
+  border-radius: var(--radius-10);
+  background: var(--color-hero-chip);
+  color: var(--color-on-hero);
+  font-family: var(--font-body);
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.all-notes-bar-button[data-kind='move'] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.all-notes-bar-button[data-kind='delete'] {
+  color: var(--color-on-hero-danger);
+}
+
+.all-notes-bar-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.all-notes-bar-clear {
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-10);
+  background: transparent;
+  color: var(--color-on-hero-secondary);
+  cursor: pointer;
+}
+
+.all-notes-bar-button:focus-visible,
+.all-notes-bar-clear:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.all-notes-table-frame {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  background: var(--color-card);
+}
+
+.all-notes-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--text-14);
+}
+
+.all-notes-table th {
+  padding: var(--space-14) var(--space-12);
+  border-bottom: 1px solid var(--color-divider);
+  color: var(--color-secondary);
+  font-size: var(--text-12);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.all-notes-table th:nth-child(3) {
+  width: 200px;
+}
+
+.all-notes-table th:nth-child(4) {
+  width: 150px;
+}
+
+.all-notes-table th:nth-child(5) {
+  width: 100px;
+}
+
+.all-notes-table td {
+  padding: 0 var(--space-12);
+  border-bottom: 1px solid var(--color-divider);
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+.all-notes-row {
+  height: 64px;
+}
+
+.all-notes-row:last-child td {
+  border-bottom: none;
+}
+
+.all-notes-row[data-selected] {
+  background: var(--color-picked);
+}
+
+.all-notes-table .all-notes-check {
+  box-sizing: content-box;
+  width: 28px;
+  padding: 0 0 0 var(--space-20);
+}
+
+.all-notes-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.all-notes-table .all-notes-created {
+  padding-right: var(--space-20);
+  text-align: right;
+  color: var(--color-secondary);
+  font-size: var(--text-13);
+  white-space: nowrap;
+}
+
+.all-notes-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 400px;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.all-notes-note:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.all-notes-title,
+.all-notes-snippet {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.all-notes-title {
+  font-size: var(--text-15);
+  font-weight: var(--weight-semibold);
+}
+
+.all-notes-snippet {
+  font-size: var(--text-13);
+  color: var(--color-secondary);
+}
+
+.all-notes-deck {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.all-notes-swatch {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: var(--radius-3);
+  background: var(--color-strong-border);
+}
+
+.all-notes-ungrouped {
+  font-size: var(--text-13);
+  color: var(--color-secondary);
+}
+
+.all-notes-table .all-notes-kinds {
+  font-size: var(--text-13);
+  color: var(--color-body);
+  white-space: nowrap;
+}
+
+.all-notes-table .all-notes-empty {
+  padding: var(--space-24) var(--space-20);
+  color: var(--color-secondary);
+}
+
+.all-notes-spacer td {
+  padding: 0;
+  border: none;
+}
+
+.all-notes-hint {
+  font-size: var(--text-13);
+  color: var(--color-secondary);
+}

@@ -43,6 +43,7 @@ import {
   type Database,
 } from '@memorylab/storage';
 
+import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
 import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
 import { syncStatus } from '../sync/syncStatus';
@@ -61,9 +62,11 @@ export const reads = {
   frameContent,
   getDocument,
   noteCounts,
+  noteIdsMatching,
   notesByDeck,
   notesDueToday,
   notesDueWithin,
+  notesList,
   pages,
   reviewDates,
   reviews,
@@ -80,13 +83,16 @@ export const reads = {
 /** The storage functions a screen can write with by name; each one but `unseenWrites` makes every tab read again. */
 export const writes = {
   archiveNote,
+  archiveNotes,
   changeSettings,
   createDocument,
   createNote,
   deleteAgentThread,
   deleteDeck,
   deleteDocument,
+  deleteNotes,
   editNote,
+  moveNotes,
   recordReviewDay,
   removeUserData,
   saveAgentCheckpoint,
@@ -96,6 +102,8 @@ export const writes = {
   saveThreadCheckpoint,
   storePull,
   storePush,
+  tagNotes,
+  unarchiveNotes,
   updateDocument,
 };
 

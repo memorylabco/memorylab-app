@@ -1,19 +1,17 @@
-import { deckColor, type ContentDocument } from '@memorylab/core';
+import type { ContentDocument } from '@memorylab/core';
 import { useState, type ReactNode } from 'react';
 
 import { Button } from '../../components/Button';
-import { Combobox } from '../../components/Combobox';
 import { ChevronDownIcon, OfflineIcon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
 import { useOnline } from '../../frame/frameData';
 import { useQuery } from '../../storage/StorageProvider';
-import { clozeParts, topicPaths } from '../../revision/revision';
+import { clozeParts } from '../../revision/revision';
 import { CardForm } from './CardForm';
+import { DeckChoices, deckChoices, Swatch, TagChoices, ungrouped } from './choices';
 import {
   clozeOf,
-  distinctTags,
   flashcardOf,
-  sameTag,
   storedCard,
   tagsOf,
   withTag,
@@ -92,13 +90,6 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
   );
 }
 
-type DeckChoice = { id: string | null; title: string; path?: string; color?: string };
-
-const ungrouped: DeckChoice = { id: null, title: 'Ungrouped' };
-
-const titleOf = (doc: ContentDocument) =>
-  typeof doc.title === 'string' && doc.title.trim() ? doc.title : 'Untitled deck';
-
 function DeckPicker({
   note,
   decks,
@@ -113,13 +104,7 @@ function DeckPicker({
   change: Change;
 }) {
   const [open, setOpen] = useState(false);
-  const paths = topicPaths(topics);
-  const choices: DeckChoice[] = [
-    ungrouped,
-    ...decks
-      .map((deck) => ({ id: deck.id, title: titleOf(deck), path: paths.get(deck.topicId), color: deckColor(deck) }))
-      .sort((a, b) => a.title.localeCompare(b.title)),
-  ];
+  const choices = deckChoices(decks, topics);
   const current = choices.find((choice) => choice.id !== null && choice.id === note?.topicId) ?? ungrouped;
 
   return (
@@ -136,34 +121,14 @@ function DeckPicker({
         </button>
       }
     >
-      <Combobox
-        label="Find a deck"
-        placeholder="Find a deck"
-        inline
-        autoFocus
-        items={choices}
-        itemKey={(choice) => choice.id ?? ''}
-        itemLabel={(choice) => choice.title}
-        renderItem={(choice) => (
-          <span className="note-deck-choice">
-            <Swatch color={choice.color} />
-            <span>{choice.title}</span>
-            {choice.path && <span className="note-deck-path">{choice.path}</span>}
-          </span>
-        )}
-        empty="No decks match"
+      <DeckChoices
+        choices={choices}
         onChoose={(choice) => {
           setOpen(false);
           if (choice.id !== (note?.topicId ?? null)) change({ topicId: choice.id });
         }}
       />
     </Popover>
-  );
-}
-
-function Swatch({ color }: { color?: string }) {
-  return (
-    <span className="note-deck-swatch" style={color ? { backgroundColor: color } : undefined} aria-hidden="true" />
   );
 }
 
@@ -179,15 +144,10 @@ function Tags({
   change: Change;
 }) {
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
   const tags = tagsOf(note);
-  const choices = distinctTags(knownTags).filter((tag) => !tags.some((kept) => sameTag(kept, tag)));
-  const typed = query.trim();
-  const onNote = tags.some((tag) => sameTag(tag, typed));
 
   const add = (tag: string) => {
     setOpen(false);
-    setQuery('');
     const next = withTag(tags, tag);
     if (next !== tags) change({ tags: next });
   };
@@ -210,10 +170,7 @@ function Tags({
       ))}
       <Popover
         open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setQuery('');
-        }}
+        onOpenChange={setOpen}
         title="Add tag"
         align="start"
         trigger={
@@ -222,20 +179,7 @@ function Tags({
           </button>
         }
       >
-        <Combobox
-          label="Tag"
-          placeholder="Find or create a tag"
-          inline
-          autoFocus
-          items={choices}
-          itemKey={(tag) => tag}
-          itemLabel={(tag) => tag}
-          query={query}
-          onQueryChange={setQuery}
-          empty={onNote ? 'The note has this tag.' : 'No other tags yet.'}
-          create={typed && !onNote ? { label: (tag) => `Create tag “${tag}”`, onCreate: add } : undefined}
-          onChoose={add}
-        />
+        <TagChoices knownTags={knownTags} taken={tags} takenMessage="The note has this tag." onChoose={add} />
       </Popover>
     </div>
   );

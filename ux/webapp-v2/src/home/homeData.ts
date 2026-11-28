@@ -236,7 +236,7 @@ function streak(sources: HomeSources): Home['streak'] {
   return { days: reviewStreak(reviewDates, now), reviewedToday: reviewDates.includes(today), twoWeeks };
 }
 
-function whenCaptured(createdAt: unknown, now: Date): string {
+export function whenCaptured(createdAt: unknown, now: Date): string {
   if (typeof createdAt !== 'number') return '';
   const made = new Date(createdAt);
   const days = localDaysBetween(made, now);

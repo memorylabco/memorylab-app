@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router';
+import { AllNotes } from './allNotes/AllNotes';
 import { ComponentGallery } from './ComponentGallery';
 import { ExtensionSignIn } from './auth/ExtensionSignIn';
 import { RequireSignIn } from './auth/RequireSignIn';
@@ -17,7 +18,7 @@ const at = (screen: PlainScreen): PlaceHandle => ({ place: () => ({ screen }) })
 export const screens: RouteObject[] = [
   { index: true, handle: at('home'), element: <Home /> },
   { path: 'revision', handle: at('revision'), element: <RevisionPicker /> },
-  { path: 'notes', handle: at('notes'), element: <Placeholder title="All notes" /> },
+  { path: 'notes', handle: at('notes'), element: <AllNotes /> },
   { path: 'notes/new', handle: at('new-note'), element: <NoteScreen /> },
   {
     path: 'notes/:noteId',

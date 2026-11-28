@@ -89,27 +89,6 @@
   cursor: pointer;
 }
 
-.note-deck-swatch {
-  flex-shrink: 0;
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-3);
-  background: var(--color-border);
-}
-
-.note-deck-choice {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-width: 0;
-}
-
-.note-deck-path {
-  margin-left: auto;
-  font-size: var(--text-12);
-  color: var(--color-secondary);
-}
-
 .note-tags {
   display: flex;
   flex-wrap: wrap;
