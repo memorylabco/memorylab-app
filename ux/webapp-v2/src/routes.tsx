@@ -1,5 +1,8 @@
 import type { RouteObject } from 'react-router';
 import { ComponentGallery } from './ComponentGallery';
+import { ExtensionSignIn } from './auth/ExtensionSignIn';
+import { RequireSignIn } from './auth/RequireSignIn';
+import { SignIn } from './auth/SignIn';
 import { AppLayout } from './frame/AppLayout';
 import type { PlaceHandle, PlainScreen } from './frame/place';
 import { Placeholder } from './screens/Placeholder';
@@ -34,14 +37,21 @@ export const screens: RouteObject[] = [
 ];
 
 export const routes: RouteObject[] = [
-  { path: '/', element: <AppLayout />, children: screens },
+  { path: '/login', element: <SignIn /> },
+  { path: '/auth', element: <ExtensionSignIn /> },
   {
-    path: '/revision/session',
-    element: (
-      <main>
-        <Placeholder title="Revision" />
-      </main>
-    ),
+    element: <RequireSignIn />,
+    children: [
+      { path: '/', element: <AppLayout />, children: screens },
+      {
+        path: '/revision/session',
+        element: (
+          <main>
+            <Placeholder title="Revision" />
+          </main>
+        ),
+      },
+    ],
   },
   { path: '/gallery', element: <ComponentGallery /> },
 ];

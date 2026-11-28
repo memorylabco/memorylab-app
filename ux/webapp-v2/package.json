@@ -20,6 +20,7 @@
     "@memorylab/storage": "*",
     "@sqlite.org/sqlite-wasm": "3.54.1-build1",
     "drizzle-orm": "^0.45.4",
+    "firebase": "^13.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.3"

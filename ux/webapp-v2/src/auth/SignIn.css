@@ -1,0 +1,274 @@
+.ml-signin {
+  box-sizing: border-box;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-28);
+  padding: 48px var(--space-16);
+  background: var(--color-background);
+  color: var(--color-ink);
+}
+
+.ml-signin-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.ml-signin-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-12);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ml-signin-name {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-extrabold);
+  font-size: var(--text-22);
+  letter-spacing: -0.3px;
+}
+
+.ml-signin-badge {
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  color: var(--color-body);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  padding: 3px var(--space-10);
+}
+
+.ml-signin-card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 36px 32px var(--space-28);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-24);
+  box-shadow: var(--shadow-popup);
+}
+
+.ml-signin-card h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 32px;
+  letter-spacing: -0.4px;
+}
+
+.ml-signin-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  text-align: center;
+}
+
+.ml-signin-heading h1 {
+  font-size: 28px;
+  line-height: 34px;
+  letter-spacing: -0.5px;
+}
+
+.ml-signin-text {
+  margin: 0;
+  font-size: var(--text-15);
+  line-height: var(--leading-15);
+  color: var(--color-body);
+}
+
+.ml-signin-hint,
+.ml-signin-terms {
+  margin: 0;
+  text-align: center;
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+  color: var(--color-secondary);
+}
+
+.ml-signin-terms {
+  max-width: 440px;
+}
+
+.ml-signin-terms a {
+  color: var(--color-link);
+  font-weight: var(--weight-semibold);
+}
+
+.ml-signin-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.ml-signin-center {
+  gap: var(--space-16);
+  text-align: center;
+}
+
+.ml-signin-full {
+  width: 100%;
+}
+
+.ml-signin-wide {
+  width: 100%;
+  gap: var(--space-10);
+}
+
+/* Apple's button is dark on light and light on dark, never the accent. */
+.ml-button.ml-signin-apple[data-variant] {
+  background: var(--color-ink);
+  color: var(--color-card);
+}
+
+.ml-signin-or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  font-size: var(--text-13);
+  color: var(--color-secondary);
+}
+
+.ml-signin-or span {
+  flex-grow: 1;
+  height: 1px;
+  background: var(--color-divider);
+}
+
+.ml-signin-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.ml-signin-label {
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+}
+
+.ml-signin-input {
+  box-sizing: border-box;
+  height: var(--control-xl);
+  padding: 0 var(--space-16);
+  border: 1px solid var(--color-strong-border);
+  border-radius: var(--radius-14);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: var(--text-15);
+}
+
+.ml-signin-input:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.ml-signin-error {
+  margin: 0;
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-12);
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+  font-size: var(--text-14);
+  line-height: var(--leading-14);
+  text-align: center;
+}
+
+.ml-signin-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-16);
+  text-align: center;
+}
+
+.ml-signin-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ml-signin-icon[data-tone='accent'] {
+  background: var(--color-accent-tint);
+  color: var(--color-link);
+}
+
+.ml-signin-icon[data-tone='danger'] {
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+
+.ml-signin-icon[data-tone='done'] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.ml-signin-detail {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-12);
+  background: var(--color-background);
+  color: var(--color-secondary);
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+}
+
+.ml-signin-link-button {
+  height: var(--control-lg);
+  padding: 0 var(--space-16);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-14);
+  display: flex;
+  align-items: center;
+  color: var(--color-ink);
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+}
+
+.ml-signin-link-button:hover {
+  background: var(--color-hover);
+}
+
+.ml-signin-progress {
+  width: 160px;
+  height: 6px;
+  border-radius: var(--radius-3);
+  background: var(--color-divider);
+  overflow: hidden;
+}
+
+.ml-signin-progress div {
+  width: 55%;
+  height: 100%;
+  border-radius: var(--radius-3);
+  background: var(--color-accent);
+  animation: ml-signin-progress 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes ml-signin-progress {
+  from {
+    transform: translateX(-60%);
+  }
+  to {
+    transform: translateX(140%);
+  }
+}
+
+@media (max-width: 480px) {
+  .ml-signin-card {
+    padding: var(--space-28) var(--space-20) var(--space-24);
+  }
+}

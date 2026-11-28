@@ -2,13 +2,19 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthProvider } from '../auth/AuthProvider';
 import { routes, screens } from '../routes';
+import { signedInServices } from '../test/renderApp';
 import { Frame } from './Frame';
 import type { FrameData } from './frameData';
 
 function openApp(path = '/', table: RouteObject[] = routes) {
   const router = createMemoryRouter(table, { initialEntries: [path] });
-  const view = render(<RouterProvider router={router} />);
+  const view = render(
+    <AuthProvider services={signedInServices()}>
+      <RouterProvider router={router} />
+    </AuthProvider>,
+  );
   return { router, ...view };
 }
 

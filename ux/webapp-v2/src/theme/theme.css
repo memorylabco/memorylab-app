@@ -35,6 +35,11 @@
   --color-hero-chip: #2e2a25;
   --color-on-hero-chip: #fba73b;
   --color-scrim: rgba(28, 26, 23, 0.42);
+  /* Google's mark keeps its own colours in both themes. */
+  --color-google-blue: #4285f4;
+  --color-google-green: #34a853;
+  --color-google-yellow: #fbbc05;
+  --color-google-red: #ea4335;
 
   --shadow-dialog: 0 24px 60px rgba(28, 26, 23, 0.28);
   --shadow-popup: 0 18px 44px rgba(28, 26, 23, 0.18);
@@ -130,6 +135,10 @@
   --color-hero-chip: #3a2a14;
   --color-on-hero-chip: #fbc57a;
   --color-scrim: rgba(0, 0, 0, 0.6);
+  --color-google-blue: #4285f4;
+  --color-google-green: #34a853;
+  --color-google-yellow: #fbbc05;
+  --color-google-red: #ea4335;
 
   --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.45);
   --shadow-popup: 0 18px 44px rgba(0, 0, 0, 0.45);
