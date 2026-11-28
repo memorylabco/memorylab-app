@@ -69,11 +69,24 @@ export async function startContentApi({ userId, upstream }: { userId: string; up
       const body = text ? JSON.parse(text) : undefined;
       // Long enough for a second sync to overlap the first, were one to start.
       await new Promise((resolve) => setTimeout(resolve, 20));
-      const answer = path === '/sync/pull' ? server.pull(body) : path === '/sync/push' ? server.push(body) : { status: 404 };
+      const answer =
+        path === '/sync/pull'
+          ? server.pull(body)
+          : path === '/sync/push'
+            ? server.push(body)
+            : path === '/account/delete'
+              ? deleteAccount()
+              : { status: 404 };
       return reply(res, answer.status, answer.body);
     } finally {
       inFlight--;
     }
+  }
+
+  function deleteAccount() {
+    if (api.deleteFails) return { status: 500 };
+    server.deleteAll();
+    return { status: 204 };
   }
 
   const http = createServer((req, res) => void handle(req, res));
@@ -85,6 +98,8 @@ export async function startContentApi({ userId, upstream }: { userId: string; up
     server,
     received,
     offline: false,
+    /** Makes `/account/delete` fail, as when the server can't delete the account. */
+    deleteFails: false,
     accept(...tokens: string[]) {
       accepted.clear();
       for (const token of tokens) accepted.add(token);

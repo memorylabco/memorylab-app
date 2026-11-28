@@ -23,8 +23,26 @@ export type Storage = {
   onChange(listener: () => void): () => void;
   state(): StorageState;
   onState(listener: () => void): () => void;
-  /** Syncs the account's content with the content API from whichever tab holds the database, or stops given null. */
+  /**
+   * Syncs the account's content with the content API from whichever tab holds the database, or stops given null.
+   * Signing an account in lets a halted one sync and write again.
+   */
   setAccount(account: Account | null): void;
+  /** Asks the tab holding the database to sync now. */
+  sync(): void;
+  /**
+   * Stops syncing an account and refuses its writes, in every tab, while the server deletes it. It settles once a sync
+   * request already sent for it has finished, with the function that lifts this halt. Signing the account in lifts it
+   * only once this page has closed.
+   */
+  haltAccount(userId: string): Promise<() => Promise<void>>;
+  /**
+   * Deletes this browser's copy of an account and halts it, once a sync request already sent for it has finished.
+   * With `ifSent`, it deletes nothing while an edit hasn't reached the server, and returns false.
+   */
+  removeAccount(userId: string, options?: { ifSent?: boolean }): Promise<boolean>;
+  /** Calls the listener with each account whose copy any tab removed. */
+  onRemoved(listener: (userId: string) => void): () => void;
   /** For the storage harness only. */
   test(action: TestAction): Promise<unknown>;
 };
@@ -38,6 +56,9 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
   const waiting = new Map<string, Waiting>();
   const changeListeners = new Set<() => void>();
   const stateListeners = new Set<() => void>();
+  const removedListeners = new Set<(userId: string) => void>();
+  // Held by a page for each deletion it has under way, so a sign-in elsewhere can tell one left by a closed page.
+  const deletionLocks = (userId: string) => `${name}-deleting/${encodeURIComponent(userId)}/`;
   let state: StorageState = { holder: false, lasting: undefined, persisted: undefined };
   let account: Account | null = null;
 
@@ -57,6 +78,9 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
       }
       case 'changed':
         for (const listener of changeListeners) listener();
+        return;
+      case 'removed':
+        for (const listener of removedListeners) listener(data.userId);
         return;
       case 'state':
         setState({ holder: data.holder, ...(data.lasting === undefined ? {} : { lasting: data.lasting }) });
@@ -95,7 +119,7 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
     });
   };
 
-  const listen = (listeners: Set<() => void>) => (listener: () => void) => {
+  const listen = <L>(listeners: Set<L>) => (listener: L) => {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
@@ -110,8 +134,43 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
     onState: listen(stateListeners),
     setAccount(next) {
       account = next;
+      if (next) {
+        const since = Date.now();
+        const prefix = deletionLocks(next.id);
+        navigator.locks
+          .query()
+          .then(({ held = [] }) => held.flatMap(({ name }) => (name?.startsWith(prefix) ? [name.slice(prefix.length)] : [])))
+          .then((live) => call('signInAccount', [next.id, since, live]))
+          .catch(() => undefined);
+      }
       send({ kind: 'account', userId: next?.id ?? null });
     },
+    sync: () => send({ kind: 'sync' }),
+    async haltAccount(userId) {
+      const deletion = crypto.randomUUID();
+      let unlock!: () => void;
+      await new Promise<void>((granted) => {
+        void navigator.locks.request(`${deletionLocks(userId)}${deletion}`, () => {
+          granted();
+          return new Promise<void>((resolve) => (unlock = resolve));
+        });
+      });
+      try {
+        await call('haltAccount', [userId, deletion]);
+      } catch (error) {
+        unlock();
+        throw error;
+      }
+      return async () => {
+        try {
+          await call('resumeAccount', [userId, deletion]);
+        } finally {
+          unlock();
+        }
+      };
+    },
+    removeAccount: (userId, options = {}) => call('removeAccount', [userId, options]),
+    onRemoved: listen(removedListeners),
     test: (action) => {
       const id = crypto.randomUUID();
       return new Promise((resolve, reject) => {

@@ -2,8 +2,9 @@ import { openDatabase, type Database } from '@memorylab/storage';
 import type { SAHPoolUtil } from '@sqlite.org/sqlite-wasm';
 import { sql } from 'drizzle-orm';
 
-import { createSyncTables, forgetFirstSync } from '../sync/syncStatus';
+import { createSyncTables } from '../sync/syncStatus';
 import { workerSync, type WorkerSync } from '../sync/workerSync';
+import { accountOf, createAccountTables, haltAccount, isHalted, removeAccount, resumeAccount, signInAccount } from './accounts';
 import { reads, unseenWrites, writes } from './calls';
 import type { Broadcast, Call, Reply, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
 import { installPool, openDriver, type WasmDriver } from './wasmDriver';
@@ -194,6 +195,7 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
   opened.run(sql`create table if not exists applied_writes (id text primary key, result text not null, at integer not null)`);
   opened.run(sql`delete from applied_writes where at < ${Date.now() - 2 * writeLifeMs}`);
   createSyncTables(opened);
+  createAccountTables(opened);
   db = opened;
   return db;
 }
@@ -223,23 +225,39 @@ function scheduleIdle() {
 
 type StorageFunction = (db: Database, ...args: unknown[]) => unknown;
 
+/** The calls sign-out and account deletion make, which take writes for a halted account. */
+const accountCalls = {
+  haltAccount,
+  resumeAccount,
+  signInAccount,
+  removeAccount,
+  removeUserData: (db: Database, userId: string) => void removeAccount(db, userId),
+} as Record<string, StorageFunction>;
+/** The calls that first stop syncing their account and wait for a request already sent. */
+const waitsForSync = new Set(['haltAccount', 'removeAccount', 'removeUserData']);
+
+const removes = (call: Call, result: unknown) => call.name === 'removeUserData' || (call.name === 'removeAccount' && result === true);
+
 function execute(database: WasmDriver, call: Call): unknown {
   if (Object.hasOwn(reads, call.name)) {
     return (reads[call.name as keyof typeof reads] as StorageFunction)(database, ...call.args);
   }
-  if (!Object.hasOwn(writes, call.name)) throw new Error(`No storage function ${call.name}`);
-  const write = writes[call.name as keyof typeof writes] as StorageFunction;
+  const account = Object.hasOwn(accountCalls, call.name);
+  if (!account && !Object.hasOwn(writes, call.name)) throw new Error(`No storage function ${call.name}`);
+  const write = account ? accountCalls[call.name] : (writes[call.name as keyof typeof writes] as StorageFunction);
   return database.transaction((tx) => {
     const prior = tx.get<{ result: string }>(sql`select result from applied_writes where id = ${call.id}`);
     if (prior) return JSON.parse(prior.result);
     // Its record, had it been applied, may be gone.
     if (Date.now() - call.sentAt > writeLifeMs) throw new Error('This write is too old to apply. Read again, and write it again.');
+    // A tab that hasn't heard of a sign-out yet can still be writing for the account.
+    const owner = accountOf(call.args);
+    if (!account && owner !== undefined && isHalted(tx as unknown as Database, owner)) {
+      throw new Error('This account is signed out in this browser.');
+    }
     const result = write(tx as unknown as Database, ...call.args) ?? null;
     // A signed-out account's documents mustn't stay in the results, but their ids must, or a resent write applies again.
-    if (call.name === 'removeUserData') {
-      tx.run(sql`update applied_writes set result = 'null'`);
-      forgetFirstSync(tx as unknown as Database, call.args[0] as string);
-    }
+    if (removes(call, result)) tx.run(sql`update applied_writes set result = 'null'`);
     tx.run(sql`insert into applied_writes (id, result, at) values (${call.id}, ${JSON.stringify(result)}, ${Date.now()})`);
     return result;
   });
@@ -251,20 +269,35 @@ async function answer(held: Hold, call: Call): Promise<Reply | undefined> {
     const database = await openFor(held);
     if (!database || held.lost) return undefined;
     const result = execute(database, call);
-    if (Object.hasOwn(writes, call.name) && !unseenWrites.has(call.name)) {
+    if (removes(call, result)) {
+      const userId = call.args[0] as string;
       changed();
-      if (call.name === 'removeUserData') {
-        sync?.removed(call.args[0] as string);
-        broadcast({ type: 'removed', userId: call.args[0] as string });
-      } else {
-        sync?.sync();
-      }
+      sync?.removed(userId);
+      broadcast({ type: 'removed', userId });
+      post({ kind: 'removed', userId });
+    } else if (call.name === 'resumeAccount' || call.name === 'signInAccount') {
+      if (result) sync?.sync();
+    } else if (Object.hasOwn(writes, call.name) && !unseenWrites.has(call.name)) {
+      changed();
+      sync?.sync();
     }
     return { id: call.id, ok: true, result };
   } catch (err) {
     return { id: call.id, ok: false, error: message(err) };
   } finally {
     scheduleIdle();
+  }
+}
+
+/** Answers a call as the holder, first halting the account's sync for a call that must wait for its last request. */
+async function respond(held: Hold, call: Call): Promise<Reply | undefined> {
+  // A push under way leaves its edits unsent, so a removal only once they're sent deletes nothing while it lasts.
+  const wait = !(call.name === 'removeAccount' && (call.args[1] as { ifSent?: boolean } | undefined)?.ifSent);
+  const release = waitsForSync.has(call.name) ? await sync?.halt(call.args[0] as string, wait) : undefined;
+  try {
+    return await run(() => answer(held, call));
+  } finally {
+    release?.();
   }
 }
 
@@ -321,8 +354,7 @@ function fromPage(call: Call) {
   }
   const held = hold;
   if (!held) return send(call);
-  void run(async () => {
-    const reply = await answer(held, call);
+  void respond(held, call).then((reply) => {
     if (reply) post({ kind: 'reply', ...reply });
     else send(call);
   });
@@ -335,8 +367,7 @@ function fromTab(from: string, call: Call) {
     requestsIgnored++;
     return;
   }
-  void run(async () => {
-    const reply = await answer(held, call);
+  void respond(held, call).then((reply) => {
     if (reply && !muted) broadcast({ type: 'reply', to: from, ...reply });
   });
 }
@@ -364,6 +395,7 @@ function onBroadcast(data: Broadcast) {
       return;
     case 'removed':
       sync?.removed(data.userId);
+      post({ kind: 'removed', userId: data.userId });
       return;
   }
 }

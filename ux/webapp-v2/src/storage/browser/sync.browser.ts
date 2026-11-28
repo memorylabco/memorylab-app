@@ -115,8 +115,9 @@ test.describe('when sync runs', () => {
     const a = await tabs.open({ token: 'token-a', syncEveryMs: 300 });
     await expect.poll(() => api.waiting()).toBe(1);
 
-    await a.write('removeUserData', 'alice');
+    await a.fire('removed', 'removeUserData', 'alice');
     api.flow();
+    expect(await a.settled('removed')).toMatchObject({ ok: true });
     await wait(1500);
 
     expect(await a.read('allNotes', 'alice')).toEqual([]);

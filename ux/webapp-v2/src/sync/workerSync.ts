@@ -1,5 +1,6 @@
 import { syncContent, type Database, type Request } from '@memorylab/storage';
 
+import { isHalted } from '../storage/accounts';
 import type { SyncSettings } from '../storage/protocol';
 import { finishFirstSync } from './syncStatus';
 
@@ -30,6 +31,8 @@ export function workerSync(host: SyncHost, { contentApiUrl, everyMs = defaultEve
   let again = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   let inFlight: AbortController | undefined;
+  // How many sign-outs or account deletions are halting each account, until their writes record the halt or give it up.
+  const halting = new Map<string, number>();
 
   const request =
     (signal: AbortSignal): Request =>
@@ -51,7 +54,7 @@ export function workerSync(host: SyncHost, { contentApiUrl, everyMs = defaultEve
     const started = generation;
     const stopped = () => held.lost || generation !== started;
     const db = await host.open(held);
-    if (!db || stopped()) return;
+    if (!db || stopped() || halting.has(user) || isHalted(db, user)) return;
     const controller = (inFlight = new AbortController());
     host.busy(true);
     try {
@@ -65,7 +68,7 @@ export function workerSync(host: SyncHost, { contentApiUrl, everyMs = defaultEve
   }
 
   function sync() {
-    if (!host.hold() || !userId) return;
+    if (!host.hold() || !userId || halting.has(userId)) return;
     if (running) {
       again = true;
       return;
@@ -101,6 +104,24 @@ export function workerSync(host: SyncHost, { contentApiUrl, everyMs = defaultEve
       clearInterval(timer);
       timer = undefined;
       stop();
+    },
+    /**
+     * Stops syncing an account, and settles once a request already sent for it has finished, or at once without
+     * `wait`. The returned function lets it sync again, once the account's halt is recorded or given up.
+     */
+    async halt(user: string, wait = true): Promise<() => void> {
+      halting.set(user, (halting.get(user) ?? 0) + 1);
+      if (user === userId) {
+        // A request already sent can land on the server whether or not it's aborted.
+        generation++;
+        if (wait) await running?.catch(() => undefined);
+      }
+      return () => {
+        const left = (halting.get(user) ?? 1) - 1;
+        if (left > 0) halting.set(user, left);
+        else halting.delete(user);
+        sync();
+      };
     },
     /** Stops syncing an account whose content was removed, until a page signs it in again. */
     removed(user: string) {

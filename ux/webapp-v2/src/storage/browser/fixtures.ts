@@ -98,9 +98,25 @@ function appOf(page: Page) {
       >,
     holds: (timeout = 15_000) => expect.poll(() => page.evaluate(() => window.app.storage.state().holder), { timeout }).toBe(true),
     test: (action: TestAction) => page.evaluate((action) => window.app.storage.test(action), action),
+    /** Starts one of the account's actions and returns at once. */
+    fire: (key: string, action: AccountAction) => page.evaluate(([key, action]) => window.app.act(key, action), [key, action] as const),
+    /** Gives up waiting for a fired "Send them, then sign out". */
+    cancel: (key: string) => page.evaluate((key) => window.app.cancel(key), key),
+    /** Whether the fired action has finished, and how. */
+    outcome: (key: string) => page.evaluate((key) => window.app.acted(key), key),
+    settled: async (key: string, timeout = 15_000) => {
+      await expect.poll(() => page.evaluate((key) => window.app.acted(key)?.settled, key), { timeout }).toBe(true);
+      return page.evaluate((key) => window.app.acted(key)!, key);
+    },
+    /** The count of unsent edits the account offers the sign-out warning. */
+    unsent: () => page.evaluate(() => window.app.unsent()),
+    online: () => page.evaluate(() => window.dispatchEvent(new Event('online'))),
+    drafts: () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('memorylab-draft'))),
     close: () => page.close(),
   };
 }
+
+type AccountAction = Parameters<AppHarness['act']>[1];
 
 export type Status = { holder: boolean; vfs?: string; open: boolean; requestsIgnored: number };
 
@@ -123,7 +139,11 @@ type Fixtures = {
     open(options?: OpenOptions): Promise<Tab>;
     /** Opens the app's screens at a path, signed in as `user`, on the same database. */
     /** `draftsFull` makes every draft this page writes fail, as when localStorage is full. */
-    openApp(path: string, options?: { hidden?: boolean; user?: string; draftsFull?: boolean }): Promise<AppTab>;
+    /** `token` signs it in to the test's content API, as `open` does. */
+    openApp(
+      path: string,
+      options?: { hidden?: boolean; user?: string; draftsFull?: boolean; token?: string; syncEveryMs?: number },
+    ): Promise<AppTab>;
     name: string;
   };
 };
@@ -161,11 +181,16 @@ export const test = base.extend<Fixtures>({
         await page.waitForFunction(() => 'harness' in window);
         return tabOf(page);
       },
-      async openApp(path, { hidden = false, user, draftsFull = false } = {}) {
+      async openApp(path, { hidden = false, user, draftsFull = false, token, syncEveryMs } = {}) {
         const page = await context.newPage();
         if (draftsFull) await page.addInitScript(fillDrafts);
         const query = new URLSearchParams({ db: name, path, ...(user ? { user } : {}) });
         if (hidden) query.set('hidden', '');
+        if (token) {
+          query.set('api', api.url);
+          query.set('token', token);
+        }
+        if (syncEveryMs) query.set('syncEveryMs', String(syncEveryMs));
         await page.goto(`/src/storage/harness/app.html?${query}`);
         await page.waitForFunction(() => 'app' in window);
         return appOf(page);
@@ -173,6 +198,8 @@ export const test = base.extend<Fixtures>({
     });
   },
 });
+
+export type Tabs = Fixtures['tabs'];
 
 export { expect };
 

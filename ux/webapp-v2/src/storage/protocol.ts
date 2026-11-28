@@ -21,6 +21,8 @@ export type ToWorker =
 export type ToPage =
   | ({ kind: 'reply' } & Reply)
   | { kind: 'changed' }
+  // A tab removed this browser's copy of the account.
+  | { kind: 'removed'; userId: string }
   | { kind: 'state'; holder: boolean; lasting?: boolean }
   | { kind: 'token'; id: string; refresh: boolean }
   | { kind: 'test'; id: string; result: unknown };

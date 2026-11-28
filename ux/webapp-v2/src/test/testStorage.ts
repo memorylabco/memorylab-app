@@ -1,4 +1,5 @@
 import { nodeStorage } from '../agent/test/nodeStorage';
+import { createAccountTables, haltAccount, removeAccount, resumeAccount } from '../storage/accounts';
 import type { WriteName } from '../storage/calls';
 import type { Storage } from '../storage/storage';
 import { createSyncTables } from '../sync/syncStatus';
@@ -17,7 +18,9 @@ export type SentWrite = { name: WriteName; args: unknown[] };
 export function testStorage() {
   const { db, storage: calls } = nodeStorage();
   createSyncTables(db);
+  createAccountTables(db);
   const listeners = new Set<() => void>();
+  const removedListeners = new Set<(userId: string) => void>();
   const sent: SentWrite[] = [];
   const refusedNext = new Set<WriteName>();
   const heldReplies: (() => void)[] = [];
@@ -53,6 +56,25 @@ export function testStorage() {
     state: () => ({ holder: true, lasting: true, persisted: true }),
     onState: () => () => {},
     setAccount() {},
+    sync() {},
+    async haltAccount(userId) {
+      const deletion = crypto.randomUUID();
+      haltAccount(db, userId, deletion);
+      return async () => void resumeAccount(db, userId, deletion);
+    },
+    async removeAccount(userId, options) {
+      const removed = db.transaction((tx) => removeAccount(tx as unknown as typeof db, userId, options));
+      if (!removed) return false;
+      for (const listener of listeners) listener();
+      for (const listener of removedListeners) listener(userId);
+      return true;
+    },
+    onRemoved(listener) {
+      removedListeners.add(listener);
+      return () => {
+        removedListeners.delete(listener);
+      };
+    },
     test: async () => undefined,
   };
 

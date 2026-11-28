@@ -8,6 +8,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
+import { SignOutEverywhere } from './account/SignOutEverywhere';
 import { AuthProvider } from './auth/AuthProvider';
 import { contentApiUrl } from './auth/config';
 import { browserAuthServices } from './auth/firebase';
@@ -31,6 +32,7 @@ createRoot(document.getElementById('root')!).render(
         <ToastProvider>
           <AuthProvider services={authServices}>
             <SyncAccount />
+            <SignOutEverywhere />
             <RestoreDrafts />
             <RouterProvider router={router} />
           </AuthProvider>
