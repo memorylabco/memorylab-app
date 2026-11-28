@@ -43,7 +43,8 @@ function deckKey(note: ContentDocument, deckIds: ReadonlySet<string>) {
   return typeof note.topicId === 'string' && deckIds.has(note.topicId) ? note.topicId : ungroupedKey;
 }
 
-function topicPaths(topics: ContentDocument[]) {
+/** Each topic's path from its top topic down, by id. */
+export function topicPaths(topics: ContentDocument[]) {
   const byId = new Map(topics.map((topic) => [topic.id, topic]));
   const path = (topic: ContentDocument) => {
     const titles = [titleOf(topic, 'Untitled topic')];

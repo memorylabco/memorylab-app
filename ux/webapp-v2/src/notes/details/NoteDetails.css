@@ -1,0 +1,310 @@
+.note-details {
+  flex: 1 1 320px;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.note-offline {
+  display: flex;
+  gap: var(--space-12);
+  align-items: flex-start;
+  padding: var(--space-14) var(--space-16);
+  border-radius: var(--radius-18);
+  background: var(--color-hero);
+  color: var(--color-on-hero);
+}
+
+.note-offline-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--color-accent);
+}
+
+.note-offline-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+  color: var(--color-on-hero-secondary);
+}
+
+.note-offline-text strong {
+  font-size: var(--text-14);
+  color: var(--color-on-hero);
+}
+
+.note-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-18) var(--space-20);
+  border-radius: 20px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+}
+
+.note-panel-heading {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: var(--weight-bold);
+  font-size: 16px;
+}
+
+.note-panel-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.note-panel-label {
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+  color: var(--color-secondary);
+}
+
+.note-panel-failed {
+  margin: 0;
+  font-size: var(--text-13);
+  color: var(--color-danger);
+}
+
+.note-deck {
+  height: var(--control-sm);
+  padding: 0 var(--space-10) 0 var(--space-12);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-ink);
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-family: inherit;
+  font-size: var(--text-14);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.note-deck-swatch {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-3);
+  background: var(--color-border);
+}
+
+.note-deck-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.note-deck-path {
+  margin-left: auto;
+  font-size: var(--text-12);
+  color: var(--color-secondary);
+}
+
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.note-tag,
+.note-tag-add {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  font-family: inherit;
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+  border-radius: var(--radius-pill);
+}
+
+.note-tag {
+  gap: var(--space-2);
+  padding: 0 var(--space-4) 0 var(--space-10);
+  background: var(--color-chip);
+  color: var(--color-on-chip);
+}
+
+.note-tag-remove {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-secondary);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.note-tag-add {
+  padding: 0 var(--space-10);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-secondary);
+  cursor: pointer;
+}
+
+.note-deck:disabled,
+.note-tag-add:disabled,
+.note-tag-remove:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.note-deck:focus-visible,
+.note-tag-add:focus-visible,
+.note-tag-remove:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.note-card,
+.note-card-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-12) var(--space-14);
+  border-radius: var(--radius-14);
+  border: 1px solid var(--color-border);
+  background: var(--color-raised);
+}
+
+.note-card-form {
+  gap: var(--space-10);
+}
+
+.note-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.note-card-kind {
+  align-self: flex-start;
+  padding: 3px var(--space-8);
+  border-radius: var(--radius-6);
+  background: var(--color-accent-tint);
+  color: var(--color-on-accent-tint);
+  font-size: 11px;
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.note-card-front {
+  font-size: var(--text-14);
+  line-height: 20px;
+  font-weight: var(--weight-semibold);
+}
+
+.note-card-back,
+.note-card-help {
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+  color: var(--color-secondary);
+}
+
+.note-card-cloze {
+  font-size: var(--text-14);
+  line-height: 22px;
+}
+
+.note-card-blank {
+  padding: 0 var(--space-4);
+  background: var(--color-accent-tint);
+  color: inherit;
+  border-bottom: 2px solid var(--color-accent);
+  font-weight: var(--weight-bold);
+}
+
+.note-card-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.note-card-label {
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+  color: var(--color-secondary);
+}
+
+.note-card-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-10);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: var(--text-14);
+  line-height: var(--leading-14);
+  resize: vertical;
+}
+
+.note-card-input:focus {
+  outline: none;
+  border-color: var(--color-ink);
+}
+
+.note-card-blanks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.note-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.note-card-remove {
+  margin-left: auto;
+  color: var(--color-danger);
+}
+
+.note-card-add {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+
+.note-card-add .ml-button {
+  height: var(--control-lg);
+}
+
+.note-quiz {
+  height: var(--control-md);
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-12);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-ink);
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-family: inherit;
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+}
+
+.note-quiz:disabled {
+  color: var(--color-secondary);
+}
+
+.note-card-fieldset {
+  display: contents;
+}

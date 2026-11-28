@@ -1,0 +1,505 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { revisionApp } from '../../revision/test/revisionApp';
+
+// What v1 stores for this input, recorded by ux/shared's RevisionNoteEditor test; the phone's capture test stores it too.
+const fixtures = resolve(__dirname, '../../../../shared/components/modals/__fixtures__/captured-note');
+const input = JSON.parse(readFileSync(resolve(fixtures, 'input.json'), 'utf8'));
+const webStored = JSON.parse(readFileSync(resolve(fixtures, 'stored.json'), 'utf8'));
+
+// Saves wait for a pause in typing, so a check for one waits longer than Testing Library's default second.
+const saved = { timeout: 4000 };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function noteApp() {
+  const app = revisionApp();
+  return {
+    ...app,
+    /** Seeds the note the tests open, n1, in no deck and with one tag. */
+    mitochondria: (fields: Record<string, unknown> = {}) =>
+      app.note({ id: 'n1', title: 'Mitochondria', content: 'ser', tags: ['organelles'], ...fields }),
+  };
+}
+
+async function details() {
+  const panel = await screen.findByRole('complementary', { name: 'Note details' });
+  await within(panel).findByRole('heading', { name: 'Details' });
+  return panel;
+}
+
+async function typeInNote(user: ReturnType<typeof userEvent.setup>, text: string) {
+  const body = await screen.findByRole('textbox', { name: 'Note' });
+  await user.click(body);
+  // jsdom lays out no text, so the caret is put at the end of the note as a click there would.
+  const selection = document.getSelection()!;
+  selection.selectAllChildren(body.lastElementChild ?? body);
+  selection.collapseToEnd();
+  await user.keyboard(text);
+}
+
+async function chooseDeck(user: ReturnType<typeof userEvent.setup>, current: string, name: RegExp | string) {
+  await user.click(within(await details()).getByRole('button', { name: `Deck: ${current}` }));
+  const picker = await screen.findByRole('dialog', { name: 'Deck' });
+  await user.click(within(picker).getByRole('option', { name }));
+}
+
+async function openTagPicker(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(within(await details()).getByRole('button', { name: 'Add tag' }));
+  return screen.findByRole('dialog', { name: 'Add tag' });
+}
+
+async function addTag(user: ReturnType<typeof userEvent.setup>, typed: string) {
+  const picker = await openTagPicker(user);
+  await user.type(within(picker).getByRole('combobox', { name: 'Tag' }), typed);
+  return picker;
+}
+
+describe('the deck', () => {
+  it('is picked from your decks, each with its topic path and colour, or Ungrouped', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    const biology = app.topic('Biology');
+    const cells = app.deck('Cell Biology', { topicId: biology, customization: { color: '#9CC3A3' } });
+    app.deck('Spanish');
+    app.mitochondria({ topicId: cells });
+    app.open('/notes/n1');
+
+    await user.click(within(await details()).getByRole('button', { name: 'Deck: Cell Biology' }));
+
+    const picker = await screen.findByRole('dialog', { name: 'Deck' });
+    const options = within(picker).getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual(['Ungrouped', 'Cell BiologyBiology', 'Spanish']);
+    expect(options[1]!.querySelector('.note-deck-swatch')).toHaveStyle({ backgroundColor: '#9CC3A3' });
+  });
+
+  it('moves the note to the deck chosen', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    const cells = app.deck('Cell Biology');
+    app.mitochondria();
+    app.open('/notes/n1');
+
+    await chooseDeck(user, 'Ungrouped', 'Cell Biology');
+
+    await waitFor(() => expect(app.stored('n1')?.topicId).toBe(cells));
+    expect(within(await details()).getByRole('button', { name: 'Deck: Cell Biology' })).toBeInTheDocument();
+  });
+
+  it('moves the note out of its deck when Ungrouped is chosen', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    const cells = app.deck('Cell Biology');
+    app.mitochondria({ topicId: cells });
+    app.open('/notes/n1');
+
+    await chooseDeck(user, 'Cell Biology', 'Ungrouped');
+
+    await waitFor(() => expect(app.stored('n1')?.topicId).toBeNull());
+  });
+});
+
+describe('the tags', () => {
+  it('add one of your tags when it is picked', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.note({ tags: ['energy'] });
+    app.mitochondria();
+    app.open('/notes/n1');
+
+    const picker = await openTagPicker(user);
+    await user.click(within(picker).getByRole('option', { name: 'energy' }));
+
+    await waitFor(() => expect(app.stored('n1')?.tags).toEqual(['organelles', 'energy']));
+  });
+
+  it('add a new tag as typed, trimmed', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    app.open('/notes/n1');
+
+    const picker = await addTag(user, '  Krebs Cycle ');
+    await user.click(within(picker).getByRole('option', { name: 'Create tag “Krebs Cycle”' }));
+
+    await waitFor(() => expect(app.stored('n1')?.tags).toEqual(['organelles', 'Krebs Cycle']));
+  });
+
+  it('remove the tag whose × is clicked', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria({ tags: ['organelles', 'energy'] });
+    app.open('/notes/n1');
+
+    await user.click(within(await details()).getByRole('button', { name: 'Remove tag organelles' }));
+
+    await waitFor(() => expect(app.stored('n1')?.tags).toEqual(['energy']));
+  });
+
+  it('treat a tag typed in another case as the tag you have', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.note({ tags: ['Biology'] });
+    app.mitochondria();
+    app.open('/notes/n1');
+
+    const picker = await addTag(user, 'biology');
+
+    expect(
+      within(picker)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Biology']);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(app.stored('n1')?.tags).toEqual(['organelles', 'Biology']));
+  });
+
+  it('offer nothing to add for a tag the note has in another case', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria({ tags: ['Biology'] });
+    app.open('/notes/n1');
+
+    const picker = await addTag(user, 'BIOLOGY');
+
+    expect(within(picker).queryAllByRole('option')).toEqual([]);
+  });
+
+  it('offer once a tag your notes spell in two cases', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.note({ tags: ['Biology'] });
+    app.note({ tags: ['biology'] });
+    app.mitochondria();
+    app.open('/notes/n1');
+
+    const picker = await openTagPicker(user);
+
+    expect(
+      within(picker)
+        .getAllByRole('option')
+        .map((option) => option.textContent?.toLowerCase()),
+    ).toEqual(['biology']);
+  });
+
+  it('keep both of two tags added before the first is saved', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria({ tags: [] });
+    app.open('/notes/n1');
+    const release = app.hold();
+
+    let picker = await addTag(user, 'energy');
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(picker).not.toBeInTheDocument());
+    picker = await addTag(user, 'membranes');
+    await user.keyboard('{Enter}');
+    release();
+
+    await waitFor(() => expect(app.stored('n1')?.tags).toEqual(['energy', 'membranes']));
+  });
+});
+
+describe('the details and the text', () => {
+  it('are both kept when the text is saved before the deck', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    const cells = app.deck('Cell Biology');
+    app.mitochondria();
+    app.open('/notes/n1');
+    const release = app.hold();
+
+    await typeInNote(user, '!');
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    await chooseDeck(user, 'Ungrouped', 'Cell Biology');
+    release();
+
+    await waitFor(() => expect(app.stored('n1')).toMatchObject({ content: 'ser!', topicId: cells }), saved);
+  });
+
+  it('are both kept when the deck is saved before the text', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    const cells = app.deck('Cell Biology');
+    app.mitochondria();
+    app.open('/notes/n1');
+    const release = app.hold();
+
+    await chooseDeck(user, 'Ungrouped', 'Cell Biology');
+    await typeInNote(user, '!');
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    release();
+
+    await waitFor(() => expect(app.stored('n1')).toMatchObject({ content: 'ser!', topicId: cells }), saved);
+  });
+});
+
+describe('the cards', () => {
+  it('are stored in the shape v1 and the phone store', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.deck(input.deck.title, { id: input.deck.id });
+    app.note({ tags: [input.tags[0]] });
+    app.mitochondria({ title: input.title, content: input.content, tags: [] });
+    app.open('/notes/n1');
+
+    await chooseDeck(user, 'Ungrouped', input.deck.title);
+    await user.click(within(await openTagPicker(user)).getByRole('option', { name: input.tags[0] }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await addTag(user, input.tags[1]);
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Escape}');
+    const panel = await details();
+    await user.click(within(panel).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(within(panel).getByRole('textbox', { name: 'Front' }), input.flashcard.front);
+    await user.type(within(panel).getByRole('textbox', { name: 'Back' }), input.flashcard.back);
+    await user.click(within(panel).getByRole('button', { name: 'Add card' }));
+    await user.click(await within(panel).findByRole('button', { name: 'Add cloze' }));
+    await user.click(within(panel).getByRole('textbox', { name: 'Cloze text' }));
+    await user.paste(input.cloze.text);
+    await user.click(within(panel).getByRole('button', { name: 'Add card' }));
+
+    await waitFor(() => expect(app.stored('n1')?.cloze).toBeDefined());
+    const { tags, topicId, flashcard, cloze } = app.stored('n1')!;
+    expect({ tags, topicId, flashcard, cloze }).toEqual({
+      tags: webStored.tags,
+      topicId: webStored.topicId,
+      flashcard: webStored.flashcard,
+      cloze: webStored.cloze,
+    });
+  });
+
+  it('edit a note the phone stored, changing only the card edited', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    const { id: _id, userId: _userId, ...fields } = webStored;
+    app.note({ ...fields, id: 'n1' });
+    const before = app.stored('n1')!;
+    app.open('/notes/n1');
+    const panel = await details();
+    expect(within(panel).getByRole('heading', { name: 'Cards · 2' })).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole('button', { name: 'Edit flashcard' }));
+    const back = within(panel).getByRole('textbox', { name: 'Back' });
+    expect(back).toHaveValue(webStored.flashcard.back);
+    await user.clear(back);
+    await user.type(back, 'More room for ATP synthase');
+    await user.click(within(panel).getByRole('button', { name: 'Save card' }));
+
+    await waitFor(() => expect(app.stored('n1')?.flashcard?.back).toBe('More room for ATP synthase'));
+    expect(app.stored('n1')).toEqual({
+      ...before,
+      flashcard: { ...webStored.flashcard, back: 'More room for ATP synthase' },
+      updatedAt: app.stored('n1')!.updatedAt,
+    });
+  });
+
+  it('give a cloze the answers between its braces, and make a blank of the words selected', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    app.open('/notes/n1');
+    const panel = await details();
+
+    await user.click(within(panel).getByRole('button', { name: 'Add cloze' }));
+    const text = within(panel).getByRole('textbox', { name: 'Cloze text' }) as HTMLTextAreaElement;
+    await user.click(text);
+    await user.paste('The {{matrix}} holds the Krebs cycle');
+    text.setSelectionRange('The {{matrix}} holds the '.length, text.value.length);
+    await user.click(within(panel).getByRole('button', { name: 'Make blank' }));
+    await user.click(within(panel).getByRole('button', { name: 'Add card' }));
+
+    await waitFor(() =>
+      expect(app.stored('n1')?.cloze).toEqual({
+        title: '',
+        text: 'The {{matrix}} holds the {{Krebs cycle}}',
+        answers: ['matrix', 'Krebs cycle'],
+      }),
+    );
+  });
+
+  it('can be added only once a flashcard has a front and a back, or a cloze has a blank', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    app.open('/notes/n1');
+    const panel = await details();
+
+    await user.click(within(panel).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(within(panel).getByRole('textbox', { name: 'Front' }), 'What folds into cristae?');
+    expect(within(panel).getByRole('button', { name: 'Add card' })).toBeDisabled();
+    await user.type(within(panel).getByRole('textbox', { name: 'Back' }), 'The inner membrane');
+    expect(within(panel).getByRole('button', { name: 'Add card' })).toBeEnabled();
+    await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
+
+    await user.click(within(panel).getByRole('button', { name: 'Add cloze' }));
+    await user.type(within(panel).getByRole('textbox', { name: 'Cloze text' }), 'The matrix');
+    expect(within(panel).getByRole('button', { name: 'Add card' })).toBeDisabled();
+  });
+
+  it('keep the card written when it could not be saved, to save again', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    app.open('/notes/n1');
+    const panel = await details();
+    app.refuseNext('updateDocument');
+
+    await user.click(within(panel).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(within(panel).getByRole('textbox', { name: 'Front' }), 'What folds into cristae?');
+    await user.type(within(panel).getByRole('textbox', { name: 'Back' }), 'The inner membrane');
+    await user.click(within(panel).getByRole('button', { name: 'Add card' }));
+
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('couldn’t save');
+    expect(within(panel).getByRole('textbox', { name: 'Front' })).toHaveValue('What folds into cristae?');
+    await user.click(within(panel).getByRole('button', { name: 'Add card' }));
+    await waitFor(() =>
+      expect(app.stored('n1')?.flashcard).toEqual({
+        front: 'What folds into cristae?',
+        back: 'The inner membrane',
+        hint: '',
+      }),
+    );
+  });
+
+  it('hold the card written still until its save lands', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    app.open('/notes/n1');
+    const panel = await details();
+    const release = app.hold();
+
+    await user.click(within(panel).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(within(panel).getByRole('textbox', { name: 'Front' }), 'What folds into cristae?');
+    await user.type(within(panel).getByRole('textbox', { name: 'Back' }), 'The inner membrane');
+    await user.click(within(panel).getByRole('button', { name: 'Add card' }));
+
+    expect(within(panel).getByRole('textbox', { name: 'Back' })).toBeDisabled();
+    expect(within(panel).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    release();
+    await waitFor(() => expect(within(panel).queryByRole('textbox', { name: 'Back' })).not.toBeInTheDocument());
+    expect(app.stored('n1')?.flashcard?.back).toBe('The inner membrane');
+  });
+
+  it('offer no other card to write while one is being written', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria({ cloze: webStored.cloze });
+    app.open('/notes/n1');
+    const panel = await details();
+
+    await user.click(within(panel).getByRole('button', { name: 'Add flashcard' }));
+
+    expect(within(panel).getByRole('button', { name: 'Edit cloze' })).toBeDisabled();
+    await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(panel).getByRole('button', { name: 'Edit cloze' }));
+    expect(within(panel).getByRole('button', { name: 'Add flashcard' })).toBeDisabled();
+  });
+
+  it('leave the note as it was when cancelled', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    app.open('/notes/n1');
+    const panel = await details();
+
+    await user.click(within(panel).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(within(panel).getByRole('textbox', { name: 'Front' }), 'What folds into cristae?');
+    await user.type(within(panel).getByRole('textbox', { name: 'Back' }), 'The inner membrane');
+    await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
+
+    expect(within(panel).getByRole('button', { name: 'Add flashcard' })).toBeInTheDocument();
+    expect(app.stored('n1')).not.toHaveProperty('flashcard');
+  });
+
+  it('leave the note when removed, keeping the other card', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria({ flashcard: webStored.flashcard, cloze: webStored.cloze });
+    app.open('/notes/n1');
+    const panel = await details();
+
+    await user.click(within(panel).getByRole('button', { name: 'Edit flashcard' }));
+    await user.click(within(panel).getByRole('button', { name: 'Remove card' }));
+
+    await waitFor(() => expect(app.stored('n1')).not.toHaveProperty('flashcard'));
+    expect(app.stored('n1')?.cloze).toEqual(webStored.cloze);
+    expect(within(panel).getByRole('heading', { name: 'Cards · 1' })).toBeInTheDocument();
+  });
+
+  it('come up in revision once added', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    const { router } = app.open('/notes/n1');
+    const panel = await details();
+
+    await user.click(within(panel).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(within(panel).getByRole('textbox', { name: 'Front' }), 'What folds into cristae?');
+    await user.type(within(panel).getByRole('textbox', { name: 'Back' }), 'The inner membrane');
+    await user.click(within(panel).getByRole('button', { name: 'Add card' }));
+    await waitFor(() => expect(app.stored('n1')?.flashcard).toBeDefined());
+    await act(() => router.navigate('/revision/session?notes=n1'));
+
+    const card = await screen.findByRole('article', { name: 'Flashcard' });
+    expect(within(card).getByText('What folds into cristae?')).toBeInTheDocument();
+  });
+});
+
+describe('offline', () => {
+  it('says AI is paused, and Quiz me says it needs a connection', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const app = noteApp();
+    app.mitochondria();
+    app.open('/notes/n1');
+
+    expect(await within(await details()).findByText(/AI suggestions are paused/)).toBeInTheDocument();
+    const quiz = screen.getByRole('button', { name: 'Quiz me' });
+    expect(quiz).toBeDisabled();
+    expect(quiz).toHaveAccessibleDescription('Quiz me needs a connection.');
+  });
+
+  it('keeps the details and cards working', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const user = userEvent.setup();
+    const app = noteApp();
+    const cells = app.deck('Cell Biology');
+    app.mitochondria();
+    app.open('/notes/n1');
+
+    await chooseDeck(user, 'Ungrouped', 'Cell Biology');
+
+    await waitFor(() => expect(app.stored('n1')?.topicId).toBe(cells));
+  });
+});
+
+describe('a new note', () => {
+  it('takes a deck once it holds text', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    const cells = app.deck('Cell Biology');
+    const { router } = app.open('/notes/new');
+    const panel = await details();
+    expect(within(panel).getByRole('button', { name: 'Deck: Ungrouped' })).toBeDisabled();
+
+    await typeInNote(user, 'Krebs');
+    await waitFor(() => expect(within(panel).getByRole('button', { name: 'Deck: Ungrouped' })).toBeEnabled());
+    await chooseDeck(user, 'Ungrouped', 'Cell Biology');
+
+    const id = router.state.location.pathname.split('/').pop()!;
+    await waitFor(() => expect(app.stored(id)).toMatchObject({ content: 'Krebs', topicId: cells }), saved);
+  });
+});

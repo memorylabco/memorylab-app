@@ -8,6 +8,8 @@ import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { noteExtensions, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
 import { useQuery, useStorage } from '../storage/StorageProvider';
+import { NoteDetails } from './details/NoteDetails';
+import { QuizMe } from './details/QuizMe';
 import { BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
 import { useNoteSaver, type NoteText, type SaveStatus } from './useNoteSaver';
 import './NoteScreen.css';
@@ -114,6 +116,7 @@ function NoteForm({ userId, id, isNew, initial }: { userId: string; id: string; 
           <span className="note-status" role="status">
             {statusLabel(status, online)}
           </span>
+          <QuizMe />
         </div>
         <article className="note-sheet">
           <input
@@ -131,6 +134,7 @@ function NoteForm({ userId, id, isNew, initial }: { userId: string; id: string; 
           <EditorContent editor={editor} />
         </article>
       </div>
+      <NoteDetails userId={userId} id={id} isNew={isNew} />
     </div>
   );
 }
