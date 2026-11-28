@@ -1,3 +1,4 @@
+import { schedulingSettings } from '@memorylab/core';
 import { documentsToPush, getDocument, openDatabase, syncContent, type Database } from '@memorylab/storage';
 
 import { openDriver } from '../storage/nodeDriver';
@@ -41,9 +42,9 @@ test('two phones reviewing on the same day end with one review day, pushed no mo
   jest.setSystemTime(new Date(2026, 2, 1, 9, 0));
   acceptIdToken('phone-id-token');
 
-  review(first, user.id, 'n1', 'Easy');
+  review(first, user.id, 'n1', 'Easy', schedulingSettings());
   jest.advanceTimersByTime(60_000);
-  review(second, user.id, 'n2', 'Easy');
+  review(second, user.id, 'n2', 'Easy', schedulingSettings());
   await sync(first);
   await sync(second);
   await sync(first);
@@ -56,4 +57,20 @@ test('two phones reviewing on the same day end with one review day, pushed no mo
   expect(documentsToPush(second, user.id)).toEqual([]);
   // The first phone's create, the second's refused create, and its replace with the server's ETag.
   expect(pushedRows().filter((row) => row.newDocumentState?.id === id)).toHaveLength(3);
+});
+
+test('a rating reaches the server with its review document in the same sync', async () => {
+  server.save({ id: 'n1', title: 'First', reviewData: { nextReviewDate: '2026-02-01T00:00:00.000Z' } });
+  const db = await phone();
+  await sync(db);
+  jest.setSystemTime(new Date(2026, 2, 1, 9, 0));
+  acceptIdToken('phone-id-token');
+
+  review(db, user.id, 'n1', 'Hard', schedulingSettings());
+  await sync(db);
+
+  expect(server.get('n1')?.reviewData).toEqual(getDocument(db, user.id, 'n1')?.reviewData);
+  expect(server.get('n1')?.reviewData.fsrs).toBeDefined();
+  expect(server.get('review-n1-2026-03-01')).toMatchObject({ contentType: 'review', noteId: 'n1', rating: 'Hard' });
+  expect(documentsToPush(db, user.id)).toEqual([]);
 });

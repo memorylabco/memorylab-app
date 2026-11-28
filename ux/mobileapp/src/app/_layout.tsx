@@ -87,7 +87,8 @@ function Routes() {
           <Stack.Screen name="delete-account" />
           <Stack.Screen name="dictation-language" />
           <Stack.Screen name="notes-per-session" />
-          <Stack.Screen name="hard-interval" />
+          <Stack.Screen name="target-recall" />
+          <Stack.Screen name="longest-gap" />
           <Stack.Screen name="theme" />
           <Stack.Screen name="revision" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="deck/[id]" />

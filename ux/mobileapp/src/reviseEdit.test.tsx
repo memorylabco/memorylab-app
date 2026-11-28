@@ -1,4 +1,4 @@
-import { calculateReviewData, type ContentDocument } from '@memorylab/core';
+import { rateNote, schedulingSettings, type ContentDocument } from '@memorylab/core';
 import { createDocument, documentsToPush, getDocument, type Database } from '@memorylab/storage';
 import { and, eq, sql } from 'drizzle-orm';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
@@ -132,7 +132,7 @@ describe('a flashcard', () => {
     expect(stored()).toEqual({
       ...before,
       flashcard: { ...flashcard, front: 'Where are the cristae?' },
-      reviewData: calculateReviewData(reviewData, 'Easy'),
+      reviewData: rateNote(reviewData, 'Easy', schedulingSettings(), new Date(later)),
       updatedAt: later,
     });
   });
@@ -261,7 +261,7 @@ describe('a cloze', () => {
     expect(screen).toHavePathname('/search');
     expect(stored()).toMatchObject({
       cloze: { text: 'The {{matrix}} holds the {{Krebs cycle}}', answers: ['matrix', 'Krebs cycle'] },
-      reviewData: calculateReviewData(reviewData, 'Easy'),
+      reviewData: rateNote(reviewData, 'Easy', schedulingSettings(), new Date()),
     });
   });
 });

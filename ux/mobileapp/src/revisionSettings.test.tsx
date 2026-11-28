@@ -1,7 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 
+import { ratingGaps, schedulingSettings, type ContentDocument } from '@memorylab/core';
 import { createDocument, getDocument, type Database } from '@memorylab/storage';
+import { againIn } from './revise/revision';
 import { openAppDatabase } from './storage/appDatabase';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
@@ -47,6 +49,27 @@ function dueNote(id: string, interval = 4) {
   });
 }
 
+// A note last reviewed under ASRS, `interval` days ago.
+function reviewedNote(id: string, interval: number) {
+  return createDocument(db, {
+    id,
+    userId: user.id,
+    contentType: 'note',
+    title: id,
+    content: '',
+    reviewData: {
+      easeFactor: 2.5,
+      interval,
+      repetitions: 3,
+      lastReviewDate: new Date(Date.now() - interval * day).toISOString(),
+      nextReviewDate: new Date(Date.now() - day).toISOString(),
+    },
+  });
+}
+
+const gapShown = (note: ContentDocument, rating: 'Hard' | 'Easy', settings: Record<string, unknown>) =>
+  againIn(ratingGaps(note.reviewData, schedulingSettings(settings))[rating]).toLowerCase();
+
 const row = (setting: string) => screen.getByRole('button', { name: new RegExp(`^${setting}`) });
 
 const settingsOnPhone = () =>
@@ -62,12 +85,14 @@ async function openProfile() {
   await screen.findByRole('header', { name: 'Profile' });
 }
 
-async function openPicker(setting: 'Notes per session' | 'Hard interval') {
+type Picker = 'Notes per session' | 'Target recall' | 'Longest gap';
+
+async function openPicker(setting: Picker) {
   await fireEvent.press(row(setting));
   expect(await screen.findByRole('header', { name: setting })).toBeVisible();
 }
 
-async function choose(setting: 'Notes per session' | 'Hard interval', option: string) {
+async function choose(setting: Picker, option: string) {
   await openPicker(setting);
   const pickedAt = Date.now();
   await fireEvent.press(screen.getByRole('radio', { name: option }));
@@ -81,20 +106,33 @@ async function openRevise() {
   await fireEvent.press(screen.getByRole('tab', { name: 'Revise' }));
 }
 
-test('Profile shows ten notes per session and a Hard interval of × 1.0 when nothing is saved', async () => {
+async function revealFirstCard() {
+  await openRevise();
+  await fireEvent.press(screen.getByRole('button', { name: /^Start/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+}
+
+const forgotSwitch = () => screen.getByRole('switch', { name: 'Forgot button' });
+
+test('Profile shows ten notes per session, 90% target recall, a longest gap of 1 year and no Forgot button when nothing is saved', async () => {
   await openProfile();
 
   expect(within(row('Notes per session')).getByText('10')).toBeVisible();
-  expect(within(row('Hard interval')).getByText('× 1.0')).toBeVisible();
+  expect(within(row('Target recall')).getByText('90%')).toBeVisible();
+  expect(within(row('Longest gap')).getByText('1 year')).toBeVisible();
+  expect(forgotSwitch()).not.toBeChecked();
+  expect(screen.queryByRole('button', { name: /^Hard interval/ })).toBeNull();
 });
 
 test('Profile shows the values saved on the web, even ones the phone does not offer', async () => {
-  server.save({ id: 'settings-web', contentType: 'settings', revisionNotesCount: 12, hardIntervalMultiplier: 0.75 });
+  server.save({ id: 'settings-web', contentType: 'settings', revisionNotesCount: 12, targetRecall: 0.8, longestGapDays: 1095, forgotButton: true });
 
   await openProfile();
 
   await waitFor(() => expect(within(row('Notes per session')).getByText('12')).toBeVisible());
-  expect(within(row('Hard interval')).getByText('× 0.75')).toBeVisible();
+  expect(within(row('Target recall')).getByText('80%')).toBeVisible();
+  expect(within(row('Longest gap')).getByText('3 years')).toBeVisible();
+  expect(forgotSwitch()).toBeChecked();
 });
 
 test('notes per session offers 5 to 30, and the next session holds the number picked', async () => {
@@ -121,45 +159,88 @@ test('notes per session offers 5 to 30, and the next session holds the number pi
   expect(screen.getByText('Card 1 of 20')).toBeVisible();
 });
 
-test('the Hard interval offers × 0.5 to × 1.0, and the next Hard answer uses the one picked', async () => {
-  dueNote('n1', 10);
+test('target recall offers 80% to 95%, and the next rating’s gaps follow the one picked, whatever the Hard interval', async () => {
+  server.save({ id: 'settings-web', contentType: 'settings', hardIntervalMultiplier: 0.5 });
+  const note = reviewedNote('n1', 10);
   await openProfile();
-  await openPicker('Hard interval');
+  await waitFor(() => expect(getDocument(db, user.id, 'settings-web')).toBeDefined());
+  await openPicker('Target recall');
 
-  expect(screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual([
-    '× 0.5',
-    '× 0.6',
-    '× 0.7',
-    '× 0.8',
-    '× 0.9',
-    '× 1.0',
-  ]);
-  expect(screen.getByRole('radio', { name: '× 1.0' })).toBeChecked();
+  expect(screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual(['80%', '85%', '90%', '95%']);
+  expect(screen.getByRole('radio', { name: '90%' })).toBeChecked();
   await fireEvent.press(screen.getByRole('button', { name: 'Back to profile' }));
-  await choose('Hard interval', '× 0.6');
+  await choose('Target recall', '95%');
 
-  expect(within(row('Hard interval')).getByText('× 0.6')).toBeVisible();
-  await openRevise();
-  await fireEvent.press(screen.getByRole('button', { name: /^Start/ }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Hard, again in 6 days' }));
-  expect(getDocument(db, user.id, 'n1')?.reviewData.interval).toBe(6);
+  expect(within(row('Target recall')).getByText('95%')).toBeVisible();
+  await waitFor(() => expect(server.get('settings-web')?.targetRecall).toBe(0.95));
+  const hard = gapShown(note, 'Hard', { targetRecall: 0.95 });
+  expect(hard).not.toBe(gapShown(note, 'Hard', {}));
+  await revealFirstCard();
+  expect(screen.getByRole('button', { name: `Hard, ${hard}` })).toBeVisible();
+  expect(screen.getByRole('button', { name: `Easy, ${gapShown(note, 'Easy', { targetRecall: 0.95 })}` })).toBeVisible();
+});
+
+test('the longest gap offers 1 year to no limit, and the next rating’s gap stays within the one picked', async () => {
+  const note = reviewedNote('n1', 300);
+  await openProfile();
+  await openPicker('Longest gap');
+
+  expect(screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual(['1 year', '2 years', '3 years', 'No limit']);
+  expect(screen.getByRole('radio', { name: '1 year' })).toBeChecked();
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to profile' }));
+  await choose('Longest gap', 'No limit');
+
+  expect(within(row('Longest gap')).getByText('No limit')).toBeVisible();
+  await waitFor(() => expect(server.get(settingsId)?.longestGapDays).toBe(36500));
+  await revealFirstCard();
+  await fireEvent.press(screen.getByRole('button', { name: `Easy, ${gapShown(note, 'Easy', { longestGapDays: 36500 })}` }));
+  expect(getDocument(db, user.id, 'n1')?.reviewData.interval).toBeGreaterThan(365);
+});
+
+test('with the longest gap left at 1 year, no rating gives a longer gap', async () => {
+  reviewedNote('n1', 300);
+  await openProfile();
+
+  await revealFirstCard();
+  await fireEvent.press(screen.getByRole('button', { name: 'Easy, again in 1 year' }));
+
+  expect(getDocument(db, user.id, 'n1')?.reviewData.interval).toBe(365);
 });
 
 test.each([
-  ['× 0.5', 0.5],
-  ['× 0.6', 0.6],
-  ['× 0.7', 0.7],
-  ['× 0.8', 0.8],
-  ['× 0.9', 0.9],
-  ['× 1.0', 1],
-])('picking %s uploads %s, the value the web’s Settings page offers', async (option, value) => {
+  ['Target recall', '80%', 'targetRecall', 0.8],
+  ['Target recall', '85%', 'targetRecall', 0.85],
+  ['Target recall', '95%', 'targetRecall', 0.95],
+  ['Longest gap', '2 years', 'longestGapDays', 730],
+  ['Longest gap', '3 years', 'longestGapDays', 1095],
+] as const)('picking %s %s uploads %s %s, the value every app reads', async (setting, option, field, value) => {
   await openProfile();
 
-  await choose('Hard interval', option);
+  await choose(setting, option);
 
-  expect(within(row('Hard interval')).getByText(option)).toBeVisible();
-  await waitFor(() => expect(server.get(settingsId)?.hardIntervalMultiplier).toBe(value));
+  expect(within(row(setting)).getByText(option)).toBeVisible();
+  await waitFor(() => expect(server.get(settingsId)?.[field]).toBe(value));
+});
+
+test('turning the Forgot button on uploads it and offers Forgot in the next session, and turning it off takes it away', async () => {
+  reviewedNote('n1', 10);
+  await openProfile();
+
+  await fireEvent.press(forgotSwitch());
+
+  expect(forgotSwitch()).toBeChecked();
+  await waitFor(() => expect(server.get(settingsId)?.forgotButton).toBe(true));
+  await revealFirstCard();
+  expect(screen.getByRole('button', { name: 'Forgot, again in 1 day' })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Profile' }));
+
+  await fireEvent.press(forgotSwitch());
+
+  expect(forgotSwitch()).not.toBeChecked();
+  await waitFor(() => expect(server.get(settingsId)?.forgotButton).toBe(false));
+  await revealFirstCard();
+  expect(screen.queryByRole('button', { name: /^Forgot/ })).toBeNull();
 });
 
 test('a change on the phone updates the web’s settings document and keeps every setting it did not change', async () => {
@@ -205,9 +286,9 @@ test('the first choice creates the settings document the web reads, and the next
   });
 
   jest.setSystemTime(Date.now() + 60_000);
-  const changedAt = await choose('Hard interval', '× 0.8');
+  const changedAt = await choose('Target recall', '85%');
 
-  await waitFor(() => expect(server.get(settingsId)?.hardIntervalMultiplier).toBe(0.8));
+  await waitFor(() => expect(server.get(settingsId)?.targetRecall).toBe(0.85));
   expect(changedAt).toBeGreaterThan(createdAt);
   expect(server.get(settingsId)).toMatchObject({ revisionNotesCount: 15, createdAt, updatedAt: changedAt });
   expect(settingsOnPhone()).toEqual([settingsId]);
@@ -298,7 +379,7 @@ test('a choice after the settings were deleted elsewhere saves that choice alone
   await choose('Notes per session', '15 notes');
 
   expect(within(row('Notes per session')).getByText('15')).toBeVisible();
-  expect(within(row('Hard interval')).getByText('× 1.0')).toBeVisible();
+  expect(within(row('Target recall')).getByText('90%')).toBeVisible();
   await waitFor(() => expect(server.get(settingsId)).toMatchObject({ revisionNotesCount: 15, _deleted: false }));
   expect(server.get(settingsId)).not.toHaveProperty('hardIntervalMultiplier');
 });

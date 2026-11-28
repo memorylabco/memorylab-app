@@ -1,10 +1,14 @@
 import {
   initializeReviewData,
   laterWrite,
+  rateNote,
   reviewDay,
   reviewDayType,
+  reviewDocument,
   type Checkpoint,
   type ContentDocument,
+  type ReviewRating,
+  type SchedulingSettings,
 } from '@memorylab/core';
 import { and, count, eq, inArray, isNull, lte, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
@@ -292,6 +296,31 @@ export function topics(db: Database, userId: string): ContentDocument[] {
 export function recordReviewDay(db: Database, userId: string, time: Date): void {
   const day = reviewDay(userId, time);
   if (!stored(db, userId, day.id)) createDocument(db, day);
+}
+
+/** Writes a document under its id, replacing the one this phone holds, deleted or not. */
+function putDocument(db: Database, doc: NewDocument): ContentDocument {
+  if (!stored(db, doc.userId, doc.id)) return createDocument(db, doc);
+  return updateDocument(db, doc.userId, doc.id, { ...doc, _deleted: false });
+}
+
+/** Saves a rating of a note: its next review, that day's review document and the review day, in one write. */
+export function saveRating(
+  db: Database,
+  userId: string,
+  noteId: string,
+  rating: ReviewRating,
+  settings: SchedulingSettings,
+  time: Date = new Date(),
+): ContentDocument {
+  return db.transaction((tx) => {
+    const note = stored(tx, userId, noteId);
+    if (!note) throw new Error(`No document ${noteId} for this user`);
+    const rated = updateDocument(tx, userId, noteId, { reviewData: rateNote(note.reviewData, rating, settings, time) });
+    putDocument(tx, reviewDocument(userId, noteId, rating, time));
+    recordReviewDay(tx, userId, time);
+    return rated;
+  });
 }
 
 export function reviewDates(db: Database, userId: string): string[] {

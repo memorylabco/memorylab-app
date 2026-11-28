@@ -1,4 +1,4 @@
-import type { ContentDocument, ReviewResponse } from '@memorylab/core';
+import { ratingGaps, type ContentDocument, type ReviewRating } from '@memorylab/core';
 import { archivedDecks, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -23,8 +23,8 @@ import {
   comingUp,
   exercisesOf,
   minutesFor,
-  nextInterval,
   notes,
+  ratingsOffered,
   review,
   revisionSettings,
   sessionNotes,
@@ -32,6 +32,7 @@ import {
   type Exercise,
   type RevisionSettings,
 } from '@/revise/revision';
+import { useToday } from '@/revise/useToday';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
@@ -85,7 +86,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
   const aboveKeyboard = useKeyboardLift();
   const [cards, setCards] = useState(sessionCards);
   const [index, setIndex] = useState(0);
-  const [tally, setTally] = useState({ Easy: 0, Hard: 0 });
+  const [tally, setTally] = useState<Record<ReviewRating, number>>({ Forgot: 0, Hard: 0, Easy: 0 });
   const [editing, setEditing] = useState<Editing | null>(null);
   const paused = useContent(archivedDeckIds);
 
@@ -99,12 +100,12 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
     });
   }, [paused]);
 
-  if (index >= cards.length) return <SessionComplete {...tally} startedAt={startedAt} />;
+  if (index >= cards.length) return <SessionComplete {...tally} forgotButton={settings.forgotButton} startedAt={startedAt} />;
 
   const card = cards[index];
-  const answer = (response: ReviewResponse) => {
-    if (write((db, userId) => review(db, userId, card.note.id, response, settings.hardIntervalMultiplier)) === 'reviewed') {
-      setTally((current) => ({ ...current, [response]: current[response] + 1 }));
+  const answer = (rating: ReviewRating) => {
+    if (write((db, userId) => review(db, userId, card.note.id, rating, settings)) === 'reviewed') {
+      setTally((current) => ({ ...current, [rating]: current[rating] + 1 }));
     }
     if (single) endSession();
     else setIndex((current) => current + 1);
@@ -256,7 +257,7 @@ function CardView({
 }: {
   card: Card;
   settings: RevisionSettings;
-  onAnswer: (response: ReviewResponse) => void;
+  onAnswer: (rating: ReviewRating) => void;
   onEdit: (exercise: Exercise) => void;
 }) {
   const { note, deck } = card;
@@ -513,16 +514,19 @@ function Feedback({
   note: ContentDocument;
   settings: RevisionSettings;
   colors: Colors;
-  onAnswer: (response: ReviewResponse) => void;
+  onAnswer: (rating: ReviewRating) => void;
 }) {
-  const button = (response: ReviewResponse) => {
-    const again = againIn(nextInterval(note, response, settings.hardIntervalMultiplier));
-    const easy = response === 'Easy';
+  const today = useToday();
+  const gaps = ratingGaps(note.reviewData, settings, today);
+  const button = (rating: ReviewRating) => {
+    const again = againIn(gaps[rating]);
+    const easy = rating === 'Easy';
     return (
       <Pressable
+        key={rating}
         accessibilityRole="button"
-        accessibilityLabel={`${response}, ${again.toLowerCase()}`}
-        onPress={() => onAnswer(response)}
+        accessibilityLabel={`${rating}, ${again.toLowerCase()}`}
+        onPress={() => onAnswer(rating)}
         style={[
           styles.answerButton,
           easy
@@ -530,7 +534,7 @@ function Feedback({
             : { backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.strongBorder },
         ]}
       >
-        <Text style={[styles.buttonText, { color: easy ? colors.onAccent : colors.ink }]}>{response}</Text>
+        <Text style={[styles.buttonText, { color: easy ? colors.onAccent : colors.ink }]}>{rating}</Text>
         <Text style={[styles.again, { color: easy ? colors.onAccentSecondary : colors.secondary }]}>{again}</Text>
       </Pressable>
     );
@@ -539,14 +543,19 @@ function Feedback({
     <View style={styles.feedback}>
       <Text style={[styles.feedbackPrompt, { color: colors.secondary }]}>How well did you remember it?</Text>
       <View style={styles.answerRow}>
-        {button('Hard')}
-        {button('Easy')}
+        {ratingsOffered(settings).map(button)}
       </View>
     </View>
   );
 }
 
-function SessionComplete({ Easy, Hard, startedAt }: { Easy: number; Hard: number; startedAt: number }) {
+function SessionComplete({
+  Forgot,
+  Hard,
+  Easy,
+  forgotButton,
+  startedAt,
+}: Record<ReviewRating, number> & { forgotButton: boolean; startedAt: number }) {
   const colors = useColors();
   const isTablet = useIsTablet();
   const endSession = useEndSession();
@@ -555,7 +564,7 @@ function SessionComplete({ Easy, Hard, startedAt }: { Easy: number; Hard: number
     ...comingUp(appDatabase(), userId),
     days: streak(appDatabase(), userId),
   }));
-  const reviewed = Easy + Hard;
+  const reviewed = Forgot + Hard + Easy;
   const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
   const width = isTablet ? styles.tabletCompleteWidth : styles.phoneWidth;
 
@@ -583,13 +592,19 @@ function SessionComplete({ Easy, Hard, startedAt }: { Easy: number; Hard: number
         </View>
 
         <View style={[styles.breakdown, width, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View role="img" accessibilityLabel={`${Easy} easy, ${Hard} hard`} style={styles.split}>
+          <View
+            role="img"
+            accessibilityLabel={`${Easy} easy, ${Hard} hard${forgotButton ? `, ${Forgot} forgot` : ''}`}
+            style={styles.split}
+          >
             <View style={{ flexGrow: Easy, backgroundColor: colors.accent }} />
             <View style={{ flexGrow: Hard, backgroundColor: colors.ink }} />
+            {forgotButton && <View style={{ flexGrow: Forgot, backgroundColor: colors.danger }} />}
           </View>
           <View style={styles.legend}>
             <Legend label={`${Easy} Easy`} color={colors.accent} colors={colors} />
             <Legend label={`${Hard} Hard`} color={colors.ink} colors={colors} />
+            {forgotButton && <Legend label={`${Forgot} Forgot`} color={colors.danger} colors={colors} />}
           </View>
           {tomorrow > 0 && (
             <Text style={[styles.nextUp, { color: colors.body, borderTopColor: colors.divider }]}>

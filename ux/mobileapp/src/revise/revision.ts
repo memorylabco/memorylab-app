@@ -1,22 +1,14 @@
 import {
   byDueDate,
-  calculateReviewData,
-  DEFAULT_HARD_INTERVAL_MULTIPLIER,
+  longestGaps,
+  reviewRatings,
   reviewStreak,
+  schedulingSettings,
   type ContentDocument,
-  type ReviewResponse,
+  type ReviewRating,
+  type SchedulingSettings,
 } from '@memorylab/core';
-import {
-  decks,
-  dueNotes,
-  getDocument,
-  recordReviewDay,
-  reviewDates,
-  settings,
-  topics,
-  updateDocument,
-  type Database,
-} from '@memorylab/storage';
+import { decks, dueNotes, getDocument, reviewDates, saveRating, settings, topics, type Database } from '@memorylab/storage';
 
 import { topicPaths } from '@/decks/library';
 import { deckTitle, deckTitles, ungrouped } from '@/notes/notes';
@@ -28,24 +20,28 @@ const defaultSessionLimit = 10;
 
 export const sessionLimits = [5, 10, 15, 20, 25, 30];
 
-// Written out, as steps of 0.1 added up drift off the values the web stores.
-export const hardIntervalMultipliers = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
-
-export type RevisionSettings = { sessionLimit: number; hardIntervalMultiplier: number };
+export type RevisionSettings = { sessionLimit: number } & SchedulingSettings;
 
 export function revisionSettings(db: Database, userId: string): RevisionSettings {
   const doc = settings(db, userId);
   return {
     sessionLimit: typeof doc?.revisionNotesCount === 'number' ? doc.revisionNotesCount : defaultSessionLimit,
-    hardIntervalMultiplier:
-      typeof doc?.hardIntervalMultiplier === 'number' ? doc.hardIntervalMultiplier : DEFAULT_HARD_INTERVAL_MULTIPLIER,
+    ...schedulingSettings(doc),
   };
 }
 
-/** Shows a multiplier as "× 0.5", in full if it is off the web's steps. */
-export function times(multiplier: number) {
-  const step = multiplier.toFixed(1);
-  return `× ${Number(step) === multiplier ? step : multiplier}`;
+export function percent(targetRecall: number) {
+  return `${Math.round(targetRecall * 100)}%`;
+}
+
+export function longestGapName(days: number) {
+  if (days === longestGaps[longestGaps.length - 1]) return 'No limit';
+  const years = Math.round(days / 365);
+  return `${years} ${years === 1 ? 'year' : 'years'}`;
+}
+
+export function ratingsOffered({ forgotButton }: SchedulingSettings): ReviewRating[] {
+  return reviewRatings.filter((rating) => forgotButton || rating !== 'Forgot');
 }
 
 export type DueDeck = { key: string; title: string; topic?: string; color?: string; due: number };
@@ -117,10 +113,6 @@ export function clozeParts(text: string): ClozePart[] {
   return parts;
 }
 
-export function nextInterval(note: ContentDocument, response: ReviewResponse, hardIntervalMultiplier?: number) {
-  return calculateReviewData(note.reviewData, response, hardIntervalMultiplier).interval;
-}
-
 export function againIn(days: number) {
   if (days < 30) return `Again in ${days} ${days === 1 ? 'day' : 'days'}`;
   if (days < 365) {
@@ -136,17 +128,14 @@ export function review(
   db: Database,
   userId: string,
   noteId: string,
-  response: ReviewResponse,
-  hardIntervalMultiplier?: number,
+  rating: ReviewRating,
+  settings: SchedulingSettings,
 ): 'reviewed' | 'skipped' {
   const current = getDocument(db, userId, noteId);
   if (!current || current.isArchived === true) return 'skipped';
   const next = current.reviewData?.nextReviewDate;
   if (typeof next === 'string' && next > new Date().toISOString()) return 'skipped';
-  updateDocument(db, userId, noteId, {
-    reviewData: calculateReviewData(current.reviewData, response, hardIntervalMultiplier),
-  });
-  recordReviewDay(db, userId, new Date());
+  saveRating(db, userId, noteId, rating, settings);
   return 'reviewed';
 }
 

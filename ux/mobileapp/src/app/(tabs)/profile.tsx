@@ -15,9 +15,9 @@ import {
   useDailyReminder,
   type DailyReminder,
 } from '@/reminders/dailyReminder';
-import { revisionSettings, times } from '@/revise/revision';
-import { documentsToPush, type Database } from '@memorylab/storage';
-import { useContent } from '@/storage/useContent';
+import { longestGapName, percent, revisionSettings } from '@/revise/revision';
+import { changeSettings, documentsToPush, type Database } from '@memorylab/storage';
+import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet } from '@/theme';
 import { themeNames, useThemeChoice } from '@/themeChoice';
 
@@ -29,7 +29,8 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user, signOut } = useAccount();
   const unsynced = useContent(unsyncedCount);
-  const { sessionLimit, hardIntervalMultiplier } = useContent(revisionSettings);
+  const { sessionLimit, targetRecall, longestGapDays, forgotButton } = useContent(revisionSettings);
+  const write = useWrite();
   const dictationLanguage = useDictationLanguage();
   const dictationLanguageShown =
     dictationLanguage === null ? 'Couldn’t read' : dictationLanguage && languageName(dictationLanguage);
@@ -84,7 +85,16 @@ export default function ProfileScreen() {
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <DailyReminderRows />
           <ValueRow label="Notes per session" value={String(sessionLimit)} onPress={() => router.push('/notes-per-session')} />
-          <ValueRow label="Hard interval" value={times(hardIntervalMultiplier)} onPress={() => router.push('/hard-interval')} />
+          <ValueRow label="Target recall" value={percent(targetRecall)} onPress={() => router.push('/target-recall')} />
+          <ValueRow label="Longest gap" value={longestGapName(longestGapDays)} onPress={() => router.push('/longest-gap')} />
+          <View style={[styles.row, styles.valueRow, styles.divided, { borderTopColor: colors.divider }]}>
+            <Text style={[styles.rowLabel, styles.grow, { color: colors.ink }]}>Forgot button</Text>
+            <Switch
+              label="Forgot button"
+              on={forgotButton}
+              onPress={() => write((db, userId) => changeSettings(db, userId, { forgotButton: !forgotButton }))}
+            />
+          </View>
         </View>
 
         <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
@@ -232,17 +242,7 @@ function DailyReminderRows() {
           <Text style={[styles.rowLabel, { color: colors.ink }]}>Daily reminder</Text>
           <Text style={[styles.meta, { color: colors.secondary }]}>{reminder === null ? 'Couldn’t read' : time}</Text>
         </Pressable>
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityLabel="Daily reminder"
-          accessibilityState={{ checked: on, disabled: reminder === undefined }}
-          disabled={reminder === undefined}
-          hitSlop={8}
-          onPress={() => void toggle(!on)}
-          style={[styles.switch, { backgroundColor: on ? colors.ink : colors.strongBorder }, on && styles.switchOn]}
-        >
-          <View style={[styles.knob, { backgroundColor: on ? colors.accent : colors.onHero }]} />
-        </Pressable>
+        <Switch label="Daily reminder" on={on} disabled={reminder === undefined} onPress={() => void toggle(!on)} />
       </View>
       {picking && (
         <View style={Platform.OS === 'ios' && [styles.picker, { borderTopColor: colors.divider }]}>
@@ -283,6 +283,23 @@ function DailyReminderRows() {
         </Text>
       )}
     </>
+  );
+}
+
+function Switch({ label, on, disabled = false, onPress }: { label: string; on: boolean; disabled?: boolean; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: on, disabled }}
+      disabled={disabled}
+      hitSlop={8}
+      onPress={onPress}
+      style={[styles.switch, { backgroundColor: on ? colors.ink : colors.strongBorder }, on && styles.switchOn]}
+    >
+      <View style={[styles.knob, { backgroundColor: on ? colors.accent : colors.onHero }]} />
+    </Pressable>
   );
 }
 

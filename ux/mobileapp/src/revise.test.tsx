@@ -1,4 +1,4 @@
-import { calculateReviewData, type ContentDocument } from '@memorylab/core';
+import { localDate, rateNote, schedulingSettings, type ContentDocument } from '@memorylab/core';
 import {
   createDocument,
   documentsToPush,
@@ -306,10 +306,18 @@ test('a flashcard shows its question and hint, then its answer', async () => {
   expect(screen.getByText('How well did you remember it?')).toBeVisible();
 });
 
-test.each(['Easy', 'Hard'] as const)(
-  '%s stores the review data the shared scheduler gives and keeps every other field',
-  async (response) => {
-    createDocument(db, { id: 'settings', userId: user.id, contentType: 'settings', hardIntervalMultiplier: 0.5 });
+const forgotOn = { id: 'settings', userId: user.id, contentType: 'settings', forgotButton: true };
+
+const daysBetween = (from: Date, to: Date) =>
+  Math.round(
+    (Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) - Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) /
+      (24 * 60 * 60 * 1000),
+  );
+
+test.each(['Forgot', 'Hard', 'Easy'] as const)(
+  '%s shows the gap it gives, stores the shared scheduler’s review data and keeps every other field',
+  async (rating) => {
+    createDocument(db, { ...forgotOn, hardIntervalMultiplier: 0.5 });
     const stored = note('n1', {
       title: 'Mitochondria',
       content: 'Powerhouse',
@@ -317,24 +325,165 @@ test.each(['Easy', 'Hard'] as const)(
       flashcard: { front: 'What makes ATP?', back: 'Mitochondria' },
       fieldFromANewerWebApp: { nested: [1, null] },
     });
-    const expected = calculateReviewData(stored.reviewData, response, 0.5);
+    const ratedAt = new Date(now.getTime() + 60_000);
 
     await openRevise();
-    jest.setSystemTime(new Date(now.getTime() + 60_000));
+    jest.setSystemTime(ratedAt);
     await startSession();
     await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
-    const answer = screen.getByRole('button', { name: new RegExp(`^${response}`) });
-    expect(within(answer).getByText(`Again in ${expected.interval} days`)).toBeVisible();
+    const answer = screen.getByRole('button', { name: new RegExp(`^${rating},`) });
+    const shown = Number(within(answer).getByText(/^Again in \d+ days?$/).props.children.match(/\d+/)[0]);
     await fireEvent.press(answer);
 
-    const reviewedAt = calculateReviewData(stored.reviewData, response, 0.5);
-    expect(getDocument(db, user.id, 'n1')).toEqual<ContentDocument>({
+    const rated = getDocument(db, user.id, 'n1')!;
+    expect(daysBetween(ratedAt, new Date(rated.reviewData.nextReviewDate))).toBe(shown);
+    expect(rated).toEqual<ContentDocument>({
       ...stored,
-      reviewData: reviewedAt,
-      updatedAt: now.getTime() + 60_000,
+      reviewData: rateNote(stored.reviewData, rating, schedulingSettings(forgotOn), ratedAt),
+      updatedAt: ratedAt.getTime(),
     });
   },
 );
+
+const answers = () =>
+  screen
+    .getAllByRole('button')
+    .map((button) => button.props.accessibilityLabel)
+    .filter((label) => /^(Forgot|Hard|Easy),/.test(label))
+    .map((label) => label.split(',')[0]);
+
+test('with the Forgot setting on, Forgot comes before Hard and Easy', async () => {
+  createDocument(db, forgotOn);
+  note('a');
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+
+  expect(answers()).toEqual(['Forgot', 'Hard', 'Easy']);
+  expect(screen.getByRole('button', { name: 'Forgot, again in 1 day' })).toBeVisible();
+});
+
+test('with the Forgot setting off, there is no Forgot button', async () => {
+  note('a');
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+
+  expect(answers()).toEqual(['Hard', 'Easy']);
+  expect(screen.queryByRole('button', { name: /^Forgot/ })).toBeNull();
+});
+
+function pulledNote(id: string, fields: Record<string, unknown> = {}) {
+  const doc = { id, userId: user.id, contentType: 'note', title: id, content: '', reviewData: reviewData(daysAgo(1)), ...fields };
+  storePull(db, user.id, [{ ...doc, createdAt: 1000, updatedAt: 1000, _deleted: false, serverEtag: `"${id}"` }], {
+    token: `pulled-${id}`,
+  });
+}
+
+test('a rating leaves the note and its review document for that day both waiting to sync', async () => {
+  await setLocalClock(new Date(2026, 2, 1, 9, 0));
+  pulledNote('a');
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Hard,/ }));
+
+  const waiting = documentsToPush(db, user.id);
+  expect(waiting.find((doc) => doc.id === 'a')?.reviewData.fsrs).toBeDefined();
+  expect(waiting.find((doc) => doc.id === 'review-a-2026-03-01')).toMatchObject({
+    contentType: 'review',
+    noteId: 'a',
+    date: '2026-03-01',
+    rating: 'Hard',
+  });
+});
+
+test('a note rated again the same day, after another device brought it back, keeps one review document with the later rating', async () => {
+  await setLocalClock(new Date(2026, 2, 1, 9, 0));
+  pulledNote('a');
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Hard,/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  updateDocument(db, user.id, 'a', { reviewData: reviewData(daysAgo(1)) });
+  jest.setSystemTime(new Date(2026, 2, 1, 9, 30));
+
+  await act(() => jest.advanceTimersByTime(60_000));
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Easy,/ }));
+
+  const reviews = documentsToPush(db, user.id).filter((doc) => doc.contentType === 'review');
+  expect(reviews).toEqual([expect.objectContaining({ id: 'review-a-2026-03-01', rating: 'Easy' })]);
+});
+
+const overnightNote = () =>
+  note('a', {
+    reviewData: { easeFactor: 2.5, interval: 3, repetitions: 2, lastReviewDate: new Date(2026, 1, 26, 9, 0).toISOString(), nextReviewDate: daysAgo(1) },
+  });
+
+const easyLabel = () => screen.getByRole('button', { name: /^Easy,/ }).props.accessibilityLabel as string;
+
+async function answerAsShown() {
+  const shown = easyLabel();
+  await fireEvent.press(screen.getByRole('button', { name: shown }));
+  const rated = getDocument(db, user.id, 'a')!;
+  expect(`Easy, again in ${daysBetween(new Date(), new Date(rated.reviewData.nextReviewDate))} days`).toBe(shown);
+}
+
+test('an answer left showing past midnight shows the gap a rating then gives', async () => {
+  await setLocalClock(new Date(2026, 2, 1, 23, 59));
+  overnightNote();
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+  const shownBefore = easyLabel();
+
+  await act(() => jest.advanceTimersByTime(2 * 60_000));
+
+  expect(easyLabel()).not.toBe(shownBefore);
+  await answerAsShown();
+});
+
+test('an answer showing when the app went to the background shows, on a later day, the gap a rating then gives', async () => {
+  const listeners: ((state: AppStateStatus) => void)[] = [];
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
+    listeners.push(listener);
+    return { remove: () => listeners.splice(listeners.indexOf(listener), 1) };
+  });
+  await setLocalClock(new Date(2026, 2, 1, 23, 59));
+  overnightNote();
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+  const shownBefore = easyLabel();
+
+  jest.setSystemTime(new Date(2026, 2, 2, 0, 30));
+  await act(() => listeners.forEach((listener) => listener('active')));
+
+  expect(easyLabel()).not.toBe(shownBefore);
+  await answerAsShown();
+});
+
+test('a session over notes from before FSRS writes nothing, and they stay due, until one is rated', async () => {
+  pulledNote('a', { flashcard: { front: 'Q1', back: 'A1' } });
+  pulledNote('b');
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+  expect(screen.getByRole('button', { name: /^Easy,/ })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
+
+  expect(documentsToPush(db, user.id)).toEqual([]);
+  expect(getDocument(db, user.id, 'a')?.reviewData).toEqual(reviewData(daysAgo(1)));
+  expect(getDocument(db, user.id, 'b')?.reviewData).toEqual(reviewData(daysAgo(1)));
+  expect(screen.getByRole('button', { name: /^Start · 2 notes/ })).toBeVisible();
+});
 
 const webCloze = {
   title: 'Mitochondria — matrix',
@@ -424,7 +573,7 @@ test('a note with both a flashcard and a cloze shows the flashcard and can switc
   await fireEvent.press(screen.getByRole('button', { name: /^Hard/ }));
 
   expect(screen.getByRole('header', { name: 'Session complete' })).toBeVisible();
-  expect(getDocument(db, user.id, 'Both')?.reviewData).toEqual(calculateReviewData(stored.reviewData, 'Hard'));
+  expect(getDocument(db, user.id, 'Both')?.reviewData).toEqual(rateNote(stored.reviewData, 'Hard', schedulingSettings(), now));
 });
 
 test('a flashcard shown as a note can switch back to the flashcard', async () => {
@@ -490,6 +639,23 @@ test('finishing a session shows session complete, and Done goes back to Revise',
 
   expect(screen).toHavePathname('/revise');
   expect(screen.getByRole('header', { name: 'All caught up' })).toBeVisible();
+});
+
+test('with the Forgot setting on, session complete counts the notes forgotten, and they come up tomorrow', async () => {
+  createDocument(db, forgotOn);
+  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
+  note('b', { flashcard: { front: 'Q2', back: 'A2' } });
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Forgot/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
+
+  expect(within(screen.getByLabelText('Reviewed')).getByText('2')).toBeVisible();
+  expect(screen.getByLabelText('1 easy, 0 hard, 1 forgot')).toBeVisible();
+  expect(screen.getByText('Next up:', { exact: false })).toHaveTextContent('Next up: 1 note tomorrow.');
 });
 
 test('a note reviewed on another device during the session is skipped and not rewritten', async () => {
