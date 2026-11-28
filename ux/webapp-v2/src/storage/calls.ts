@@ -45,6 +45,7 @@ import {
 
 import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
 import { deckContent, deckSearch } from '../decks/deckContent';
+import { createDeck } from '../decks/deckWrites';
 import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
 import { archivePage, deletePage, movePage, pageFamily, savePageText, unarchivePage } from '../pages/pageStore';
@@ -93,6 +94,7 @@ export const writes = {
   archiveNotes,
   archivePage,
   changeSettings,
+  createDeck,
   createDocument,
   createNote,
   deleteAgentThread,

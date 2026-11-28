@@ -83,6 +83,10 @@
   border-radius: var(--radius-pill);
 }
 
+.ml-dialog-form {
+  display: contents;
+}
+
 .ml-dialog-body {
   display: flex;
   flex-direction: column;

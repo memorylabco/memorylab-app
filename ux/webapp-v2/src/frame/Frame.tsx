@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 import { Dialog } from '../components/Dialog';
+import { NewDeck } from '../decks/NewDeck';
 import { crumbsFor } from './crumbs';
 import type { FrameData } from './frameData';
 import { usePlace } from './place';
@@ -54,10 +55,13 @@ export function Frame({ data }: { data: FrameData }) {
     toggleSidebar();
   };
 
+  // A shortcut leaves an open dialog, and what's entered in it, alone.
   useFrameShortcuts({
     toggleSidebar,
-    search: () => setDialog('search'),
-    newNote: () => navigate('/notes/new'),
+    search: () => setDialog((open) => open ?? 'search'),
+    newNote: () => {
+      if (dialog === null) navigate('/notes/new');
+    },
   });
 
   const closeDialog = (open: boolean) => {
@@ -116,7 +120,7 @@ export function Frame({ data }: { data: FrameData }) {
           autoFocus
         />
       </Dialog>
-      <Dialog title="New deck" open={dialog === 'new-deck'} onOpenChange={closeDialog} />
+      {dialog === 'new-deck' && <NewDeck onClose={() => setDialog(null)} />}
     </div>
   );
 }

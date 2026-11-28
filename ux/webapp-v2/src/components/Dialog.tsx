@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
-import type { ReactElement, ReactNode } from 'react';
+import type { FormEvent, ReactElement, ReactNode } from 'react';
 import { Button, type ButtonProps } from './Button';
 import { CloseIcon } from './icons';
 import './dialog.css';
@@ -13,9 +13,17 @@ export type DialogProps = {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   size?: 'md' | 'lg';
+  /** Makes the body and footer one form, so Enter in a field submits it, as the footer's submit button does. */
+  onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
 };
 
-export function Dialog({ title, description, children, footer, trigger, open, onOpenChange, size = 'md' }: DialogProps) {
+export function Dialog({ title, description, children, footer, trigger, open, onOpenChange, size = 'md', onSubmit }: DialogProps) {
+  const content = (
+    <>
+      {children && <div className="ml-dialog-body">{children}</div>}
+      {footer && <div className="ml-dialog-footer">{footer}</div>}
+    </>
+  );
   return (
     <BaseDialog.Root open={open} onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}>
       {trigger && <BaseDialog.Trigger render={trigger} />}
@@ -36,8 +44,13 @@ export function Dialog({ title, description, children, footer, trigger, open, on
                 }
               />
             </div>
-            {children && <div className="ml-dialog-body">{children}</div>}
-            {footer && <div className="ml-dialog-footer">{footer}</div>}
+            {onSubmit ? (
+              <form className="ml-dialog-form" onSubmit={onSubmit}>
+                {content}
+              </form>
+            ) : (
+              content
+            )}
           </BaseDialog.Popup>
         </BaseDialog.Viewport>
       </BaseDialog.Portal>

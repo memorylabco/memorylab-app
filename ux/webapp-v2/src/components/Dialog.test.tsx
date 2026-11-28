@@ -50,4 +50,36 @@ describe('Dialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(trigger).toHaveFocus());
   });
+
+  it('submits its fields with Enter, or with the submit button in its footer', async () => {
+    const user = userEvent.setup();
+    const sent: string[] = [];
+    render(
+      <Dialog
+        open
+        title="New deck"
+        onSubmit={(event) => {
+          event.preventDefault();
+          sent.push(new FormData(event.currentTarget).get('name') as string);
+        }}
+        footer={
+          <Button type="submit" variant="accent">
+            Create deck
+          </Button>
+        }
+      >
+        <label>
+          Name <input name="name" />
+        </label>
+        <label>
+          Topic <input name="topic" />
+        </label>
+      </Dialog>,
+    );
+
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Sleep{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Create deck' }));
+
+    expect(sent).toEqual(['Sleep', 'Sleep']);
+  });
 });

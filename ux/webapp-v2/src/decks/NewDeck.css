@@ -1,0 +1,101 @@
+.new-deck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+}
+
+.new-deck-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.new-deck-field > label,
+.new-deck-field .ml-select-label {
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+}
+
+.new-deck-field .ml-select {
+  width: 100%;
+  height: var(--control-xl);
+  border-color: var(--color-strong-border);
+  border-radius: var(--radius-14);
+  font-size: var(--text-15);
+  font-weight: var(--weight-regular);
+}
+
+.new-deck-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--control-xl);
+  padding: 0 var(--space-14);
+  border: 1px solid var(--color-strong-border);
+  border-radius: var(--radius-14);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-15);
+}
+
+.new-deck-input:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.new-deck-new-topic {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-12) var(--space-14);
+  border-radius: var(--radius-14);
+  background: var(--color-hover);
+}
+
+.new-deck-new-topic label {
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  color: var(--color-body);
+}
+
+.new-deck-new-topic .new-deck-input {
+  height: var(--control-lg);
+  border-radius: var(--radius-12);
+}
+
+.new-deck-hint {
+  font-size: var(--text-12);
+  color: var(--color-secondary);
+}
+
+.new-deck-problem {
+  margin: 0;
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-12);
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+  font-size: var(--text-14);
+}
+
+.new-deck-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+  margin-right: auto;
+  font-size: var(--text-14);
+  color: var(--color-body);
+}
+
+.new-deck-swatch {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-8);
+}
+
+.new-deck-buttons {
+  display: flex;
+  gap: var(--space-8);
+}
