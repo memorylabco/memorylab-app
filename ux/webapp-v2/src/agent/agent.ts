@@ -6,11 +6,19 @@ import { StorageCheckpointSaver } from './checkpointSaver';
 import { ask, outsideAnyRun } from './interrupts';
 import type { AgentContext } from './context';
 import { signedInUser } from './context';
+import { operationPlan } from './plans';
 import { toServerMessages } from './serverMessages';
 import { AgentState, type AgentStateType, type QuizSession } from './state';
-import { agentTools } from './tools';
+import { agentTools, WRITE_TOOLS } from './tools';
 import type { StartQuizArgs } from './tools/interaction';
-import type { InterruptPayload, Message, MessageAttachment, OperationPlan, QuizDifficulty } from './types';
+import type {
+  InterruptPayload,
+  Message,
+  MessageAttachment,
+  OperationDecision,
+  OperationPlan,
+  QuizDifficulty,
+} from './types';
 
 export type RunCallbacks = {
   onToken?(token: string): void;
@@ -36,6 +44,14 @@ const TOOL_STATUS: Record<string, string> = {
   get_notes_by_id: 'Fetching note...',
   get_tags: 'Fetching tags...',
   find_related_notes: 'Finding related notes...',
+  create_note: 'Creating note...',
+  update_note: 'Updating note...',
+  move_note: 'Moving notes...',
+  bulk_update_notes: 'Updating notes...',
+  archive_note: 'Archiving note...',
+  delete_note: 'Deleting note...',
+  create_topic: 'Creating topic...',
+  create_deck: 'Creating deck...',
   start_quiz: 'Preparing quiz...',
   ask_user: 'Asking for clarification...',
 };
@@ -97,25 +113,74 @@ export function createStudyAgent(context: AgentContext) {
     };
   }
 
+  // Stops once for each write tool call, for the user to approve, edit or decline it.
+  async function approvalNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
+    // A call its schema refuses changes nothing, and the tools node tells the model why.
+    const writes = (lastMessage(state).tool_calls ?? []).filter(
+      (call) => WRITE_TOOLS.has(call.name) && !tools.find((tool) => tool.name === call.name)?.refuses(call.args),
+    );
+    const declined: string[] = [];
+    const results: HumanMessage[] = [];
+    const overrides: Record<string, Record<string, unknown>> = {};
+
+    for (const [index, call] of writes.entries()) {
+      const plan = await operationPlan(context, call.name, call.args);
+      const decision = ask<OperationDecision>(config, { type: 'operation-review', value: plan, index, total: writes.length });
+      const approved = (decision.approvedActions?.length ?? 0) > 0;
+      let finalPlan: OperationPlan = plan;
+      if (!approved) {
+        declined.push(call.id!);
+      } else if (call.name === 'create_note') {
+        // Only create_note's review payload has the tool's own argument names, so only its edits carry over.
+        const edited = decision.approvedActions[0]?.payload;
+        if (edited) {
+          overrides[call.id!] = {
+            title: edited.title,
+            content: edited.content,
+            ...(edited.tags !== undefined ? { tags: edited.tags } : {}),
+          };
+          finalPlan = { ...plan, actions: [{ ...plan.actions[0]!, ...decision.approvedActions[0] }] };
+        }
+      }
+      results.push(
+        new HumanMessage({
+          content: '',
+          additional_kwargs: { operationResult: { plan: finalPlan, approved, index, total: writes.length } },
+        }),
+      );
+    }
+    return { pendingDeclinedIds: declined, pendingOperationResults: results, pendingArgOverrides: overrides };
+  }
+
   async function toolsNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
-    const answers: ToolMessage[] = [];
+    const declined = new Set(state.pendingDeclinedIds ?? []);
+    const overrides = state.pendingArgOverrides ?? {};
     const clarifications: HumanMessage[] = [];
     let pendingQuiz: QuizSession | null = null;
 
-    for (const call of lastMessage(state).tool_calls ?? []) {
+    const calls = lastMessage(state).tool_calls ?? [];
+    const answered = new Map<string, ToolMessage>();
+    // A question stops the node, which runs again from the start once it's answered, so questions go before any change.
+    const order = [...calls.filter((call) => call.name === 'ask_user'), ...calls.filter((call) => call.name !== 'ask_user')];
+    for (const call of order) {
+      if (declined.has(call.id!)) {
+        answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content: 'User declined.' }));
+        continue;
+      }
       const tool = tools.find((candidate) => candidate.name === call.name);
       if (!tool) {
-        answers.push(new ToolMessage({ tool_call_id: call.id!, content: `Unknown tool: ${call.name}` }));
+        answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content: `Unknown tool: ${call.name}` }));
         continue;
       }
       try {
         emitStatus(TOOL_STATUS[call.name] ?? `Running ${call.name}...`);
-        const result: unknown = await tool.run.invoke({ id: call.id, name: call.name, args: call.args, type: 'tool_call' }, config);
+        const args = overrides[call.id!] ? { ...call.args, ...overrides[call.id!] } : call.args;
+        const result: unknown = await tool.run.invoke({ id: call.id, name: call.name, args, type: 'tool_call' }, config);
         const answer =
           result instanceof ToolMessage
             ? result
             : new ToolMessage({ tool_call_id: call.id!, content: typeof result === 'string' ? result : JSON.stringify(result) });
-        answers.push(answer);
+        answered.set(call.id!, answer);
 
         if (call.name === 'ask_user') {
           clarifications.push(
@@ -142,7 +207,8 @@ export function createStudyAgent(context: AgentContext) {
         }
       } catch (error) {
         if (error instanceof GraphInterrupt) throw error;
-        answers.push(
+        answered.set(
+          call.id!,
           new ToolMessage({
             tool_call_id: call.id!,
             content: `Tool error: ${error instanceof Error ? error.message : String(error)}`,
@@ -151,7 +217,13 @@ export function createStudyAgent(context: AgentContext) {
       }
     }
 
-    return { messages: [...answers, ...clarifications], ...(pendingQuiz ? { pendingQuiz } : {}) };
+    return {
+      messages: [...calls.map((call) => answered.get(call.id!)!), ...clarifications, ...(state.pendingOperationResults ?? [])],
+      pendingDeclinedIds: [],
+      pendingOperationResults: [],
+      pendingArgOverrides: {},
+      ...(pendingQuiz ? { pendingQuiz } : {}),
+    };
   }
 
   // Generating apart from asking means a replay after the user answers keeps the question they saw.
@@ -247,18 +319,20 @@ export function createStudyAgent(context: AgentContext) {
     };
   }
 
-  const afterAgent = (state: AgentStateType) => (lastMessage(state).tool_calls?.length ? 'tools' : END);
+  const afterAgent = (state: AgentStateType) => (lastMessage(state).tool_calls?.length ? 'approval' : END);
   const afterTools = (state: AgentStateType) => (state.pendingQuiz ? 'quizGenerate' : 'agent');
 
-  //   START → agent ─(tool calls)→ tools ─(start_quiz)→ quizGenerate → quizEval ─(more)→ quizGenerate …
-  //             └─(text)→ END          └─(other tools)→ agent                └─(done)→ agent
+  //   START → agent ─(tool calls)→ approval → tools ─(start_quiz)→ quizGenerate → quizEval ─(more)→ quizGenerate …
+  //             └─(text)→ END                     └─(other tools)→ agent                └─(done)→ agent
   const graph = new StateGraph(AgentState)
     .addNode('agent', agentNode)
+    .addNode('approval', approvalNode)
     .addNode('tools', toolsNode)
     .addNode('quizGenerate', quizGenerateNode)
     .addNode('quizEval', quizEvalNode)
     .addEdge(START, 'agent')
-    .addConditionalEdges('agent', afterAgent, ['tools', END])
+    .addConditionalEdges('agent', afterAgent, ['approval', END])
+    .addEdge('approval', 'tools')
     .addConditionalEdges('tools', afterTools, ['quizGenerate', 'agent'])
     .addEdge('quizGenerate', 'quizEval')
     .addConditionalEdges('quizEval', afterTools, ['quizGenerate', 'agent'])

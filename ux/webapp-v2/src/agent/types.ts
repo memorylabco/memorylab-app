@@ -23,9 +23,13 @@ export type OperationAction = {
 
 export type OperationPlan = { description: string; actions: OperationAction[] };
 
+/** The user's answer to an operation review: no actions declines it. */
+export type OperationDecision = { approvedActions: OperationAction[] };
+
 /** What the agent stops to ask the user; resume it with the answer. */
 export type InterruptPayload =
   | { type: 'clarification'; value: Omit<Question, 'correctAnswer'>[] }
+  | { type: 'operation-review'; value: OperationPlan; index: number; total: number }
   | {
       type: 'quiz-question';
       value: { question: Omit<Question, 'correctAnswer'>; correctAnswer: string; index: number; total: number };

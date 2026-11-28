@@ -11,6 +11,27 @@ export type AgentContext = {
   ai: Ai;
 };
 
+export class NoteNotFoundError extends Error {
+  constructor(id: string) {
+    super(`Note not found: id="${id}"`);
+    this.name = 'NoteNotFoundError';
+  }
+}
+
+export class NotADeckError extends Error {
+  constructor(id: string) {
+    super(`Not a deck: id="${id}". Notes can only go in decks — pages and topics are not valid targets.`);
+    this.name = 'NotADeckError';
+  }
+}
+
+export class NotATopicError extends Error {
+  constructor(id: string) {
+    super(`Not a topic: id="${id}". Decks can only go in topics.`);
+    this.name = 'NotATopicError';
+  }
+}
+
 export function signedInUser(context: AgentContext): string {
   const userId = context.userId();
   if (!userId) throw new Error('No one is signed in');
