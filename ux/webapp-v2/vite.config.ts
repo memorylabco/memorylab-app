@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: 'jsdom',
     css: true,
-    setupFiles: ['./src/test/oneReact.ts', './src/test/setup.ts'],
+    setupFiles: ['./src/test/oneReact.ts', './src/test/setup.ts', './src/test/layout.ts'],
     // So the agent's tests run LangChain on the browser's stand-in for AsyncLocalStorage too.
     server: { deps: { inline: [/@langchain\//] } },
   },

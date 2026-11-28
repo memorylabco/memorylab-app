@@ -6,6 +6,7 @@ import { SignIn } from './auth/SignIn';
 import { AppLayout } from './frame/AppLayout';
 import { Home } from './home/Home';
 import type { PlaceHandle, PlainScreen } from './frame/place';
+import { NoteScreen } from './notes/NoteScreen';
 import { RevisionPicker } from './revision/RevisionPicker';
 import { RevisionSession } from './revision/RevisionSession';
 import { Placeholder } from './screens/Placeholder';
@@ -17,11 +18,11 @@ export const screens: RouteObject[] = [
   { index: true, handle: at('home'), element: <Home /> },
   { path: 'revision', handle: at('revision'), element: <RevisionPicker /> },
   { path: 'notes', handle: at('notes'), element: <Placeholder title="All notes" /> },
-  { path: 'notes/new', handle: at('new-note'), element: <Placeholder title="New note" /> },
+  { path: 'notes/new', handle: at('new-note'), element: <NoteScreen /> },
   {
     path: 'notes/:noteId',
     handle: { place: (params) => ({ screen: 'note', noteId: params.noteId! }) } satisfies PlaceHandle,
-    element: <Placeholder title="Note" />,
+    element: <NoteScreen />,
   },
   { path: 'connections', handle: at('connections'), element: <Placeholder title="Connections" /> },
   { path: 'archive', handle: at('archive'), element: <Placeholder title="Archive" /> },

@@ -1,0 +1,227 @@
+.note-screen {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-24) 40px 48px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-28);
+}
+
+.note-column {
+  flex: 999 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.note-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.note-tools-gap {
+  flex-grow: 1;
+}
+
+.note-status {
+  font-size: var(--text-13);
+  color: var(--color-secondary);
+}
+
+.note-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-14);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+}
+
+.note-tool {
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border: none;
+  border-radius: var(--radius-10);
+  background: transparent;
+  color: var(--color-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.note-tool:hover:not(:disabled),
+.note-tool[aria-pressed='true'] {
+  background: var(--color-chip);
+}
+
+.note-tool:disabled {
+  color: var(--color-secondary);
+  cursor: default;
+}
+
+.note-tool:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.note-tool-letter {
+  font-size: var(--text-14);
+  font-weight: var(--weight-extrabold);
+}
+
+.note-toolbar-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--space-4);
+  background: var(--color-border);
+}
+
+.note-sheet {
+  box-sizing: border-box;
+  min-height: 640px;
+  padding: 36px 44px 44px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-24);
+}
+
+.note-title {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-ink);
+  font-family: var(--font-heading);
+  font-weight: var(--weight-extrabold);
+  font-size: 34px;
+  line-height: 42px;
+  letter-spacing: var(--tracking-display);
+}
+
+.note-title:focus {
+  outline: none;
+}
+
+.note-title::placeholder,
+.note-body p.is-editor-empty:first-child::before {
+  color: var(--color-secondary);
+}
+
+.note-body {
+  max-width: 680px;
+  min-height: 480px;
+  outline: none;
+  color: var(--color-ink);
+  font-size: var(--text-17);
+  line-height: var(--leading-17);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+
+.note-body p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+.note-body > * {
+  margin: 0;
+}
+
+.note-body h1,
+.note-body h2,
+.note-body h3 {
+  margin: var(--space-8) 0 0;
+  font-family: var(--font-heading);
+  font-weight: var(--weight-bold);
+}
+
+.note-body h1 {
+  font-size: 26px;
+}
+
+.note-body h2 {
+  font-size: 21px;
+}
+
+.note-body h3 {
+  font-size: var(--text-17);
+}
+
+.note-body ul,
+.note-body ol {
+  padding-left: 22px;
+}
+
+.note-body li p {
+  margin: 0;
+}
+
+.note-body li + li {
+  margin-top: var(--space-6);
+}
+
+.note-body blockquote {
+  padding-left: var(--space-14);
+  border-left: 3px solid var(--color-border);
+  color: var(--color-body);
+}
+
+.note-body pre {
+  padding: var(--space-14) var(--space-16);
+  border-radius: var(--radius-12);
+  background: var(--color-raised);
+  border: 1px solid var(--color-border);
+  font-size: var(--text-14);
+  line-height: var(--leading-14);
+  overflow-x: auto;
+}
+
+.note-body a {
+  color: var(--color-link);
+}
+
+.note-body .note-link {
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-8);
+  background: var(--color-chip);
+  color: var(--color-on-chip);
+  font-size: var(--text-15);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.note-body .note-link-pending {
+  color: var(--color-secondary);
+}
+
+/* The brackets stay in the text, so the caret steps over them, and show only while the caret is at the link. */
+.note-body .note-link-bracket {
+  font-size: 0;
+}
+
+.note-body .note-link-bracket.note-link-bracket-visible,
+.note-body .note-link-bracket-visible .note-link-bracket {
+  font-size: inherit;
+  color: var(--color-secondary);
+}
+
+.note-missing {
+  padding: var(--space-28) 40px;
+  color: var(--color-secondary);
+}

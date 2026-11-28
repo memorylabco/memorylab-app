@@ -1,25 +1,41 @@
 import { nodeStorage } from '../agent/test/nodeStorage';
+import type { WriteName } from '../storage/calls';
 import type { Storage } from '../storage/storage';
+
+export type SentWrite = { name: WriteName; args: unknown[] };
 
 /**
  * The storage worker's calls run on better-sqlite3 in this thread. `hold()` makes every write wait, still to run
  * for real, until the test releases it. `refuse()` fails every call, as the worker does where the browser keeps no
- * lasting storage.
+ * lasting storage, and `refuseNext()` fails the next write of a name, as it does when SQLite throws.
+ * `holdReplies()` lets writes run but keeps their replies until `releaseReply()` lets the oldest arrive.
+ * `sent` keeps every write in the order it was sent.
  */
 export function testStorage() {
   const { db, storage: calls } = nodeStorage();
   const listeners = new Set<() => void>();
+  const sent: SentWrite[] = [];
+  const refusedNext = new Set<WriteName>();
+  const heldReplies: (() => void)[] = [];
+  let holdingReplies = false;
   let held: Promise<void> | undefined;
   let refusal: string | undefined;
   const refused = () => (refusal ? Promise.reject(new Error(refusal)) : undefined);
+  const reply = () => (holdingReplies ? new Promise<void>((release) => heldReplies.push(release)) : undefined);
 
   const storage: Storage = {
     read: (name, ...args) => refused() ?? calls.read(name, ...args),
     async write(name, ...args) {
+      sent.push({ name, args });
+      if (refusedNext.delete(name)) {
+        await reply();
+        throw new Error(`${name} failed`);
+      }
       await held;
       await refused();
       const result = await calls.write(name, ...args);
       for (const listener of listeners) listener();
+      await reply();
       return result;
     },
     onChange(listener) {
@@ -49,5 +65,16 @@ export function testStorage() {
     refusal = message;
   };
 
-  return { db, storage, hold, refuse };
+  return {
+    db,
+    storage,
+    sent,
+    hold,
+    refuse,
+    refuseNext: (name: WriteName) => refusedNext.add(name),
+    holdReplies: () => {
+      holdingReplies = true;
+    },
+    releaseReply: () => heldReplies.shift()?.(),
+  };
 }

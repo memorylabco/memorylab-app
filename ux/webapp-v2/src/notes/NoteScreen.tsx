@@ -1,0 +1,173 @@
+import { Placeholder } from '@tiptap/extensions';
+import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router';
+
+import { useAuth } from '../auth/AuthProvider';
+import { NoteLinkEditing } from '../editor/noteLinkEditing';
+import { noteExtensions, writeNoteMarkdown } from '../editor/noteMarkdown';
+import { useOnline } from '../frame/frameData';
+import { useQuery, useStorage } from '../storage/StorageProvider';
+import { BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
+import { useNoteSaver, type NoteText, type SaveStatus } from './useNoteSaver';
+import './NoteScreen.css';
+
+const text = (value: unknown) => (typeof value === 'string' ? value : '');
+
+type Session = { key: string; id: string; isNew: boolean; locationKey: string };
+
+const begin = (noteId: string | undefined, locationKey: string): Session =>
+  noteId
+    ? { key: noteId, id: noteId, isNew: false, locationKey }
+    : { key: `new-${locationKey}`, id: crypto.randomUUID(), isNew: true, locationKey };
+
+// A new note keeps its editor when it moves to its own address, and each visit to /notes/new starts another.
+function useSession(): Session {
+  const { noteId } = useParams();
+  const { key: locationKey } = useLocation();
+  const [session, setSession] = useState(() => begin(noteId, locationKey));
+  const current = noteId ? session.id === noteId : session.isNew && session.locationKey === locationKey;
+  if (current) return session;
+  const next = begin(noteId, locationKey);
+  setSession(next);
+  return next;
+}
+
+/** `/notes/new` and `/notes/:noteId`: a note's title and text, saved as you write. */
+export function NoteScreen() {
+  const { user } = useAuth();
+  const session = useSession();
+  if (!user) return null;
+  return session.isNew ? (
+    <NoteForm key={session.key} userId={user.id} id={session.id} isNew initial={{ title: '', content: '' }} />
+  ) : (
+    <SavedNote key={session.key} userId={user.id} id={session.id} />
+  );
+}
+
+function SavedNote({ userId, id }: { userId: string; id: string }) {
+  const { data: note, error } = useQuery('getDocument', userId, id);
+  // The form reads the note once, and from then on holds the latest text itself.
+  const [initial, setInitial] = useState<NoteText | null>(null);
+  if (!initial && note) {
+    setInitial({ title: text(note.title), content: text(note.content) });
+  }
+  if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} />;
+  if (error) return <p className="note-missing">This note couldn’t be opened.</p>;
+  return null;
+}
+
+const statusLabel = (status: SaveStatus, online: boolean) => {
+  switch (status) {
+    case 'new':
+      return '';
+    case 'unsaved':
+      return 'Saving…';
+    case 'failed':
+      return 'Not saved yet';
+    case 'saved':
+      return online ? 'Saved' : 'Saved on this device';
+  }
+};
+
+function NoteForm({ userId, id, isNew, initial }: { userId: string; id: string; isNew: boolean; initial: NoteText }) {
+  const storage = useStorage();
+  const navigate = useNavigate();
+  const online = useOnline();
+  const [title, setTitle] = useState(initial.title);
+  const titleRef = useRef(title);
+  const editorRef = useRef<Editor | null>(null);
+
+  const { status, changed } = useNoteSaver({
+    storage,
+    userId,
+    id,
+    isNew,
+    read: () => ({ title: titleRef.current, content: editorRef.current ? writeNoteMarkdown(editorRef.current) : initial.content }),
+    // Formatting alone, such as an empty heading, writes markdown but no text.
+    hasText: () => titleRef.current.trim() !== '' || (editorRef.current?.state.doc.textContent.trim() ?? '') !== '',
+    onCreated: () => navigate(`/notes/${id}`, { replace: true }),
+  });
+
+  const editor = useEditor({
+    extensions: noteExtensions({
+      editing: [
+        NoteLinkEditing.configure({ onOpen: (noteId) => noteId && navigate(`/notes/${noteId}`) }),
+        Placeholder.configure({ placeholder: 'Write your note' }),
+      ],
+    }),
+    content: initial.content,
+    contentType: 'markdown',
+    immediatelyRender: true,
+    shouldRerenderOnTransaction: false,
+    editorProps: { attributes: { role: 'textbox', 'aria-label': 'Note', 'aria-multiline': 'true', class: 'note-body' } },
+    onUpdate: () => changed(),
+  });
+  editorRef.current = editor;
+
+  return (
+    <div className="note-screen">
+      <div className="note-column">
+        <div className="note-tools">
+          <Toolbar editor={editor} />
+          <span className="note-tools-gap" />
+          <span className="note-status" role="status">
+            {statusLabel(status, online)}
+          </span>
+        </div>
+        <article className="note-sheet">
+          <input
+            className="note-title"
+            type="text"
+            aria-label="Title"
+            placeholder="Title"
+            value={title}
+            onChange={(event) => {
+              titleRef.current = event.target.value;
+              setTitle(event.target.value);
+              changed();
+            }}
+          />
+          <EditorContent editor={editor} />
+        </article>
+      </div>
+    </div>
+  );
+}
+
+function Toolbar({ editor }: { editor: Editor }) {
+  const active = useEditorState({
+    editor,
+    selector: ({ editor: current }) => ({
+      bold: current.isActive('bold'),
+      italic: current.isActive('italic'),
+      heading: current.isActive('heading'),
+      bulletList: current.isActive('bulletList'),
+      orderedList: current.isActive('orderedList'),
+      codeBlock: current.isActive('codeBlock'),
+    }),
+  });
+  const command = (run: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () => run(editor.chain().focus()).run();
+
+  const tool = (label: string, pressed: boolean, onClick: () => void, icon: ReactNode) => (
+    <button type="button" className="note-tool" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick}>
+      {icon}
+    </button>
+  );
+
+  return (
+    <div role="toolbar" aria-label="Formatting" className="note-toolbar">
+      {tool('Bold', active.bold, command((chain) => chain.toggleBold()), <BoldIcon />)}
+      {tool('Italic', active.italic, command((chain) => chain.toggleItalic()), <ItalicIcon />)}
+      {tool('Heading', active.heading, command((chain) => chain.toggleHeading({ level: 2 })), <span className="note-tool-letter">H</span>)}
+      <span className="note-toolbar-divider" aria-hidden="true" />
+      {tool('Bulleted list', active.bulletList, command((chain) => chain.toggleBulletList()), <BulletListIcon />)}
+      {tool('Numbered list', active.orderedList, command((chain) => chain.toggleOrderedList()), <NumberedListIcon />)}
+      {tool('Code', active.codeBlock, command((chain) => chain.toggleCodeBlock()), <CodeIcon />)}
+      <span className="note-toolbar-divider" aria-hidden="true" />
+      <button type="button" className="note-tool" aria-label="Link a note" title="Link a note" disabled>
+        <NoteLinkIcon />
+      </button>
+    </div>
+  );
+}

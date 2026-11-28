@@ -39,8 +39,10 @@ function subscribe(onChange: () => void) {
 
 const online = () => navigator.onLine;
 
+export const useOnline = () => useSyncExternalStore(subscribe, online);
+
 // The frame's one source of data. v2 has no storage yet, so it shows no decks, notes or pages.
 export function useFrameData(): FrameData {
-  const isOnline = useSyncExternalStore(subscribe, online);
+  const isOnline = useOnline();
   return { due: 0, notes: 0, deckGroups: [], pages: [], sync: isOnline ? 'synced' : 'offline' };
 }

@@ -120,7 +120,7 @@ describe('N for a new note', () => {
     await user.keyboard('n');
 
     expect(router.state.location.pathname).toBe('/notes/new');
-    expect(heading()).toHaveTextContent('New note');
+    expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('');
   });
 
   it('types an n into an input, a textarea or an editable area instead', async () => {
@@ -189,8 +189,6 @@ describe('the screens', () => {
   it('opens each screen at its path, inside the sidebar and top bar', () => {
     const paths = {
       '/notes': 'All notes',
-      '/notes/new': 'New note',
-      '/notes/n1': 'Note',
       '/connections': 'Connections',
       '/archive': 'Archive',
       '/decks/d1': 'Deck',
@@ -203,6 +201,16 @@ describe('the screens', () => {
       expect(heading(), path).toHaveTextContent(name);
       expect(sidebar(), path).toBeInTheDocument();
       expect(screen.getByRole('navigation', { name: 'Breadcrumb' }), path).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('opens a new note and a note at their paths, inside the sidebar and top bar', () => {
+    for (const [path, name] of Object.entries({ '/notes/new': 'New note', '/notes/n1': 'Note' })) {
+      const { unmount } = openApp(path);
+      const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
+      expect(within(trail).getByText(name), path).toHaveAttribute('aria-current', 'page');
+      expect(sidebar(), path).toBeInTheDocument();
       unmount();
     }
   });
