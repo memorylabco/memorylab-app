@@ -6,7 +6,8 @@ export type Place =
   | { screen: PlainScreen }
   | { screen: 'deck'; deckId: string }
   | { screen: 'note'; noteId: string }
-  | { screen: 'page'; pageId: string };
+  | { screen: 'page'; pageId: string }
+  | { screen: 'new-page'; parentId?: string };
 
 // A route's handle says which place it shows.
 export type PlaceHandle = { place: (params: Params) => Place };

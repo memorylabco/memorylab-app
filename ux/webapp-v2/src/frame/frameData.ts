@@ -86,17 +86,19 @@ function deckGroups(content: FrameContent): DeckGroup[] {
   return [...topics, ...(groups.has(null) ? [groups.get(null)!] : [])];
 }
 
+type Outline = FrameContent['pages'][number];
+
 // A page whose parent isn't listed, archived or deleted or never synced, goes at the top.
-function pageTree(content: FrameContent): PageNode[] {
-  const ids = new Set(content.pages.map((page) => page.id));
-  const below = new Map<string | null, FrameContent['pages']>();
-  for (const page of content.pages) {
+export function pageTree(pages: Outline[]): PageNode[] {
+  const ids = new Set(pages.map((page) => page.id));
+  const below = new Map<string | null, Outline[]>();
+  for (const page of pages) {
     const parent = typeof page.parentId === 'string' && ids.has(page.parentId) ? page.parentId : null;
     below.set(parent, [...(below.get(parent) ?? []), page]);
   }
   const placed = new Set<string>();
-  const nodes = (pages: FrameContent['pages']): PageNode[] =>
-    pages
+  const nodes = (level: Outline[]): PageNode[] =>
+    level
       .filter((page) => !placed.has(page.id))
       .map((page) => {
         placed.add(page.id);
@@ -106,7 +108,7 @@ function pageTree(content: FrameContent): PageNode[] {
       .map((node) => ({ ...node, children: nodes(below.get(node.id) ?? []) }));
   const roots = nodes(below.get(null) ?? []);
   // Pages whose parents form a loop have no way down from the top.
-  const looped = nodes(content.pages.filter((page) => !placed.has(page.id)));
+  const looped = nodes(pages.filter((page) => !placed.has(page.id)));
   return [...roots, ...looped].sort(byTitle);
 }
 
@@ -121,7 +123,7 @@ function frameDataOf(query: Query<FrameContent>, isOnline: boolean): FrameData {
   const sync = syncState(query, isOnline);
   const content = query.data;
   if (!content) return { due: 0, notes: 0, deckGroups: [], pages: [], sync };
-  return { due: sum(content.due), notes: sum(content.notes), deckGroups: deckGroups(content), pages: pageTree(content), sync };
+  return { due: sum(content.due), notes: sum(content.notes), deckGroups: deckGroups(content), pages: pageTree(content.pages), sync };
 }
 
 // The frame's one source of data.

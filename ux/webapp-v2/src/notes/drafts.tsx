@@ -19,7 +19,24 @@ export type Draft = {
   mayCreate: boolean;
   /** The lock manager's id for the page that wrote it, once known. */
   client?: string;
+  /** Set for a page's draft, which saves as a page, and is created under `parentId` if it isn't stored yet. */
+  page?: Page;
 };
+
+export type Page = { parentId: string | null };
+
+/** Saves an editor's text over one of `bases`, as a page's or as a note's. */
+export function saveText(
+  storage: Storage,
+  userId: string,
+  id: string,
+  text: NoteText,
+  { bases, mayCreate, page }: { bases: NoteText[]; mayCreate: boolean; page?: Page },
+) {
+  return page
+    ? storage.write('savePageText', userId, id, text, { bases, mayCreate, parentId: page.parentId })
+    : storage.write('saveNoteText', userId, id, text, { bases, mayCreate });
+}
 
 type Entry = { key: string; userId: string; noteId: string; tab: string };
 
@@ -99,10 +116,7 @@ async function restore(storage: Storage, entry: Entry): Promise<AdoptedDraft | u
   if (!found) return undefined;
   const { raw, draft } = found;
   try {
-    const saved = await storage.write('saveNoteText', entry.userId, entry.noteId, draft.text, {
-      bases: draft.bases,
-      mayCreate: draft.mayCreate,
-    });
+    const saved = await saveText(storage, entry.userId, entry.noteId, draft.text, draft);
     // A draft of a deleted note is dropped with it, and one that would write over another edit waits for its editor.
     if (saved.kind === 'conflict') return { key: entry.key, draft, stored: saved.stored };
     if (attempt(() => localStorage.getItem(entry.key)) === raw) attempt(() => localStorage.removeItem(entry.key));

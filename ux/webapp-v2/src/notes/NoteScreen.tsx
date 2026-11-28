@@ -63,7 +63,7 @@ function SavedNote({ userId, id, adopted }: { userId: string; id: string; adopte
   return null;
 }
 
-const statusLabel = (status: SaveStatus, online: boolean) => {
+export const statusLabel = (status: SaveStatus, online: boolean) => {
   switch (status) {
     case 'new':
       return '';
@@ -166,7 +166,7 @@ function NoteForm({
   );
 }
 
-function Toolbar({ editor }: { editor: Editor }) {
+export function Toolbar({ editor }: { editor: Editor }) {
   const active = useEditorState({
     editor,
     selector: ({ editor: current }) => ({

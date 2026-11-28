@@ -29,7 +29,7 @@ function storeHidden(hidden: boolean) {
   }
 }
 
-type FrameDialog = 'search' | 'new-deck' | 'new-page';
+type FrameDialog = 'search' | 'new-deck';
 
 export function Frame({ data }: { data: FrameData }) {
   const place = usePlace();
@@ -78,7 +78,7 @@ export function Frame({ data }: { data: FrameData }) {
             onHide={toggleFromButton}
             onSearch={() => setDialog('search')}
             onNewDeck={() => setDialog('new-deck')}
-            onNewPage={() => setDialog('new-page')}
+            onNewPage={() => navigate('/pages/new')}
           />
         </div>
       )}
@@ -117,7 +117,6 @@ export function Frame({ data }: { data: FrameData }) {
         />
       </Dialog>
       <Dialog title="New deck" open={dialog === 'new-deck'} onOpenChange={closeDialog} />
-      <Dialog title="New page" open={dialog === 'new-page'} onOpenChange={closeDialog} />
     </div>
   );
 }

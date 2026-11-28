@@ -47,6 +47,7 @@ import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNo
 import { deckContent, deckSearch } from '../decks/deckContent';
 import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
+import { archivePage, deletePage, movePage, pageFamily, savePageText, unarchivePage } from '../pages/pageStore';
 import { syncStatus } from '../sync/syncStatus';
 import { removeTag, renameTag, tagList } from '../tags/tagList';
 
@@ -71,6 +72,7 @@ export const reads = {
   notesDueToday,
   notesDueWithin,
   notesList,
+  pageFamily,
   pages,
   reviewDates,
   reviews,
@@ -89,6 +91,7 @@ export const reads = {
 export const writes = {
   archiveNote,
   archiveNotes,
+  archivePage,
   changeSettings,
   createDocument,
   createNote,
@@ -96,8 +99,10 @@ export const writes = {
   deleteDeck,
   deleteDocument,
   deleteNotes,
+  deletePage,
   editNote,
   moveNotes,
+  movePage,
   recordReviewDay,
   removeTag,
   removeUserData,
@@ -105,12 +110,14 @@ export const writes = {
   saveAgentCheckpoint,
   saveAgentCheckpointWrites,
   saveNoteText,
+  savePageText,
   saveRating,
   saveThreadCheckpoint,
   storePull,
   storePush,
   tagNotes,
   unarchiveNotes,
+  unarchivePage,
   updateDocument,
 };
 

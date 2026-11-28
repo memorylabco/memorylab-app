@@ -1,0 +1,383 @@
+import type { ContentDocument } from '@memorylab/core';
+import { createDocument, deleteDocument, getDocument, type Database } from '@memorylab/storage';
+import { content } from '@memorylab/storage/schema';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { and, eq } from 'drizzle-orm';
+import { StrictMode } from 'react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { AuthProvider } from '../auth/AuthProvider';
+import { routes } from '../routes';
+import { StorageProvider } from '../storage/StorageProvider';
+import { FakeFirebase } from '../test/fakeFirebase';
+import { testAuthServices } from '../test/renderApp';
+import { testStorage } from '../test/testStorage';
+
+// Saves wait for a pause in typing, so a check for one waits longer than Testing Library's default second.
+const saved = { timeout: 4000 };
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+function signedInId(firebase: FakeFirebase): string {
+  let id = '';
+  firebase.onUserChanged((user) => (id = user?.id ?? ''))();
+  return id;
+}
+
+type Seed = Record<string, Partial<ContentDocument>>;
+
+const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+const doc = (...blocks: unknown[]) => ({ type: 'doc', content: blocks });
+
+function openApp(url: string, pages: Seed = {}) {
+  const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
+  const userId = signedInId(firebase);
+  const { db, storage, sent, ...control } = testStorage();
+  for (const [id, fields] of Object.entries(pages)) {
+    createDocument(db, { id, userId, contentType: 'page', title: id, content: doc(paragraph(id)), ...fields });
+    // A new document is never stored deleted.
+    if (fields._deleted) deleteDocument(db, userId, id);
+  }
+  const router = createMemoryRouter(routes, { initialEntries: [url] });
+  const view = render(
+    <StrictMode>
+      <StorageProvider storage={storage}>
+        <AuthProvider services={testAuthServices(firebase)}>
+          <RouterProvider router={router} />
+        </AuthProvider>
+      </StorageProvider>
+    </StrictMode>,
+  );
+  const page = (id: string) => getDocument(db, userId, id);
+  const row = (id: string) =>
+    db
+      .select({ archived: content.archived, deleted: content.deleted })
+      .from(content)
+      .where(and(eq(content.userId, userId), eq(content.id, id)))
+      .get();
+  const allPages = () => (db as Database).select().from(content).where(eq(content.contentType, 'page')).all().map((r) => r.document);
+  const path = () => router.state.location.pathname;
+  return { ...view, router, db, storage, userId, sent, page, row, allPages, path, ...control };
+}
+
+const editor = () => screen.findByRole('textbox', { name: 'Page' });
+const title = () => screen.findByRole('textbox', { name: 'Page title' });
+const main = () => within(screen.getByRole('main'));
+
+async function typeInPage(text: string) {
+  const user = userEvent.setup();
+  const body = await editor();
+  await user.click(body);
+  // jsdom lays out no text, so the caret is put at the end of the page as a click there would.
+  const selection = document.getSelection()!;
+  selection.selectAllChildren(body.lastElementChild ?? body);
+  selection.collapseToEnd();
+  await user.keyboard(text);
+  return user;
+}
+
+const family: Seed = {
+  thesis: { title: 'Thesis reading' },
+  'week-3': { title: 'Week 3 — Energy', parentId: 'thesis' },
+  mitchell: { title: 'Mitchell (1961), notes', parentId: 'week-3', isArchived: true },
+  figures: { title: 'Figures to redraw', parentId: 'mitchell' },
+  questions: { title: 'Questions for supervisor', parentId: 'week-3' },
+  'week-4': { title: 'Week 4 — Signalling', parentId: 'thesis' },
+  receptors: { title: 'Receptors', parentId: 'week-4' },
+  trip: { title: 'Spanish trip prep' },
+};
+
+async function openOptions(user = userEvent.setup()) {
+  await user.click(await screen.findByRole('button', { name: 'Page options' }));
+  return user;
+}
+
+describe('a page', () => {
+  it('opens with its title and its text, as v1 stores them', async () => {
+    openApp('/pages/p1', {
+      p1: {
+        title: 'Week 3 — Energy',
+        content: doc(
+          { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Chemiosmotic theory' }] },
+          { type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Mitchell' }, { type: 'text', text: ' proposed' }] },
+        ),
+      },
+    });
+
+    expect(await title()).toHaveValue('Week 3 — Energy');
+    const body = await editor();
+    expect(body.querySelector('h2')).toHaveTextContent('Chemiosmotic theory');
+    expect(body.querySelector('strong')).toHaveTextContent('Mitchell');
+  });
+
+  it("saves its text as TipTap's JSON, which v1 reads", async () => {
+    const app = openApp('/pages/p1', { p1: { content: doc(paragraph('ser')) } });
+
+    await typeInPage(' y estar');
+
+    await waitFor(() => expect(app.page('p1')?.content).toEqual(doc(paragraph('ser y estar'))), saved);
+  });
+
+  it('keeps its topicId and its parent when it saves', async () => {
+    const app = openApp('/pages/p1', { thesis: {}, p1: { content: doc(paragraph('ser')), topicId: 'old-topic', parentId: 'thesis' } });
+
+    await typeInPage('!');
+
+    await waitFor(() => expect(app.page('p1')?.content).toEqual(doc(paragraph('ser!'))), saved);
+    expect(app.page('p1')).toMatchObject({ topicId: 'old-topic', parentId: 'thesis' });
+  });
+
+  it('opens with the last edit when you come back to it after storage refused to save it, and saves it as a page', async () => {
+    const app = openApp('/pages/p1', { p1: { content: doc(paragraph('ser')) } });
+    app.refuseNext('savePageText');
+    const user = await typeInPage('!');
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: /^All notes/ }));
+    await waitFor(() => expect(app.sent.some((write) => write.name === 'savePageText')).toBe(true));
+
+    await act(() => app.router.navigate('/pages/p1'));
+
+    expect(await editor()).toHaveTextContent('ser!');
+    expect(app.page('p1')?.content).toEqual(doc(paragraph('ser!')));
+  });
+
+  it('is not edited or saved when it holds content this editor cannot show', async () => {
+    const app = openApp('/pages/p1', { p1: { content: doc({ type: 'table', content: [] }) } });
+
+    expect(await main().findByText(/can’t be edited here/)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Page' })).not.toBeInTheDocument();
+    app.unmount();
+    expect(app.page('p1')?.content).toEqual(doc({ type: 'table', content: [] }));
+  });
+
+  it.each([
+    ['deleted', { p1: { _deleted: true } }],
+    ['not on this device', {}],
+  ])('says so when it was %s', async (_, pages) => {
+    openApp('/pages/p1', pages);
+
+    expect(await main().findByText('This page was deleted, or isn’t on this device yet.')).toBeInTheDocument();
+  });
+
+  it('says which page it is in, and lists its sub-pages', async () => {
+    openApp('/pages/week-3', family);
+    await editor();
+
+    expect(main().getByRole('link', { name: 'Thesis reading' })).toHaveAttribute('href', '/pages/thesis');
+    const subPages = within(main().getByRole('region', { name: /^Sub-pages/ }));
+    expect(subPages.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/pages/questions']);
+  });
+});
+
+describe('a new page', () => {
+  it('opens blank from New page in the sidebar, and is not created by opening it', async () => {
+    const app = openApp('/', family);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'New page' }));
+
+    expect(app.path()).toBe('/pages/new');
+    expect(await title()).toHaveValue('');
+    expect(await editor()).toHaveTextContent('');
+    app.unmount();
+    expect(app.allPages()).toHaveLength(Object.keys(family).length);
+  });
+
+  it('is created once, on its first text, at the top level, and moves to its own address with the editor kept', async () => {
+    const app = openApp('/pages/new');
+    const body = await editor();
+    const user = await typeInPage('Hola');
+
+    await waitFor(() => expect(app.path()).not.toBe('/pages/new'));
+    const id = app.path().replace('/pages/', '');
+    await user.keyboard(' y adiós');
+
+    await waitFor(() => expect(app.page(id)?.content).toEqual(doc(paragraph('Hola y adiós'))), saved);
+    expect(app.allPages().map((page) => page.id)).toEqual([id]);
+    expect(app.page(id)).toMatchObject({ contentType: 'page', parentId: null });
+    expect(await editor()).toBe(body);
+    expect(body).toHaveFocus();
+  });
+
+  it('is started inside the open page from Sub-page, and created there', async () => {
+    const app = openApp('/pages/week-3', family);
+    const user = userEvent.setup();
+
+    await user.click(await main().findByRole('link', { name: 'Sub-page' }));
+
+    expect(app.path()).toBe('/pages/week-3/new');
+    expect(await main().findByRole('link', { name: 'Week 3 — Energy' })).toHaveAttribute('href', '/pages/week-3');
+    await user.type(await title(), 'Figures');
+    await waitFor(() => expect(app.path()).not.toBe('/pages/week-3/new'));
+    const id = app.path().replace('/pages/', '');
+    await waitFor(() => expect(app.page(id)).toMatchObject({ title: 'Figures', parentId: 'week-3' }), saved);
+  });
+});
+
+describe('Move to…', () => {
+  it('offers the other pages, nested, but neither the page nor any page beneath it', async () => {
+    openApp('/pages/week-3', family);
+    const user = await openOptions();
+
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+
+    const targets = within(await screen.findByRole('radiogroup', { name: 'Move to' })).getAllByRole('radio');
+    expect(targets.map((target) => target.textContent)).toEqual([
+      'Top level',
+      'Spanish trip prep',
+      'Thesis reading',
+      'Week 4 — Signalling',
+      'Receptors',
+    ]);
+    expect(targets.find((target) => target.getAttribute('aria-checked') === 'true')).toHaveTextContent('Thesis reading');
+  });
+
+  it('puts the page under the page picked', async () => {
+    const app = openApp('/pages/week-3', family);
+    const user = await openOptions();
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+
+    await user.click(await screen.findByRole('radio', { name: 'Receptors' }));
+
+    await waitFor(() => expect(app.page('week-3')?.parentId).toBe('receptors'));
+    expect(screen.queryByRole('radiogroup', { name: 'Move to' })).not.toBeInTheDocument();
+  });
+
+  it('puts the page at the top level', async () => {
+    const app = openApp('/pages/week-3', family);
+    const user = await openOptions();
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+
+    await user.click(await screen.findByRole('radio', { name: 'Top level' }));
+
+    await waitFor(() => expect(app.page('week-3')?.parentId).toBeNull());
+  });
+
+  it('puts the page at the top level when the page it is in is archived', async () => {
+    const app = openApp('/pages/figures', family);
+    const user = await openOptions();
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+
+    await user.click(await screen.findByRole('radio', { name: 'Top level' }));
+
+    await waitFor(() => expect(app.page('figures')?.parentId).toBeNull());
+  });
+});
+
+describe('archiving and deleting a page', () => {
+  it('archives it with its sub-pages, and goes to the page it was in', async () => {
+    const app = openApp('/pages/week-3', family);
+    const user = await openOptions();
+
+    await user.click(await screen.findByRole('menuitem', { name: /^Archive page/ }));
+
+    await waitFor(() => expect(app.path()).toBe('/pages/thesis'));
+    for (const id of ['week-3', 'questions', 'mitchell', 'figures']) expect(app.row(id)?.archived, id).toBe(true);
+    expect(app.row('thesis')?.archived).toBe(false);
+  });
+
+  it('asks before deleting it, and keeps it when you cancel', async () => {
+    const app = openApp('/pages/week-3', family);
+    const user = await openOptions();
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete page…' }));
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete this page?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(app.row('week-3')?.deleted).toBe(false);
+    expect(app.path()).toBe('/pages/week-3');
+  });
+
+  it('deletes it with its sub-pages once you confirm, and goes to the page it was in', async () => {
+    const app = openApp('/pages/week-3', family);
+    const user = await openOptions();
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete page…' }));
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete this page?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete page' }));
+
+    await waitFor(() => expect(app.path()).toBe('/pages/thesis'));
+    for (const id of ['week-3', 'questions', 'mitchell', 'figures']) expect(app.row(id)?.deleted, id).toBe(true);
+    expect(app.row('thesis')?.deleted).toBe(false);
+  });
+});
+
+describe('a page changed elsewhere while it is open', () => {
+  // As another tab stores a change to the page.
+  const changeElsewhere = (app: ReturnType<typeof openApp>, changes: Partial<ContentDocument>, { answered = true } = {}) =>
+    act(async () => {
+      const written = app.storage.write('updateDocument', app.userId, 'p1', changes);
+      // A held reply doesn't hold the write, nor the reads it makes the screen do.
+      await (answered ? written : new Promise((resolve) => setTimeout(resolve, 10)));
+    });
+
+  it('shows the change when it has no edits of its own', async () => {
+    const app = openApp('/pages/p1', { p1: { content: doc(paragraph('ser')) } });
+    await editor();
+
+    await changeElsewhere(app, { content: doc(paragraph('ser y estar')) });
+
+    await waitFor(async () => expect(await editor()).toHaveTextContent('ser y estar'));
+  });
+
+  it('shows the change once its own save has landed', async () => {
+    const app = openApp('/pages/p1', { p1: { content: doc(paragraph('ser')) } });
+    app.holdReplies();
+    await typeInPage('!');
+    await waitFor(() => expect(app.sent.filter((write) => write.name === 'savePageText')).toHaveLength(1), saved);
+
+    await changeElsewhere(app, { content: doc(paragraph('ser! y estar')) }, { answered: false });
+    await act(async () => app.releaseReply());
+
+    await waitFor(async () => expect(await editor()).toHaveTextContent('ser! y estar'));
+  });
+
+  it('does not write over the change when it has edits of its own, and shows the other version as text', async () => {
+    const app = openApp('/pages/p1', { p1: { content: doc(paragraph('ser')) } });
+    await typeInPage('!');
+
+    await changeElsewhere(app, { content: doc(paragraph('ser y estar')) });
+
+    expect(await screen.findByRole('alert', {}, saved)).toHaveTextContent('This page was changed somewhere else');
+    expect(within(screen.getByRole('group', { name: 'The other version' })).getByText('ser y estar')).toBeInTheDocument();
+    expect(app.page('p1')?.content).toEqual(doc(paragraph('ser y estar')));
+  });
+
+  it('shows the other version with its lines apart', async () => {
+    const app = openApp('/pages/p1', { p1: { content: doc(paragraph('ser')) } });
+    await typeInPage('!');
+
+    await changeElsewhere(app, {
+      content: doc({ type: 'paragraph', content: [{ type: 'text', text: 'ser' }, { type: 'hardBreak' }, { type: 'text', text: 'estar' }] }),
+    });
+
+    expect(await screen.findByRole('alert', {}, saved)).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'The other version' })).getByText('ser estar')).toBeInTheDocument();
+  });
+
+  it('stops editing and saves nothing over a version stored elsewhere that it cannot show', async () => {
+    const app = openApp('/pages/p1', { p1: { content: doc(paragraph('ser')) } });
+    await typeInPage('!');
+    const table = doc({ type: 'table', content: [] });
+
+    await changeElsewhere(app, { content: table });
+
+    expect(await main().findByText(/can’t be edited here/)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Page' })).not.toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1500)));
+    app.unmount();
+    expect(app.page('p1')?.content).toEqual(table);
+  });
+
+  it('stops editing when a version it cannot show is stored elsewhere while it has no edits', async () => {
+    const app = openApp('/pages/p1', { p1: { content: doc(paragraph('ser')) } });
+    await editor();
+
+    await changeElsewhere(app, { content: doc({ type: 'table', content: [] }) });
+
+    expect(await main().findByText(/can’t be edited here/)).toBeInTheDocument();
+  });
+});

@@ -146,8 +146,11 @@ export function writeNoteMarkdown(editor: Editor): string {
  * stays by the text around it and the page doesn't scroll. It is neither an edit to save nor a step to undo.
  */
 export function showNoteMarkdown(editor: Editor, markdown: string) {
-  const manager = editor.markdown as MarkdownManager;
-  const parsed = manager.parse(markdown);
+  showDocument(editor, (editor.markdown as MarkdownManager).parse(markdown));
+}
+
+/** Shows another copy of the document as `showNoteMarkdown` does. */
+export function showDocument(editor: Editor, parsed: JSONContent) {
   const next = parsed.content?.length ? editor.schema.nodeFromJSON(parsed) : editor.schema.topNodeType.createAndFill()!;
   const { doc } = editor.state;
   const start = doc.content.findDiffStart(next.content);

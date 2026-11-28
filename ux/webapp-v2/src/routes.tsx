@@ -9,6 +9,7 @@ import { DeckScreen } from './decks/DeckScreen';
 import { Home } from './home/Home';
 import type { PlaceHandle, PlainScreen } from './frame/place';
 import { NoteScreen } from './notes/NoteScreen';
+import { PageScreen } from './pages/PageScreen';
 import { RevisionPicker } from './revision/RevisionPicker';
 import { RevisionSession } from './revision/RevisionSession';
 import { Placeholder } from './screens/Placeholder';
@@ -34,10 +35,16 @@ export const screens: RouteObject[] = [
     handle: { place: (params) => ({ screen: 'deck', deckId: params.deckId! }) } satisfies PlaceHandle,
     element: <DeckScreen />,
   },
+  { path: 'pages/new', handle: { place: () => ({ screen: 'new-page' }) } satisfies PlaceHandle, element: <PageScreen /> },
+  {
+    path: 'pages/:parentId/new',
+    handle: { place: (params) => ({ screen: 'new-page', parentId: params.parentId! }) } satisfies PlaceHandle,
+    element: <PageScreen />,
+  },
   {
     path: 'pages/:pageId',
     handle: { place: (params) => ({ screen: 'page', pageId: params.pageId! }) } satisfies PlaceHandle,
-    element: <Placeholder title="Page" />,
+    element: <PageScreen />,
   },
   { path: 'settings', handle: at('settings'), element: <Placeholder title="Settings" /> },
   { path: '*', handle: at('not-found'), element: <Placeholder title="Not found" /> },

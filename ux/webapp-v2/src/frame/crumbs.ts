@@ -29,6 +29,10 @@ export function crumbsFor(place: Place, data: FrameData): Crumb[] {
       const parents = trail.slice(0, -1).map((page) => ({ label: page.title, to: `/pages/${page.id}` }));
       return [{ label: 'Pages' }, ...parents, { label: trail.at(-1)?.title ?? 'Page' }];
     }
+    case 'new-page': {
+      const trail = place.parentId ? pageTrail(data.pages, place.parentId) : [];
+      return [{ label: 'Pages' }, ...trail.map((page) => ({ label: page.title, to: `/pages/${page.id}` })), { label: 'Untitled' }];
+    }
     case 'note':
       return [allNotes, { label: 'Note' }];
     case 'new-note':

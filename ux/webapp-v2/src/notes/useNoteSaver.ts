@@ -1,7 +1,8 @@
+import type { ContentDocument } from '@memorylab/core';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Storage } from '../storage/storage';
-import { clearDraft, dropDraft, forgetDraft, writeDraft, type AdoptedDraft } from './drafts';
+import { clearDraft, dropDraft, forgetDraft, saveText, writeDraft, type AdoptedDraft, type Page } from './drafts';
 import { sameText, type NoteText } from './noteText';
 
 export type { NoteText };
@@ -44,6 +45,8 @@ const statusOf = (state: Saver): SaveStatus =>
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
+const noteTextOf = (doc: ContentDocument): NoteText => ({ title: text(doc.title), content: text(doc.content) });
+
 // The texts storage may hold that this editor knows of: anything else was saved elsewhere.
 const basesOf = (state: Saver) => [...(state.base ? [state.base] : []), ...state.inFlight.values()];
 
@@ -66,6 +69,8 @@ export function useNoteSaver({
   stored,
   load,
   adopted,
+  page,
+  textOf = noteTextOf,
 }: {
   storage: Storage;
   userId: string;
@@ -79,6 +84,10 @@ export function useNoteSaver({
   load: (text: NoteText) => void;
   /** A draft, left by an editor of this note, that the editor opens with. */
   adopted?: AdoptedDraft;
+  /** Set when the text is a page's, which saves as a page. */
+  page?: Page;
+  /** The title and text the editor holds of a stored document. */
+  textOf?: (doc: ContentDocument) => NoteText;
 }) {
   const [status, setStatus] = useState<SaveStatus>(adopted ? 'conflict' : isNew ? 'new' : 'saved');
   const [conflict, setConflict] = useState<NoteText | null>(adopted?.stored ?? null);
@@ -105,7 +114,14 @@ export function useNoteSaver({
   const keepDraft = () => {
     const state = saver.current;
     const { userId, id, read } = latest.current;
-    return writeDraft(userId, id, { editor, revision: state.edited, text: read(), bases: basesOf(state), mayCreate: state.created !== 'yes' });
+    return writeDraft(userId, id, {
+      editor,
+      revision: state.edited,
+      text: read(),
+      bases: basesOf(state),
+      mayCreate: state.created !== 'yes',
+      ...(page ? { page } : {}),
+    });
   };
 
   const setOther = (other: NoteText | null) => {
@@ -127,7 +143,7 @@ export function useNoteSaver({
     const bases = basesOf(state);
     const picks = state.picks;
     state.inFlight.set(revision, text);
-    storage.write('saveNoteText', userId, id, text, { bases, mayCreate: state.created !== 'yes' }).then(
+    saveText(storage, userId, id, text, { bases, mayCreate: state.created !== 'yes', page }).then(
       (saved) => {
         if (creating) state.created = 'yes';
         state.inFlight.delete(revision);
@@ -226,7 +242,7 @@ export function useNoteSaver({
     const { storage, userId, id } = latest.current;
     const picks = state.picks;
     storage.read('getDocument', userId, id).then(
-      (note) => note && picks === state.picks && reconcile({ title: text(note.title), content: text(note.content) }),
+      (note) => note && picks === state.picks && reconcile(textOf(note)),
       () => undefined,
     );
   };
