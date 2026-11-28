@@ -26,6 +26,7 @@ type Saver = {
   /** The text storage last confirmed, or null before a new note is created. */
   base: NoteText | null;
   inFlight: Map<number, NoteText>;
+  replies: Set<Promise<unknown>>;
   /** The note as saved elsewhere, which this editor's edits would write over, until the user picks a version. */
   other: NoteText | null;
   /** How many times the user picked a version, so a reply to a save sent before the last pick is ignored. */
@@ -106,6 +107,7 @@ export function useNoteSaver({
     since: 0,
     base: opened,
     inFlight: new Map(),
+    replies: new Set(),
     other: adopted?.stored ?? null,
     picks: 0,
     source: null,
@@ -143,7 +145,7 @@ export function useNoteSaver({
     const bases = basesOf(state);
     const picks = state.picks;
     state.inFlight.set(revision, text);
-    saveText(storage, userId, id, text, { bases, mayCreate: state.created !== 'yes', page }).then(
+    const reply = saveText(storage, userId, id, text, { bases, mayCreate: state.created !== 'yes', page }).then(
       (saved) => {
         if (creating) state.created = 'yes';
         state.inFlight.delete(revision);
@@ -175,6 +177,8 @@ export function useNoteSaver({
         setStatus(statusOf(state));
       },
     );
+    state.replies.add(reply);
+    void reply.finally(() => state.replies.delete(reply));
     if (creating && !state.attempted) {
       state.attempted = true;
       onCreated();
@@ -193,6 +197,14 @@ export function useNoteSaver({
     if (!state.attempted && state.created === 'no') return save();
     window.clearTimeout(state.timer);
     state.timer = window.setTimeout(save, Math.min(pause, Math.max(0, state.since + atMost - now)));
+  };
+
+  /** Saves the edits now, and resolves with the status once storage has answered every save sent. */
+  const flush = async (): Promise<SaveStatus> => {
+    const state = saver.current;
+    save();
+    while (state.replies.size > 0) await Promise.allSettled([...state.replies]);
+    return statusOf(state);
   };
 
   /** Saves this editor's version over the other one. */
@@ -276,5 +288,5 @@ export function useNoteSaver({
     };
   }, []);
 
-  return { status, changed, conflict, keepMine, takeOther };
+  return { status, changed, conflict, keepMine, takeOther, flush };
 }

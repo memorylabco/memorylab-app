@@ -368,11 +368,19 @@
 }
 
 .session-source {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
   margin: 0;
-  padding-top: var(--space-14);
+  padding: var(--space-14) 0 0;
+  border: none;
   border-top: 1px solid var(--color-divider);
+  background: transparent;
+  font-family: inherit;
   font-size: var(--text-13);
   color: var(--color-secondary);
+  text-align: left;
+  cursor: pointer;
 }
 
 .session-actions {

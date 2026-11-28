@@ -51,6 +51,7 @@ import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck }
 import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
 import { archivePage, deletePage, movePage, pageFamily, savePageText, unarchivePage } from '../pages/pageStore';
+import { saveCardFields } from '../revision/cardFields';
 import { search } from '../search/searchContent';
 import { studyAiThreads } from '../studyAi/threads';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
@@ -127,6 +128,7 @@ export const writes = {
   renameTag,
   saveAgentCheckpoint,
   saveAgentCheckpointWrites,
+  saveCardFields,
   saveNoteText,
   savePageText,
   saveRating,

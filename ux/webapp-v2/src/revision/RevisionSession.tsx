@@ -7,6 +7,7 @@ import { CloseIcon } from '../components/icons';
 import { Menu, MenuItem } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { useQuery, useStorage } from '../storage/StorageProvider';
+import { EditPanel } from './EditPanel';
 import {
   clozeParts,
   deckSession,
@@ -99,6 +100,8 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
   const [cards, setCards] = useState(initialCards);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
+  // The note in the panel, which holds the session on its card, unrated, until Done.
+  const [editing, setEditing] = useState<ContentDocument | null>(null);
   const [tally, setTally] = useState<Tally>({ Forgot: 0, Hard: 0, Easy: 0 });
   const [startedAt] = useState(() => Date.now());
   const busy = useRef(false);
@@ -142,23 +145,60 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
     }
   };
 
-  const archive = async () => {
-    if (!card || busy.current) return;
+  /** Resolves to whether the note was taken out of the session. */
+  const takeOut = async (write: (id: string) => Promise<unknown>, said: string, failed: string) => {
+    if (!card || busy.current) return false;
     busy.current = true;
     try {
-      await storage.write('archiveNote', userId, card.id);
+      await write(card.id);
       setCards((current) => current.filter((shown) => shown.id !== card.id));
       setRevealed(false);
-      toast.show({ title: 'Note archived. It won’t come up in revision.' });
+      setEditing(null);
+      toast.show({ title: said });
+      return true;
     } catch {
-      toast.show({ title: 'Couldn’t archive the note. Try again.' });
+      toast.show({ title: failed });
+      return false;
     } finally {
       busy.current = false;
     }
   };
 
-  const keys = useRef({ revealed, offered, reveal, rate, done });
-  keys.current = { revealed, offered, reveal, rate, done };
+  const archive = () =>
+    takeOut(
+      (id) => storage.write('archiveNote', userId, id),
+      'Note archived. It won’t come up in revision.',
+      'Couldn’t archive the note. Try again.',
+    );
+
+  const remove = () =>
+    takeOut((id) => storage.write('deleteDocument', userId, id), 'Note deleted.', 'Couldn’t delete the note. Try again.');
+
+  const edit = () => {
+    if (card && !busy.current) setEditing(card);
+  };
+
+  // The card shows the note as stored, with the edits and any review saved elsewhere meanwhile.
+  const backToCard = async (id: string) => {
+    const current = await storage.read('getDocument', userId, id);
+    if (!current || current.isArchived === true) {
+      setCards((shown) => shown.filter((note) => note.id !== id));
+      setRevealed(false);
+    } else {
+      setCards((shown) => shown.map((note) => (note.id === id ? current : note)));
+    }
+    setEditing(null);
+  };
+
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    // So Space and the rating keys answer the card, not the button that opened the panel.
+    if (wasEditing.current && !editing) cardRef.current?.focus();
+    wasEditing.current = editing !== null;
+  }, [editing]);
+
+  const keys = useRef({ revealed, offered, reveal, rate, done, edit });
+  keys.current = { revealed, offered, reveal, rate, done, edit };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -166,6 +206,11 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
       if (isTyping(event.target) || somethingOpen()) return;
       const current = keys.current;
       if (current.done) return;
+      if (event.key === 'e' || event.key === 'E') {
+        event.preventDefault();
+        if (!event.repeat) current.edit();
+        return;
+      }
       if (event.key === ' ') {
         event.preventDefault();
         if (!event.repeat && !current.revealed) current.reveal();
@@ -221,8 +266,15 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
               revealed={revealed}
               onOpenNote={() => navigate(`/notes/${card.id}`)}
               onArchive={archive}
+              onEdit={edit}
             />
             <div className="session-actions">
+              <button type="button" aria-label="Edit note" className="session-edit-open" onClick={edit}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 20h4l10-10-4-4L4 16v4z" />
+                  <path d="M13.5 6.5l4 4" />
+                </svg>
+              </button>
               {revealed ? (
                 <RatingButtons note={card} settings={settings} today={today} offered={offered} onRate={rate} />
               ) : (
@@ -236,14 +288,25 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
             </div>
             <p className="session-hint">
               {settings.forgotButton
-                ? 'Space shows the answer · 1 Forgot · 2 Hard · 3 Easy'
-                : 'Space shows the answer · 1 Hard · 2 Easy'}
+                ? 'Space shows the answer · 1 Forgot · 2 Hard · 3 Easy · E edits the note'
+                : 'Space shows the answer · 1 Hard · 2 Easy · E edits the note'}
             </p>
           </div>
         ) : (
           <SessionComplete tally={tally} startedAt={startedAt} forgotButton={settings.forgotButton} />
         )}
       </main>
+      {editing && (
+        <EditPanel
+          key={editing.id}
+          userId={userId}
+          note={editing}
+          deck={deckTitles.get(editing.topicId)}
+          onDone={() => backToCard(editing.id)}
+          onArchive={archive}
+          onDelete={remove}
+        />
+      )}
     </div>
   );
 }
@@ -309,6 +372,7 @@ function CardView({
   revealed,
   onOpenNote,
   onArchive,
+  onEdit,
   ref,
 }: {
   note: ContentDocument;
@@ -316,6 +380,7 @@ function CardView({
   revealed: boolean;
   onOpenNote: () => void;
   onArchive: () => void;
+  onEdit: () => void;
   ref: Ref<HTMLElement>;
 }) {
   const exercise = exerciseOf(note);
@@ -350,7 +415,13 @@ function CardView({
         {exercise === 'note' && <NoteFace note={note} title={title} revealed={revealed} />}
       </div>
 
-      <p className="session-source">From note: {title}</p>
+      <button type="button" className="session-source" onClick={onEdit}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 3h9l4 4v14H6z" />
+          <path d="M14 3v5h5" />
+        </svg>
+        <span>From note: {title}</span>
+      </button>
     </article>
   );
 }

@@ -1,6 +1,6 @@
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -56,14 +56,48 @@ export function NoteScreen() {
   );
 }
 
-function SavedNote({ userId, id, adopted }: { userId: string; id: string; adopted: AdoptedDraft | undefined }) {
+/** Saves the editor's edits now, and resolves with the status once storage has answered. */
+export type Flush = () => Promise<SaveStatus>;
+
+/** A saved note's title and text without its details, for a panel over another screen, which `flush` saves. */
+export function NoteTextEditor({
+  userId,
+  id,
+  flush,
+  readOnly,
+}: {
+  userId: string;
+  id: string;
+  flush: RefObject<Flush | null>;
+  readOnly: boolean;
+}) {
+  return (
+    <AfterDrafts userId={userId} noteId={id}>
+      {(adopted) => <SavedNote userId={userId} id={id} adopted={adopted} flush={flush} readOnly={readOnly} />}
+    </AfterDrafts>
+  );
+}
+
+function SavedNote({
+  userId,
+  id,
+  adopted,
+  flush,
+  readOnly,
+}: {
+  userId: string;
+  id: string;
+  adopted: AdoptedDraft | undefined;
+  flush?: RefObject<Flush | null>;
+  readOnly?: boolean;
+}) {
   const { data: note, error } = useQuery('getDocument', userId, id);
   // The form opens with the note as first read, or with a draft it takes up, and then follows the note itself.
   const [initial, setInitial] = useState<NoteText | null>(null);
   if (!initial && note) {
     setInitial(adopted?.draft.text ?? { title: text(note.title), content: text(note.content) });
   }
-  if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} adopted={adopted} />;
+  if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} adopted={adopted} flush={flush} readOnly={readOnly} />;
   if (error) return <p className="note-missing">This note couldn’t be opened.</p>;
   return null;
 }
@@ -89,12 +123,18 @@ function NoteForm({
   isNew,
   initial,
   adopted,
+  flush,
+  readOnly = false,
 }: {
   userId: string;
   id: string;
   isNew: boolean;
   initial: NoteText;
   adopted?: AdoptedDraft;
+  /** Set when the form is embedded in another screen, which shows no details and saves through it. */
+  flush?: RefObject<Flush | null>;
+  /** Stops the note's text taking edits; the embedding screen disables the title and toolbar. */
+  readOnly?: boolean;
 }) {
   const storage = useStorage();
   const navigate = useNavigate();
@@ -115,7 +155,7 @@ function NoteForm({
     onLink: (linked) => editorRef.current && insertNoteLink(editorRef.current, linked),
   });
 
-  const { status, changed, conflict, keepMine, takeOther } = useNoteSaver({
+  const { status, changed, conflict, keepMine, takeOther, flush: save } = useNoteSaver({
     storage,
     userId,
     id,
@@ -153,9 +193,12 @@ function NoteForm({
     },
   });
   editorRef.current = editor;
+  if (flush) flush.current = save;
+  // Not an edit, so it mustn't count as one.
+  useEffect(() => editor.setEditable(!readOnly, false), [editor, readOnly]);
 
   return (
-    <div className="note-screen">
+    <div className={flush ? 'note-embedded' : 'note-screen'}>
       <div className="note-column">
         <div className="note-tools">
           <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} />
@@ -163,7 +206,7 @@ function NoteForm({
           <span className="note-status" role="status">
             {statusLabel(status, online)}
           </span>
-          <QuizMe />
+          {!flush && <QuizMe />}
         </div>
         {conflict && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
         <article className="note-sheet">
@@ -184,7 +227,7 @@ function NoteForm({
           <LinkPicker editor={editor} userId={userId} noteId={id} title={() => titleRef.current} />
         </article>
       </div>
-      <NoteDetails userId={userId} id={id} isNew={isNew} suggestions={suggestions.panel} />
+      {!flush && <NoteDetails userId={userId} id={id} isNew={isNew} suggestions={suggestions.panel} />}
     </div>
   );
 }

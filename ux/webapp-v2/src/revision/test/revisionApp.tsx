@@ -20,7 +20,7 @@ export function revisionApp() {
   firebase.onUserChanged((user) => {
     userId = user!.id;
   })();
-  const { db, storage, hold, refuse, refuseNext } = testStorage();
+  const { db, storage, hold, refuse, refuseNext, refuseReads } = testStorage();
 
   const seed = (fields: Record<string, unknown> & { contentType: string }) => {
     const id = (fields.id as string | undefined) ?? crypto.randomUUID();
@@ -36,6 +36,7 @@ export function revisionApp() {
     hold,
     refuse,
     refuseNext,
+    refuseReads,
     deck: (title: string, fields: Record<string, unknown> = {}) => seed({ contentType: 'deck', title, ...fields }),
     topic: (title: string) => seed({ contentType: 'topic', title }),
     /** A note due a day ago, unless its review data says otherwise. */
