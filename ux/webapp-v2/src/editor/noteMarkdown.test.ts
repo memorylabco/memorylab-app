@@ -96,3 +96,18 @@ describe('a code block', () => {
     expect(opened(markdown).getJSON()).toEqual(note.getJSON());
   });
 });
+
+describe('empty paragraphs after the last block', () => {
+  it('are not written, since markdown has no way to hold them', () => {
+    const note = editor({
+      type: 'doc',
+      content: [
+        ...paragraphs('Verbs:').content!,
+        { type: 'bulletList', content: [{ type: 'listItem', content: paragraphs('ser').content }] },
+        { type: 'paragraph' },
+        { type: 'paragraph' },
+      ],
+    });
+    expect(writeNoteMarkdown(note)).toBe('Verbs:\n\n- ser');
+  });
+});

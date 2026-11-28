@@ -206,7 +206,8 @@ function PageForm({
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     editorProps: { attributes: { role: 'textbox', 'aria-label': 'Page', 'aria-multiline': 'true', class: 'note-body' } },
-    onUpdate: () => changed(),
+    // TipTap adds a paragraph after a last list or block on any transaction, even one that only places the caret.
+    onUpdate: ({ transaction }) => transaction.docChanged && changed(),
   });
   editorRef.current = editor;
   const extraction = useExtraction(userId, id, online);

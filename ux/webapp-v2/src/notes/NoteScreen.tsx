@@ -192,7 +192,9 @@ function NoteForm({
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     editorProps: { attributes: { role: 'textbox', 'aria-label': 'Note', 'aria-multiline': 'true', class: 'note-body' } },
-    onUpdate: () => {
+    onUpdate: ({ transaction }) => {
+      // TipTap adds a paragraph after a last list or block on any transaction, even one that only places the caret.
+      if (!transaction.docChanged) return;
       changed();
       suggestions.changed();
     },

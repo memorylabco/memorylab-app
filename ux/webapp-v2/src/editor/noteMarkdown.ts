@@ -117,12 +117,22 @@ function blocks(node: JSONContent, path = ''): Block[] {
   return (node.content ?? []).flatMap((child) => blocks(child, `${path}/${node.type}`));
 }
 
+const isEmptyParagraph = (node: JSONContent | undefined) => node?.type === 'paragraph' && !node.content?.length;
+
+// TipTap adds an empty paragraph after a last list or block, for the caret, and markdown can't hold one there.
+function withoutTrailingEmptyParagraphs(doc: JSONContent): JSONContent {
+  const content = [...(doc.content ?? [])];
+  while (isEmptyParagraph(content.at(-1))) content.pop();
+  return { ...doc, content };
+}
+
 /**
  * Writes the note, or another document in its schema, as markdown that reads back as the editor shows it. Text loaded from markdown goes out as it came in,
  * and text the user typed is escaped only in the blocks where markdown would otherwise read it as formatting.
  */
-export function writeNoteMarkdown(editor: Editor, doc: JSONContent = editor.getJSON()): string {
+export function writeNoteMarkdown(editor: Editor, shown: JSONContent = editor.getJSON()): string {
   const manager = editor.markdown as MarkdownManager;
+  const doc = withoutTrailingEmptyParagraphs(shown);
   const wanted = blocks(doc);
   const escaping = new Map<JSONContent, Escaping>();
 

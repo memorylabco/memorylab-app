@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import type { ContentDocument } from '@memorylab/core';
 import { allNotes, createNote, getDocument, type Database } from '@memorylab/storage';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
@@ -67,6 +69,12 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ()
 
 const aNote = (content: string, title = 'Verbs') => (db: Database, userId: string) =>
   createNote(db, userId, 'n1', { title, content, tags: ['spanish'], topicId: null });
+
+// The notes all three apps are tested against: v2, v1's web app and the phone.
+const fixtures = resolve(__dirname, '../../../core/fixtures/note-markdown');
+const sharedNotes = readdirSync(fixtures)
+  .filter((file) => file.endsWith('.md'))
+  .map((file) => ({ name: file.slice(0, -'.md'.length), markdown: readFileSync(join(fixtures, file), 'utf8') }));
 
 const editor = () => screen.findByRole('textbox', { name: 'Note' });
 // What a closing tab leaves for the next one to save.
@@ -252,6 +260,62 @@ describe('a note', () => {
 
     await waitFor(() => expect(app.note('n1')?.content).toBe('ser!'), saved);
     expect(screen.getByText('Saved on this device')).toBeInTheDocument();
+  });
+});
+
+describe('a note opened and not edited', () => {
+  const pastThePause = () => act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
+
+  it.each([
+    ['a list', 'Verbs:\n\n- ser\n- estar'],
+    ['a code block', '```js\nlet ser;\n```'],
+    ['a quote', '> ser y estar'],
+    ['a rule', 'ser\n\n---'],
+  ])('writes nothing when it ends in %s', async (_, content) => {
+    const app = openApp('/notes/n1', aNote(content));
+    await editor();
+
+    await pastThePause();
+    app.unmount();
+
+    expect(app.updatesTo('n1')).toBe(0);
+    expect(app.note('n1')?.content).toBe(content);
+    expect(draftTexts()).toEqual([]);
+  });
+
+  it.each(sharedNotes)('writes nothing when $name is clicked into', async ({ markdown }) => {
+    const app = openApp('/notes/n1', aNote(markdown));
+    const user = userEvent.setup();
+
+    await user.click(await editor());
+    await pastThePause();
+    app.unmount();
+
+    expect(app.updatesTo('n1')).toBe(0);
+    expect(app.note('n1')?.content).toBe(markdown);
+    expect(draftTexts()).toEqual([]);
+  });
+
+  it('saves only what is typed into a list it ends in', async () => {
+    const app = openApp('/notes/n1', aNote('- ser\n- estar'));
+    const user = userEvent.setup();
+    const body = await editor();
+    await user.click(body);
+    const selection = document.getSelection()!;
+    selection.selectAllChildren(body.querySelector('li:last-child p')!);
+    selection.collapseToEnd();
+
+    await user.keyboard('!');
+
+    await waitFor(() => expect(app.note('n1')?.content).toBe('- ser\n- estar!'), saved);
+  });
+
+  it('saves what is typed below a list it ends in', async () => {
+    const app = openApp('/notes/n1', aNote('- ser\n- estar'));
+
+    await typeInNote('y');
+
+    await waitFor(() => expect(app.note('n1')?.content).toBe('- ser\n- estar\n\ny'), saved);
   });
 });
 

@@ -124,6 +124,19 @@ describe('a page', () => {
     await waitFor(() => expect(app.page('p1')?.content).toEqual(doc(paragraph('ser y estar'))), saved);
   });
 
+  it('writes nothing when it is opened and clicked into, though it ends in a list', async () => {
+    const list = doc(paragraph('Verbs:'), { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph('ser')] }] });
+    const app = openApp('/pages/p1', { p1: { content: list } });
+    const user = userEvent.setup();
+
+    await user.click(await editor());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
+    app.unmount();
+
+    expect(app.sent.filter((write) => write.name === 'savePageText')).toEqual([]);
+    expect(app.page('p1')?.content).toEqual(list);
+  });
+
   it('keeps its topicId and its parent when it saves', async () => {
     const app = openApp('/pages/p1', { thesis: {}, p1: { content: doc(paragraph('ser')), topicId: 'old-topic', parentId: 'thesis' } });
 
