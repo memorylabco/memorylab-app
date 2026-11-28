@@ -1,0 +1,204 @@
+import { stripNoteLinks, type ContentDocument } from '@memorylab/core';
+
+import type { AgentContext } from '../context';
+import { ownDocument } from '../context';
+import { boolean, defineTool, string, strings } from './define';
+
+const SEARCH_LIMIT = 5;
+
+const preview = (doc: ContentDocument) => stripNoteLinks(String(doc.content ?? '')).slice(0, 500);
+
+const includeContent = boolean('Include note content — set true when text is needed (e.g. quiz, summarisation)');
+
+type TipTapNode = { type?: string; text?: string; content?: TipTapNode[] };
+
+const BLOCKS = ['paragraph', 'heading', 'listItem', 'blockquote', 'codeBlock'];
+
+// A page's content is TipTap's JSON.
+function pageText(node: TipTapNode | undefined): string {
+  if (!node) return '';
+  if (typeof node.text === 'string') return node.text;
+  if (!Array.isArray(node.content)) return '';
+  const text = node.content.map(pageText).join('');
+  return BLOCKS.includes(node.type ?? '') ? `${text}\n` : text;
+}
+
+export function readTools(context: AgentContext) {
+  const { storage } = context;
+  const user = () => context.userId() ?? '';
+
+  const searchNotes = defineTool<{
+    query?: string;
+    tags?: string[];
+    excludeTags?: string[];
+    limit?: number;
+    archived?: boolean;
+    includeContent?: boolean;
+  }>(
+    'search_notes',
+    "Search the user's notes by keyword, tags, or both. " +
+      'Use when the user asks to find notes by topic, content, or tags without a specific scope. ' +
+      'Omit query to match all notes (useful for tag-only lookups). ' +
+      'Not for listing — use get_notes_by_topic or get_notes_by_deck to list all notes in a scope.',
+    {
+      type: 'object',
+      properties: {
+        query: string('Keyword to search in note titles and content — omit to match all notes'),
+        tags: strings('Filter to notes that have all of these tags'),
+        excludeTags: strings('Exclude notes that have any of these tags'),
+        limit: { type: 'integer', description: `Max results to return (default ${SEARCH_LIMIT})` },
+        archived: boolean('Set to true to search archived notes instead of active notes'),
+        includeContent: boolean('Include note content in results (default true)'),
+      },
+      required: [],
+    },
+    async ({ query, tags, excludeTags, limit = SEARCH_LIMIT, archived = false, includeContent = true }) => {
+      const notes = await storage.read(archived ? 'archivedNotes' : 'allNotes', user());
+      const tagsOf = (doc: ContentDocument) => (doc.tags ?? []) as string[];
+      const filtered = notes
+        .filter((doc) => !tags?.length || tags.every((tag) => tagsOf(doc).includes(tag)))
+        .filter((doc) => !excludeTags?.length || !excludeTags.some((tag) => tagsOf(doc).includes(tag)));
+
+      const entry = (doc: ContentDocument) => ({
+        id: doc.id,
+        title: doc.title,
+        deckId: doc.topicId ?? null,
+        ...(includeContent ? { content: preview(doc) } : {}),
+      });
+
+      const term = (query ?? '').toLowerCase().trim();
+      const lower = (value: unknown) => String(value ?? '').toLowerCase();
+      // Title matches rank above content matches.
+      const ranked = term
+        ? [
+            ...filtered.filter((doc) => lower(doc.title).includes(term)),
+            ...filtered.filter((doc) => !lower(doc.title).includes(term) && lower(doc.content).includes(term)),
+          ]
+        : filtered;
+      const results = ranked.slice(0, limit).map(entry);
+      return results.length ? JSON.stringify(results) : 'No matching notes found.';
+    },
+  );
+
+  const getTopics = defineTool<Record<string, never>>(
+    'get_topics',
+    "Get all topics in the user's knowledge base. " +
+      'Returns id, title, and description for each topic. ' +
+      'Use this to find a topic by name, understand what subjects exist, or get a topic id for get_decks.',
+    { type: 'object', properties: {} },
+    async () => {
+      const topics = await storage.read('topics', user());
+      if (!topics.length) return 'No topics found.';
+      return JSON.stringify(topics.map((doc) => ({ id: doc.id, title: doc.title, description: doc.description ?? null })));
+    },
+  );
+
+  const getDecks = defineTool<{ topicId?: string }>(
+    'get_decks',
+    "List decks in the user's knowledge base. " +
+      "Pass topicId to scope to a specific topic's decks. " +
+      "Use this to find a deck by name before moving notes, or to understand a topic's structure.",
+    { type: 'object', properties: { topicId: string("Filter to decks belonging to this topic id") } },
+    async ({ topicId }) => {
+      const found = topicId
+        ? await storage.read('decksByTopic', user(), topicId)
+        : [...(await storage.read('decks', user())), ...(await storage.read('archivedDecks', user()))];
+      if (!found.length) return 'No decks found.';
+      return JSON.stringify(
+        found.map((doc) => ({
+          id: doc.id,
+          title: doc.title,
+          description: doc.description ?? null,
+          topicId: doc.topicId ?? null,
+        })),
+      );
+    },
+  );
+
+  const getPages = defineTool<{ topicId?: string; includeContent?: boolean }>(
+    'get_pages',
+    "List pages in the user's knowledge base. " +
+      "Pass topicId to scope to a specific topic's pages. " +
+      'Set includeContent: true when you need page text (e.g. for summarisation). ' +
+      'Without includeContent, returns only id, title, and topicId.',
+    {
+      type: 'object',
+      properties: {
+        topicId: string("Filter to pages belonging to this topic id"),
+        includeContent: boolean('Include extracted page text — set true when you need to read or summarise the page'),
+      },
+    },
+    async ({ topicId, includeContent: withContent }) => {
+      const found = (await storage.read('pages', user())).filter((doc) => !topicId || doc.topicId === topicId);
+      if (!found.length) return 'No pages found.';
+      return JSON.stringify(
+        found.map((doc) => ({
+          id: doc.id,
+          title: doc.title,
+          topicId: doc.topicId ?? null,
+          ...(withContent ? { content: doc.content ? pageText(doc.content).trim() : '' } : {}),
+        })),
+      );
+    },
+  );
+
+  const noteEntries = (notes: ContentDocument[], withContent?: boolean) =>
+    JSON.stringify(
+      notes.map((doc) => ({
+        id: doc.id,
+        title: doc.title,
+        deckId: doc.topicId,
+        ...(withContent ? { content: preview(doc) } : {}),
+      })),
+    );
+
+  const getNotesByTopic = defineTool<{ topicId: string; includeContent?: boolean }>(
+    'get_notes_by_topic',
+    'Get all notes across all decks in a topic. ' +
+      'Use for topic-level queries: counting notes, quizzing on a full topic, or summarising a subject area. ' +
+      'Set includeContent: true when note text is needed.',
+    { type: 'object', properties: { topicId: string('Topic id'), includeContent }, required: ['topicId'] },
+    async ({ topicId, includeContent: withContent }) => {
+      const decks = await storage.read('decksByTopic', user(), topicId);
+      const notes = (await Promise.all(decks.map((deck) => storage.read('notesByDeck', user(), deck.id)))).flat();
+      return notes.length ? noteEntries(notes, withContent) : 'No notes found.';
+    },
+  );
+
+  const getNotesByDeck = defineTool<{ deckId: string; includeContent?: boolean }>(
+    'get_notes_by_deck',
+    'Get all notes in a specific deck. ' +
+      'Use when you have a deck id and need its notes for listing, counting, or quizzing. ' +
+      'Set includeContent: true when note text is needed.',
+    { type: 'object', properties: { deckId: string('Deck id'), includeContent }, required: ['deckId'] },
+    async ({ deckId, includeContent: withContent }) => {
+      const notes = await storage.read('notesByDeck', user(), deckId);
+      return notes.length ? noteEntries(notes, withContent) : 'No notes found.';
+    },
+  );
+
+  const getNoteById = defineTool<{ noteId: string }>(
+    'get_notes_by_id',
+    'Get a single note by its id. Returns full content. ' +
+      'Use when you have a note id from a mention or search result and need to read its content.',
+    { type: 'object', properties: { noteId: string('Note id') }, required: ['noteId'] },
+    async ({ noteId }) => {
+      const doc = await ownDocument(context, noteId, 'note');
+      if (!doc) return `Note not found: id="${noteId}"`;
+      return JSON.stringify({ id: doc.id, title: doc.title, deckId: doc.topicId, content: doc.content });
+    },
+  );
+
+  const getTags = defineTool<Record<string, never>>(
+    'get_tags',
+    "Get all tag strings currently used across the user's notes. Tags are plain strings — use existing ones where appropriate rather than creating new variants.",
+    { type: 'object', properties: {} },
+    async () => {
+      const notes = await storage.read('allNotes', user());
+      const tags = [...new Set(notes.flatMap((doc) => (doc.tags ?? []) as string[]))];
+      return tags.length ? JSON.stringify(tags) : 'No tags found.';
+    },
+  );
+
+  return [searchNotes, getTopics, getDecks, getPages, getNotesByTopic, getNotesByDeck, getNoteById, getTags];
+}

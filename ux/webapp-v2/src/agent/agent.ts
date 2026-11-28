@@ -1,0 +1,445 @@
+import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
+import type { RunnableConfig } from '@langchain/core/runnables';
+import { Command, END, GraphInterrupt, START, StateGraph } from '@langchain/langgraph';
+
+import { StorageCheckpointSaver } from './checkpointSaver';
+import { ask, outsideAnyRun } from './interrupts';
+import type { AgentContext } from './context';
+import { signedInUser } from './context';
+import { toServerMessages } from './serverMessages';
+import { AgentState, type AgentStateType, type QuizSession } from './state';
+import { agentTools } from './tools';
+import type { StartQuizArgs } from './tools/interaction';
+import type { InterruptPayload, Message, MessageAttachment, OperationPlan, QuizDifficulty } from './types';
+
+export type RunCallbacks = {
+  onToken?(token: string): void;
+  onStatus?(status: string): void;
+  /** Called when the agent stops for the user; the run then returns '' and waits for `resume`. */
+  onInterrupt?(payload: InterruptPayload): void;
+};
+
+export type SendOptions = RunCallbacks & {
+  attachments?: MessageAttachment[];
+  tags?: string[];
+  /** Runs the thread again from its last checkpoint, without a new message. */
+  isRetry?: boolean;
+};
+
+const TOOL_STATUS: Record<string, string> = {
+  search_notes: 'Searching notes...',
+  get_topics: 'Fetching topics...',
+  get_decks: 'Fetching decks...',
+  get_pages: 'Fetching pages...',
+  get_notes_by_topic: 'Fetching notes...',
+  get_notes_by_deck: 'Fetching notes...',
+  get_notes_by_id: 'Fetching note...',
+  get_tags: 'Fetching tags...',
+  find_related_notes: 'Finding related notes...',
+  start_quiz: 'Preparing quiz...',
+  ask_user: 'Asking for clarification...',
+};
+
+const MAX_QUIZ_QUESTIONS = 20;
+
+const normalizeQuestion = (text: string) =>
+  text.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
+
+function nextDifficulty(difficulty: QuizDifficulty, correct: boolean): QuizDifficulty {
+  if (correct) return difficulty === 'easy' ? 'medium' : 'hard';
+  return difficulty === 'hard' ? 'medium' : 'easy';
+}
+
+const lastMessage = (state: AgentStateType) => state.messages[state.messages.length - 1] as AIMessage;
+
+/** The Study AI for one signed-in session: its tools read and write through storage, and threads are `thread` documents. */
+export function createStudyAgent(context: AgentContext) {
+  const tools = agentTools(context);
+  const definitions = tools.map((tool) => tool.definition);
+
+  // One run goes at a time, as the screen allows one message in flight.
+  let callbacks: RunCallbacks = {};
+  const emitToken = (token: string) => {
+    try {
+      callbacks.onToken?.(token);
+    } catch {
+      // A screen's failure doesn't stop the run.
+    }
+  };
+  const emitStatus = (status: string) => {
+    try {
+      callbacks.onStatus?.(status);
+    } catch {
+      // A screen's failure doesn't stop the run.
+    }
+  };
+
+  async function agentNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
+    emitStatus('Thinking...');
+    const { content, toolCalls } = await context.ai.stream(
+      { messages: toServerMessages(state.messages), tools: definitions, preset: 'agent' },
+      emitToken,
+      config.signal,
+    );
+    if (!toolCalls?.length) return { messages: [new AIMessage({ content })] };
+    return {
+      messages: [
+        new AIMessage({
+          content,
+          tool_calls: toolCalls.map((call) => ({
+            id: call.id,
+            name: call.name,
+            args: JSON.parse(call.arguments),
+            type: 'tool_call' as const,
+          })),
+        }),
+      ],
+    };
+  }
+
+  async function toolsNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
+    const answers: ToolMessage[] = [];
+    const clarifications: HumanMessage[] = [];
+    let pendingQuiz: QuizSession | null = null;
+
+    for (const call of lastMessage(state).tool_calls ?? []) {
+      const tool = tools.find((candidate) => candidate.name === call.name);
+      if (!tool) {
+        answers.push(new ToolMessage({ tool_call_id: call.id!, content: `Unknown tool: ${call.name}` }));
+        continue;
+      }
+      try {
+        emitStatus(TOOL_STATUS[call.name] ?? `Running ${call.name}...`);
+        const result: unknown = await tool.run.invoke({ id: call.id, name: call.name, args: call.args, type: 'tool_call' }, config);
+        const answer =
+          result instanceof ToolMessage
+            ? result
+            : new ToolMessage({ tool_call_id: call.id!, content: typeof result === 'string' ? result : JSON.stringify(result) });
+        answers.push(answer);
+
+        if (call.name === 'ask_user') {
+          clarifications.push(
+            new HumanMessage({
+              content: '',
+              additional_kwargs: {
+                clarificationResult: { question: (call.args as { question: string }).question, answer: answer.content as string },
+              },
+            }),
+          );
+        }
+        if (call.name === 'start_quiz') {
+          const { topic, notes = [], total } = call.args as StartQuizArgs;
+          pendingQuiz = {
+            topic,
+            notes,
+            shuffledNotes: [...notes].sort(() => Math.random() - 0.5),
+            // Each note is asked about at most twice.
+            total: Math.min(notes.length > 0 ? Math.min(total, notes.length * 2) : total, MAX_QUIZ_QUESTIONS),
+            index: 0,
+            difficulty: 'medium',
+            history: [],
+          };
+        }
+      } catch (error) {
+        if (error instanceof GraphInterrupt) throw error;
+        answers.push(
+          new ToolMessage({
+            tool_call_id: call.id!,
+            content: `Tool error: ${error instanceof Error ? error.message : String(error)}`,
+          }),
+        );
+      }
+    }
+
+    return { messages: [...answers, ...clarifications], ...(pendingQuiz ? { pendingQuiz } : {}) };
+  }
+
+  // Generating apart from asking means a replay after the user answers keeps the question they saw.
+  async function quizGenerateNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
+    const quiz = state.pendingQuiz!;
+    const note = quiz.shuffledNotes.length ? quiz.shuffledNotes[quiz.index % quiz.shuffledNotes.length] : null;
+    const history = quiz.history.length
+      ? quiz.history.map((entry, i) => `Q${i + 1}: ${entry.question} — ${entry.correct ? 'correct' : 'incorrect'}`).join('\n')
+      : 'None yet.';
+    const prompt = [
+      `Topic: ${quiz.topic}`,
+      `Target difficulty: ${quiz.difficulty}`,
+      `Previous questions:\n${history}`,
+      note ? `Reference note for this question:\n### ${note.title}\n${note.content}` : null,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    const asked = quiz.history.map((entry) => normalizeQuestion(entry.question));
+    const skip = (reason: string) => {
+      emitToken(`*Question skipped — ${reason}.*\n\n`);
+      const index = quiz.index + 1;
+      return { pendingQuiz: index >= quiz.total ? null : { ...quiz, index }, pendingQuizQuestion: null };
+    };
+
+    emitStatus(`Generating question ${quiz.index + 1} of ${quiz.total}...`);
+    let reply = '';
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const retry =
+          attempt > 0
+            ? '\n\nIMPORTANT: Your previous attempt generated a question too similar to one already asked. Generate a completely different question.'
+            : '';
+        reply = await context.ai.complete(
+          { messages: [{ role: 'user', content: prompt + retry }], preset: 'quiz-generation' },
+          config.signal,
+        );
+        try {
+          if (!asked.includes(normalizeQuestion((JSON.parse(reply) as { question: string }).question))) break;
+        } catch {
+          break;
+        }
+      }
+    } catch (error) {
+      if (config.signal?.aborted) throw error;
+      return skip('could not be generated due to a content restriction');
+    }
+    try {
+      const { question, choices, correctAnswer } = JSON.parse(reply) as { question: string; choices: string[]; correctAnswer: string };
+      return { pendingQuizQuestion: { question, choices, correctAnswer, index: quiz.index, total: quiz.total } };
+    } catch {
+      return skip('response could not be parsed');
+    }
+  }
+
+  async function quizEvalNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
+    if (!state.pendingQuizQuestion) return {};
+    const { question, choices, correctAnswer, index, total } = state.pendingQuizQuestion;
+    const quiz = state.pendingQuiz!;
+
+    const userAnswer = ask<string>(config, {
+      type: 'quiz-question',
+      value: { question: { question, choices }, correctAnswer, index, total },
+    });
+
+    emitStatus('Evaluating answer...');
+    const correct = userAnswer.trim().toLowerCase() === correctAnswer.trim().toLowerCase();
+    const evaluation = `Question: ${question}\nChoices: ${choices.join(', ')}\nCorrect answer: ${correctAnswer}\nUser's answer: ${userAnswer}`;
+    try {
+      await context.ai.stream({ messages: [{ role: 'user', content: evaluation }], preset: 'quiz-evaluation' }, emitToken, config.signal);
+    } catch (error) {
+      if (config.signal?.aborted) throw error;
+      emitToken('*Feedback unavailable due to a content restriction.*');
+    }
+    const last = index + 1 >= total;
+    if (last) emitToken('\n\n');
+
+    return {
+      messages: [
+        new HumanMessage({
+          content: '',
+          additional_kwargs: { quizResult: { question, choices, correctAnswer, userAnswer, index, total } },
+        }),
+      ],
+      pendingQuiz: last
+        ? null
+        : {
+            ...quiz,
+            index: index + 1,
+            difficulty: nextDifficulty(quiz.difficulty, correct),
+            history: [...quiz.history, { question, correct }],
+          },
+      pendingQuizQuestion: null,
+    };
+  }
+
+  const afterAgent = (state: AgentStateType) => (lastMessage(state).tool_calls?.length ? 'tools' : END);
+  const afterTools = (state: AgentStateType) => (state.pendingQuiz ? 'quizGenerate' : 'agent');
+
+  //   START → agent ─(tool calls)→ tools ─(start_quiz)→ quizGenerate → quizEval ─(more)→ quizGenerate …
+  //             └─(text)→ END          └─(other tools)→ agent                └─(done)→ agent
+  const graph = new StateGraph(AgentState)
+    .addNode('agent', agentNode)
+    .addNode('tools', toolsNode)
+    .addNode('quizGenerate', quizGenerateNode)
+    .addNode('quizEval', quizEvalNode)
+    .addEdge(START, 'agent')
+    .addConditionalEdges('agent', afterAgent, ['tools', END])
+    .addConditionalEdges('tools', afterTools, ['quizGenerate', 'agent'])
+    .addEdge('quizGenerate', 'quizEval')
+    .addConditionalEdges('quizEval', afterTools, ['quizGenerate', 'agent'])
+    .compile({ checkpointer: new StorageCheckpointSaver(context) });
+
+  let abortController: AbortController | null = null;
+
+  const threadConfig = (threadId: string) => ({ configurable: { thread_id: threadId } });
+
+  async function lastReply(threadId: string): Promise<string | undefined> {
+    const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
+    const messages = (state.values?.messages ?? []) as BaseMessage[];
+    const reply = [...messages].reverse().find((m) => m instanceof AIMessage && !m.tool_calls?.length);
+    return (reply?.content as string | undefined) || undefined;
+  }
+
+  type Outcome = { text: string; interrupted: boolean; stopped: boolean };
+
+  async function run(input: unknown, threadId: string, tags: string[], run: RunCallbacks): Promise<Outcome> {
+    abortController = new AbortController();
+    let text = '';
+    let asked: InterruptPayload | undefined;
+    callbacks = {
+      onStatus: run.onStatus,
+      onToken: (token) => {
+        text += token;
+        run.onToken?.(token);
+      },
+    };
+    const signal = abortController.signal;
+    try {
+      await outsideAnyRun(async () => {
+        const stream = await graph.stream(input as never, { ...threadConfig(threadId), tags, streamMode: ['custom', 'updates'], signal });
+        for await (const chunk of stream) {
+          const [mode, data] = chunk as unknown as [string, { __interrupt__?: { value: InterruptPayload }[] }];
+          if (mode === 'updates' && data?.__interrupt__ && !asked) asked = data.__interrupt__[0]!.value;
+        }
+      });
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    } finally {
+      callbacks = {};
+    }
+    if (signal.aborted) return { text, interrupted: false, stopped: true };
+    if (asked) run.onInterrupt?.(asked);
+    return { text, interrupted: !!asked, stopped: false };
+  }
+
+  async function finish(threadId: string, result: Outcome, onToken?: (token: string) => void) {
+    if (result.interrupted) return '';
+    // A stopped run's answer is what it streamed, if anything: the thread's last reply belongs to an earlier turn.
+    if (result.text || result.stopped) return result.text;
+    const reply = await lastReply(threadId);
+    if (reply) onToken?.(reply);
+    return reply;
+  }
+
+  const requireThread = (threadId: string) => {
+    if (!threadId?.trim()) throw new Error('threadId must not be empty');
+  };
+
+  return {
+    /** Creates a `thread` document, which syncs like any other, and returns its id. */
+    async createThread(name: string, topicId = ''): Promise<string> {
+      const id = crypto.randomUUID();
+      await context.storage.write('createDocument', { id, userId: signedInUser(context), contentType: 'thread', name, topicId });
+      return id;
+    },
+
+    /** Sends a message on a thread and returns the agent's reply, or '' if it stopped to ask the user. */
+    async sendMessage(message: string, threadId: string, options: SendOptions = {}): Promise<string> {
+      if (!message?.trim()) throw new Error('Message must not be empty');
+      requireThread(threadId);
+      const input = options.isRetry
+        ? null
+        : {
+            messages: [
+              new HumanMessage({
+                content: message.trim(),
+                additional_kwargs: options.attachments?.length ? { attachments: options.attachments } : {},
+              }),
+            ],
+          };
+      const result = await run(input, threadId, options.tags ?? [], options);
+      const reply = await finish(threadId, result, options.onToken);
+      if (reply === undefined) throw new Error('Agent failed to generate a response');
+      return reply;
+    },
+
+    /** Answers what the agent stopped to ask, and returns its reply. */
+    async resume(threadId: string, value: unknown, callbacks: RunCallbacks = {}): Promise<string> {
+      requireThread(threadId);
+      const result = await run(new Command({ resume: value }), threadId, [], callbacks);
+      return (await finish(threadId, result, callbacks.onToken)) ?? '';
+    },
+
+    abort() {
+      abortController?.abort();
+    },
+
+    /** A thread's messages, as a screen shows them. */
+    async threadHistory(threadId: string): Promise<Message[]> {
+      if (!threadId?.trim()) return [];
+      try {
+        const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
+        return history((state.values?.messages ?? []) as BaseMessage[]);
+      } catch {
+        return [];
+      }
+    },
+  };
+}
+
+export type StudyAgent = ReturnType<typeof createStudyAgent>;
+
+function history(messages: BaseMessage[]): Message[] {
+  const result: Message[] = [];
+  for (const message of messages) {
+    if (message instanceof HumanMessage) {
+      const kwargs = message.additional_kwargs ?? {};
+      const quiz = kwargs.quizResult as
+        | { question: string; choices: string[]; correctAnswer: string; userAnswer: string; index: number; total: number }
+        | undefined;
+      if (quiz) {
+        result.push({
+          role: 'quiz-result',
+          content: '',
+          question: { question: quiz.question, choices: quiz.choices },
+          correctAnswer: quiz.correctAnswer,
+          userAnswer: quiz.userAnswer,
+          index: quiz.index,
+          total: quiz.total,
+        });
+        continue;
+      }
+      const operation = kwargs.operationResult as { plan: OperationPlan; approved: boolean; index?: number; total?: number } | undefined;
+      if (operation) {
+        result.push({
+          role: 'operation-result',
+          content: '',
+          plan: operation.plan,
+          approved: operation.approved,
+          index: operation.index ?? 0,
+          total: operation.total ?? 1,
+        });
+        continue;
+      }
+      const clarification = kwargs.clarificationResult as { question: string; answer: string } | undefined;
+      if (clarification) {
+        result.push({ role: 'clarification-result', content: '', ...clarification });
+        continue;
+      }
+      if (message.content) {
+        result.push({
+          role: 'user',
+          content: message.content as string,
+          attachments: kwargs.attachments as MessageAttachment[] | undefined,
+        });
+      }
+    } else if (message instanceof AIMessage) {
+      const calls = message.tool_calls ?? [];
+      // Threads from before the quiz nodes kept each answer as an ask_quiz_question call and its tool message.
+      const oldQuiz = calls.find((call) => call.name === 'ask_quiz_question');
+      if (oldQuiz) {
+        const answer = messages.find((m) => m instanceof ToolMessage && m.tool_call_id === oldQuiz.id) as ToolMessage | undefined;
+        if (answer) {
+          const args = oldQuiz.args as { question: string; choices: string[]; correctAnswer: string; index: number; total: number };
+          result.push({
+            role: 'quiz-result',
+            content: '',
+            question: { question: args.question, choices: args.choices },
+            correctAnswer: args.correctAnswer,
+            userAnswer: answer.content as string,
+            index: args.index,
+            total: args.total,
+          });
+        }
+        continue;
+      }
+      if (!calls.length) result.push({ role: 'assistant', content: message.content as string });
+    }
+  }
+  return result;
+}

@@ -1,0 +1,570 @@
+// @vitest-environment node
+import { emptyCheckpoint } from '@langchain/langgraph-checkpoint';
+import { createDocument, getDocument, storePull, syncContent } from '@memorylab/storage';
+import * as schema from '@memorylab/storage/schema';
+import { contentServer, serverRequest } from '@memorylab/storage/test/contentServer';
+import { describe, expect, it, vi } from 'vitest';
+
+import { aiClient, threadTitle } from './ai';
+import { StorageCheckpointSaver } from './checkpointSaver';
+import extensionThread from './test/extensionThread.json';
+import { completionReply, generatingReply, streamReply } from './test/fakeAiEndpoint';
+import {
+  agent,
+  ai,
+  API,
+  context,
+  db,
+  invoke,
+  newUser,
+  reply,
+  seed,
+  seedDeck,
+  seedNote,
+  seedNoteOfAnotherUser,
+  signIn,
+  startThread,
+  useAgentHarness,
+  userId,
+} from './test/harness';
+import type { InterruptPayload } from './types';
+
+useAgentHarness();
+
+describe('getTopics', () => {
+  it("lists the current user's topics and no one else's", async () => {
+    const id = seed({ contentType: 'topic', title: 'Azure' });
+    createDocument(db, { id: 't2', userId: 'someone-else', contentType: 'topic', title: 'Theirs' });
+
+    const result = await invoke('get_topics', {});
+
+    expect(JSON.parse(result)).toEqual([{ id, title: 'Azure', description: null }]);
+  });
+
+  it('says so when the user has no topics', async () => {
+    expect(await invoke('get_topics', {})).toBe('No topics found.');
+  });
+});
+
+describe('getDecks', () => {
+  it("lists the user's decks, archived ones too, or only a topic's", async () => {
+    const topic = seed({ contentType: 'topic', title: 'Cloud' });
+    const inTopic = seedDeck('Azure', { topicId: topic });
+    const archived = seedDeck('Old', { isArchived: true });
+    createDocument(db, { id: 'd3', userId: 'someone-else', contentType: 'deck', title: 'Theirs', topicId: topic });
+
+    const all = JSON.parse(await invoke('get_decks', {}));
+    const ofTopic = JSON.parse(await invoke('get_decks', { topicId: topic }));
+
+    expect(all.map((deck: { id: string }) => deck.id).sort()).toEqual([inTopic, archived].sort());
+    expect(ofTopic).toEqual([{ id: inTopic, title: 'Azure', description: null, topicId: topic }]);
+  });
+});
+
+describe('getPages', () => {
+  it("lists the user's unarchived pages, with their text when asked", async () => {
+    const id = seed({
+      contentType: 'page',
+      title: 'Cells',
+      content: {
+        type: 'doc',
+        content: [
+          { type: 'heading', content: [{ type: 'text', text: 'Cells' }] },
+          { type: 'paragraph', content: [{ type: 'text', text: 'Mitochondria make ATP.' }] },
+        ],
+      },
+    });
+    seed({ contentType: 'page', title: 'Archived', isArchived: true });
+
+    const pages = JSON.parse(await invoke('get_pages', { includeContent: true }));
+
+    expect(pages).toEqual([{ id, title: 'Cells', topicId: null, content: 'Cells\nMitochondria make ATP.' }]);
+  });
+});
+
+describe('getTags', () => {
+  it("lists each tag once across the user's unarchived notes", async () => {
+    seedNote({ tags: ['azure', 'cloud'] });
+    seedNote({ tags: ['azure', 'devops'] });
+    seedNote({ tags: ['archived-only'], isArchived: true });
+    createDocument(db, { id: 'theirs', userId: 'someone-else', contentType: 'note', title: 'x', tags: ['theirs'] });
+
+    const tags = JSON.parse(await invoke('get_tags', {}));
+
+    expect(tags.sort()).toEqual(['azure', 'cloud', 'devops']);
+  });
+
+  it('says so when the user has no tags', async () => {
+    expect(await invoke('get_tags', {})).toBe('No tags found.');
+  });
+});
+
+describe('searchNotes', () => {
+  it("finds the current user's matching notes and none of another user's", async () => {
+    createDocument(db, { id: 'theirs', userId: newUser(), contentType: 'note', title: 'Kubernetes pods' });
+    seedNote({ title: 'Kubernetes services' });
+
+    const found = JSON.parse(await invoke('search_notes', { query: 'kubernetes' }));
+
+    expect(found.map((n: { title: string }) => n.title)).toEqual(['Kubernetes services']);
+  });
+
+  it('ranks title matches above content matches, and filters by tags', async () => {
+    seedNote({ title: 'Networking', content: 'Azure VNets', tags: ['azure'] });
+    seedNote({ title: 'Azure VMs', content: 'Compute', tags: ['azure'] });
+    seedNote({ title: 'Azure Functions', content: 'Serverless', tags: ['azure', 'serverless'] });
+
+    const found = JSON.parse(await invoke('search_notes', { query: 'azure', excludeTags: ['serverless'], includeContent: false }));
+
+    expect(found.map((n: { title: string }) => n.title)).toEqual(['Azure VMs', 'Networking']);
+    expect(found[0]).not.toHaveProperty('content');
+  });
+
+  it('searches archived notes instead when asked', async () => {
+    seedNote({ title: 'Kept' });
+    const archived = seedNote({ title: 'Archived', isArchived: true });
+
+    const found = JSON.parse(await invoke('search_notes', { archived: true }));
+
+    expect(found.map((n: { id: string }) => n.id)).toEqual([archived]);
+  });
+});
+
+describe('getNotesByDeck and getNotesByTopic', () => {
+  it("list a deck's unarchived notes, and every deck's in a topic", async () => {
+    const topic = seed({ contentType: 'topic', title: 'Cloud' });
+    const azure = seedDeck('Azure', { topicId: topic });
+    const aws = seedDeck('AWS', { topicId: topic });
+    const vm = seedNote({ title: 'VMs', content: 'See [[n9|Disks]]', topicId: azure });
+    const ec2 = seedNote({ title: 'EC2', topicId: aws });
+    seedNote({ title: 'Archived', topicId: azure, isArchived: true });
+
+    const inDeck = JSON.parse(await invoke('get_notes_by_deck', { deckId: azure, includeContent: true }));
+    const inTopic = JSON.parse(await invoke('get_notes_by_topic', { topicId: topic }));
+
+    expect(inDeck).toEqual([{ id: vm, title: 'VMs', deckId: azure, content: 'See Disks' }]);
+    expect(inTopic.map((n: { id: string }) => n.id).sort()).toEqual([vm, ec2].sort());
+  });
+});
+
+describe('getNoteById', () => {
+  it("reads the user's note in full, and not another user's", async () => {
+    const id = seedNote({ title: 'Mine', content: 'Full content.' });
+    createDocument(db, { id: 'theirs', userId: newUser(), contentType: 'note', title: 'Theirs' });
+
+    expect(JSON.parse(await invoke('get_notes_by_id', { noteId: id }))).toEqual({
+      id,
+      title: 'Mine',
+      deckId: null,
+      content: 'Full content.',
+    });
+    expect(await invoke('get_notes_by_id', { noteId: 'theirs' })).toBe('Note not found: id="theirs"');
+  });
+});
+
+describe('ask_user', () => {
+  it("asks the user, and gives the model their answer", async () => {
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_1', name: 'ask_user', arguments: '{"question":"Which deck?"}' }] }));
+    let asked: InterruptPayload | undefined;
+    await agent.sendMessage('File my note', threadId, { onInterrupt: (payload) => (asked = payload) });
+    reply('/ai/completion/stream', streamReply({ content: 'Filed in Azure.' }));
+
+    const answer = await agent.resume(threadId, ['Azure']);
+
+    expect(asked).toEqual({ type: 'clarification', value: [{ question: 'Which deck?', choices: [] }] });
+    expect(answer).toBe('Filed in Azure.');
+    expect(ai.sent[1]!.body.messages).toContainEqual({ role: 'user', content: '[Clarification: "Which deck?" → "Azure"]' });
+  });
+});
+
+describe('streamed replies', () => {
+  it('reads a text reply whose event is cut mid-line across chunks', async () => {
+    reply('/ai/completion/stream', streamReply({ content: 'Azure VMs are virtual machines.' }, { chunkSize: 8 }));
+
+    expect(await agent.sendMessage('What are Azure VMs?', await startThread())).toBe('Azure VMs are virtual machines.');
+  });
+
+  it('reads a tool call whose event is cut mid-line across chunks', async () => {
+    const args = { question: 'Which deck should it go in?' };
+    reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_1', name: 'ask_user', arguments: JSON.stringify(args) }] }, { chunkSize: 8 }));
+    let asked: InterruptPayload | undefined;
+
+    await agent.sendMessage('File my note', await startThread(), { onInterrupt: (p) => (asked = p) });
+
+    expect(asked).toEqual({ type: 'clarification', value: [{ question: 'Which deck should it go in?', choices: [] }] });
+  });
+
+  it('streams each token to the screen as it arrives', async () => {
+    reply('/ai/completion/stream', streamReply({ content: 'Hello there.' }, { chunkSize: 4 }));
+    const tokens: string[] = [];
+
+    await agent.sendMessage('Hi', await startThread(), { onToken: (token) => tokens.push(token) });
+
+    expect(tokens.join('')).toBe('Hello there.');
+  });
+
+  it('sends the mentioned notes with the message', async () => {
+    reply('/ai/completion/stream', streamReply({ content: 'Done.' }));
+
+    await agent.sendMessage('Summarise this', await startThread(), {
+      attachments: [{ type: 'mention', id: 'n1', title: 'VMs', contentType: 'note', content: 'Compute.' }],
+    });
+
+    expect(ai.sent[0]!.body.messages.at(-1)).toEqual({
+      role: 'user',
+      content: 'Summarise this\n\n<context name="[VMs] (note, id: n1)">\nCompute.\n</context>',
+    });
+  });
+});
+
+describe('a reply cut short', () => {
+  it('fails the message, and keeps no truncated answer in the thread, when the stream ends without its closing event', async () => {
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ content: 'Azure VMs are' }, { unfinished: true }));
+
+    await expect(agent.sendMessage('What are Azure VMs?', threadId)).rejects.toThrow();
+
+    expect(await agent.threadHistory(threadId)).not.toContainEqual(expect.objectContaining({ role: 'assistant' }));
+  });
+
+  it('cancels the request a stopped run is waiting on, and streams nothing after', async () => {
+    const threadId = await startThread();
+    reply('/ai/completion/stream', generatingReply('Azure '));
+    const tokens: string[] = [];
+    let stopped = false;
+
+    const answer = agent.sendMessage('What are Azure VMs?', threadId, {
+      onToken: (token) => {
+        tokens.push(token);
+        if (!stopped) {
+          stopped = true;
+          agent.abort();
+        }
+      },
+    });
+
+    await answer;
+    expect(ai.sent[0]!.signal?.aborted).toBe(true);
+    expect(tokens).toEqual(['Azure ']);
+  });
+});
+
+describe('a run stopped mid-chunk', () => {
+  it('streams no token after the one it was stopped on, though the rest came in the same chunk', async () => {
+    reply('/ai/completion/stream', streamReply({ content: ['Azure ', 'VMs ', 'are'] }, { chunkSize: 10_000 }));
+    const tokens: string[] = [];
+
+    const answer = await agent.sendMessage('What are Azure VMs?', await startThread(), {
+      onToken: (token) => {
+        tokens.push(token);
+        agent.abort();
+      },
+    });
+
+    expect(tokens).toEqual(['Azure ']);
+    expect(answer).toBe('Azure ');
+  });
+});
+
+describe('a run stopped before its first token', () => {
+  const stopOnThinking = (status: string) => {
+    if (status === 'Thinking...') agent.abort();
+  };
+
+  it("returns nothing, and doesn't replay the thread's earlier answer", async () => {
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ content: 'An earlier answer.' }));
+    await agent.sendMessage('First question', threadId);
+    reply('/ai/completion/stream', generatingReply());
+    const tokens: string[] = [];
+
+    const answer = await agent.sendMessage('Second question', threadId, { onStatus: stopOnThinking, onToken: (t) => tokens.push(t) });
+
+    expect(answer).toBe('');
+    expect(tokens).toEqual([]);
+  });
+
+  it('returns nothing on a new thread, rather than failing', async () => {
+    reply('/ai/completion/stream', generatingReply());
+
+    expect(await agent.sendMessage('A question', await startThread(), { onStatus: stopOnThinking })).toBe('');
+  });
+});
+
+describe('find_related_notes', () => {
+  const related = (anchorIds: string[], relationTypes?: string[]) =>
+    invoke('find_related_notes', { anchorIds, ...(relationTypes ? { relationTypes } : {}) });
+
+  it('says so without asking the model when no anchor is the user’s note', async () => {
+    seedNote({ title: 'Other' });
+    const theirs = seedNoteOfAnotherUser();
+
+    expect(await related(['missing-id', theirs])).toBe('No related notes found.');
+    expect(ai.sent).toEqual([]);
+  });
+
+  it('says so without asking the model when there is nothing else to relate to', async () => {
+    const anchor = seedNote({ title: 'Caliente', content: 'Hot.' });
+
+    expect(await related([anchor])).toBe('No related notes found.');
+    expect(ai.sent).toEqual([]);
+  });
+
+  it('recalls by title, then reranks the recalled notes by content, and returns the explanation verbatim', async () => {
+    // The recall is offered the most recently changed notes first, so Templado, written last, is index 0.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000);
+    const anchor = seedNote({ title: 'Caliente', content: 'Hot.' });
+    seedNote({ title: 'Frío', content: 'Cold.' });
+    seedNote({ title: 'Archived', isArchived: true });
+    vi.setSystemTime(2_000);
+    const templado = seedNote({ title: 'Templado', content: 'Mild or warm.' });
+    const explanation = 'Templado shares the same warmth-related meaning as caliente, just less intense.';
+    reply('/ai/completion', completionReply(JSON.stringify({ indices: [0] })));
+    reply('/ai/completion', completionReply(JSON.stringify({ matches: [{ index: 0, relationType: 'synonym', confidence: 0.8, explanation }] })));
+
+    const result = JSON.parse(await related([anchor]));
+
+    expect(ai.sent.map((request) => request.body.preset)).toEqual(['relate-recall', 'relate-rerank']);
+    const recall = ai.sent[0]!.body.messages[0]!.content!;
+    expect(recall).toContain('Templado');
+    expect(recall).toContain('Frío');
+    expect(recall).not.toContain('Archived');
+    expect(ai.sent[1]!.body.messages[0]!.content).toContain('Mild or warm.');
+    expect(result.matches).toEqual([expect.objectContaining({ id: templado, relationType: 'synonym', explanation })]);
+  });
+
+  it('mentions the filter when results were found but filtered out', async () => {
+    const anchor = seedNote({ title: 'Caliente', content: 'Hot.' });
+    seedNote({ title: 'Frío', content: 'Cold.' });
+    reply('/ai/completion', completionReply(JSON.stringify({ indices: [0] })));
+    reply('/ai/completion', completionReply(JSON.stringify({ matches: [{ index: 0, relationType: 'antonym', confidence: 0.9, explanation: 'Opposite.' }] })));
+
+    const result = await related([anchor], ['synonym']);
+
+    expect(result).toContain('excluded by the type filter');
+    expect(result).toContain('1 candidate');
+  });
+
+  it('sends all anchors together, so a match must relate to all of them', async () => {
+    const a = seedNote({ title: 'Mitochondria', content: 'The powerhouse of the cell.' });
+    const b = seedNote({ title: 'Baroque Music', content: 'A style of European classical music.' });
+    seedNote({ title: 'Unrelated Note' });
+    reply('/ai/completion', completionReply(JSON.stringify({ indices: [] })));
+
+    expect(await related([a, b])).toBe('No related notes found.');
+    const recall = ai.sent[0]!.body.messages[0]!.content!;
+    expect(recall).toContain('Mitochondria');
+    expect(recall).toContain('Baroque Music');
+    expect(ai.sent).toHaveLength(1);
+  });
+});
+
+describe('a quiz', () => {
+  const question = (text: string, correctAnswer = 'A') => JSON.stringify({ question: text, choices: ['A', 'B'], correctAnswer });
+
+  async function startQuiz(threadId: string, total: number) {
+    reply('/ai/completion/stream', streamReply({
+      toolCalls: [{ id: 'call_1', name: 'start_quiz', arguments: JSON.stringify({ topic: 'Azure', notes: [{ title: 'VMs', content: 'Compute.' }], total }) }],
+    }));
+    let asked: InterruptPayload | undefined;
+    await agent.sendMessage('Quiz me', threadId, { onInterrupt: (payload) => (asked = payload) });
+    return asked;
+  }
+
+  it('asks each question the model generates, and records the answers in the thread', async () => {
+    const threadId = await startThread();
+    reply('/ai/completion', completionReply(question('What is Azure?')));
+    const first = await startQuiz(threadId, 2);
+    reply('/ai/completion/stream', streamReply({ content: 'Great job!' }));
+    reply('/ai/completion', completionReply(question('What is a VM?', 'B')));
+    let second: InterruptPayload | undefined;
+
+    await agent.resume(threadId, '  a ', { onInterrupt: (payload) => (second = payload) });
+
+    expect(first).toMatchObject({ type: 'quiz-question', value: { question: { question: 'What is Azure?' }, index: 0, total: 2 } });
+    expect(second).toMatchObject({ type: 'quiz-question', value: { question: { question: 'What is a VM?' }, index: 1 } });
+    // A correct answer, whatever its case and spaces, makes the next question harder.
+    expect(ai.sent.at(-1)!.body.messages[0]!.content).toContain('Target difficulty: hard');
+    expect(ai.sent.at(-1)!.body.messages[0]!.content).toContain('Q1: What is Azure? — correct');
+    expect(await agent.threadHistory(threadId)).toContainEqual(
+      expect.objectContaining({ role: 'quiz-result', userAnswer: '  a ', correctAnswer: 'A', index: 0 }),
+    );
+  });
+
+  it('asks again rather than repeat a question already asked', async () => {
+    const threadId = await startThread();
+    reply('/ai/completion', completionReply(question('What is Azure?')));
+    await startQuiz(threadId, 2);
+    reply('/ai/completion/stream', streamReply({ content: 'Not quite.' }));
+    reply('/ai/completion', completionReply(question('What is azure')));
+    reply('/ai/completion', completionReply(question('What is a VM?')));
+    let second: InterruptPayload | undefined;
+
+    await agent.resume(threadId, 'B', { onInterrupt: (payload) => (second = payload) });
+
+    expect(second).toMatchObject({ value: { question: { question: 'What is a VM?' } } });
+    expect(ai.sent.at(-1)!.body.messages[0]!.content).toContain('Target difficulty: easy');
+  });
+
+  it('asks at most twice as many questions as it has notes', async () => {
+    reply('/ai/completion', completionReply(question('What is Azure?')));
+
+    expect(await startQuiz(await startThread(), 10)).toMatchObject({ value: { total: 2 } });
+  });
+});
+
+describe('threads', () => {
+  it('are thread documents, which the next sync pushes with the conversation', async () => {
+    const server = contentServer(userId!);
+    const threadId = await agent.createThread('Azure chat');
+    reply('/ai/completion/stream', streamReply({ content: 'Azure VMs are virtual machines.' }));
+    await agent.sendMessage('What are Azure VMs?', threadId);
+
+    await syncContent(db, userId!, serverRequest(() => server));
+
+    const pushed = server.get(threadId)!;
+    expect(pushed).toMatchObject({ contentType: 'thread', name: 'Azure chat', topicId: '', userId });
+    expect(Object.keys(pushed).sort()).toEqual(
+      [...Object.keys(extensionThread), '_deleted', 'serverEtag'].sort(),
+    );
+  });
+
+  it('open a thread the extension wrote, and carry it on', async () => {
+    signIn(extensionThread.userId);
+    storePull(db, extensionThread.userId, [{ ...extensionThread, _deleted: false, serverEtag: '"1"' }], { token: 'save-1' });
+
+    expect(await agent.threadHistory(extensionThread.id)).toEqual([
+      { role: 'user', content: 'What are Azure VMs?' },
+      { role: 'assistant', content: 'Azure VMs are virtual machines.' },
+      { role: 'user', content: 'Save that as a note' },
+      expect.objectContaining({ role: 'operation-result', approved: true }),
+      { role: 'assistant', content: 'Saved.' },
+    ]);
+
+    reply('/ai/completion/stream', streamReply({ content: 'They run in Azure.' }));
+    expect(await agent.sendMessage('Where do they run?', extensionThread.id)).toBe('They run in Azure.');
+    expect(ai.sent[0]!.body.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'tool', 'assistant', 'user']);
+  });
+
+  it('save their checkpoint in the encoding the extension reads', async () => {
+    const threadId = await agent.createThread('Chat');
+    reply('/ai/completion/stream', streamReply({ content: 'Hello.' }));
+    await agent.sendMessage('Hi', threadId);
+
+    const decode = (field: string) => {
+      const { type, data } = JSON.parse(field) as { type: string; data: number[] };
+      return { type, value: JSON.parse(new TextDecoder().decode(Uint8Array.from(data))) };
+    };
+    const ours = decode(getDocument(db, userId!, threadId)!.checkpoint);
+    const theirs = decode(extensionThread.checkpoint);
+
+    expect(ours.type).toBe(theirs.type);
+    expect(ours.value.v).toBe(theirs.value.v);
+    expect(Object.keys(ours.value.channel_values).sort()).toEqual(Object.keys(theirs.value.channel_values).sort());
+    // The extension's LangGraph reads a task channel only as its seen ids and its values.
+    expect(ours.value.channel_values.__pregel_tasks).toEqual(theirs.value.channel_values.__pregel_tasks);
+    expect(ours.value.channel_values.messages[0]).toMatchObject({
+      lc: 1,
+      type: 'constructor',
+      id: theirs.value.channel_values.messages[0].id,
+    });
+  });
+
+  it("aren't opened for another user", async () => {
+    const threadId = await agent.createThread('Mine');
+    reply('/ai/completion/stream', streamReply({ content: 'Hello.' }));
+    await agent.sendMessage('Hi', threadId);
+    signIn(newUser());
+
+    expect(await agent.threadHistory(threadId)).toEqual([]);
+  });
+});
+
+describe('a sync after the agent runs', () => {
+  it('pushes the thread, and none of the checkpoints or pending writes kept between its steps', async () => {
+    const server = contentServer(userId!);
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_1', name: 'ask_user', arguments: '{"question":"Which deck?"}' }] }));
+    await agent.sendMessage('File my note', threadId);
+    expect(db.select().from(schema.agentCheckpointWrites).all().length).toBeGreaterThan(0);
+
+    await syncContent(db, userId!, serverRequest(() => server));
+
+    const pushed = server.pushes.flat().map((row) => row.newDocumentState!);
+    expect(pushed.map((doc) => doc.id)).toEqual([threadId]);
+    expect(JSON.stringify(server.pushes)).not.toContain('taskId');
+  });
+});
+
+describe('the checkpoint saver', () => {
+  const metadata = { source: 'loop' as const, step: 1, parents: {} };
+
+  it("keeps a subgraph's checkpoint and its pending writes in this browser, apart from the thread", async () => {
+    const server = contentServer(userId!);
+    const threadId = await startThread();
+    await syncContent(db, userId!, serverRequest(() => server));
+    const saver = new StorageCheckpointSaver(context);
+    const config = { configurable: { thread_id: threadId, checkpoint_ns: 'quiz:1' } };
+
+    const saved = await saver.put(config, { ...emptyCheckpoint(), id: 'cp-1' }, metadata, {});
+    await saver.putWrites(saved, [['messages', ['hello']]], 'task-1');
+    const tuple = await saver.getTuple(config);
+    await syncContent(db, userId!, serverRequest(() => server));
+
+    expect(tuple?.config.configurable).toMatchObject({ checkpoint_ns: 'quiz:1', checkpoint_id: 'cp-1' });
+    expect(tuple?.pendingWrites).toEqual([['task-1', 'messages', ['hello']]]);
+    expect(getDocument(db, userId!, threadId)?.checkpoint).toBeUndefined();
+    expect(server.pushes.flat()).toHaveLength(1);
+    expect(await new StorageCheckpointSaver({ ...context, userId: () => newUser() }).getTuple(config)).toBeUndefined();
+  });
+
+  it("forgets a deleted thread's subgraph checkpoints and pending writes", async () => {
+    const threadId = await startThread();
+    const saver = new StorageCheckpointSaver(context);
+    const config = { configurable: { thread_id: threadId, checkpoint_ns: 'quiz:1' } };
+    const saved = await saver.put(config, { ...emptyCheckpoint(), id: 'cp-1' }, metadata, {});
+    await saver.putWrites(saved, [['messages', ['hello']]], 'task-1');
+
+    await saver.deleteThread(threadId);
+
+    expect(await saver.getTuple(config)).toBeUndefined();
+    expect(db.select().from(schema.agentCheckpointWrites).all()).toEqual([]);
+  });
+});
+
+describe('the AI client', () => {
+  it('asks for a fresh token and sends again when the content API refuses the first', async () => {
+    let fresh = false;
+    const client = aiClient({ baseUrl: API, idToken: async (force) => (force ? ((fresh = true), 'test-token') : 'expired') });
+    reply('/ai/completion', completionReply('Hello.'));
+
+    expect(await client.complete({ messages: [{ role: 'user', content: 'Hi' }] })).toBe('Hello.');
+    expect(fresh).toBe(true);
+  });
+
+  it("names a thread with the model's title, or the start of the message when it gives none", async () => {
+    reply('/ai/completion', completionReply('  Azure VMs  '));
+    reply('/ai/completion', completionReply(''));
+
+    expect(await threadTitle(context.ai, 'What are Azure VMs?')).toBe('Azure VMs');
+    expect(await threadTitle(context.ai, 'x'.repeat(90))).toBe(`${'x'.repeat(77)}...`);
+    expect(ai.sent[0]!.body.preset).toBe('thread-title');
+  });
+});
+
+describe('sendMessage input validation', () => {
+  it('rejects an empty message', async () => {
+    await expect(agent.sendMessage('', 'thread-1')).rejects.toThrow('Message must not be empty');
+  });
+
+  it('rejects a whitespace-only message', async () => {
+    await expect(agent.sendMessage('   ', 'thread-1')).rejects.toThrow('Message must not be empty');
+  });
+
+  it('rejects an empty or whitespace-only threadId', async () => {
+    await expect(agent.sendMessage('Hello', '')).rejects.toThrow('threadId must not be empty');
+    await expect(agent.sendMessage('Hello', '   ')).rejects.toThrow('threadId must not be empty');
+  });
+});
