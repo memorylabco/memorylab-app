@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { Platform } from 'react-native';
-import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 
 import { allNotes, createDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';

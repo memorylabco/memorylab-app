@@ -1,4 +1,4 @@
-import { act, fireEvent, renderHook, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderHook, renderRouter, screen, waitFor } from './test/router';
 
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { saveSession } from './auth/session';

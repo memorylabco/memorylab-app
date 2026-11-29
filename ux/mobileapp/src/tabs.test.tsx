@@ -1,5 +1,5 @@
 import { Dimensions } from 'react-native';
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen } from './test/router';
 import { signedIn } from './test/signedIn';
 
 beforeEach(signedIn);

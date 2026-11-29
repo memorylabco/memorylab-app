@@ -1,5 +1,5 @@
 import { Dimensions } from 'react-native';
-import { fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen, within } from './test/router';
 
 import { createDocument, getDocument, topics, updateDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';

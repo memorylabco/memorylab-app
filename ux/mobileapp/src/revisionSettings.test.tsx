@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 
 import { ratingGaps, schedulingSettings, type ContentDocument } from '@memorylab/core';
 import { createDocument, getDocument, type Database } from '@memorylab/storage';

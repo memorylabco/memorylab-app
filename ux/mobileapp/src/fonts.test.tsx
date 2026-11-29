@@ -1,4 +1,4 @@
-import { act, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, renderRouter, screen, waitFor } from './test/router';
 import { signedIn } from './test/signedIn';
 
 // jest-expo wraps each native module anew for every caller, so these are the fakes underneath.

@@ -1,7 +1,7 @@
 import { rateNote, schedulingSettings, type ContentDocument } from '@memorylab/core';
 import { createDocument, documentsToPush, getDocument, type Database } from '@memorylab/storage';
 import { and, eq, sql } from 'drizzle-orm';
-import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';

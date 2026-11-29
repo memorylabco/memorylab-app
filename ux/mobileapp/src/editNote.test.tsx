@@ -1,7 +1,7 @@
 import type { ContentDocument } from '@memorylab/core';
 import { createDocument, documentsToPush, type Database } from '@memorylab/storage';
 import { and, eq } from 'drizzle-orm';
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen, waitFor } from './test/router';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';

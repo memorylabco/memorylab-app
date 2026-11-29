@@ -3,7 +3,7 @@ import path from 'node:path';
 import { initializeReviewData } from '@memorylab/core';
 import { allNotes, createDocument, type Database } from '@memorylab/storage';
 import { sql } from 'drizzle-orm';
-import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';

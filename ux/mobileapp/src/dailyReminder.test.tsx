@@ -1,4 +1,4 @@
-import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { AppState, Linking, Platform, type AppStateStatus } from 'react-native';
 
 import { createDocument, type Database } from '@memorylab/storage';
