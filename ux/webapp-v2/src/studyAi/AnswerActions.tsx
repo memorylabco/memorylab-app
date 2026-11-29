@@ -28,7 +28,7 @@ type NoteDraft = {
   flashcard?: { front: string; back: string; hint: string };
 };
 
-/** What the user is making of the answer, and what they made: `term` names the key term a flashcard is drafted from. */
+/** The note being made from the answer; `term` names the key term its flashcard is drafted from. */
 type Making =
   | { step: 'drafting' | 'failed'; title: string; content: string; term?: string }
   | { step: 'checking' | 'saving'; draft: NoteDraft; term?: string; unsaved?: boolean };
@@ -330,11 +330,11 @@ export function Explanation({
         <div role="group" aria-label="Key terms" className="study-ai-terms">
           <span className="study-ai-label">Key terms · make cards</span>
           <div className="study-ai-term-list">
-            {terms.map((term) => {
+            {terms.map((term, index) => {
               const done = madeTerm(term.title);
               return (
                 <button
-                  key={term.title}
+                  key={index}
                   type="button"
                   className="study-ai-term"
                   data-made={done || undefined}
