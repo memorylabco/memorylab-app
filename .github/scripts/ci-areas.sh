@@ -14,7 +14,7 @@ mobile='^ux/(mobileapp|core|storage)/'
 website='^ux/(website|core)/'
 # Browsers differ in storage, the tab locks and the messages between tabs. The private-window tests of v2's storage
 # screens skip Chromium.
-every_browser='^ux/(storage/|core/src/sync)|^ux/webapp-v2/(src/(storage|sync|storageScreens)/|src/notes/drafts\.tsx$|src/.*/browser/|.*\.browser\.ts$|package\.json$|playwright\.config\.ts$|vite\.config\.ts$)'
+every_browser='^ux/(storage/|core/src/sync)|^ux/webapp-v2/(src/(storage|sync|storageScreens)/|src/notes/drafts\.tsx$|(.*/)?browser/|.*\.browser\.ts$|package\.json$|playwright\.config\.ts$|vite\.config\.ts$)'
 
 paths=$(cat)
 
