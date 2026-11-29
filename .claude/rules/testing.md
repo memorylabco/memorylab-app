@@ -16,5 +16,9 @@ paths:
 - **Keep tests that need the content API in `*.api.test.ts` or
   `emulator.browser.ts`,** reading its URL from `CONTENT_API_URL`. This
   repository's CI runs neither against an API.
+- **Render the phone's app with `renderRouter` and `act` from
+  `ux/mobileapp/src/test/router.ts`, not `expo-router/testing-library`.** It
+  loads every screen on import, which the first test would otherwise do within
+  its timeout.
 - **Destroy every ProseMirror or TipTap editor a test creates.** ProseMirror
   flushes DOM changes on a timer, which can fire after jsdom is gone.
