@@ -1,0 +1,176 @@
+.connections {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 28px 40px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-18);
+  color: var(--color-ink);
+}
+
+.connections-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.connections-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.connections-heading h1 {
+  margin: 0;
+  font-size: var(--text-32);
+  line-height: var(--leading-32);
+  letter-spacing: -0.5px;
+}
+
+.connections-heading p {
+  margin: 0;
+  font-size: var(--text-14);
+  color: var(--color-secondary);
+}
+
+.connections-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.connections-search {
+  box-sizing: border-box;
+  height: var(--control-md);
+  width: 220px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-12);
+  background: var(--color-card);
+  color: var(--color-secondary);
+}
+
+.connections-search:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.connections-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-14);
+}
+
+.connections-orphans .ml-switch-row {
+  flex-wrap: nowrap;
+  min-height: var(--control-md);
+}
+
+.connections-orphans .ml-switch-text {
+  flex: 0 0 auto;
+}
+
+.connections-orphans .ml-switch-label {
+  font-size: var(--text-14);
+}
+
+.connections-error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--text-14);
+}
+
+.connections-graph {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  max-height: calc(100vh - 220px);
+  min-height: 360px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-24);
+  overflow: hidden;
+}
+
+.connections-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+/* Out of sight, at the top of the graph, so focusing a note never scrolls the page past it. */
+.connections-list {
+  top: 0;
+  left: 0;
+}
+
+.connections-empty {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-secondary);
+  font-size: var(--text-14);
+  pointer-events: none;
+}
+
+.connections-zoom {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.connections-key {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: 6px 12px;
+  border-radius: var(--radius-10);
+  background: var(--color-card);
+  font-size: var(--text-12);
+  color: var(--color-body);
+}
+
+.connections-key > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.connections-key-note,
+.connections-key-unwritten {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+}
+
+.connections-key-note {
+  background: var(--color-strong-border);
+}
+
+.connections-key-unwritten {
+  border: 1.5px dashed var(--color-secondary);
+}

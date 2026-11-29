@@ -46,6 +46,7 @@ import {
 import { applyStudyAiChanges, undoStudyAiChanges } from '../agent/changes';
 import { archiveContent } from '../archive/archiveContent';
 import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
+import { connectionsContent, writeLinkedNote } from '../connections/connectionsContent';
 import { deckContent, deckSearch } from '../decks/deckContent';
 import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck } from '../decks/deckWrites';
 import { frameContent } from '../frame/frameContent';
@@ -68,6 +69,7 @@ export const reads = {
   archiveContent,
   archivedDecks,
   archivedNotes,
+  connectionsContent,
   deckContent,
   decks,
   decksByTopic,
@@ -145,6 +147,7 @@ export const writes = {
   unarchivePage,
   undoStudyAiChanges,
   updateDocument,
+  writeLinkedNote,
 };
 
 /** Writes to the Study AI's own tables, which no screen reads and sync never sends, so they make no tab read again and start no sync. */
