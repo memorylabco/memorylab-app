@@ -1,0 +1,34 @@
+import { expect, test } from '../storage/browser/fixtures';
+
+test('clicking a note on the graph opens it', async ({ tabs }) => {
+  const tab = await tabs.openApp('/connections');
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
+  const graph = tab.page.getByRole('img', { name: /^Graph of/ });
+  await expect(graph).toHaveAccessibleName('Graph of 1 note');
+
+  const box = (await graph.boundingBox())!;
+  await tab.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+  await expect.poll(() => tab.path()).toBe('/notes/n1');
+});
+
+test('dragging the graph moves it without opening a note', async ({ tabs }) => {
+  const tab = await tabs.openApp('/connections');
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
+  const graph = tab.page.getByRole('img', { name: /^Graph of/ });
+  await expect(graph).toHaveAccessibleName('Graph of 1 note');
+  const box = (await graph.boundingBox())!;
+  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+
+  await tab.page.mouse.move(centre.x + 120, centre.y + 80);
+  await tab.page.mouse.down();
+  await tab.page.mouse.move(centre.x + 20, centre.y + 30, { steps: 5 });
+  await tab.page.mouse.up();
+  await tab.page.mouse.click(centre.x, centre.y);
+  await expect.poll(() => tab.path()).toBe('/connections');
+
+  await tab.page.mouse.click(centre.x - 100, centre.y - 50);
+  await expect.poll(() => tab.path()).toBe('/notes/n1');
+});
