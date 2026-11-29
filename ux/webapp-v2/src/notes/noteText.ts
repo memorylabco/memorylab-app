@@ -21,8 +21,10 @@ const point = (content: string, links: Pointed) =>
 function pointedSince(base: NoteText, stored: NoteText): Pointed | undefined {
   if (base.title !== stored.title) return undefined;
   const links: Pointed = new Map();
-  for (const [, id, title] of stored.content.matchAll(POINTED)) {
-    if (base.content.includes(`[[${title}]]`)) links.set(title!, id!);
+  for (const [link, id, title] of stored.content.matchAll(POINTED)) {
+    if (base.content.includes(link) || !base.content.includes(`[[${title}]]`)) continue;
+    if (links.has(title!) && links.get(title!) !== id) return undefined;
+    links.set(title!, id!);
   }
   return links.size > 0 && point(base.content, links) === stored.content ? links : undefined;
 }
