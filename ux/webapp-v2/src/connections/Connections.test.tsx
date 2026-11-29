@@ -189,6 +189,19 @@ describe('Connections', () => {
     expect(app.stored(respiration)?.content).toBe(`Then the [[${written}|Krebs cycle]].`);
   });
 
+  it('links a note not written yet by its title as typed, dollar signs and all', async () => {
+    const budget = app.note({ title: 'Budget', content: 'See [[Cost $& benefit]] and [[Cost $& benefit]].' });
+    const view = await openConnections();
+    const user = userEvent.setup();
+
+    await user.click(await within(graphList()).findByRole('button', { name: 'Cost $& benefit (not written yet)' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Write it' }));
+
+    await waitFor(() => expect(view.path()).toMatch(/^\/notes\/(?!new)/));
+    const written = view.path().slice('/notes/'.length);
+    expect(app.stored(budget)?.content).toBe(`See [[${written}|Cost $& benefit]] and [[${written}|Cost $& benefit]].`);
+  });
+
   it('writes nothing when writing a note not written yet is cancelled', async () => {
     const mitochondria = app.note({ title: 'Mitochondria', content: 'See [[Krebs cycle]].' });
     const view = await openConnections();

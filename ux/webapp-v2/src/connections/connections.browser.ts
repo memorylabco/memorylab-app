@@ -34,3 +34,23 @@ test('dragging the graph moves it without opening a note', async ({ tabs }) => {
   await tab.page.mouse.click(centre.x - 100, centre.y - 50);
   await expect.poll(() => tab.path()).toBe('/notes/n1');
 });
+
+test('a press on a note that the browser cancels opens nothing', async ({ tabs }) => {
+  const tab = await tabs.openApp('/connections');
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
+  const graph = tab.page.getByRole('img', { name: /^Graph of/ });
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+  const pressed = graph.evaluate(
+    (canvas) => new Promise<number>((resolve) => canvas.addEventListener('pointerdown', (event) => resolve((event as PointerEvent).pointerId), { once: true })),
+  );
+  const box = (await graph.boundingBox())!;
+
+  await tab.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await tab.page.mouse.down();
+  await graph.dispatchEvent('pointercancel', { pointerId: await pressed, bubbles: true });
+  await tab.page.mouse.up();
+
+  await tab.page.waitForTimeout(500);
+  expect(await tab.path()).toBe('/connections');
+});
