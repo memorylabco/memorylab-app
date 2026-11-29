@@ -41,7 +41,7 @@ const [{ output }] = await build({
         replacement: path.join(app, 'node_modules/@10play/tentap-editor/src/webEditorUtils/index.ts'),
       },
     ],
-    // The web apps' React 18 sits at the repository root, where @tiptap/react would find it.
+    // A React 18 sits at the repository root, where @tiptap/react would find it.
     dedupe: ['react', 'react-dom'],
   },
   build: {

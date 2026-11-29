@@ -4,8 +4,8 @@ import CssBaseline from '@mui/material/CssBaseline';
 import { Box, Typography, Button } from '@mui/material';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import theme from '../../theme';
-import NoteCreator from '@shared/components/deck/NoteCreator';
-import InlineNoteInput from '@shared/components/deck/InlineNoteInput';
+import NoteCreator from '@v1/components/deck/NoteCreator';
+import InlineNoteInput from '@v1/components/deck/InlineNoteInput';
 
 const CreateNoteSimulationInner = () => {
   const [open, setOpen] = useState(false);

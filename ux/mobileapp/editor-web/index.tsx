@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { BridgeExtension, EditorContent, useTenTap } from '@10play/tentap-editor';
 import { boot } from '@10play/tentap-editor/src/web/runtime';
-import { noteContentExtensions, toNoteEditorContent } from '../../shared/components/deck/extensions/noteContent';
+import { noteContentExtensions, toNoteEditorContent } from './extensions/noteContent';
 import { noteBridges } from '../src/editor/noteBridges';
 
 const withoutExtension = (bridge: BridgeExtension) =>

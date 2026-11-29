@@ -1,0 +1,9 @@
+{
+  "now": "2026-03-01T09:00:00.000Z",
+  "deck": { "id": "deck-cell-biology", "title": "Cell Biology" },
+  "title": "Mitochondria",
+  "content": "Mitochondria have two membranes. The matrix holds the Krebs cycle enzymes.",
+  "tags": ["organelles", "Energy"],
+  "flashcard": { "front": "Why is the inner membrane folded?", "back": "More surface area for ATP synthase" },
+  "cloze": { "text": "The matrix holds the {{Krebs cycle}} enzymes and its own {{DNA}}" }
+}

@@ -10,7 +10,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["vite/client", "node"],
-    // npm hoists Base UI beside v1's React 18 types; these keep every import on v2's React 19.
+    // npm hoists Base UI beside React 18's types; these keep every import on v2's React 19.
     "paths": {
       "react": ["./node_modules/@types/react"],
       "react/*": ["./node_modules/@types/react/*"],

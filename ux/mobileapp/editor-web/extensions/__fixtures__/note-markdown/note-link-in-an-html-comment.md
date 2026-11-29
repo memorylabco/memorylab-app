@@ -1,0 +1,1 @@
+Before <!-- [[id1|Topic A]] --> after.

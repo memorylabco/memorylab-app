@@ -16,7 +16,7 @@ module.exports = {
   transformIgnorePatterns: [expoPackages.replace('(?!(', '(?!(@10play|'), ...otherIgnored],
   // The app build runs the React Compiler, which babel-preset-expo turns on only for a caller that asks, as Metro does.
   transform: { [scripts]: [babelJest, { ...babel, caller: { ...babel.caller, supportsReactCompiler: true } }] },
-  // The web apps' React 18 sits at the repository root, where hoisted packages such as react-freeze would find it.
+  // A React 18 sits at the repository root, where hoisted packages such as react-freeze would find it.
   moduleNameMapper: {
     '^react$': react,
     '^react/(.*)$': `${react}/$1`,

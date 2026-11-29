@@ -3,7 +3,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import { Box, Typography } from '@mui/material';
 import theme from '../../theme';
-import NoteGraph from '@shared/components/graph/NoteGraph';
+import NoteGraph from '@v1/components/graph/NoteGraph';
 
 const MOCK_NOTES = [
   { id: 'n1',  title: 'Spaced Repetition',    content: '[[n2|Active Recall]] drives retention. See [[n3|Memory Palace]] and [[n4|Forgetting Curve]].' },

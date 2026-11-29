@@ -3,7 +3,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import { Box } from '@mui/material';
 import theme from '../../theme';
-import FlashCard from '@shared/revision/FlashCard';
+import FlashCard from '@v1/revision/FlashCard';
 
 const DEMO_NOTE = {
   id: 'flashcard-demo',

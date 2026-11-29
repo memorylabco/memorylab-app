@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Box, Typography } from '@mui/material';
-import NoteGraph from '@shared/components/graph/NoteGraph';
+import NoteGraph from '@v1/components/graph/NoteGraph';
 
 const MOCK_NOTES = [
   { id: 'n1', title: 'Growth Mindset',      content: 'Fuels [[n2|Deliberate Practice]] and shapes [[n3|Metacognition]].' },

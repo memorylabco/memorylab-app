@@ -1,0 +1,1 @@
+Read [the guide](https://example.com/notes?id=1&tab=2) and **[this](https://example.com)**.

@@ -3,11 +3,11 @@ import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import { Box } from '@mui/material';
 import theme from '../../theme';
-import RevisionCore from '@shared/revision/RevisionCore';
-import { NotificationProvider } from '@shared/components/notification/NotificationContext.jsx';
-import { SyncStatusProvider } from '@shared/contexts/SyncStatusContext.jsx';
-import { EncodePanelProvider } from '@shared/contexts/EncodePanelContext.jsx';
-import { NoteModalProvider } from '@shared/contexts/NoteModalContext.jsx';
+import RevisionCore from '@v1/revision/RevisionCore';
+import { NotificationProvider } from '@v1/components/notification/NotificationContext.jsx';
+import { SyncStatusProvider } from '@v1/contexts/SyncStatusContext.jsx';
+import { EncodePanelProvider } from '@v1/contexts/EncodePanelContext.jsx';
+import { NoteModalProvider } from '@v1/contexts/NoteModalContext.jsx';
 
 const DEMO_NOTES = [
   {

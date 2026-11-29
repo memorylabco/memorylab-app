@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Box } from '@mui/material';
-import RevisionCore from '@shared/revision/RevisionCore';
+import RevisionCore from '@v1/revision/RevisionCore';
 
 const due = { nextReviewDate: new Date(Date.now() - 1000).toISOString() };
 

@@ -12,8 +12,8 @@ import { signedIn } from './test/signedIn';
 
 const { openPages }: typeof import('../__mocks__/react-native-webview') = require('react-native-webview');
 
-// What the web's deck page stores for the same input, recorded by ux/shared's RevisionNoteEditor test.
-const fixtures = path.join(__dirname, '../../shared/components/modals/__fixtures__/captured-note');
+// What v1's deck page stored for the same input.
+const fixtures = path.join(__dirname, '../../core/fixtures/captured-note');
 const input = JSON.parse(fs.readFileSync(path.join(fixtures, 'input.json'), 'utf8'));
 const webStored = JSON.parse(fs.readFileSync(path.join(fixtures, 'stored.json'), 'utf8'));
 
