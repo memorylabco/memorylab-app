@@ -1,0 +1,72 @@
+name: Deploy to production
+
+# Run by hand from the Actions tab, choosing the branch, tag or commit to release:
+#   website      https://www.memorylab.co       (Static Web App memorylab-website-test)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to deploy
+        type: choice
+        options:
+          - website
+        default: website
+      ref:
+        description: Tag or commit to deploy. Empty deploys the branch chosen above, as it was when the run started
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Pin the release to one commit before anything waits, so a branch that
+  # moves while a deploy queues does not change what ships.
+  resolve:
+    name: Resolve commit
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # One deploy per target runs at a time. GitHub keeps one waiting run per
+  # group, so a newer run for the same target replaces one still waiting.
+  website:
+    name: Deploy website to production
+    needs: resolve
+    if: inputs.target == 'website'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production-website
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Production's URLs come from ux/website/.env.production.
+      - name: Build website
+        run: npm run build --workspace=ux/website
+
+      - name: Deploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_YELLOW_BUSH_0087B0D00 }}
+          action: upload
+          app_location: ux/website/dist
+          skip_app_build: true
