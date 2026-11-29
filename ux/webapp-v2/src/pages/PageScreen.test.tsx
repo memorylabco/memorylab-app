@@ -94,10 +94,7 @@ const family: Seed = {
 };
 
 async function openOptions(user = userEvent.setup()) {
-  const options = () => screen.getByRole('button', { name: 'Page options' });
-  // The options stay disabled until the page is read.
-  await waitFor(() => expect(options()).toBeEnabled());
-  await user.click(options());
+  await user.click(await screen.findByRole('button', { name: 'Page options' }));
   return user;
 }
 
@@ -278,7 +275,6 @@ describe('a new page', () => {
 describe('Move to…', () => {
   it('offers the other pages, nested, but neither the page nor any page beneath it', async () => {
     openApp('/pages/week-3', family);
-    await shownIn('Thesis reading');
     const user = await openOptions();
 
     await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
@@ -329,7 +325,6 @@ describe('Move to…', () => {
 describe('archiving and deleting a page', () => {
   it('archives it with its sub-pages, and goes to the page it was in', async () => {
     const app = openApp('/pages/week-3', family);
-    await shownIn('Thesis reading');
     const user = await openOptions();
 
     await user.click(await screen.findByRole('menuitem', { name: /^Archive page/ }));
@@ -353,7 +348,6 @@ describe('archiving and deleting a page', () => {
 
   it('deletes it with its sub-pages once you confirm, and goes to the page it was in', async () => {
     const app = openApp('/pages/week-3', family);
-    await shownIn('Thesis reading');
     const user = await openOptions();
     await user.click(await screen.findByRole('menuitem', { name: 'Delete page…' }));
 
