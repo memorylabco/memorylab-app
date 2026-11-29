@@ -132,7 +132,10 @@ test('runs a quiz on a deck in this browser, writes nothing to its notes, and ke
   await page.screenshot({ path: testInfo.outputPath('quiz-thread.png') });
 
   const after = await tab.read('allNotes', 'alice');
-  for (const note of before) expect(after.find((n) => n.id === note.id)).toEqual(note);
+  // Sync gives each note an ETag while the quiz runs.
+  for (const note of before) {
+    expect({ ...after.find((n) => n.id === note.id), serverEtag: undefined }).toEqual({ ...note, serverEtag: undefined });
+  }
   expect(await tab.read('reviews', 'alice')).toEqual([]);
   expect(presets).toEqual(['quiz-questions', 'quiz-marking']);
 });
