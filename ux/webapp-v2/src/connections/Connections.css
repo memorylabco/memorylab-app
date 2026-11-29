@@ -112,6 +112,12 @@
   touch-action: none;
 }
 
+/* Out of sight, at the top of the graph, so focusing a note never scrolls the page past it. */
+.connections-list {
+  top: 0;
+  left: 0;
+}
+
 .connections-empty {
   position: absolute;
   inset: 0;

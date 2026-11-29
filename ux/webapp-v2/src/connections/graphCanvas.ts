@@ -273,17 +273,24 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
     gesture.last = point;
   };
 
-  const onPointerUp = (event: PointerEvent) => {
+  function release(event: PointerEvent) {
     const done = gesture;
     gesture = null;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-    if (!done?.body) return;
+    if (!done?.body) return null;
     done.body.fx = null;
     done.body.fy = null;
     simulation?.alphaTarget(0);
     canvas.style.cursor = 'pointer';
-    if (!done.moved) onOpen(done.body.node);
+    return done;
+  }
+
+  const onPointerUp = (event: PointerEvent) => {
+    const done = release(event);
+    if (done?.body && !done.moved) onOpen(done.body.node);
   };
+
+  const onPointerCancel = (event: PointerEvent) => void release(event);
 
   const onWheel = (event: WheelEvent) => {
     event.preventDefault();
@@ -319,7 +326,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
-  canvas.addEventListener('pointercancel', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerCancel);
   canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
@@ -379,6 +386,8 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
     },
     focus(id) {
       focused = id === null ? null : (bodies.find((body) => body.id === id) ?? null);
+      // The note marked is the one the pointer or the keyboard came to last.
+      if (focused) hovered = null;
       if (focused && viewed) {
         const left = view.x + (focused.x ?? 0) * view.k;
         const top = view.y + (focused.y ?? 0) * view.k;
@@ -397,7 +406,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerCancel);
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('wheel', onWheel);
     },

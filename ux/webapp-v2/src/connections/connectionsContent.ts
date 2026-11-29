@@ -40,7 +40,7 @@ export function writeLinkedNote(db: Database, userId: string, id: string, title:
   const pending = `[[${title}]]`;
   for (const note of [...allNotes(db, userId), ...archivedNotes(db, userId)]) {
     if (typeof note.content === 'string' && note.content.includes(pending)) {
-      updateDocument(db, userId, note.id, { content: note.content.replaceAll(pending, `[[${id}|${title}]]`) });
+      updateDocument(db, userId, note.id, { content: note.content.split(pending).join(`[[${id}|${title}]]`) });
     }
   }
 }

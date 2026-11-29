@@ -39,7 +39,7 @@ export function ConnectionsGraph({ graph, onOpen }: { graph: Graph; onOpen: (nod
   return (
     <div className="connections-graph">
       <canvas ref={canvasRef} role="img" aria-label={`Graph of ${plural(graph.nodes.length, 'note')}`} className="connections-canvas" />
-      <ul aria-label="Notes in the graph" className="ml-visually-hidden">
+      <ul aria-label="Notes in the graph" className="ml-visually-hidden connections-list">
         {graph.nodes.map((node) => (
           <li key={node.id}>
             <button
