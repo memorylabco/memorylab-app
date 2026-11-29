@@ -218,7 +218,7 @@ function useMaking(ai: StudyAi) {
     setMaking(null);
   };
 
-  const shown: ReactNode = (
+  const cards: ReactNode = (
     <>
       {made.map((one) => (
         <ReviewedChanges key={one.batch} results={[savedResult(one, decks)]} undo={ai.undoState(one.batch)} onUndo={() => void ai.undo(one.batch)} />
@@ -255,13 +255,13 @@ function useMaking(ai: StudyAi) {
 
   const madeTerm = (term: string) => made.some((one) => one.term === term && ai.undoState(one.batch)?.status !== 'undone');
 
-  return { userId, decks, making, shown, madeTerm, draftFlashcard, check: (draft: NoteDraft) => setMaking({ step: 'checking', draft }) };
+  return { userId, decks, making, cards, madeTerm, draftFlashcard, check: (draft: NoteDraft) => setMaking({ step: 'checking', draft }) };
 }
 
 /** An answer, with the notes it read, and what can be made of it: a note, a flashcard on a new note, or a copy. */
 export function Answer({ message, ai, title, online }: { message: AnswerMessage; ai: StudyAi; title: string; online: boolean }) {
   const toast = useToast();
-  const { userId, decks, making, shown, draftFlashcard, check } = useMaking(ai);
+  const { userId, decks, making, cards, draftFlashcard, check } = useMaking(ai);
   const text = withoutWebLinks(message.content).trim();
   const copy = () =>
     navigator.clipboard.writeText(text).then(
@@ -285,7 +285,7 @@ export function Answer({ message, ai, title, online }: { message: AnswerMessage;
           <CopyIcon />
         </Button>
       </div>
-      {shown}
+      {cards}
     </div>
   );
 }
@@ -308,7 +308,7 @@ export function Explanation({
   onQuiz?: () => void;
 }) {
   const { user } = useAuth();
-  const { userId, decks, making, shown, madeTerm, draftFlashcard, check } = useMaking(ai);
+  const { userId, decks, making, cards, madeTerm, draftFlashcard, check } = useMaking(ai);
   const [terms, setTerms] = useState<{ title: string; content: string }[]>([]);
   const text = withoutWebLinks(message.content).trim();
 
@@ -359,7 +359,7 @@ export function Explanation({
           </Button>
         )}
       </div>
-      {shown}
+      {cards}
     </div>
   );
 }

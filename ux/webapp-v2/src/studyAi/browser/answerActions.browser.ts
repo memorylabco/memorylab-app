@@ -50,7 +50,7 @@ async function bothSchemes(page: Page, testInfo: TestInfo, name: string) {
 }
 
 async function cellBiology(tab: AppTab) {
-  await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology', customization: { color: '#FBA73B' } });
+  await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology' });
   await tab.write('createNote', 'alice', 'etc', { title: 'Electron transport chain', content: 'Pumps protons across.', tags: [], topicId: 'cells' });
   await tab.write('createNote', 'alice', 'mito', {
     title: 'Mitochondria — structure',
