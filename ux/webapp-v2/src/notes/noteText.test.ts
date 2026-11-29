@@ -31,6 +31,18 @@ describe('saveNoteText', () => {
     expect(getDocument(db, userId, 'n1')?.content).toBe('See [[krebs|Krebs cycle]], then [[ATP]] and [[krebs|Krebs cycle]] again.');
   });
 
+  it('saves over a text whose [[title]] link was pointed at a new note beside a link of that title to another note', () => {
+    const { db } = nodeStorage();
+    const both = { title: 'Mitochondria', content: 'See [[Krebs cycle]] and [[old|Krebs cycle]].' };
+    createNote(db, userId, 'n1', { ...both, tags: [], topicId: null });
+    writeLinkedNote(db, userId, 'krebs', 'Krebs cycle');
+
+    const saved = saveNoteText(db, userId, 'n1', { ...both, content: `${both.content} Mine.` }, { bases: [both], mayCreate: false });
+
+    expect(saved).toEqual({ kind: 'saved' });
+    expect(getDocument(db, userId, 'n1')?.content).toBe('See [[krebs|Krebs cycle]] and [[old|Krebs cycle]]. Mine.');
+  });
+
   it('keeps a text edited elsewhere besides the links pointed at their notes, and says so', () => {
     const db = linkedElsewhere();
     const elsewhere = { title: 'Mitochondria', content: 'See [[krebs|Krebs cycle]] and [[ATP]]. Edited elsewhere.' };
