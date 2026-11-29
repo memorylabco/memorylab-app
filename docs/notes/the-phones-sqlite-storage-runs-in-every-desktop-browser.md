@@ -25,7 +25,7 @@ recheck-when: "@sqlite.org/sqlite-wasm or drizzle-orm upgrades, the phone's migr
 
 ## Needs your input
 
-- **Check by hand that the database survives quitting your own Safari.** Safari's automation sessions keep website data only for the session, so no script could restart Safari and keep the data. Reload, tab hand-over and reopening in a new tab were checked in real Safari. Recommendation: run it once before the worker is built for real. In `spikes/sqlite-wasm`, run `npm install && npm run build && npm run preview`. Open `http://localhost:4173/?seed` in Safari and wait for "20000 records". Quit Safari with ⌘Q, then open `http://localhost:4173/?show`. It should show 20000 records on `opfs-sahpool`.
+- **Check by hand that the database survives quitting your own Safari.** Safari's automation sessions keep website data only for the session, so no script could restart Safari and keep the data. Reload, tab hand-over and reopening in a new tab were checked in real Safari. Recommendation: run it once before the worker is built for real. In `spikes/sqlite-wasm`, from `memorylabco/mono` at `ceaa1c94`, run `npm install && npm run build && npm run preview`. Open `http://localhost:4173/?seed` in Safari and wait for "20000 records". Quit Safari with ⌘Q, then open `http://localhost:4173/?show`. It should show 20000 records on `opfs-sahpool`.
 - **Decide how tab handling treats a holder the browser freezes in the background.** A frozen tab keeps its lock but answers nothing, so every other tab's calls would wait. The spike only closed tabs. Recommendation: make it a criterion of the worker's issue, for example by moving the database to the visible tab with `pauseVfs()` and `unpauseVfs()`, which the sahpool VFS provides for this hand-over.
 
 ## Reference
@@ -61,7 +61,7 @@ recheck-when: "@sqlite.org/sqlite-wasm or drizzle-orm upgrades, the phone's migr
   - Playwright's WebKit keeps OPFS in `~/Library/WebKit/org.webkit.Playwright/WebsiteData`, whatever profile directory it is given, so a database outlives its profile.
   - Safari's WebDriver returns an object's keys in another order. `storePush` compares documents as JSON, so documents a script passes back to it through WebDriver are never marked pushed.
   - A status check that reads every page before a timing, such as `pragma integrity_check`, warms the cache the first call is meant to be timed without.
-- **To reproduce:** in `spikes/sqlite-wasm`, run `npm install`, `npx playwright install firefox webkit`, then `npm run measure -- <chrome|msedge|firefox|webkit|safari> 5`. Safari needs `safaridriver --enable` and Develop → Allow Remote Automation. Each run writes `results/<browser>.json`.
+- **To reproduce:** in `spikes/sqlite-wasm`, which this repository doesn't hold (check out `memorylabco/mono` at `ceaa1c94`), run `npm install`, `npx playwright install firefox webkit`, then `npm run measure -- <chrome|msedge|firefox|webkit|safari> 5`. Safari needs `safaridriver --enable` and Develop → Allow Remote Automation. Each run writes `results/<browser>.json`.
 
 ## Limits
 

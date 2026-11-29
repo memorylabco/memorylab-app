@@ -23,7 +23,7 @@ recheck-when: 10tap upgrades, the web upgrades TipTap, or v1's InlineEditor.jsx 
 
 ## Needs your input
 
-- **Escaping in the web's editor, which the phone inherits.** Text typed between backticks, and text typed in angle brackets, is saved as written. On the next load it is read as code (which the web's schema leaves out) or as HTML, and lost. AI answers with inline code lose that text the same way. Recommendation: fix it in the web's editor, where both sides take it from. It is filed separately.
+Nothing.
 
 ## Reference
 
@@ -33,13 +33,10 @@ recheck-when: 10tap upgrades, the web upgrades TipTap, or v1's InlineEditor.jsx 
 - Fixtures: `ux/mobileapp/editor-web/extensions/__fixtures__/note-markdown/`, recorded from v1's extensions. Each `<name>.md` is what v1 saves for a case. A `<name>.reloaded.md` is what v1 saves after reloading a lossy case. The phone test expects the same.
 - Shared fixtures: `ux/core/fixtures/note-markdown/`. The web and the phone save each byte for byte, as v2 does.
 - `noteContentExtensions()` replaces StarterKit's code block and ordered list. TipTap 3.13's own write every code block with a three-backtick fence and every ordered list from `1.`.
-- Not round-tripped, on the web or the phone:
-  - backticks or angle brackets typed as text (lost on reload)
-  - empty paragraphs (collapse to one blank line)
+- Not round-tripped, on the web or the phone: empty paragraphs, which collapse to one blank line.
 
 ## Limits
 
 - Nothing ran on a device or simulator. The tests run the built page in jsdom through a fake `react-native-webview`, not in WKWebView or Android System WebView. The page targets ES2015 and keeps 10tap's polyfills for old Android WebViews.
-- `expo export` bundled the editor only when a route imported it. No screen uses it yet.
 - Typing, selection, the keyboard and a toolbar were not tested. One test edits a text node and checks `onChange`.
 - `WikiLink`'s `[[` suggestions, the placeholder and the AI co-writer are not in the phone's page. They have no schema, so markdown is unaffected.
