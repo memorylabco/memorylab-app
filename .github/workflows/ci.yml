@@ -24,6 +24,7 @@ jobs:
       web_v2: ${{ steps.areas.outputs.web_v2 }}
       mobile: ${{ steps.areas.outputs.mobile }}
       website: ${{ steps.areas.outputs.website }}
+      web_v2_every_browser: ${{ steps.areas.outputs.web_v2_every_browser }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,10 +41,8 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             # A pull request checks out its merge commit, whose first parent is the base branch.
             # Without --no-renames, a moved file lists only where it went, not where it came from.
-            git diff --no-renames --name-only HEAD^1 HEAD | bash .github/scripts/ci-areas.sh | tee -a "$GITHUB_OUTPUT"
-          else
-            printf 'web_v2=true\nmobile=true\nwebsite=true\n' | tee -a "$GITHUB_OUTPUT"
-          fi
+            git diff --no-renames --name-only HEAD^1 HEAD
+          fi | bash .github/scripts/ci-areas.sh "$EVENT" | tee -a "$GITHUB_OUTPUT"
 
   web_app_v2:
     name: Web app v2

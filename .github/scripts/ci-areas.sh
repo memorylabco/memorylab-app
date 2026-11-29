@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+event=${1:?usage: ci-areas.sh <event> < changed-paths}
+
+if [ "$event" != pull_request ]; then
+  printf 'web_v2=true\nmobile=true\nwebsite=true\nweb_v2_every_browser=true\n'
+  exit 0
+fi
+
 every_job='^(package\.json|package-lock\.json|\.github/workflows/ci\.yml)$|^\.github/scripts/'
 web_v2='^ux/(webapp-v2|core|storage)/'
 mobile='^ux/(mobileapp|core|storage)/'
 website='^ux/(website|core)/'
+# Browsers differ in storage, the tab locks and the messages between tabs. The private-window tests of v2's storage
+# screens skip Chromium.
+every_browser='^ux/(storage/|core/src/sync)|^ux/webapp-v2/(src/(storage|sync|storageScreens)/|src/notes/drafts\.tsx$|src/.*/browser/|.*\.browser\.ts$|package\.json$|playwright\.config\.ts$|vite\.config\.ts$)'
 
 paths=$(cat)
 
@@ -15,3 +25,4 @@ needs() {
 echo "web_v2=$(needs "$web_v2")"
 echo "mobile=$(needs "$mobile")"
 echo "website=$(needs "$website")"
+echo "web_v2_every_browser=$(needs "$every_browser")"
