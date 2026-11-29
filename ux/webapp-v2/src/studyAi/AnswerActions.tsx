@@ -170,10 +170,11 @@ const savedResult = (made: Made, decks: ContentDocument[]): Result => {
 };
 
 /** Makes new notes from an answer, each checked first and saved as a batch Undo takes back. */
-function useMaking(ai: StudyAi) {
+function useMaking(ai: StudyAi, online: boolean) {
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const decks = useQuery('decks', userId).data ?? [];
+  const archived = useQuery('archivedDecks', userId).data ?? [];
   const [making, setMaking] = useState<Making | null>(null);
   const [made, setMade] = useState<Made[]>([]);
   const saving = useRef(false);
@@ -218,6 +219,11 @@ function useMaking(ai: StudyAi) {
     setMaking(null);
   };
 
+  const check = (draft: NoteDraft) => {
+    drafting.current?.abort();
+    setMaking({ step: 'checking', draft });
+  };
+
   const cards: ReactNode = (
     <>
       {made.map((one) => (
@@ -231,7 +237,7 @@ function useMaking(ai: StudyAi) {
       {making?.step === 'failed' && (
         <div className="study-ai-making-failed">
           <p role="alert">Study AI couldn’t draft a flashcard.</p>
-          <Button size="sm" onClick={() => draftFlashcard(making.title, making.content, making.term)}>
+          <Button size="sm" disabled={!online} onClick={() => draftFlashcard(making.title, making.content, making.term)}>
             Try again
           </Button>
           <Button size="sm" variant="ghost" onClick={cancel}>
@@ -255,64 +261,28 @@ function useMaking(ai: StudyAi) {
 
   const madeTerm = (term: string) => made.some((one) => one.term === term && ai.undoState(one.batch)?.status !== 'undone');
 
-  return { userId, decks, making, cards, madeTerm, draftFlashcard, check: (draft: NoteDraft) => setMaking({ step: 'checking', draft }) };
-}
-
-/** An answer, with the notes it read, and what can be made of it: a note, a flashcard on a new note, or a copy. */
-export function Answer({ message, ai, title, online }: { message: AnswerMessage; ai: StudyAi; title: string; online: boolean }) {
-  const toast = useToast();
-  const { userId, decks, making, cards, draftFlashcard, check } = useMaking(ai);
-  const text = withoutWebLinks(message.content).trim();
-  const copy = () =>
-    navigator.clipboard.writeText(text).then(
-      () => toast.show({ title: 'Answer copied' }),
-      () => toast.show({ title: 'Couldn’t copy the answer.' }),
-    );
-  return (
-    <div role="group" aria-label="Answer" className="study-ai-answer-block">
-      <Reply markdown={message.content} />
-      <Sources userId={userId} message={message} decks={decks} />
-      <div className="study-ai-actions">
-        <Button size="sm" disabled={!online || making?.step === 'drafting'} onClick={() => draftFlashcard(title, text)}>
-          <CardsIcon />
-          Make a flashcard
-        </Button>
-        <Button size="sm" onClick={() => check({ title, content: text, deckId: null })}>
-          <NewNoteIcon />
-          Save as note
-        </Button>
-        <Button size="sm" iconOnly aria-label="Copy answer" onClick={() => void copy()}>
-          <CopyIcon />
-        </Button>
-      </div>
-      {cards}
-    </div>
-  );
+  return {
+    userId,
+    chipDecks: [...decks, ...archived],
+    drafting: making?.step === 'drafting',
+    // A save in flight ends by clearing the draft, so nothing else starts one meanwhile.
+    saving: making?.step === 'saving',
+    cards,
+    madeTerm,
+    draftFlashcard,
+    check,
+  };
 }
 
 /** Up to the first ten words of the selection, as the title of a note made from its explanation. */
 const quoteTitle = (quote: string) => quote.trim().split(/\s+/).slice(0, 10).join(' ');
 
-/** An explanation of a selection, with its key terms to draft flashcards from, Save as note and Quiz me on this. */
-export function Explanation({
-  message,
-  ai,
-  quote,
-  online,
-  onQuiz,
-}: {
-  message: AnswerMessage;
-  ai: StudyAi;
-  quote: string;
-  online: boolean;
-  onQuiz?: () => void;
-}) {
+function KeyTerms({ text, online, busy, made, onDraft }: { text: string; online: boolean; busy: boolean; made: (term: string) => boolean; onDraft: (term: { title: string; content: string }) => void }) {
   const { user } = useAuth();
-  const { userId, decks, making, cards, madeTerm, draftFlashcard, check } = useMaking(ai);
   const [terms, setTerms] = useState<{ title: string; content: string }[]>([]);
-  const text = withoutWebLinks(message.content).trim();
 
   useEffect(() => {
+    setTerms([]);
     if (!online || !user) return;
     const controller = new AbortController();
     extractNotes(authorisedFetch(contentApiUrl, user.idToken), text, controller.signal).then(
@@ -322,43 +292,90 @@ export function Explanation({
     return () => controller.abort();
   }, [text, online, user]);
 
+  if (!online || terms.length === 0) return null;
   return (
-    <div role="group" aria-label="Explanation" className="study-ai-answer-block">
+    <div role="group" aria-label="Key terms" className="study-ai-terms">
+      <span className="study-ai-label">Key terms · make cards</span>
+      <div className="study-ai-term-list">
+        {terms.map((term, index) => {
+          const done = made(term.title);
+          return (
+            <button key={index} type="button" className="study-ai-term" data-made={done || undefined} disabled={done || busy} onClick={() => onDraft(term)}>
+              {done ? '✓' : '+'} {term.title}
+            </button>
+          );
+        })}
+      </div>
+      <span className="study-ai-hint">Each one drafts a flashcard for you to check.</span>
+    </div>
+  );
+}
+
+/**
+ * An answer, with the notes it read, and what can be made of it: a flashcard on a new note, a note, or a copy. An
+ * explanation offers its key terms to draft flashcards from, a note, and a quiz on the selection instead.
+ */
+export function Answer({
+  message,
+  ai,
+  title,
+  online,
+  explaining,
+}: {
+  message: AnswerMessage;
+  ai: StudyAi;
+  title: string;
+  online: boolean;
+  /** Given for an explanation of a selection, whose actions it holds. */
+  explaining?: { quote: string; onQuiz?: () => void };
+}) {
+  const toast = useToast();
+  const { userId, chipDecks, drafting, saving, cards, madeTerm, draftFlashcard, check } = useMaking(ai, online);
+  const text = withoutWebLinks(message.content).trim();
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => toast.show({ title: 'Answer copied' }),
+      () => toast.show({ title: 'Couldn’t copy the answer.' }),
+    );
+  return (
+    <div role="group" aria-label={explaining ? 'Explanation' : 'Answer'} className="study-ai-answer-block">
       <Reply markdown={message.content} />
-      <Sources userId={userId} message={message} decks={decks} />
-      {terms.length > 0 && (
-        <div role="group" aria-label="Key terms" className="study-ai-terms">
-          <span className="study-ai-label">Key terms · make cards</span>
-          <div className="study-ai-term-list">
-            {terms.map((term, index) => {
-              const done = madeTerm(term.title);
-              return (
-                <button
-                  key={index}
-                  type="button"
-                  className="study-ai-term"
-                  data-made={done || undefined}
-                  disabled={done || !online || making?.step === 'drafting'}
-                  onClick={() => draftFlashcard(term.title, draftMarkdown(term.content), term.title)}
-                >
-                  {done ? '✓' : '+'} {term.title}
-                </button>
-              );
-            })}
+      <Sources userId={userId} message={message} decks={chipDecks} />
+      {explaining ? (
+        <>
+          <KeyTerms
+            text={text}
+            online={online}
+            busy={drafting || saving}
+            made={madeTerm}
+            onDraft={(term) => draftFlashcard(term.title, draftMarkdown(term.content), term.title)}
+          />
+          <div className="study-ai-actions">
+            <Button size="sm" disabled={saving} onClick={() => check({ title: quoteTitle(explaining.quote), content: text, deckId: null })}>
+              Save as note
+            </Button>
+            {explaining.onQuiz && (
+              <Button size="sm" disabled={!online} onClick={explaining.onQuiz}>
+                Quiz me on this
+              </Button>
+            )}
           </div>
-          <span className="study-ai-hint">Each one drafts a flashcard for you to check.</span>
+        </>
+      ) : (
+        <div className="study-ai-actions">
+          <Button size="sm" disabled={!online || drafting || saving} onClick={() => draftFlashcard(title, text)}>
+            <CardsIcon />
+            Make a flashcard
+          </Button>
+          <Button size="sm" disabled={saving} onClick={() => check({ title, content: text, deckId: null })}>
+            <NewNoteIcon />
+            Save as note
+          </Button>
+          <Button size="sm" iconOnly aria-label="Copy answer" onClick={() => void copy()}>
+            <CopyIcon />
+          </Button>
         </div>
       )}
-      <div className="study-ai-actions">
-        <Button size="sm" onClick={() => check({ title: quoteTitle(quote), content: text, deckId: null })}>
-          Save as note
-        </Button>
-        {onQuiz && (
-          <Button size="sm" disabled={!online} onClick={onQuiz}>
-            Quiz me on this
-          </Button>
-        )}
-      </div>
       {cards}
     </div>
   );

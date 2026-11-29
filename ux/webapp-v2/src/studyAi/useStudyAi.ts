@@ -15,7 +15,8 @@ import type { Session } from './session';
 
 export type Level = 'Simpler' | 'Standard' | 'Deeper';
 
-export type Explaining = { quote: string; source: string; level: Level };
+/** `sourceId` is the note or page the quote was selected in. */
+export type Explaining = { quote: string; source: string; sourceId?: string; level: Level };
 
 /** The run in flight: what it has written so far, and the steps it has taken. */
 export type Working = { text: string; steps: string[]; current: string };
@@ -58,6 +59,10 @@ function screenScope(place: Place, total: number): QuizScope | null {
   if (place.screen === 'page') return { kind: 'page', pageId: place.pageId, total };
   return null;
 }
+
+/** The note or page a selection on `place` was made in. */
+export const selectedIn = (place: Place): { sourceId?: string } =>
+  place.screen === 'note' ? { sourceId: place.noteId } : place.screen === 'page' ? { sourceId: place.pageId } : {};
 
 export type UndoState = { status: 'ready' } | { status: 'undoing' } | { status: 'undone'; kept: number } | { status: 'failed' };
 
@@ -314,7 +319,7 @@ export function useStudyAi({ place, online, thread }: { place: Place; online: bo
       setSentText(message);
       const id = await startThread(`Explain: ${shortQuote(quote)}`, current);
       if (!id) return;
-      setExplaining({ quote, source, level: 'Standard' });
+      setExplaining({ quote, source, ...selectedIn(place), level: 'Standard' });
       setHistory([]);
       setKept([]);
       await run(id, current, (callbacks) => session!.agent.sendMessage(message, id, { ...callbacks, attachments: sent }));

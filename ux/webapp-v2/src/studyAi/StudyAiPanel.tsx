@@ -9,13 +9,13 @@ import type { Place } from '../frame/place';
 import { QuizResult } from '../quiz/QuizResult';
 import { useQuiz } from '../quiz/QuizProvider';
 import { useQuery } from '../storage/StorageProvider';
-import { Answer, Explanation } from './AnswerActions';
+import { Answer } from './AnswerActions';
 import { Reply } from './Reply';
 import { useScreenContext, type ScreenContext } from './screenContext';
 import type { ThreadOutline } from './threads';
 import { ProposedChanges, ReviewedChanges } from './ChangesCard';
 import { useMainSelection } from './useMainSelection';
-import { useStudyAi, type Level, type StudyAi } from './useStudyAi';
+import { selectedIn, useStudyAi, type Explaining, type Level, type StudyAi } from './useStudyAi';
 import './StudyAi.css';
 
 const LEVELS: Level[] = ['Simpler', 'Standard', 'Deeper'];
@@ -83,7 +83,7 @@ function ContextChip({ context }: { context: ScreenContext }) {
   );
 }
 
-type Answering = { ai: StudyAi; online: boolean; title: string; onQuiz?: (quote: string) => void };
+type Answering = { ai: StudyAi; online: boolean; title: string; onQuiz?: (explaining: Explaining) => void };
 
 function Bubble({ message, explanation, answering }: { message: Message; explanation: boolean; answering: Answering }) {
   const { ai, online, title, onQuiz } = answering;
@@ -91,11 +91,16 @@ function Bubble({ message, explanation, answering }: { message: Message; explana
     case 'user':
       return <div className="study-ai-user">{message.content}</div>;
     case 'assistant': {
-      const quote = ai.explaining?.quote;
-      if (explanation && quote !== undefined) {
-        return <Explanation message={message} ai={ai} quote={quote} online={online} onQuiz={onQuiz && (() => onQuiz(quote))} />;
-      }
-      return <Answer message={message} ai={ai} title={title} online={online} />;
+      const explaining = explanation ? ai.explaining : null;
+      return (
+        <Answer
+          message={message}
+          ai={ai}
+          title={title}
+          online={online}
+          explaining={explaining ? { quote: explaining.quote, onQuiz: onQuiz && (() => onQuiz(explaining)) } : undefined}
+        />
+      );
     }
     case 'clarification-result':
       return (
@@ -119,9 +124,6 @@ function Bubble({ message, explanation, answering }: { message: Message; explana
       return null;
   }
 }
-
-const selectedIn = (place: Place) =>
-  place.screen === 'note' ? { sourceId: place.noteId } : place.screen === 'page' ? { sourceId: place.pageId } : {};
 
 type Result = Extract<Message, { role: 'operation-result' }>;
 
@@ -448,7 +450,9 @@ export function StudyAiPanel({
                 ai,
                 online,
                 title,
-                onQuiz: quiz ? (quote) => void quiz.start({ kind: 'selection', text: quote, ...selectedIn(place) }) : undefined,
+                onQuiz: quiz
+                  ? ({ quote, sourceId }) => void quiz.start({ kind: 'selection', text: quote, ...(sourceId ? { sourceId } : {}) })
+                  : undefined,
               }}
             />
             {ai.question && <Question question={ai.question} disabled={ai.busy || !online} onAnswer={(value) => ai.answer(value)} />}
