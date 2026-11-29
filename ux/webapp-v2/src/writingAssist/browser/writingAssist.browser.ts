@@ -85,7 +85,6 @@ test('takes ⌘J from the browser only when text is selected', async ({ api, con
   await expect.poll(askKeys).toEqual([false]);
   await expect(prompt(tab.page)).toHaveCount(0);
 
-  // 20 ms after the click, ProseMirror puts its own selection back over one the browser made that it hasn't read, unlike its select-all.
   await tab.page.keyboard.press('ControlOrMeta+a');
   await tab.ask();
 
