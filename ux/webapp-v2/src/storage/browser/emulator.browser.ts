@@ -1,4 +1,5 @@
-import { editNote, getDocument, syncContent, type Database } from '@memorylab/storage';
+import { localDate, schedulingSettings } from '@memorylab/core';
+import { dueNotes, editNote, getDocument, reviewDates, reviews, syncContent, type Database } from '@memorylab/storage';
 import { openDatabase } from '@memorylab/storage/test/nodeDatabase';
 import { randomUUID } from 'node:crypto';
 
@@ -12,12 +13,12 @@ test.use({ upstream: host, apiUser: user });
 test.skip(!host, 'Set CONTENT_API_URL to the sync test host, such as http://localhost:5080/api');
 
 /** The phone, on ux/storage's sync client and better-sqlite3. */
-function phone() {
-  const db: Database = openDatabase(`phone-${user}.db`);
+function phone(account = user) {
+  const db: Database = openDatabase(`phone-${account}.db`);
   const sync = () =>
-    syncContent(db, user, (path, init) => {
+    syncContent(db, account, (path, init) => {
       const headers = new Headers(init.headers);
-      headers.set('X-USER-AUTH', `test-user:${user}`);
+      headers.set('X-USER-AUTH', `test-user:${account}`);
       return fetch(`${host}${path}`, { ...init, headers });
     });
   return { db, sync };
@@ -48,6 +49,55 @@ test('a note written in v2 with the network off reaches the phone once the brows
   await v2.setVisible(true);
 
   await expect.poll(async () => (await v2.read('getDocument', user, 'n1'))?.title).toBe('Edited on the phone');
+});
+
+// The server sends dates back as it parsed them, which can drop trailing zeros from the milliseconds.
+const schedule = ({ nextReviewDate, fsrs }: Record<string, any>) => ({
+  nextReviewDate: Date.parse(nextReviewDate),
+  fsrs: fsrs && { ...fsrs, lastReviewAt: Date.parse(fsrs.lastReviewAt) },
+});
+
+test.describe('a revision done offline', () => {
+  test.use({ apiUser: async ({}, use) => use(`v2-revise-${randomUUID()}`) });
+
+  test('a note rated in v2 with the network off reaches the phone with its new schedule, review and review day once the browser reconnects', async ({
+    api,
+    apiUser: reviser,
+    tabs,
+  }) => {
+    api.accept('v2-token');
+    const v2 = await tabs.open({ token: 'v2-token', user: reviser });
+    await expect(v2.finished).toHaveText('true');
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+    await v2.write('createDocument', {
+      id: 'n1',
+      userId: reviser,
+      contentType: 'note',
+      ...note('Due for revision'),
+      reviewData: { nextReviewDate: yesterday },
+    });
+    const unsent = async () => (await v2.read('documentsToPush', reviser)).map((doc) => doc.id);
+    await expect.poll(unsent).toEqual([]);
+    const { db, sync } = phone(reviser);
+    await sync();
+    expect(dueNotes(db, reviser).map((due) => due.id)).toEqual(['n1']);
+
+    api.offline = true;
+    const time = new Date();
+    const { reviewData: rated } = await v2.write('saveRating', reviser, 'n1', 'Easy', schedulingSettings(), time);
+    const reviewId = `review-n1-${localDate(time)}`;
+    expect(await unsent()).toEqual(expect.arrayContaining(['n1', reviewId]));
+    api.offline = false;
+    await v2.online();
+    await expect.poll(unsent).toEqual([]);
+
+    await sync();
+    expect(schedule(getDocument(db, reviser, 'n1')?.reviewData)).toEqual(schedule(rated));
+    const received = reviews(db, reviser).map(({ id, noteId, rating }) => ({ id, noteId, rating }));
+    expect(received).toEqual([{ id: reviewId, noteId: 'n1', rating: 'Easy' }]);
+    expect(reviewDates(db, reviser)).toEqual([localDate(time)]);
+    expect(dueNotes(db, reviser)).toEqual([]);
+  });
 });
 
 test.describe('an account deleted while a request is on the server', () => {
