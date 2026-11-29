@@ -31,7 +31,7 @@ type NoteDraft = {
 /** What the user is making of the answer, and what they made: `term` names the key term a flashcard is drafted from. */
 type Making =
   | { step: 'drafting' | 'failed'; title: string; content: string; term?: string }
-  | { step: 'checking' | 'saving'; draft: NoteDraft; term?: string };
+  | { step: 'checking' | 'saving'; draft: NoteDraft; term?: string; unsaved?: boolean };
 
 type Made = { batch: string; draft: NoteDraft; term?: string };
 
@@ -93,6 +93,7 @@ function DraftCard({
   draft,
   decks,
   saving,
+  unsaved,
   onChange,
   onSave,
   onCancel,
@@ -100,6 +101,7 @@ function DraftCard({
   draft: NoteDraft;
   decks: ContentDocument[];
   saving: boolean;
+  unsaved?: boolean;
   onChange: (draft: NoteDraft) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -131,6 +133,11 @@ function DraftCard({
         )}
       </span>
       <span className="study-ai-hint">In {deck ? titleOf(deck) : 'Ungrouped'}</span>
+      {unsaved && (
+        <p role="alert" className="study-ai-failed">
+          Memory Lab couldn’t save this note. Try again.
+        </p>
+      )}
       <div className="study-ai-changes-actions">
         <Button variant="primary" disabled={saving || !ready} onClick={onSave}>
           {flashcard ? 'Save flashcard' : 'Save note'}
@@ -196,7 +203,7 @@ function useMaking(ai: StudyAi) {
       setMade((before) => [...before, { batch, draft, term }]);
       setMaking(null);
     } catch {
-      setMaking({ step: 'checking', draft, term });
+      setMaking({ step: 'checking', draft, term, unsaved: true });
     } finally {
       saving.current = false;
     }
@@ -233,6 +240,7 @@ function useMaking(ai: StudyAi) {
           draft={making.draft}
           decks={decks}
           saving={making.step === 'saving'}
+          unsaved={making.unsaved}
           onChange={(draft) => setMaking({ ...making, draft })}
           onSave={() => void save(making.draft, making.term)}
           onCancel={cancel}
