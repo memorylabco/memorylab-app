@@ -54,3 +54,24 @@ test('a press on a note that the browser cancels opens nothing', async ({ tabs }
   await tab.page.waitForTimeout(500);
   expect(await tab.path()).toBe('/connections');
 });
+
+test('a second pointer pressed during a press on a note leaves that press to open it', async ({ tabs }) => {
+  const tab = await tabs.openApp('/connections');
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
+  const graph = tab.page.getByRole('img', { name: /^Graph of/ });
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+  const pressed = graph.evaluate(
+    (canvas) => new Promise<number>((resolve) => canvas.addEventListener('pointerdown', (event) => resolve((event as PointerEvent).pointerId), { once: true })),
+  );
+  const box = (await graph.boundingBox())!;
+
+  await tab.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await tab.page.mouse.down();
+  const other = (await pressed) + 1;
+  await graph.dispatchEvent('pointerdown', { pointerId: other, button: 0, clientX: box.x + 40, clientY: box.y + 40, bubbles: true });
+  await graph.dispatchEvent('pointerup', { pointerId: other, button: 0, clientX: box.x + 40, clientY: box.y + 40, bubbles: true });
+  await tab.page.mouse.up();
+
+  await expect.poll(() => tab.path()).toBe('/notes/n1');
+});
