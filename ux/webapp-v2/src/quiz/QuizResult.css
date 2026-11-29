@@ -49,12 +49,6 @@
   background: var(--color-secondary);
 }
 
-.quiz-result-cards {
-  font-size: 13px;
-  font-weight: var(--weight-bold);
-  color: var(--color-success);
-}
-
 .quiz-result-answers {
   margin: 0;
   padding-left: var(--space-18);

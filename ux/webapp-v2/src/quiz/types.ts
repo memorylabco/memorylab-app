@@ -13,7 +13,7 @@ export type QuizScope =
 
 export type MaterialKind = 'note' | 'page' | 'selection';
 
-export type MaterialItem = { id: string; kind: MaterialKind; title: string; content: string; hasFlashcard: boolean };
+export type MaterialItem = { id: string; kind: MaterialKind; title: string; content: string };
 
 export type OtherNote = { id: string; title: string; content: string };
 
@@ -37,7 +37,6 @@ export type QuizQuestion = {
   answer: string;
   explanation: string;
   options: QuizOption[];
-  card: { front: string; back: string };
 };
 
 export type Outcome = 'right' | 'partly' | 'missed' | 'skipped';
@@ -51,5 +50,4 @@ export type QuizRecord = {
   scope: QuizScope;
   mode: QuizMode;
   questions: { question: string; source: string; outcome: Outcome; response?: string; answer: string }[];
-  cards: number;
 };

@@ -73,7 +73,7 @@ async function quizPresets(context: BrowserContext) {
   return sent;
 }
 
-test('runs a quiz on a deck in this browser, adds a gap’s card to its note, and keeps the result as a thread', async ({
+test('runs a quiz on a deck in this browser, writes nothing to its notes, and keeps the result as a thread', async ({
   api,
   context,
   tabs,
@@ -111,8 +111,7 @@ test('runs a quiz on a deck in this browser, adds a gap’s card to its note, an
   await page.screenshot({ path: testInfo.outputPath('quiz-question.png') });
 
   await quiz.getByRole('radio', { name: 'The cristae' }).click();
-  await quiz.getByRole('button', { name: 'Make a flashcard for this' }).click();
-  await expect(quiz.getByRole('button', { name: 'Flashcard added' })).toBeVisible();
+  await expect(quiz.getByRole('button', { name: /card/i })).toHaveCount(0);
   await quiz.getByRole('button', { name: 'Next question' }).click();
   await quiz.getByRole('textbox', { name: 'Your answer' }).fill('Muscles need more energy.');
   await quiz.getByRole('button', { name: 'Check answer' }).click();
@@ -120,6 +119,7 @@ test('runs a quiz on a deck in this browser, adds a gap’s card to its note, an
   await page.screenshot({ path: testInfo.outputPath('quiz-marked.png') });
   await quiz.getByRole('button', { name: 'See results' }).click();
   await expect(quiz.getByRole('heading', { name: '0 of 2 right' })).toBeVisible();
+  await expect(quiz.getByRole('button', { name: /card/i })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('quiz-summary.png') });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.screenshot({ path: testInfo.outputPath('quiz-summary-dark.png') });
@@ -131,13 +131,11 @@ test('runs a quiz on a deck in this browser, adds a gap’s card to its note, an
   await expect(panel.getByRole('button', { name: /Cell Biology quiz/ })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('quiz-thread.png') });
 
-  expect((await tab.read('getDocument', 'alice', 'krebs'))?.flashcard).toEqual({
-    front: 'Where does the Krebs cycle run?',
-    back: 'In the matrix.',
-    hint: '',
-  });
   const after = await tab.read('allNotes', 'alice');
-  for (const note of before) expect(after.find((n) => n.id === note.id)?.reviewData).toEqual(note.reviewData);
+  // Sync gives each note an ETag while the quiz runs.
+  for (const note of before) {
+    expect({ ...after.find((n) => n.id === note.id), serverEtag: undefined }).toEqual({ ...note, serverEtag: undefined });
+  }
   expect(await tab.read('reviews', 'alice')).toEqual([]);
   expect(presets).toEqual(['quiz-questions', 'quiz-marking']);
 });

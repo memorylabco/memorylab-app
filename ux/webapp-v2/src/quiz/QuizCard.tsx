@@ -12,8 +12,6 @@ import './Quiz.css';
 
 type Format = 'choices' | 'typed';
 
-type CardState = 'none' | 'adding' | 'added' | 'has' | 'gone' | 'failed';
-
 type Answer = {
   choicesShown: boolean;
   typed: string;
@@ -24,7 +22,6 @@ type Answer = {
   points?: MarkPoint[];
   marking: boolean;
   markFailed: boolean;
-  card: CardState;
 };
 
 const MODES: { mode: QuizMode; label: string; hint: string }[] = [
@@ -54,10 +51,6 @@ function verdict(answer: Answer) {
       return 'Here’s the answer';
   }
 }
-
-/** Why a gap's card can't be added to its note, if it can't. */
-const cardNote = (card: CardState, title: string) =>
-  card === 'has' ? `${title} has a flashcard` : card === 'gone' ? `${title} was deleted` : undefined;
 
 type Point = { kind: 'got' | 'missed' | 'wrong' | 'so' | 'info'; lead: string; text: string };
 
@@ -108,7 +101,6 @@ function Summary({
   questions,
   answers,
   online,
-  onAddAll,
   onAskWhy,
   onAgain,
   saveFailed,
@@ -116,14 +108,12 @@ function Summary({
   questions: QuizQuestion[];
   answers: Answer[];
   online: boolean;
-  onAddAll: () => void;
   onAskWhy: () => void;
   onAgain: () => void;
   saveFailed: boolean;
 }) {
   const right = answers.filter((answer) => answer.outcome === 'right').length;
   const gaps = questions.map((_, i) => i).filter((i) => answers[i]?.outcome !== 'right');
-  const pending = gaps.filter((i) => answers[i]!.card === 'none' || answers[i]!.card === 'failed');
   const strong = questions.filter((_, i) => answers[i]?.outcome === 'right').map((question) => question.topic);
   const gapLine =
     gaps.length === 0 ? 'No gaps this time.' : gaps.length === 1 ? 'One gap to work on.' : `${gaps.length} gaps to work on.`;
@@ -136,27 +126,17 @@ function Summary({
       {gaps.length > 0 && (
         <section className="quiz-gaps" aria-labelledby="quiz-gaps-label">
           <h4 id="quiz-gaps-label" className="quiz-label">
-            Gaps, as flashcard drafts
+            Gaps
           </h4>
-          {gaps.map((i) => {
-            const { card } = answers[i]!;
-            const source = questions[i]!.source;
-            const tag =
-              card === 'added'
-                ? 'Added to your notes'
-                : card === 'failed'
-                  ? 'Couldn’t add this card. Try again.'
-                  : (cardNote(card, source.title) ?? 'Flashcard draft');
-            return (
-              <div key={i} className="quiz-gap" data-added={card === 'added' || undefined}>
-                <span className="quiz-gap-text">
-                  <span className="quiz-gap-tag">{tag}</span>
-                  <span className="quiz-gap-card">{questions[i]!.card.front}</span>
-                </span>
-                <span className="quiz-gap-from">{`Question ${i + 1}`}</span>
-              </div>
-            );
-          })}
+          {gaps.map((i) => (
+            <div key={i} className="quiz-gap">
+              <span className="quiz-gap-text">
+                <span className="quiz-gap-tag">{questions[i]!.source.title}</span>
+                <span className="quiz-gap-question">{questions[i]!.question}</span>
+              </span>
+              <span className="quiz-gap-from">{`Question ${i + 1}`}</span>
+            </div>
+          ))}
         </section>
       )}
       {saveFailed && (
@@ -165,11 +145,6 @@ function Summary({
         </p>
       )}
       <div className="quiz-actions">
-        {pending.length > 0 && (
-          <button type="button" className="quiz-button quiz-accent" onClick={onAddAll}>
-            {pending.length === 1 ? 'Add the card' : `Add ${pending.length} cards`}
-          </button>
-        )}
         <button type="button" className="quiz-button quiz-outline" disabled={saveFailed} onClick={onAskWhy}>
           Ask why in Study AI
         </button>
@@ -248,7 +223,6 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   const [recordId] = useState(() => crypto.randomUUID());
   const latest = useRef<Answer[]>([]);
   const saved = useRef<Promise<string> | null>(null);
-  const summarised = useRef(false);
   const answerField = useId();
   const modeLabel = useId();
 
@@ -257,13 +231,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
     quiz.questions.then(
       (asked) => {
         if (stopped) return;
-        latest.current = asked.map((question) => ({
-          choicesShown: false,
-          typed: '',
-          marking: false,
-          markFailed: false,
-          card: question.source.kind === 'note' && question.source.hasFlashcard ? 'has' : 'none',
-        }));
+        latest.current = asked.map(() => ({ choicesShown: false, typed: '', marking: false, markFailed: false }));
         setAnswers(latest.current);
         setQuestions(asked);
       },
@@ -302,36 +270,15 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
         answer: question.answer,
       };
     }),
-    cards: latest.current.filter((answer) => answer.card === 'added').length,
   });
 
   const save = () => {
-    if (!summarised.current || !questions) return;
+    if (!questions) return;
     const saving = thread.save(record());
     saved.current = saving;
     saving.then(
       () => setSaveFailed(false),
       () => setSaveFailed(true),
-    );
-  };
-
-  const addCard = (i: number) => {
-    const question = questions![i]!;
-    const answer = latest.current[i]!;
-    if (answer.card !== 'none' && answer.card !== 'failed') return;
-    change(i, { card: 'adding' });
-    const gap = {
-      sourceId: question.source.id,
-      sourceKind: question.source.kind,
-      front: question.card.front,
-      back: question.card.back,
-    };
-    storage.write('addQuizCard', userId, gap).then(
-      (added) => {
-        change(i, { card: added === 'has-card' ? 'has' : added === 'no-note' ? 'gone' : 'added' });
-        save();
-      },
-      () => change(i, { card: 'failed' }),
     );
   };
 
@@ -367,7 +314,6 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
       setIndex(index + 1);
       return;
     }
-    summarised.current = true;
     setSummary(true);
     save();
   };
@@ -476,7 +422,6 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                     answers={answers}
                     online={online}
                     saveFailed={saveFailed}
-                    onAddAll={() => questions.forEach((_, i) => latest.current[i]!.outcome !== 'right' && addCard(i))}
                     onAskWhy={() => saved.current?.then(onAskWhy, () => setSaveFailed(true))}
                     onAgain={onAgain}
                   />
@@ -600,20 +545,6 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                           onClick={() => change(index, { choicesShown: true })}
                         >
                           Show choices
-                        </button>
-                      )}
-                      {marked && answer.outcome !== 'right' && (
-                        <button
-                          type="button"
-                          className="quiz-button quiz-dashed"
-                          data-added={answer.card === 'added' || undefined}
-                          disabled={answer.card !== 'none' && answer.card !== 'failed'}
-                          onClick={() => addCard(index)}
-                        >
-                          {answer.card === 'added'
-                            ? 'Flashcard added'
-                            : (cardNote(answer.card, question.source.title) ??
-                              (answer.card === 'failed' ? 'Couldn’t add it. Try again' : 'Make a flashcard for this'))}
                         </button>
                       )}
                       {marked && answer.as === 'typed' && (answer.outcome === 'partly' || answer.outcome === 'missed') && (

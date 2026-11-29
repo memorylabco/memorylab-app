@@ -31,7 +31,6 @@ export function QuizResult({ record }: { record: QuizRecord }) {
           <span key={i} data-outcome={question.outcome} />
         ))}
       </div>
-      {record.cards > 0 && <span className="quiz-result-cards">{`${plural(record.cards, 'flashcard')} added`}</span>}
       {open && (
         <ol id={answers} className="quiz-result-answers">
           {record.questions.map((question, i) => (

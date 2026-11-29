@@ -21,15 +21,12 @@ const titled = (doc: ContentDocument, fallback: string) => text(doc.title).trim(
 
 const noteText = (doc: ContentDocument) => stripNoteLinks(text(doc.content)).trim();
 
-const hasFlashcard = (doc: ContentDocument) => Boolean(doc.flashcard?.front || doc.flashcard?.back);
-
 function noteItem(doc: ContentDocument): MaterialItem {
   return {
     id: doc.id,
     kind: 'note',
     title: titled(doc, 'Untitled note'),
     content: noteText(doc).slice(0, ITEM_LENGTH),
-    hasFlashcard: hasFlashcard(doc),
   };
 }
 
@@ -137,7 +134,7 @@ export function quizMaterial(db: Database, userId: string, scope: QuizScope, sho
       const content = pageText(page, shown).slice(0, ITEM_LENGTH);
       if (!content) return null;
       const title = (shown?.id === page.id ? shown.title : text(page.title)).trim() || 'Untitled page';
-      const items: MaterialItem[] = [{ id: page.id, kind: 'page', title, content, hasFlashcard: false }];
+      const items: MaterialItem[] = [{ id: page.id, kind: 'page', title, content }];
       return { title, from: 'from the page', count: asked ?? 4, items, others: otherNotes(db, userId, items, []) };
     }
     case 'selection': {
@@ -152,7 +149,6 @@ export function quizMaterial(db: Database, userId: string, scope: QuizScope, sho
         kind,
         title,
         content,
-        hasFlashcard: kind === 'note' && hasFlashcard(source!),
       };
       const decks = kind === 'note' && typeof source!.topicId === 'string' ? [source!.topicId] : [];
       return { title, from: 'from your selection', count: 3, items: [item], others: otherNotes(db, userId, [item], decks) };

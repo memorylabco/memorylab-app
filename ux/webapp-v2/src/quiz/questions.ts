@@ -9,7 +9,6 @@ type Reply = {
   answer?: unknown;
   explanation?: unknown;
   options?: { text?: unknown; correct?: unknown; noteId?: unknown; why?: unknown }[];
-  card?: { front?: unknown; back?: unknown };
 };
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
@@ -50,7 +49,6 @@ function kept(reply: Reply, material: QuizMaterial, notes: Set<string>): QuizQue
     answer,
     explanation: text(reply.explanation) || answer,
     options: shuffle(shown),
-    card: { front: text(reply.card?.front) || question, back: text(reply.card?.back) || answer },
   };
 }
 

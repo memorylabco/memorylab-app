@@ -1,5 +1,5 @@
 import { initializeReviewData, type ContentDocument } from '@memorylab/core';
-import { deleteDocument, documentsToPush, getDocument, reviews, storePull, type Database } from '@memorylab/storage';
+import { documentsToPush, getDocument, reviews, storePull, type Database } from '@memorylab/storage';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
@@ -94,7 +94,7 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ce
   const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
   const userId = signedInId(firebase);
   ai = fakeAiEndpoint(contentApiUrl, (token) => firebase.verifyIdToken(token)?.id === userId);
-  const { db, storage, refuseNext, refuseNextRead } = testStorage();
+  const { db, storage, refuseNextRead } = testStorage();
   seed(db, userId);
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
@@ -108,7 +108,7 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ce
       </StorageProvider>
     </StrictMode>,
   );
-  return { db, userId, router, refuseNext, refuseNextRead };
+  return { db, userId, router, refuseNextRead };
 }
 
 const option = (text: string, correct: boolean, noteId: string, why = '') => ({ text, correct, noteId, why });
@@ -126,7 +126,6 @@ const KREBS = {
     option('The intermembrane space', false, 'etc', 'That’s where protons build up.'),
     option('The nucleus', false, 'nowhere', 'The nucleus holds the cell’s DNA.'),
   ],
-  card: { front: 'Where does the Krebs cycle run?', back: 'In the matrix.' },
 };
 
 const CRISTAE = {
@@ -141,7 +140,6 @@ const CRISTAE = {
     option('There’s more room for the Krebs cycle', false, 'krebs', 'The Krebs cycle runs in the matrix.'),
     option('Protons build up there', false, 'etc', 'Protons build up in the intermembrane space.'),
   ],
-  card: { front: 'What on the inner membrane makes ATP?', back: 'The electron transport chain.' },
 };
 
 const questions = (...asked: unknown[]) => completionReply(JSON.stringify({ questions: asked }));
@@ -406,7 +404,7 @@ describe('answering', () => {
     expect(within(quiz()).getByText('Right, with choices')).toBeInTheDocument();
     const result = await finish(user);
     expect(result).toHaveTextContent('0 of 1 right');
-    expect(within(quiz()).getByText('What on the inner membrane makes ATP?')).toBeInTheDocument();
+    expect(within(within(quiz()).getByRole('region', { name: 'Gaps' })).getByText(CRISTAE.question)).toBeInTheDocument();
   });
 
   it('asks in the format the Questions switch sets: Mixed, Quick check or Own words', async () => {
@@ -434,87 +432,69 @@ describe('answering', () => {
   });
 });
 
+const cardButton = () => within(quiz()).queryByRole('button', { name: /card/i });
+
 describe('a gap', () => {
-  it('becomes a flashcard on the note the question came from, waiting to be pushed', async () => {
-    const { db, userId } = openApp('/decks/cells');
-    const user = userEvent.setup();
-    await startDeckQuiz(user, KREBS);
-
-    await user.click(await within(quiz()).findByRole('button', { name: 'I don’t know' }));
-    await user.click(within(quiz()).getByRole('button', { name: 'Make a flashcard for this' }));
-
-    await waitFor(() =>
-      expect(getDocument(db, userId, 'krebs')?.flashcard).toEqual({
-        front: 'Where does the Krebs cycle run?',
-        back: 'In the matrix.',
-        hint: '',
-      }),
-    );
-    expect(getDocument(db, userId, 'krebs')).toMatchObject({
-      title: 'Krebs cycle',
-      content: 'Runs in the matrix.',
-      topicId: 'cells',
-    });
-    expect(documentsToPush(db, userId).map((doc) => doc.id)).toContain('krebs');
-    expect(within(quiz()).getByRole('button', { name: 'Flashcard added' })).toBeDisabled();
-  });
-
-  it('says so when its note was deleted while the quiz was open', async () => {
-    const { db, userId } = openApp('/decks/cells');
-    const user = userEvent.setup();
-    await startDeckQuiz(user, KREBS);
-    await user.click(await within(quiz()).findByRole('button', { name: 'I don’t know' }));
-
-    deleteDocument(db, userId, 'krebs');
-    await user.click(within(quiz()).getByRole('button', { name: 'Make a flashcard for this' }));
-
-    expect(await within(quiz()).findByRole('button', { name: 'Krebs cycle was deleted' })).toBeDisabled();
-  });
-
-  it('says when its card couldn’t be added from the summary, and adds it on a second try', async () => {
-    const { db, userId, refuseNext } = openApp('/decks/cells');
-    const user = userEvent.setup();
-    await startDeckQuiz(user, KREBS);
-    await user.click(await within(quiz()).findByRole('button', { name: 'I don’t know' }));
-    await finish(user);
-
-    refuseNext('addQuizCard');
-    await user.click(within(quiz()).getByRole('button', { name: 'Add the card' }));
-
-    expect(await within(quiz()).findByText('Couldn’t add this card. Try again.')).toBeInTheDocument();
-    await user.click(within(quiz()).getByRole('button', { name: 'Add the card' }));
-    await waitFor(() => expect(getDocument(db, userId, 'krebs')?.flashcard).toBeDefined());
-    expect(within(quiz()).getByText('Added to your notes')).toBeInTheDocument();
-  });
-
-  it('leaves the flashcard a note already has', async () => {
-    const card = { front: 'Krebs?', back: 'Matrix.', hint: '' };
-    const { db, userId } = openApp('/decks/cells', (db, userId) => cellBiology(db, userId, { krebs: { flashcard: card } }));
-    const user = userEvent.setup();
-    await startDeckQuiz(user, KREBS);
-
-    await user.click(await within(quiz()).findByRole('button', { name: 'I don’t know' }));
-
-    expect(within(quiz()).getByRole('button', { name: 'Krebs cycle has a flashcard' })).toBeDisabled();
-    expect(getDocument(db, userId, 'krebs')?.flashcard).toEqual(card);
-  });
-});
-
-describe('a whole quiz', () => {
-  it('changes no revision dates, and writes no review', async () => {
-    const { db, userId } = openApp('/decks/cells');
+  it('offers no flashcard, during the quiz or after it', async () => {
+    openApp('/decks/cells');
     const user = userEvent.setup();
     await startDeckQuiz(user, KREBS, CRISTAE);
 
     await user.click(await within(quiz()).findByRole('radio', { name: 'The cristae' }));
-    await user.click(within(quiz()).getByRole('button', { name: 'Make a flashcard for this' }));
+    expect(cardButton()).not.toBeInTheDocument();
+    await user.click(within(quiz()).getByRole('button', { name: 'Next question' }));
+    await user.click(within(quiz()).getByRole('button', { name: 'I don’t know' }));
+    expect(cardButton()).not.toBeInTheDocument();
+    await finish(user);
+
+    expect(cardButton()).not.toBeInTheDocument();
+    expect(within(quiz()).queryByText(/flashcard/i)).not.toBeInTheDocument();
+    expect(within(quiz()).getByRole('button', { name: 'Ask why in Study AI' })).toBeEnabled();
+  });
+
+  it('is listed by its question when the quiz ends', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS, CRISTAE);
+
+    await user.click(await within(quiz()).findByRole('radio', { name: 'The matrix' }));
     await user.click(within(quiz()).getByRole('button', { name: 'Next question' }));
     await user.click(within(quiz()).getByRole('button', { name: 'I don’t know' }));
     await finish(user);
-    await user.click(within(quiz()).getByRole('button', { name: 'Add the card' }));
-    await waitFor(() => expect(getDocument(db, userId, 'mito')?.flashcard).toBeDefined());
 
-    for (const id of ['mito', 'krebs', 'etc']) expect(getDocument(db, userId, id)?.reviewData).toEqual(REVIEW);
+    const gaps = within(quiz()).getByRole('region', { name: 'Gaps' });
+    expect(within(gaps).getByText(CRISTAE.question)).toBeInTheDocument();
+    expect(within(gaps).queryByText(KREBS.question)).not.toBeInTheDocument();
+  });
+
+  it('offers no flashcard when the API still writes one with each question', async () => {
+    const { db, userId } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, { ...KREBS, card: { front: 'Where does the Krebs cycle run?', back: 'In the matrix.' } });
+
+    await user.click(await within(quiz()).findByRole('button', { name: 'I don’t know' }));
+    expect(cardButton()).not.toBeInTheDocument();
+    expect(await finish(user)).toHaveTextContent('0 of 1 right');
+
+    expect(cardButton()).not.toBeInTheDocument();
+    await waitFor(() => expect(documentsToPush(db, userId).map((doc) => doc.contentType)).toEqual(['thread']));
+  });
+});
+
+describe('a whole quiz', () => {
+  it('writes nothing to any note, changes no revision dates, and writes no review', async () => {
+    const { db, userId } = openApp('/decks/cells');
+    const before = ['mito', 'krebs', 'etc'].map((id) => getDocument(db, userId, id));
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS, CRISTAE);
+
+    await user.click(await within(quiz()).findByRole('radio', { name: 'The cristae' }));
+    await user.click(within(quiz()).getByRole('button', { name: 'Next question' }));
+    await user.click(within(quiz()).getByRole('button', { name: 'I don’t know' }));
+    await finish(user);
+    await waitFor(() => expect(documentsToPush(db, userId).map((doc) => doc.contentType)).toEqual(['thread']));
+
+    expect(['mito', 'krebs', 'etc'].map((id) => getDocument(db, userId, id))).toEqual(before);
     expect(reviews(db, userId)).toEqual([]);
   });
 

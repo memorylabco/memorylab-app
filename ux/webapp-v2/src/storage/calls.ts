@@ -52,7 +52,6 @@ import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
 import { notesFromPage, saveExtractedNotes } from '../pages/extract/extractStore';
 import { archivePage, deletePage, movePage, pageFamily, savePageText, unarchivePage } from '../pages/pageStore';
-import { addQuizCard } from '../quiz/quizCards';
 import { quizMaterial } from '../quiz/quizMaterial';
 import { saveCardFields } from '../revision/cardFields';
 import { search } from '../search/searchContent';
@@ -106,7 +105,6 @@ export const reads = {
 /** The storage functions a screen can write with by name; each one but `unseenWrites` makes every tab read again. */
 export const writes = {
   acceptDeckSuggestion,
-  addQuizCard,
   applyStudyAiChanges,
   archiveDeck,
   archiveNote,
