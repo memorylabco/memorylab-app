@@ -85,7 +85,7 @@ test('takes ⌘J from the browser only when text is selected', async ({ api, con
   await expect.poll(askKeys).toEqual([false]);
   await expect(prompt(tab.page)).toHaveCount(0);
 
-  await tab.editor.selectText();
+  await tab.page.keyboard.press('ControlOrMeta+a');
   await tab.ask();
 
   await expect(prompt(tab.page)).toBeVisible();
