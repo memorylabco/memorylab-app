@@ -1,0 +1,54 @@
+import { createNote, getDocument } from '@memorylab/storage';
+import { describe, expect, it } from 'vitest';
+
+import { nodeStorage } from '../agent/test/nodeStorage';
+import { writeLinkedNote } from '../connections/connectionsContent';
+import { saveNoteText } from './noteText';
+
+const userId = 'alice';
+const opened = { title: 'Mitochondria', content: 'See [[Krebs cycle]] and [[ATP]].' };
+
+function linkedElsewhere() {
+  const { db } = nodeStorage();
+  createNote(db, userId, 'n1', { ...opened, tags: [], topicId: null });
+  writeLinkedNote(db, userId, 'krebs', 'Krebs cycle');
+  return db;
+}
+
+describe('saveNoteText', () => {
+  it('saves over a text whose [[title]] links were pointed at their notes elsewhere, pointing them in what it saves', () => {
+    const db = linkedElsewhere();
+
+    const saved = saveNoteText(
+      db,
+      userId,
+      'n1',
+      { title: 'Mitochondria', content: 'See [[Krebs cycle]], then [[ATP]] and [[Krebs cycle]] again.' },
+      { bases: [opened], mayCreate: false },
+    );
+
+    expect(saved).toEqual({ kind: 'saved' });
+    expect(getDocument(db, userId, 'n1')?.content).toBe('See [[krebs|Krebs cycle]], then [[ATP]] and [[krebs|Krebs cycle]] again.');
+  });
+
+  it('keeps a text edited elsewhere besides the links pointed at their notes, and says so', () => {
+    const db = linkedElsewhere();
+    const elsewhere = { title: 'Mitochondria', content: 'See [[krebs|Krebs cycle]] and [[ATP]]. Edited elsewhere.' };
+    saveNoteText(db, userId, 'n1', elsewhere, { bases: [{ title: 'Mitochondria', content: 'See [[krebs|Krebs cycle]] and [[ATP]].' }], mayCreate: false });
+
+    const saved = saveNoteText(db, userId, 'n1', { ...opened, content: `${opened.content} Mine.` }, { bases: [opened], mayCreate: false });
+
+    expect(saved).toEqual({ kind: 'conflict', stored: elsewhere });
+    expect(getDocument(db, userId, 'n1')?.content).toBe(elsewhere.content);
+  });
+
+  it('keeps a text retitled elsewhere as its links were pointed, and says so', () => {
+    const db = linkedElsewhere();
+    const elsewhere = { title: 'The mitochondrion', content: 'See [[krebs|Krebs cycle]] and [[ATP]].' };
+    saveNoteText(db, userId, 'n1', elsewhere, { bases: [{ title: 'Mitochondria', content: elsewhere.content }], mayCreate: false });
+
+    const saved = saveNoteText(db, userId, 'n1', { ...opened, content: `${opened.content} Mine.` }, { bases: [opened], mayCreate: false });
+
+    expect(saved).toEqual({ kind: 'conflict', stored: elsewhere });
+  });
+});
