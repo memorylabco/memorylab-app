@@ -16,7 +16,7 @@ type Body = SimulationNodeDatum & { id: string; node: GraphNode; radius: number 
 type Tie = SimulationLinkDatum<Body>;
 type View = { x: number; y: number; k: number };
 type Point = { x: number; y: number };
-type Gesture = { start: Point; last: Point; moved: boolean; body: Body | null };
+type Gesture = { pointerId: number; start: Point; last: Point; moved: boolean; body: Body | null };
 type Palette = { edge: string; ink: string; card: string; plain: string; unwritten: string; font: string };
 
 const minZoom = 0.1;
@@ -240,11 +240,14 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
     draw();
   }
 
+  // A second finger or pen is ignored until the first lifts.
+  const ours = (event: PointerEvent) => gesture?.pointerId === event.pointerId;
+
   const onPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || gesture) return;
     const point = local(event);
     const body = bodyAt(point);
-    gesture = { start: point, last: point, moved: false, body };
+    gesture = { pointerId: event.pointerId, start: point, last: point, moved: false, body };
     canvas.setPointerCapture(event.pointerId);
     if (body) {
       body.fx = body.x;
@@ -255,6 +258,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
   const onPointerMove = (event: PointerEvent) => {
     const point = local(event);
     if (!gesture) return hover(bodyAt(point));
+    if (!ours(event)) return;
     if (!gesture.moved && Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) <= dragSlop) return;
     gesture.moved = true;
     following = false;
@@ -274,6 +278,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
   };
 
   function release(event: PointerEvent) {
+    if (!ours(event)) return null;
     const done = gesture;
     gesture = null;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
@@ -327,6 +332,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerCancel);
+  canvas.addEventListener('lostpointercapture', onPointerCancel);
   canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
@@ -407,6 +413,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerCancel);
+      canvas.removeEventListener('lostpointercapture', onPointerCancel);
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('wheel', onWheel);
     },
