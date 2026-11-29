@@ -1,11 +1,13 @@
-import { createDocument, createNote, getDocument, type Database } from '@memorylab/storage';
+import { createDocument, createNote, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { completionReply, streamReply } from '../agent/test/fakeAiEndpoint';
-import { ai, ask, COMPLETION, openApp, openStudyAi, panel, selectText, STREAM } from './test/studyAiApp';
+import { act } from 'react';
+
+import { completionReply, streamReply, type AiReply } from '../agent/test/fakeAiEndpoint';
+import { ai, ask, COMPLETION, goOffline, openApp, openStudyAi, panel, selectText, STREAM } from './test/studyAiApp';
 
 // The panel and the agent load when the panel first opens; compiling them once here keeps that out of each test's time.
 beforeAll(async () => {
@@ -44,6 +46,22 @@ const sentWith = (preset: string) => ai.sent.filter((request) => request.body.pr
 const flashcardReply = (front: string, back: string, deckId: string | null) =>
   completionReply(JSON.stringify({ flashcard: { front, back, hint: '' }, cloze: null, deckId, tags: [] }));
 
+/** A completion whose body arrives only once `release()` is called, as a model still drafting it. */
+function heldReply(reply: AiReply): { reply: AiReply; release: () => void } {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const body = (reply.response as Response).text();
+  const held = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const text = await body;
+      await released;
+      controller.enqueue(new TextEncoder().encode(text));
+      controller.close();
+    },
+  });
+  return { reply: { calls: [], response: new Response(held, { headers: { 'Content-Type': 'application/json' } }) }, release };
+}
+
 /** Asks on a new thread, which the AI names `thread`, and waits for `answer`. */
 async function askAndWait(user: User, question: string, answer: string, thread = 'Cristae and ATP output') {
   ai.reply(COMPLETION, completionReply(thread));
@@ -64,6 +82,19 @@ describe('an answer', () => {
 
     await user.click(within(answer).getByRole('link', { name: 'Electron transport chain' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/notes/etc'));
+  });
+
+  it("keeps a chip in its deck's colour once the deck is archived", async () => {
+    const { db, userId } = openApp('/', cellBiology);
+    updateDocument(db, userId, 'bio', { isArchived: true });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'get_notes_by_id', arguments: '{"noteId":"etc"}' }] }));
+
+    const answer = await askAndWait(user, 'Why do cristae matter?', ANSWER);
+
+    const chip = within(answer).getByRole('link', { name: 'Electron transport chain' });
+    await waitFor(() => expect(chip.firstElementChild).toHaveStyle({ backgroundColor: 'rgb(251, 167, 59)' }));
   });
 
   it('copies its text, without web links', async () => {
@@ -156,6 +187,39 @@ describe('making a flashcard of an answer', () => {
     expect(getDocument(db, userId, 'mito')?.flashcard).toBeUndefined();
   });
 
+  it('keeps a note draft started while a flashcard was still being drafted', async () => {
+    openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const answer = await askAndWait(user, 'Why do cristae matter?', ANSWER);
+    const late = heldReply(flashcardReply('Why do cristae matter?', 'More membrane.', 'bio'));
+    ai.reply(COMPLETION, late.reply);
+    await user.click(within(answer).getByRole('button', { name: 'Make a flashcard' }));
+    await within(panel()).findByText('Drafting a flashcard…');
+
+    await user.click(within(answer).getByRole('button', { name: 'Save as note' }));
+    await user.type(within(panel()).getByRole('textbox', { name: 'Title' }), ' today');
+    await act(async () => late.release());
+
+    const draft = within(panel()).getByRole('group', { name: 'New note' });
+    expect(within(draft).getByRole('textbox', { name: 'Title' })).toHaveValue('Cristae and ATP output today');
+    expect(within(panel()).queryByRole('group', { name: 'New flashcard' })).not.toBeInTheDocument();
+  });
+
+  it('offers no Try again while offline', async () => {
+    openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const answer = await askAndWait(user, 'Why do cristae matter?', ANSWER);
+    ai.reply(COMPLETION, { response: new Response('Bad gateway', { status: 502 }), calls: [] });
+    await user.click(within(answer).getByRole('button', { name: 'Make a flashcard' }));
+    await within(panel()).findByText('Study AI couldn’t draft a flashcard.');
+
+    goOffline();
+
+    expect(within(panel()).getByRole('button', { name: 'Try again' })).toBeDisabled();
+  });
+
   it("says so when the card couldn't be drafted, and drafts it again on Try again", async () => {
     openApp('/', cellBiology);
     const user = userEvent.setup();
@@ -226,6 +290,34 @@ describe('an explanation', () => {
     ]);
   });
 
+  it('hides its key terms while offline', async () => {
+    openApp('/notes/energy', energy);
+    const user = userEvent.setup();
+    const explanation = await explain(user, [{ title: 'Proton gradient', content: 'More protons outside.' }]);
+    await within(explanation).findByRole('group', { name: 'Key terms' });
+
+    goOffline();
+
+    expect(within(explanation).queryByRole('group', { name: 'Key terms' })).not.toBeInTheDocument();
+  });
+
+  it('keeps Undo for a note saved from it once a follow-up is answered', async () => {
+    const { db, userId } = openApp('/notes/energy', energy);
+    const user = userEvent.setup();
+    const explanation = await explain(user, []);
+    await user.click(within(explanation).getByRole('button', { name: 'Save as note' }));
+    await user.click(within(panel()).getByRole('button', { name: 'Save note' }));
+    await within(panel()).findByRole('group', { name: '1 change applied' });
+    ai.reply(STREAM, streamReply({ content: 'Like water through a turbine.' }));
+
+    await ask(user, 'Any analogy?');
+    await within(panel()).findByText('Like water through a turbine.');
+
+    await user.click(within(panel()).getByRole('button', { name: 'Undo' }));
+    expect(await within(panel()).findByRole('group', { name: 'Changes undone' })).toBeInTheDocument();
+    expect(notesTitled(db, userId, 'uses that flow to make ATP')).toEqual([]);
+  });
+
   it('saves as a note titled after the selection', async () => {
     const { db, userId } = openApp('/notes/energy', energy);
     const user = userEvent.setup();
@@ -240,8 +332,8 @@ describe('an explanation', () => {
     expect(notesTitled(db, userId, 'uses that flow to make ATP')).toEqual([expect.objectContaining({ content: EXPLANATION })]);
   });
 
-  it('quizzes on the selection it explains', async () => {
-    openApp('/notes/energy', energy);
+  it('quizzes on the selection it explains, from the note it was selected in', async () => {
+    const { router } = openApp('/notes/energy', energy);
     const user = userEvent.setup();
     const explanation = await explain(user, []);
     const question = {
@@ -257,6 +349,7 @@ describe('an explanation', () => {
       ],
     };
     ai.reply(COMPLETION, completionReply(JSON.stringify({ questions: [question] })));
+    await act(() => router.navigate('/notes/mito'));
 
     await user.click(within(explanation).getByRole('button', { name: 'Quiz me on this' }));
 
