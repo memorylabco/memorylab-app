@@ -9,6 +9,7 @@ import type { Place } from '../frame/place';
 import { QuizResult } from '../quiz/QuizResult';
 import { useQuiz } from '../quiz/QuizProvider';
 import { useQuery } from '../storage/StorageProvider';
+import { Answer, Explanation } from './AnswerActions';
 import { Reply } from './Reply';
 import { useScreenContext, type ScreenContext } from './screenContext';
 import type { ThreadOutline } from './threads';
@@ -82,12 +83,20 @@ function ContextChip({ context }: { context: ScreenContext }) {
   );
 }
 
-function Bubble({ message }: { message: Message }) {
+type Answering = { ai: StudyAi; online: boolean; title: string; onQuiz?: (quote: string) => void };
+
+function Bubble({ message, explanation, answering }: { message: Message; explanation: boolean; answering: Answering }) {
+  const { ai, online, title, onQuiz } = answering;
   switch (message.role) {
     case 'user':
       return <div className="study-ai-user">{message.content}</div>;
-    case 'assistant':
-      return <Reply markdown={message.content} />;
+    case 'assistant': {
+      const quote = ai.explaining?.quote;
+      if (explanation && quote !== undefined) {
+        return <Explanation message={message} ai={ai} quote={quote} online={online} onQuiz={onQuiz && (() => onQuiz(quote))} />;
+      }
+      return <Answer message={message} ai={ai} title={title} online={online} />;
+    }
     case 'clarification-result':
       return (
         <p className="study-ai-note">
@@ -190,8 +199,11 @@ function Question({ question, onAnswer, disabled }: { question: InterruptPayload
   );
 }
 
-function Conversation({ ai }: { ai: StudyAi }) {
+function Conversation({ answering }: { answering: Answering }) {
+  const { ai } = answering;
   const keptAfter = (count: number) => ai.kept.filter((entry) => entry.after === count);
+  // While a selection is explained, its latest explanation is the thread's last answer.
+  const explanationAt = ai.explaining ? ai.history.findLastIndex((message) => message.role === 'assistant') : -1;
   return (
     <div role="log" aria-label="Conversation" className="study-ai-log">
       {keptAfter(0).map((entry, i) => (
@@ -204,7 +216,7 @@ function Conversation({ ai }: { ai: StudyAi }) {
             {'results' in entry ? (
               <ReviewedChanges results={entry.results} undo={ai.undoState(batch)} onUndo={() => batch && void ai.undo(batch)} />
             ) : (
-              <Bubble message={entry.message} />
+              <Bubble message={entry.message} explanation={entry.last === explanationAt} answering={answering} />
             )}
             {keptAfter(entry.last + 1).map((kept, i) => (
               <Reply key={`k${entry.last}-${i}`} markdown={kept.text} />
@@ -431,7 +443,14 @@ export function StudyAiPanel({
           <>
             {online && context && !ai.explaining && <ContextChip context={context} />}
             <Explaining ai={ai} online={online} />
-            <Conversation ai={ai} />
+            <Conversation
+              answering={{
+                ai,
+                online,
+                title,
+                onQuiz: quiz ? (quote) => void quiz.start({ kind: 'selection', text: quote, ...selectedIn(place) }) : undefined,
+              }}
+            />
             {ai.question && <Question question={ai.question} disabled={ai.busy || !online} onAnswer={(value) => ai.answer(value)} />}
             {!online && (
               <div className="study-ai-offline-note">

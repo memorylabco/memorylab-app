@@ -1,0 +1,353 @@
+import { deckColor, type ContentDocument } from '@memorylab/core';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+
+import type { Message } from '../agent/types';
+import { useAuth } from '../auth/AuthProvider';
+import { authorisedFetch } from '../auth/authorisedFetch';
+import { contentApiUrl } from '../auth/config';
+import { Button } from '../components/Button';
+import { useToast } from '../components/Toast';
+import { draftMarkdown } from '../pages/extract/draftMarkdown';
+import { extractNotes } from '../pages/extract/extractNotes';
+import { useQuery } from '../storage/StorageProvider';
+import { suggestForCapture } from '../suggestions/captureSuggest';
+import { ReviewedChanges } from './ChangesCard';
+import { Reply, withoutWebLinks } from './Reply';
+import type { StudyAi } from './useStudyAi';
+
+type AnswerMessage = Extract<Message, { role: 'assistant' }>;
+
+type Result = Extract<Message, { role: 'operation-result' }>;
+
+/** A new note to check before it is saved, with a flashcard when `flashcard` is set. */
+type NoteDraft = {
+  title: string;
+  content: string;
+  deckId: string | null;
+  flashcard?: { front: string; back: string; hint: string };
+};
+
+/** What the user is making of the answer, and what they made: `term` names the key term a flashcard is drafted from. */
+type Making =
+  | { step: 'drafting' | 'failed'; title: string; content: string; term?: string }
+  | { step: 'checking' | 'saving'; draft: NoteDraft; term?: string };
+
+type Made = { batch: string; draft: NoteDraft; term?: string };
+
+const titleOf = (doc: ContentDocument | undefined) => (typeof doc?.title === 'string' && doc.title.trim() ? doc.title : 'Untitled');
+
+function CardsIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="4" y="7" width="12" height="14" rx="2" />
+      <path d="M8 3h10a2 2 0 0 1 2 2v12" />
+    </svg>
+  );
+}
+
+function NewNoteIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 3h9l4 4v14H6z" />
+      <path d="M12 11v6M9 14h6" />
+    </svg>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+    </svg>
+  );
+}
+
+function Source({ userId, id, decks }: { userId: string; id: string; decks: ContentDocument[] }) {
+  const { data: note } = useQuery('getDocument', userId, id);
+  if (note?.contentType !== 'note') return null;
+  const deck = decks.find((candidate) => candidate.id === note.topicId);
+  const color = deck && deckColor(deck);
+  return (
+    <Link to={`/notes/${id}`} className="study-ai-source">
+      <span className="study-ai-source-swatch" style={color ? { backgroundColor: color } : undefined} aria-hidden="true" />
+      {titleOf(note)}
+    </Link>
+  );
+}
+
+/** The notes the answer read, each as it is now, leaving out any deleted since. */
+function Sources({ userId, message, decks }: { userId: string; message: AnswerMessage; decks: ContentDocument[] }) {
+  if (!message.read?.length) return null;
+  return (
+    <div className="study-ai-sources">
+      {message.read.map((note) => (
+        <Source key={note.id} userId={userId} id={note.id} decks={decks} />
+      ))}
+    </div>
+  );
+}
+
+function DraftCard({
+  draft,
+  decks,
+  saving,
+  onChange,
+  onSave,
+  onCancel,
+}: {
+  draft: NoteDraft;
+  decks: ContentDocument[];
+  saving: boolean;
+  onChange: (draft: NoteDraft) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  const heading = useId();
+  const { flashcard } = draft;
+  const deck = decks.find((candidate) => candidate.id === draft.deckId);
+  const ready = draft.title.trim() && (flashcard ? flashcard.front.trim() && flashcard.back.trim() : draft.content.trim());
+  const field = (label: string, value: string, change: (value: string) => void, rows?: number) =>
+    rows ? (
+      <textarea aria-label={label} className="study-ai-answer study-ai-change-content" rows={rows} value={value} disabled={saving} onChange={(event) => change(event.target.value)} />
+    ) : (
+      <input aria-label={label} className="study-ai-answer" value={value} disabled={saving} onChange={(event) => change(event.target.value)} />
+    );
+  return (
+    <div role="group" aria-labelledby={heading} className="study-ai-changes" data-state="pending">
+      <span id={heading} className="study-ai-changes-title">
+        {flashcard ? 'New flashcard' : 'New note'}
+      </span>
+      <span className="study-ai-change-edit">
+        {field('Title', draft.title, (title) => onChange({ ...draft, title }))}
+        {flashcard ? (
+          <>
+            {field('Front', flashcard.front, (front) => onChange({ ...draft, flashcard: { ...flashcard, front } }), 2)}
+            {field('Back', flashcard.back, (back) => onChange({ ...draft, flashcard: { ...flashcard, back } }), 2)}
+          </>
+        ) : (
+          field('Text', draft.content, (content) => onChange({ ...draft, content }), 4)
+        )}
+      </span>
+      <span className="study-ai-hint">In {deck ? titleOf(deck) : 'Ungrouped'}</span>
+      <div className="study-ai-changes-actions">
+        <Button variant="primary" disabled={saving || !ready} onClick={onSave}>
+          {flashcard ? 'Save flashcard' : 'Save note'}
+        </Button>
+        <Button variant="ghost" disabled={saving} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// A saved note shows as the review card shows a change Study AI applied.
+const savedResult = (made: Made, decks: ContentDocument[]): Result => {
+  const deck = decks.find((candidate) => candidate.id === made.draft.deckId);
+  const payload = { title: made.draft.title, ...(deck ? { deckTitle: titleOf(deck) } : {}) };
+  return {
+    role: 'operation-result',
+    content: '',
+    plan: { description: '', actions: [{ type: 'create_note', label: made.draft.title, payload }] },
+    approved: true,
+    index: 0,
+    total: 1,
+    batch: made.batch,
+  };
+};
+
+/** Makes new notes from an answer, each checked first and saved as a batch Undo takes back. */
+function useMaking(ai: StudyAi) {
+  const { user } = useAuth();
+  const userId = user?.id ?? '';
+  const decks = useQuery('decks', userId).data ?? [];
+  const [making, setMaking] = useState<Making | null>(null);
+  const [made, setMade] = useState<Made[]>([]);
+  const saving = useRef(false);
+  const drafting = useRef<AbortController | null>(null);
+  useEffect(() => () => drafting.current?.abort(), []);
+
+  function draftFlashcard(title: string, content: string, term?: string) {
+    if (!user) return;
+    drafting.current?.abort();
+    const controller = (drafting.current = new AbortController());
+    setMaking({ step: 'drafting', title, content, term });
+    const sent = { kind: 'flashcard' as const, title, content, decks: decks.map((deck) => ({ id: deck.id, title: titleOf(deck) })), tags: [] };
+    suggestForCapture(authorisedFetch(contentApiUrl, user.idToken), sent, controller.signal).then(
+      ({ flashcard, deckId }) => {
+        if (controller.signal.aborted) return;
+        setMaking(flashcard ? { step: 'checking', draft: { title, content, deckId, flashcard }, term } : { step: 'failed', title, content, term });
+      },
+      () => {
+        if (!controller.signal.aborted) setMaking({ step: 'failed', title, content, term });
+      },
+    );
+  }
+
+  async function save(draft: NoteDraft, term?: string) {
+    if (saving.current) return;
+    saving.current = true;
+    setMaking({ step: 'saving', draft, term });
+    try {
+      const { title, content, deckId, flashcard } = draft;
+      const batch = await ai.saveNote({ title, content, tags: [], topicId: deckId, isArchived: false, ...(flashcard ? { flashcard } : {}) });
+      setMade((before) => [...before, { batch, draft, term }]);
+      setMaking(null);
+    } catch {
+      setMaking({ step: 'checking', draft, term });
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  const cancel = () => {
+    drafting.current?.abort();
+    setMaking(null);
+  };
+
+  const shown: ReactNode = (
+    <>
+      {made.map((one) => (
+        <ReviewedChanges key={one.batch} results={[savedResult(one, decks)]} undo={ai.undoState(one.batch)} onUndo={() => void ai.undo(one.batch)} />
+      ))}
+      {making?.step === 'drafting' && (
+        <p role="status" className="study-ai-hint">
+          Drafting a flashcard…
+        </p>
+      )}
+      {making?.step === 'failed' && (
+        <div className="study-ai-making-failed">
+          <p role="alert">Study AI couldn’t draft a flashcard.</p>
+          <Button size="sm" onClick={() => draftFlashcard(making.title, making.content, making.term)}>
+            Try again
+          </Button>
+          <Button size="sm" variant="ghost" onClick={cancel}>
+            Cancel
+          </Button>
+        </div>
+      )}
+      {(making?.step === 'checking' || making?.step === 'saving') && (
+        <DraftCard
+          draft={making.draft}
+          decks={decks}
+          saving={making.step === 'saving'}
+          onChange={(draft) => setMaking({ ...making, draft })}
+          onSave={() => void save(making.draft, making.term)}
+          onCancel={cancel}
+        />
+      )}
+    </>
+  );
+
+  const madeTerm = (term: string) => made.some((one) => one.term === term && ai.undoState(one.batch)?.status !== 'undone');
+
+  return { userId, decks, making, shown, madeTerm, draftFlashcard, check: (draft: NoteDraft) => setMaking({ step: 'checking', draft }) };
+}
+
+/** An answer, with the notes it read, and what can be made of it: a note, a flashcard on a new note, or a copy. */
+export function Answer({ message, ai, title, online }: { message: AnswerMessage; ai: StudyAi; title: string; online: boolean }) {
+  const toast = useToast();
+  const { userId, decks, making, shown, draftFlashcard, check } = useMaking(ai);
+  const text = withoutWebLinks(message.content).trim();
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => toast.show({ title: 'Answer copied' }),
+      () => toast.show({ title: 'Couldn’t copy the answer.' }),
+    );
+  return (
+    <div role="group" aria-label="Answer" className="study-ai-answer-block">
+      <Reply markdown={message.content} />
+      <Sources userId={userId} message={message} decks={decks} />
+      <div className="study-ai-actions">
+        <Button size="sm" disabled={!online || making?.step === 'drafting'} onClick={() => draftFlashcard(title, text)}>
+          <CardsIcon />
+          Make a flashcard
+        </Button>
+        <Button size="sm" onClick={() => check({ title, content: text, deckId: null })}>
+          <NewNoteIcon />
+          Save as note
+        </Button>
+        <Button size="sm" iconOnly aria-label="Copy answer" onClick={() => void copy()}>
+          <CopyIcon />
+        </Button>
+      </div>
+      {shown}
+    </div>
+  );
+}
+
+/** Up to the first ten words of the selection, as the title of a note made from its explanation. */
+const quoteTitle = (quote: string) => quote.trim().split(/\s+/).slice(0, 10).join(' ');
+
+/** An explanation of a selection, with its key terms to draft flashcards from, Save as note and Quiz me on this. */
+export function Explanation({
+  message,
+  ai,
+  quote,
+  online,
+  onQuiz,
+}: {
+  message: AnswerMessage;
+  ai: StudyAi;
+  quote: string;
+  online: boolean;
+  onQuiz?: () => void;
+}) {
+  const { user } = useAuth();
+  const { userId, decks, making, shown, madeTerm, draftFlashcard, check } = useMaking(ai);
+  const [terms, setTerms] = useState<{ title: string; content: string }[]>([]);
+  const text = withoutWebLinks(message.content).trim();
+
+  useEffect(() => {
+    if (!online || !user) return;
+    const controller = new AbortController();
+    extractNotes(authorisedFetch(contentApiUrl, user.idToken), text, controller.signal).then(
+      (found) => !controller.signal.aborted && setTerms(found),
+      () => {},
+    );
+    return () => controller.abort();
+  }, [text, online, user]);
+
+  return (
+    <div role="group" aria-label="Explanation" className="study-ai-answer-block">
+      <Reply markdown={message.content} />
+      <Sources userId={userId} message={message} decks={decks} />
+      {terms.length > 0 && (
+        <div role="group" aria-label="Key terms" className="study-ai-terms">
+          <span className="study-ai-label">Key terms · make cards</span>
+          <div className="study-ai-term-list">
+            {terms.map((term) => {
+              const done = madeTerm(term.title);
+              return (
+                <button
+                  key={term.title}
+                  type="button"
+                  className="study-ai-term"
+                  data-made={done || undefined}
+                  disabled={done || !online || making?.step === 'drafting'}
+                  onClick={() => draftFlashcard(term.title, draftMarkdown(term.content), term.title)}
+                >
+                  {done ? '✓' : '+'} {term.title}
+                </button>
+              );
+            })}
+          </div>
+          <span className="study-ai-hint">Each one drafts a flashcard for you to check.</span>
+        </div>
+      )}
+      <div className="study-ai-actions">
+        <Button size="sm" onClick={() => check({ title: quoteTitle(quote), content: text, deckId: null })}>
+          Save as note
+        </Button>
+        {onQuiz && (
+          <Button size="sm" disabled={!online} onClick={onQuiz}>
+            Quiz me on this
+          </Button>
+        )}
+      </div>
+      {shown}
+    </div>
+  );
+}

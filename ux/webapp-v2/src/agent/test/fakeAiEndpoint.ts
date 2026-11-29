@@ -135,6 +135,8 @@ export function fakeAiEndpoint(baseUrl: string, token: string | ((token: string)
   const sent: AiRequest[] = [];
 
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    // fetch sends nothing on a signal already aborted.
+    init.signal?.throwIfAborted();
     if (!url.startsWith(baseUrl)) return new Response('Not found', { status: 404 });
     const path = url.slice(baseUrl.length);
     if (!PATHS.includes(path)) return new Response('Not found', { status: 404 });

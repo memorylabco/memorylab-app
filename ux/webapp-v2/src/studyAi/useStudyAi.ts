@@ -1,3 +1,4 @@
+import type { NoteFields } from '@memorylab/storage';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import type { AppliedChange } from '../agent/changes';
@@ -354,6 +355,17 @@ export function useStudyAi({ place, online, thread }: { place: Place; online: bo
     batchesChanged();
   }
 
+  /** Saves a note made from an answer as a batch of its own, which Undo takes back, and returns the batch. */
+  async function saveNote(fields: NoteFields): Promise<string> {
+    const changes = await storage.write('applyStudyAiChanges', userId, [
+      { name: 'createNote', args: [userId, crypto.randomUUID(), fields] },
+    ]);
+    const batch = crypto.randomUUID();
+    batches.set(batch, { userId, changes, undo: { status: 'ready' } });
+    batchesChanged();
+    return batch;
+  }
+
   function leave(next: string | null) {
     if (busy) stop();
     generation.current++;
@@ -398,6 +410,7 @@ export function useStudyAi({ place, online, thread }: { place: Place; online: bo
     openThread,
     undoState,
     undo,
+    saveNote,
   };
 }
 
