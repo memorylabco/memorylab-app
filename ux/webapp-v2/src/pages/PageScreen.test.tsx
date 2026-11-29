@@ -94,12 +94,13 @@ const family: Seed = {
 };
 
 async function openOptions(user = userEvent.setup()) {
-  const options = () => screen.getByRole('button', { name: 'Page options' });
-  // The options stay disabled until the page is read.
-  await waitFor(() => expect(options()).toBeEnabled());
-  await user.click(options());
+  await user.click(await screen.findByRole('button', { name: 'Page options' }));
   return user;
 }
+
+// The innermost element holding the text, though links and other elements break it up.
+const wholeText = (text: string) => (_: string, element: Element | null) =>
+  element?.textContent === text && ![...element.children].some((child) => child.textContent === text);
 
 // The page it is in shows once the pages around it are read.
 const shownIn = async (parentTitle: string) => within(await opened()).findByRole('link', { name: parentTitle });
@@ -192,6 +193,37 @@ describe('a page', () => {
     const subPages = within(await main().findByRole('region', { name: /^Sub-pages/ }));
     expect(subPages.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/pages/questions']);
   });
+
+  it('shows when it was edited, and its options, with its text, though storage is slow to read the page again', async () => {
+    const app = openApp('/pages/week-3', family);
+    const firstReads = app.holdReads('getDocument');
+    await waitFor(() => expect(firstReads.waiting()).toBeGreaterThan(0));
+    firstReads();
+    app.holdReads('getDocument');
+
+    expect(await editor()).toHaveTextContent('week-3');
+    expect(main().getByText(wholeText('In Thesis reading · Edited just now'))).toBeInTheDocument();
+    expect(main().queryByText(/New page/)).not.toBeInTheDocument();
+    expect(main().getByRole('button', { name: 'Page options' })).toBeEnabled();
+    expect(main().getByRole('link', { name: 'Sub-page' })).toHaveAttribute('href', '/pages/week-3/new');
+  });
+
+  it('shows nothing of itself until the pages around it are read, then the page it is in and its sub-pages with its text', async () => {
+    const app = openApp('/pages/week-3', family);
+    const pageReads = app.holdReads('getDocument');
+    const familyReads = app.holdReads('pageFamily');
+    await waitFor(() => expect(pageReads.waiting()).toBeGreaterThan(0));
+    pageReads();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(screen.queryByRole('textbox', { name: 'Page' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Page title' })).not.toBeInTheDocument();
+
+    familyReads();
+    expect(await editor()).toHaveTextContent('week-3');
+    expect(main().getByRole('link', { name: 'Thesis reading' })).toHaveAttribute('href', '/pages/thesis');
+    expect(main().getByRole('region', { name: /^Sub-pages/ })).toBeInTheDocument();
+  });
 });
 
 describe('a new page', () => {
@@ -243,7 +275,6 @@ describe('a new page', () => {
 describe('Move to…', () => {
   it('offers the other pages, nested, but neither the page nor any page beneath it', async () => {
     openApp('/pages/week-3', family);
-    await shownIn('Thesis reading');
     const user = await openOptions();
 
     await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
@@ -294,7 +325,6 @@ describe('Move to…', () => {
 describe('archiving and deleting a page', () => {
   it('archives it with its sub-pages, and goes to the page it was in', async () => {
     const app = openApp('/pages/week-3', family);
-    await shownIn('Thesis reading');
     const user = await openOptions();
 
     await user.click(await screen.findByRole('menuitem', { name: /^Archive page/ }));
@@ -318,7 +348,6 @@ describe('archiving and deleting a page', () => {
 
   it('deletes it with its sub-pages once you confirm, and goes to the page it was in', async () => {
     const app = openApp('/pages/week-3', family);
-    await shownIn('Thesis reading');
     const user = await openOptions();
     await user.click(await screen.findByRole('menuitem', { name: 'Delete page…' }));
 

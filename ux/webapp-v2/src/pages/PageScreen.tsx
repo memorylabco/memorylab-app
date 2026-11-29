@@ -18,6 +18,7 @@ import { ConflictNotice } from '../notes/ConflictNotice';
 import { AfterDrafts, type AdoptedDraft } from '../notes/drafts';
 import { statusLabel, Toolbar } from '../notes/NoteScreen';
 import { useNoteSaver, type NoteText } from '../notes/useNoteSaver';
+import type { CallResult } from '../storage/calls';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useTextOnScreen } from '../studyAi/onScreen';
 import { AskSelection } from '../writingAssist/askSelection';
@@ -55,6 +56,8 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const parentOf = (value: unknown) => (typeof value === 'string' ? value : null);
 const pageTextOf = (page: ContentDocument): NoteText => ({ title: text(page.title), content: pageContentText(page.content) });
 
+type Family = CallResult<'pageFamily'>;
+
 type Session = { key: string; id: string; isNew: boolean; parentId: string | null; locationKey: string };
 
 const begin = (pageId: string | undefined, parentId: string | null, locationKey: string): Session =>
@@ -80,7 +83,7 @@ export function PageScreen() {
   const session = useSession();
   if (!user) return null;
   return session.isNew ? (
-    <PageForm key={session.key} userId={user.id} id={session.id} isNew parentId={session.parentId} initial={{ title: '', content: '' }} />
+    <NewPage key={session.key} userId={user.id} id={session.id} parentId={session.parentId} />
   ) : (
     <AfterDrafts key={session.key} userId={user.id} noteId={session.id}>
       {(adopted) => <SavedPage userId={user.id} id={session.id} adopted={adopted} />}
@@ -88,9 +91,16 @@ export function PageScreen() {
   );
 }
 
+function NewPage({ userId, id, parentId }: { userId: string; id: string; parentId: string | null }) {
+  const { data: page } = useQuery('getDocument', userId, id);
+  const { data: family } = useQuery('pageFamily', userId, id);
+  return <PageForm userId={userId} id={id} isNew page={page} family={family} parentId={parentId} initial={{ title: '', content: '' }} />;
+}
+
 function SavedPage({ userId, id, adopted }: { userId: string; id: string; adopted: AdoptedDraft | undefined }) {
   const storage = useStorage();
   const { data: page, error } = useQuery('getDocument', userId, id);
+  const family = useQuery('pageFamily', userId, id);
   // useQuery gives no data both before its read and after one that found nothing.
   const [missing, setMissing] = useState(false);
   useEffect(() => {
@@ -104,13 +114,25 @@ function SavedPage({ userId, id, adopted }: { userId: string; id: string; adopte
     };
   }, [storage, userId, id]);
   // The form opens with the page as first read, or with a draft it takes up, and then follows the page itself.
+  // It waits for the pages around it as well, which give it its place and its actions.
   const [initial, setInitial] = useState<NoteText | null>(null);
-  if (!initial && page?.contentType === 'page') {
+  if (!initial && page?.contentType === 'page' && (family.data || family.error)) {
     setInitial(adopted?.draft.text ?? pageTextOf(page));
   }
   if (initial && !readable(initial.content)) return <Unreadable />;
   if (initial) {
-    return <PageForm userId={userId} id={id} isNew={false} parentId={parentOf(page?.parentId)} initial={initial} adopted={adopted} />;
+    return (
+      <PageForm
+        userId={userId}
+        id={id}
+        isNew={false}
+        page={page}
+        family={family.data}
+        parentId={parentOf(page?.parentId)}
+        initial={initial}
+        adopted={adopted}
+      />
+    );
   }
   if (error || (page && page.contentType !== 'page')) return <p className="page-missing">This page couldn’t be opened.</p>;
   if (missing && !page) return <p className="page-missing">This page was deleted, or isn’t on this device yet.</p>;
@@ -149,6 +171,8 @@ function PageForm({
   userId,
   id,
   isNew,
+  page,
+  family,
   parentId: openedIn,
   initial,
   adopted,
@@ -156,6 +180,8 @@ function PageForm({
   userId: string;
   id: string;
   isNew: boolean;
+  page: ContentDocument | undefined;
+  family: Family | undefined;
   parentId: string | null;
   initial: NoteText;
   adopted?: AdoptedDraft;
@@ -168,8 +194,6 @@ function PageForm({
   const editorRef = useRef<Editor | null>(null);
   const [dialog, setDialog] = useState<PageDialog | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const { data: page } = useQuery('getDocument', userId, id);
-  const { data: family } = useQuery('pageFamily', userId, id);
   const parentId = page ? parentOf(page.parentId) : openedIn;
   const stored = page && pageTextOf(page);
   const storedReadable = useMemo(() => !stored || readable(stored.content), [stored?.content]);
