@@ -6,7 +6,7 @@ test('clicking a note on the graph opens it', async ({ tabs }) => {
   await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
   const graph = tab.page.getByRole('img', { name: /^Graph of/ });
   await expect(graph).toHaveAccessibleName('Graph of 1 note');
-  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
 
   const box = (await graph.boundingBox())!;
   await tab.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -20,7 +20,7 @@ test('dragging the graph moves it without opening a note', async ({ tabs }) => {
   await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
   const graph = tab.page.getByRole('img', { name: /^Graph of/ });
   await expect(graph).toHaveAccessibleName('Graph of 1 note');
-  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
   const box = (await graph.boundingBox())!;
   const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 
@@ -40,7 +40,7 @@ test('a press on a note that the browser cancels opens nothing', async ({ tabs }
   await tab.holds();
   await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
   const graph = tab.page.getByRole('img', { name: /^Graph of/ });
-  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
   const pressed = graph.evaluate(
     (canvas) => new Promise<number>((resolve) => canvas.addEventListener('pointerdown', (event) => resolve((event as PointerEvent).pointerId), { once: true })),
   );
@@ -60,7 +60,7 @@ test('a second pointer pressed during a press on a note leaves that press to ope
   await tab.holds();
   await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
   const graph = tab.page.getByRole('img', { name: /^Graph of/ });
-  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
   const pressed = graph.evaluate(
     (canvas) => new Promise<number>((resolve) => canvas.addEventListener('pointerdown', (event) => resolve((event as PointerEvent).pointerId), { once: true })),
   );
@@ -81,7 +81,7 @@ test('a dragged note keeps following the pointer while a note is added', async (
   await tab.holds();
   await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
   const graph = tab.page.getByRole('img', { name: /^Graph of/ });
-  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
   const box = (await graph.boundingBox())!;
   const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 
@@ -104,7 +104,7 @@ test('a press on a note deleted meanwhile opens nothing', async ({ tabs }) => {
   await tab.holds();
   await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
   const graph = tab.page.getByRole('img', { name: /^Graph of/ });
-  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
   const box = (await graph.boundingBox())!;
 
   await tab.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -115,4 +115,18 @@ test('a press on a note deleted meanwhile opens nothing', async ({ tabs }) => {
 
   await tab.page.waitForTimeout(500);
   expect(await tab.path()).toBe('/connections');
+});
+
+test('the graph settles in seconds when the browser draws only ten frames a second', async ({ tabs }) => {
+  const tab = await tabs.openApp('/connections');
+  await tab.page.evaluate(() => {
+    window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(performance.now()), 100);
+    window.cancelAnimationFrame = (handle) => window.clearTimeout(handle);
+  });
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
+  const graph = tab.page.getByRole('img', { name: /^Graph of/ });
+  await expect(graph).toHaveAccessibleName('Graph of 1 note');
+
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 12_000 });
 });
