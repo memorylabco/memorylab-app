@@ -1,7 +1,7 @@
 import { deleteDocument } from '@memorylab/storage';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { deckApp } from '../decks/test/deckApp';
 
@@ -9,16 +9,6 @@ let app: ReturnType<typeof deckApp>;
 
 beforeEach(() => {
   app = deckApp();
-  // jsdom has neither, and draws nothing.
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });
 
 const graphList = () => screen.getByRole('list', { name: 'Notes in the graph' });

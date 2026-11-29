@@ -10,3 +10,13 @@ if (typeof document !== 'undefined') {
   document.elementFromPoint ??= () => null;
   Selection.prototype.modify ??= () => {};
 }
+
+// Nor does it draw, or ever resize anything.
+if (typeof window !== 'undefined') {
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+  window.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}

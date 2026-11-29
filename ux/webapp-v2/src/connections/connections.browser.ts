@@ -6,6 +6,7 @@ test('clicking a note on the graph opens it', async ({ tabs }) => {
   await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
   const graph = tab.page.getByRole('img', { name: /^Graph of/ });
   await expect(graph).toHaveAccessibleName('Graph of 1 note');
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
 
   const box = (await graph.boundingBox())!;
   await tab.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -19,6 +20,7 @@ test('dragging the graph moves it without opening a note', async ({ tabs }) => {
   await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
   const graph = tab.page.getByRole('img', { name: /^Graph of/ });
   await expect(graph).toHaveAccessibleName('Graph of 1 note');
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
   const box = (await graph.boundingBox())!;
   const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 
