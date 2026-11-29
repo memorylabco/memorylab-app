@@ -264,8 +264,8 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
     following = false;
     if (gesture.body) {
       const at = toGraph(point);
-      gesture.body.fx = at.x;
-      gesture.body.fy = at.y;
+      gesture.body.fx = gesture.body.x = at.x;
+      gesture.body.fy = gesture.body.y = at.y;
       simulation?.alphaTarget(0.3);
       if (!settling()) simulation?.alpha(0.3);
       canvas.style.cursor = 'grabbing';
@@ -316,7 +316,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
     size = { width: box.width, height: box.height };
     if (!viewed && bodies.length > 0) {
       following = true;
-      return step();
+      return schedule();
     }
     draw();
   });
@@ -358,16 +358,24 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
           id: node.id,
           node,
           radius: radiusOf(node),
-          x: kept?.x ?? spiral * Math.cos(i * golden),
-          y: kept?.y ?? spiral * Math.sin(i * golden),
+          x: kept?.fx ?? kept?.x ?? spiral * Math.cos(i * golden),
+          y: kept?.fy ?? kept?.y ?? spiral * Math.sin(i * golden),
           vx: kept?.vx ?? 0,
           vy: kept?.vy ?? 0,
+          fx: kept?.fx,
+          fy: kept?.fy,
         };
       });
       ties = graph.links.map((link) => ({ source: link.source, target: link.target }));
       shape = next;
-      if (hovered) hovered = bodies.find((body) => body.id === hovered!.id) ?? null;
-      if (focused) focused = bodies.find((body) => body.id === focused!.id) ?? null;
+      const now = (body: Body | null) => (body ? (bodies.find((each) => each.id === body.id) ?? null) : null);
+      hovered = now(hovered);
+      focused = now(focused);
+      if (gesture?.body) {
+        gesture.body = now(gesture.body);
+        // A press on a note that has gone ends there.
+        if (!gesture.body) gesture = null;
+      }
       simulation?.stop();
       simulation = forceSimulation(bodies)
         .velocityDecay(0.25)
@@ -378,7 +386,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
         .force('collide', forceCollide<Body>((body) => body.radius + 3).iterations(3))
         .alpha(before.size === 0 ? 1 : 0.3)
         .stop();
-      if (!sameNotes) following = true;
+      if (!sameNotes && !gesture) following = true;
       schedule();
     },
     zoom(factor) {

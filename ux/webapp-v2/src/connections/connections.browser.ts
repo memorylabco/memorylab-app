@@ -90,7 +90,8 @@ test('a dragged note keeps following the pointer while a note is added', async (
   await tab.page.mouse.move(centre.x + 60, centre.y, { steps: 4 });
   await tab.write('createNote', 'alice', 'n2', { title: 'Golgi apparatus', content: '', tags: [], topicId: null });
   await expect(graph).toHaveAccessibleName('Graph of 2 notes');
-  await tab.page.mouse.move(centre.x + 60, centre.y + 120, { steps: 4 });
+  // Near where the forces pull it, so it barely drifts once let go.
+  await tab.page.mouse.move(centre.x, centre.y + 20, { steps: 4 });
   await tab.page.mouse.up();
   await tab.page.mouse.down();
   await tab.page.mouse.up();
