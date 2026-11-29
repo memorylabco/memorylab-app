@@ -51,7 +51,12 @@ export type InterruptPayload =
 /** A thread's history, as a screen shows it. */
 export type Message =
   | { role: 'user'; content: string; attachments?: MessageAttachment[] }
-  | { role: 'assistant'; content: string }
+  | {
+      role: 'assistant';
+      content: string;
+      /** The notes whose text the model's tools gave it for this answer, in the order it read them. */
+      read?: { id: string; title: string }[];
+    }
   | {
       role: 'quiz-result';
       content: string;
