@@ -24,14 +24,12 @@ every_browser_for() {
   printf '%s\n' "$@" | ./ci-areas.sh "$event" | sed -n 's/^web_v2_every_browser=//p'
 }
 
-# A pull request's jobs, for the paths it changes.
 expect() {
   local name=$1 expected=$2
   shift 2
   check "$name" "$expected" "$(jobs_for pull_request "$@")"
 }
 
-# Whether a pull request runs web app v2's browser tests in Firefox and WebKit as well as Chromium.
 expect_every_browser() {
   local name=$1 expected=$2
   shift 2
@@ -83,6 +81,7 @@ expect_every_browser "v2's drafts, which a tab holds by a Web Lock" true ux/weba
 expect_every_browser "a screen's browser test" true ux/webapp-v2/src/quiz/browser/quiz.browser.ts
 expect_every_browser 'a browser test outside a browser folder' true ux/webapp-v2/src/pages/extract/extract.browser.ts
 expect_every_browser "a browser test's helper" true ux/webapp-v2/src/studyAi/browser/fakeAiRoute.ts
+expect_every_browser "a browser test's helper in v2's own browser folder" true ux/webapp-v2/src/browser/fixtures.ts
 expect_every_browser "the browser tests' config" true ux/webapp-v2/playwright.config.ts
 expect_every_browser "v2's build config, which bundles the storage worker" true ux/webapp-v2/vite.config.ts
 expect_every_browser 'web app v2 dependencies' true ux/webapp-v2/package.json
