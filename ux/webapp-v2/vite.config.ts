@@ -11,7 +11,7 @@ if (process.env.VITEST) process.env.TZ = 'Australia/Sydney';
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
   resolve: {
-    // npm hoists Base UI to the repository root, where `react` is v1's React 18. ux/storage installs its own
+    // npm hoists Base UI to the repository root, where `react` is React 18. ux/storage installs its own
     // drizzle-orm, and the worker's driver and the schema must share one copy.
     dedupe: ['react', 'react-dom', 'drizzle-orm'],
     // LangGraph's interrupt() finds its run through AsyncLocalStorage, which a browser lacks.

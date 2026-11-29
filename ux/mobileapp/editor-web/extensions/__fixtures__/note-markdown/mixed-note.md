@@ -1,0 +1,10 @@
+## Photosynthesis
+
+Plants turn **light** into *sugar*, see [Wikipedia](https://en.wikipedia.org/wiki/Photosynthesis).
+
+- Needs CO2 and water
+- Makes O2
+
+```text
+6CO2 + 6H2O → C6H12O6 + 6O2
+```

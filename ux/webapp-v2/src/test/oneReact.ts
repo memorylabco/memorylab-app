@@ -2,7 +2,7 @@ import { createRequire, registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// npm hoists Base UI and its helpers to the repository root, where Node finds v1's React 18.
+// npm hoists Base UI and its helpers to the repository root, where Node finds a React 18.
 // Vite's dedupe covers the build; this does the same for the modules Node loads in tests.
 const fromApp = createRequire(join(__dirname, '../../package.json'));
 const shared = /^(react|react-dom)(\/.*)?$/;

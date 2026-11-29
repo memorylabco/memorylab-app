@@ -11,11 +11,11 @@ export default defineConfig({
         resolve: {
             dedupe: ['react', 'react-dom'],
             alias: {
-                '@shared': new URL('../shared', import.meta.url).pathname,
+                '@v1': new URL('./src/v1', import.meta.url).pathname,
             },
         },
         ssr: {
-            noExternal: ['@mui/material', '@mui/system', '@mui/utils', '@mui/icons-material', '@emotion/react', '@emotion/styled', '@shared']
+            noExternal: ['@mui/material', '@mui/system', '@mui/utils', '@mui/icons-material', '@emotion/react', '@emotion/styled', '@v1']
         },
         optimizeDeps: {
             include: ['recharts'],

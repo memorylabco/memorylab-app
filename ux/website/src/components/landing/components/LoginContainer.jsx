@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Box, Button } from '@mui/material';
-import LoginPromptModal from '@shared/components/modals/LoginPromptModal';
-import SocialLoginButton from '@shared/components/buttons/SocialLoginButton';
+import LoginPromptModal from '@v1/components/modals/LoginPromptModal';
+import SocialLoginButton from '@v1/components/buttons/SocialLoginButton';
 
 const CONTENT_API = import.meta.env.PUBLIC_CONTENT_API || 'http://localhost:7072/api';
 const APP_URL = import.meta.env.PUBLIC_APP_URL || 'http://localhost:3000';

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
 import { Box } from '@mui/material';
-import LoginPromptModal from '@shared/components/modals/LoginPromptModal';
-import SocialLoginButton from '@shared/components/buttons/SocialLoginButton';
+import LoginPromptModal from '@v1/components/modals/LoginPromptModal';
+import SocialLoginButton from '@v1/components/buttons/SocialLoginButton';
 import theme from '../../theme';
 
 const CONTENT_API = import.meta.env.PUBLIC_CONTENT_API || 'http://localhost:7072/api';

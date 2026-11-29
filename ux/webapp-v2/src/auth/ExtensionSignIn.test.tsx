@@ -8,8 +8,8 @@ import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, openApp } from '../test/renderApp';
 import { contentApiUrl } from './config';
 
-// The extension's own content script, run as Chrome runs it on memorylab.co.
-const bridgeSource = readFileSync(resolve(__dirname, '../../../chrome-extension/src/auth-bridge.js'), 'utf8');
+// A copy of the extension's own content script, run as Chrome runs it on memorylab.co.
+const bridgeSource = readFileSync(resolve(__dirname, '__fixtures__/auth-bridge.js'), 'utf8');
 
 type ToBackground = { type: string; token?: string; error?: string };
 

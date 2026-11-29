@@ -1,0 +1,1 @@
+**bold**, *italic*, ~~struck~~, ++underlined++ and ***bold italic***

@@ -1,0 +1,1 @@
+Type `npm test` to run them.

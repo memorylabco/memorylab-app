@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { revisionApp } from '../../revision/test/revisionApp';
 
-// What v1 stores for this input, recorded by ux/shared's RevisionNoteEditor test; the phone's capture test stores it too.
-const fixtures = resolve(__dirname, '../../../../shared/components/modals/__fixtures__/captured-note');
+// What v1 stored for this input; the phone's capture test stores it too.
+const fixtures = resolve(__dirname, '../../../../core/fixtures/captured-note');
 const input = JSON.parse(readFileSync(resolve(fixtures, 'input.json'), 'utf8'));
 const webStored = JSON.parse(readFileSync(resolve(fixtures, 'stored.json'), 'utf8'));
 

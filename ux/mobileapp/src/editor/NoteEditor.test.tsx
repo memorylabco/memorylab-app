@@ -89,8 +89,8 @@ test('takes the dark colours when the phone turns dark with the note open', asyn
   await waitFor(() => expect(document.defaultView!.getComputedStyle(paragraph).color).toBe('rgb(243, 239, 234)'));
 });
 
-// What the web's note editor saves, recorded by ux/shared's noteContent test.
-const fixtures = path.join(__dirname, '../../../shared/components/deck/extensions/__fixtures__/note-markdown');
+// What v1's note editor saved, recorded from its copy of these extensions.
+const fixtures = path.join(__dirname, '../../editor-web/extensions/__fixtures__/note-markdown');
 const read = (file: string) => fs.readFileSync(path.join(fixtures, file), 'utf8');
 
 const notes = fs

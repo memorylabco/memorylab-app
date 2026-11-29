@@ -1,0 +1,15 @@
+{
+  "name": "memorylab-app",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "ux/core",
+    "ux/storage",
+    "ux/webapp-v2",
+    "ux/website",
+    "ux/mobileapp"
+  ],
+  "description": "Memory Lab's web app v2, phone app and website",
+  "author": "Jacy Gao",
+  "license": "MIT"
+}
