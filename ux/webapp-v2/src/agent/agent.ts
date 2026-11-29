@@ -557,10 +557,30 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
 
 export type StudyAgent = ReturnType<typeof createStudyAgent>;
 
+// The tools that answer with notes' text, unless asked for titles only.
+const READS_NOTES = new Set(['search_notes', 'get_notes_by_topic', 'get_notes_by_deck', 'get_notes_by_id']);
+
+function notesWithText(answer: string): { id: string; title: string }[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(answer);
+  } catch {
+    return [];
+  }
+  return ([parsed].flat() as ({ id?: unknown; title?: unknown; content?: unknown } | null)[]).flatMap((entry) =>
+    typeof entry?.id === 'string' && entry.content !== undefined ? [{ id: entry.id, title: String(entry.title ?? '') }] : [],
+  );
+}
+
 function history(messages: BaseMessage[]): Message[] {
   const result: Message[] = [];
+  const toolOf = new Map<string, string>();
+  let read: { id: string; title: string }[] = [];
   for (const message of messages) {
-    if (message instanceof HumanMessage) {
+    if (message instanceof ToolMessage) {
+      if (!READS_NOTES.has(toolOf.get(message.tool_call_id) ?? '') || typeof message.content !== 'string') continue;
+      for (const note of notesWithText(message.content)) if (!read.some((seen) => seen.id === note.id)) read.push(note);
+    } else if (message instanceof HumanMessage) {
       const kwargs = message.additional_kwargs ?? {};
       if (kwargs.quizRecord) {
         result.push({ role: 'quiz-summary', content: '', record: kwargs.quizRecord as QuizRecord });
@@ -612,6 +632,7 @@ function history(messages: BaseMessage[]): Message[] {
         continue;
       }
       if (message.content) {
+        read = [];
         result.push({
           role: 'user',
           content: message.content as string,
@@ -620,6 +641,7 @@ function history(messages: BaseMessage[]): Message[] {
       }
     } else if (message instanceof AIMessage) {
       const calls = message.tool_calls ?? [];
+      for (const call of calls) if (call.id) toolOf.set(call.id, call.name);
       // Threads from before the quiz nodes kept each answer as an ask_quiz_question call and its tool message.
       const oldQuiz = calls.find((call) => call.name === 'ask_quiz_question');
       if (oldQuiz) {
@@ -638,7 +660,10 @@ function history(messages: BaseMessage[]): Message[] {
         }
         continue;
       }
-      if (!calls.length) result.push({ role: 'assistant', content: message.content as string });
+      if (!calls.length) {
+        result.push({ role: 'assistant', content: message.content as string, ...(read.length ? { read } : {}) });
+        read = [];
+      }
     }
   }
   return result;

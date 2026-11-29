@@ -248,6 +248,50 @@ describe('tools the agent runs', () => {
   });
 });
 
+describe('the notes an answer read', () => {
+  const calls = (...called: [string, Record<string, unknown>][]) =>
+    streamReply({ toolCalls: called.map(([name, args], i) => ({ id: `call_${i + 1}`, name, arguments: JSON.stringify(args) })) });
+
+  it('are each note whose text its tools gave the model, once, and not those it only listed', async () => {
+    const deck = seedDeck('Cell Biology');
+    const etc = seedNote({ title: 'Electron transport chain', content: 'Pumps protons.', topicId: deck });
+    const rotor = seedNote({ title: 'ATP synthase as a rotor', content: 'Protons turn it.', topicId: deck });
+    seedNote({ title: 'Krebs cycle', content: 'In the matrix.', topicId: deck });
+    const threadId = await startThread();
+    reply('/ai/completion/stream', calls(['search_notes', { query: 'pumps' }], ['get_notes_by_deck', { deckId: deck }]));
+    reply('/ai/completion/stream', calls(['get_notes_by_id', { noteId: rotor }], ['get_notes_by_id', { noteId: etc }]));
+    reply('/ai/completion/stream', streamReply({ content: 'More membrane holds more chains.' }));
+
+    await agent.sendMessage('Why do cristae matter?', threadId);
+
+    expect((await agent.threadHistory(threadId)).at(-1)).toEqual({
+      role: 'assistant',
+      content: 'More membrane holds more chains.',
+      read: [
+        { id: etc, title: 'Electron transport chain' },
+        { id: rotor, title: 'ATP synthase as a rotor' },
+      ],
+    });
+  });
+
+  it('are only those read for that answer, not for an earlier one', async () => {
+    const etc = seedNote({ title: 'Electron transport chain', content: 'Pumps protons.' });
+    const threadId = await startThread();
+    reply('/ai/completion/stream', calls(['get_notes_by_id', { noteId: etc }]));
+    reply('/ai/completion/stream', streamReply({ content: 'It pumps protons.' }));
+    await agent.sendMessage('What does the chain do?', threadId);
+    reply('/ai/completion/stream', streamReply({ content: 'Hello.' }));
+
+    await agent.sendMessage('Hi', threadId);
+
+    const answers = (await agent.threadHistory(threadId)).filter((message) => message.role === 'assistant');
+    expect(answers).toEqual([
+      { role: 'assistant', content: 'It pumps protons.', read: [{ id: etc, title: 'Electron transport chain' }] },
+      { role: 'assistant', content: 'Hello.' },
+    ]);
+  });
+});
+
 describe('streamed replies', () => {
   it('reads a text reply whose event is cut mid-line across chunks', async () => {
     reply('/ai/completion/stream', streamReply({ content: 'Azure VMs are virtual machines.' }, { chunkSize: 8 }));

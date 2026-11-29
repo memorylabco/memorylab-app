@@ -687,3 +687,110 @@
   padding-top: var(--space-12);
   border-top: 1px solid var(--color-divider);
 }
+
+.study-ai-answer-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.study-ai-draft-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  font-size: var(--text-12);
+  font-weight: var(--weight-bold);
+  color: var(--color-secondary);
+}
+
+.study-ai-sources,
+.study-ai-actions,
+.study-ai-term-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.study-ai-actions {
+  padding-top: var(--space-2);
+}
+
+.study-ai-source {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border-radius: var(--radius-8);
+  background: var(--color-chip);
+  color: var(--color-on-chip);
+  font-size: var(--text-12);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.study-ai-source:hover {
+  color: var(--color-ink);
+}
+
+.study-ai-source:focus-visible,
+.study-ai-term:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.study-ai-source-swatch {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--color-strong-border);
+}
+
+.study-ai-terms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--color-divider);
+}
+
+.study-ai-term {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1.5px dashed var(--color-link);
+  background: var(--color-picked);
+  color: var(--color-link);
+  font-family: inherit;
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.study-ai-term:disabled {
+  cursor: default;
+}
+
+.study-ai-term:disabled:not([data-made]) {
+  opacity: 0.5;
+}
+
+.study-ai-term[data-made] {
+  border: 1px solid var(--color-success-tint);
+  background: var(--color-success-tint);
+  color: var(--color-success);
+}
+
+.study-ai-making-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.study-ai-making-failed p {
+  margin: 0;
+  flex-basis: 100%;
+  color: var(--color-danger);
+}

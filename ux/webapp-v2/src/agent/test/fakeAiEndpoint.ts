@@ -6,7 +6,13 @@ type Message = { role: string; content?: string; toolCallId?: string; toolCalls?
 
 type Tool = { name: string; description: string; parameters: string };
 
-export type AiRequest = { path: string; body: { messages: Message[]; tools?: Tool[]; preset?: string }; signal?: AbortSignal };
+type Capture = { kind: 'flashcard' | 'cloze' | null; title: string; content: string; decks: { id: string; title: string }[]; tags: string[] };
+
+export type AiRequest = {
+  path: string;
+  body: { messages: Message[]; tools?: Tool[]; preset?: string; capture?: Capture };
+  signal?: AbortSignal;
+};
 
 export type AiReply = { response: Response | ((signal?: AbortSignal) => Response); calls: string[] };
 
@@ -32,11 +38,23 @@ const isMessage = (m: any) =>
 
 const isTool = (t: any) => [t?.name, t?.description, t?.parameters].every(isString) && isObjectSchema(t.parameters);
 
+const isCapture = (capture: any): capture is Capture =>
+  [null, 'flashcard', 'cloze'].includes(capture?.kind) &&
+  isString(capture.title) &&
+  isString(capture.content) &&
+  Array.isArray(capture.decks) &&
+  capture.decks.every((deck: any) => isString(deck?.id) && isString(deck?.title)) &&
+  Array.isArray(capture.tags) &&
+  capture.tags.every(isString);
+
+// The capture-suggest preset reads its note from `capture`, and every other preset reads `messages`.
 const isAcceptedBody = (body: any): body is AiRequest['body'] =>
-  Array.isArray(body?.messages) &&
-  body.messages.length > 0 &&
-  body.messages.every(isMessage) &&
-  (body.tools === undefined || (Array.isArray(body.tools) && body.tools.every(isTool)));
+  body?.preset === 'capture-suggest'
+    ? isCapture(body.capture)
+    : Array.isArray(body?.messages) &&
+      body.messages.length > 0 &&
+      body.messages.every(isMessage) &&
+      (body.tools === undefined || (Array.isArray(body.tools) && body.tools.every(isTool)));
 
 function cut(bytes: Uint8Array, size: number) {
   return Array.from({ length: Math.ceil(bytes.length / size) }, (_, i) => bytes.slice(i * size, (i + 1) * size));
@@ -117,6 +135,8 @@ export function fakeAiEndpoint(baseUrl: string, token: string | ((token: string)
   const sent: AiRequest[] = [];
 
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    // fetch sends nothing on a signal already aborted.
+    init.signal?.throwIfAborted();
     if (!url.startsWith(baseUrl)) return new Response('Not found', { status: 404 });
     const path = url.slice(baseUrl.length);
     if (!PATHS.includes(path)) return new Response('Not found', { status: 404 });

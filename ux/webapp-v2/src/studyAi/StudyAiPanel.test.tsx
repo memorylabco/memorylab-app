@@ -1,27 +1,25 @@
 import { createDocument, createNote, getDocument, storePull, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode } from 'react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WRITE_TOOLS } from '../agent/tools';
 import extensionThread from '../agent/test/extensionThread.json';
-import { completionReply, fakeAiEndpoint, finishingReply, generatingReply, streamReply } from '../agent/test/fakeAiEndpoint';
-import { AuthProvider } from '../auth/AuthProvider';
-import { ToastProvider } from '../components/Toast';
-import { contentApiUrl } from '../auth/config';
-import { routes } from '../routes';
-import { StorageProvider } from '../storage/StorageProvider';
-import { FakeFirebase } from '../test/fakeFirebase';
-import { testAuthServices } from '../test/renderApp';
-import { testStorage } from '../test/testStorage';
-
-const STREAM = '/ai/completion/stream';
-const COMPLETION = '/ai/completion';
-
-let ai: ReturnType<typeof fakeAiEndpoint>;
+import { completionReply, finishingReply, generatingReply, streamReply } from '../agent/test/fakeAiEndpoint';
+import {
+  ai,
+  ask,
+  COMPLETION,
+  goOffline,
+  lastSent,
+  lastUserMessage,
+  openApp,
+  openStudyAi,
+  panel,
+  selectText,
+  STREAM,
+} from './test/studyAiApp';
 
 // The panel and the agent load when the panel first opens; compiling them once here keeps that out of each test's time.
 beforeAll(async () => {
@@ -36,74 +34,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-
-function signedInId(firebase: FakeFirebase): string {
-  let id = '';
-  firebase.onUserChanged((user) => (id = user?.id ?? ''))();
-  return id;
-}
-
-function openApp(path: string, seed: (db: Database, userId: string) => void = () => {}) {
-  const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
-  const userId = signedInId(firebase);
-  ai = fakeAiEndpoint(contentApiUrl, (token) => firebase.verifyIdToken(token)?.id === userId);
-  const { db, storage, hold, holdReads, refuseNext } = testStorage();
-  seed(db, userId);
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(
-    <StrictMode>
-      <StorageProvider storage={storage}>
-        <ToastProvider>
-          <AuthProvider services={testAuthServices(firebase)}>
-            <RouterProvider router={router} />
-          </AuthProvider>
-        </ToastProvider>
-      </StorageProvider>
-    </StrictMode>,
-  );
-  return { db, userId, router, hold, holdReads, refuseNext };
-}
-
-const panel = () => screen.getByRole('complementary', { name: 'Study AI' });
-
-async function openStudyAi(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
-  await screen.findByRole('textbox', { name: 'Ask Study AI' });
-  return panel();
-}
-
-async function ask(user: ReturnType<typeof userEvent.setup>, question: string) {
-  const box = within(panel()).getByRole('textbox', { name: 'Ask Study AI' });
-  // The agent loads when the panel first opens, and the first load compiles LangChain.
-  await waitFor(() => expect(box).toBeEnabled(), { timeout: 15_000 });
-  await user.type(box, question);
-  await user.click(within(panel()).getByRole('button', { name: 'Send' }));
-}
-
-const lastSent = () => ai.sent.filter((request) => request.path === STREAM).at(-1)!;
-const lastUserMessage = () => lastSent().body.messages.filter((message) => message.role === 'user').at(-1)!.content!;
-
-function goOffline() {
-  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-  act(() => {
-    window.dispatchEvent(new Event('offline'));
-  });
-}
-
-function selectText(element: Element, text: string) {
-  const node = [...element.querySelectorAll('*'), element]
-    .flatMap((el) => [...el.childNodes])
-    .find((child) => child.nodeType === Node.TEXT_NODE && child.textContent!.includes(text))!;
-  const start = node.textContent!.indexOf(text);
-  const range = document.createRange();
-  range.setStart(node, start);
-  range.setEnd(node, start + text.length);
-  act(() => {
-    getSelection()!.removeAllRanges();
-    getSelection()!.addRange(range);
-    document.dispatchEvent(new Event('selectionchange'));
-  });
-}
 
 describe('asking about what is on screen', () => {
   it('sends the note as the editor shows it, before the edit is saved', async () => {
