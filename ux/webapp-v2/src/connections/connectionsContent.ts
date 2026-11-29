@@ -1,4 +1,4 @@
-import { allNotes, archivedNotes, createNote, decks, updateDocument, type Database } from '@memorylab/storage';
+import { allNotes, archivedDecks, archivedNotes, createNote, decks, updateDocument, type Database } from '@memorylab/storage';
 
 const RESOLVED = /\[\[([^\]|]+)\|[^\]]+\]\]/g;
 const PENDING = /\[\[([^\]|]+)\]\]/g;
@@ -18,7 +18,8 @@ const titled = (title: unknown) => (typeof title === 'string' && title.trim() ? 
 
 /** Every note not archived, with the notes it links to, read where the text is so only the links cross to the screen. */
 export function connectionsContent(db: Database, userId: string): ConnectionNote[] {
-  const colours = new Map(decks(db, userId).map((deck) => [deck.id, deck.customization?.color]));
+  // A note stays in its deck when the deck is archived.
+  const colours = new Map([...decks(db, userId), ...archivedDecks(db, userId)].map((deck) => [deck.id, deck.customization?.color]));
   return allNotes(db, userId).map((note) => {
     const text = typeof note.content === 'string' ? note.content : '';
     const deckId = typeof note.topicId === 'string' ? note.topicId : null;
