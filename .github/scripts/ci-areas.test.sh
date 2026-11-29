@@ -4,15 +4,36 @@ cd "$(dirname "$0")"
 
 failures=0
 
-expect() {
-  local name=$1 expected=$2
-  shift 2
-  local actual
-  actual=$(printf '%s\n' "$@" | ./ci-areas.sh | tr '\n' ' ' | sed 's/ $//')
+check() {
+  local name=$1 expected=$2 actual=$3
   if [ "$actual" != "$expected" ]; then
     echo "FAIL $name: expected '$expected', got '$actual'"
     failures=$((failures + 1))
   fi
+}
+
+jobs_for() {
+  local event=$1
+  shift
+  printf '%s\n' "$@" | ./ci-areas.sh "$event" | grep -E '^(web_v2|mobile|website)=' | tr '\n' ' ' | sed 's/ $//'
+}
+
+every_browser_for() {
+  local event=$1
+  shift
+  printf '%s\n' "$@" | ./ci-areas.sh "$event" | sed -n 's/^web_v2_every_browser=//p'
+}
+
+expect() {
+  local name=$1 expected=$2
+  shift 2
+  check "$name" "$expected" "$(jobs_for pull_request "$@")"
+}
+
+expect_every_browser() {
+  local name=$1 expected=$2
+  shift 2
+  check "every browser for $name" "$expected" "$(every_browser_for pull_request "$@")"
 }
 
 expect 'nothing changed' 'web_v2=false mobile=false website=false'
@@ -45,6 +66,35 @@ expect 'a file moved from the phone into storage, listed as its deletion and add
   ux/mobileapp/src/sync/sync.ts ux/storage/src/sync.ts
 expect 'a file moved from core to the website, listed as its deletion and addition' 'web_v2=true mobile=true website=true' \
   ux/core/src/deckColors.ts ux/website/src/deckColors.ts
+
+expect_every_browser 'a v2 screen' false ux/webapp-v2/src/notes/NoteScreen.tsx
+expect_every_browser "a v2 screen's unit test" false ux/webapp-v2/src/notes/NoteScreen.test.tsx
+expect_every_browser 'core outside sync' false ux/core/src/fsrs.ts
+expect_every_browser "v2's storage worker" true ux/webapp-v2/src/storage/worker.ts
+expect_every_browser "v2's storage harness" true ux/webapp-v2/src/storage/harness/app.tsx
+expect_every_browser "v2's sync" true ux/webapp-v2/src/sync/workerSync.ts
+expect_every_browser 'storage' true ux/storage/src/content.ts
+expect_every_browser "core's sync models" true ux/core/src/syncConflicts.ts
+expect_every_browser "v2's screens for storage, whose private-window tests skip Chromium" true \
+  ux/webapp-v2/src/storageScreens/NoStorageBanner.tsx
+expect_every_browser "v2's drafts, which a tab holds by a Web Lock" true ux/webapp-v2/src/notes/drafts.tsx
+expect_every_browser "a screen's browser test" true ux/webapp-v2/src/quiz/browser/quiz.browser.ts
+expect_every_browser 'a browser test outside a browser folder' true ux/webapp-v2/src/pages/extract/extract.browser.ts
+expect_every_browser "a browser test's helper" true ux/webapp-v2/src/studyAi/browser/fakeAiRoute.ts
+expect_every_browser "a browser test's helper in v2's own browser folder" true ux/webapp-v2/src/browser/fixtures.ts
+expect_every_browser "the browser tests' config" true ux/webapp-v2/playwright.config.ts
+expect_every_browser "v2's build config, which bundles the storage worker" true ux/webapp-v2/vite.config.ts
+expect_every_browser 'web app v2 dependencies' true ux/webapp-v2/package.json
+expect_every_browser 'the root package' true package.json
+expect_every_browser 'the lockfile' true package-lock.json
+expect_every_browser 'the CI workflow' true .github/workflows/ci.yml
+expect_every_browser 'the CI scripts' true .github/scripts/ci-areas.sh
+expect_every_browser 'a v2 screen and storage' true ux/webapp-v2/src/notes/NoteScreen.tsx ux/storage/src/content.ts
+
+for event in push workflow_dispatch; do
+  check "jobs for a $event" 'web_v2=true mobile=true website=true' "$(jobs_for $event ux/webapp-v2/src/notes/NoteScreen.tsx)"
+  check "every browser for a $event" true "$(every_browser_for $event ux/webapp-v2/src/notes/NoteScreen.tsx)"
+done
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures case(s) failed"

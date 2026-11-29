@@ -24,6 +24,7 @@ jobs:
       web_v2: ${{ steps.areas.outputs.web_v2 }}
       mobile: ${{ steps.areas.outputs.mobile }}
       website: ${{ steps.areas.outputs.website }}
+      web_v2_every_browser: ${{ steps.areas.outputs.web_v2_every_browser }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,10 +41,8 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             # A pull request checks out its merge commit, whose first parent is the base branch.
             # Without --no-renames, a moved file lists only where it went, not where it came from.
-            git diff --no-renames --name-only HEAD^1 HEAD | bash .github/scripts/ci-areas.sh | tee -a "$GITHUB_OUTPUT"
-          else
-            printf 'web_v2=true\nmobile=true\nwebsite=true\n' | tee -a "$GITHUB_OUTPUT"
-          fi
+            git diff --no-renames --name-only HEAD^1 HEAD
+          fi | bash .github/scripts/ci-areas.sh "$EVENT" | tee -a "$GITHUB_OUTPUT"
 
   web_app_v2:
     name: Web app v2
@@ -58,26 +57,57 @@ jobs:
           node-version: 24
           cache: npm
 
+      # Only v2's workspace and those it imports: the phone's packages are most of the lockfile.
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --workspace=ux/webapp-v2
 
       - name: Type-check web app v2
         run: npm run typecheck --workspace=ux/webapp-v2
 
+      # By default Vitest leaves a CPU free and Playwright takes half of them: one worker each on a 2-CPU runner.
       - name: Test web app v2
-        run: npm test --workspace=ux/webapp-v2
+        run: npm test --workspace=ux/webapp-v2 -- --maxWorkers=100%
         timeout-minutes: 10
 
-      - name: Install Chromium, Firefox and WebKit for the storage tests
-        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Install Chromium for the browser tests
+        run: npx playwright install --with-deps --only-shell chromium
 
       # Without CONTENT_API_URL, emulator.browser.ts skips: the content API's repository runs it.
-      - name: Test web app v2's storage in Chromium, Firefox and WebKit
-        run: npm run test:browser --workspace=ux/webapp-v2
-        timeout-minutes: 25
+      - name: Test web app v2 in Chromium
+        run: npm run test:browser --workspace=ux/webapp-v2 -- --project=chromium --workers=100%
+        timeout-minutes: 15
 
       - name: Build web app v2
         run: npm run build --workspace=ux/webapp-v2
+
+  web_app_v2_browsers:
+    name: Web app v2 in ${{ matrix.browser.name }}
+    needs: changes
+    if: needs.changes.outputs.web_v2 == 'true' && needs.changes.outputs.web_v2_every_browser == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser:
+          - { project: firefox, name: Firefox }
+          - { project: webkit, name: WebKit }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --workspace=ux/webapp-v2
+
+      - name: Install ${{ matrix.browser.name }} for the browser tests
+        run: npx playwright install --with-deps ${{ matrix.browser.project }}
+
+      - name: Test web app v2 in ${{ matrix.browser.name }}
+        run: npm run test:browser --workspace=ux/webapp-v2 -- --project=${{ matrix.browser.project }} --workers=100%
+        timeout-minutes: 20
 
   mobile_app:
     name: Mobile app
