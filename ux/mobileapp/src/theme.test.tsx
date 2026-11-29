@@ -1,4 +1,4 @@
-import { renderRouter, screen } from 'expo-router/testing-library';
+import { renderRouter, screen } from './test/router';
 import { setPhoneAppearance } from './test/fakes';
 import { signedIn } from './test/signedIn';
 

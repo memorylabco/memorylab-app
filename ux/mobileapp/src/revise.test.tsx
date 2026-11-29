@@ -9,7 +9,7 @@ import {
 } from '@memorylab/storage';
 import { router } from 'expo-router';
 import { AppState, Dimensions, type AppStateStatus } from 'react-native';
-import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, within } from './test/router';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';

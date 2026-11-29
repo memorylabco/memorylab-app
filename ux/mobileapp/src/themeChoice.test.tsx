@@ -1,4 +1,4 @@
-import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { editorPage } from './test/editorPage';

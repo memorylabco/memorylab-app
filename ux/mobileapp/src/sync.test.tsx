@@ -1,4 +1,4 @@
-import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 
 import { createDocument, getDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';
