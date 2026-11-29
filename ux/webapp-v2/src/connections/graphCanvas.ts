@@ -25,6 +25,10 @@ const fitZoom = 4;
 const fitPadding = 60;
 const follow = 0.12;
 const dragSlop = 3;
+const frameMs = 1000 / 60;
+// Slow frames tick more than once, so the layout settles in about the same time, within this much work a frame.
+const maxTicks = 8;
+const tickBudgetMs = 10;
 // Labels fade in between these zooms, so a large graph reads as its shape first.
 const labelsFrom = 1.5;
 const labelsFull = 3;
@@ -95,6 +99,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
   let focused: Body | null = null;
   let gesture: Gesture | null = null;
   let frame = 0;
+  let ticked = 0;
 
   const settling = () => !!simulation && simulation.alpha() >= simulation.alphaMin();
 
@@ -186,10 +191,15 @@ export function graphCanvas(canvas: HTMLCanvasElement, onOpen: (node: GraphNode)
     context.globalAlpha = 1;
   }
 
-  function step() {
+  function step(time: number) {
     frame = 0;
     const moving = settling();
-    if (moving) simulation!.tick();
+    if (moving) {
+      const owed = ticked ? clamp(Math.round((time - ticked) / frameMs), 1, maxTicks) : 1;
+      const start = performance.now();
+      for (let i = 0; i < owed && (i === 0 || performance.now() - start < tickBudgetMs); i++) simulation!.tick();
+    }
+    ticked = moving ? time : 0;
     if (following && size.width > 0) {
       const target = fitted(bodies, size.width, size.height);
       view = viewed
