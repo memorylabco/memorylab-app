@@ -101,6 +101,10 @@ async function openOptions(user = userEvent.setup()) {
   return user;
 }
 
+// The innermost element holding the text, though links and other elements break it up.
+const wholeText = (text: string) => (_: string, element: Element | null) =>
+  element?.textContent === text && ![...element.children].some((child) => child.textContent === text);
+
 // The page it is in shows once the pages around it are read.
 const shownIn = async (parentTitle: string) => within(await opened()).findByRole('link', { name: parentTitle });
 
@@ -191,6 +195,37 @@ describe('a page', () => {
     expect(await shownIn('Thesis reading')).toHaveAttribute('href', '/pages/thesis');
     const subPages = within(await main().findByRole('region', { name: /^Sub-pages/ }));
     expect(subPages.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/pages/questions']);
+  });
+
+  it('shows when it was edited, and its options, with its text, though storage is slow to read the page again', async () => {
+    const app = openApp('/pages/week-3', family);
+    const firstReads = app.holdReads('getDocument');
+    await waitFor(() => expect(firstReads.waiting()).toBeGreaterThan(0));
+    firstReads();
+    app.holdReads('getDocument');
+
+    expect(await editor()).toHaveTextContent('week-3');
+    expect(main().getByText(wholeText('In Thesis reading · Edited just now'))).toBeInTheDocument();
+    expect(main().queryByText(/New page/)).not.toBeInTheDocument();
+    expect(main().getByRole('button', { name: 'Page options' })).toBeEnabled();
+    expect(main().getByRole('link', { name: 'Sub-page' })).toHaveAttribute('href', '/pages/week-3/new');
+  });
+
+  it('shows nothing of itself until the pages around it are read, then the page it is in and its sub-pages with its text', async () => {
+    const app = openApp('/pages/week-3', family);
+    const pageReads = app.holdReads('getDocument');
+    const familyReads = app.holdReads('pageFamily');
+    await waitFor(() => expect(pageReads.waiting()).toBeGreaterThan(0));
+    pageReads();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(screen.queryByRole('textbox', { name: 'Page' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Page title' })).not.toBeInTheDocument();
+
+    familyReads();
+    expect(await editor()).toHaveTextContent('week-3');
+    expect(main().getByRole('link', { name: 'Thesis reading' })).toHaveAttribute('href', '/pages/thesis');
+    expect(main().getByRole('region', { name: /^Sub-pages/ })).toBeInTheDocument();
   });
 });
 
