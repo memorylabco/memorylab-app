@@ -103,6 +103,22 @@ describe('saving an answer as a note', () => {
     expect(await within(panel()).findByRole('group', { name: 'Changes undone' })).toBeInTheDocument();
     expect(notesTitled(db, userId, 'Cristae and ATP output')).toEqual([]);
   });
+
+  it("keeps the draft, and says so, when the note couldn't be saved", async () => {
+    const { db, userId, refuseNext } = openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const answer = await askAndWait(user, 'Why do cristae matter?', ANSWER);
+    await user.click(within(answer).getByRole('button', { name: 'Save as note' }));
+    const draft = within(panel()).getByRole('group', { name: 'New note' });
+
+    refuseNext('applyStudyAiChanges');
+    await user.click(within(draft).getByRole('button', { name: 'Save note' }));
+
+    expect(await within(draft).findByRole('alert')).toHaveTextContent('Memory Lab couldn’t save this note.');
+    expect(within(draft).getByRole('textbox', { name: 'Title' })).toHaveValue('Cristae and ATP output');
+    expect(notesTitled(db, userId, 'Cristae and ATP output')).toEqual([]);
+  });
 });
 
 describe('making a flashcard of an answer', () => {
