@@ -1,4 +1,4 @@
-import { expect, test } from '../storage/browser/fixtures';
+import { expect, test, type AppTab, type Tabs } from '../storage/browser/fixtures';
 
 test('clicking a note on the graph opens it', async ({ tabs }) => {
   const tab = await tabs.openApp('/connections');
@@ -129,4 +129,73 @@ test('the graph settles in seconds when the browser draws only ten frames a seco
   await expect(graph).toHaveAccessibleName('Graph of 1 note');
 
   await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 12_000 });
+});
+
+test.describe('writing a note not written yet while a note that links to it is open in another tab', () => {
+  const mitochondria = { title: 'Mitochondria', content: 'See [[Krebs cycle]].', tags: [], topicId: null };
+
+  async function openBoth(tabs: Tabs) {
+    const graph = await tabs.openApp('/connections');
+    await graph.holds();
+    await graph.write('createNote', 'alice', 'n1', mitochondria);
+    const note = await tabs.openApp('/notes/n1', { hidden: true });
+    await expect(note.editor).toHaveText('See [[Krebs cycle]].');
+    return { graph, note };
+  }
+
+  async function writeIt(graph: AppTab) {
+    await graph.page.getByRole('button', { name: 'Krebs cycle (not written yet)' }).focus();
+    await graph.page.keyboard.press('Enter');
+    await graph.page.getByRole('alertdialog', { name: 'Write Krebs cycle?' }).getByRole('button', { name: 'Write it' }).click();
+    await expect.poll(() => graph.path()).not.toBe('/connections');
+    return (await graph.path()).slice('/notes/'.length);
+  }
+
+  async function typeAtEnd(tab: AppTab, text: string) {
+    await tab.editor.click();
+    await tab.page.keyboard.press('End');
+    await tab.page.keyboard.type(text);
+  }
+
+  const stored = async (tab: AppTab) => (await tab.read('getDocument', 'alice', 'n1'))?.content;
+
+  test('the open note shows the new link', async ({ tabs }) => {
+    const { graph, note } = await openBoth(tabs);
+
+    const written = await writeIt(graph);
+
+    await expect(note.editor.locator(`[data-note-id="${written}"]`)).toHaveText('Krebs cycle');
+    await expect(note.editor).toHaveText('See [[Krebs cycle]].');
+    await expect(note.page.getByRole('alert')).toHaveCount(0);
+    expect(await stored(graph)).toBe(`See [[${written}|Krebs cycle]].`);
+  });
+
+  test('the open note keeps edits it had not saved yet, and saves them with the new link', async ({ tabs }) => {
+    const { graph, note } = await openBoth(tabs);
+    // The note's save waits in its worker until the link is rewritten.
+    await note.test('freeze');
+    await typeAtEnd(note, ' Then ATP.');
+
+    const written = await writeIt(graph);
+    await note.test('thaw');
+
+    await expect.poll(() => stored(graph), { timeout: 10_000 }).toBe(`See [[${written}|Krebs cycle]]. Then ATP.`);
+    await expect(note.editor.locator(`[data-note-id="${written}"]`)).toHaveText('Krebs cycle');
+    await expect(note.editor).toHaveText('See [[Krebs cycle]]. Then ATP.');
+    await expect(note.page.getByRole('alert')).toHaveCount(0);
+    await expect(note.status).toHaveText('Saved');
+  });
+
+  test('the open note shows the new link with the edits it saved just before', async ({ tabs }) => {
+    const { graph, note } = await openBoth(tabs);
+    await typeAtEnd(note, ' Then ATP.');
+    await expect(note.status).toHaveText('Saved');
+
+    const written = await writeIt(graph);
+
+    await expect(note.editor.locator(`[data-note-id="${written}"]`)).toHaveText('Krebs cycle');
+    await expect(note.editor).toHaveText('See [[Krebs cycle]]. Then ATP.');
+    await expect(note.page.getByRole('alert')).toHaveCount(0);
+    expect(await stored(graph)).toBe(`See [[${written}|Krebs cycle]]. Then ATP.`);
+  });
 });
