@@ -110,12 +110,16 @@ function DraftCard({
   const { flashcard } = draft;
   const deck = decks.find((candidate) => candidate.id === draft.deckId);
   const ready = draft.title.trim() && (flashcard ? flashcard.front.trim() && flashcard.back.trim() : draft.content.trim());
-  const field = (label: string, value: string, change: (value: string) => void, rows?: number) =>
-    rows ? (
-      <textarea aria-label={label} className="study-ai-answer study-ai-change-content" rows={rows} value={value} disabled={saving} onChange={(event) => change(event.target.value)} />
-    ) : (
-      <input aria-label={label} className="study-ai-answer" value={value} disabled={saving} onChange={(event) => change(event.target.value)} />
-    );
+  const field = (label: string, value: string, change: (value: string) => void, rows?: number) => (
+    <label className="study-ai-draft-field">
+      {label}
+      {rows ? (
+        <textarea className="study-ai-answer study-ai-change-content" rows={rows} value={value} disabled={saving} onChange={(event) => change(event.target.value)} />
+      ) : (
+        <input className="study-ai-answer" value={value} disabled={saving} onChange={(event) => change(event.target.value)} />
+      )}
+    </label>
+  );
   return (
     <div role="group" aria-labelledby={heading} className="study-ai-changes" data-state="pending">
       <span id={heading} className="study-ai-changes-title">

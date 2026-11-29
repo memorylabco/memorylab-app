@@ -1,0 +1,119 @@
+import type { BrowserContext, Page, TestInfo } from '@playwright/test';
+
+import { expect, test, type AppTab } from '../../storage/browser/fixtures';
+import { fakeAiRoute } from './fakeAiRoute';
+
+const TOKEN = 'browser-token';
+const API = 'http://localhost:7072/api';
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST',
+  'Access-Control-Allow-Headers': 'content-type, x-user-auth',
+};
+
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Study AI' });
+
+/** The completion endpoint's capture-suggest and insight-extraction presets; registered after `fakeAiRoute`, so it comes first. */
+async function notePresets(context: BrowserContext) {
+  await context.route(`${API}/ai/completion`, async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if ((await request.headerValue('x-user-auth')) !== TOKEN) return route.fulfill({ status: 401, headers: cors });
+    const body = request.postDataJSON() as { preset?: string; capture?: { kind?: string }; messages?: unknown[] };
+    let text: unknown = null;
+    if (body.preset === 'capture-suggest' && body.capture?.kind === 'flashcard') {
+      text = {
+        flashcard: { front: 'Why do more cristae make more ATP?', back: 'More membrane holds more chains.', hint: '' },
+        cloze: null,
+        deckId: 'cells',
+        tags: [],
+      };
+    } else if (body.preset === 'insight-extraction' && body.messages?.length) {
+      text = {
+        insights: [
+          { title: 'Proton gradient', content: 'More protons outside the inner membrane than in.' },
+          { title: 'Chemiosmosis', content: 'Making ATP from protons flowing back.' },
+        ],
+      };
+    }
+    if (!text) return route.fulfill({ status: 500, headers: cors, body: 'Not a note preset' });
+    return route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: JSON.stringify(text) }) });
+  });
+}
+
+async function bothSchemes(page: Page, testInfo: TestInfo, name: string) {
+  await panel(page).screenshot({ path: testInfo.outputPath(`${name}.png`) });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await panel(page).screenshot({ path: testInfo.outputPath(`${name}-dark.png`) });
+  await page.emulateMedia({ colorScheme: 'light' });
+}
+
+async function cellBiology(tab: AppTab) {
+  await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology', customization: { color: '#FBA73B' } });
+  await tab.write('createNote', 'alice', 'etc', { title: 'Electron transport chain', content: 'Pumps protons across.', tags: [], topicId: 'cells' });
+  await tab.write('createNote', 'alice', 'mito', {
+    title: 'Mitochondria — structure',
+    content: 'ATP synthase lets protons flow back and uses that flow to make ATP.',
+    tags: [],
+    topicId: 'cells',
+  });
+}
+
+test('makes a flashcard of an answer as a new note in the deck the AI suggests, in this browser', async ({ api, context, tabs }, testInfo) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  await notePresets(context);
+  const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
+  await tab.holds();
+  await cellBiology(tab);
+  await expect(tab.editor).toContainText('uses that flow');
+
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  const box = panel(tab.page).getByRole('textbox', { name: 'Ask Study AI' });
+  await expect(box).toBeEnabled({ timeout: 15_000 });
+  ai.callTools([{ id: 'call_1', name: 'get_notes_by_id', arguments: '{"noteId":"etc"}' }]);
+  ai.reply('Yes. More inner membrane holds more **electron transport chains** to pump protons.');
+  await box.fill('Why do cristae matter?');
+  await panel(tab.page).getByRole('button', { name: 'Send' }).click();
+  const answer = panel(tab.page).getByRole('group', { name: 'Answer' });
+  await expect(answer.getByRole('link', { name: 'Electron transport chain' })).toBeVisible();
+
+  await answer.getByRole('button', { name: 'Make a flashcard' }).click();
+  const draft = panel(tab.page).getByRole('group', { name: 'New flashcard' });
+  await expect(draft.getByRole('textbox', { name: 'Front' })).toHaveValue('Why do more cristae make more ATP?');
+  await bothSchemes(tab.page, testInfo, 'answer-flashcard-draft');
+  await draft.getByRole('button', { name: 'Save flashcard' }).click();
+
+  await expect(panel(tab.page).getByRole('group', { name: '1 change applied' })).toContainText('in Cell Biology');
+  await bothSchemes(tab.page, testInfo, 'answer-flashcard-saved');
+  const made = (await tab.read('allNotes', 'alice')).filter((note) => note.flashcard);
+  expect(made).toEqual([
+    expect.objectContaining({
+      topicId: 'cells',
+      flashcard: { front: 'Why do more cristae make more ATP?', back: 'More membrane holds more chains.', hint: '' },
+    }),
+  ]);
+});
+
+test("offers an explanation's key terms as flashcards to draft, in this browser", async ({ api, context, tabs }, testInfo) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  await notePresets(context);
+  const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
+  await tab.holds();
+  await cellBiology(tab);
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await expect(panel(tab.page).getByRole('textbox', { name: 'Ask Study AI' })).toBeEnabled({ timeout: 15_000 });
+
+  await tab.editor.getByText(/uses that flow/).click({ clickCount: 3 });
+  ai.reply('The chain pumps protons out, so far more sit outside the inner membrane. They flow back through ATP synthase, which turns and joins ADP and phosphate into ATP.');
+  await panel(tab.page).getByRole('button', { name: 'Explain the selection' }).click();
+  const explanation = panel(tab.page).getByRole('group', { name: 'Explanation' });
+  const terms = explanation.getByRole('group', { name: 'Key terms' });
+  await terms.getByRole('button', { name: '+ Proton gradient' }).click();
+  await panel(tab.page).getByRole('group', { name: 'New flashcard' }).getByRole('button', { name: 'Save flashcard' }).click();
+
+  await expect(terms.getByRole('button', { name: '✓ Proton gradient' })).toBeDisabled();
+  await bothSchemes(tab.page, testInfo, 'explanation-key-terms');
+});

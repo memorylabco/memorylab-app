@@ -689,14 +689,18 @@
 }
 
 .study-ai-answer-block {
-  max-width: 92%;
   display: flex;
   flex-direction: column;
   gap: var(--space-10);
 }
 
-.study-ai-answer-block .study-ai-reply {
-  max-width: none;
+.study-ai-draft-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  font-size: var(--text-12);
+  font-weight: var(--weight-bold);
+  color: var(--color-secondary);
 }
 
 .study-ai-sources,
