@@ -1,5 +1,15 @@
 import { localDate, schedulingSettings } from '@memorylab/core';
-import { dueNotes, editNote, getDocument, reviewDates, reviews, syncContent, type Database } from '@memorylab/storage';
+import {
+  dueNotes,
+  editNote,
+  getDocument,
+  noteConnections,
+  removeConnection,
+  reviewDates,
+  reviews,
+  syncContent,
+  type Database,
+} from '@memorylab/storage';
 import { openDatabase } from '@memorylab/storage/test/nodeDatabase';
 import { randomUUID } from 'node:crypto';
 
@@ -49,6 +59,49 @@ test('a note written in v2 with the network off reaches the phone once the brows
   await v2.setVisible(true);
 
   await expect.poll(async () => (await v2.read('getDocument', user, 'n1'))?.title).toBe('Edited on the phone');
+});
+
+test.describe('a connection between notes', () => {
+  test.use({ apiUser: async ({}, use) => use(`v2-connect-${randomUUID()}`) });
+
+  test('a connection made in v2 reaches the phone with every field, and its removal on the phone reaches v2 as removed', async ({
+    api,
+    apiUser: connector,
+    tabs,
+  }) => {
+    api.accept('v2-token');
+    const v2 = await tabs.open({ token: 'v2-token', user: connector });
+    await expect(v2.finished).toHaveText('true');
+    const connection = {
+      fromNoteId: 'forgetting-curve',
+      toNoteId: 'spaced-repetition',
+      relation: 'causes',
+      reason: 'Spaced repetition was devised to flatten the forgetting curve.',
+      fromQuestion: 'What does spaced repetition set out to counter?',
+      toQuestion: 'The forgetting curve: what technique does it lead to?',
+      madeBy: 'ai',
+      model: 'gpt-5-mini',
+      confidence: 0.82,
+      state: 'toCheck',
+    } as const;
+
+    const { id } = await v2.write('saveConnection', connector, connection);
+    await expect.poll(async () => (await v2.read('documentsToPush', connector)).length).toBe(0);
+
+    const { db, sync } = phone(connector);
+    await sync();
+    expect(noteConnections(db, connector, 'spaced-repetition')).toEqual([expect.objectContaining(connection)]);
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    removeConnection(db, connector, id);
+    await sync();
+    await v2.setVisible(false);
+    await v2.setVisible(true);
+
+    await expect
+      .poll(() => v2.read('noteConnections', connector, 'forgetting-curve'))
+      .toEqual([expect.objectContaining({ ...connection, state: 'removed', _deleted: false })]);
+  });
 });
 
 // The server sends dates back as it parsed them, which can drop trailing zeros from the milliseconds.

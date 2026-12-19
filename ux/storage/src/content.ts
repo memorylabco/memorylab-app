@@ -339,7 +339,7 @@ export function recordReviewDay(db: Database, userId: string, time: Date): void 
 }
 
 /** Writes a document under its id, replacing the one this phone holds, deleted or not. */
-function putDocument(db: Database, doc: NewDocument): ContentDocument {
+export function putDocument(db: Database, doc: NewDocument): ContentDocument {
   if (!stored(db, doc.userId, doc.id)) return createDocument(db, doc);
   return updateDocument(db, doc.userId, doc.id, { ...doc, _deleted: false });
 }
