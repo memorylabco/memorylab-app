@@ -12,7 +12,4 @@ description: "Creating a branch, committing, opening a pull request, or deployin
 - **Write the pull request body with the `writing-pull-requests` skill,** and
   close its issue with `Closes memorylabco/mono#<n>`.
 - **Get every pull request check green.**
-- **Work squiz's review until nothing is open.** Fix what applies, answer each
-  thread with `squiz reply <id> <text>`, push, and run `squiz review <number>`
-  again.
 - **Release the website with `deploy-production.yml`,** from the Actions tab.
