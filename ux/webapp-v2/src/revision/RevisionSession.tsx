@@ -1,4 +1,4 @@
-import { ratingGaps, reviewStreak, stripNoteLinks, type ContentDocument, type ReviewRating } from '@memorylab/core';
+import { isRevising, ratingGaps, reviewStreak, stripNoteLinks, type ContentDocument, type ReviewRating } from '@memorylab/core';
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
@@ -171,6 +171,13 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
       'Couldn’t archive the note. Try again.',
     );
 
+  const stopRevising = () =>
+    takeOut(
+      (id) => storage.write('stopRevising', userId, id),
+      'This note won’t come up in revision. It stays in your notes.',
+      'Couldn’t stop revising the note. Try again.',
+    );
+
   const remove = () =>
     takeOut((id) => storage.write('deleteDocument', userId, id), 'Note deleted.', 'Couldn’t delete the note. Try again.');
 
@@ -266,6 +273,7 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
               revealed={revealed}
               onOpenNote={() => navigate(`/notes/${card.id}`)}
               onArchive={archive}
+              onStopRevising={stopRevising}
               onEdit={edit}
             />
             <div className="session-actions">
@@ -372,6 +380,7 @@ function CardView({
   revealed,
   onOpenNote,
   onArchive,
+  onStopRevising,
   onEdit,
   ref,
 }: {
@@ -380,6 +389,7 @@ function CardView({
   revealed: boolean;
   onOpenNote: () => void;
   onArchive: () => void;
+  onStopRevising: () => void;
   onEdit: () => void;
   ref: Ref<HTMLElement>;
 }) {
@@ -405,6 +415,7 @@ function CardView({
           }
         >
           <MenuItem onClick={onOpenNote}>Open note</MenuItem>
+          {isRevising(note) && <MenuItem onClick={onStopRevising}>Stop revising</MenuItem>}
           <MenuItem onClick={onArchive}>Archive</MenuItem>
         </Menu>
       </div>

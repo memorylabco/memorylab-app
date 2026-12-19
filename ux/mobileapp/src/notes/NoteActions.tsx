@@ -3,21 +3,37 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { TrashIcon } from '@/components/icons';
+import { ReviseIcon, TrashIcon } from '@/components/icons';
 import { fonts, useColors } from '@/theme';
 
 type Props = {
   title: string;
+  revising: boolean;
+  onRevising(revising: boolean): void;
   onArchive(): void;
   onDelete(): void;
 };
 
-export function NoteActions({ title, onArchive, onDelete }: Props) {
+export function NoteActions({ title, revising, onRevising, onArchive, onDelete }: Props) {
   const colors = useColors();
   const [confirming, setConfirming] = useState(false);
 
   return (
     <View style={[styles.actions, { borderColor: colors.border }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={revising ? 'Stop revising' : 'Resume revising'}
+        onPress={() => onRevising(!revising)}
+        style={[styles.item, { backgroundColor: colors.card, borderColor: colors.border }]}
+      >
+        <ReviseIcon color={colors.ink} size={20} />
+        <View style={styles.text}>
+          <Text style={[styles.label, { color: colors.ink }]}>{revising ? 'Stop revising' : 'Resume revising'}</Text>
+          {!revising && (
+            <Text style={[styles.detail, { color: colors.secondary }]}>Not in revision</Text>
+          )}
+        </View>
+      </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Archive note"
@@ -70,7 +86,8 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   item: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -78,9 +95,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 16,
   },
+  text: {
+    flex: 1,
+  },
   label: {
     fontFamily: fonts.bodySemiBold,
     fontSize: 15,
+  },
+  detail: {
+    fontFamily: fonts.body,
+    fontSize: 13,
   },
   danger: {
     fontFamily: fonts.bodyBold,

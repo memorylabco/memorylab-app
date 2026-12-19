@@ -29,9 +29,15 @@
   flex-grow: 1;
 }
 
-.note-status {
+.note-status,
+.note-revision-off {
   font-size: var(--text-13);
   color: var(--color-secondary);
+}
+
+.note-revision-failed {
+  font-size: var(--text-13);
+  color: var(--color-danger);
 }
 
 .note-toolbar {

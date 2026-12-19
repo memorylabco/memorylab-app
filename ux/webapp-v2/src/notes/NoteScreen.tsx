@@ -17,6 +17,7 @@ import { AskSelection } from '../writingAssist/askSelection';
 import { WritingAssist } from '../writingAssist/WritingAssist';
 import { ConflictNotice } from './ConflictNotice';
 import { NoteDetails } from './details/NoteDetails';
+import { NoteOptions } from './NoteOptions';
 import { QuizMe } from './details/QuizMe';
 import { AfterDrafts, type AdoptedDraft } from './drafts';
 import { BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
@@ -214,6 +215,7 @@ function NoteForm({
             {statusLabel(status, online)}
           </span>
           {!flush && <QuizMe scope={isNew ? undefined : { kind: 'note', noteId: id }} />}
+          {!flush && !isNew && note && <NoteOptions userId={userId} note={note} />}
         </div>
         {conflict && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
         <article className="note-sheet">

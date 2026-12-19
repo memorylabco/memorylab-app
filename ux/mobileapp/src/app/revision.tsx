@@ -1,5 +1,5 @@
-import { ratingGaps, type ContentDocument, type ReviewRating } from '@memorylab/core';
-import { archivedDecks, getDocument, updateDocument, type Database } from '@memorylab/storage';
+import { isRevising, ratingGaps, type ContentDocument, type ReviewRating } from '@memorylab/core';
+import { archivedDecks, getDocument, stopRevising, updateDocument, type Database } from '@memorylab/storage';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -115,6 +115,12 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
     else setIndex((current) => current + 1);
   };
 
+  const stop = () => {
+    write((db, userId) => stopRevising(db, userId, card.note.id));
+    if (single) endSession();
+    else setCards((current) => current.filter((_, at) => at !== index));
+  };
+
   const saveEdit = (noteId: string, changes: Partial<ContentDocument>) => {
     const edited = write((db, userId) => updateDocument(db, userId, noteId, changes));
     setCards((current) => current.map((shown) => (shown.note.id === noteId ? { ...shown, note: edited } : shown)));
@@ -135,6 +141,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
             card={card}
             settings={settings}
             onAnswer={answer}
+            onStopRevising={stop}
             onEdit={(exercise) => setEditing({ note: card.note, exercise })}
           />
         </View>
@@ -257,11 +264,13 @@ function CardView({
   card,
   settings,
   onAnswer,
+  onStopRevising,
   onEdit,
 }: {
   card: Card;
   settings: RevisionSettings;
   onAnswer: (rating: ReviewRating) => void;
+  onStopRevising: () => void;
   onEdit: (exercise: Exercise) => void;
 }) {
   const { note, deck } = card;
@@ -272,6 +281,7 @@ function CardView({
   const [revealed, setRevealed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const others = exercises.filter((e) => e !== exercise);
+  const revising = isRevising(note);
   const title = titleOf(note);
   const width = isTablet ? styles.tabletWidth : styles.phoneWidth;
 
@@ -310,7 +320,7 @@ function CardView({
                 )}
               </>
             ) : (
-              others.length > 0 && (
+              (others.length > 0 || revising) && (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="More options"
@@ -332,6 +342,11 @@ function CardView({
                 <Text style={[styles.menuText, { color: colors.ink }]}>{`Show as ${exerciseNames[other]}`}</Text>
               </Pressable>
             ))}
+            {revising && (
+              <Pressable accessibilityRole="button" onPress={onStopRevising} style={styles.menuItem}>
+                <Text style={[styles.menuText, { color: colors.ink }]}>Stop revising</Text>
+              </Pressable>
+            )}
           </View>
         )}
 
