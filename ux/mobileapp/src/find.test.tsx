@@ -557,6 +557,17 @@ describe('a card opened from search for a note not yet due', () => {
     expect(getDocument(await openAppDatabase(), user.id, 'cristae')?.reviewData).toEqual(elsewhere);
     expect(await reviewsToPush()).toEqual([]);
   });
+
+  test('answering it after another device reviewed it to the same next review date leaves that review as it is', async () => {
+    await openCard();
+    const elsewhere = { ...notDue, repetitions: 5, lastReviewDate: '2099-12-01T00:00:00.000Z' };
+    updateDocument(await openAppDatabase(), user.id, 'cristae', { reviewData: elsewhere });
+
+    await fireEvent.press(screen.getByRole('button', { name: /^Easy,/ }));
+
+    expect(getDocument(await openAppDatabase(), user.id, 'cristae')?.reviewData).toEqual(elsewhere);
+    expect(await reviewsToPush()).toEqual([]);
+  });
 });
 
 describe('a note in an archived deck', () => {
