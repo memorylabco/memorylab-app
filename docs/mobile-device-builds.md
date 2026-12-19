@@ -1,20 +1,38 @@
 # Installing the mobile app on a phone
 
-The app is built in the cloud by EAS, from `ux/mobileapp`, and installed from a link EAS gives for each build. Run every command below from `ux/mobileapp`.
+The app is built in the cloud by EAS, from `ux/mobileapp`, and installed from a link EAS gives for each build. A change to JavaScript alone reaches installed builds as an EAS Update, without a new build. Run every command below from `ux/mobileapp`.
 
 ## Build profiles
 
 `eas.json` has three profiles:
 
-| Profile | What it is | Who can install it |
-|---|---|---|
-| `preview` | The app with its code bundled in. It runs on its own. | The iPhones registered with EAS, and any Android phone |
-| `development` | A shell that loads the code from `npx expo start` on a computer on the same network, for debugging | The same |
-| `production` | The store build | Through the App Store and Google Play |
+| Profile | What it is | Who can install it | Update channel |
+|---|---|---|---|
+| `preview` | The app with its code bundled in. It runs on its own. | The iPhones registered with EAS, and any Android phone | `preview` |
+| `development` | A shell that loads the code from `npx expo start` on a computer on the same network, for debugging | The same | None |
+| `production` | The store build | Through the App Store and Google Play | `production` |
 
-The settings every build carries, such as the content API's URL, are in the `base` profile's `env`. None of them are secrets.
+The settings every build and update carries, such as the content API's URL, are EAS environment variables, one set for each of the `development`, `preview` and `production` environments. Each profile reads the environment of its own name. None of them are secrets. List them with:
 
-To serve the app from a computer, copy `.env.example` to `.env.local` and fill in its empty values from the `base` profile's `env`. `npm start` reads `.env.local`, not `eas.json`, so without them signing in fails.
+```
+npx eas-cli@latest env:list preview
+```
+
+Set or change one in one environment at a time:
+
+```
+npx eas-cli@latest env:set preview --name EXPO_PUBLIC_CONTENT_API_URL --value <url> --visibility plaintext
+```
+
+A variable created with several `--environment` flags is one variable shared by them, and `env:set` on any of them changes it in all.
+
+To serve the app from a computer, write the `development` variables to `.env.local`:
+
+```
+npx eas-cli@latest env:pull development
+```
+
+`npm start` reads `.env.local`, so without them signing in fails. `.env.example` lists the variables, including the optional ones.
 
 ## Once per iPhone
 
@@ -38,6 +56,39 @@ Use `--platform ios` or `--platform android` to build one. When a build finishes
 
 - **iPhone:** open the build's page at expo.dev on the phone, or scan its QR code, and tap Install. Safari can't install from the `.ipa` download link.
 - **Android:** open the link on the phone, download the APK and open it. Android asks once to allow installs from the browser.
+
+## Update or build
+
+An update replaces the JavaScript bundle of the builds whose native code it matches. EAS works that out from a fingerprint of the native side, the app's runtime version.
+
+**Publish an update** when the change is only JavaScript or what the bundle carries: the screens, `ux/core`, `ux/storage`, the editor's HTML, an image the code imports, or a setting the code reads from an `EXPO_PUBLIC_` variable, such as the content API's URL.
+
+**Build** when the change touches native code or the app's config:
+
+- adding, removing or upgrading a package with native code, including Expo's own
+- the app's native module in `modules/`
+- `app.json` or `app.config.ts`: a permission, a plugin, the icon or the splash screen
+- the `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and `EXPO_PUBLIC_EMAIL_LINK_URL` variables, which `app.config.ts` reads
+- the `scripts` in `package.json`, which are part of the fingerprint
+
+An update published after any of these gets a runtime version no installed build has, so it reaches none of them. To check one build before publishing, compare its fingerprint with the code:
+
+```
+npx eas-cli@latest fingerprint:compare --build-id <build-id> --environment preview
+```
+
+### Publish an update
+
+Publish from a clean checkout of the commit to ship. Build the editor's HTML first: `eas update` bundles the app itself and doesn't run it.
+
+```
+npm run editor:build
+npx eas-cli@latest update --channel preview --environment preview --message "<what it changes>"
+```
+
+For the store builds, use `--channel production --environment production`.
+
+A build downloads the update the next time it starts, and runs it from the start after that. Close the app fully, by swiping it away, and open it again. Builds made before `expo-updates` was added never check for updates.
 
 ## A development build
 
