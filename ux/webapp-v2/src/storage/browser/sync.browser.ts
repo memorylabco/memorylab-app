@@ -125,6 +125,38 @@ test.describe('when sync runs', () => {
   });
 });
 
+test('a connection made in v2 reaches the server with every field, and its removal on another device reaches v2 as removed', async ({
+  api,
+  tabs,
+}) => {
+  const a = await tabs.open({ token: 'token-a' });
+  await a.holds();
+  const connection = {
+    fromNoteId: 'forgetting-curve',
+    toNoteId: 'spaced-repetition',
+    relation: 'causes',
+    reason: 'Spaced repetition was devised to flatten the forgetting curve.',
+    fromQuestion: 'What does spaced repetition set out to counter?',
+    toQuestion: 'The forgetting curve: what technique does it lead to?',
+    madeBy: 'ai',
+    model: 'gpt-5-mini',
+    confidence: 0.82,
+    state: 'applied',
+  } as const;
+
+  const { id } = await a.write('saveConnection', 'alice', connection);
+
+  await expect.poll(() => api.server.get(id)).toMatchObject({ ...connection, contentType: 'connection', _deleted: false });
+
+  api.server.save({ id, state: 'removed', updatedAt: Date.now() + 60_000 });
+  await a.setVisible(false);
+  await a.setVisible(true);
+
+  await expect
+    .poll(() => a.read('noteConnections', 'alice', 'spaced-repetition'))
+    .toEqual([expect.objectContaining({ ...connection, state: 'removed', _deleted: false })]);
+});
+
 test.describe('first sync', () => {
   test.beforeEach(({ api }) => {
     for (let n = 1; n <= 1200; n++) api.server.save({ id: `n${n}`, title: `Note ${n}` });

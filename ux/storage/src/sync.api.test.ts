@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { beforeEach, expect, test } from 'vitest';
 
+import { connections, noteConnections, removeConnection, saveConnection } from './connections';
 import { allNotes, createNote, documentsToPush, editNote, recordReviewDay, reviewDates } from './content';
 import type { Database } from './database';
 import { openDatabase } from './test/nodeDatabase';
@@ -116,4 +117,42 @@ test('two clients that each save the same review day end with one copy and nothi
   expect(reviewDates(second, userId)).toEqual(reviewDates(third, userId));
   expect(documentsToPush(first, userId)).toEqual([]);
   expect(documentsToPush(second, userId)).toEqual([]);
+});
+
+test('a connection made on one client reaches a second with every field, and its removal follows as removed', async () => {
+  const first = await phone();
+  const second = await phone();
+  const connection = {
+    fromNoteId: 'forgetting-curve',
+    toNoteId: 'spaced-repetition',
+    relation: 'causes',
+    reason: 'Spaced repetition was devised to flatten the forgetting curve.',
+    fromQuestion: 'What does spaced repetition set out to counter?',
+    toQuestion: 'The forgetting curve: what technique does it lead to?',
+    madeBy: 'ai',
+    model: 'gpt-5-mini',
+    confidence: 0.82,
+    state: 'toCheck',
+  } as const;
+  const { id } = saveConnection(first, userId, connection);
+  saveConnection(first, userId, { fromNoteId: 'n1', toNoteId: 'n2' });
+
+  await sync(first);
+  await sync(second);
+
+  expect(noteConnections(second, userId, 'spaced-repetition')).toEqual([expect.objectContaining(connection)]);
+  expect(noteConnections(second, userId, 'n2')).toEqual([
+    expect.objectContaining({ relation: null, reason: null, madeBy: 'person', model: null, confidence: null }),
+  ]);
+
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  removeConnection(first, userId, id);
+  await sync(first);
+  await sync(second);
+
+  expect(noteConnections(second, userId, 'spaced-repetition')).toEqual([
+    expect.objectContaining({ ...connection, state: 'removed', _deleted: false }),
+  ]);
+  expect(connections(second, userId)).toHaveLength(2);
+  expect(documentsToPush(first, userId)).toEqual([]);
 });

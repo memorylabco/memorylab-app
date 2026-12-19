@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { connections, noteConnections, removeConnection, saveConnection } from './connections';
 import { allNotes, createNote, deleteDocument, documentsToPush, editNote, getDocument, removeUserData } from './content';
 import type { Database } from './database';
 import { contentServer, network, serverRequest, type ContentServer } from './test/contentServer';
@@ -175,6 +176,71 @@ test('each push of an edit sends the serverEtag of the copy the phone last saw',
 
   expect(pushedRows().map((row) => row.assumedMasterState?.serverEtag)).toEqual([pulled, afterFirstPush]);
   expect(server.get('n1')).toMatchObject({ title: 'Edited twice' });
+});
+
+const connection = {
+  fromNoteId: 'forgetting-curve',
+  toNoteId: 'spaced-repetition',
+  relation: 'causes',
+  reason: 'Spaced repetition was devised to flatten the forgetting curve.',
+  fromQuestion: 'What does spaced repetition set out to counter?',
+  toQuestion: 'The forgetting curve: what technique does it lead to?',
+  madeBy: 'ai',
+  model: 'gpt-5-mini',
+  confidence: 0.82,
+  state: 'applied',
+} as const;
+
+describe('connections between notes', () => {
+  test('a connection made on one phone reaches a second phone with every field, and so does its removal', async () => {
+    const first = await phone();
+    const second = await phone();
+    const { id } = saveConnection(first, user.id, connection);
+
+    await sync(first);
+    await sync(second);
+
+    expect(noteConnections(second, user.id, 'spaced-repetition')).toEqual([expect.objectContaining(connection)]);
+    expect(server.get(id)).toMatchObject({ ...connection, contentType: 'connection', _deleted: false });
+
+    vi.setSystemTime(at(1));
+    removeConnection(first, user.id, id);
+    await sync(first);
+    await sync(second);
+
+    expect(noteConnections(second, user.id, 'spaced-repetition')).toEqual([
+      expect.objectContaining({ ...connection, state: 'removed', _deleted: false }),
+    ]);
+    expect(server.get(id)).toMatchObject({ state: 'removed', _deleted: false });
+    expect(documentsToPush(first, user.id)).toEqual([]);
+  });
+
+  test('a connection the server made reaches the phone', async () => {
+    server.save({ id: 'connection-forgetting-curve-spaced-repetition', contentType: 'connection', ...connection, state: 'toCheck' });
+    const db = await phone();
+
+    await sync(db);
+
+    expect(connections(db, user.id)).toEqual([expect.objectContaining({ ...connection, state: 'toCheck' })]);
+  });
+
+  test('two phones that connect the same pair offline, each its own way round, end with one connection, the later one', async () => {
+    const first = await phone();
+    const second = await phone();
+    vi.setSystemTime(at(1));
+    saveConnection(first, user.id, { fromNoteId: 'n1', toNoteId: 'n2' });
+    vi.setSystemTime(at(2));
+    saveConnection(second, user.id, { fromNoteId: 'n2', toNoteId: 'n1', relation: 'prerequisite' });
+
+    await sync(second);
+    await sync(first);
+    await sync(second);
+
+    const later = { fromNoteId: 'n2', toNoteId: 'n1', relation: 'prerequisite' };
+    expect(connections(first, user.id)).toEqual([expect.objectContaining(later)]);
+    expect(connections(second, user.id)).toEqual([expect.objectContaining(later)]);
+    expect(documentsToPush(first, user.id)).toEqual([]);
+  });
 });
 
 describe('two phones editing the same note offline', () => {
