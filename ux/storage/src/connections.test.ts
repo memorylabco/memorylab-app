@@ -82,6 +82,14 @@ test('connecting a pair again, in either order, replaces the pair’s one connec
   ]);
 });
 
+test('two pairs whose note ids join the same way keep a connection each', () => {
+  saveConnection(db, alice, { fromNoteId: 'a', toNoteId: 'b-c' });
+  saveConnection(db, alice, { fromNoteId: 'a-b', toNoteId: 'c' });
+
+  expect(noteConnections(db, alice, 'b-c')).toEqual([expect.objectContaining({ fromNoteId: 'a', toNoteId: 'b-c' })]);
+  expect(noteConnections(db, alice, 'a-b')).toEqual([expect.objectContaining({ fromNoteId: 'a-b', toNoteId: 'c' })]);
+});
+
 test('a removed connection stays stored as removed, and waits to be pushed as removed', () => {
   const saved = saveConnection(db, alice, aiConnection);
   vi.setSystemTime(new Date('2026-03-01T09:01:00.000Z'));
