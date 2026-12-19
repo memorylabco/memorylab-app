@@ -534,7 +534,9 @@ function SessionComplete({
       comingBack.Hard ? comesBack(comingBack.Hard, 'Hard', 'sooner') : '',
     ]
       .filter(Boolean)
-      .join(' ') || (forgotButton ? 'Nothing marked Forgot or Hard.' : 'Nothing marked Hard.');
+      .join(' ') ||
+    // A note out of revision marked Hard or Forgot doesn't come back, but it was marked.
+    (tally.Forgot + tally.Hard > 0 ? '' : forgotButton ? 'Nothing marked Forgot or Hard.' : 'Nothing marked Hard.');
 
   return (
     <section className="session-complete" aria-labelledby="session-complete-title">
@@ -545,7 +547,7 @@ function SessionComplete({
       </span>
       <div className="session-complete-text">
         <h1 id="session-complete-title">Session complete</h1>
-        <p>{`${notes(revised)} revised in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}. ${marked}`}</p>
+        <p>{[`${notes(revised)} revised in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`, marked].filter(Boolean).join(' ')}</p>
       </div>
       {streak > 0 && <span className="session-streak">{`${streak}-day streak`}</span>}
       <Link to="/" className="session-home">

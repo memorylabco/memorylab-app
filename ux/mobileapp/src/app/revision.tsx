@@ -114,15 +114,16 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
     });
   }, [paused]);
 
-  // A note taken out of revision elsewhere, as by a sync, takes its card with it if it hasn't been answered.
+  // A note taken out of revision elsewhere, as by a sync, takes its card with it if it hasn't been answered, once
+  // any edit open on it is closed.
   useEffect(() => {
-    if (single || !stopped) return;
+    if (single || !stopped || editing) return;
     const ids = new Set(stopped.split(','));
     setCards((current) => {
       const kept = current.filter((card, at) => at < index || !ids.has(card.note.id));
       return kept.length === current.length ? current : kept;
     });
-  }, [stopped]);
+  }, [stopped, editing]);
 
   if (index >= cards.length) return <SessionComplete {...tally} forgotButton={settings.forgotButton} startedAt={startedAt} />;
 
