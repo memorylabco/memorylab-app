@@ -166,6 +166,8 @@ export const speech = {
   startedWith: [] as Record<string, unknown>[],
   // What iOS's own final result, sent once stopped, holds: the last phrase only, or every phrase heard since starting.
   iosStopRepeats: 'phrase' as 'phrase' | 'session',
+  // A last phrase Android 13 and later can still send while stopping, with no interim result first.
+  androidStopPhrase: undefined as string | undefined,
   // The phrases heard since starting, the last of which may still be spoken.
   phrases: [] as { transcript: string; settled: boolean }[],
   /** Hears a phrase, still being spoken unless `isFinal`; iOS 18 and later settle a phrase at each pause. */
@@ -198,6 +200,7 @@ const stopSpeech = () => {
     const repeated = speech.iosStopRepeats === 'phrase' ? speech.phrases.slice(-1) : speech.phrases;
     emitResult(repeated.map((phrase) => phrase.transcript).join(' '), true);
   }
+  if (speech.listening && !ios() && speech.androidStopPhrase !== undefined) emitResult(speech.androidStopPhrase, true);
   endSpeech();
 };
 
@@ -775,6 +778,7 @@ export function resetFakes() {
   speech.listening = false;
   speech.startedWith = [];
   speech.iosStopRepeats = 'phrase';
+  speech.androidStopPhrase = undefined;
   speech.phrases = [];
   notifications.permission = 'undetermined';
   notifications.answer = 'granted';

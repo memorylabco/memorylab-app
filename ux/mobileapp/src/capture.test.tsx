@@ -351,8 +351,15 @@ test('dictation into a card writes into the field being edited', async () => {
   expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The matrix holds the Krebs cycle');
 });
 
-describe('on an iPhone, which settles a phrase at each pause and sends it again when stopped', () => {
-  beforeEach(() => jest.replaceProperty(Platform, 'OS', 'ios'));
+describe.each([
+  ['the last phrase', 'phrase'],
+  ['every phrase', 'session'],
+] as const)('on an iPhone, which settles a phrase at each pause and sends %s again when stopped', (_, repeats) => {
+  beforeEach(() => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    speech.iosStopRepeats = repeats;
+  });
+  afterEach(() => jest.restoreAllMocks());
 
   async function dictate() {
     await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
@@ -383,16 +390,6 @@ describe('on an iPhone, which settles a phrase at each pause and sends it again 
     expect(await savedAfterStop()).toBe('one two');
   });
 
-  test('phrases spoken between pauses are each written once when iOS sends them all again', async () => {
-    speech.iosStopRepeats = 'session';
-    await openCapture();
-    await dictate();
-    await act(async () => speech.say('one'));
-    await act(async () => speech.say('two'));
-
-    expect(await savedAfterStop()).toBe('one two');
-  });
-
   test('a phrase still being spoken when dictation stops is written once', async () => {
     await openCapture();
     await dictate();
@@ -402,13 +399,22 @@ describe('on an iPhone, which settles a phrase at each pause and sends it again 
     expect(await savedAfterStop()).toBe('one two');
   });
 
-  test('a phrase said again after a pause is written again', async () => {
+  test('a phrase said again after a pause, and still being spoken when dictation stops, is written again', async () => {
     await openCapture();
     await dictate();
     await act(async () => speech.say('again'));
     await act(async () => speech.say('again', false));
 
     expect(await savedAfterStop()).toBe('again again');
+  });
+
+  test('a phrase that starts with the words of the one before a pause is written whole', async () => {
+    await openCapture();
+    await dictate();
+    await act(async () => speech.say('one'));
+    await act(async () => speech.say('one more', false));
+
+    expect(await savedAfterStop()).toBe('one one more');
   });
 
   test('a phrase dictated into a card before a pause is written there once', async () => {
@@ -420,6 +426,24 @@ describe('on an iPhone, which settles a phrase at each pause and sends it again 
     await fireEvent.press(screen.getByRole('button', { name: 'Stop' }));
 
     expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The matrix holds the Krebs cycle');
+  });
+});
+
+describe('on Android', () => {
+  beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
+  afterEach(() => jest.restoreAllMocks());
+
+  test('a phrase said again as dictation stops is written again', async () => {
+    speech.androidStopPhrase = 'again';
+    await openCapture();
+    await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+    await waitFor(() => expect(speech.listening).toBe(true));
+    await act(async () => speech.say('again'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Stop' }));
+    await save();
+
+    await waitFor(() => expect(savedNotes()).toHaveLength(1));
+    expect(savedNotes()[0].content).toBe('again again');
   });
 });
 
