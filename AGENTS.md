@@ -97,7 +97,9 @@ npm run build --workspace=ux/website
 - **Give each issue its own worktree, branch and pull request.** Dispatch
   subagents with `isolation: "worktree"`, and keep the primary checkout on
   `main`.
-- **Never merge.** The owner merges.
+- **Merge only as the factory workflow's PM session,** once a fresh reviewer
+  has cleared the pull request's latest commit and its checks pass. Coders,
+  reviewers and subagents never merge.
 - **Never deploy, publish or delete cloud resources** without the owner's
   approval for that specific action.
 - **Say what you couldn't verify,** in your report or the pull request.
