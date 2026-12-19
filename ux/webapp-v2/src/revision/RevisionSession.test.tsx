@@ -222,7 +222,7 @@ describe('rating', () => {
     expect(app.stored(stopped)!.reviewData).not.toHaveProperty('nextReviewDate');
   });
 
-  it('promises no return for a note out of revision marked Hard, though it counts it as revised', async () => {
+  it('promises no return for a note out of revision marked Hard, nor says nothing was marked Hard', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
     const stopped = app.note({ reviewData: { repetitions: 3 } });
@@ -232,7 +232,7 @@ describe('rating', () => {
     await user.click(rateButton('Hard'));
 
     await screen.findByRole('heading', { name: 'Session complete' });
-    expect(screen.getByText(/^1 note revised in 1 minute\./)).toHaveTextContent('Nothing marked Hard.');
+    expect(screen.getByText(/^1 note revised in 1 minute\./)).toHaveTextContent(/^1 note revised in 1 minute\.$/);
   });
 
   it('shows the gaps from a rating saved elsewhere during the session before rating with them', async () => {

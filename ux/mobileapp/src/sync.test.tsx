@@ -263,6 +263,26 @@ test('a note taken out of revision on the web during a session drops its card, i
   expect(getDocument(db, user.id, 'n2')?.reviewData).toEqual({ repetitions: 3 });
 });
 
+test('a card being edited when the web takes its note out of revision stays open until Done, and then leaves', async () => {
+  const due = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  server.save({ id: 'n1', title: 'Mitochondria', content: '', flashcard: { front: 'What folds?', back: 'The inner membrane' }, reviewData: { nextReviewDate: due } });
+  await renderRouter('./src/app', { initialUrl: '/' });
+  await waitFor(() => expect(getDocument(db, user.id, 'n1')).toBeDefined());
+  await fireEvent.press(screen.getByRole('tab', { name: 'Revise' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Start/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit flashcard' }));
+  await fireEvent.changeText(screen.getByLabelText('Front'), 'What folds into cristae?');
+
+  server.save({ id: 'n1', reviewData: { repetitions: 3 }, updatedAt: Date.now() });
+  await act(() => jest.advanceTimersByTimeAsync(60_000));
+  await waitFor(() => expect(getDocument(db, user.id, 'n1')?.reviewData).toEqual({ repetitions: 3 }));
+
+  expect(screen.getByLabelText('Front')).toHaveDisplayValue('What folds into cristae?');
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  expect(getDocument(db, user.id, 'n1')?.flashcard.front).toBe('What folds into cristae?');
+  expect(screen.getByRole('header', { name: 'Session complete' })).toBeVisible();
+});
+
 test('a deck archived on the web moves to Archived on the phone, and its notes stop coming up', async () => {
   const due = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   server.save({ id: 'd-gen', contentType: 'deck', title: 'Genetics', isArchived: true });
