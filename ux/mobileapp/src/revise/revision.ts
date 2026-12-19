@@ -141,8 +141,8 @@ export function review(
 ): 'reviewed' | 'skipped' {
   const current = getDocument(db, userId, noteId);
   if (!current || current.isArchived === true) return 'skipped';
-  const now = shownReview(current);
-  if (now.next !== shown.next || now.last !== shown.last) return 'skipped';
+  const stored = shownReview(current);
+  if (stored.next !== shown.next || stored.last !== shown.last) return 'skipped';
   saveRating(db, userId, noteId, rating, settings);
   return 'reviewed';
 }
