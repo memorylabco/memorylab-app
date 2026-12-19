@@ -164,16 +164,44 @@ export const speech = {
   downloadsRequested: [] as string[],
   listening: false,
   startedWith: [] as Record<string, unknown>[],
+  // What iOS's own final result, sent once stopped, holds: the last phrase only, or every phrase heard since starting.
+  iosStopRepeats: 'phrase' as 'phrase' | 'session',
+  // A last phrase Android 13 and later can still send while stopping, with no interim result first.
+  androidStopPhrase: undefined as string | undefined,
+  // The phrases heard since starting, the last of which may still be spoken.
+  phrases: [] as { transcript: string; settled: boolean }[],
+  /** Hears a phrase, still being spoken unless `isFinal`; iOS 18 and later settle a phrase at each pause. */
   say(transcript: string, isFinal = true) {
     if (!speech.listening) throw new Error('The recognizer is not listening');
-    emitSpeech('result', { isFinal, results: [{ transcript, confidence: 0.9, segments: [] }] });
+    emitResult(transcript, isFinal);
+    const last = speech.phrases.at(-1);
+    if (last && !last.settled) last.transcript = transcript;
+    else speech.phrases.push({ transcript, settled: false });
+    speech.phrases.at(-1)!.settled = isFinal;
   },
+};
+
+// After its first final result, the library starts each iOS transcript with a space.
+const emitResult = (transcript: string, isFinal: boolean) => {
+  const spaced = ios() && speech.phrases.some((phrase) => phrase.settled) ? ` ${transcript}` : transcript;
+  emitSpeech('result', { isFinal, results: [{ transcript: spaced, confidence: 0.9, segments: [] }] });
 };
 
 const endSpeech = () => {
   if (!speech.listening) return;
   speech.listening = false;
+  speech.phrases = [];
   emitSpeech('end');
+};
+
+// iOS sends its own final result once stopped, though a pause has settled what it holds already.
+const stopSpeech = () => {
+  if (speech.listening && ios() && speech.phrases.length > 0) {
+    const repeated = speech.iosStopRepeats === 'phrase' ? speech.phrases.slice(-1) : speech.phrases;
+    emitResult(repeated.map((phrase) => phrase.transcript).join(' '), true);
+  }
+  if (speech.listening && !ios() && speech.androidStopPhrase !== undefined) emitResult(speech.androidStopPhrase, true);
+  endSpeech();
 };
 
 const ios = () => Platform.OS === 'ios';
@@ -220,9 +248,10 @@ export const fakeSpeechRecognition = {
         return;
       }
       speech.listening = true;
+      speech.phrases = [];
       emitSpeech('start');
     },
-    stop: endSpeech,
+    stop: stopSpeech,
     abort: endSpeech,
     getSupportedLocales: async () => {
       await speech.localesHeld;
@@ -748,6 +777,9 @@ export function resetFakes() {
   speech.downloadsRequested = [];
   speech.listening = false;
   speech.startedWith = [];
+  speech.iosStopRepeats = 'phrase';
+  speech.androidStopPhrase = undefined;
+  speech.phrases = [];
   notifications.permission = 'undetermined';
   notifications.answer = 'granted';
   notifications.prompts = 0;

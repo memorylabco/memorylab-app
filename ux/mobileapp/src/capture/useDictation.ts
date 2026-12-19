@@ -24,6 +24,32 @@ const messages = {
 // Errors that only mean the user said nothing, or stopped.
 const quietEndings = new Set(['aborted', 'no-speech', 'speech-timeout']);
 
+type Word = { bare: string; end: number };
+
+// Compared bare, so a phrase punctuated or capitalised differently still matches.
+const wordsOf = (text: string): Word[] =>
+  [...text.matchAll(/\S+/g)]
+    .map((match) => ({ bare: match[0].toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), end: match.index + match[0].length }))
+    .filter((word) => word.bare);
+
+const startsWith = (words: Word[], start: Word[]) =>
+  start.length <= words.length && start.every((word, i) => word.bare === words[i].bare);
+
+/** The new words in iOS's final result once stopped, which repeats the last phrase, or every phrase, its pauses settled. */
+function unwritten(final: string, written: string[], unsettled: string): string {
+  const heard = wordsOf(final);
+  const speaking = wordsOf(unsettled);
+  if (speaking.length > 0 && heard.length === speaking.length && startsWith(heard, speaking)) return final;
+  for (let i = 0; i < written.length; i++) {
+    const repeated = wordsOf(written.slice(i).join(' '));
+    if (repeated.length === 0 || !startsWith(heard, repeated)) continue;
+    const rest = heard[repeated.length];
+    if (!rest && speaking.length === 0) return '';
+    if (rest && rest.bare === speaking[0]?.bare) return final.slice(heard[repeated.length - 1].end).trim();
+  }
+  return final;
+}
+
 export type Dictation = {
   listening: boolean;
   /** The language dictation listens in, as a BCP-47 tag, once read from the phone. */
@@ -46,11 +72,15 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
   const listeningIn = useRef(defaultDictationLanguage);
   const unsettled = useRef('');
   const active = useRef(false);
+  const written = useRef<string[]>([]);
+  const stopping = useRef(false);
 
   const settle = (text: string) => {
     unsettled.current = '';
     setHeard('');
-    if (text.trim()) onHeardRef.current(text.trim());
+    if (!text.trim()) return;
+    written.current.push(text.trim());
+    onHeardRef.current(text.trim());
   };
 
   useSpeechRecognitionEvent('start', () => {
@@ -60,7 +90,8 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
   useSpeechRecognitionEvent('result', (event) => {
     const transcript = event.results[0]?.transcript ?? '';
     if (event.isFinal) {
-      settle(transcript);
+      const repeats = stopping.current && Platform.OS === 'ios';
+      settle(repeats ? unwritten(transcript, written.current, unsettled.current) : transcript);
     } else {
       unsettled.current = transcript;
       setHeard(transcript);
@@ -128,6 +159,8 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     // Set before the start event arrives, so closing the screen in between still aborts.
     active.current = true;
     listeningIn.current = language;
+    written.current = [];
+    stopping.current = false;
     ExpoSpeechRecognitionModule.start({
       lang: language,
       interimResults: true,
@@ -137,7 +170,10 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     });
   }, []);
 
-  const stop = useCallback(() => ExpoSpeechRecognitionModule.stop(), []);
+  const stop = useCallback(() => {
+    stopping.current = true;
+    ExpoSpeechRecognitionModule.stop();
+  }, []);
 
   return { listening, language: chosenLanguage ?? undefined, heard, problem, start, stop };
 }
