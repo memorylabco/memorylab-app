@@ -537,6 +537,8 @@ function Feedback({
 }) {
   const today = useToday();
   const gaps = ratingGaps(note.reviewData, settings, today);
+  // A note out of revision stays out when rated, so it has no gap to show.
+  const revising = isRevising(note);
   const button = (rating: ReviewRating) => {
     const again = againIn(gaps[rating]);
     const easy = rating === 'Easy';
@@ -544,7 +546,7 @@ function Feedback({
       <Pressable
         key={rating}
         accessibilityRole="button"
-        accessibilityLabel={`${rating}, ${again.toLowerCase()}`}
+        accessibilityLabel={revising ? `${rating}, ${again.toLowerCase()}` : rating}
         onPress={() => onAnswer(rating)}
         style={[
           styles.answerButton,
@@ -554,7 +556,9 @@ function Feedback({
         ]}
       >
         <Text style={[styles.buttonText, { color: easy ? colors.onAccent : colors.ink }]}>{rating}</Text>
-        <Text style={[styles.again, { color: easy ? colors.onAccentSecondary : colors.secondary }]}>{again}</Text>
+        {revising && (
+          <Text style={[styles.again, { color: easy ? colors.onAccentSecondary : colors.secondary }]}>{again}</Text>
+        )}
       </Pressable>
     );
   };

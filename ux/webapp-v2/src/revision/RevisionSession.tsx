@@ -103,6 +103,8 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
   // The note in the panel, which holds the session on its card, unrated, until Done.
   const [editing, setEditing] = useState<ContentDocument | null>(null);
   const [tally, setTally] = useState<Tally>({ Forgot: 0, Hard: 0, Easy: 0 });
+  // A note out of revision stays out when rated, so it doesn't come back.
+  const [comingBack, setComingBack] = useState<Tally>({ Forgot: 0, Hard: 0, Easy: 0 });
   const [startedAt] = useState(() => Date.now());
   const busy = useRef(false);
   const cardRef = useRef<HTMLElement>(null);
@@ -136,6 +138,7 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
       }
       await storage.write('saveRating', userId, card.id, rating, settings, time);
       setTally((current) => ({ ...current, [rating]: current[rating] + 1 }));
+      if (isRevising(card)) setComingBack((current) => ({ ...current, [rating]: current[rating] + 1 }));
       setRevealed(false);
       setIndex((current) => current + 1);
     } catch {
@@ -301,7 +304,7 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
             </p>
           </div>
         ) : (
-          <SessionComplete tally={tally} startedAt={startedAt} forgotButton={settings.forgotButton} />
+          <SessionComplete tally={tally} comingBack={comingBack} startedAt={startedAt} forgotButton={settings.forgotButton} />
         )}
       </main>
       {editing && (
@@ -363,7 +366,7 @@ function RatingButtons({
           <span className="session-rating-name">
             {rating} <kbd className="session-kbd">{at + 1}</kbd>
           </span>
-          <span className="session-rating-gap">{gapLabel(gaps[rating])}</span>
+          {isRevising(note) && <span className="session-rating-gap">{gapLabel(gaps[rating])}</span>}
         </button>
       ))}
     </div>
@@ -498,7 +501,17 @@ function comesBack(count: number, rating: string, when: string) {
   return count === 1 ? `1 marked ${rating} comes back ${when}.` : `${count} marked ${rating} come back ${when}.`;
 }
 
-function SessionComplete({ tally, startedAt, forgotButton }: { tally: Tally; startedAt: number; forgotButton: boolean }) {
+function SessionComplete({
+  tally,
+  comingBack,
+  startedAt,
+  forgotButton,
+}: {
+  tally: Tally;
+  comingBack: Tally;
+  startedAt: number;
+  forgotButton: boolean;
+}) {
   const userId = useAuth().user!.id;
   const dates = useQuery('reviewDates', userId).data;
   const [finishedAt] = useState(() => new Date());
@@ -506,7 +519,10 @@ function SessionComplete({ tally, startedAt, forgotButton }: { tally: Tally; sta
   const minutes = Math.max(1, Math.round((finishedAt.getTime() - startedAt) / 60_000));
   const streak = dates ? reviewStreak(dates, finishedAt) : 0;
   const marked =
-    [tally.Forgot ? comesBack(tally.Forgot, 'Forgot', 'tomorrow') : '', tally.Hard ? comesBack(tally.Hard, 'Hard', 'sooner') : '']
+    [
+      comingBack.Forgot ? comesBack(comingBack.Forgot, 'Forgot', 'tomorrow') : '',
+      comingBack.Hard ? comesBack(comingBack.Hard, 'Hard', 'sooner') : '',
+    ]
       .filter(Boolean)
       .join(' ') || (forgotButton ? 'Nothing marked Forgot or Hard.' : 'Nothing marked Hard.');
 
