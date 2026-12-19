@@ -653,6 +653,19 @@ describe('a note’s options', () => {
     expect(screen.queryByText('Not in revision')).not.toBeInTheDocument();
   });
 
+  it('say so when storage refuses to stop revising the note, which stays in revision', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+    app.refuseNext('stopRevising');
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Stop revising' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t stop revising the note. Try again.');
+    expect(app.note('n1')?.reviewData.nextReviewDate).toEqual(expect.any(String));
+    expect(screen.queryByText('Not in revision')).not.toBeInTheDocument();
+  });
+
   it('are not offered for a note not created yet', async () => {
     openApp('/notes/new');
     await editor();

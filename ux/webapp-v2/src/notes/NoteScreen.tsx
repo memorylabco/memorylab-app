@@ -17,7 +17,7 @@ import { AskSelection } from '../writingAssist/askSelection';
 import { WritingAssist } from '../writingAssist/WritingAssist';
 import { ConflictNotice } from './ConflictNotice';
 import { NoteDetails } from './details/NoteDetails';
-import { NoteOptions } from './NoteOptions';
+import { NoteOptions, RevisionState } from './NoteOptions';
 import { QuizMe } from './details/QuizMe';
 import { AfterDrafts, type AdoptedDraft } from './drafts';
 import { BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
@@ -145,6 +145,7 @@ function NoteForm({
   const navigate = useNavigate();
   const online = useOnline();
   const [title, setTitle] = useState(initial.title);
+  const [revisionFailed, setRevisionFailed] = useState(false);
   const titleRef = useRef(title);
   const editorRef = useRef<Editor | null>(null);
   const { data: note } = useQuery('getDocument', userId, id);
@@ -215,8 +216,9 @@ function NoteForm({
             {statusLabel(status, online)}
           </span>
           {!flush && <QuizMe scope={isNew ? undefined : { kind: 'note', noteId: id }} />}
-          {!flush && !isNew && note && <NoteOptions userId={userId} note={note} />}
+          {!flush && !isNew && note && <NoteOptions userId={userId} note={note} onFailed={setRevisionFailed} />}
         </div>
+        {!flush && !isNew && note && <RevisionState note={note} failed={revisionFailed} />}
         {conflict && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
         <article className="note-sheet">
           <input
