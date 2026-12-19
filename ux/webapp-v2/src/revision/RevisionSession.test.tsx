@@ -201,6 +201,40 @@ describe('rating', () => {
     expect(app.stored(`review-${id}-${localDate(new Date())}`)).toMatchObject({ rating: 'Easy' });
   });
 
+  it('shows no gap for a note out of revision, and promises no return for it when the session completes', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const stopped = app.note({ title: 'Stopped', reviewData: { repetitions: 3, lastReviewDate: new Date(Date.now() - 4 * day).toISOString() } });
+    const revised = app.note({ title: 'Revised', reviewData: dueAgo(1) });
+    app.open(`/revision/session?notes=${stopped},${revised}`);
+
+    await reveal(user);
+    expect(rateButton('Hard')).toHaveTextContent(/^Hard 1$/);
+    expect(rateButton('Easy')).toHaveTextContent(/^Easy 2$/);
+    await user.click(rateButton('Hard'));
+    expect(await progress()).toHaveTextContent('2 of 2');
+    await reveal(user);
+    expect(daysShown('Hard')).toBeGreaterThan(0);
+    await user.click(rateButton('Hard'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(screen.getByText(/^2 notes revised in 1 minute\./)).toHaveTextContent('1 marked Hard comes back sooner.');
+    expect(app.stored(stopped)!.reviewData).not.toHaveProperty('nextReviewDate');
+  });
+
+  it('promises no return for a note out of revision marked Hard, though it counts it as revised', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const stopped = app.note({ reviewData: { repetitions: 3 } });
+    app.open(`/revision/session?notes=${stopped}`);
+
+    await reveal(user);
+    await user.click(rateButton('Hard'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(screen.getByText(/^1 note revised in 1 minute\./)).toHaveTextContent('Nothing marked Hard.');
+  });
+
   it('shows the gaps from a rating saved elsewhere during the session before rating with them', async () => {
     const user = userEvent.setup();
     const app = revisionApp();

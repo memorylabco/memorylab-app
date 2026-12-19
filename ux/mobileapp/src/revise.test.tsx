@@ -622,6 +622,22 @@ test('stopping revision of the last card left completes the session', async () =
   expect(getDocument(db, user.id, 'a')?.reviewData).not.toHaveProperty('nextReviewDate');
 });
 
+test('a card out of revision, opened from search, offers its ratings with no gap, and rating it leaves it out', async () => {
+  const { nextReviewDate: _, ...stopped } = reviewData(daysAgo(1));
+  note('stopped', { reviewData: stopped });
+
+  await renderRouter('./src/app', { initialUrl: '/revision?note=stopped' });
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+
+  expect(screen.getByRole('button', { name: 'Hard' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Easy' })).toBeVisible();
+  expect(screen.queryByText(/^Again in/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Hard' }));
+
+  expect(getDocument(db, user.id, 'stopped')?.reviewData).not.toHaveProperty('nextReviewDate');
+  expect(getDocument(db, user.id, 'review-stopped-' + localDate(now))).toMatchObject({ rating: 'Hard' });
+});
+
 test('Revise picks up notes that fall due while the app is in the background', async () => {
   let onChange: ((state: AppStateStatus) => void) | undefined;
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
