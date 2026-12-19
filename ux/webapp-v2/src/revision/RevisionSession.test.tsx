@@ -365,6 +365,37 @@ describe('the card’s menu', () => {
     expect(app.stored(ids[0])!.reviewData.repetitions).toBeUndefined();
   });
 
+  it('stops revising the note, taking it out of the rest of the session and leaving it in the library', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const cells = app.deck('Cell Biology');
+    const ids = [app.note({ title: 'First', topicId: cells, reviewData: dueAgo(2) }), app.note({ title: 'Second', topicId: cells, reviewData: dueAgo(1) })];
+    app.open(`/revision/session?decks=${cells}`);
+    expect(await progress()).toHaveTextContent('1 of 2');
+
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Stop revising' }));
+
+    await waitFor(() => expect(screen.getByText(/^\d+ of \d+$/)).toHaveTextContent('1 of 1'));
+    expect(screen.getByText('Second')).toBeInTheDocument();
+    expect(await screen.findByText(/won’t come up in revision/)).toBeInTheDocument();
+    expect(app.stored(ids[0])).toMatchObject({ title: 'First', isArchived: false });
+    expect(app.stored(ids[0])!.reviewData).not.toHaveProperty('nextReviewDate');
+  });
+
+  it('offers no Stop revising for a note already stopped, as Practise these can bring up', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ reviewData: { repetitions: 3 } });
+    app.open(`/revision/session?notes=${id}`);
+    await progress();
+
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+
+    expect(await screen.findByRole('menuitem', { name: 'Open note' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Stop revising' })).not.toBeInTheDocument();
+  });
+
   it('leaves the keys working while the archive’s toast shows', async () => {
     const user = userEvent.setup();
     const app = revisionApp();

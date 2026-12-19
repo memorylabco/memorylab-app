@@ -214,6 +214,49 @@ test('an archived note leaves search', async () => {
   expect(screen.queryByRole('link', { name: 'Mitochondria' })).toBeNull();
 });
 
+const { nextReviewDate: _, ...stoppedReviewData } = reviewData;
+
+const startOfTomorrow = () => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString();
+};
+
+test('stopping revision keeps the note open, and everything in it but its due date, for the next push', async () => {
+  seed();
+  await openNote();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
+
+  await waitFor(() => expect(storedNote()?.reviewData).toEqual(stoppedReviewData));
+  expect(storedNote()).toEqual({ ...mitochondria, reviewData: stoppedReviewData, updatedAt: expect.any(Number) });
+  expect(documentsToPush(db, user.id).map((doc) => doc.id)).toContain('n-mito');
+  expect(screen).toHavePathname('/note/n-mito');
+  expect(screen.getByRole('button', { name: 'Resume revising' })).toBeVisible();
+});
+
+test('a note saved after revision was stopped stays stopped', async () => {
+  seed();
+  await openNote();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria, the powerhouse');
+  await save();
+
+  await waitFor(() => expect(storedNote()?.title).toBe('Mitochondria, the powerhouse'));
+  expect(storedNote()?.reviewData).toEqual(stoppedReviewData);
+});
+
+test('a stopped note revised again is due the next local day', async () => {
+  createDocument(db, { id: 'd-cell', userId: user.id, contentType: 'deck', title: 'Cell Biology' });
+  pulled({ ...mitochondria, reviewData: stoppedReviewData });
+  await openNote();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Resume revising' }));
+
+  await waitFor(() => expect(storedNote()?.reviewData).toEqual({ ...stoppedReviewData, nextReviewDate: startOfTomorrow() }));
+  expect(screen.getByRole('button', { name: 'Stop revising' })).toBeVisible();
+});
+
 test('a deleted note is marked _deleted, as the web deletes one, and leaves its deck', async () => {
   seed();
   await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });

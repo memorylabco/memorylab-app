@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ContentDocument } from '@memorylab/core';
-import { allNotes, createNote, getDocument, type Database } from '@memorylab/storage';
+import { allNotes, createDocument, createNote, getDocument, type Database } from '@memorylab/storage';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
@@ -617,5 +617,46 @@ describe('a note changed elsewhere while it is open', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(status()).toHaveTextContent('Saved');
     expect(app.note('n1')?.content).toBe('ser y estar');
+  });
+});
+
+describe('a note’s options', () => {
+  const tomorrow = () => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString();
+  };
+
+  it('stop revising the note, keeping its text and the rest of its schedule', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+    const { nextReviewDate: _, ...schedule } = app.note('n1')!.reviewData;
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Stop revising' }));
+
+    await waitFor(() => expect(app.note('n1')?.reviewData).toEqual(schedule));
+    expect(await screen.findByText('Not in revision')).toBeInTheDocument();
+    expect(app.note('n1')).toMatchObject({ title: 'Verbs', content: 'ser' });
+  });
+
+  it('revise a stopped note again from the next day', async () => {
+    const app = openApp('/notes/n1', (db, userId) => {
+      createDocument(db, { id: 'n1', userId, contentType: 'note', title: 'Verbs', content: 'ser', reviewData: { repetitions: 3 } });
+    });
+    const user = userEvent.setup();
+    expect(await screen.findByText('Not in revision')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Resume revising' }));
+
+    await waitFor(() => expect(app.note('n1')?.reviewData).toEqual({ repetitions: 3, nextReviewDate: tomorrow() }));
+    expect(screen.queryByText('Not in revision')).not.toBeInTheDocument();
+  });
+
+  it('are not offered for a note not created yet', async () => {
+    openApp('/notes/new');
+    await editor();
+
+    expect(screen.queryByRole('button', { name: 'Note options' })).not.toBeInTheDocument();
   });
 });
