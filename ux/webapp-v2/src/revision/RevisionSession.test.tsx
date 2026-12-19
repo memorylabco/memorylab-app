@@ -201,6 +201,40 @@ describe('rating', () => {
     expect(app.stored(`review-${id}-${localDate(new Date())}`)).toMatchObject({ rating: 'Easy' });
   });
 
+  it('shows no gap for a note out of revision, and promises no return for it when the session completes', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const stopped = app.note({ title: 'Stopped', reviewData: { repetitions: 3, lastReviewDate: new Date(Date.now() - 4 * day).toISOString() } });
+    const revised = app.note({ title: 'Revised', reviewData: dueAgo(1) });
+    app.open(`/revision/session?notes=${stopped},${revised}`);
+
+    await reveal(user);
+    expect(rateButton('Hard')).toHaveTextContent(/^Hard 1$/);
+    expect(rateButton('Easy')).toHaveTextContent(/^Easy 2$/);
+    await user.click(rateButton('Hard'));
+    expect(await progress()).toHaveTextContent('2 of 2');
+    await reveal(user);
+    expect(daysShown('Hard')).toBeGreaterThan(0);
+    await user.click(rateButton('Hard'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(screen.getByText(/^2 notes revised in 1 minute\./)).toHaveTextContent('1 marked Hard comes back sooner.');
+    expect(app.stored(stopped)!.reviewData).not.toHaveProperty('nextReviewDate');
+  });
+
+  it('promises no return for a note out of revision marked Hard, nor says nothing was marked Hard', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const stopped = app.note({ reviewData: { repetitions: 3 } });
+    app.open(`/revision/session?notes=${stopped}`);
+
+    await reveal(user);
+    await user.click(rateButton('Hard'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(screen.getByText(/^1 note revised in 1 minute\./)).toHaveTextContent(/^1 note revised in 1 minute\.$/);
+  });
+
   it('shows the gaps from a rating saved elsewhere during the session before rating with them', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
@@ -231,6 +265,39 @@ describe('rating', () => {
     await user.click(rateButton('Easy'));
 
     expect(await progress()).toHaveTextContent('1 of 1');
+    expect(screen.getByText('Second')).toBeInTheDocument();
+  });
+
+  it('moves past a note taken out of revision elsewhere during the session, without rating it', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const cells = app.deck('Cell Biology');
+    const first = app.note({ title: 'First', topicId: cells, reviewData: dueAgo(2) });
+    const second = app.note({ title: 'Second', topicId: cells, reviewData: dueAgo(1) });
+    app.open(`/revision/session?decks=${cells}`);
+    expect(await progress()).toHaveTextContent('1 of 2');
+
+    await act(() => app.storage.write('stopRevising', app.userId, second));
+    await reveal(user);
+    await user.click(rateButton('Easy'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(screen.getByText(/^1 note revised in 1 minute\./)).toBeInTheDocument();
+    expect(app.stored(`review-${second}-${localDate(new Date())}`)).toBeUndefined();
+    expect(app.stored(`review-${first}-${localDate(new Date())}`)).toMatchObject({ rating: 'Easy' });
+  });
+
+  it('takes the card on screen out when its note is taken out of revision elsewhere', async () => {
+    const app = revisionApp();
+    const cells = app.deck('Cell Biology');
+    const first = app.note({ title: 'First', topicId: cells, reviewData: dueAgo(2) });
+    app.note({ title: 'Second', topicId: cells, reviewData: dueAgo(1) });
+    app.open(`/revision/session?decks=${cells}`);
+    expect(await progress()).toHaveTextContent('1 of 2');
+
+    await act(() => app.storage.write('stopRevising', app.userId, first));
+
+    await waitFor(() => expect(screen.getByText(/^\d+ of \d+$/)).toHaveTextContent('1 of 1'));
     expect(screen.getByText('Second')).toBeInTheDocument();
   });
 
@@ -363,6 +430,37 @@ describe('the card’s menu', () => {
     expect(screen.getByText('Second')).toBeInTheDocument();
     expect(app.stored(ids[0])!.isArchived).toBe(true);
     expect(app.stored(ids[0])!.reviewData.repetitions).toBeUndefined();
+  });
+
+  it('stops revising the note, taking it out of the rest of the session and leaving it in the library', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const cells = app.deck('Cell Biology');
+    const ids = [app.note({ title: 'First', topicId: cells, reviewData: dueAgo(2) }), app.note({ title: 'Second', topicId: cells, reviewData: dueAgo(1) })];
+    app.open(`/revision/session?decks=${cells}`);
+    expect(await progress()).toHaveTextContent('1 of 2');
+
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Stop revising' }));
+
+    await waitFor(() => expect(screen.getByText(/^\d+ of \d+$/)).toHaveTextContent('1 of 1'));
+    expect(screen.getByText('Second')).toBeInTheDocument();
+    expect(await screen.findByText(/won’t come up in revision/)).toBeInTheDocument();
+    expect(app.stored(ids[0])).toMatchObject({ title: 'First', isArchived: false });
+    expect(app.stored(ids[0])!.reviewData).not.toHaveProperty('nextReviewDate');
+  });
+
+  it('offers no Stop revising for a note already stopped, as Practise these can bring up', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ reviewData: { repetitions: 3 } });
+    app.open(`/revision/session?notes=${id}`);
+    await progress();
+
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+
+    expect(await screen.findByRole('menuitem', { name: 'Open note' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Stop revising' })).not.toBeInTheDocument();
   });
 
   it('leaves the keys working while the archive’s toast shows', async () => {

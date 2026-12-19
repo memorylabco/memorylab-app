@@ -1,5 +1,6 @@
 import {
   initializeReviewData,
+  isRevising,
   laterWrite,
   rateNote,
   reviewDay,
@@ -356,7 +357,9 @@ export function saveRating(
   return db.transaction((tx) => {
     const note = stored(tx, userId, noteId);
     if (!note) throw new Error(`No document ${noteId} for this user`);
-    const rated = updateDocument(tx, userId, noteId, { reviewData: rateNote(note.reviewData, rating, settings, time) });
+    const reviewData = rateNote(note.reviewData, rating, settings, time);
+    // Practice can rate a note taken out of revision, which stays out.
+    const rated = updateDocument(tx, userId, noteId, { reviewData: isRevising(note) ? reviewData : withoutDueDate(reviewData) });
     putDocument(tx, reviewDocument(userId, noteId, rating, time));
     recordReviewDay(tx, userId, time);
     return rated;
@@ -437,6 +440,26 @@ export function editNote(db: Database, userId: string, id: string, fields: NoteF
 
 export function archiveNote(db: Database, userId: string, id: string): ContentDocument {
   return updateDocument(db, userId, id, { isArchived: true });
+}
+
+function withoutDueDate(reviewData: { nextReviewDate?: unknown } | null | undefined) {
+  const { nextReviewDate: _, ...rest } = reviewData ?? {};
+  return rest;
+}
+
+/** Takes a note out of revision by taking away its due date, and keeps the rest of its schedule. */
+export function stopRevising(db: Database, userId: string, id: string): ContentDocument {
+  const note = stored(db, userId, id);
+  if (!note) throw new Error(`No document ${id} for this user`);
+  return updateDocument(db, userId, id, { reviewData: withoutDueDate(note.reviewData) });
+}
+
+/** Puts a note back in revision, due from the start of the local day after `now`. */
+export function resumeRevising(db: Database, userId: string, id: string, now: Date = new Date()): ContentDocument {
+  const note = stored(db, userId, id);
+  if (!note) throw new Error(`No document ${id} for this user`);
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return updateDocument(db, userId, id, { reviewData: { ...note.reviewData, nextReviewDate: tomorrow.toISOString() } });
 }
 
 export function archivedNotes(db: Database, userId: string): ContentDocument[] {

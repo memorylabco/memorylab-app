@@ -34,6 +34,17 @@
   color: var(--color-secondary);
 }
 
+.note-revision-off,
+.note-revision-failed {
+  margin: 0;
+  font-size: var(--text-13);
+  color: var(--color-secondary);
+}
+
+.note-revision-failed {
+  color: var(--color-danger);
+}
+
 .note-toolbar {
   display: flex;
   flex-wrap: wrap;

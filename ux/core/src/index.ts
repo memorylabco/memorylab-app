@@ -7,6 +7,7 @@ export { stripNoteLinks } from './noteLinks';
 export * from './relatedNotes';
 export * from './deckColors';
 export { byDueDate } from './reviewOrder';
+export { isRevising } from './revising';
 export * from './reviewDays';
 export * from './reviewLog';
 export type { ReviewRating } from './reviewRating';

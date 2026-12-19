@@ -1,7 +1,7 @@
-import { ratingGaps, type ContentDocument, type ReviewRating } from '@memorylab/core';
-import { archivedDecks, getDocument, updateDocument, type Database } from '@memorylab/storage';
+import { isRevising, ratingGaps, type ContentDocument, type ReviewRating } from '@memorylab/core';
+import { archivedDecks, getDocument, stopRevising, updateDocument, type Database } from '@memorylab/storage';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -93,6 +93,16 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
   const [tally, setTally] = useState<Record<ReviewRating, number>>({ Forgot: 0, Hard: 0, Easy: 0 });
   const [editing, setEditing] = useState<Editing | null>(null);
   const paused = useContent(archivedDeckIds);
+  const stoppedIds = useCallback(
+    (db: Database, userId: string) =>
+      sessionCards
+        .map((shown) => getDocument(db, userId, shown.note.id))
+        .filter((note) => note && !isRevising(note))
+        .map((note) => note!.id)
+        .join(','),
+    [sessionCards],
+  );
+  const stopped = useContent(stoppedIds);
 
   // A deck archived during a session, as by a sync, takes its cards not yet answered with it.
   useEffect(() => {
@@ -104,6 +114,17 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
     });
   }, [paused]);
 
+  // A note taken out of revision elsewhere, as by a sync, takes its card with it if it hasn't been answered, once
+  // any edit open on it is closed.
+  useEffect(() => {
+    if (single || !stopped || editing) return;
+    const ids = new Set(stopped.split(','));
+    setCards((current) => {
+      const kept = current.filter((card, at) => at < index || !ids.has(card.note.id));
+      return kept.length === current.length ? current : kept;
+    });
+  }, [stopped, editing]);
+
   if (index >= cards.length) return <SessionComplete {...tally} forgotButton={settings.forgotButton} startedAt={startedAt} />;
 
   const card = cards[index];
@@ -113,6 +134,12 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
     }
     if (single) endSession();
     else setIndex((current) => current + 1);
+  };
+
+  const stop = () => {
+    write((db, userId) => stopRevising(db, userId, card.note.id));
+    if (single) endSession();
+    else setCards((current) => current.filter((_, at) => at !== index));
   };
 
   const saveEdit = (noteId: string, changes: Partial<ContentDocument>) => {
@@ -135,6 +162,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
             card={card}
             settings={settings}
             onAnswer={answer}
+            onStopRevising={stop}
             onEdit={(exercise) => setEditing({ note: card.note, exercise })}
           />
         </View>
@@ -257,11 +285,13 @@ function CardView({
   card,
   settings,
   onAnswer,
+  onStopRevising,
   onEdit,
 }: {
   card: Card;
   settings: RevisionSettings;
   onAnswer: (rating: ReviewRating) => void;
+  onStopRevising: () => void;
   onEdit: (exercise: Exercise) => void;
 }) {
   const { note, deck } = card;
@@ -272,6 +302,7 @@ function CardView({
   const [revealed, setRevealed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const others = exercises.filter((e) => e !== exercise);
+  const revising = isRevising(note);
   const title = titleOf(note);
   const width = isTablet ? styles.tabletWidth : styles.phoneWidth;
 
@@ -310,7 +341,7 @@ function CardView({
                 )}
               </>
             ) : (
-              others.length > 0 && (
+              (others.length > 0 || revising) && (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="More options"
@@ -332,6 +363,11 @@ function CardView({
                 <Text style={[styles.menuText, { color: colors.ink }]}>{`Show as ${exerciseNames[other]}`}</Text>
               </Pressable>
             ))}
+            {revising && (
+              <Pressable accessibilityRole="button" onPress={onStopRevising} style={styles.menuItem}>
+                <Text style={[styles.menuText, { color: colors.ink }]}>Stop revising</Text>
+              </Pressable>
+            )}
           </View>
         )}
 
@@ -522,6 +558,8 @@ function Feedback({
 }) {
   const today = useToday();
   const gaps = ratingGaps(note.reviewData, settings, today);
+  // A note out of revision stays out when rated, so it has no gap to show.
+  const revising = isRevising(note);
   const button = (rating: ReviewRating) => {
     const again = againIn(gaps[rating]);
     const easy = rating === 'Easy';
@@ -529,7 +567,7 @@ function Feedback({
       <Pressable
         key={rating}
         accessibilityRole="button"
-        accessibilityLabel={`${rating}, ${again.toLowerCase()}`}
+        accessibilityLabel={revising ? `${rating}, ${again.toLowerCase()}` : rating}
         onPress={() => onAnswer(rating)}
         style={[
           styles.answerButton,
@@ -539,7 +577,9 @@ function Feedback({
         ]}
       >
         <Text style={[styles.buttonText, { color: easy ? colors.onAccent : colors.ink }]}>{rating}</Text>
-        <Text style={[styles.again, { color: easy ? colors.onAccentSecondary : colors.secondary }]}>{again}</Text>
+        {revising && (
+          <Text style={[styles.again, { color: easy ? colors.onAccentSecondary : colors.secondary }]}>{again}</Text>
+        )}
       </Pressable>
     );
   };

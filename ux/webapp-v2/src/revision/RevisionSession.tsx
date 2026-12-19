@@ -1,4 +1,4 @@
-import { ratingGaps, reviewStreak, stripNoteLinks, type ContentDocument, type ReviewRating } from '@memorylab/core';
+import { isRevising, ratingGaps, reviewStreak, stripNoteLinks, type ContentDocument, type ReviewRating } from '@memorylab/core';
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
@@ -25,7 +25,8 @@ import {
 import { useToday } from './useToday';
 import './Revision.css';
 
-type Session = { cards: ContentDocument[]; deckTitles: Map<string, string>; settings: RevisionSettings };
+// A scheduled session revises due notes, and a practice one the given notes, due or not.
+type Session = { cards: ContentDocument[]; deckTitles: Map<string, string>; settings: RevisionSettings; scheduled: boolean };
 
 const idsIn = (value: string | null) => (value ? value.split(',').filter(Boolean) : []);
 
@@ -59,7 +60,7 @@ export function RevisionSession() {
         const due = await storage.read('notesDueToday', userId, new Date());
         cards = deckSession(due, active, new Set(decks), settings.sessionLimit);
       }
-      return cards.length > 0 ? { cards, deckTitles, settings } : null;
+      return cards.length > 0 ? { cards, deckTitles, settings, scheduled: given.length === 0 } : null;
     };
     build().then(
       (built) => !stopped && setSession(built),
@@ -91,7 +92,7 @@ const somethingOpen = () =>
     (open) => !open.closest('[aria-live]'),
   );
 
-function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
+function SessionRun({ cards: initialCards, deckTitles, settings, scheduled }: Session) {
   const userId = useAuth().user!.id;
   const storage = useStorage();
   const navigate = useNavigate();
@@ -103,11 +104,22 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
   // The note in the panel, which holds the session on its card, unrated, until Done.
   const [editing, setEditing] = useState<ContentDocument | null>(null);
   const [tally, setTally] = useState<Tally>({ Forgot: 0, Hard: 0, Easy: 0 });
+  // A note out of revision stays out when rated, so it doesn't come back.
+  const [comingBack, setComingBack] = useState<Tally>({ Forgot: 0, Hard: 0, Easy: 0 });
   const [startedAt] = useState(() => Date.now());
   const busy = useRef(false);
   const cardRef = useRef<HTMLElement>(null);
 
   const card = cards[index] as ContentDocument | undefined;
+  const leftSession = (note: ContentDocument) => note.isArchived === true || (scheduled && !isRevising(note));
+
+  // Another tab or a sync can take the note on screen out of revision.
+  const { data: shown } = useQuery('getDocument', userId, card?.id ?? '');
+  useEffect(() => {
+    if (!card || editing || shown?.id !== card.id || !(scheduled && !isRevising(shown))) return;
+    setCards((current) => current.filter((note) => note.id !== card.id));
+    setRevealed(false);
+  }, [shown]);
   const offered = ratingsOffered(settings);
   const done = !card;
 
@@ -125,7 +137,7 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
     try {
       // Another tab or device may have rated, archived or deleted the note since the session began.
       const current = await storage.read('getDocument', userId, card.id);
-      if (!current || current.isArchived === true) {
+      if (!current || leftSession(current)) {
         setCards((shown) => shown.filter((note) => note.id !== card.id));
         setRevealed(false);
         return;
@@ -136,6 +148,7 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
       }
       await storage.write('saveRating', userId, card.id, rating, settings, time);
       setTally((current) => ({ ...current, [rating]: current[rating] + 1 }));
+      if (isRevising(card)) setComingBack((current) => ({ ...current, [rating]: current[rating] + 1 }));
       setRevealed(false);
       setIndex((current) => current + 1);
     } catch {
@@ -171,6 +184,13 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
       'Couldn’t archive the note. Try again.',
     );
 
+  const stopRevising = () =>
+    takeOut(
+      (id) => storage.write('stopRevising', userId, id),
+      'This note won’t come up in revision. It stays in your notes.',
+      'Couldn’t stop revising the note. Try again.',
+    );
+
   const remove = () =>
     takeOut((id) => storage.write('deleteDocument', userId, id), 'Note deleted.', 'Couldn’t delete the note. Try again.');
 
@@ -181,7 +201,7 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
   // The card shows the note as stored, with the edits and any review saved elsewhere meanwhile.
   const backToCard = async (id: string) => {
     const current = await storage.read('getDocument', userId, id);
-    if (!current || current.isArchived === true) {
+    if (!current || leftSession(current)) {
       setCards((shown) => shown.filter((note) => note.id !== id));
       setRevealed(false);
     } else {
@@ -266,6 +286,7 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
               revealed={revealed}
               onOpenNote={() => navigate(`/notes/${card.id}`)}
               onArchive={archive}
+              onStopRevising={stopRevising}
               onEdit={edit}
             />
             <div className="session-actions">
@@ -293,7 +314,7 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
             </p>
           </div>
         ) : (
-          <SessionComplete tally={tally} startedAt={startedAt} forgotButton={settings.forgotButton} />
+          <SessionComplete tally={tally} comingBack={comingBack} startedAt={startedAt} forgotButton={settings.forgotButton} />
         )}
       </main>
       {editing && (
@@ -355,7 +376,7 @@ function RatingButtons({
           <span className="session-rating-name">
             {rating} <kbd className="session-kbd">{at + 1}</kbd>
           </span>
-          <span className="session-rating-gap">{gapLabel(gaps[rating])}</span>
+          {isRevising(note) && <span className="session-rating-gap">{gapLabel(gaps[rating])}</span>}
         </button>
       ))}
     </div>
@@ -372,6 +393,7 @@ function CardView({
   revealed,
   onOpenNote,
   onArchive,
+  onStopRevising,
   onEdit,
   ref,
 }: {
@@ -380,6 +402,7 @@ function CardView({
   revealed: boolean;
   onOpenNote: () => void;
   onArchive: () => void;
+  onStopRevising: () => void;
   onEdit: () => void;
   ref: Ref<HTMLElement>;
 }) {
@@ -405,6 +428,7 @@ function CardView({
           }
         >
           <MenuItem onClick={onOpenNote}>Open note</MenuItem>
+          {isRevising(note) && <MenuItem onClick={onStopRevising}>Stop revising</MenuItem>}
           <MenuItem onClick={onArchive}>Archive</MenuItem>
         </Menu>
       </div>
@@ -487,7 +511,17 @@ function comesBack(count: number, rating: string, when: string) {
   return count === 1 ? `1 marked ${rating} comes back ${when}.` : `${count} marked ${rating} come back ${when}.`;
 }
 
-function SessionComplete({ tally, startedAt, forgotButton }: { tally: Tally; startedAt: number; forgotButton: boolean }) {
+function SessionComplete({
+  tally,
+  comingBack,
+  startedAt,
+  forgotButton,
+}: {
+  tally: Tally;
+  comingBack: Tally;
+  startedAt: number;
+  forgotButton: boolean;
+}) {
   const userId = useAuth().user!.id;
   const dates = useQuery('reviewDates', userId).data;
   const [finishedAt] = useState(() => new Date());
@@ -495,9 +529,14 @@ function SessionComplete({ tally, startedAt, forgotButton }: { tally: Tally; sta
   const minutes = Math.max(1, Math.round((finishedAt.getTime() - startedAt) / 60_000));
   const streak = dates ? reviewStreak(dates, finishedAt) : 0;
   const marked =
-    [tally.Forgot ? comesBack(tally.Forgot, 'Forgot', 'tomorrow') : '', tally.Hard ? comesBack(tally.Hard, 'Hard', 'sooner') : '']
+    [
+      comingBack.Forgot ? comesBack(comingBack.Forgot, 'Forgot', 'tomorrow') : '',
+      comingBack.Hard ? comesBack(comingBack.Hard, 'Hard', 'sooner') : '',
+    ]
       .filter(Boolean)
-      .join(' ') || (forgotButton ? 'Nothing marked Forgot or Hard.' : 'Nothing marked Hard.');
+      .join(' ') ||
+    // A note out of revision marked Hard or Forgot doesn't come back, but it was marked.
+    (tally.Forgot + tally.Hard > 0 ? '' : forgotButton ? 'Nothing marked Forgot or Hard.' : 'Nothing marked Hard.');
 
   return (
     <section className="session-complete" aria-labelledby="session-complete-title">
@@ -508,7 +547,7 @@ function SessionComplete({ tally, startedAt, forgotButton }: { tally: Tally; sta
       </span>
       <div className="session-complete-text">
         <h1 id="session-complete-title">Session complete</h1>
-        <p>{`${notes(revised)} revised in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}. ${marked}`}</p>
+        <p>{[`${notes(revised)} revised in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`, marked].filter(Boolean).join(' ')}</p>
       </div>
       {streak > 0 && <span className="session-streak">{`${streak}-day streak`}</span>}
       <Link to="/" className="session-home">

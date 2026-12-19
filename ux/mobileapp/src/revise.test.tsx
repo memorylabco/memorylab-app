@@ -592,6 +592,52 @@ test('a flashcard shown as a note can switch back to the flashcard', async () =>
   expect(screen.getByText('What makes ATP?')).toBeVisible();
 });
 
+test('stopping revision from the card’s menu takes the note out of the session, and it comes up no more', async () => {
+  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
+  note('b', { flashcard: { front: 'Q2', back: 'A2' } });
+
+  await openRevise();
+  await startSession();
+  const stopped = noteTitle();
+  await fireEvent.press(screen.getByRole('button', { name: 'More options' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
+
+  expect(screen.getByText('Card 1 of 1')).toBeVisible();
+  expect(getDocument(db, user.id, stopped)?.reviewData).not.toHaveProperty('nextReviewDate');
+  expect(documentsToPush(db, user.id).map((doc) => doc.id)).toContain(stopped);
+  expect(await answerEveryCard()).not.toContain(stopped);
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  expect(screen.getByRole('header', { name: 'All caught up' })).toBeVisible();
+});
+
+test('stopping revision of the last card left completes the session', async () => {
+  note('a');
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'More options' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
+
+  expect(screen.getByRole('header', { name: 'Session complete' })).toBeVisible();
+  expect(getDocument(db, user.id, 'a')?.reviewData).not.toHaveProperty('nextReviewDate');
+});
+
+test('a card out of revision, opened from search, offers its ratings with no gap, and rating it leaves it out', async () => {
+  const { nextReviewDate: _, ...stopped } = reviewData(daysAgo(1));
+  note('stopped', { reviewData: stopped });
+
+  await renderRouter('./src/app', { initialUrl: '/revision?note=stopped' });
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+
+  expect(screen.getByRole('button', { name: 'Hard' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Easy' })).toBeVisible();
+  expect(screen.queryByText(/^Again in/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Hard' }));
+
+  expect(getDocument(db, user.id, 'stopped')?.reviewData).not.toHaveProperty('nextReviewDate');
+  expect(getDocument(db, user.id, 'review-stopped-' + localDate(now))).toMatchObject({ rating: 'Hard' });
+});
+
 test('Revise picks up notes that fall due while the app is in the background', async () => {
   let onChange: ((state: AppStateStatus) => void) | undefined;
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {

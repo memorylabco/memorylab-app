@@ -9,7 +9,8 @@ import { NoteForm } from '@/capture/NoteForm';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
 import { NoteActions } from '@/notes/NoteActions';
-import { archiveNote, deleteDocument, editNote, getDocument, type Database } from '@memorylab/storage';
+import { isRevising } from '@memorylab/core';
+import { archiveNote, deleteDocument, editNote, getDocument, resumeRevising, stopRevising, type Database } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
@@ -46,6 +47,10 @@ export default function NoteScreen() {
       footer={
         <NoteActions
           title={typeof stored.note.title === 'string' ? stored.note.title : ''}
+          revising={isRevising(stored.note)}
+          onRevising={(revising) =>
+            write((db, userId) => (revising ? resumeRevising(db, userId, id) : stopRevising(db, userId, id)))
+          }
           onArchive={() => {
             write((db, userId) => archiveNote(db, userId, id));
             close();
