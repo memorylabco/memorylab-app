@@ -6,6 +6,12 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "memorylab",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/57878f8f-ed72-4ae4-88b0-882ad2bc2f8c"
+    },
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "co.memorylab.app",
