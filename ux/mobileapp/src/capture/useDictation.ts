@@ -24,18 +24,31 @@ const messages = {
 // Errors that only mean the user said nothing, or stopped.
 const quietEndings = new Set(['aborted', 'no-speech', 'speech-timeout']);
 
-// Compared as words, so a phrase punctuated or capitalised differently still matches.
-const words = (text: string) =>
+type Word = { said: string; bare: string };
+
+// Compared bare, so a phrase punctuated or capitalised differently still matches.
+const wordsOf = (text: string): Word[] =>
   text
     .split(/\s+/)
-    .map((word) => word.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
-    .filter(Boolean)
-    .join(' ');
+    .map((said) => ({ said, bare: said.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '') }))
+    .filter((word) => word.bare);
 
-/** Whether `text` is only the last phrase, or phrases, of `written`. */
-function repeats(text: string, written: string[]) {
-  const heard = words(text);
-  return written.some((_, i) => words(written.slice(i).join(' ')) === heard);
+const startsWith = (words: Word[], start: Word[]) =>
+  start.length <= words.length && start.every((word, i) => word.bare === words[i].bare);
+
+/** The new words in iOS's final result once stopped, which repeats the last phrase, or every phrase, its pauses settled. */
+function unwritten(final: string, written: string[], unsettled: string): string {
+  const heard = wordsOf(final);
+  const speaking = wordsOf(unsettled);
+  if (speaking.length > 0 && heard.length === speaking.length && startsWith(heard, speaking)) return final;
+  for (let i = 0; i < written.length; i++) {
+    const repeated = wordsOf(written.slice(i).join(' '));
+    if (!startsWith(heard, repeated)) continue;
+    const rest = heard.slice(repeated.length);
+    if (rest.length === 0 && speaking.length === 0) return '';
+    if (rest.length > 0 && rest[0].bare === speaking[0]?.bare) return rest.map((word) => word.said).join(' ');
+  }
+  return final;
 }
 
 export type Dictation = {
@@ -64,11 +77,9 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
   const stopping = useRef(false);
 
   const settle = (text: string) => {
-    // iOS 18 and later settle a phrase at each pause, then send it again once stopped.
-    const repeat = stopping.current && !unsettled.current.trim() && repeats(text, written.current);
     unsettled.current = '';
     setHeard('');
-    if (!text.trim() || repeat) return;
+    if (!text.trim()) return;
     written.current.push(text.trim());
     onHeardRef.current(text.trim());
   };
@@ -80,7 +91,8 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
   useSpeechRecognitionEvent('result', (event) => {
     const transcript = event.results[0]?.transcript ?? '';
     if (event.isFinal) {
-      settle(transcript);
+      const repeats = stopping.current && Platform.OS === 'ios';
+      settle(repeats ? unwritten(transcript, written.current, unsettled.current) : transcript);
     } else {
       unsettled.current = transcript;
       setHeard(transcript);
