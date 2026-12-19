@@ -34,7 +34,8 @@ export type ConnectionFields = Pick<Connection, 'fromNoteId' | 'toNoteId'> &
 /** The same whichever way round the notes come, so every device and AI gives a pair the one connection. */
 export function connectionId(noteId: string, otherNoteId: string): string {
   const [first, second] = [noteId, otherNoteId].sort();
-  return `${connectionType}-${first}-${second}`;
+  // Note ids can hold dashes, so the first one's length says where it ends.
+  return `${connectionType}-${first!.length}-${first}-${second}`;
 }
 
 /** The connection between two notes, as a person makes it unless the fields say otherwise. */

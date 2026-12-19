@@ -1,3 +1,4 @@
+import { connectionId } from '@memorylab/core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { connections, noteConnections, removeConnection, saveConnection } from './connections';
@@ -216,7 +217,7 @@ describe('connections between notes', () => {
   });
 
   test('a connection the server made reaches the phone', async () => {
-    server.save({ id: 'connection-forgetting-curve-spaced-repetition', contentType: 'connection', ...connection, state: 'toCheck' });
+    server.save({ id: connectionId('forgetting-curve', 'spaced-repetition'), contentType: 'connection', ...connection, state: 'toCheck' });
     const db = await phone();
 
     await sync(db);
