@@ -24,13 +24,12 @@ const messages = {
 // Errors that only mean the user said nothing, or stopped.
 const quietEndings = new Set(['aborted', 'no-speech', 'speech-timeout']);
 
-type Word = { said: string; bare: string };
+type Word = { bare: string; end: number };
 
 // Compared bare, so a phrase punctuated or capitalised differently still matches.
 const wordsOf = (text: string): Word[] =>
-  text
-    .split(/\s+/)
-    .map((said) => ({ said, bare: said.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '') }))
+  [...text.matchAll(/\S+/g)]
+    .map((match) => ({ bare: match[0].toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), end: match.index + match[0].length }))
     .filter((word) => word.bare);
 
 const startsWith = (words: Word[], start: Word[]) =>
@@ -43,10 +42,10 @@ function unwritten(final: string, written: string[], unsettled: string): string 
   if (speaking.length > 0 && heard.length === speaking.length && startsWith(heard, speaking)) return final;
   for (let i = 0; i < written.length; i++) {
     const repeated = wordsOf(written.slice(i).join(' '));
-    if (!startsWith(heard, repeated)) continue;
-    const rest = heard.slice(repeated.length);
-    if (rest.length === 0 && speaking.length === 0) return '';
-    if (rest.length > 0 && rest[0].bare === speaking[0]?.bare) return rest.map((word) => word.said).join(' ');
+    if (repeated.length === 0 || !startsWith(heard, repeated)) continue;
+    const rest = heard[repeated.length];
+    if (!rest && speaking.length === 0) return '';
+    if (rest && rest.bare === speaking[0]?.bare) return final.slice(heard[repeated.length - 1].end).trim();
   }
   return final;
 }
