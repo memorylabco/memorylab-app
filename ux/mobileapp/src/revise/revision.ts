@@ -123,18 +123,18 @@ export function againIn(days: number) {
   return `Again in ${years} ${years === 1 ? 'year' : 'years'}`;
 }
 
-// As on the web, a note another device has already moved past now is left as it is.
+// A note another device has rescheduled since its card was shown is left as that device left it.
 export function review(
   db: Database,
   userId: string,
   noteId: string,
+  shownNextReview: unknown,
   rating: ReviewRating,
   settings: SchedulingSettings,
 ): 'reviewed' | 'skipped' {
   const current = getDocument(db, userId, noteId);
   if (!current || current.isArchived === true) return 'skipped';
-  const next = current.reviewData?.nextReviewDate;
-  if (typeof next === 'string' && next > new Date().toISOString()) return 'skipped';
+  if (current.reviewData?.nextReviewDate !== shownNextReview) return 'skipped';
   saveRating(db, userId, noteId, rating, settings);
   return 'reviewed';
 }

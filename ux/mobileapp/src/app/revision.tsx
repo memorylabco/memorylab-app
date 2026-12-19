@@ -37,7 +37,8 @@ import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 
-type Card = { note: ContentDocument; deck?: string; exercise?: Exercise };
+// An edit replaces note, so the next review the card was shown with is kept apart.
+type Card = { note: ContentDocument; shownNextReview: unknown; deck?: string; exercise?: Exercise };
 // A single card is one opened from search, so answering it goes back there.
 type Session = { cards: Card[]; settings: RevisionSettings; startedAt: number; single?: boolean };
 
@@ -52,11 +53,13 @@ export default function RevisionScreen() {
       const note = getDocument(db, userId, noteId);
       if (!note || note.contentType !== 'note' || note.isArchived === true) return null;
       const exercise = exercisesOf(note).find((e) => e === card);
-      return { cards: [{ note, deck: deckTitle(note, titles), exercise }], settings, startedAt: Date.now(), single: true };
+      const shown = { note, shownNextReview: note.reviewData?.nextReviewDate, deck: deckTitle(note, titles), exercise };
+      return { cards: [shown], settings, startedAt: Date.now(), single: true };
     }
     if (typeof decks !== 'string' || !decks) return null;
     const cards = sessionNotes(db, userId, new Set(decks.split(',')), settings.sessionLimit).map((note) => ({
       note,
+      shownNextReview: note.reviewData?.nextReviewDate,
       deck: deckTitle(note, titles),
     }));
     return cards.length ? { cards, settings, startedAt: Date.now() } : null;
@@ -104,7 +107,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
 
   const card = cards[index];
   const answer = (rating: ReviewRating) => {
-    if (write((db, userId) => review(db, userId, card.note.id, rating, settings)) === 'reviewed') {
+    if (write((db, userId) => review(db, userId, card.note.id, card.shownNextReview, rating, settings)) === 'reviewed') {
       setTally((current) => ({ ...current, [rating]: current[rating] + 1 }));
     }
     if (single) endSession();

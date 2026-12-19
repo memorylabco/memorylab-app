@@ -1,5 +1,5 @@
 import { rateNote, schedulingSettings, type ContentDocument } from '@memorylab/core';
-import { createDocument, documentsToPush, getDocument, type Database } from '@memorylab/storage';
+import { createDocument, documentsToPush, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { and, eq, sql } from 'drizzle-orm';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 
@@ -135,6 +135,22 @@ describe('a flashcard', () => {
       reviewData: rateNote(reviewData, 'Easy', schedulingSettings(), new Date(later)),
       updatedAt: later,
     });
+  });
+
+  test('Easy after an edit, on a note another device reviewed since it was shown, leaves that review as it is', async () => {
+    pulled({ flashcard });
+    await startSession();
+    const elsewhere = { ...reviewData, interval: 9, nextReviewDate: '2026-03-10T09:00:00.000Z' };
+    updateDocument(db, user.id, 'n-mito', { reviewData: elsewhere });
+
+    await press('Edit flashcard');
+    await fireEvent.changeText(screen.getByLabelText('Front'), 'Where are the cristae?');
+    await press('Done');
+    await press('Show answer');
+    await press(/^Easy/);
+
+    expect(within(screen.getByLabelText('Reviewed')).getByText('0')).toBeVisible();
+    expect(stored()?.reviewData).toEqual(elsewhere);
   });
 
   test('Discard leaves the card and the stored note as they were', async () => {
