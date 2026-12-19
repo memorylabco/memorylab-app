@@ -242,6 +242,27 @@ test('a deck archived on the web during a session drops the cards from it that a
   expect(getDocument(db, user.id, 'n3')?.reviewData.nextReviewDate).toBe(old);
 });
 
+test('a note taken out of revision on the web during a session drops its card, if it has not come up yet', async () => {
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  server.save({ id: 'n1', title: 'Mitochondria', content: '', reviewData: { nextReviewDate: daysAgo(2) } });
+  server.save({ id: 'n2', title: 'Alleles', content: '', reviewData: { nextReviewDate: daysAgo(1) } });
+  await renderRouter('./src/app', { initialUrl: '/' });
+  await waitFor(() => expect(getDocument(db, user.id, 'n2')).toBeDefined());
+  await fireEvent.press(screen.getByRole('tab', { name: 'Revise' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Start/ }));
+  expect(screen.getByText('Card 1 of 2')).toBeVisible();
+
+  server.save({ id: 'n2', reviewData: { repetitions: 3 }, updatedAt: Date.now() });
+  await act(() => jest.advanceTimersByTimeAsync(60_000));
+  await waitFor(() => expect(getDocument(db, user.id, 'n2')?.reviewData).toEqual({ repetitions: 3 }));
+
+  expect(await screen.findByText('Card 1 of 1')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
+  expect(screen.getByRole('header', { name: 'Session complete' })).toBeVisible();
+  expect(getDocument(db, user.id, 'n2')?.reviewData).toEqual({ repetitions: 3 });
+});
+
 test('a deck archived on the web moves to Archived on the phone, and its notes stop coming up', async () => {
   const due = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   server.save({ id: 'd-gen', contentType: 'deck', title: 'Genetics', isArchived: true });

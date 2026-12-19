@@ -268,6 +268,39 @@ describe('rating', () => {
     expect(screen.getByText('Second')).toBeInTheDocument();
   });
 
+  it('moves past a note taken out of revision elsewhere during the session, without rating it', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const cells = app.deck('Cell Biology');
+    const first = app.note({ title: 'First', topicId: cells, reviewData: dueAgo(2) });
+    const second = app.note({ title: 'Second', topicId: cells, reviewData: dueAgo(1) });
+    app.open(`/revision/session?decks=${cells}`);
+    expect(await progress()).toHaveTextContent('1 of 2');
+
+    await act(() => app.storage.write('stopRevising', app.userId, second));
+    await reveal(user);
+    await user.click(rateButton('Easy'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(screen.getByText(/^1 note revised in 1 minute\./)).toBeInTheDocument();
+    expect(app.stored(`review-${second}-${localDate(new Date())}`)).toBeUndefined();
+    expect(app.stored(`review-${first}-${localDate(new Date())}`)).toMatchObject({ rating: 'Easy' });
+  });
+
+  it('takes the card on screen out when its note is taken out of revision elsewhere', async () => {
+    const app = revisionApp();
+    const cells = app.deck('Cell Biology');
+    const first = app.note({ title: 'First', topicId: cells, reviewData: dueAgo(2) });
+    app.note({ title: 'Second', topicId: cells, reviewData: dueAgo(1) });
+    app.open(`/revision/session?decks=${cells}`);
+    expect(await progress()).toHaveTextContent('1 of 2');
+
+    await act(() => app.storage.write('stopRevising', app.userId, first));
+
+    await waitFor(() => expect(screen.getByText(/^\d+ of \d+$/)).toHaveTextContent('1 of 1'));
+    expect(screen.getByText('Second')).toBeInTheDocument();
+  });
+
   it('rates once for a double press or a held key', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
