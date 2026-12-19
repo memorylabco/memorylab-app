@@ -3,6 +3,7 @@ import path from 'node:path';
 import { initializeReviewData } from '@memorylab/core';
 import { allNotes, createDocument, type Database } from '@memorylab/storage';
 import { sql } from 'drizzle-orm';
+import { Platform } from 'react-native';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 
 import { openAppDatabase } from './storage/appDatabase';
@@ -348,6 +349,78 @@ test('dictation into a card writes into the field being edited', async () => {
   await act(async () => speech.say('the Krebs cycle'));
 
   expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The matrix holds the Krebs cycle');
+});
+
+describe('on an iPhone, which settles a phrase at each pause and sends it again when stopped', () => {
+  beforeEach(() => jest.replaceProperty(Platform, 'OS', 'ios'));
+
+  async function dictate() {
+    await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+    await waitFor(() => expect(speech.listening).toBe(true));
+  }
+
+  async function savedAfterStop() {
+    await fireEvent.press(screen.getByRole('button', { name: 'Stop' }));
+    await save();
+    await waitFor(() => expect(savedNotes()).toHaveLength(1));
+    return savedNotes()[0].content;
+  }
+
+  test('a phrase spoken before a pause is written once when dictation stops', async () => {
+    await openCapture();
+    await dictate();
+    await act(async () => speech.say('Mitochondria have two membranes.'));
+
+    expect(await savedAfterStop()).toBe('Mitochondria have two membranes.');
+  });
+
+  test('phrases spoken between pauses are each written once', async () => {
+    await openCapture();
+    await dictate();
+    await act(async () => speech.say('one'));
+    await act(async () => speech.say('two'));
+
+    expect(await savedAfterStop()).toBe('one two');
+  });
+
+  test('phrases spoken between pauses are each written once when iOS sends them all again', async () => {
+    speech.iosStopRepeats = 'session';
+    await openCapture();
+    await dictate();
+    await act(async () => speech.say('one'));
+    await act(async () => speech.say('two'));
+
+    expect(await savedAfterStop()).toBe('one two');
+  });
+
+  test('a phrase still being spoken when dictation stops is written once', async () => {
+    await openCapture();
+    await dictate();
+    await act(async () => speech.say('one'));
+    await act(async () => speech.say('two', false));
+
+    expect(await savedAfterStop()).toBe('one two');
+  });
+
+  test('a phrase said again after a pause is written again', async () => {
+    await openCapture();
+    await dictate();
+    await act(async () => speech.say('again'));
+    await act(async () => speech.say('again', false));
+
+    expect(await savedAfterStop()).toBe('again again');
+  });
+
+  test('a phrase dictated into a card before a pause is written there once', async () => {
+    await openCapture();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add cloze' }));
+    await fireEvent.changeText(screen.getByLabelText('Cloze text'), 'The matrix holds');
+    await dictate();
+    await act(async () => speech.say('the Krebs cycle'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Stop' }));
+
+    expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The matrix holds the Krebs cycle');
+  });
 });
 
 test('a card cannot be closed while dictation is still writing into it', async () => {
