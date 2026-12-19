@@ -28,17 +28,19 @@ import {
   review,
   revisionSettings,
   sessionNotes,
+  shownReview,
   streak,
   type Exercise,
   type RevisionSettings,
+  type ShownReview,
 } from '@/revise/revision';
 import { useToday } from '@/revise/useToday';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 
-// An edit replaces note, so the next review the card was shown with is kept apart.
-type Card = { note: ContentDocument; shownNextReview: unknown; deck?: string; exercise?: Exercise };
+// An edit replaces note, so the review the card was shown with is kept apart.
+type Card = { note: ContentDocument; shown: ShownReview; deck?: string; exercise?: Exercise };
 // A single card is one opened from search, so answering it goes back there.
 type Session = { cards: Card[]; settings: RevisionSettings; startedAt: number; single?: boolean };
 
@@ -53,13 +55,12 @@ export default function RevisionScreen() {
       const note = getDocument(db, userId, noteId);
       if (!note || note.contentType !== 'note' || note.isArchived === true) return null;
       const exercise = exercisesOf(note).find((e) => e === card);
-      const shown = { note, shownNextReview: note.reviewData?.nextReviewDate, deck: deckTitle(note, titles), exercise };
-      return { cards: [shown], settings, startedAt: Date.now(), single: true };
+      return { cards: [{ note, shown: shownReview(note), deck: deckTitle(note, titles), exercise }], settings, startedAt: Date.now(), single: true };
     }
     if (typeof decks !== 'string' || !decks) return null;
     const cards = sessionNotes(db, userId, new Set(decks.split(',')), settings.sessionLimit).map((note) => ({
       note,
-      shownNextReview: note.reviewData?.nextReviewDate,
+      shown: shownReview(note),
       deck: deckTitle(note, titles),
     }));
     return cards.length ? { cards, settings, startedAt: Date.now() } : null;
@@ -107,7 +108,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
 
   const card = cards[index];
   const answer = (rating: ReviewRating) => {
-    if (write((db, userId) => review(db, userId, card.note.id, card.shownNextReview, rating, settings)) === 'reviewed') {
+    if (write((db, userId) => review(db, userId, card.note.id, card.shown, rating, settings)) === 'reviewed') {
       setTally((current) => ({ ...current, [rating]: current[rating] + 1 }));
     }
     if (single) endSession();

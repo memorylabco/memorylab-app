@@ -42,9 +42,9 @@ test('two phones reviewing on the same day end with one review day, pushed no mo
   jest.setSystemTime(new Date(2026, 2, 1, 9, 0));
   acceptIdToken('phone-id-token');
 
-  review(first, user.id, 'n1', due.nextReviewDate, 'Easy', schedulingSettings());
+  review(first, user.id, 'n1', { next: due.nextReviewDate, last: undefined }, 'Easy', schedulingSettings());
   jest.advanceTimersByTime(60_000);
-  review(second, user.id, 'n2', due.nextReviewDate, 'Easy', schedulingSettings());
+  review(second, user.id, 'n2', { next: due.nextReviewDate, last: undefined }, 'Easy', schedulingSettings());
   await sync(first);
   await sync(second);
   await sync(first);
@@ -66,7 +66,7 @@ test('a rating reaches the server with its review document in the same sync', as
   jest.setSystemTime(new Date(2026, 2, 1, 9, 0));
   acceptIdToken('phone-id-token');
 
-  review(db, user.id, 'n1', '2026-02-01T00:00:00.000Z', 'Hard', schedulingSettings());
+  review(db, user.id, 'n1', { next: '2026-02-01T00:00:00.000Z', last: undefined }, 'Hard', schedulingSettings());
   await sync(db);
 
   expect(server.get('n1')?.reviewData).toEqual(getDocument(db, user.id, 'n1')?.reviewData);
