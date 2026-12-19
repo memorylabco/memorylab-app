@@ -512,6 +512,53 @@ describe('what search and All notes leave out', () => {
   });
 });
 
+describe('a card opened from search for a note not yet due', () => {
+  const notDue = { easeFactor: 2.5, interval: 30, repetitions: 4, nextReviewDate: '2100-01-01T00:00:00.000Z' };
+  const flashcard = 'Flashcard: Why is the inner membrane folded?';
+
+  beforeEach(() =>
+    seed(
+      { id: 'settings', userId: user.id, contentType: 'settings', forgotButton: true },
+      note('cristae', 'Cristae', {
+        flashcard: { front: 'Why is the inner membrane folded?', back: 'More surface' },
+        reviewData: notDue,
+      }),
+    ),
+  );
+
+  async function openCard() {
+    await renderRouter('./src/app', { initialUrl: '/search' });
+    await search('inner membrane');
+    await fireEvent.press(await screen.findByRole('link', { name: flashcard }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+  }
+
+  const reviewsToPush = async () =>
+    documentsToPush(await openAppDatabase(), user.id).filter((doc) => doc.contentType === 'review');
+
+  test.each(['Forgot', 'Hard', 'Easy'])('answering it %s reschedules the note and saves the review', async (rating) => {
+    await openCard();
+
+    await fireEvent.press(screen.getByRole('button', { name: new RegExp(`^${rating},`) }));
+
+    expect(screen).toHavePathname('/search');
+    const rated = getDocument(await openAppDatabase(), user.id, 'cristae')!;
+    expect(rated.reviewData.nextReviewDate).not.toBe(notDue.nextReviewDate);
+    expect(await reviewsToPush()).toEqual([expect.objectContaining({ noteId: 'cristae', rating })]);
+  });
+
+  test('answering it after another device reviewed it leaves the note as that device left it', async () => {
+    await openCard();
+    const elsewhere = { ...notDue, interval: 60, nextReviewDate: '2100-03-01T00:00:00.000Z' };
+    updateDocument(await openAppDatabase(), user.id, 'cristae', { reviewData: elsewhere });
+
+    await fireEvent.press(screen.getByRole('button', { name: /^Easy,/ }));
+
+    expect(getDocument(await openAppDatabase(), user.id, 'cristae')?.reviewData).toEqual(elsewhere);
+    expect(await reviewsToPush()).toEqual([]);
+  });
+});
+
 describe('a note in an archived deck', () => {
   beforeEach(() =>
     seed(
