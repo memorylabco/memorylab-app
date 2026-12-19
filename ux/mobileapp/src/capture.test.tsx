@@ -399,6 +399,15 @@ describe.each([
     expect(await savedAfterStop()).toBe('one two');
   });
 
+  test('a phrase still being spoken when dictation stops keeps its symbols', async () => {
+    await openCapture();
+    await dictate();
+    await act(async () => speech.say('one'));
+    await act(async () => speech.say('2 + 2', false));
+
+    expect(await savedAfterStop()).toBe('one 2 + 2');
+  });
+
   test('a phrase said again after a pause, and still being spoken when dictation stops, is written again', async () => {
     await openCapture();
     await dictate();
