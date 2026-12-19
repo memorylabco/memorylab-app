@@ -18,7 +18,13 @@ The settings every build and update carries, such as the content API's URL, are 
 npx eas-cli@latest env:list preview
 ```
 
-Change one with `npx eas-cli@latest env:set`, for each environment that needs it.
+Set or change one in one environment at a time:
+
+```
+npx eas-cli@latest env:set preview --name EXPO_PUBLIC_CONTENT_API_URL --value <url> --visibility plaintext
+```
+
+A variable created with several `--environment` flags is one variable shared by them, and `env:set` on any of them changes it in all.
 
 To serve the app from a computer, write the `development` variables to `.env.local`:
 
