@@ -123,18 +123,26 @@ export function againIn(days: number) {
   return `Again in ${years} ${years === 1 ? 'year' : 'years'}`;
 }
 
-// As on the web, a note another device has already moved past now is left as it is.
+export type ShownReview = { next: unknown; last: unknown };
+
+// Every rating sets both dates, so together they tell one review from another.
+export function shownReview(note: ContentDocument): ShownReview {
+  return { next: note.reviewData?.nextReviewDate, last: note.reviewData?.lastReviewDate };
+}
+
+// A note another device has reviewed since its card was shown is left as that device left it.
 export function review(
   db: Database,
   userId: string,
   noteId: string,
+  shown: ShownReview,
   rating: ReviewRating,
   settings: SchedulingSettings,
 ): 'reviewed' | 'skipped' {
   const current = getDocument(db, userId, noteId);
   if (!current || current.isArchived === true) return 'skipped';
-  const next = current.reviewData?.nextReviewDate;
-  if (typeof next === 'string' && next > new Date().toISOString()) return 'skipped';
+  const stored = shownReview(current);
+  if (stored.next !== shown.next || stored.last !== shown.last) return 'skipped';
   saveRating(db, userId, noteId, rating, settings);
   return 'reviewed';
 }
