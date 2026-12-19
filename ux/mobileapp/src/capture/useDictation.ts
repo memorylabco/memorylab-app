@@ -24,6 +24,20 @@ const messages = {
 // Errors that only mean the user said nothing, or stopped.
 const quietEndings = new Set(['aborted', 'no-speech', 'speech-timeout']);
 
+// Compared as words, so a phrase punctuated or capitalised differently still matches.
+const words = (text: string) =>
+  text
+    .split(/\s+/)
+    .map((word) => word.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter(Boolean)
+    .join(' ');
+
+/** Whether `text` is only the last phrase, or phrases, of `written`. */
+function repeats(text: string, written: string[]) {
+  const heard = words(text);
+  return written.some((_, i) => words(written.slice(i).join(' ')) === heard);
+}
+
 export type Dictation = {
   listening: boolean;
   /** The language dictation listens in, as a BCP-47 tag, once read from the phone. */
@@ -46,11 +60,17 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
   const listeningIn = useRef(defaultDictationLanguage);
   const unsettled = useRef('');
   const active = useRef(false);
+  const written = useRef<string[]>([]);
+  const stopping = useRef(false);
 
   const settle = (text: string) => {
+    // iOS 18 and later settle a phrase at each pause, then send it again once stopped.
+    const repeat = stopping.current && !unsettled.current.trim() && repeats(text, written.current);
     unsettled.current = '';
     setHeard('');
-    if (text.trim()) onHeardRef.current(text.trim());
+    if (!text.trim() || repeat) return;
+    written.current.push(text.trim());
+    onHeardRef.current(text.trim());
   };
 
   useSpeechRecognitionEvent('start', () => {
@@ -128,6 +148,8 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     // Set before the start event arrives, so closing the screen in between still aborts.
     active.current = true;
     listeningIn.current = language;
+    written.current = [];
+    stopping.current = false;
     ExpoSpeechRecognitionModule.start({
       lang: language,
       interimResults: true,
@@ -137,7 +159,10 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     });
   }, []);
 
-  const stop = useCallback(() => ExpoSpeechRecognitionModule.stop(), []);
+  const stop = useCallback(() => {
+    stopping.current = true;
+    ExpoSpeechRecognitionModule.stop();
+  }, []);
 
   return { listening, language: chosenLanguage ?? undefined, heard, problem, start, stop };
 }
