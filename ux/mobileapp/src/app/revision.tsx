@@ -1,7 +1,7 @@
 import { isRevising, ratingGaps, type ContentDocument, type ReviewRating } from '@memorylab/core';
 import { archivedDecks, getDocument, stopRevising, updateDocument, type Database } from '@memorylab/storage';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -93,6 +93,16 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
   const [tally, setTally] = useState<Record<ReviewRating, number>>({ Forgot: 0, Hard: 0, Easy: 0 });
   const [editing, setEditing] = useState<Editing | null>(null);
   const paused = useContent(archivedDeckIds);
+  const stoppedIds = useCallback(
+    (db: Database, userId: string) =>
+      sessionCards
+        .map((shown) => getDocument(db, userId, shown.note.id))
+        .filter((note) => note && !isRevising(note))
+        .map((note) => note!.id)
+        .join(','),
+    [sessionCards],
+  );
+  const stopped = useContent(stoppedIds);
 
   // A deck archived during a session, as by a sync, takes its cards not yet answered with it.
   useEffect(() => {
@@ -103,6 +113,16 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
       return kept.length === current.length ? current : kept;
     });
   }, [paused]);
+
+  // A note taken out of revision elsewhere, as by a sync, takes its card with it if it hasn't been answered.
+  useEffect(() => {
+    if (single || !stopped) return;
+    const ids = new Set(stopped.split(','));
+    setCards((current) => {
+      const kept = current.filter((card, at) => at < index || !ids.has(card.note.id));
+      return kept.length === current.length ? current : kept;
+    });
+  }, [stopped]);
 
   if (index >= cards.length) return <SessionComplete {...tally} forgotButton={settings.forgotButton} startedAt={startedAt} />;
 

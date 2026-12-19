@@ -25,7 +25,8 @@ import {
 import { useToday } from './useToday';
 import './Revision.css';
 
-type Session = { cards: ContentDocument[]; deckTitles: Map<string, string>; settings: RevisionSettings };
+// A scheduled session revises due notes, and a practice one the given notes, due or not.
+type Session = { cards: ContentDocument[]; deckTitles: Map<string, string>; settings: RevisionSettings; scheduled: boolean };
 
 const idsIn = (value: string | null) => (value ? value.split(',').filter(Boolean) : []);
 
@@ -59,7 +60,7 @@ export function RevisionSession() {
         const due = await storage.read('notesDueToday', userId, new Date());
         cards = deckSession(due, active, new Set(decks), settings.sessionLimit);
       }
-      return cards.length > 0 ? { cards, deckTitles, settings } : null;
+      return cards.length > 0 ? { cards, deckTitles, settings, scheduled: given.length === 0 } : null;
     };
     build().then(
       (built) => !stopped && setSession(built),
@@ -91,7 +92,7 @@ const somethingOpen = () =>
     (open) => !open.closest('[aria-live]'),
   );
 
-function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
+function SessionRun({ cards: initialCards, deckTitles, settings, scheduled }: Session) {
   const userId = useAuth().user!.id;
   const storage = useStorage();
   const navigate = useNavigate();
@@ -110,6 +111,15 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
   const cardRef = useRef<HTMLElement>(null);
 
   const card = cards[index] as ContentDocument | undefined;
+  const leftSession = (note: ContentDocument) => note.isArchived === true || (scheduled && !isRevising(note));
+
+  // Another tab or a sync can take the note on screen out of revision.
+  const { data: shown } = useQuery('getDocument', userId, card?.id ?? '');
+  useEffect(() => {
+    if (!card || editing || shown?.id !== card.id || !(scheduled && !isRevising(shown))) return;
+    setCards((current) => current.filter((note) => note.id !== card.id));
+    setRevealed(false);
+  }, [shown]);
   const offered = ratingsOffered(settings);
   const done = !card;
 
@@ -127,7 +137,7 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
     try {
       // Another tab or device may have rated, archived or deleted the note since the session began.
       const current = await storage.read('getDocument', userId, card.id);
-      if (!current || current.isArchived === true) {
+      if (!current || leftSession(current)) {
         setCards((shown) => shown.filter((note) => note.id !== card.id));
         setRevealed(false);
         return;
@@ -191,7 +201,7 @@ function SessionRun({ cards: initialCards, deckTitles, settings }: Session) {
   // The card shows the note as stored, with the edits and any review saved elsewhere meanwhile.
   const backToCard = async (id: string) => {
     const current = await storage.read('getDocument', userId, id);
-    if (!current || current.isArchived === true) {
+    if (!current || leftSession(current)) {
       setCards((shown) => shown.filter((note) => note.id !== id));
       setRevealed(false);
     } else {
