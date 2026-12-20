@@ -1,5 +1,5 @@
 import type { NoteRef } from '@memorylab/core';
-import { allNotes, findRelatedNotes, type Database, type Request } from '@memorylab/storage';
+import { findRelatedNotes, getDocument, type Database, type Request } from '@memorylab/storage';
 
 import { titleOf } from '@/notes/notes';
 
@@ -46,11 +46,11 @@ export async function suggestLinks(
 ): Promise<LinkedNote[]> {
   const exclude = linkedNotes(note.content).map(({ id }) => id);
   const found = await findRelatedNotes(send, { title: note.title, content: note.content, exclude }, signal);
-  const notes = new Map(allNotes(db, userId).map((doc) => [doc.id, doc]));
-  return found
-    .flatMap(({ id }) => {
-      const doc = notes.get(id);
-      return doc ? [{ id, title: titleOf(doc) }] : [];
-    })
-    .slice(0, MAX_SUGGESTIONS);
+  const suggested: LinkedNote[] = [];
+  for (const { id } of found) {
+    const doc = getDocument(db, userId, id);
+    if (doc?.contentType === 'note' && doc.isArchived !== true) suggested.push({ id, title: titleOf(doc) });
+    if (suggested.length === MAX_SUGGESTIONS) break;
+  }
+  return suggested;
 }
