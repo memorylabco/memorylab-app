@@ -1,4 +1,4 @@
-import { connection, type ContentDocument } from '@memorylab/core';
+import { connection, deckSwatches, type ContentDocument } from '@memorylab/core';
 
 import type { Locator, Page } from '@playwright/test';
 
@@ -14,7 +14,7 @@ function library(userId: string): ContentDocument[] {
     userId,
     contentType: 'deck',
     title: `Deck ${i}`,
-    customization: { color: ['#FBA73B', '#E9C46A', '#2A9D8F', '#E76F51', '#8AB17D'][i % 5] },
+    customization: { color: deckSwatches[i % deckSwatches.length]!.hex },
   }));
   const written = Array.from({ length: notes }, (_, i) => ({
     id: `note-${i}`,
