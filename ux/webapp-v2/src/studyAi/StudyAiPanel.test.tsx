@@ -505,7 +505,8 @@ describe('threads', () => {
     const user = userEvent.setup();
     await openStudyAi(user);
 
-    await user.click(await within(panel()).findByRole('button', { name: /Ubiquitous/ }));
+    await user.click(within(panel()).getByRole('button', { name: 'New thread' }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /Ubiquitous/ }));
 
     expect(await within(panel()).findByText('Drafted a note on ubiquitous.')).toBeInTheDocument();
     expect(within(panel()).getByText('Add the word ubiquitous')).toBeInTheDocument();

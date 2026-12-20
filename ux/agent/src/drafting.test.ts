@@ -249,11 +249,12 @@ describe('what the user did with each draft', () => {
 
     const reopened = drafter();
     const [made] = drafts(await reopened.threadHistory(threadId));
-    expect(made!.map(({ id, status, noteId }) => ({ id, status, noteId }))).toEqual([
-      { id: ephemeral, status: 'saved', noteId: 'note-1' },
-      { id: laconic, status: 'removed', noteId: undefined },
-      { id: sanguine, status: 'drafted', noteId: undefined },
+    expect(made).toEqual([
+      expect.objectContaining({ id: ephemeral, status: 'saved', noteId: 'note-1' }),
+      expect.objectContaining({ id: laconic, status: 'removed' }),
+      expect.objectContaining({ id: sanguine, status: 'drafted' }),
     ]);
+    expect(made!.slice(1).map((draft) => 'noteId' in draft)).toEqual([false, false]);
   });
 
   it('can be undone, leaving the draft as drafted', async () => {
@@ -319,7 +320,7 @@ describe('a drafting thread synced to the web', () => {
     reply(STREAM, streamReply({ toolCalls: [draftCall(ubiquitous)] }));
     reply(STREAM, streamReply({ content: 'Drafted ubiquitous.' }));
     await agent.sendMessage('Add the word ubiquitous', threadId);
-    const [[draft]] = drafts(await agent.threadHistory(threadId)) as [[{ id: string }]];
+    const draft = drafts(await agent.threadHistory(threadId))[0]![0]!;
     await agent.markDraft(threadId, draft.id, { status: 'removed' });
     await syncContent(db, userId!, serverRequest(() => server));
 

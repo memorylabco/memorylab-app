@@ -48,6 +48,24 @@ export type InterruptPayload =
       value: { question: Omit<Question, 'correctAnswer'>; correctAnswer: string; index: number; total: number };
     };
 
+/** A note the agent drafted, which saves nothing; a later draft that replaces it keeps its id. */
+export type DraftedNote = {
+  id: string;
+  title: string;
+  content: string;
+  /** One of the user's decks, or null. */
+  deckId: string | null;
+  /** Only tags the user's notes already have. */
+  tags: string[];
+  flashcard?: { front: string; back: string; hint: string };
+  cloze?: { text: string };
+};
+
+/** What the user did with a draft: saved it as a note, removed it, or undid either. */
+export type DraftMark = { status: 'saved'; noteId: string } | { status: 'removed' } | { status: 'drafted' };
+
+export type Draft = DraftedNote & DraftMark;
+
 /** A thread's history, as a screen shows it. */
 export type Message =
   | { role: 'user'; content: string; attachments?: MessageAttachment[] }
@@ -56,6 +74,8 @@ export type Message =
       content: string;
       /** The notes whose text the model's tools gave it for this answer, in the order it read them. */
       read?: { id: string; title: string }[];
+      /** The notes drafted for this answer, as drafted then, each with what the user did with it. */
+      drafts?: Draft[];
     }
   | {
       role: 'quiz-result';

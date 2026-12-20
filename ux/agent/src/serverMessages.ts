@@ -3,7 +3,7 @@ import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langcha
 import type { AiMessage } from './ai';
 import { recordText } from './quizRecord';
 import type { QuizRecord } from './quizRecord';
-import type { MessageAttachment } from './types';
+import type { DraftMark, MessageAttachment } from './types';
 
 type QuizResult = { question: string; correctAnswer: string; userAnswer: string; index: number; total: number };
 
@@ -18,6 +18,11 @@ function fromHuman(message: HumanMessage): AiMessage[] {
     return [
       { role: 'user', content: `[Quiz Q${quiz.index + 1}/${quiz.total}: "${quiz.question}" → "${quiz.userAnswer}" (${verdict})]` },
     ];
+  }
+  const mark = kwargs.draftMark as ({ draftId: string; title: string } & DraftMark) | undefined;
+  if (mark) {
+    const did = { saved: 'saved it as a note', removed: 'removed it', drafted: 'undid saving or removing it' }[mark.status];
+    return [{ role: 'user', content: `[Draft "${mark.title}" (id: ${mark.draftId}): the user ${did}]` }];
   }
   // The tool message already says what happened; sent as a user message, the model takes it as a new request.
   if (kwargs.operationResult) return [];
