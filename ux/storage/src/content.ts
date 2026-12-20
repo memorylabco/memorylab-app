@@ -206,8 +206,8 @@ export function allNotes(db: Database, userId: string): ContentDocument[] {
   return documents(db, userId, ...isNote);
 }
 
-export function notesWithIds(_db: Database, _userId: string, _ids: string[]): ContentDocument[] {
-  return [];
+export function notesWithIds(db: Database, userId: string, ids: string[]): ContentDocument[] {
+  return ids.length ? documents(db, userId, ...isNote, inArray(content.id, ids)) : [];
 }
 
 export function notesByDeck(db: Database, userId: string, deckId: string): ContentDocument[] {
