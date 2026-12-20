@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { revisionApp } from '../revision/test/revisionApp';
+import { putCaretAtEnd } from '../test/caret';
 import { fakeAi, type Model } from './test/fakeCaptureSuggest';
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -28,10 +29,7 @@ async function details() {
 async function typeInNote(user: User, text: string) {
   const body = await screen.findByRole('textbox', { name: 'Note' });
   await user.click(body);
-  // jsdom lays out no text, so the caret is put at the end of the note as a click there would.
-  const selection = document.getSelection()!;
-  selection.selectAllChildren(body.lastElementChild ?? body);
-  selection.collapseToEnd();
+  putCaretAtEnd(body.lastElementChild ?? body);
   await user.keyboard(text);
 }
 

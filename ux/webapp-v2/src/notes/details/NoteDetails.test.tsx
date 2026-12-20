@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { revisionApp } from '../../revision/test/revisionApp';
+import { putCaretAtEnd } from '../../test/caret';
 
 // What v1 stored for this input; the phone's capture test stores it too.
 const fixtures = resolve(__dirname, '../../../../core/fixtures/captured-note');
@@ -37,10 +38,7 @@ async function details() {
 async function typeInNote(user: ReturnType<typeof userEvent.setup>, text: string) {
   const body = await screen.findByRole('textbox', { name: 'Note' });
   await user.click(body);
-  // jsdom lays out no text, so the caret is put at the end of the note as a click there would.
-  const selection = document.getSelection()!;
-  selection.selectAllChildren(body.lastElementChild ?? body);
-  selection.collapseToEnd();
+  putCaretAtEnd(body.lastElementChild ?? body);
   await user.keyboard(text);
 }
 

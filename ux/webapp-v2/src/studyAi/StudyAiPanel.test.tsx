@@ -8,6 +8,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { putCaretAtEnd } from '../test/caret';
 import {
   ai,
   ask,
@@ -66,9 +67,7 @@ describe('asking about what is on screen', () => {
 
     ai.reply(STREAM, streamReply({ content: 'Noted.' }));
     await user.click(editor);
-    // jsdom lays out no text, so the caret is put at the end of the note as a click there would.
-    getSelection()!.selectAllChildren(editor.lastElementChild ?? editor);
-    getSelection()!.collapseToEnd();
+    putCaretAtEnd(editor.lastElementChild ?? editor);
     await user.keyboard(' Matrix holds DNA.');
     await ask(user, 'What does the matrix hold?');
 
@@ -138,9 +137,7 @@ describe('asking about what is on screen', () => {
 
     ai.reply(STREAM, streamReply({ content: 'Both mean to be.' }));
     await user.click(editor);
-    // jsdom lays out no text, so the caret is put at the end of the page as a click there would.
-    getSelection()!.selectAllChildren(editor.lastElementChild ?? editor);
-    getSelection()!.collapseToEnd();
+    putCaretAtEnd(editor.lastElementChild ?? editor);
     await user.keyboard(' y haber');
     await ask(user, 'What do these mean?');
 

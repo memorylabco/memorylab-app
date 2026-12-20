@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { revisionApp } from '../../revision/test/revisionApp';
 import { fakeAi, type Model } from '../../suggestions/test/fakeCaptureSuggest';
+import { putCaretAtEnd } from '../../test/caret';
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -26,9 +27,7 @@ const draftCard = (kind: 'flashcard' | 'cloze') =>
 async function typeInNote(user: User, text: string) {
   const body = await screen.findByRole('textbox', { name: 'Note' });
   await user.click(body);
-  const selection = document.getSelection()!;
-  selection.selectAllChildren(body.lastElementChild ?? body);
-  selection.collapseToEnd();
+  putCaretAtEnd(body.lastElementChild ?? body);
   await user.keyboard(text);
 }
 

@@ -4,6 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { putCaretAtEnd } from '../test/caret';
 import { revisionApp } from './test/revisionApp';
 
 const day = 86_400_000;
@@ -27,10 +28,7 @@ async function replaceText(user: ReturnType<typeof userEvent.setup>, field: HTML
 async function typeInNote(user: ReturnType<typeof userEvent.setup>, text: string) {
   const body = await within(await panel()).findByRole('textbox', { name: 'Note' });
   await user.click(body);
-  // jsdom lays out no text, so the caret is put at the end of the note as a click there would.
-  const selection = document.getSelection()!;
-  selection.selectAllChildren(body.lastElementChild ?? body);
-  selection.collapseToEnd();
+  putCaretAtEnd(body.lastElementChild ?? body);
   await user.keyboard(text);
 }
 
