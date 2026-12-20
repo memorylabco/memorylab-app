@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+
 import { expect, note, test } from './fixtures';
 
 test('serves v2 without cross-origin isolation', async ({ page }) => {
@@ -26,6 +28,54 @@ test('keeps what a tab wrote across a reload', async ({ tabs }) => {
   await tab.page.waitForFunction(() => 'harness' in window);
 
   expect(await tab.read('getDocument', 'alice', 'kept')).toMatchObject({ id: 'kept', title: 'Kept' });
+});
+
+/** Leaves the database's pool with one file, as a page left while the pool's files were being made does. */
+async function leaveShortPool(page: Page, name: string) {
+  await page.goto(`/src/storage/harness/harness.html?db=${name}-setup`);
+  // The pool's files sit in its directory's .opaque folder, and one made but never written to is empty.
+  await page.evaluate(async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const pool = await (await root.getDirectoryHandle(`.${name}`, { create: true })).getDirectoryHandle('.opaque', { create: true });
+    await pool.getFileHandle('cut-off', { create: true });
+  }, name);
+}
+
+test('opens a database whose pool a page left with too few files, as one left while making them does', async ({ page, tabs }) => {
+  await leaveShortPool(page, tabs.name);
+  const tab = await tabs.open();
+
+  const created = await tab.write('createNote', 'alice', 'n1', note('One'));
+
+  expect(await tab.read('getDocument', 'alice', 'n1')).toEqual(created);
+});
+
+test("a tab that fails to make its pool's missing files as another takes the database lets that one open it", async ({ page, tabs }) => {
+  await leaveShortPool(page, tabs.name);
+  // Holding the database's lock keeps the next tab from opening it until the test is ready.
+  await page.evaluate(
+    (lock) =>
+      new Promise<void>((held) => {
+        void navigator.locks.request(lock, () => {
+          held();
+          return new Promise<void>((release) => Object.assign(window, { release }));
+        });
+      }),
+    `${tabs.name}-database`,
+  );
+  const out = await tabs.open({ hidden: true });
+  await expect(out.lasting).toHaveText('true');
+  await out.test('holdFiles');
+  await page.evaluate(() => (window as unknown as { release(): void }).release());
+  await expect.poll(async () => (await out.test('status')).filesHeld).toBeGreaterThan(0);
+  const shown = await tabs.open();
+  await shown.holds();
+  await expect.poll(() => out.holder()).toBe(false);
+
+  await out.test('refuseFiles');
+  const created = await shown.write('createNote', 'alice', 'n1', note('One'));
+
+  expect(await shown.read('getDocument', 'alice', 'n1')).toEqual(created);
 });
 
 test('reports a write that fails', async ({ tabs }) => {

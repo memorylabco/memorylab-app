@@ -27,6 +27,9 @@ const { mapResultRow } = drizzle as unknown as {
   mapResultRow: (fields: SelectedFieldsOrdered, row: unknown[], joinsNotNullableMap?: Record<string, boolean>) => unknown;
 };
 
+// The library's default, more than the database and its journal need.
+const capacity = 6;
+
 /**
  * Takes a file handle for every file in the database's pool, which only one worker in the origin can hold at once.
  * A pool another worker holds, or held until a moment ago, fails to install.
@@ -38,11 +41,20 @@ export async function installPool(name: string): Promise<SAHPoolUtil> {
     name: 'opfs-sahpool',
     directory: `.${name}`,
     clearOnInit: false,
+    initialCapacity: capacity,
     // Without these a failed install deletes the pool, and a retry returns the cached failure.
     preserveOnInitFailure: true,
     forceReinitIfPreviouslyFailed: true,
   };
   return sqlite.installOpfsSAHPoolVfs(options);
+}
+
+/**
+ * Makes the files an installed pool lacks. The library makes them only for a pool with none, so a worker ended while
+ * making them leaves too few for a journal.
+ */
+export async function fillPool(pool: SAHPoolUtil) {
+  await pool.reserveMinimumCapacity(capacity);
 }
 
 type Row = unknown[];

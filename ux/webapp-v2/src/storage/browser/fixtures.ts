@@ -118,7 +118,7 @@ function appOf(page: Page) {
 
 type AccountAction = Parameters<AppHarness['act']>[1];
 
-export type Status = { holder: boolean; vfs?: string; open: boolean; requestsIgnored: number };
+export type Status = { holder: boolean; vfs?: string; open: boolean; requestsIgnored: number; filesHeld: number };
 
 type OpenOptions = {
   hidden?: boolean;

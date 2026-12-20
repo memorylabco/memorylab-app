@@ -8,7 +8,7 @@ import { createV1LeftoversTables } from '../v1Leftovers/leftovers';
 import { accountOf, createAccountTables, haltAccount, isHalted, removeAccount, resumeAccount, signInAccount } from './accounts';
 import { reads, unseenWrites, writes } from './calls';
 import type { Broadcast, Call, Reply, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
-import { installPool, openDriver, type WasmDriver } from './wasmDriver';
+import { fillPool, installPool, openDriver, type WasmDriver } from './wasmDriver';
 
 // One of these runs for each tab. The one holding the database's Web Lock opens the file and answers every tab's calls.
 
@@ -56,6 +56,7 @@ const tokens = new Map<string, { resolve: (token: string) => void; reject: (reas
 let stalled = false;
 let muted = false;
 let requestsIgnored = 0;
+let filesHeld: (() => void)[] | undefined;
 let backlog: (() => void)[] | undefined;
 let unheard: (() => void)[] | undefined;
 const whenAwake = (task: () => void) => (backlog ? backlog.push(task) : task());
@@ -180,8 +181,10 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
   if (db) return db;
   for (let attempt = 0; !held.lost; attempt++) {
     try {
+      // Kept once installed, even when it can't be filled, so letting go of the file releases it.
       if (!pool) pool = await installPool(name);
       else await pool.unpauseVfs();
+      await fillPool(pool);
       break;
     } catch {
       await delay(Math.min(25 * 2 ** attempt, 500));
@@ -442,7 +445,7 @@ async function start(databaseName: string, startsVisible: boolean, settings: Syn
 function test(action: TestAction): unknown {
   switch (action) {
     case 'status':
-      return { holder: !!hold, open: !!db, vfs: db?.$client.dbVfsName(), requestsIgnored };
+      return { holder: !!hold, open: !!db, vfs: db?.$client.dbVfsName(), requestsIgnored, filesHeld: filesHeld?.length ?? 0 };
     case 'stall':
       stalled = true;
       return null;
@@ -459,6 +462,24 @@ function test(action: TestAction): unknown {
       const news = unheard ?? [];
       unheard = undefined;
       for (const hear of news) hear();
+      return null;
+    }
+    // A pool file the browser is slow to make and then refuses, as when the origin's storage is full.
+    case 'holdFiles': {
+      const getFileHandle = FileSystemDirectoryHandle.prototype.getFileHandle;
+      const held: (() => void)[] = (filesHeld = []);
+      FileSystemDirectoryHandle.prototype.getFileHandle = function (name, options) {
+        if (this.name !== '.opaque' || !options?.create || filesHeld !== held) return getFileHandle.call(this, name, options);
+        return new Promise((_, reject) =>
+          held.push(() => reject(new DOMException('The quota has been exceeded.', 'QuotaExceededError'))),
+        );
+      };
+      return null;
+    }
+    case 'refuseFiles': {
+      const held = filesHeld ?? [];
+      filesHeld = undefined;
+      for (const refuse of held) refuse();
       return null;
     }
     case 'freeze':
