@@ -143,6 +143,26 @@ export async function v1Browser() {
   };
 }
 
+// v1 kept its session in localStorage: objects as JSON, anything else as a string.
+const saveState = (key: string, value: unknown) =>
+  localStorage.setItem(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+
+/** What v1 keeps in localStorage when a person starts as a guest. */
+export function v1GuestSession(userId: string) {
+  saveState('user', { id: userId, email: '', name: '', picture: '', aiCredit: 10 });
+  saveState('isAnonymous', true);
+}
+
+/**
+ * What v1 keeps in localStorage when a guest signs in to an account, while the guest's notes wait for the person to
+ * say whether to move them to the account.
+ */
+export function v1SignInOverGuest(guestId: string, userId: string) {
+  saveState('user', { id: userId, email: 'ada@example.com', name: 'Ada', picture: '', aiCredit: 10 });
+  saveState('isAnonymous', false);
+  saveState('anonymousUserId', guestId);
+}
+
 /** The names of this browser's IndexedDB databases. */
 export async function databaseNames(): Promise<string[]> {
   return (await indexedDB.databases()).map((database) => database.name!).sort();

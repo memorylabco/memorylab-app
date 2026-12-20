@@ -9,7 +9,7 @@ import { finishFirstSync } from '../sync/syncStatus';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, findApp, openApp, queryApp } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
-import { databaseNames, v1Browser } from '../test/v1Browser';
+import { databaseNames, v1Browser, v1GuestSession, v1SignInOverGuest } from '../test/v1Browser';
 
 const offerHeading = 'Notes from the old Memory Lab';
 
@@ -44,11 +44,13 @@ const offered = () => within(screen.getByRole('list', { name: 'Notes' })).getAll
 afterEach(() => {
   closeApps();
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 test('offers the guest notes v1 kept in this browser, with their decks', async () => {
   const v2 = v2Browser();
   const v1 = await v1Browser();
+  v1GuestSession('guest-1');
   await v1.insert({ id: 'spanish', userId: 'guest-1', contentType: 'deck', title: 'Spanish' });
   await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello', topicId: 'spanish' });
   await v1.insert({ id: 'adios', userId: 'guest-1', contentType: 'note', title: 'Adiós', content: 'Goodbye' });
@@ -86,6 +88,7 @@ test('doesn’t offer a note v1 deleted, or one the account has changed since', 
   const v1 = await v1Browser();
   await v1.sync(v2.ada, adasAccount(v2.ada));
   await v1.edit('cells', { title: 'Cells, edited offline' });
+  v1GuestSession('guest-1');
   await v1.insert({ id: 'gone', userId: 'guest-1', contentType: 'note', title: 'Deleted as a guest', content: '' });
   await v1.remove('gone');
   await v1.insert({ id: 'kept', userId: 'guest-1', contentType: 'note', title: 'Kept as a guest', content: '' });
@@ -124,6 +127,7 @@ test('saves the notes kept to the account, with their decks, for the next sync t
   const v2 = v2Browser();
   storePull(v2.db, v2.ada, adasAccount(v2.ada), { token: 'ada' });
   const v1 = await v1Browser();
+  v1GuestSession('guest-1');
   await v1.insert({ id: 'spanish', userId: 'guest-1', contentType: 'deck', title: 'Spanish' });
   await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello', topicId: 'spanish', tags: ['greeting'] });
   await v1.insert({ id: 'adios', userId: 'guest-1', contentType: 'note', title: 'Adiós', content: 'Goodbye', topicId: 'spanish' });
@@ -150,6 +154,7 @@ test('once the person has chosen, deletes v1’s database and doesn’t offer th
   const user = userEvent.setup();
   const v2 = v2Browser();
   const v1 = await v1Browser();
+  v1GuestSession('guest-1');
   await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
   await v1.close();
   openApp('/', v2.firebase, v2.storage);
@@ -189,4 +194,73 @@ test('deletes a v1 database with nothing left to offer, and opens the app', asyn
   await findApp();
   expect(screen.queryByRole('heading', { name: offerHeading })).not.toBeInTheDocument();
   await waitFor(async () => expect(await databaseNames()).toEqual([]));
+});
+
+test('offers no notes of an account v1 never synced, only the guest’s and the signed-in account’s', async () => {
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  await v1.insert({ id: 'carols', userId: 'carol', contentType: 'note', title: 'Carol’s note', content: 'Private' });
+  await v1.insert({ id: 'mine', userId: v2.ada, contentType: 'note', title: 'Written offline', content: '' });
+  await v1.close();
+
+  openApp('/', v2.firebase, v2.storage);
+
+  await screen.findByRole('heading', { name: offerHeading });
+  expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Hola', 'Written offline']);
+});
+
+test('offers the notes of the guest an account signed in over, while v1 waited to ask about them', async () => {
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  v1SignInOverGuest('guest-1', 'bob');
+  await v1.close();
+
+  openApp('/', v2.firebase, v2.storage);
+
+  await screen.findByRole('heading', { name: offerHeading });
+  expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Hola']);
+});
+
+test('a choice in one tab takes the offer away in the others, and adds nothing more from them', async () => {
+  const user = userEvent.setup();
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  await v1.close();
+  const first = openApp('/', v2.firebase, v2.storage);
+  const second = openApp('/', v2.firebase, v2.storage);
+  await within(first.container).findByRole('heading', { name: offerHeading });
+  await within(second.container).findByRole('heading', { name: offerHeading });
+
+  await user.click(within(first.container).getByRole('button', { name: 'Don’t add them' }));
+
+  await waitFor(() => expect(within(second.container).queryByRole('heading', { name: offerHeading })).not.toBeInTheDocument());
+  expect(getDocument(v2.db, v2.ada, 'hola')).toBeUndefined();
+});
+
+test('once the person has chosen, opens the app while v1’s database waits to be deleted', async () => {
+  const user = userEvent.setup();
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  await v1.close();
+  // A v1 tab still open, which holds off the deletion.
+  const open = indexedDB.open('rxdb-dexie-memorylab--0--content');
+  const held = await new Promise<IDBDatabase>((resolve) => (open.onsuccess = () => resolve(open.result)));
+  openApp('/', v2.firebase, v2.storage);
+  await screen.findByRole('heading', { name: offerHeading });
+  await user.click(screen.getByRole('button', { name: 'Don’t add them' }));
+  await findApp();
+  closeApps();
+
+  openApp('/', v2.firebase, v2.storage);
+
+  await findApp();
+  expect(screen.queryByRole('heading', { name: offerHeading })).not.toBeInTheDocument();
+  held.close();
 });
