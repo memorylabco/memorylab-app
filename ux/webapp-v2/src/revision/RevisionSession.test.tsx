@@ -1,5 +1,5 @@
-import { localDate, schedulingSettings } from '@memorylab/core';
-import { deleteDocument, saveRating } from '@memorylab/storage';
+import { localDate, reviewDocument, schedulingSettings, type ExerciseKind } from '@memorylab/core';
+import { createDocument, deleteDocument, saveConnection, saveRating } from '@memorylab/storage';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -90,6 +90,73 @@ describe('a card', () => {
     await progress();
     expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the exercise a card asks', () => {
+  const asked = (
+    app: ReturnType<typeof revisionApp>,
+    id: string,
+    rating: 'Hard' | 'Easy',
+    daysAgo: number,
+    kind: Exclude<ExerciseKind, 'relate'>,
+  ) => createDocument(app.db, reviewDocument(app.userId, id, rating, new Date(Date.now() - daysAgo * day), { kind }));
+  const todaysReview = (app: ReturnType<typeof revisionApp>, id: string) => app.stored(`review-${id}-${localDate(new Date())}`);
+
+  it('asks a note last asked to recall it to explain it in your own words, then shows the note to compare', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Golgi apparatus', content: 'Packages proteins.' });
+    asked(app, id, 'Hard', 1, 'recall');
+    app.open(`/revision/session?notes=${id}`);
+
+    const explain = await screen.findByRole('article', { name: 'Explain' });
+    expect(within(explain).getByText('Golgi apparatus')).toBeInTheDocument();
+    expect(within(explain).getByText(/in your own words/)).toBeInTheDocument();
+    expect(within(explain).queryByText('Packages proteins.')).not.toBeInTheDocument();
+    await reveal(user);
+    expect(within(explain).getByText('Packages proteins.')).toBeInTheDocument();
+    await user.click(rateButton('Easy'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(todaysReview(app, id)).toMatchObject({ rating: 'Easy', exercise: 'explain', connectionId: null });
+  });
+
+  it('asks a note whose flashcard was asked last another way, and records that way', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Mitochondria', flashcard: { front: 'What makes ATP?', back: 'Mitochondria' } });
+    asked(app, id, 'Hard', 1, 'flashcard');
+    app.open(`/revision/session?notes=${id}`);
+
+    const note = await screen.findByRole('article', { name: 'Note' });
+    expect(within(note).queryByText('What makes ATP?')).not.toBeInTheDocument();
+    await reveal(user);
+    await user.click(rateButton('Easy'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(todaysReview(app, id)).toMatchObject({ exercise: 'recall', connectionId: null });
+  });
+
+  it('asks a note known well on its own, as exercises on its connections aren’t asked yet', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Spaced repetition', content: 'Reviews spread out over time.' });
+    const neighbour = app.note({ title: 'Forgetting curve' });
+    saveConnection(app.db, app.userId, { fromNoteId: neighbour, toNoteId: id, relation: 'causes' });
+    asked(app, id, 'Easy', 2, 'recall');
+    asked(app, id, 'Easy', 1, 'explain');
+    app.open(`/revision/session?notes=${id}`);
+
+    const note = await screen.findByRole('article', { name: 'Note' });
+    expect(within(note).getByText('Spaced repetition')).toBeInTheDocument();
+    expect(within(note).queryByText('Forgetting curve')).not.toBeInTheDocument();
+    await reveal(user);
+    expect(within(note).getByText('Reviews spread out over time.')).toBeInTheDocument();
+    await user.click(rateButton('Easy'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(todaysReview(app, id)).toMatchObject({ exercise: 'recall', connectionId: null });
   });
 });
 
