@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../auth/AuthProvider';
 import { routes } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
+import { putCaretAtEnd } from '../test/caret';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { testAuthServices } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
@@ -89,10 +90,7 @@ async function typeInNote(text: string) {
   const user = userEvent.setup();
   const body = await editor();
   await user.click(body);
-  // jsdom lays out no text, so the caret is put at the end of the note as a click there would.
-  const selection = document.getSelection()!;
-  selection.selectAllChildren(body.lastElementChild ?? body);
-  selection.collapseToEnd();
+  putCaretAtEnd(body.lastElementChild ?? body);
   await user.keyboard(text);
   return user;
 }
@@ -301,9 +299,7 @@ describe('a note opened and not edited', () => {
     const user = userEvent.setup();
     const body = await editor();
     await user.click(body);
-    const selection = document.getSelection()!;
-    selection.selectAllChildren(body.querySelector('li:last-child p')!);
-    selection.collapseToEnd();
+    putCaretAtEnd(body.querySelector('li:last-child p')!);
 
     await user.keyboard('!');
 

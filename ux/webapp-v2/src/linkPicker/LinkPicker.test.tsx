@@ -4,6 +4,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { putCaretAtEnd } from '../test/caret';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, openApp } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
@@ -71,10 +72,7 @@ async function typeInNote(text: string) {
   const user = userEvent.setup();
   const body = await editor();
   await user.click(body);
-  // jsdom lays out no text, so the caret is put at the end of the note as a click there would.
-  const selection = document.getSelection()!;
-  selection.selectAllChildren(body.lastElementChild ?? body);
-  selection.collapseToEnd();
+  putCaretAtEnd(body.lastElementChild ?? body);
   if (text) await user.keyboard(text);
   return user;
 }
