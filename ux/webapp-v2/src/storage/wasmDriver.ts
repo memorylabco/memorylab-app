@@ -31,8 +31,8 @@ const { mapResultRow } = drizzle as unknown as {
 const capacity = 6;
 
 /**
- * Takes a file handle for every file in the database's pool, which only one worker in the origin can hold at once, and
- * makes the files it lacks. A pool another worker holds, or held until a moment ago, fails to install.
+ * Takes a file handle for every file in the database's pool, which only one worker in the origin can hold at once.
+ * A pool another worker holds, or held until a moment ago, fails to install.
  */
 export async function installPool(name: string): Promise<SAHPoolUtil> {
   const sqlite = await sqlite3InitModule();
@@ -46,10 +46,15 @@ export async function installPool(name: string): Promise<SAHPoolUtil> {
     preserveOnInitFailure: true,
     forceReinitIfPreviouslyFailed: true,
   };
-  const pool = await sqlite.installOpfsSAHPoolVfs(options);
-  // The library makes a pool's files only when it finds none, so a worker ended while making them leaves too few for a journal.
+  return sqlite.installOpfsSAHPoolVfs(options);
+}
+
+/**
+ * Makes the files an installed pool lacks. The library makes them only for a pool with none, so a worker ended while
+ * making them leaves too few for a journal.
+ */
+export async function fillPool(pool: SAHPoolUtil) {
   await pool.reserveMinimumCapacity(capacity);
-  return pool;
 }
 
 type Row = unknown[];

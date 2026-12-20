@@ -8,7 +8,7 @@ import { createV1LeftoversTables } from '../v1Leftovers/leftovers';
 import { accountOf, createAccountTables, haltAccount, isHalted, removeAccount, resumeAccount, signInAccount } from './accounts';
 import { reads, unseenWrites, writes } from './calls';
 import type { Broadcast, Call, Reply, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
-import { installPool, openDriver, type WasmDriver } from './wasmDriver';
+import { fillPool, installPool, openDriver, type WasmDriver } from './wasmDriver';
 
 // One of these runs for each tab. The one holding the database's Web Lock opens the file and answers every tab's calls.
 
@@ -181,8 +181,10 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
   if (db) return db;
   for (let attempt = 0; !held.lost; attempt++) {
     try {
+      // Kept once installed, even when it can't be filled, so letting go of the file releases it.
       if (!pool) pool = await installPool(name);
       else await pool.unpauseVfs();
+      await fillPool(pool);
       break;
     } catch {
       await delay(Math.min(25 * 2 ** attempt, 500));
