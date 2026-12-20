@@ -1,7 +1,9 @@
+import type { RelatedNotesQuery } from '@memorylab/storage';
 import { vi } from 'vitest';
 
 import { contentApiUrl } from '../../auth/config';
 import type { FakeFirebase } from '../../test/fakeFirebase';
+import { relatedNotesReply, type Nearest } from '../../test/relatedNotesReply';
 
 type Kind = 'flashcard' | 'cloze' | null;
 
@@ -15,7 +17,7 @@ type Capture = {
 
 export type SentCapture = Capture & { userId: string };
 
-export type SentRelate = { preset: 'relate-recall' | 'relate-rerank'; prompt: string; userId: string };
+export type SentRelated = RelatedNotesQuery & { userId: string };
 
 type Note = { title: string; content: string };
 
@@ -25,8 +27,8 @@ export type Model = {
   tags?: (note: Note) => string[];
   flashcard?: (note: Note) => { front: string; back: string; hint: string } | null;
   cloze?: (note: Note) => { title: string; text: string; answers: string[] } | null;
-  /** The titles, among the candidates listed, that the model relates to the anchor note the prompt holds. */
-  related?: (candidates: string[], prompt: string) => string[];
+  /** The vector search behind `/notes/related`. */
+  related?: Nearest;
 };
 
 const json = (status: number, body: unknown) => Response.json(body, { status });
@@ -42,40 +44,27 @@ const isCapture = (capture: any): capture is Capture =>
   Array.isArray(capture.tags) &&
   capture.tags.every(isString);
 
-const relatePresets = ['relate-recall', 'relate-rerank'];
-
-const isRelate = (body: any) =>
-  relatePresets.includes(body?.preset) &&
-  Array.isArray(body.messages) &&
-  body.messages.length === 1 &&
-  body.messages[0]?.role === 'user' &&
-  isString(body.messages[0]?.content);
-
-// The candidates of a relate prompt, by their number: `0: Title` for recall, `0: ### Title` for rerank.
-function candidatesOf(prompt: string): string[] {
-  const list = prompt.slice(prompt.indexOf('Candidate notes'));
-  return [...list.matchAll(/^(\d+): (?:### )?(.*)$/gm)].map((match) => match[2]!);
-}
-
 /**
- * The content API's `/ai/completion`, answering only a request the real one accepts: the capture-suggest preset, and
- * the relate presets. `model` plays the model. As the API does, a capture reply keeps a deck id only if the request
- * listed the deck, tags only if it sent them, and a card only of the kind asked for. `fail` answers with that status.
+ * The content API's `/ai/completion` with the capture-suggest preset, and its `/notes/related`, answering only a
+ * request the real ones accept. `model` plays the model and the vector search. As the API does, a capture reply keeps a
+ * deck id only if the request listed the deck, tags only if it sent them, and a card only of the kind asked for.
+ * `fail` answers capture requests with that status, and `failRelated` those to `/notes/related`.
  */
 export function fakeAi(firebase: FakeFirebase, model: Model) {
   type Held = { match: (capture: Capture | null) => boolean; until: Promise<void> };
   const holds = new Set<Held>();
   const fake = {
     sent: [] as SentCapture[],
-    relate: [] as SentRelate[],
+    related: [] as SentRelated[],
     mostAtOnce: 0,
     fail: undefined as number | undefined,
+    failRelated: undefined as number | undefined,
     /** Keeps the replies to capture requests `match` picks, or to every request, until released. */
     hold(match: (capture: Capture) => boolean = () => true) {
       return fake.holdAny((capture) => capture !== null && match(capture));
     },
-    /** Keeps the replies to the relate presets until released. */
-    holdRelate() {
+    /** Keeps the replies to `/notes/related` until released. */
+    holdRelated() {
       return fake.holdAny((capture) => capture === null);
     },
     holdAny(match: (capture: Capture | null) => boolean = () => true) {
@@ -94,20 +83,20 @@ export function fakeAi(firebase: FakeFirebase, model: Model) {
     const url = String(input);
     // fetch sends nothing on a signal already aborted.
     init.signal?.throwIfAborted();
-    if (init.method !== 'POST' || url !== `${contentApiUrl}/ai/completion`) {
+    const related = url === `${contentApiUrl}/notes/related`;
+    if (init.method !== 'POST' || (url !== `${contentApiUrl}/ai/completion` && !related)) {
       throw new Error(`The fake content API has no ${init.method ?? 'GET'} ${url}`);
     }
     const headers = new Headers(init.headers);
     const account = firebase.verifyIdToken(headers.get('X-USER-AUTH') ?? '');
     if (!account) return json(401, { error: 'Unauthorized' });
     const body = JSON.parse(String(init.body ?? 'null'));
-    const capture = body?.preset === 'capture-suggest' && isCapture(body.capture) ? (body.capture as Capture) : null;
-    if (headers.get('Content-Type') !== 'application/json' || (!capture && !isRelate(body))) {
+    const capture = !related && body?.preset === 'capture-suggest' && isCapture(body.capture) ? (body.capture as Capture) : null;
+    if (headers.get('Content-Type') !== 'application/json' || (!capture && !related)) {
       return json(400, { error: 'Capture is required' });
     }
-    const prompt: string = capture ? '' : body.messages[0].content;
     if (capture) fake.sent.push({ ...capture, userId: account.id });
-    else fake.relate.push({ preset: body.preset, prompt, userId: account.id });
+    else fake.related.push({ ...body, userId: account.id });
 
     inFlight += 1;
     fake.mostAtOnce = Math.max(fake.mostAtOnce, inFlight);
@@ -123,24 +112,8 @@ export function fakeAi(firebase: FakeFirebase, model: Model) {
       inFlight -= 1;
     }
 
+    if (!capture) return relatedNotesReply(body, model.related ?? (() => []), fake.failRelated);
     if (fake.fail) return json(fake.fail, { error: 'The AI reply could not be used.' });
-    if (!capture) {
-      const candidates = candidatesOf(prompt);
-      const related = new Set(model.related?.(candidates, prompt) ?? []);
-      const picked = candidates.flatMap((title, index) => (related.has(title) ? [index] : []));
-      const text =
-        body.preset === 'relate-recall'
-          ? { indices: picked }
-          : {
-              matches: picked.map((index, at) => ({
-                index,
-                relationType: 'same_domain',
-                confidence: 0.9 - at / 100,
-                explanation: 'Both are about the same topic.',
-              })),
-            };
-      return json(200, { text: JSON.stringify(text) });
-    }
     const note = { title: capture.title, content: capture.content };
     const deckId = model.deck?.(note) ?? null;
     const reply = {

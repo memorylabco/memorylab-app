@@ -1,4 +1,3 @@
-import { buildRecallPrompt, buildRerankPrompt } from '@memorylab/core';
 import { createDocument, createNote, deleteDocument, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -7,16 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, openApp } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
-import { fakeRelate } from './test/fakeRelate';
+import { fakeRelatedNotes } from './test/fakeRelatedNotes';
 
 // Saves wait for a pause in typing.
 const saved = { timeout: 4000 };
 
-const related = {
-  'Electron transport chain': 'uses the NADH the cycle makes',
-  'Mitochondria — structure': 'the cycle runs in the matrix',
-  'Krebs cycle': 'is the next stage',
-};
+// The server's notes nearest in meaning to whatever it is asked, nearest first: archived, deleted and missing ones too.
+const nearest = () => ['n6', 'n7', 'n1', 'n5', 'n3', 'gone', 'n2', 'n4'];
 
 beforeEach(() => {
   localStorage.clear();
@@ -60,7 +56,7 @@ function openNote() {
   const userId = signedInId(firebase);
   const { db, storage } = testStorage();
   seed(db, userId);
-  const ai = fakeRelate(firebase, related);
+  const ai = fakeRelatedNotes(firebase, nearest);
   openApp('/notes/n1', firebase, storage);
   return { ai, note: (id: string) => getDocument(db, userId, id), userId, db };
 }
@@ -159,7 +155,7 @@ describe('the [[ link picker', () => {
     await waitFor(() => expect(app.note('n1')?.content).toBe(`${respiration} [[n4|Mitochondria — structure]]`), saved);
   });
 
-  it('suggests notes related by meaning, asking the relate presets with what the phone sends', async () => {
+  it('suggests the nearest notes by meaning, sent the note being written, its id and the notes it links to', async () => {
     const app = openNote();
 
     await typeInNote(` ${brackets}kreb`);
@@ -167,31 +163,13 @@ describe('the [[ link picker', () => {
     const byMeaning = await group('Related by meaning');
     await waitFor(() =>
       expect(within(byMeaning).getAllByRole('option').map((option) => option.textContent)).toEqual([
-        expect.stringMatching(/^Mitochondria — structure.*Cell Biology · the cycle runs in the matrix/),
-        expect.stringMatching(/^Electron transport chain.*Cell Biology · uses the NADH the cycle makes/),
+        expect.stringMatching(/^Electron transport chainCell Biology$/),
+        expect.stringMatching(/^Mitochondria — structureCell Biology$/),
       ]),
     );
-
-    // The note as written so far, the space typed before [[ included, with its links as their text.
-    const content = `${respiration.replace('[[n5|ATP yield per glucose]]', 'ATP yield per glucose')} `;
-    const anchor = [{ id: '', title: 'Cellular respiration and Krebs', content }];
-    // Every other note, newest first.
-    const pool = [
-      { id: 'n4', title: 'Mitochondria — structure' },
-      { id: 'n3', title: 'Electron transport chain' },
-      { id: 'n2', title: 'Krebs cycle' },
-      { id: 'n5', title: 'ATP yield per glucose' },
-    ];
-    const survivors = [
-      { id: 'n4', title: 'Mitochondria — structure', content: 'The matrix holds the cycle.' },
-      { id: 'n3', title: 'Electron transport chain', content: 'NADH gives up electrons.' },
-      { id: 'n2', title: 'Krebs cycle', content: 'Acetyl-CoA joins oxaloacetate. See Electron transport chain.' },
-    ];
-    expect(app.ai.sent).toEqual([
-      { preset: 'relate-recall', messages: [{ role: 'user', content: buildRecallPrompt(anchor, pool) }] },
-      { preset: 'relate-rerank', messages: [{ role: 'user', content: buildRerankPrompt(anchor, survivors) }] },
-    ]);
-    expect(app.ai.urls.every((url) => url.endsWith('/api/ai/completion'))).toBe(true);
+    // The note as written so far, the space typed before [[ included.
+    expect(app.ai.sent).toEqual([{ noteId: 'n1', title: 'Cellular respiration and Krebs', content: `${respiration} `, exclude: ['n5'] }]);
+    expect(app.ai.urls.every((url) => url.endsWith('/api/notes/related'))).toBe(true);
   });
 
   it('links a note related by meaning', async () => {
@@ -215,9 +193,12 @@ describe('the [[ link picker', () => {
     expect(app.ai.urls).toEqual([]);
   });
 
-  it('still finds notes by title when the AI fails', async () => {
+  it.each([
+    ['has related notes off', 404],
+    ['fails', 500],
+  ])('still finds notes by title, and none by meaning, when the server %s', async (_, status) => {
     const app = openNote();
-    app.ai.fail = 500;
+    app.ai.fail = status;
 
     await typeInNote(` ${brackets}kreb`);
 
@@ -319,7 +300,7 @@ describe('a link picked for a new note', () => {
     const userId = signedInId(firebase);
     const { db, storage } = testStorage();
     seed(db, userId);
-    fakeRelate(firebase, related);
+    fakeRelatedNotes(firebase, nearest);
     openApp('/notes/new', firebase, storage);
     const user = userEvent.setup();
 

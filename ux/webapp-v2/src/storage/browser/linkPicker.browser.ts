@@ -20,28 +20,24 @@ const picker = (tab: AppTab) => tab.page.getByRole('listbox', { name: 'Link a no
 const highlighted = (tab: AppTab) => picker(tab).getByRole('option', { selected: true });
 const saved = (tab: AppTab) => expect.poll(async () => (await tab.read('getDocument', 'alice', 'n1'))?.content, { timeout: 10_000 });
 
-// The content API's relate presets, playing a model that finds the electron transport chain related.
-async function fakeRelate(tab: AppTab, sent: string[]) {
-  await tab.page.route('**/api/ai/completion', async (route: Route) => {
-    const body = route.request().postDataJSON() as { preset: string; messages: { content: string }[] };
-    sent.push(body.preset);
-    const prompt = body.messages[0]!.content;
-    const index = (line: RegExp) => Number(line.exec(prompt)?.[1] ?? -1);
-    const text =
-      body.preset === 'relate-recall'
-        ? { indices: [index(/^(\d+): Electron transport chain$/m)] }
-        : {
-            matches: [
-              { index: index(/^(\d+): ### Electron transport chain$/m), relationType: 'same_domain', confidence: 0.9, explanation: 'uses its NADH' },
-            ],
-          };
-    await route.fulfill({ json: { text: JSON.stringify(text) }, headers: { 'Access-Control-Allow-Origin': '*' } });
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST',
+  'Access-Control-Allow-Headers': 'content-type, x-user-auth',
+};
+
+// The content API's related notes, whose vector search finds the electron transport chain nearest.
+async function fakeRelated(tab: AppTab, sent: unknown[]) {
+  await tab.page.route('**/api/notes/related', async (route: Route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ json: { notes: [{ id: 'n4', similarity: 0.8 }] }, headers: cors });
   });
 }
 
 test('while the picker is open, Up, Down and Enter move through it and link a note, and typing still filters it', async ({ tabs }) => {
   const tab = await openNote(() => tabs.openApp('/notes/n1'));
-  await fakeRelate(tab, []);
+  await fakeRelated(tab, []);
 
   await tab.page.keyboard.type(' [[kreb');
   await expect(picker(tab)).toBeVisible();
@@ -61,7 +57,7 @@ test('while the picker is open, Up, Down and Enter move through it and link a no
 
 test('Escape closes the picker and leaves [[ as typed, and the editor has its keys back', async ({ tabs }) => {
   const tab = await openNote(() => tabs.openApp('/notes/n1'));
-  await fakeRelate(tab, []);
+  await fakeRelated(tab, []);
 
   await tab.page.keyboard.type(' [[kreb');
   await expect(picker(tab)).toBeVisible();
@@ -75,13 +71,13 @@ test('Escape closes the picker and leaves [[ as typed, and the editor has its ke
 
 test('the picker suggests notes related by meaning, and only finds notes by title while offline', async ({ tabs, context }) => {
   const tab = await openNote(() => tabs.openApp('/notes/n1'));
-  const sent: string[] = [];
-  await fakeRelate(tab, sent);
+  const sent: unknown[] = [];
+  await fakeRelated(tab, sent);
 
   await tab.page.keyboard.type(' [[kreb');
   const byMeaning = picker(tab).getByRole('group', { name: 'Related by meaning' });
   await expect(byMeaning.getByRole('option', { name: 'Electron transport chain' })).toBeVisible();
-  expect(sent).toEqual(['relate-recall', 'relate-rerank']);
+  expect(sent).toEqual([{ noteId: 'n1', title: 'Respiration', content: 'Each pyruvate feeds the ', exclude: [] }]);
   await tab.page.keyboard.press('Escape');
   for (const _ of ' [[kreb') await tab.page.keyboard.press('Backspace');
 
@@ -92,12 +88,12 @@ test('the picker suggests notes related by meaning, and only finds notes by titl
   await tab.page.keyboard.press('Enter');
 
   await saved(tab).toBe('Each pyruvate feeds the [[n4|Electron transport chain]]');
-  expect(sent).toEqual(['relate-recall', 'relate-rerank']);
+  expect(sent).toHaveLength(1);
 });
 
 test('the picker leaves the line being typed on uncovered when the query wraps onto another line', async ({ tabs }) => {
   const tab = await openNote(() => tabs.openApp('/notes/n1'));
-  await fakeRelate(tab, []);
+  await fakeRelated(tab, []);
 
   await tab.page.keyboard.type(' [[krebs cycle, which runs in the matrix of the mitochondria and makes NADH for the chain');
   await expect(picker(tab)).toBeVisible();
@@ -122,7 +118,7 @@ test('the picker stays on screen where neither side of the caret has room for it
   await expect(tab.editor).toHaveText('Each pyruvate feeds the');
   await tab.editor.click();
   await tab.page.keyboard.press('End');
-  await fakeRelate(tab, []);
+  await fakeRelated(tab, []);
   // Halfway down the screen, where the picker fits neither above the caret nor below it.
   await tab.editor.locator('p').evaluate((paragraph) => paragraph.scrollIntoView({ block: 'center' }));
 

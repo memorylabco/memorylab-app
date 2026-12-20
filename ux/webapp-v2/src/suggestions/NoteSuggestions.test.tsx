@@ -1,4 +1,4 @@
-import { deleteDocument } from '@memorylab/storage';
+import { deleteDocument, type RelatedNotesQuery } from '@memorylab/storage';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,28 +44,26 @@ const linkButtons = (panel: HTMLElement) => within(panel).queryAllByRole('button
 
 const capture = (ai: ReturnType<typeof fakeAi>, kind: 'flashcard' | 'cloze' | null) => ai.sent.filter((sent) => sent.kind === kind);
 
-const recalls = (ai: ReturnType<typeof fakeAi>) => ai.relate.filter((sent) => sent.preset === 'relate-recall');
-
 /**
- * Two decks and an archived one, tags on another note, and notes the model relates to whatever it is sent: every
- * candidate it is shown.
+ * Two decks and an archived one, tags on another note, and notes the vector search finds nearest to whatever it is
+ * sent, `findsAny` one: every note on the server, the one asked about, archived and deleted ones too.
  */
-function seed(model: Model = {}) {
+function seed(model: Model = {}, findsAny: (query: RelatedNotesQuery) => boolean = () => true) {
   const app = revisionApp();
   const cells = app.deck('Cell Biology');
   const genetics = app.deck('Genetics');
   app.deck('Shelved', { isArchived: true });
-  app.note({ title: 'Tagged', content: 'Has the tags.', tags: ['membranes', 'energy', 'organelles'] });
+  const tagged = app.note({ title: 'Tagged', content: 'Has the tags.', tags: ['membranes', 'energy', 'organelles'] });
   const krebs = app.note({ title: 'Krebs cycle', content: 'Runs in the matrix.' });
-  app.note({ title: 'Electron transport chain', content: 'Sits on the inner membrane.' });
-  app.note({ title: 'Glycolysis', content: 'Happens in the cytoplasm.' });
-  app.note({ title: 'Archived note', isArchived: true });
+  const chain = app.note({ title: 'Electron transport chain', content: 'Sits on the inner membrane.' });
+  const glycolysis = app.note({ title: 'Glycolysis', content: 'Happens in the cytoplasm.' });
+  const archived = app.note({ title: 'Archived note', isArchived: true });
   const deleted = app.note({ title: 'Deleted note' });
   deleteDocument(app.db, app.userId, deleted);
   const ai = fakeAi(app.firebase, {
     deck: () => cells,
     tags: () => ['membranes', 'energy'],
-    related: (candidates) => candidates,
+    related: (query) => (findsAny(query) ? [query.noteId!, archived, deleted, 'gone', tagged, krebs, chain, glycolysis] : []),
     ...model,
   });
   const newNote = () => {
@@ -91,12 +89,12 @@ const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 describe('a new note', () => {
   it('is sent after a pause in typing, and gets a deck, tags and up to 3 related notes from your own', async () => {
     const user = setup();
-    const { ai, cells, genetics, newNote } = seed();
-    newNote();
+    const { app, ai, cells, genetics, newNote } = seed();
+    const { id } = newNote();
 
     await writeNote(user);
     expect(ai.sent).toEqual([]);
-    expect(ai.relate).toEqual([]);
+    expect(ai.related).toEqual([]);
     await pause(aPause);
 
     const panel = await details();
@@ -104,7 +102,13 @@ describe('a new note', () => {
     expect(within(panel).getByText(SUGGESTED)).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Suggested tag membranes' })).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Suggested tag energy' })).toBeInTheDocument();
-    await waitFor(() => expect(linkButtons(panel)).toHaveLength(3));
+    await waitFor(() =>
+      expect(linkButtons(panel).map((link) => link.getAttribute('aria-label'))).toEqual([
+        'Link Tagged',
+        'Link Krebs cycle',
+        'Link Electron transport chain',
+      ]),
+    );
     expect(within(panel).getByText('Dashed items are AI suggestions. Click one to add it.')).toBeInTheDocument();
 
     expect(capture(ai, null)).toHaveLength(1);
@@ -112,17 +116,14 @@ describe('a new note', () => {
     expect(sent).toMatchObject({ title: 'Mitochondria', content: 'Mitochondria have two membranes and cristae.' });
     expect(sent!.decks.map((deck) => deck.id).sort()).toEqual([cells, genetics].sort());
     expect(sent!.tags.sort()).toEqual(['energy', 'membranes', 'organelles']);
-    const pool = recalls(ai)[0]!.prompt.slice(recalls(ai)[0]!.prompt.indexOf('Candidate notes'));
-    expect(pool).toContain('Krebs cycle');
-    for (const left of ['Mitochondria', 'Deleted note', 'Archived note']) expect(pool).not.toContain(left);
-    for (const link of linkButtons(panel)) expect(link).not.toHaveAccessibleName(/Mitochondria|Deleted|Archived/);
+    expect(ai.related).toEqual([
+      { noteId: id(), title: 'Mitochondria', content: 'Mitochondria have two membranes and cristae.', exclude: [], userId: app.userId },
+    ]);
   });
 
   it('saves none of the suggestions until each is clicked', async () => {
     const user = setup();
-    // Fewer than the panel shows, so both are offered however the notes' ages rank them.
-    const related = ['Krebs cycle', 'Glycolysis'];
-    const { app, cells, krebs, newNote } = seed({ related: (candidates) => candidates.filter((title) => related.includes(title)) });
+    const { app, cells, krebs, newNote } = seed();
     const { id } = newNote();
 
     await writeNote(user);
@@ -148,6 +149,29 @@ describe('a new note', () => {
     expect(app.stored(id())?.tags).toEqual(['energy']);
   });
 
+  it('asks for notes related to it but those it links to, and suggests none it links to', async () => {
+    const user = setup();
+    const { ai, krebs, newNote } = seed();
+    newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    const panel = await details();
+    await user.click(await within(panel).findByRole('button', { name: 'Link Krebs cycle' }));
+    await typeInNote(user, ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast');
+    await pause(aPause);
+
+    await waitFor(() => expect(ai.related).toHaveLength(2));
+    expect(ai.related[1]!.exclude).toEqual([krebs]);
+    await waitFor(() =>
+      expect(linkButtons(panel).map((link) => link.getAttribute('aria-label'))).toEqual([
+        'Link Tagged',
+        'Link Electron transport chain',
+        'Link Glycolysis',
+      ]),
+    );
+  });
+
   it('asks once while you type, and again only once the note has changed substantially', async () => {
     const user = setup();
     const { ai, newNote } = seed();
@@ -162,17 +186,17 @@ describe('a new note', () => {
     await pause(aPause);
     await screen.findByRole('button', { name: 'Deck: Cell Biology, suggested' });
     expect(capture(ai, null)).toHaveLength(1);
-    expect(recalls(ai)).toHaveLength(1);
+    expect(ai.related).toHaveLength(1);
 
     await typeInNote(user, 'too.');
     await pause(aPause);
     expect(capture(ai, null)).toHaveLength(1);
-    expect(recalls(ai)).toHaveLength(1);
+    expect(ai.related).toHaveLength(1);
 
     await typeInNote(user, ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast');
     await pause(aPause);
     await waitFor(() => expect(capture(ai, null)).toHaveLength(2));
-    expect(recalls(ai)).toHaveLength(2);
+    expect(ai.related).toHaveLength(2);
   }, 15_000);
 
   it('keeps the deck and tags you chose before the reply came', async () => {
@@ -204,18 +228,20 @@ describe('a new note', () => {
     const user = setup();
     // Only the first text gets suggestions, so any shown came from the reply about it.
     const rewritten = (text: string) => text.includes('Photosynthesis');
-    const { ai, cells, newNote } = seed({
-      deck: (note) => (rewritten(note.content) ? null : cells),
-      tags: (note) => (rewritten(note.content) ? [] : ['membranes']),
-      related: (candidates, prompt) => (rewritten(prompt) ? [] : candidates),
-    });
+    const { ai, cells, newNote } = seed(
+      {
+        deck: (note) => (rewritten(note.content) ? null : cells),
+        tags: (note) => (rewritten(note.content) ? [] : ['membranes']),
+      },
+      ({ content = '' }) => !rewritten(content),
+    );
     const releaseCapture = ai.hold();
-    const releaseRelate = ai.holdRelate();
+    const releaseRelate = ai.holdRelated();
     newNote();
 
     await writeNote(user);
     await pause(aPause);
-    await waitFor(() => expect(recalls(ai)).toHaveLength(1));
+    await waitFor(() => expect(ai.related).toHaveLength(1));
     await typeInNote(user, ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast');
     releaseCapture();
     releaseRelate();
@@ -231,17 +257,35 @@ describe('a new note', () => {
     const user = setup();
     const { app, ai, cells, newNote } = seed();
     ai.fail = 502;
+    ai.failRelated = 502;
     const { id } = newNote();
 
     await writeNote(user);
     await pause(aPause);
-    await waitFor(() => expect(recalls(ai)).toHaveLength(1));
+    await waitFor(() => expect(ai.related).toHaveLength(1));
     const panel = await details();
     await user.click(within(panel).getByRole('button', { name: 'Deck: Ungrouped' }));
     await user.click(within(await screen.findByRole('dialog', { name: 'Deck' })).getByRole('option', { name: 'Cell Biology' }));
 
     await waitFor(() => expect(app.stored(id())?.topicId).toBe(cells));
     expect(within(panel).queryByText(SUGGESTED)).toBeNull();
+    expect(linkButtons(panel)).toEqual([]);
+  });
+
+  it('suggests no related notes while the server has them off, and still a deck and tags', async () => {
+    const user = setup();
+    const { ai, newNote } = seed();
+    ai.failRelated = 404;
+    newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+
+    const panel = await details();
+    expect(await within(panel).findByRole('button', { name: 'Deck: Cell Biology, suggested' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Suggested tag membranes' })).toBeInTheDocument();
+    await waitFor(() => expect(ai.related).toHaveLength(1));
+    await pause(typingGap);
     expect(linkButtons(panel)).toEqual([]);
   });
 });
@@ -260,7 +304,7 @@ describe('an existing note', () => {
 
     const panel = await details();
     expect(ai.sent).toEqual([]);
-    expect(ai.relate).toEqual([]);
+    expect(ai.related).toEqual([]);
     expect(within(panel).getByRole('button', { name: 'Deck: Ungrouped' })).toBeInTheDocument();
     expect(within(panel).queryByText(SUGGESTED)).toBeNull();
   });
@@ -294,7 +338,7 @@ describe('offline', () => {
     expect(within(panel).queryByRole('button', { name: 'Redraft' })).toBeNull();
     expect(within(panel).queryByText(SUGGESTED)).toBeNull();
     expect(ai.sent).toEqual([]);
-    expect(ai.relate).toEqual([]);
+    expect(ai.related).toEqual([]);
   });
 
   it('drops a reply on its way when the connection goes, even once it is back', async () => {
