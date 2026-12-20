@@ -114,6 +114,8 @@ function firebase(customToken: string, userId: string) {
 function contentApi(api: ContentApi, customToken: string): Host {
   return async ({ method, url, headers, body }) => {
     if (url.pathname === '/api/google/authenticate/start') {
+      // Google's pages take seconds, and in Firefox a page left while it opens its database can fail the next one's.
+      await new Promise((resolve) => setTimeout(resolve, 3000));
       return { status: 302, headers: { Location: `${url.searchParams.get('state')}#customToken=${customToken}` } };
     }
     const response = await fetch(`${api.url}${url.pathname.replace(/^\/api/, '')}`, {
