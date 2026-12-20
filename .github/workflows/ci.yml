@@ -109,6 +109,17 @@ jobs:
         run: npm run test:browser --workspace=ux/webapp-v2 -- --project=${{ matrix.browser.project }} --workers=100%
         timeout-minutes: 20
 
+      # test-results also holds every test's browser profile, several megabytes each.
+      - name: Upload the traces of WebKit's failed tests
+        if: failure() && matrix.browser.project == 'webkit'
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-traces
+          path: |
+            ux/webapp-v2/test-results/**/trace.zip
+            ux/webapp-v2/test-results/**/error-context.md
+          retention-days: 14
+
   mobile_app:
     name: Mobile app
     needs: changes

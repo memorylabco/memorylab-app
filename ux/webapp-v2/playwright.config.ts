@@ -13,7 +13,14 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    {
+      name: 'webkit',
+      use: {
+        ...devices['Desktop Safari'],
+        // A trace's screenshots slow the keystrokes the search's typing-speed test times.
+        trace: process.env.CI ? { mode: 'retain-on-failure', screenshots: false } : 'off',
+      },
+    },
   ],
   webServer: {
     command: `vite build --mode harness && vite preview --mode harness --port ${port} --strictPort`,
