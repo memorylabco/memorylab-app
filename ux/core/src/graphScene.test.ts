@@ -201,7 +201,9 @@ describe('graphScene', () => {
 
   it('marks a line focused, with its two notes, bringing it into view', () => {
     const scene = settled();
-    scene.zoomAt(at(scene, 'a'), 16);
+    scene.zoomAt(at(scene, 'd'), 16);
+    const before = between(at(scene, 'b'), at(scene, 'c'));
+    expect(before.x > size.width || before.x < 0 || before.y > size.height || before.y < 0).toBe(true);
 
     scene.focus('b-c');
 

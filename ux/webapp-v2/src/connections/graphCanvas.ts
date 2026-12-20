@@ -45,9 +45,10 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
     context.clearRect(0, 0, size.width, size.height);
     if (!scene.viewed) return;
 
-    const { bodies, ties, active, selected, near } = scene;
+    const { bodies, ties, active, near } = scene;
     const { x, y, k } = scene.view;
-    const ends = new Set<GraphBody>(selected ? [selected.source, selected.target] : []);
+    const marked = new Set([scene.selected, scene.focusedLine].filter((tie) => tie !== null));
+    const ends = new Set<GraphBody>([...marked].flatMap((tie) => [tie.source, tie.target]));
     const hot = (tie: (typeof ties)[number]) => (active ? tie.source === active || tie.target === active : false);
     context.translate(x, y);
     context.scale(k, k);
@@ -63,9 +64,9 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
       context.lineWidth = width / k;
       context.stroke();
     };
-    edges((tie) => !hot(tie) && tie !== selected, colours.edge, 1.5);
+    edges((tie) => !hot(tie) && !marked.has(tie), colours.edge, 1.5);
     if (active) edges(hot, colours.ink, 2);
-    if (selected) edges((tie) => tie === selected, colours.ink, 3);
+    if (marked.size > 0) edges((tie) => marked.has(tie), colours.ink, 3);
 
     for (const body of bodies) {
       context.globalAlpha = near.size > 0 && !near.has(body) ? 0.55 : 1;
@@ -99,15 +100,15 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
     context.textBaseline = 'middle';
     const shown = clamp((k - labelsFrom) / (labelsFull - labelsFrom), 0, 1);
     for (const body of bodies) {
-      const marked = body === active || ends.has(body);
-      if (!marked && shown === 0) continue;
+      const labelled = body === active || ends.has(body);
+      if (!labelled && shown === 0) continue;
       const left = x + body.x * k;
       const top = y + (body.y + body.radius) * k + 6;
       if (left < -100 || left > size.width + 100 || top < -20 || top > size.height + 20) continue;
-      context.font = `${marked ? 800 : 600} 12px ${colours.font}`;
+      context.font = `${labelled ? 800 : 600} 12px ${colours.font}`;
       const text = shortened(context, body.node.title, 180);
       const width = context.measureText(text).width + 12;
-      context.globalAlpha = marked ? 1 : shown * (near.size > 0 && !near.has(body) ? 0.55 : 1);
+      context.globalAlpha = labelled ? 1 : shown * (near.size > 0 && !near.has(body) ? 0.55 : 1);
       context.fillStyle = colours.card;
       context.globalAlpha *= 0.9;
       context.beginPath();

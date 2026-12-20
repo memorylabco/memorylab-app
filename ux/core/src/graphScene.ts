@@ -76,7 +76,9 @@ export type GraphScene = {
   /** The note pointed at, or else the one focused. */
   readonly active: GraphBody | null;
   readonly selected: GraphTie | null;
-  /** The notes to mark: the active one and its neighbours, or else the ends of the selected line. Empty for none. */
+  /** The line the keyboard is on, if it is on a line rather than a note. */
+  readonly focusedLine: GraphTie | null;
+  /** The notes to mark: the active one and its neighbours, or else the ends of the focused or selected line. Empty for none. */
   readonly near: ReadonlySet<GraphBody>;
   /** What an unpressed pointer is over. */
   readonly under: 'note' | 'line' | null;
@@ -97,7 +99,7 @@ export type GraphScene = {
   zoomAt(point: Point, factor: number): void;
   zoom(factor: number): void;
   fit(): void;
-  /** Marks a note as the keyboard's, bringing it into view, or none. */
+  /** Marks a note or a line as the keyboard's, by its id, bringing it into view, or none. */
   focus(id: string | null): void;
   /** Selects the line with the id, bringing it into view, or none. */
   select(id: string | null): void;
@@ -118,6 +120,7 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
   let under: 'note' | 'line' | null = null;
   let focused: GraphBody | null = null;
   let selected: GraphTie | null = null;
+  let focusedLine: GraphTie | null = null;
   let press: Press | null = null;
   let ticked = 0;
 
@@ -128,6 +131,7 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
     const at = toScreen(point);
     return at.x < 0 || at.x > size.width || at.y < 0 || at.y > size.height;
   };
+  const middle = ({ source, target }: GraphTie): Point => ({ x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 });
   const centre = (point: Point) => {
     view = { ...view, x: size.width / 2 - point.x * view.k, y: size.height / 2 - point.y * view.k };
     following = false;
@@ -202,9 +206,13 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
     get selected() {
       return selected;
     },
+    get focusedLine() {
+      return focusedLine;
+    },
     get near() {
       const active = hovered ?? focused;
-      if (!active) return new Set(selected ? [selected.source, selected.target] : []);
+      const line = active ? null : (focusedLine ?? selected);
+      if (!active) return new Set(line ? [line.source, line.target] : []);
       const near = new Set([active]);
       for (const tie of ties) {
         if (tie.source === active) near.add(tie.target);
@@ -256,7 +264,9 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
       const still = (body: GraphBody | null) => (body ? (now.get(body.id) ?? null) : null);
       hovered = still(hovered);
       focused = still(focused);
-      selected = selected ? (ties.find((tie) => tie.link.id === selected!.link.id) ?? null) : null;
+      const kept = (tie: GraphTie | null) => (tie ? (ties.find((each) => each.link.id === tie.link.id) ?? null) : null);
+      selected = kept(selected);
+      focusedLine = kept(focusedLine);
       if (press?.body) {
         press.body = still(press.body);
         // A press on a note that has gone ends there.
@@ -337,11 +347,14 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
       const done = press;
       press = null;
       unpin(done.body);
+      let action: GraphAction | null = null;
+      if (!done.moved && done.body) action = { open: done.body.node };
+      else if (!done.moved) {
+        selected = tieAt(point);
+        action = { select: selected?.link ?? null };
+      }
       onChange();
-      if (done.moved) return null;
-      if (done.body) return { open: done.body.node };
-      selected = tieAt(point);
-      return { select: selected?.link ?? null };
+      return action;
     },
 
     cancel(pointerId) {
@@ -370,18 +383,17 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
 
     focus(id) {
       focused = id === null ? null : (bodies.find((body) => body.id === id) ?? null);
+      focusedLine = id === null || focused ? null : (ties.find((tie) => tie.link.id === id) ?? null);
       // The note marked is the one the pointer or the keyboard came to last.
-      if (focused) hovered = null;
-      if (focused && viewed && offScreen(focused)) centre(focused);
+      if (focused || focusedLine) hovered = null;
+      const point = focused ?? (focusedLine && middle(focusedLine));
+      if (point && viewed && offScreen(point)) centre(point);
       onChange();
     },
 
     select(id) {
       selected = id === null ? null : (ties.find((tie) => tie.link.id === id) ?? null);
-      if (selected && viewed) {
-        const middle = { x: (selected.source.x + selected.target.x) / 2, y: (selected.source.y + selected.target.y) / 2 };
-        if (offScreen(middle)) centre(middle);
-      }
+      if (selected && viewed && offScreen(middle(selected))) centre(middle(selected));
       onChange();
     },
 
