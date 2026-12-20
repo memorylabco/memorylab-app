@@ -1,6 +1,6 @@
 import type { RelatedNotesQuery } from '@memorylab/storage';
 
-/** The ids of the person's notes on the server, nearest in meaning to a query first, as its vector search ranks them. */
+/** The ids of the person's notes on the server, nearest in meaning to a query first, as its vector search has them. */
 export type Nearest = (query: RelatedNotesQuery) => string[];
 
 const isString = (value: unknown): value is string => typeof value === 'string';

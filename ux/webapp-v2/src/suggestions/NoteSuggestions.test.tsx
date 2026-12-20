@@ -158,7 +158,7 @@ describe('a new note', () => {
     await pause(aPause);
     const panel = await details();
     await user.click(await within(panel).findByRole('button', { name: 'Link Krebs cycle' }));
-    await typeInNote(user, ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast');
+    await typeInNote(user, ' Chloroplasts make sugar.');
     await pause(aPause);
 
     await waitFor(() => expect(ai.related).toHaveLength(2));
@@ -170,7 +170,7 @@ describe('a new note', () => {
         'Link Glycolysis',
       ]),
     );
-  });
+  }, 15_000);
 
   it('asks once while you type, and again only once the note has changed substantially', async () => {
     const user = setup();

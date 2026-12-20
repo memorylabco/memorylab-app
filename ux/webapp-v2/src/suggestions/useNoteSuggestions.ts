@@ -1,4 +1,3 @@
-import { aiClient } from '@memorylab/agent/ai';
 import type { NoteRef } from '@memorylab/core';
 import { useMemo, useState } from 'react';
 
@@ -61,10 +60,9 @@ export function useNoteSuggestions({
     );
 
   const suggested = useAskOnPause(isNew && ready, text, read, (note, signal) => ask(null, note, signal));
-  const related = useAskOnPause(isNew && ready, text, read, (note, signal) => {
-    const ai = aiClient(authorisedFetch(contentApiUrl, signedIn!.idToken));
-    return suggestLinks(storage, userId, id, note, ai, signal);
-  });
+  const related = useAskOnPause(isNew && ready, text, read, (note, signal) =>
+    suggestLinks(storage, userId, id, note, authorisedFetch(contentApiUrl, signedIn!.idToken), signal),
+  );
 
   const linked = linkedNotes(text.content);
   const draft: DraftCard | undefined =

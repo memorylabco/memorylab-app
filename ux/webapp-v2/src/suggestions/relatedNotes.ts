@@ -1,9 +1,10 @@
-import type { Ai } from '@memorylab/agent/ai';
 import type { NoteRef } from '@memorylab/core';
+import { findRelatedNotes, type RelatedNote } from '@memorylab/storage';
 import type { Editor } from '@tiptap/react';
 
+import type { AuthorisedFetch } from '../auth/authorisedFetch';
 import { wrapWithBrackets } from '../editor/noteLink';
-import { relatedByMeaning } from '../linkPicker/notes';
+import { noteTitle } from '../linkPicker/notes';
 import type { Storage } from '../storage/storage';
 
 const NOTE_LINK = /\[\[([^\]|]+)\|([^\]]+)\]\]/g;
@@ -15,22 +16,36 @@ export function linkedNotes(markdown: string): NoteRef[] {
   return [...seen.values()];
 }
 
+/** Asks the content API for the notes nearest in meaning to the note being written, but those it links to. */
+export function nearestNotes(
+  send: AuthorisedFetch,
+  noteId: string,
+  { title, content }: { title: string; content: string },
+  signal?: AbortSignal,
+): Promise<RelatedNote[]> {
+  const exclude = linkedNotes(content).map(({ id }) => id);
+  return findRelatedNotes(send, { noteId, title, content, exclude }, signal);
+}
+
 /**
- * The user's notes related to the one being written, by the relate presets. The note itself is no candidate, and
- * storage leaves out deleted and archived notes.
+ * The user's notes nearest in meaning to the one being written, nearest first. The server can return a note archived
+ * or deleted since its last pass, which storage leaves out.
  */
 export async function suggestLinks(
   storage: Storage,
   userId: string,
   noteId: string,
   note: { title: string; content: string },
-  ai: Ai,
+  send: AuthorisedFetch,
   signal: AbortSignal,
 ): Promise<NoteRef[]> {
-  const notes = (await storage.read('allNotes', userId)).filter((doc) => doc.id !== noteId);
+  const nearest = await nearestNotes(send, noteId, note, signal);
+  const notes = new Map((await storage.read('allNotes', userId)).map((doc) => [doc.id, doc]));
   signal.throwIfAborted();
-  const sent: Ai = { ...ai, complete: (options) => ai.complete(options, signal) };
-  return (await relatedByMeaning(sent, note, notes)).map(({ id, title }) => ({ id, title }));
+  return nearest.flatMap(({ id }) => {
+    const doc = notes.get(id);
+    return doc ? [{ id, title: noteTitle(doc) }] : [];
+  });
 }
 
 /** Adds a link to another note at the end of the note, as the phone does. */
