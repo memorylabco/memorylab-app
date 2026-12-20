@@ -2,6 +2,7 @@ name: Deploy to production
 
 # Run by hand from the Actions tab, choosing the branch, tag or commit to release:
 #   website      https://www.memorylab.co       (Static Web App memorylab-website-test)
+#   webapp       https://memorylab.co           (Static Web App neuronizeweb, web app v2)
 
 on:
   workflow_dispatch:
@@ -11,6 +12,7 @@ on:
         type: choice
         options:
           - website
+          - webapp
         default: website
       ref:
         description: Tag or commit to deploy. Empty deploys the branch chosen above, as it was when the run started
@@ -70,3 +72,16 @@ jobs:
           action: upload
           app_location: ux/website/dist
           skip_app_build: true
+
+  webapp:
+    name: Deploy web app to production
+    needs: resolve
+    if: inputs.target == 'webapp'
+    concurrency:
+      group: deploy-production-webapp
+      cancel-in-progress: false
+    uses: ./.github/workflows/deploy-webapp.yml
+    with:
+      sha: ${{ needs.resolve.outputs.sha }}
+    secrets:
+      azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_PURPLE_SMOKE_0A7723100 }}
