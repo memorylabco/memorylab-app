@@ -27,8 +27,8 @@ export function draftedNote(answer: string): DraftedNote | undefined {
 export function draftNote(context: AgentContext, drafted: (id: string) => boolean) {
   return defineTool<DraftArgs>(
     'draft_note',
-    'Draft a note for the user to save, edit or remove. Saves nothing. Returns the draft, with its id. ' +
-      "Pass replaces with an earlier draft's id to change that draft.",
+    'Draft a note, with a flashcard or a cloze, for the user to save, edit or remove. Saves nothing. ' +
+      "Returns the draft, with its id. Pass replaces with an earlier draft's id to change that draft.",
     {
       type: 'object',
       properties: {
@@ -53,17 +53,19 @@ export function draftNote(context: AgentContext, drafted: (id: string) => boolea
       required: ['title', 'content'],
     },
     async ({ title, content, deckId, tags = [], flashcard, cloze, replaces }) => {
+      if (!flashcard === !cloze) throw new Error('Give the draft a flashcard or a cloze, and not both.');
+      if (cloze && !/\{\{[^}]+\}\}/.test(cloze.text)) throw new Error("Put each of the cloze's blanks in {{ }}.");
       const userId = context.userId() ?? '';
       const deck = deckId !== undefined && (await ownDocument(context, deckId, 'deck')) ? deckId : null;
       const own = new Set((await context.storage.read('allNotes', userId)).flatMap((doc) => (doc.tags ?? []) as string[]));
       const draft: DraftedNote = {
-        id: replaces !== undefined && drafted(replaces) ? replaces : crypto.randomUUID(),
+        id: crypto.randomUUID(),
+        ...(replaces !== undefined && drafted(replaces) ? { replaces } : {}),
         title,
         content,
         deckId: deck,
         tags: [...new Set(tags)].filter((tag) => own.has(tag)),
-        ...(flashcard ? { flashcard: { front: flashcard.front, back: flashcard.back, hint: flashcard.hint ?? '' } } : {}),
-        ...(cloze ? { cloze: { text: cloze.text } } : {}),
+        ...(flashcard ? { flashcard: { front: flashcard.front, back: flashcard.back, hint: flashcard.hint ?? '' } } : { cloze: { text: cloze!.text } }),
       };
       return JSON.stringify(draft);
     },

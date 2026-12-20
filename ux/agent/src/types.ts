@@ -48,18 +48,18 @@ export type InterruptPayload =
       value: { question: Omit<Question, 'correctAnswer'>; correctAnswer: string; index: number; total: number };
     };
 
-/** A note the agent drafted, which saves nothing; a later draft that replaces it keeps its id. */
+/** A note the agent drafted, which saves nothing. Each version of a draft has its own id. */
 export type DraftedNote = {
   id: string;
+  /** The earlier version this one changes, from an earlier answer. */
+  replaces?: string;
   title: string;
   content: string;
   /** One of the user's decks, or null. */
   deckId: string | null;
   /** Only tags the user's notes already have. */
   tags: string[];
-  flashcard?: { front: string; back: string; hint: string };
-  cloze?: { text: string };
-};
+} & ({ flashcard: { front: string; back: string; hint: string }; cloze?: never } | { cloze: { text: string }; flashcard?: never });
 
 /** What the user did with a draft: saved it as a note, removed it, or undid either. */
 export type DraftMark = { status: 'saved'; noteId: string } | { status: 'removed' } | { status: 'drafted' };

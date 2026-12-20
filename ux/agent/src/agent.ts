@@ -550,16 +550,13 @@ export function createStudyAgent(
       await outsideAnyRun(() => graph.updateState(threadConfig(threadId), { messages }, 'agent'));
     },
 
-    /**
-     * Keeps in the thread what the user did with a draft, which applies to the draft as its latest answer shows it.
-     * The model is told with the next message.
-     */
+    /** Keeps in the thread what the user did with a version of a draft. The model is told with the next message. */
     async markDraft(threadId: string, draftId: string, mark: DraftMark): Promise<void> {
       requireThread(threadId);
       const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
       const draft = history((state.values?.messages ?? []) as BaseMessage[])
         .flatMap((message) => (message.role === 'assistant' ? (message.drafts ?? []) : []))
-        .findLast((candidate) => candidate.id === draftId);
+        .find((candidate) => candidate.id === draftId);
       if (!draft) throw new Error(`No draft ${draftId} in this thread`);
       const message = new HumanMessage({ content: '', additional_kwargs: { draftMark: { draftId, title: draft.title, ...markOf(mark) } } });
       await outsideAnyRun(() => graph.updateState(threadConfig(threadId), { messages: [message] }, 'agent'));
@@ -622,8 +619,8 @@ function history(messages: BaseMessage[]): Message[] {
   const toolOf = new Map<string, string>();
   let read: { id: string; title: string }[] = [];
   let drafts: Draft[] = [];
-  // Where each draft's latest version is, which a mark applies to.
-  const latest = new Map<string, { drafts: Draft[]; index: number; note: DraftedNote }>();
+  // Where each version shown is, which a mark applies to.
+  const shown = new Map<string, { drafts: Draft[]; index: number; note: DraftedNote }>();
   for (const message of messages) {
     if (message instanceof ToolMessage) {
       if (typeof message.content !== 'string') continue;
@@ -631,10 +628,17 @@ function history(messages: BaseMessage[]): Message[] {
       if (tool === 'draft_note') {
         const note = draftedNote(message.content);
         if (!note) continue;
-        const index = drafts.findIndex((draft) => draft.id === note.id);
+        // A version replaced in the answer that made it isn't shown, and the new one takes its place.
+        const index = drafts.findIndex((draft) => draft.id === note.replaces);
         const at = index === -1 ? drafts.length : index;
+        const earlier = drafts[index];
+        if (earlier) {
+          shown.delete(earlier.id);
+          if (earlier.replaces) note.replaces = earlier.replaces;
+          else delete note.replaces;
+        }
         drafts[at] = { ...note, status: 'drafted' };
-        latest.set(note.id, { drafts, index: at, note });
+        shown.set(note.id, { drafts, index: at, note });
       }
       if (!READS_NOTES.has(tool)) continue;
       for (const note of notesWithText(message.content)) if (!read.some((seen) => seen.id === note.id)) read.push(note);
@@ -642,7 +646,7 @@ function history(messages: BaseMessage[]): Message[] {
       const kwargs = message.additional_kwargs ?? {};
       const mark = kwargs.draftMark as ({ draftId: string } & DraftMark) | undefined;
       if (mark) {
-        const where = latest.get(mark.draftId);
+        const where = shown.get(mark.draftId);
         if (where) where.drafts[where.index] = { ...where.note, ...markOf(mark) };
         continue;
       }
