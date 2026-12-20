@@ -1,9 +1,10 @@
 import StarterKit from '@tiptap/starter-kit';
 import { CodeBlock } from '@tiptap/extension-code-block';
 import { OrderedList } from '@tiptap/extension-list';
+import { Markdown } from '@tiptap/markdown';
 import { NoteLink, NoteLinkBracket } from './NoteLink';
 import { MarkupAsText } from './MarkupAsText';
-import { EscapedCharacter, MarkdownWithEscapes } from './EscapedCharacter';
+import { EscapedCharacter, withBackslashes } from './EscapedCharacter';
 import { preprocessNoteLinks } from './custom';
 
 const longestFence = (code) => Math.max(0, ...[...code.matchAll(/^ {0,3}(`+)/gm)].map((match) => match[1].length));
@@ -27,10 +28,28 @@ const NumberedFromItsStart = OrderedList.extend({
   },
 });
 
+const isEmptyParagraph = (node) => node?.type === 'paragraph' && !node.content?.length;
+
+// TipTap adds an empty paragraph after a last list or block, for the caret, and markdown can't hold one there.
+function withoutTrailingEmptyParagraphs(doc) {
+  const content = [...(doc.content ?? [])];
+  while (isEmptyParagraph(content[content.length - 1])) content.pop();
+  return { ...doc, content };
+}
+
+const NoteMarkdown = Markdown.extend({
+  onBeforeCreate(event) {
+    this.parent?.(event);
+    const { editor } = this;
+    editor.getMarkdown = () => editor.markdown.serialize(withBackslashes(withoutTrailingEmptyParagraphs(editor.getJSON())));
+  },
+});
+
 /**
  * The extensions that decide how a note's markdown is read and written. The
- * web's InlineEditor and the phone's editor bundle both build from this list,
- * so a note saved on one reads the same on the other.
+ * phone's editor bundle builds from this list, and v1's InlineEditor from its
+ * own copy, so a note saved on one reads the same on the other. Unlike v1's,
+ * this writes no empty paragraphs at a note's end.
  *
  * @param {object}   [options]
  * @param {object}   [options.noteLink] - NoteLink, configured by the caller
@@ -40,7 +59,7 @@ export const noteContentExtensions = ({ noteLink = NoteLink, editing = [] } = {}
   StarterKit.configure({ code: false, codeBlock: false, orderedList: false }),
   FencedCodeBlock,
   NumberedFromItsStart,
-  MarkdownWithEscapes,
+  NoteMarkdown,
   ...MarkupAsText,
   EscapedCharacter,
   ...editing,
