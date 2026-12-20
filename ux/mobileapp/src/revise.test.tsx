@@ -576,6 +576,34 @@ test('a note with both a flashcard and a cloze shows the flashcard and can switc
   expect(getDocument(db, user.id, 'Both')?.reviewData).toEqual(rateNote(stored.reviewData, 'Hard', schedulingSettings(), now));
 });
 
+test('each review records the exercise its card asked: the note as recall, or its flashcard or cloze', async () => {
+  note('Plain');
+  note('Card', { flashcard: { front: 'What makes ATP?', back: 'Mitochondria' } });
+  note('Blanks', { cloze: webCloze });
+
+  await openRevise();
+  await startSession();
+  await answerEveryCard();
+
+  const review = (id: string) => getDocument(db, user.id, `review-${id}-${localDate(now)}`);
+  expect(review('Plain')).toMatchObject({ exercise: 'recall', connectionId: null });
+  expect(review('Card')).toMatchObject({ exercise: 'flashcard', connectionId: null });
+  expect(review('Blanks')).toMatchObject({ exercise: 'cloze', connectionId: null });
+});
+
+test('a card switched to another exercise records the one it was answered as', async () => {
+  note('Both', { flashcard: { front: 'What makes ATP?', back: 'Mitochondria' }, cloze: webCloze });
+
+  await openRevise();
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'More options' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Show as cloze' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Reveal answers' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Hard/ }));
+
+  expect(getDocument(db, user.id, `review-Both-${localDate(now)}`)).toMatchObject({ exercise: 'cloze' });
+});
+
 test('a flashcard shown as a note can switch back to the flashcard', async () => {
   note('Both', { flashcard: { front: 'What makes ATP?', back: 'Mitochondria' } });
 
