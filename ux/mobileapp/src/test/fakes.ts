@@ -668,12 +668,16 @@ function contentApi(req: Request): Reply | undefined {
       if (!valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
       if (!network.nearest) return { status: 404, body: { error: 'Related notes are off on this server.' } };
       const { noteId, title, content, exclude = [], count = 10 } = req.body ?? {};
-      const text = [title, content].filter((part) => typeof part === 'string' && part.trim()).map((part) => part.trim());
-      if (!noteId && !text.length) return { status: 400, body: { error: 'A noteId, or a title or content, is required.' } };
+      const byText = typeof title === 'string' || typeof content === 'string';
+      if (!noteId && !byText) return { status: 400, body: { error: 'A noteId, or a title or content, is required.' } };
       if (!Number.isInteger(count) || count < 1 || count > 50) return { status: 400, body: { error: 'Count must be from 1 to 50.' } };
       if (network.relatedFails) return { status: 500 };
-      const ids = network
-        .nearest(text.join('\n\n'))
+      const text = [title, content]
+        .filter((part) => typeof part === 'string' && part.trim())
+        .map((part) => part.trim())
+        .join('\n\n');
+      // Empty text has no embedding, so nothing is near it.
+      const ids = (byText && !text ? [] : network.nearest(text))
         .filter((id) => id !== noteId && !exclude.includes(id))
         .slice(0, count);
       return { status: 200, body: { notes: ids.map((id, i) => ({ id, similarity: 0.9 - i / 100 })) } };
