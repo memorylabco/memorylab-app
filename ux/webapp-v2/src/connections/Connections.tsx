@@ -1,3 +1,4 @@
+import { connectionGraph, type GraphNode, type Scope } from '@memorylab/core';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -10,7 +11,6 @@ import { Switch } from '../components/Switch';
 import { useFrameData, type DeckGroup } from '../frame/frameData';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { ConnectionsGraph } from './ConnectionsGraph';
-import { connectionGraph, type GraphNode, type Scope } from './graph';
 import './Connections.css';
 
 const everything = 'all';
@@ -39,7 +39,7 @@ export function Connections() {
   const userId = useAuth().user?.id ?? '';
   const navigate = useNavigate();
   const { deckGroups } = useFrameData();
-  const { data, error } = useQuery('connectionsContent', userId);
+  const { data, error } = useQuery('graphContent', userId);
   const [scope, setScope] = useState(everything);
   const [search, setSearch] = useState('');
   const [orphans, setOrphans] = useState(true);
@@ -50,7 +50,7 @@ export function Connections() {
   // The frame's deck groups are new on every render.
   const narrowed = JSON.stringify(scopeOf(chosen, deckGroups));
   const graph = useMemo(
-    () => connectionGraph(data ?? [], { scope: JSON.parse(narrowed) as Scope, search, orphans }),
+    () => connectionGraph(data ?? { notes: [], connections: [] }, { scope: JSON.parse(narrowed) as Scope, search, orphans }),
     [data, narrowed, search, orphans],
   );
 

@@ -1,8 +1,7 @@
-import { createNote, getDocument } from '@memorylab/storage';
+import { createNote, getDocument, writeLinkedNote } from '@memorylab/storage';
 import { describe, expect, it } from 'vitest';
 
 import { nodeStorage } from '../agent/test/nodeStorage';
-import { writeLinkedNote } from '../connections/connectionsContent';
 import { saveNoteText } from './noteText';
 
 const userId = 'alice';

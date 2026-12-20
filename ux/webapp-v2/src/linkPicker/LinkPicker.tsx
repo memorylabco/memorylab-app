@@ -1,4 +1,4 @@
-import { deckColor, type ContentDocument, type RelatedNoteMatch } from '@memorylab/core';
+import { deckColor, fold, type ContentDocument, type RelatedNoteMatch } from '@memorylab/core';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,7 +12,7 @@ import { linkQuery, linkTo, type LinkQuery } from '../editor/noteLinkTrigger';
 import { writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
 import { useQuery, useStorage } from '../storage/StorageProvider';
-import { fold, noteTitle, relatedByMeaning, saysEnough, titleMatches } from './notes';
+import { noteTitle, relatedByMeaning, saysEnough, titleMatches } from './notes';
 import './LinkPicker.css';
 
 const TITLE_MATCHES = 5;

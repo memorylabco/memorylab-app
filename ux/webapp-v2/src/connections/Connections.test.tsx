@@ -1,4 +1,5 @@
-import { deleteDocument } from '@memorylab/storage';
+import type { ConnectionFields } from '@memorylab/core';
+import { deleteDocument, removeConnection, saveConnection } from '@memorylab/storage';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -10,6 +11,9 @@ let app: ReturnType<typeof deckApp>;
 beforeEach(() => {
   app = deckApp();
 });
+
+const connect = (fromNoteId: string, toNoteId: string, fields: Partial<ConnectionFields> = {}) =>
+  saveConnection(app.db, app.userId, { fromNoteId, toNoteId, ...fields }).id;
 
 const graphList = () => screen.getByRole('list', { name: 'Notes in the graph' });
 
@@ -34,11 +38,12 @@ async function choose(name: string) {
 }
 
 describe('Connections', () => {
-  it('shows every note with the notes it links to, and no page', async () => {
+  it('shows every note with the notes it is connected to, and no page', async () => {
     const krebs = app.note({ title: 'Krebs cycle' });
-    app.note({ title: 'Mitochondria', content: `Where the [[${krebs}|Krebs cycle]] runs.` });
+    const mitochondria = app.note({ title: 'Mitochondria' });
     app.note({ title: 'Ser vs estar' });
     app.deck('Week 3', { contentType: 'page', content: null, parentId: null });
+    connect(mitochondria, krebs);
 
     await openConnections();
 
@@ -54,6 +59,23 @@ describe('Connections', () => {
     expect(listed()).toHaveLength(3);
   });
 
+  it('draws connections, not the links in notes’ text, and none waiting in To check, outdated or removed', async () => {
+    const krebs = app.note({ title: 'Krebs cycle' });
+    const golgi = app.note({ title: 'Golgi apparatus' });
+    const ribosomes = app.note({ title: 'Ribosomes' });
+    const cristae = app.note({ title: 'Cristae' });
+    const mitochondria = app.note({ title: 'Mitochondria', content: `Where the [[${krebs}|Krebs cycle]] runs.` });
+    connect(mitochondria, golgi, { state: 'toCheck' });
+    connect(mitochondria, ribosomes, { state: 'outdated' });
+    connect(mitochondria, cristae);
+    removeConnection(app.db, app.userId, connect(mitochondria, cristae));
+
+    await openConnections();
+
+    await waitFor(() => expect(listed()).toHaveLength(5));
+    expect(listed().every(([, links]) => links === 'No links')).toBe(true);
+  });
+
   it('shows a note not written yet once, linked to every note that names it', async () => {
     app.note({ title: 'Mitochondria', content: 'See [[Krebs cycle]].' });
     app.note({ title: 'Cellular respiration', content: 'Then the [[Krebs cycle]].' });
@@ -66,20 +88,78 @@ describe('Connections', () => {
     expect(listed()).toHaveLength(3);
   });
 
-  it('leaves out a link to the note itself and to an archived or deleted note', async () => {
+  it('leaves out a connection to an archived or deleted note', async () => {
     const archived = app.note({ title: 'Golgi apparatus', isArchived: true });
     const deleted = app.note({ title: 'Ribosomes' });
+    const mitochondria = app.note({ title: 'Mitochondria' });
+    connect(mitochondria, archived);
+    connect(mitochondria, deleted);
     deleteDocument(app.db, app.userId, deleted);
-    const self = crypto.randomUUID();
-    app.note({
-      id: self,
-      title: 'Mitochondria',
-      content: `[[${self}|Mitochondria]], [[${archived}|Golgi apparatus]] and [[${deleted}|Ribosomes]].`,
-    });
 
     await openConnections();
 
     await waitFor(() => expect(listed()).toEqual([['Mitochondria', 'No links']]));
+  });
+
+  it('shows the type and reason of a connection that is selected', async () => {
+    const krebs = app.note({ title: 'Krebs cycle' });
+    const respiration = app.note({ title: 'Cellular respiration' });
+    connect(krebs, respiration, { relation: 'partOf', reason: 'The Krebs cycle is the second stage of cellular respiration.' });
+    await openConnections();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Krebs cycle is part of Cellular respiration' }));
+
+    const details = await screen.findByRole('region', { name: 'Connection' });
+    expect(details).toHaveTextContent('Krebs cycle → Cellular respiration');
+    expect(details).toHaveTextContent('Part of');
+    expect(details).toHaveTextContent('The Krebs cycle is the second stage of cellular respiration.');
+    await user.click(within(details).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('region', { name: 'Connection' })).not.toBeInTheDocument();
+  });
+
+  it('takes the keyboard to a connection chosen from the list, and back to it when closed', async () => {
+    const krebs = app.note({ title: 'Krebs cycle' });
+    const respiration = app.note({ title: 'Cellular respiration' });
+    connect(krebs, respiration, { relation: 'partOf', reason: 'The Krebs cycle is the second stage of cellular respiration.' });
+    await openConnections();
+    const user = userEvent.setup();
+    const line = await screen.findByRole('button', { name: 'Krebs cycle is part of Cellular respiration' });
+
+    line.focus();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Connection' })).toHaveFocus());
+    await user.click(within(screen.getByRole('region', { name: 'Connection' })).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(line).toHaveFocus());
+  });
+
+  it('takes the keyboard to a connection’s details when it is chosen again while they are open', async () => {
+    connect(app.note({ title: 'Krebs cycle' }), app.note({ title: 'Cellular respiration' }));
+    await openConnections();
+    const user = userEvent.setup();
+    const line = await screen.findByRole('button', { name: 'Krebs cycle is connected to Cellular respiration' });
+    line.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Connection' })).toHaveFocus());
+
+    line.focus();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Connection' })).toHaveFocus());
+  });
+
+  it('says a connection a person made has no type or reason yet', async () => {
+    const krebs = app.note({ title: 'Krebs cycle' });
+    const respiration = app.note({ title: 'Cellular respiration' });
+    connect(krebs, respiration);
+    await openConnections();
+
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Krebs cycle is connected to Cellular respiration' }));
+
+    const details = await screen.findByRole('region', { name: 'Connection' });
+    expect(details).toHaveTextContent('No type yet');
+    expect(details).toHaveTextContent('No reason yet');
   });
 
   it('shows one deck’s notes, without their links to notes outside it', async () => {
@@ -88,11 +168,9 @@ describe('Connections', () => {
     const genetics = app.deck('Genetics', { topicId: biology });
     const inheritance = app.note({ title: 'Mitochondrial inheritance', topicId: genetics });
     const krebs = app.note({ title: 'Krebs cycle', topicId: cells });
-    app.note({
-      title: 'Mitochondria',
-      topicId: cells,
-      content: `[[${krebs}|Krebs cycle]] and [[${inheritance}|inheritance]].`,
-    });
+    const mitochondria = app.note({ title: 'Mitochondria', topicId: cells });
+    connect(mitochondria, krebs);
+    connect(mitochondria, inheritance);
 
     await openConnections();
     await choose('Biology › Cell Biology');
@@ -114,7 +192,7 @@ describe('Connections', () => {
     const genetics = app.deck('Genetics', { topicId: biology });
     const spanish = app.deck('Spanish verbs');
     const inheritance = app.note({ title: 'Mitochondrial inheritance', topicId: genetics });
-    app.note({ title: 'Mitochondria', topicId: cells, content: `[[${inheritance}|inheritance]]` });
+    connect(app.note({ title: 'Mitochondria', topicId: cells }), inheritance);
     app.note({ title: 'Ser vs estar', topicId: spanish });
 
     await openConnections();
@@ -132,8 +210,7 @@ describe('Connections', () => {
   });
 
   it('hides the notes with no links when orphans are turned off', async () => {
-    const krebs = app.note({ title: 'Krebs cycle' });
-    app.note({ title: 'Mitochondria', content: `[[${krebs}|Krebs cycle]]` });
+    connect(app.note({ title: 'Mitochondria' }), app.note({ title: 'Krebs cycle' }));
     app.note({ title: 'Ser vs estar' });
     await openConnections();
     await waitFor(() => expect(listed()).toHaveLength(3));
@@ -145,8 +222,7 @@ describe('Connections', () => {
   });
 
   it('finds notes by title, with the notes they link to', async () => {
-    const krebs = app.note({ title: 'Krebs cycle' });
-    app.note({ title: 'Mitochondria', content: `[[${krebs}|Krebs cycle]]` });
+    connect(app.note({ title: 'Mitochondria' }), app.note({ title: 'Krebs cycle' }));
     app.note({ title: 'Ser vs estar' });
     await openConnections();
     await waitFor(() => expect(listed()).toHaveLength(3));
