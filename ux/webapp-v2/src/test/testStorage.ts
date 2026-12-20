@@ -3,6 +3,7 @@ import { createAccountTables, haltAccount, removeAccount, resumeAccount } from '
 import type { ReadName, WriteName } from '../storage/calls';
 import type { Storage } from '../storage/storage';
 import { createSyncTables, finishFirstSync } from '../sync/syncStatus';
+import { createV1LeftoversTables } from '../v1Leftovers/leftovers';
 
 export type SentWrite = { name: WriteName; args: unknown[] };
 
@@ -23,6 +24,7 @@ export function testStorage({ firstSyncFinished = true, lasting = true, persiste
   const { db, storage: calls } = nodeStorage();
   createSyncTables(db);
   createAccountTables(db);
+  createV1LeftoversTables(db);
   const listeners = new Set<() => void>();
   const removedListeners = new Set<(userId: string) => void>();
   const sent: SentWrite[] = [];

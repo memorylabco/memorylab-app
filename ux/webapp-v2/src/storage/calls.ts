@@ -67,7 +67,7 @@ import { studyAiThreads } from '../studyAi/threads';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
 import { removeTag, renameTag, tagList } from '../tags/tagList';
-import { keepV1Notes, v1Offer } from '../v1Leftovers/leftovers';
+import { chooseV1Leftovers, v1LeftoversChosen, v1Offer } from '../v1Leftovers/leftovers';
 
 /** The storage functions a screen can read by name. */
 export const reads = {
@@ -112,6 +112,7 @@ export const reads = {
   tags,
   topics,
   ungroupedNotes,
+  v1LeftoversChosen,
   v1Offer,
 };
 
@@ -124,6 +125,7 @@ export const writes = {
   archiveNotes,
   archivePage,
   changeSettings,
+  chooseV1Leftovers,
   colourDeck,
   createDeck,
   createDocument,
@@ -134,7 +136,6 @@ export const writes = {
   deleteNotes,
   deletePage,
   editNote,
-  keepV1Notes,
   moveDeck,
   moveNotes,
   movePage,

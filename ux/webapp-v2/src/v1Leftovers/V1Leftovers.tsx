@@ -7,7 +7,7 @@ import { AuthLayout, ErrorMessage } from '../auth/SignInParts';
 import { Button } from '../components/Button';
 import { useStorage } from '../storage/StorageProvider';
 import type { LeftoverNote } from './leftovers';
-import { chooseV1Leftovers, deleteV1Content, onV1Chosen, v1Chosen, v1Content } from './v1Database';
+import { announceV1Chosen, deleteV1Content, onV1Chosen, v1Content } from './v1Database';
 import './V1Leftovers.css';
 
 type Step = { name: 'checking' } | { name: 'offering'; leftovers: ContentDocument[]; notes: LeftoverNote[] } | { name: 'done' };
@@ -38,8 +38,9 @@ function V1LeftoversOf({ userId }: { userId: string }) {
 
   useEffect(() => {
     let stopped = false;
+    let chosenElsewhere = false;
     const offer = async (): Promise<Step> => {
-      if (v1Chosen()) {
+      if (await storage.read('v1LeftoversChosen')) {
         void deleteV1Content();
         return { name: 'done' };
       }
@@ -47,16 +48,19 @@ function V1LeftoversOf({ userId }: { userId: string }) {
       if (!leftovers) return { name: 'done' };
       const offered = leftovers.length > 0 ? await storage.read('v1Offer', userId, leftovers) : [];
       if (offered.length > 0) return { name: 'offering', leftovers, notes: offered };
-      await chooseV1Leftovers(async () => {});
+      await storage.write('chooseV1Leftovers', userId, [], []);
       void deleteV1Content();
       return { name: 'done' };
     };
-    // Where v1's database can't be read, the app opens and the database stays for the next open.
+    // Where v1's database or the choice can't be read, the app opens and the database stays for the next open.
     offer().then(
-      (next) => !stopped && setStep(next),
+      (next) => !stopped && setStep(chosenElsewhere ? { name: 'done' } : next),
       () => !stopped && setStep({ name: 'done' }),
     );
-    const unsubscribe = onV1Chosen(() => !stopped && setStep({ name: 'done' }));
+    const unsubscribe = onV1Chosen(() => {
+      chosenElsewhere = true;
+      if (!stopped) setStep({ name: 'done' });
+    });
     return () => {
       stopped = true;
       unsubscribe();
@@ -69,9 +73,8 @@ function V1LeftoversOf({ userId }: { userId: string }) {
     <Offer
       notes={step.notes}
       keep={async (ids) => {
-        await chooseV1Leftovers(async () => {
-          if (ids.length > 0) await storage.write('keepV1Notes', userId, step.leftovers, ids);
-        });
+        await storage.write('chooseV1Leftovers', userId, step.leftovers, ids);
+        announceV1Chosen();
         void deleteV1Content();
         setStep({ name: 'done' });
       }}

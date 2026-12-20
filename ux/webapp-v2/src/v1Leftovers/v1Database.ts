@@ -85,39 +85,14 @@ export async function deleteV1Content(): Promise<void> {
   );
 }
 
-const chosenKey = 'memorylab-v1-leftovers-chosen';
 const chosenChannel = 'memorylab-v1-leftovers';
 
-/** Whether a person has chosen, in any tab, what to keep of v1's notes in this browser. */
-export function v1Chosen(): boolean {
-  try {
-    return localStorage.getItem(chosenKey) !== null;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Keeps what the person chose and records that they chose, unless they had already chosen in another tab. Returns
- * whether this choice was the one recorded. Only one tab at a time can choose.
- */
-export async function chooseV1Leftovers(keep: () => Promise<void>): Promise<boolean> {
-  const choose = async () => {
-    if (v1Chosen()) return false;
-    await keep();
-    try {
-      localStorage.setItem(chosenKey, new Date().toISOString());
-    } catch {
-      // Where site data is blocked, v1's database can't be read either.
-    }
-    if (typeof BroadcastChannel !== 'undefined') {
-      const channel = new BroadcastChannel(chosenChannel);
-      channel.postMessage('chosen');
-      channel.close();
-    }
-    return true;
-  };
-  return typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(chosenChannel, choose) : choose();
+/** Tells every other tab that the person chose what to keep of v1's notes. */
+export function announceV1Chosen() {
+  if (typeof BroadcastChannel === 'undefined') return;
+  const channel = new BroadcastChannel(chosenChannel);
+  channel.postMessage('chosen');
+  channel.close();
 }
 
 /** Calls the listener when the person chooses in another tab. */
