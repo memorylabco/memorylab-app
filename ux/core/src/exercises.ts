@@ -34,8 +34,10 @@ function connectionExercises(note: Note, connections: Iterable<StoredConnection>
 }
 
 /** Once a note's last two ratings were Easy, only its connections are asked, until a rating that isn't. */
-function candidates(single: Exercise[], connected: Exercise[], knownWell: boolean): Exercise[] {
-  return knownWell && connected.length > 0 ? connected : single;
+function candidates(single: Exercise[], connected: () => Exercise[], knownWell: boolean): Exercise[] {
+  if (!knownWell) return single;
+  const exercises = connected();
+  return exercises.length > 0 ? exercises : single;
 }
 
 // A connection's id never matches a kind's name.
@@ -60,7 +62,7 @@ export function pickExercise(
     if (exercise) asked.set(exercise, index);
   });
   const lastAsked = (exercise: Exercise) => asked.get(askedAs(exercise)) ?? -1;
-  return candidates(singleNoteExercises(note), connectionExercises(note, connections, noteById), knownWell).reduce((least, exercise) =>
+  return candidates(singleNoteExercises(note), () => connectionExercises(note, connections, noteById), knownWell).reduce((least, exercise) =>
     lastAsked(exercise) < lastAsked(least) ? exercise : least,
   );
 }
