@@ -1,4 +1,19 @@
+import type { Locator } from '@playwright/test';
+
 import { expect, test, type AppTab, type Tabs } from '../storage/browser/fixtures';
+
+/** Whether anything is drawn on the canvas at a point of the page. */
+function drawnAt(graph: Locator, x: number, y: number) {
+  return graph.evaluate(
+    (canvas: HTMLCanvasElement, { x, y }) => {
+      const box = canvas.getBoundingClientRect();
+      const ratio = canvas.width / box.width;
+      const [, , , alpha] = canvas.getContext('2d')!.getImageData(Math.round((x - box.left) * ratio), Math.round((y - box.top) * ratio), 1, 1).data;
+      return alpha! > 0;
+    },
+    { x, y },
+  );
+}
 
 test('clicking a note on the graph opens it', async ({ tabs }) => {
   const tab = await tabs.openApp('/connections');
@@ -111,13 +126,10 @@ test('a dragged note keeps following the pointer while a note is added', async (
   await tab.page.mouse.move(centre.x + 60, centre.y, { steps: 4 });
   await tab.write('createNote', 'alice', 'n2', { title: 'Golgi apparatus', content: '', tags: [], topicId: null });
   await expect(graph).toHaveAccessibleName('Graph of 2 notes');
-  // Near where the forces pull it, so it barely drifts once let go.
   await tab.page.mouse.move(centre.x, centre.y + 20, { steps: 4 });
-  await tab.page.mouse.up();
-  await tab.page.mouse.down();
-  await tab.page.mouse.up();
 
-  await expect.poll(() => tab.path()).toBe('/notes/n1');
+  await expect.poll(() => drawnAt(graph, centre.x, centre.y + 20)).toBe(true);
+  await expect.poll(() => drawnAt(graph, centre.x + 60, centre.y)).toBe(false);
 });
 
 test('a press on a note deleted meanwhile opens nothing', async ({ tabs }) => {
