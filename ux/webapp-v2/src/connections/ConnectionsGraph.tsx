@@ -88,7 +88,8 @@ export function ConnectionsGraph({ graph, onOpen }: { graph: Graph; onOpen: (nod
               type="button"
               onClick={(event) => {
                 chosenFrom.current = event.currentTarget;
-                select(link.id);
+                if (link.id === selectedId) details.current?.focus();
+                else select(link.id);
               }}
               onFocus={() => drawn.current?.focus(link.id)}
               onBlur={() => drawn.current?.focus(null)}
