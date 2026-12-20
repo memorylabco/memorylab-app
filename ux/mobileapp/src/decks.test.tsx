@@ -161,7 +161,11 @@ test('a deck with many notes draws only its first rows, and scrolling to the end
   const count = 1200;
   const title = (n: number) => `Note ${String(n).padStart(4, '0')}`;
   deck('d-big', 'Big deck');
-  for (let n = 1; n <= count; n++) note(`n-${n}`, title(n), { topicId: 'd-big' });
+  db.transaction((tx) => {
+    for (let n = 1; n <= count; n++) {
+      createDocument(tx, { id: `n-${n}`, userId: user.id, contentType: 'note', title: title(n), content: '', topicId: 'd-big' });
+    }
+  });
   await renderRouter('./src/app', { initialUrl: '/deck/d-big' });
 
   expect(screen.getByRole('header', { name: 'Big deck' })).toBeVisible();
