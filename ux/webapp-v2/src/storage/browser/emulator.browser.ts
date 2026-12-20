@@ -137,7 +137,7 @@ test.describe('a revision done offline', () => {
 
     api.offline = true;
     const time = new Date();
-    const { reviewData: rated } = await v2.write('saveRating', reviser, 'n1', 'Easy', schedulingSettings(), time);
+    const { reviewData: rated } = await v2.write('saveRating', reviser, 'n1', 'Easy', { kind: 'recall' }, schedulingSettings(), time);
     const reviewId = `review-n1-${localDate(time)}`;
     expect(await unsent()).toEqual(expect.arrayContaining(['n1', reviewId]));
     api.offline = false;

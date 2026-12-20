@@ -210,7 +210,7 @@ describe('the card after Done', () => {
 
     await user.keyboard('e');
     await panel();
-    saveRating(app.db, app.userId, id, 'Forgot', schedulingSettings({}), new Date());
+    saveRating(app.db, app.userId, id, 'Forgot', { kind: 'recall' }, schedulingSettings({}), new Date());
     await done(user);
     await panelClosed();
     await user.click(screen.getByRole('button', { name: /^Show answer/ }));

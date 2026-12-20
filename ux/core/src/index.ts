@@ -6,6 +6,7 @@ export type { Checkpoint, PullResponse, SyncStatus } from './syncModels';
 export { stripNoteLinks } from './noteLinks';
 export * from './relatedNotes';
 export * from './deckColors';
+export type { Exercise, ExerciseKind } from './exercises';
 export { byDueDate } from './reviewOrder';
 export { isRevising } from './revising';
 export * from './reviewDays';

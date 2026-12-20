@@ -128,8 +128,8 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
   if (index >= cards.length) return <SessionComplete {...tally} forgotButton={settings.forgotButton} startedAt={startedAt} />;
 
   const card = cards[index];
-  const answer = (rating: ReviewRating) => {
-    if (write((db, userId) => review(db, userId, card.note.id, card.shown, rating, settings)) === 'reviewed') {
+  const answer = (rating: ReviewRating, exercise: Exercise) => {
+    if (write((db, userId) => review(db, userId, card.note.id, card.shown, rating, { kind: exercise }, settings)) === 'reviewed') {
       setTally((current) => ({ ...current, [rating]: current[rating] + 1 }));
     }
     if (single) endSession();
@@ -168,7 +168,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
         </View>
         {editing && (
           <View style={[StyleSheet.absoluteFill, { bottom: aboveKeyboard.lift }]}>
-            {editing.exercise === 'note' ? (
+            {editing.exercise === 'recall' ? (
               <NoteTextEditor
                 initial={draftOf(editing.note)}
                 onSave={(fields) => saveEdit(editing.note.id, fields)}
@@ -279,7 +279,7 @@ function Progress({ position, total }: { position: number; total: number }) {
   );
 }
 
-const exerciseNames: Record<Exercise, string> = { flashcard: 'flashcard', cloze: 'cloze', note: 'note' };
+const exerciseNames: Record<Exercise, string> = { flashcard: 'flashcard', cloze: 'cloze', recall: 'note' };
 
 function CardView({
   card,
@@ -290,7 +290,7 @@ function CardView({
 }: {
   card: Card;
   settings: RevisionSettings;
-  onAnswer: (rating: ReviewRating) => void;
+  onAnswer: (rating: ReviewRating, exercise: Exercise) => void;
   onStopRevising: () => void;
   onEdit: (exercise: Exercise) => void;
 }) {
@@ -373,9 +373,9 @@ function CardView({
 
         {exercise === 'flashcard' && <FlashcardBody note={note} revealed={revealed} colors={colors} isTablet={isTablet} />}
         {exercise === 'cloze' && <ClozeBody note={note} revealed={revealed} colors={colors} />}
-        {exercise === 'note' && <NoteBody note={note} title={title} revealed={revealed} colors={colors} />}
+        {exercise === 'recall' && <NoteBody note={note} title={title} revealed={revealed} colors={colors} />}
 
-        {exercise === 'note' ? (
+        {exercise === 'recall' ? (
           others.length === 0 && (
             <Text style={[styles.footer, { color: colors.secondary }]}>This note has no cards yet.</Text>
           )
@@ -390,7 +390,7 @@ function CardView({
 
       <View style={width}>
         {revealed ? (
-          <Feedback note={note} settings={settings} colors={colors} onAnswer={onAnswer} />
+          <Feedback note={note} settings={settings} colors={colors} onAnswer={(rating) => onAnswer(rating, exercise)} />
         ) : (
           <View style={styles.revealRow}>
             <Pressable
@@ -424,7 +424,7 @@ function Chip({ exercise, colors }: { exercise: Exercise; colors: Colors }) {
   const look = {
     flashcard: { label: 'Flashcard', background: colors.accentTint, color: colors.onAccentTint },
     cloze: { label: 'Cloze', background: colors.ink, color: colors.background },
-    note: { label: 'Note', background: colors.chip, color: colors.body },
+    recall: { label: 'Note', background: colors.chip, color: colors.body },
   }[exercise];
   return <Text style={[styles.chip, { backgroundColor: look.background, color: look.color }]}>{look.label}</Text>;
 }

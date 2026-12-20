@@ -210,7 +210,7 @@ export function EditPanel({
           {/* Its controls, such as the toolbar, could change the note after it was saved. */}
           <fieldset className="session-edit-body" disabled={closing}>
             <NoteTextEditor userId={userId} id={note.id} flush={flushNote} readOnly={closing} />
-            {exercise === 'note' ? (
+            {exercise === 'recall' ? (
               <p className="session-edit-plain">This note has no cards, so you revise it as written.</p>
             ) : (
               <CardEditor userId={userId} id={note.id} kind={exercise} saver={card} />

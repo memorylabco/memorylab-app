@@ -505,8 +505,8 @@ describe('revision', () => {
     const verbs = app.deck('Spanish verbs');
     const shelved = app.note({ title: 'Ser and estar', topicId: verbs });
     const hard = app.note({ title: 'Mitochondria' });
-    saveRating(app.db, app.userId, shelved, 'Hard', settings, at(10, 26, 9));
-    saveRating(app.db, app.userId, hard, 'Hard', settings, at(10, 26, 10));
+    saveRating(app.db, app.userId, shelved, 'Hard', { kind: 'recall' }, settings, at(10, 26, 9));
+    saveRating(app.db, app.userId, hard, 'Hard', { kind: 'recall' }, settings, at(10, 26, 10));
     archive(verbs, at(10, 26, 11));
     const view = app.open('/');
 
