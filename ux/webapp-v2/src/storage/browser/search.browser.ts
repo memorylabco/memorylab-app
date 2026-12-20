@@ -179,7 +179,8 @@ test(`search stays quick to type into over ${count} notes and ${pageCount} pages
   testInfo.annotations.push({ type: 'timings', description: JSON.stringify(timings) });
   console.log(`${testInfo.project.name}: ${JSON.stringify(timings)}`);
   // A shared CI runner can stall any one keystroke, so the bound is on the typical one.
-  expect(median([...keystrokes])).toBeLessThan(500);
+  // SEARCH_BENCHMARK is for an idle machine. A busy CI runner takes up to twice as long.
+  expect(median([...keystrokes])).toBeLessThan(process.env.SEARCH_BENCHMARK ? 500 : 1_000);
   // The bodies of the notes it lists would come to more than this.
   expect(every.size).toBeLessThan(20_000);
 });
