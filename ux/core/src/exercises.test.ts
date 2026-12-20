@@ -76,6 +76,17 @@ describe('pickExercise', () => {
       }
     });
 
+    it("doesn't look up a connection's other note until the note's last two ratings were Easy", () => {
+      const lookedUp: string[] = [];
+
+      pickExercise(note('due'), ratings('Easy', 'Hard'), [toA, toB], (id) => {
+        lookedUp.push(id);
+        return note(id);
+      });
+
+      expect(lookedUp).toEqual([]);
+    });
+
     it('asks a note with no applied connection on its own, its flashcard and cloze included, however well it is known', () => {
       const asked = ratings(['Easy', { kind: 'flashcard' }], ['Easy', recall], ['Easy', { kind: 'explain' }]);
 
