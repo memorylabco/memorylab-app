@@ -80,9 +80,9 @@ test('lists the review documents ratings saved, without deleted ones or those of
   noteDue('n1', at(20, 9));
   noteDue('n2', at(20, 9));
   noteDue('n3', at(20, 9), {}, bob);
-  saveRating(db, alice, 'n1', 'Hard', settings, at(26, 9));
-  saveRating(db, alice, 'n2', 'Easy', settings, at(27, 9));
-  saveRating(db, bob, 'n3', 'Easy', settings, at(27, 9));
+  saveRating(db, alice, 'n1', 'Hard', { kind: 'recall' }, settings, at(26, 9));
+  saveRating(db, alice, 'n2', 'Easy', { kind: 'recall' }, settings, at(27, 9));
+  saveRating(db, bob, 'n3', 'Easy', { kind: 'recall' }, settings, at(27, 9));
   deleteDocument(db, alice, 'review-n2-2026-11-27');
 
   expect(reviews(db, alice)).toEqual([

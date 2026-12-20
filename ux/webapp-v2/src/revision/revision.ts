@@ -4,6 +4,7 @@ import {
   reviewRatings,
   schedulingSettings,
   type ContentDocument,
+  type ExerciseKind,
   type ReviewRating,
   type SchedulingSettings,
 } from '@memorylab/core';
@@ -115,13 +116,13 @@ export function givenSession(
   return once.slice(0, sessionSize(once.length, sessionLimit));
 }
 
-export type Exercise = 'flashcard' | 'cloze' | 'note';
+export type Exercise = Extract<ExerciseKind, 'flashcard' | 'cloze' | 'recall'>;
 
 // The order the web picks a note's exercise in.
 export function exerciseOf(note: ContentDocument): Exercise {
   if (note.flashcard?.front || note.flashcard?.back) return 'flashcard';
   if (note.cloze?.text) return 'cloze';
-  return 'note';
+  return 'recall';
 }
 
 export type ClozePart = { text: string } | { answer: string; blank: number };

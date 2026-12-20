@@ -2,7 +2,7 @@ import { localDate, rateNote, type ContentDocument, type SchedulingSettings } fr
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { documentsToPush, getDocument, saveRating, storePull } from './content';
+import { documentsToPush, getDocument, reviews, saveRating, storePull } from './content';
 import type { Database } from './database';
 import { openDatabase } from './test/nodeDatabase';
 
@@ -46,8 +46,11 @@ const pushedIds = () =>
     .map((doc) => doc.id)
     .sort();
 
+const recall = { kind: 'recall' } as const;
+const throughConnection = { kind: 'relate', connectionId: 'connection-2-n1-n2' } as const;
+
 test("a rating saves the note's next review and that day's review document, both for the next push", () => {
-  saveRating(db, alice, 'n1', 'Hard', settings, morning);
+  saveRating(db, alice, 'n1', 'Hard', { kind: 'cloze' }, settings, morning);
 
   expect(pushedIds()).toEqual(expect.arrayContaining(['n1', reviewId]));
   expect(getDocument(db, alice, 'n1')?.reviewData).toEqual(rateNote(asrs, 'Hard', settings, morning));
@@ -57,15 +60,43 @@ test("a rating saves the note's next review and that day's review document, both
     date: localDate(morning),
     rating: 'Hard',
     reviewedAt: morning.toISOString(),
+    exercise: 'cloze',
+    connectionId: null,
   });
 });
 
+test('a rating of an exercise on a connection records the connection', () => {
+  saveRating(db, alice, 'n1', 'Easy', throughConnection, settings, morning);
+
+  expect(getDocument(db, alice, reviewId)).toMatchObject({ exercise: 'relate', connectionId: 'connection-2-n1-n2' });
+});
+
+test("a later rating that day of the note on its own keeps no connection from the earlier one's review", () => {
+  saveRating(db, alice, 'n1', 'Hard', throughConnection, settings, morning);
+  vi.setSystemTime(evening);
+
+  saveRating(db, alice, 'n1', 'Easy', recall, settings, evening);
+
+  expect(getDocument(db, alice, reviewId)).toMatchObject({ rating: 'Easy', exercise: 'recall', connectionId: null });
+});
+
+test('a review saved without an exercise, as before exercises were recorded, still reads', () => {
+  const earlier = pulled({ id: 'review-n1-2026-02-28', contentType: 'review', noteId: 'n1', date: '2026-02-28', rating: 'Hard', reviewedAt: asrs.lastReviewDate });
+
+  saveRating(db, alice, 'n1', 'Easy', recall, settings, morning);
+
+  const [before, today] = reviews(db, alice).sort((a, b) => a.date.localeCompare(b.date));
+  expect(before).toMatchObject({ id: earlier.id, noteId: 'n1', date: '2026-02-28', rating: 'Hard' });
+  expect(before).not.toHaveProperty('exercise');
+  expect(today).toMatchObject({ id: reviewId, rating: 'Easy', exercise: 'recall' });
+});
+
 test("a second rating the same day replaces that day's review document, keeping the ETag of the one pulled", () => {
-  saveRating(db, alice, 'n1', 'Hard', settings, morning);
+  saveRating(db, alice, 'n1', 'Hard', recall, settings, morning);
   const { serverEtag } = pulled({ ...getDocument(db, alice, reviewId)!, id: reviewId, contentType: 'review' });
   vi.setSystemTime(evening);
 
-  saveRating(db, alice, 'n1', 'Easy', settings, evening);
+  saveRating(db, alice, 'n1', 'Easy', recall, settings, evening);
 
   const reviews = documentsToPush(db, alice).filter((doc) => doc.contentType === 'review');
   expect(reviews).toEqual([
@@ -79,7 +110,7 @@ test('a rating that fails part-way leaves the note and its review document as th
       begin select raise(abort, 'disk full'); end`,
   );
 
-  expect(() => saveRating(db, alice, 'n1', 'Easy', settings, morning)).toThrow('disk full');
+  expect(() => saveRating(db, alice, 'n1', 'Easy', recall, settings, morning)).toThrow('disk full');
 
   expect(pushedIds()).toEqual([]);
   expect(getDocument(db, alice, 'n1')?.reviewData).toEqual(asrs);

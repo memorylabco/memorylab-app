@@ -5,16 +5,18 @@ import type { ReviewRating } from './reviewRating';
 // Months count from 0, so 10 is November.
 const at = (day: number, hours = 9, minutes = 0) => new Date(2026, 10, day, hours, minutes);
 
+const recall = { kind: 'recall' } as const;
+
 const saved = (noteId: string, rating: ReviewRating, time: Date, deleted = false): SavedReview => ({
-  ...reviewDocument('uid-1', noteId, rating, time),
+  ...reviewDocument('uid-1', noteId, rating, time, recall),
   _deleted: deleted,
 });
 
 describe('reviewDocument', () => {
-  it('records the note, its local date, the rating and the time', () => {
+  it('records the note, its local date, the rating, the time and the exercise asked', () => {
     const time = at(17, 14, 5);
 
-    expect(reviewDocument('uid-1', 'note-1', 'Hard', time)).toEqual({
+    expect(reviewDocument('uid-1', 'note-1', 'Hard', time, { kind: 'flashcard' })).toEqual({
       id: 'review-note-1-2026-11-17',
       userId: 'uid-1',
       contentType: 'review',
@@ -22,23 +24,31 @@ describe('reviewDocument', () => {
       date: '2026-11-17',
       rating: 'Hard',
       reviewedAt: time.toISOString(),
+      exercise: 'flashcard',
+      connectionId: null,
     });
+  });
+
+  it('records the connection an exercise on a connection asked through', () => {
+    const review = reviewDocument('uid-1', 'note-1', 'Easy', at(17), { kind: 'relate', connectionId: 'connection-6-note-1-note-2' });
+
+    expect(review).toMatchObject({ exercise: 'relate', connectionId: 'connection-6-note-1-note-2' });
   });
 
   it('dates a review just after local midnight on the local day, not the UTC one', () => {
     const justAfterMidnight = at(18, 0, 30);
     expect(justAfterMidnight.getTimezoneOffset()).not.toBe(0);
 
-    const review = reviewDocument('uid-1', 'note-1', 'Easy', justAfterMidnight);
+    const review = reviewDocument('uid-1', 'note-1', 'Easy', justAfterMidnight, recall);
 
     expect(review.date).toBe('2026-11-18');
     expect(review.id).toBe('review-note-1-2026-11-18');
-    expect(reviewDocument('uid-1', 'note-1', 'Easy', at(17, 23, 59)).date).toBe('2026-11-17');
+    expect(reviewDocument('uid-1', 'note-1', 'Easy', at(17, 23, 59), recall).date).toBe('2026-11-17');
   });
 
   it('gives two ratings of a note on one local day the same id, so the later one replaces the earlier when saved', () => {
     const store = new Map<string, { rating: ReviewRating }>();
-    for (const review of [reviewDocument('uid-1', 'note-1', 'Hard', at(17, 0, 5)), reviewDocument('uid-1', 'note-1', 'Easy', at(17, 23, 55))]) {
+    for (const review of [reviewDocument('uid-1', 'note-1', 'Hard', at(17, 0, 5), recall), reviewDocument('uid-1', 'note-1', 'Easy', at(17, 23, 55), recall)]) {
       store.set(review.id, review);
     }
 
@@ -46,10 +56,10 @@ describe('reviewDocument', () => {
   });
 
   it('gives a different id on another day or for another note', () => {
-    const first = reviewDocument('uid-1', 'note-1', 'Hard', at(17));
+    const first = reviewDocument('uid-1', 'note-1', 'Hard', at(17), recall);
 
-    expect(reviewDocument('uid-1', 'note-1', 'Hard', at(18)).id).not.toBe(first.id);
-    expect(reviewDocument('uid-1', 'note-2', 'Hard', at(17)).id).not.toBe(first.id);
+    expect(reviewDocument('uid-1', 'note-1', 'Hard', at(18), recall).id).not.toBe(first.id);
+    expect(reviewDocument('uid-1', 'note-2', 'Hard', at(17), recall).id).not.toBe(first.id);
   });
 });
 

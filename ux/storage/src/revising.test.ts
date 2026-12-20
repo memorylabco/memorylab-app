@@ -111,7 +111,7 @@ test('rating a stopped note, as practice does, saves the rating and leaves the n
   overdueNote('n1');
   stopRevising(db, alice, 'n1');
 
-  saveRating(db, alice, 'n1', 'Hard', settings, at(27, 9));
+  saveRating(db, alice, 'n1', 'Hard', { kind: 'recall' }, settings, at(27, 9));
 
   expect(reviews(db, alice)).toEqual([expect.objectContaining({ noteId: 'n1', rating: 'Hard' })]);
   expect(getDocument(db, alice, 'n1')?.reviewData).toMatchObject({ repetitions: 4, lastReviewDate: at(27, 9).toISOString() });

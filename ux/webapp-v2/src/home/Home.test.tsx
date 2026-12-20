@@ -41,7 +41,7 @@ function madeAt<T>(time: Date, write: () => T): T {
 }
 
 function rate(noteId: string, rating: ReviewRating, time: Date) {
-  saveRating(home.db, home.userId, noteId, rating, settings, time);
+  saveRating(home.db, home.userId, noteId, rating, { kind: 'recall' }, settings, time);
 }
 
 describe("Home's revision", () => {

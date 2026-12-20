@@ -137,7 +137,7 @@ test.describe('a revision done offline', () => {
 
     api.offline = true;
     const time = new Date();
-    const { reviewData: rated } = await v2.write('saveRating', reviser, 'n1', 'Easy', schedulingSettings(), time);
+    const { reviewData: rated } = await v2.write('saveRating', reviser, 'n1', 'Easy', { kind: 'recall' }, schedulingSettings(), time);
     const reviewId = `review-n1-${localDate(time)}`;
     expect(await unsent()).toEqual(expect.arrayContaining(['n1', reviewId]));
     api.offline = false;
@@ -146,8 +146,8 @@ test.describe('a revision done offline', () => {
 
     await sync();
     expect(schedule(getDocument(db, reviser, 'n1')?.reviewData)).toEqual(schedule(rated));
-    const received = reviews(db, reviser).map(({ id, noteId, rating }) => ({ id, noteId, rating }));
-    expect(received).toEqual([{ id: reviewId, noteId: 'n1', rating: 'Easy' }]);
+    const received = reviews(db, reviser).map(({ id, noteId, rating, exercise, connectionId }) => ({ id, noteId, rating, exercise, connectionId }));
+    expect(received).toEqual([{ id: reviewId, noteId: 'n1', rating: 'Easy', exercise: 'recall', connectionId: null }]);
     expect(reviewDates(db, reviser)).toEqual([localDate(time)]);
     expect(dueNotes(db, reviser)).toEqual([]);
   });

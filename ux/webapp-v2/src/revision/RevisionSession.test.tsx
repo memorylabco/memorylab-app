@@ -117,6 +117,26 @@ describe('rating', () => {
     expect(app.stored(`review-${second}-${localDate(new Date())}`)).toMatchObject({ noteId: second, rating: 'Hard' });
   });
 
+  it('records in each review the exercise its card asked: the note as recall, or its flashcard or cloze', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const card = app.note({ title: 'Card', reviewData: dueAgo(3), flashcard: { front: 'What makes ATP?', back: 'Mitochondria' } });
+    const blanks = app.note({ title: 'Blanks', reviewData: dueAgo(2), cloze: { text: 'The Krebs cycle runs in the {{matrix}}.' } });
+    const plain = app.note({ title: 'Plain', reviewData: dueAgo(1) });
+    app.open(`/revision/session?notes=${card},${blanks},${plain}`);
+
+    for (let left = 3; left > 0; left--) {
+      await reveal(user);
+      await user.click(rateButton('Easy'));
+    }
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    const review = (id: string) => app.stored(`review-${id}-${localDate(new Date())}`);
+    expect(review(card)).toMatchObject({ exercise: 'flashcard', connectionId: null });
+    expect(review(blanks)).toMatchObject({ exercise: 'cloze', connectionId: null });
+    expect(review(plain)).toMatchObject({ exercise: 'recall', connectionId: null });
+  });
+
   it('puts Forgot first, bringing the note back tomorrow, with the Forgot setting on', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
@@ -242,7 +262,7 @@ describe('rating', () => {
     app.open(`/revision/session?notes=${id}`);
     await reveal(user);
 
-    saveRating(app.db, app.userId, id, 'Forgot', schedulingSettings({}), new Date());
+    saveRating(app.db, app.userId, id, 'Forgot', { kind: 'recall' }, schedulingSettings({}), new Date());
     await user.click(rateButton('Easy'));
 
     expect(app.stored(`review-${id}-${localDate(new Date())}`)).toMatchObject({ rating: 'Forgot' });

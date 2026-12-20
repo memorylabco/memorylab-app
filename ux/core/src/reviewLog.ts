@@ -1,4 +1,5 @@
 import type { ContentDocument } from './contentDocument';
+import type { Exercise, ExerciseKind } from './exercises';
 import { localDate } from './reviewDays';
 import type { ReviewRating } from './reviewRating';
 
@@ -9,17 +10,36 @@ export type Review = Pick<ContentDocument, 'id' | 'userId' | 'contentType'> & {
   date: string;
   rating: ReviewRating;
   reviewedAt: string;
+  exercise: ExerciseKind;
+  /** Null unless the exercise was relate. */
+  connectionId: string | null;
 };
 
-export type SavedReview = Review & Partial<Pick<ContentDocument, '_deleted'>>;
+/**
+ * A review saved before exercises were recorded has no exercise or connection. It asked for its note on its own,
+ * by a kind not known, as no app asked through a connection then.
+ */
+export type SavedReview = Omit<Review, 'exercise' | 'connectionId'> &
+  Partial<Pick<Review, 'exercise' | 'connectionId'>> &
+  Partial<Pick<ContentDocument, '_deleted'>>;
 
 /**
  * The document that records a rating of a note on the local calendar day `time` falls on.
  * Its id comes from the note and the date alone, so a later rating that day replaces it.
  */
-export function reviewDocument(userId: string, noteId: string, rating: ReviewRating, time: Date): Review {
+export function reviewDocument(userId: string, noteId: string, rating: ReviewRating, time: Date, exercise: Exercise): Review {
   const date = localDate(time);
-  return { id: `${reviewType}-${noteId}-${date}`, userId, contentType: reviewType, noteId, date, rating, reviewedAt: time.toISOString() };
+  return {
+    id: `${reviewType}-${noteId}-${date}`,
+    userId,
+    contentType: reviewType,
+    noteId,
+    date,
+    rating,
+    reviewedAt: time.toISOString(),
+    exercise: exercise.kind,
+    connectionId: exercise.kind === 'relate' ? exercise.connectionId : null,
+  };
 }
 
 const later = (a: SavedReview, b: SavedReview) =>

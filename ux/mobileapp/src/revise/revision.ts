@@ -5,6 +5,8 @@ import {
   reviewStreak,
   schedulingSettings,
   type ContentDocument,
+  type Exercise as AskedExercise,
+  type ExerciseKind,
   type ReviewRating,
   type SchedulingSettings,
 } from '@memorylab/core';
@@ -86,14 +88,14 @@ export function sessionNotes(db: Database, userId: string, deckKeys: Set<string>
   return picked.slice(0, sessionSize(picked.length, sessionLimit));
 }
 
-export type Exercise = 'flashcard' | 'cloze' | 'note';
+export type Exercise = Extract<ExerciseKind, 'flashcard' | 'cloze' | 'recall'>;
 
 // The order the web picks a note's exercise in.
 export function exercisesOf(note: ContentDocument): Exercise[] {
   const exercises: Exercise[] = [];
   if (note.flashcard?.front || note.flashcard?.back) exercises.push('flashcard');
   if (note.cloze?.text) exercises.push('cloze');
-  exercises.push('note');
+  exercises.push('recall');
   return exercises;
 }
 
@@ -137,13 +139,14 @@ export function review(
   noteId: string,
   shown: ShownReview,
   rating: ReviewRating,
+  exercise: AskedExercise,
   settings: SchedulingSettings,
 ): 'reviewed' | 'skipped' {
   const current = getDocument(db, userId, noteId);
   if (!current || current.isArchived === true) return 'skipped';
   const stored = shownReview(current);
   if (stored.next !== shown.next || stored.last !== shown.last) return 'skipped';
-  saveRating(db, userId, noteId, rating, settings);
+  saveRating(db, userId, noteId, rating, exercise, settings);
   return 'reviewed';
 }
 

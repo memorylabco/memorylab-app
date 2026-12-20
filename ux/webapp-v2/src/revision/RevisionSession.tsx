@@ -146,7 +146,7 @@ function SessionRun({ cards: initialCards, deckTitles, settings, scheduled }: Se
         setCards((shown) => shown.map((note) => (note.id === card.id ? current : note)));
         return;
       }
-      await storage.write('saveRating', userId, card.id, rating, settings, time);
+      await storage.write('saveRating', userId, card.id, rating, { kind: exerciseOf(card) }, settings, time);
       setTally((current) => ({ ...current, [rating]: current[rating] + 1 }));
       if (isRevising(card)) setComingBack((current) => ({ ...current, [rating]: current[rating] + 1 }));
       setRevealed(false);
@@ -383,7 +383,7 @@ function RatingButtons({
   );
 }
 
-const exerciseNames: Record<Exercise, string> = { flashcard: 'Flashcard', cloze: 'Cloze', note: 'Note' };
+const exerciseNames: Record<Exercise, string> = { flashcard: 'Flashcard', cloze: 'Cloze', recall: 'Note' };
 
 const textOf = (value: unknown) => (typeof value === 'string' ? stripNoteLinks(value) : '');
 
@@ -436,7 +436,7 @@ function CardView({
       <div className="session-card-body">
         {exercise === 'flashcard' && <FlashcardFace note={note} revealed={revealed} />}
         {exercise === 'cloze' && <ClozeFace text={textOf(note.cloze?.text)} revealed={revealed} />}
-        {exercise === 'note' && <NoteFace note={note} title={title} revealed={revealed} />}
+        {exercise === 'recall' && <NoteFace note={note} title={title} revealed={revealed} />}
       </div>
 
       <button type="button" className="session-source" onClick={onEdit}>

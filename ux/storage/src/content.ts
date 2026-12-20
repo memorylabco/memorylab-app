@@ -9,6 +9,7 @@ import {
   reviewType,
   type Checkpoint,
   type ContentDocument,
+  type Exercise,
   type ReviewRating,
   type SavedReview,
   type SchedulingSettings,
@@ -351,6 +352,7 @@ export function saveRating(
   userId: string,
   noteId: string,
   rating: ReviewRating,
+  exercise: Exercise,
   settings: SchedulingSettings,
   time: Date = new Date(),
 ): ContentDocument {
@@ -360,13 +362,13 @@ export function saveRating(
     const reviewData = rateNote(note.reviewData, rating, settings, time);
     // Practice can rate a note taken out of revision, which stays out.
     const rated = updateDocument(tx, userId, noteId, { reviewData: isRevising(note) ? reviewData : withoutDueDate(reviewData) });
-    putDocument(tx, reviewDocument(userId, noteId, rating, time));
+    putDocument(tx, reviewDocument(userId, noteId, rating, time, exercise));
     recordReviewDay(tx, userId, time);
     return rated;
   });
 }
 
-/** Every rating's review document, which records the note, its rating and the local date it was saved on. */
+/** Every rating's review document, which records the note, its rating, the exercise asked and the local date it was saved on. */
 export function reviews(db: Database, userId: string): SavedReview[] {
   return documents(db, userId, eq(content.contentType, reviewType)) as unknown as SavedReview[];
 }
