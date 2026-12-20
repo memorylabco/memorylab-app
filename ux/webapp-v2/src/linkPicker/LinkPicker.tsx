@@ -1,10 +1,11 @@
+import { aiClient } from '@memorylab/agent/ai';
 import { deckColor, type ContentDocument, type RelatedNoteMatch } from '@memorylab/core';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-import { aiClient } from '../agent/ai';
 import { useAuth } from '../auth/AuthProvider';
+import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
 import { PlusIcon } from '../components/icons';
 import { useToast } from '../components/Toast';
@@ -73,7 +74,7 @@ function useRelated(
     let current = true;
     let asking = asked.get(key);
     if (!asking) {
-      asking = relatedByMeaning(aiClient({ baseUrl: contentApiUrl, idToken: asker.idToken }), note, pool);
+      asking = relatedByMeaning(aiClient(authorisedFetch(contentApiUrl, asker.idToken)), note, pool);
       asked.set(key, asking);
       asking.catch(() => asked.delete(key));
     }

@@ -1,6 +1,6 @@
+import type { InterruptPayload, Message, OperationAction, OperationDecision, OperationPlan } from '@memorylab/agent';
 import { useId, useState } from 'react';
 
-import type { InterruptPayload, Message, OperationAction, OperationDecision, OperationPlan } from '../agent/types';
 import { Button } from '../components/Button';
 import { CheckIcon } from '../components/icons';
 import { changeLines, changeText, type ChangeIcon } from './changeLines';

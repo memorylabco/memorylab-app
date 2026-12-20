@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const app = resolve(__dirname, '..');
 const repo = resolve(app, '../..');
-const allowedWorkspaces = new Set(['@memorylab/core', '@memorylab/storage']);
+const allowedWorkspaces = new Set(['@memorylab/core', '@memorylab/storage', '@memorylab/agent']);
 
 type PackageJson = {
   name?: string;
@@ -60,13 +60,13 @@ function problem(file: string, specifier: string): string | undefined {
   if (specifier.startsWith('node:') || builtinModules.includes(specifier)) return undefined;
   const name = packageName(specifier);
   if (name.startsWith('@mui/')) return 'is Material UI';
-  if (workspaceNames.has(name) && !allowedWorkspaces.has(name)) return 'is a workspace other than core or storage';
+  if (workspaceNames.has(name) && !allowedWorkspaces.has(name)) return 'is a workspace other than core, storage or agent';
   if (!declared.has(name)) return "isn't declared in ux/webapp-v2/package.json";
   return undefined;
 }
 
 describe('ux/webapp-v2 stays self-contained', () => {
-  it('imports only what its package declares, never Material UI or a workspace but core and storage', () => {
+  it('imports only what its package declares, never Material UI or a workspace but core, storage and agent', () => {
     const problems = sourceFiles().flatMap((file) =>
       specifiers(readFileSync(file, 'utf8')).flatMap((specifier) => {
         const reason = problem(file, specifier);
@@ -76,7 +76,7 @@ describe('ux/webapp-v2 stays self-contained', () => {
     expect(problems).toEqual([]);
   });
 
-  it('depends on no Material UI and no workspace but core and storage', () => {
+  it('depends on no Material UI and no workspace but core, storage and agent', () => {
     const forbidden = [...declared].filter(
       (name) => name.startsWith('@mui/') || (workspaceNames.has(name) && !allowedWorkspaces.has(name)),
     );

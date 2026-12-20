@@ -1,5 +1,4 @@
-import type { StudyAgent } from '../agent/agent';
-import type { AgentStorage } from '../agent/context';
+import type { AgentStorage, StudyAgent } from '@memorylab/agent';
 import { contentApiUrl } from '../auth/config';
 import { quizSaved } from './record';
 import type { QuizRecord } from './types';

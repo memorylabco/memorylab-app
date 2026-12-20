@@ -1,3 +1,4 @@
+import { completionReply, fakeAiEndpoint, finishingReply, streamReply, type AiReply } from '@memorylab/agent/test/fakeAiEndpoint';
 import { initializeReviewData, type ContentDocument } from '@memorylab/core';
 import { documentsToPush, getDocument, reviews, storePull, type Database } from '@memorylab/storage';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
@@ -6,7 +7,6 @@ import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { completionReply, fakeAiEndpoint, finishingReply, streamReply, type AiReply } from '../agent/test/fakeAiEndpoint';
 import { AuthProvider } from '../auth/AuthProvider';
 import { contentApiUrl } from '../auth/config';
 import { ToastProvider } from '../components/Toast';
@@ -94,6 +94,7 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ce
   const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
   const userId = signedInId(firebase);
   ai = fakeAiEndpoint(contentApiUrl, (token) => firebase.verifyIdToken(token)?.id === userId);
+  vi.stubGlobal('fetch', ai.fetch);
   const { db, storage, refuseNextRead } = testStorage();
   seed(db, userId);
   const router = createMemoryRouter(routes, { initialEntries: [path] });

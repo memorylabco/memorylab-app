@@ -1,7 +1,7 @@
+import { aiClient } from '@memorylab/agent/ai';
 import type { NoteRef } from '@memorylab/core';
 import { useMemo, useState } from 'react';
 
-import { aiClient } from '../agent/ai';
 import { useAuth } from '../auth/AuthProvider';
 import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
@@ -62,7 +62,7 @@ export function useNoteSuggestions({
 
   const suggested = useAskOnPause(isNew && ready, text, read, (note, signal) => ask(null, note, signal));
   const related = useAskOnPause(isNew && ready, text, read, (note, signal) => {
-    const ai = aiClient({ baseUrl: contentApiUrl, idToken: signedIn!.idToken });
+    const ai = aiClient(authorisedFetch(contentApiUrl, signedIn!.idToken));
     return suggestLinks(storage, userId, id, note, ai, signal);
   });
 

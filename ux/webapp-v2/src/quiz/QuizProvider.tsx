@@ -1,7 +1,8 @@
+import { aiClient, type Ai } from '@memorylab/agent/ai';
 import { createContext, lazy, Suspense, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { aiClient, type Ai } from '../agent/ai';
 import { useAuth } from '../auth/AuthProvider';
+import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
 import { useStorage } from '../storage/StorageProvider';
 import { textOnScreen } from '../studyAi/onScreen';
@@ -80,7 +81,7 @@ export function QuizProvider({ children, onOpenThread }: { children: ReactNode; 
           return null;
         }
         setUnopened(null);
-        const ai = aiClient({ baseUrl: contentApiUrl, idToken: user.idToken });
+        const ai = aiClient(authorisedFetch(contentApiUrl, user.idToken));
         const questions = writeQuestions(ai, material);
         // The card reports a failure; this keeps it from being unhandled before the card has mounted.
         questions.catch(() => {});

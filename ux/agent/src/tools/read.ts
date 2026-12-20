@@ -2,7 +2,7 @@ import { stripNoteLinks, type ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from '../context';
 import { ownDocument } from '../context';
-import { pageContentText, pagePlainText } from '../../pages/pageContent';
+import { pageContentText, pagePlainText } from '@memorylab/core';
 import { boolean, defineTool, string, strings } from './define';
 
 const SEARCH_LIMIT = 5;

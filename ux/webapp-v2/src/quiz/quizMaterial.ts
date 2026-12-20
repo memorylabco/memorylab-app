@@ -1,7 +1,6 @@
-import { stripNoteLinks, type ContentDocument } from '@memorylab/core';
+import { pageContentText, pagePlainText, stripNoteLinks, type ContentDocument } from '@memorylab/core';
 import { allNotes, getDocument, notesByDeck, type Database } from '@memorylab/storage';
 
-import { pageContentText, pagePlainText } from '../pages/pageContent';
 import type { MaterialItem, MaterialKind, OtherNote, QuizMaterial, QuizScope } from './types';
 
 /** A note or page as its open editor shows it, saved or not. */

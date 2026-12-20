@@ -3,7 +3,7 @@ import { content } from '@memorylab/storage/schema';
 import { and, eq, sql } from 'drizzle-orm';
 
 import { sameText, type NoteText, type NoteTextSaved } from '../notes/noteText';
-import { pageContentText } from './pageContent';
+import { pageContentText } from '@memorylab/core';
 
 export type PageSaveOptions = { bases: NoteText[]; mayCreate: boolean; parentId: string | null };
 

@@ -31,9 +31,9 @@ it('loads the Study AI agent and LangChain only once the panel opens, never with
   visit('index.html');
   const atStart = [...loaded].flatMap((key) => sources(manifest[key]!));
   const agentChunk = Object.values(manifest).find((chunk) =>
-    chunk.file.endsWith('.js') && sources(chunk).some((source) => source.endsWith('src/agent/agent.ts')),
+    chunk.file.endsWith('.js') && sources(chunk).some((source) => source.endsWith('agent/src/agent.ts')),
   );
 
   expect(agentChunk, 'the agent is in no chunk').toBeDefined();
-  expect(atStart.filter((source) => source.includes('@langchain/') || source.endsWith('src/agent/agent.ts'))).toEqual([]);
+  expect(atStart.filter((source) => source.includes('@langchain/') || source.endsWith('agent/src/agent.ts'))).toEqual([]);
 }, 180_000);

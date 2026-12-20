@@ -1,3 +1,4 @@
+import { completionReply, streamReply, type AiReply } from '@memorylab/agent/test/fakeAiEndpoint';
 import { createDocument, createNote, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -6,7 +7,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { act } from 'react';
 
-import { completionReply, streamReply, type AiReply } from '../agent/test/fakeAiEndpoint';
 import { ai, ask, COMPLETION, goOffline, openApp, openStudyAi, panel, selectText, STREAM } from './test/studyAiApp';
 
 // The panel and the agent load when the panel first opens; compiling them once here keeps that out of each test's time.

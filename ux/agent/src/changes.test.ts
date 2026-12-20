@@ -1,11 +1,11 @@
 // @vitest-environment node
-import { syncContent } from '@memorylab/storage';
+import { editNote, syncContent, type Database } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest, type ContentServer } from '@memorylab/storage/test/contentServer';
 import { and, eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
-import type { AppliedBatch } from './changes';
+import { undoStudyAiChanges, type AppliedBatch } from './changes';
 import { createStudyAgent } from './agent';
 import { streamReply } from './test/fakeAiEndpoint';
 import { agent, ai, context, db, reply, seedDeck, seedNote, startThread, storage, stored, useAgentHarness, userId } from './test/harness';
@@ -42,7 +42,7 @@ async function apply(threadId: string, review: Review, approve = review.plans!.m
   return batch;
 }
 
-const undo = (batch: AppliedBatch) => storage.write('undoStudyAiChanges', userId!, batch.changes);
+const undo = async (batch: AppliedBatch) => db.transaction((tx) => undoStudyAiChanges(tx as unknown as Database, userId!, batch.changes));
 
 const sync = (server: ContentServer) => syncContent(db, userId!, serverRequest(() => server));
 
@@ -240,7 +240,7 @@ describe('Undo', () => {
     const review = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
     const batch = await apply(threadId, review);
     const created = notesTitled('Spindles')[0]!.id;
-    await storage.write('editNote', userId!, created, { title: 'Spindles', content: 'Bursts in N2, 11–16 Hz.' });
+    editNote(db, userId!, created, { title: 'Spindles', content: 'Bursts in N2, 11–16 Hz.' });
 
     expect(await undo(batch!)).toEqual({ kept: 1 });
 

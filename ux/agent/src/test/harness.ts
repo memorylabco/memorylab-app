@@ -1,14 +1,16 @@
-import { createDocument, type Database } from '@memorylab/storage';
+import { createDocument, openDatabase, type Database } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
+import Sqlite from 'better-sqlite3';
 import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 import { createStudyAgent, type StudyAgent } from '../agent';
 import { aiClient } from '../ai';
-import type { AgentContext, AgentStorage } from '../context';
+import type { AgentContext } from '../context';
+import { databaseStorage, type AgentStorage } from '../storage';
 import { agentTools } from '../tools';
 import { fakeAiEndpoint, type AiReply } from './fakeAiEndpoint';
-import { nodeStorage } from './nodeStorage';
 
 export const API = 'https://api.test/api';
 
@@ -30,15 +32,17 @@ export function signIn(id: string | null) {
 /** Gives each test its own database, signed-in user, fake AI endpoint and agent. */
 export function useAgentHarness() {
   beforeEach(() => {
-    ({ db, storage } = nodeStorage());
+    db = openDatabase(drizzle(new Sqlite(':memory:'), { schema }) as unknown as Database);
+    storage = databaseStorage(db);
     signIn(newUser());
     ai = fakeAiEndpoint(API, 'test-token');
-    context = { storage, userId: () => userId, ai: aiClient({ baseUrl: API, idToken: async () => 'test-token' }) };
+    const send = (path: string, init: RequestInit) =>
+      ai.fetch(`${API}${path}`, { ...init, headers: { ...(init.headers as Record<string, string>), 'X-USER-AUTH': 'test-token' } });
+    context = { storage, userId: () => userId, ai: aiClient(send) };
     agent = createStudyAgent(context);
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 }

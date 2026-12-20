@@ -11,7 +11,7 @@ import {
   type RelatedNoteMatch,
 } from '@memorylab/core';
 
-import type { Ai } from '../agent/ai';
+import type { Ai } from '@memorylab/agent/ai';
 
 export const noteTitle = (note: ContentDocument) =>
   typeof note.title === 'string' && note.title.trim() ? note.title : 'Untitled note';

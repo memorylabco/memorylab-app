@@ -1,12 +1,12 @@
+import { WRITE_TOOLS } from '@memorylab/agent';
+import extensionThread from '@memorylab/agent/test/extensionThread.json';
+import { completionReply, finishingReply, generatingReply, streamReply } from '@memorylab/agent/test/fakeAiEndpoint';
 import { createDocument, createNote, getDocument, storePull, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WRITE_TOOLS } from '../agent/tools';
-import extensionThread from '../agent/test/extensionThread.json';
-import { completionReply, finishingReply, generatingReply, streamReply } from '../agent/test/fakeAiEndpoint';
 import {
   ai,
   ask,

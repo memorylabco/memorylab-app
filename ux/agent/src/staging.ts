@@ -39,10 +39,10 @@ export function stagingStorage(storage: AgentStorage) {
   const tools: AgentStorage = {
     read: (async (name: string, ...args: unknown[]) => {
       if (batch && name === 'getDocument') return staged(batch, args[0] as string, args[1] as string);
-      return storage.read(name as never, ...(args as [never]));
+      return (storage.read as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args);
     }) as AgentStorage['read'],
     write: (async (name: string, ...args: unknown[]) => {
-      if (!batch) return storage.write(name as never, ...(args as [never]));
+      if (!batch) return (storage.write as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args);
       if (!isStageable(name)) throw new Error(`No Study AI change ${name}`);
       const write: StagedWrite = { name, args: structuredClone(args) };
       batch.push(write);

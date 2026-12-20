@@ -1,5 +1,3 @@
-import { vi } from 'vitest';
-
 type ToolCall = { id: string; name: string; arguments: string };
 
 type Message = { role: string; content?: string; toolCallId?: string; toolCalls?: ToolCall[] };
@@ -128,13 +126,16 @@ export function completionReply(text: string): AiReply {
   return { response: Response.json({ text }), calls: [] };
 }
 
-/** The content API's completion endpoints, answering only a request it would accept with the replies queued for it. */
+/**
+ * The content API's completion endpoints, as a `fetch` that answers only a request the API would accept, with the
+ * replies queued for it.
+ */
 export function fakeAiEndpoint(baseUrl: string, token: string | ((token: string) => boolean)) {
   const accepts = typeof token === 'string' ? (sent: string) => sent === token : token;
   const queued: Record<string, AiReply[]> = {};
   const sent: AiRequest[] = [];
 
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+  async function fetch(url: string, init: RequestInit = {}): Promise<Response> {
     // fetch sends nothing on a signal already aborted.
     init.signal?.throwIfAborted();
     if (!url.startsWith(baseUrl)) return new Response('Not found', { status: 404 });
@@ -153,9 +154,10 @@ export function fakeAiEndpoint(baseUrl: string, token: string | ((token: string)
     const unoffered = next.calls.filter((name) => !body.tools?.some((t) => t.name === name));
     if (unoffered.length) throw new Error(`The request offers no ${unoffered.join(', ')} tool`);
     return typeof next.response === 'function' ? next.response(init.signal ?? undefined) : next.response;
-  });
+  }
 
   return {
+    fetch,
     sent,
     reply(path: string, reply: AiReply) {
       (queued[path] ??= []).push(reply);

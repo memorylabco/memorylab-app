@@ -1,8 +1,8 @@
 import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 
 import type { AiMessage } from './ai';
-import { recordText } from '../quiz/record';
-import type { QuizRecord } from '../quiz/types';
+import { recordText } from './quizRecord';
+import type { QuizRecord } from './quizRecord';
 import type { MessageAttachment } from './types';
 
 type QuizResult = { question: string; correctAnswer: string; userAnswer: string; index: number; total: number };

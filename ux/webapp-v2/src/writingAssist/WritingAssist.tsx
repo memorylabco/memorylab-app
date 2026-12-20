@@ -1,9 +1,10 @@
+import { aiClient } from '@memorylab/agent/ai';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
-import { aiClient } from '../agent/ai';
 import { useAuth } from '../auth/AuthProvider';
+import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
 import { Button } from '../components/Button';
 import { useToast } from '../components/Toast';
@@ -138,7 +139,7 @@ function Prompt({
     inFlight.current = controller;
     setRequest(next);
     setReply({ status: 'asking' });
-    const ai = aiClient({ baseUrl: contentApiUrl, idToken: user.idToken });
+    const ai = aiClient(authorisedFetch(contentApiUrl, user.idToken));
     const settle = (next: Reply) => {
       if (controller.signal.aborted || inFlight.current !== controller) return;
       inFlight.current = null;

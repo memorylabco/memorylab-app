@@ -1,8 +1,7 @@
-import type { Storage } from '../storage/storage';
 import type { Ai } from './ai';
+import type { AgentStorage } from './storage';
 
-/** The storage calls the agent makes, which the worker runs by name. */
-export type AgentStorage = Pick<Storage, 'read' | 'write'>;
+export type { AgentStorage } from './storage';
 
 export type AgentContext = {
   storage: AgentStorage;

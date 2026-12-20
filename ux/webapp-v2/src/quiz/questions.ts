@@ -1,4 +1,4 @@
-import type { Ai } from '../agent/ai';
+import type { Ai } from '@memorylab/agent/ai';
 import type { MarkPoint, Outcome, QuizMaterial, QuizOption, QuizQuestion } from './types';
 
 type Reply = {

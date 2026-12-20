@@ -1,5 +1,3 @@
-import { authorisedFetch } from '../auth/authorisedFetch';
-
 export type ToolCall = { id: string; name: string; arguments: string };
 
 /** A tool the model may call; `parameters` is its JSON Schema, as a string. */
@@ -19,15 +17,11 @@ export type Ai = {
   ): Promise<{ content: string; toolCalls: ToolCall[] | null }>;
 };
 
-export type AiOptions = {
-  /** The content API's address, ending in `/api`. */
-  baseUrl: string;
-  idToken(forceRefresh?: boolean): Promise<string>;
-};
+/** Sends a request to the content API as the signed-in user, by its path after `/api`. */
+export type ApiFetch = (path: string, init: RequestInit) => Promise<Response>;
 
-/** Calls the content API's completion endpoints as the signed-in user. */
-export function aiClient({ baseUrl, idToken }: AiOptions): Ai {
-  const send = authorisedFetch(baseUrl, idToken);
+/** Calls the content API's completion endpoints through `send`. */
+export function aiClient(send: ApiFetch): Ai {
   async function post(path: string, options: Completion, signal?: AbortSignal) {
     const response = await send(path, {
       method: 'POST',
