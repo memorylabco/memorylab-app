@@ -1,6 +1,6 @@
 import { connection, deckSwatches, type ContentDocument } from '@memorylab/core';
 
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 
 import { expect, test } from '../storage/browser/fixtures';
 
@@ -74,24 +74,22 @@ function eachFrame(graph: Locator, kind: 'pan' | 'zoom', pointerId = 0) {
 
 const median = (times: number[]) => [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]!;
 
-/** Collects the time between frames while `act` runs, in milliseconds. */
-async function frames(page: Page, act: () => Promise<void>) {
-  await page.evaluate(() => {
-    const times: number[] = [];
-    (window as unknown as { frameTimes: number[] }).frameTimes = times;
-    const each = (time: number) => {
-      times.push(time);
-      if ((window as unknown as { frameTimes?: number[] }).frameTimes === times) requestAnimationFrame(each);
-    };
-    requestAnimationFrame(each);
-  });
-  await act();
-  const times = await page.evaluate(() => {
-    const times = (window as unknown as { frameTimes: number[] }).frameTimes;
-    delete (window as unknown as { frameTimes?: number[] }).frameTimes;
-    return times;
-  });
-  return times.slice(1).map((time, i) => time - times[i]!);
+/**
+ * Records, in the page, the time of each frame the graph draws from the first with every note until it comes to rest,
+ * as it marks itself busy or not, so the times don't depend on how often the test looks.
+ */
+function recordSettling(label: string) {
+  const record = { frames: [] as number[], settled: false };
+  (window as unknown as { settling: typeof record }).settling = record;
+  new MutationObserver((changes) => {
+    for (const { target } of changes) {
+      if (!(target instanceof HTMLCanvasElement) || record.settled) continue;
+      const busy = target.getAttribute('aria-busy') === 'true';
+      if (busy && target.getAttribute('aria-label') !== label) continue;
+      if (busy || record.frames.length > 0) record.frames.push(performance.now());
+      record.settled = !busy && record.frames.length > 0;
+    }
+  }).observe(document, { subtree: true, attributeFilter: ['aria-busy'] });
 }
 
 /** How many of the canvas's pixels are drawn on, and a hash of them, so a test sees that it was drawn and that it moved. */
@@ -107,11 +105,11 @@ function pixels(graph: Locator) {
   });
 }
 
-test('a graph of 2,000 notes and 4,000 connections opens at once, settles within 3 s on a laptop, and pans and zooms without stalling', async ({ tabs, browserName }) => {
-  test.skip(browserName === 'firefox', 'Firefox settles it in 2.5 to 4 s on a laptop that settles it in 2 s in Chromium and WebKit.');
+test('a graph of 2,000 notes and 4,000 connections opens at once, settles within 3 s on a Mac, and pans and zooms without stalling', async ({ tabs, context, browserName }) => {
+  test.skip(browserName === 'firefox', 'Firefox settles it in 2.5 to 4 s on a Mac that settles it in 2 s in Chromium and WebKit.');
   test.skip(
-    browserName === 'webkit' && !!process.env.CI,
-    'WebKit on Linux, without a GPU, takes 150 ms or more to draw each frame of this graph, so it neither settles in time nor pans at ten frames a second.',
+    browserName === 'webkit' && process.platform !== 'darwin',
+    'WebKit on Linux, as on CI, draws without a GPU, taking 150 ms or more a frame, so it neither settles in time nor pans at ten frames a second.',
   );
   test.setTimeout(120_000);
   const harness = await tabs.open({ user: 'alice' });
@@ -119,6 +117,7 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles within
   await harness.write('storePull', 'alice', library('alice'), { token: null });
   await harness.close();
 
+  await context.addInitScript(recordSettling, 'Graph of 2000 notes');
   const started = Date.now();
   const tab = await tabs.openApp('/connections');
   const graph = tab.page.getByRole('img', { name: /^Graph of/ });
@@ -127,8 +126,10 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles within
   await expect.poll(async () => (await pixels(graph)).drawn, { timeout: 30_000, intervals: [50] }).toBeGreaterThan(5000);
   const opened = Date.now() - started;
   await expect(tab.page.getByRole('list', { name: 'Connections in the graph' }).getByRole('listitem')).toHaveCount(lines);
-  const settling = await frames(tab.page, () => expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 }));
-  const settled = Date.now() - started;
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
+  const drawn = await tab.page.evaluate(() => (window as unknown as { settling: { frames: number[] } }).settling.frames);
+  const settled = drawn.at(-1)! - drawn[0]!;
+  const settling = drawn.slice(1).map((time, i) => time - drawn[i]!);
 
   const box = (await graph.boundingBox())!;
   await graph.evaluate((canvas) =>
@@ -147,7 +148,7 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles within
   const summary = (times: number[]) => `${times.length} frames, median ${median(times).toFixed(1)} ms, slowest ${Math.max(...times).toFixed(1)} ms`;
   test.info().annotations.push(
     { type: 'opened', description: `${opened} ms` },
-    { type: 'settled', description: `${settled} ms, ${settled - opened} ms after it was drawn` },
+    { type: 'settled', description: `${Math.round(settled)} ms after it was first drawn` },
     { type: 'settling', description: summary(settling) },
     { type: 'panning', description: summary(panned) },
     { type: 'zooming', description: summary(zoomed) },
@@ -158,6 +159,6 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles within
   // Below ten frames a second, the graph no longer follows the hand.
   expect(median(panned)).toBeLessThan(100);
   expect(median(zoomed)).toBeLessThan(100);
-  // CI's runners draw without a GPU and run other tests alongside, so they take about four times as long as a laptop.
-  expect(settled - opened).toBeLessThan(process.env.CI ? 15_000 : 3_000);
+  // Linux, as on CI, draws without a GPU, and takes four or five times as long as a Mac.
+  expect(settled).toBeLessThan(process.platform === 'darwin' ? 3_000 : 15_000);
 });
