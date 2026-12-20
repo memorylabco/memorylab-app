@@ -8,6 +8,7 @@ import {
   type Database,
 } from '@memorylab/storage';
 import { router } from 'expo-router';
+import { sql } from 'drizzle-orm';
 import { AppState, Dimensions, type AppStateStatus } from 'react-native';
 import { act, fireEvent, renderRouter, screen, within } from './test/router';
 
@@ -25,6 +26,7 @@ let db: Database;
 beforeEach(async () => {
   jest.useFakeTimers({ now });
   db = await openAppDatabase();
+  db.run(sql`drop trigger if exists full_disk`);
   db.delete(content).run();
   await signedIn();
 });
@@ -399,6 +401,32 @@ test('a rating leaves the note and its review document for that day both waiting
     date: '2026-03-01',
     rating: 'Hard',
   });
+});
+
+test('a rating that fails to save says so, keeps the card with its ratings, and saves on the next tap', async () => {
+  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
+  note('b', { flashcard: { front: 'Q2', back: 'A2' } });
+  await openRevise();
+  await startSession();
+  const first = noteTitle();
+  const due = getDocument(db, user.id, first)!.reviewData;
+  db.run(sql`create trigger full_disk before update on content begin select raise(fail, 'database or disk is full'); end`);
+  await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+
+  await fireEvent.press(screen.getByRole('button', { name: /^Hard,/ }));
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Memory Lab couldn’t save this review. Try again.');
+  expect(screen.getByText('Card 1 of 2')).toBeVisible();
+  expect(noteTitle()).toBe(first);
+  expect(getDocument(db, user.id, first)?.reviewData).toEqual(due);
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press(screen.getByRole('button', { name: /^Easy,/ }));
+
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('Card 2 of 2')).toBeVisible();
+  expect(getDocument(db, user.id, `review-${first}-${localDate(now)}`)).toMatchObject({ rating: 'Easy' });
+  await answerEveryCard();
+  expect(screen.getByLabelText('2 easy, 0 hard')).toBeVisible();
 });
 
 test('a note rated again the same day, after another device brought it back, keeps one review document with the later rating', async () => {
