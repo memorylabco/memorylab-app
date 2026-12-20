@@ -2,7 +2,7 @@ import type { ContentDocument } from '@memorylab/core';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { vi } from 'vitest';
 
-// v1's schemas, as ux/shared/offlineDb in mono declares them.
+// The schemas v1 made its collections with.
 const contentSchema = {
   version: 0,
   primaryKey: 'id',

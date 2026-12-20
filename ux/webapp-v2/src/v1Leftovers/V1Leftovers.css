@@ -4,6 +4,12 @@
   gap: var(--space-18);
 }
 
+.ml-signin-card .ml-v1-leftovers h1 {
+  font-size: 24px;
+  line-height: 30px;
+  letter-spacing: normal;
+}
+
 .ml-v1-leftovers .ml-signin-heading p {
   margin: 0;
   font-size: var(--text-15);
