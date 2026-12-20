@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 
 import { createSyncTables, finishFirstSync } from '../sync/syncStatus';
 import { workerSync, type WorkerSync } from '../sync/workerSync';
+import { createV1LeftoversTables } from '../v1Leftovers/leftovers';
 import { accountOf, createAccountTables, haltAccount, isHalted, removeAccount, resumeAccount, signInAccount } from './accounts';
 import { reads, unseenWrites, writes } from './calls';
 import type { Broadcast, Call, Reply, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
@@ -196,6 +197,7 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
   opened.run(sql`delete from applied_writes where at < ${Date.now() - 2 * writeLifeMs}`);
   createSyncTables(opened);
   createAccountTables(opened);
+  createV1LeftoversTables(opened);
   db = opened;
   return db;
 }

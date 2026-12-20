@@ -1,0 +1,308 @@
+import type { ContentDocument } from '@memorylab/core';
+import { documentsToPush, getDocument, storePull } from '@memorylab/storage';
+import { IDBFactory } from 'fake-indexeddb';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, test, vi } from 'vitest';
+
+import { finishFirstSync } from '../sync/syncStatus';
+import { FakeFirebase } from '../test/fakeFirebase';
+import { closeApps, findApp, openApp, queryApp } from '../test/renderApp';
+import { testStorage } from '../test/testStorage';
+import { databaseNames, v1Browser, v1GuestSession, v1SignInOverGuest } from '../test/v1Browser';
+
+const offerHeading = 'Notes from the old Memory Lab';
+
+/** A browser where ada is signed in to v2, with the server's copy of her account. */
+function v2Browser(options: { firstSyncFinished?: boolean } = {}) {
+  const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
+  let ada = '';
+  firebase.onUserChanged((user) => (ada = user!.id))();
+  return { firebase, ada, ...testStorage(options) };
+}
+
+const serverCopy = (userId: string, id: string, fields: Record<string, unknown>): ContentDocument => ({
+  id,
+  userId,
+  contentType: 'note',
+  createdAt: 100,
+  updatedAt: 100,
+  _deleted: false,
+  serverEtag: `"${id}-etag"`,
+  ...fields,
+});
+
+/** ada's account on the server: a deck, and two notes in it. */
+const adasAccount = (ada: string) => [
+  serverCopy(ada, 'biology', { contentType: 'deck', title: 'Biology' }),
+  serverCopy(ada, 'cells', { title: 'Cells', content: 'The unit of life', topicId: 'biology' }),
+  serverCopy(ada, 'mitosis', { title: 'Mitosis', content: 'Cell division', topicId: 'biology' }),
+];
+
+const offered = () => within(screen.getByRole('list', { name: 'Notes' })).getAllByRole('checkbox');
+
+afterEach(() => {
+  closeApps();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+test('offers the guest notes v1 kept in this browser, with their decks', async () => {
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'spanish', userId: 'guest-1', contentType: 'deck', title: 'Spanish' });
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello', topicId: 'spanish' });
+  await v1.insert({ id: 'adios', userId: 'guest-1', contentType: 'note', title: 'Adiós', content: 'Goodbye' });
+  await v1.close();
+
+  openApp('/', v2.firebase, v2.storage);
+
+  expect(await screen.findByRole('heading', { name: offerHeading })).toBeInTheDocument();
+  expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Adiós', 'Hola']);
+  expect(screen.getByRole('listitem', { name: 'Hola' })).toHaveTextContent('Spanish');
+  expect(screen.getByRole('listitem', { name: 'Adiós' })).toHaveTextContent('Ungrouped');
+  expect(queryApp()).not.toBeInTheDocument();
+});
+
+test('offers the notes v1 edited later than the account’s copy, and not those it sent or another account’s', async () => {
+  const v2 = v2Browser();
+  storePull(v2.db, v2.ada, adasAccount(v2.ada), { token: 'ada' });
+  const v1 = await v1Browser();
+  await v1.sync(v2.ada, adasAccount(v2.ada));
+  await v1.edit('cells', { title: 'Cells, edited offline' });
+  await v1.sync('bob', [serverCopy('bob', 'bobs', { title: 'Bob’s note' })]);
+  await v1.edit('bobs', { title: 'Bob’s note, edited offline' });
+  await v1.insert({ id: 'new', userId: v2.ada, contentType: 'note', title: 'Written offline', content: '', topicId: 'biology' });
+  await v1.close();
+
+  openApp('/', v2.firebase, v2.storage);
+
+  await screen.findByRole('heading', { name: offerHeading });
+  expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Cells, edited offline', 'Written offline']);
+  expect(screen.getByRole('listitem', { name: 'Cells, edited offline' })).toHaveTextContent('Biology');
+});
+
+test('doesn’t offer a note v1 deleted, or one the account has changed since', async () => {
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  await v1.sync(v2.ada, adasAccount(v2.ada));
+  await v1.edit('cells', { title: 'Cells, edited offline' });
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'gone', userId: 'guest-1', contentType: 'note', title: 'Deleted as a guest', content: '' });
+  await v1.remove('gone');
+  await v1.insert({ id: 'kept', userId: 'guest-1', contentType: 'note', title: 'Kept as a guest', content: '' });
+  await v1.close();
+  // Edited on another device after v1's edit.
+  const later = { title: 'Cells, from the phone', updatedAt: Date.now() + 1000 };
+  storePull(v2.db, v2.ada, adasAccount(v2.ada).map((doc) => (doc.id === 'cells' ? { ...doc, ...later } : doc)), { token: 'ada' });
+
+  openApp('/', v2.firebase, v2.storage);
+
+  await screen.findByRole('heading', { name: offerHeading });
+  expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Kept as a guest']);
+});
+
+test('waits for the account’s first sync, so the notes it already has aren’t offered', async () => {
+  const v2 = v2Browser({ firstSyncFinished: false });
+  const v1 = await v1Browser();
+  await v1.sync(v2.ada, adasAccount(v2.ada));
+  await v1.edit('cells', { title: 'Cells, edited offline' });
+  await v1.close();
+  openApp('/', v2.firebase, v2.storage);
+  await screen.findByRole('heading', { name: 'Getting your notes' });
+
+  await act(async () => {
+    await v2.storage.write('storePull', v2.ada, adasAccount(v2.ada), { token: 'ada' });
+    finishFirstSync(v2.db, v2.ada);
+    await v2.storage.write('storePull', v2.ada, [], { token: 'ada' });
+  });
+
+  await screen.findByRole('heading', { name: offerHeading });
+  expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Cells, edited offline']);
+});
+
+test('saves the notes kept to the account, with their decks, for the next sync to send, and not the ones dropped', async () => {
+  const user = userEvent.setup();
+  const v2 = v2Browser();
+  storePull(v2.db, v2.ada, adasAccount(v2.ada), { token: 'ada' });
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'spanish', userId: 'guest-1', contentType: 'deck', title: 'Spanish' });
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello', topicId: 'spanish', tags: ['greeting'] });
+  await v1.insert({ id: 'adios', userId: 'guest-1', contentType: 'note', title: 'Adiós', content: 'Goodbye', topicId: 'spanish' });
+  await v1.sync(v2.ada, adasAccount(v2.ada));
+  await v1.edit('cells', { title: 'Cells, edited offline' });
+  await v1.close();
+  openApp('/', v2.firebase, v2.storage);
+  await screen.findByRole('heading', { name: offerHeading });
+
+  await user.click(screen.getByRole('checkbox', { name: 'Adiós' }));
+  await user.click(screen.getByRole('button', { name: 'Add 2 notes' }));
+
+  await findApp();
+  const sending = new Map(documentsToPush(v2.db, v2.ada).map((doc) => [doc.id, doc]));
+  expect([...sending.keys()].sort()).toEqual(['cells', 'hola', 'spanish']);
+  expect(sending.get('hola')).toMatchObject({ userId: v2.ada, title: 'Hola', content: 'Hello', topicId: 'spanish', tags: ['greeting'] });
+  expect(sending.get('spanish')).toMatchObject({ userId: v2.ada, contentType: 'deck', title: 'Spanish' });
+  // Sent with the ETag of the account's copy, which v1's edit is later than.
+  expect(sending.get('cells')).toMatchObject({ title: 'Cells, edited offline', serverEtag: '"cells-etag"', topicId: 'biology' });
+  expect(getDocument(v2.db, v2.ada, 'adios')).toBeUndefined();
+});
+
+test('once the person has chosen, deletes v1’s database and doesn’t offer the notes again', async () => {
+  const user = userEvent.setup();
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  await v1.close();
+  openApp('/', v2.firebase, v2.storage);
+  await screen.findByRole('heading', { name: offerHeading });
+
+  await user.click(screen.getByRole('button', { name: 'Don’t add them' }));
+
+  await findApp();
+  expect(getDocument(v2.db, v2.ada, 'hola')).toBeUndefined();
+  await waitFor(async () => expect(await databaseNames()).toEqual([]));
+  closeApps();
+  openApp('/', v2.firebase, v2.storage);
+  await findApp();
+  expect(screen.queryByRole('heading', { name: offerHeading })).not.toBeInTheDocument();
+});
+
+test('opens the app, offering nothing, in a browser without v1’s database', async () => {
+  const v2 = v2Browser();
+  vi.stubGlobal('indexedDB', new IDBFactory());
+
+  openApp('/', v2.firebase, v2.storage);
+
+  await findApp();
+  expect(screen.queryByRole('heading', { name: offerHeading })).not.toBeInTheDocument();
+});
+
+test('deletes a v1 database with nothing left to offer, and opens the app', async () => {
+  const v2 = v2Browser();
+  storePull(v2.db, v2.ada, adasAccount(v2.ada), { token: 'ada' });
+  const v1 = await v1Browser();
+  await v1.sync(v2.ada, adasAccount(v2.ada));
+  await v1.close();
+  expect(await databaseNames()).not.toEqual([]);
+
+  openApp('/', v2.firebase, v2.storage);
+
+  await findApp();
+  expect(screen.queryByRole('heading', { name: offerHeading })).not.toBeInTheDocument();
+  await waitFor(async () => expect(await databaseNames()).toEqual([]));
+});
+
+test('offers no notes of an account v1 never synced, only the guest’s and the signed-in account’s', async () => {
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  await v1.insert({ id: 'carols', userId: 'carol', contentType: 'note', title: 'Carol’s note', content: 'Private' });
+  await v1.insert({ id: 'mine', userId: v2.ada, contentType: 'note', title: 'Written offline', content: '' });
+  await v1.close();
+
+  openApp('/', v2.firebase, v2.storage);
+
+  await screen.findByRole('heading', { name: offerHeading });
+  expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Hola', 'Written offline']);
+});
+
+test('offers the notes of the guest an account signed in over, while v1 waited to ask about them', async () => {
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  v1SignInOverGuest('guest-1', 'bob');
+  await v1.close();
+
+  openApp('/', v2.firebase, v2.storage);
+
+  await screen.findByRole('heading', { name: offerHeading });
+  expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Hola']);
+});
+
+test('a choice in one tab takes the offer away in the others, and adds nothing more from them', async () => {
+  const user = userEvent.setup();
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  await v1.close();
+  const first = openApp('/', v2.firebase, v2.storage);
+  const second = openApp('/', v2.firebase, v2.storage);
+  await within(first.container).findByRole('heading', { name: offerHeading });
+  await within(second.container).findByRole('heading', { name: offerHeading });
+
+  await user.click(within(first.container).getByRole('button', { name: 'Don’t add them' }));
+
+  await waitFor(() => expect(within(second.container).queryByRole('heading', { name: offerHeading })).not.toBeInTheDocument());
+  expect(getDocument(v2.db, v2.ada, 'hola')).toBeUndefined();
+});
+
+test('once the person has chosen, opens the app while v1’s database waits to be deleted', async () => {
+  const user = userEvent.setup();
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  await v1.close();
+  // A v1 tab still open, which holds off the deletion.
+  const open = indexedDB.open('rxdb-dexie-memorylab--0--content');
+  const held = await new Promise<IDBDatabase>((resolve) => (open.onsuccess = () => resolve(open.result)));
+  openApp('/', v2.firebase, v2.storage);
+  await screen.findByRole('heading', { name: offerHeading });
+  await user.click(screen.getByRole('button', { name: 'Don’t add them' }));
+  await findApp();
+  closeApps();
+
+  openApp('/', v2.firebase, v2.storage);
+
+  await findApp();
+  expect(screen.queryByRole('heading', { name: offerHeading })).not.toBeInTheDocument();
+  held.close();
+});
+
+test('a tab still finding the notes when another tab chooses doesn’t offer them', async () => {
+  const user = userEvent.setup();
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  await v1.close();
+  const first = openApp('/', v2.firebase, v2.storage);
+  await within(first.container).findByRole('heading', { name: offerHeading });
+  const release = v2.holdReads('v1Offer');
+  const second = openApp('/', v2.firebase, v2.storage);
+  await waitFor(() => expect(release.waiting()).toBeGreaterThan(0));
+
+  await user.click(within(first.container).getByRole('button', { name: 'Don’t add them' }));
+  await waitFor(async () => expect(await databaseNames()).toEqual([]));
+  release();
+
+  await waitFor(() => expect(within(second.container).getByRole('navigation', { name: 'Main' })).toBeInTheDocument());
+  expect(within(second.container).queryByRole('heading', { name: offerHeading })).not.toBeInTheDocument();
+});
+
+test('of two tabs choosing at once, only the first choice is kept', async () => {
+  const user = userEvent.setup();
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  await v1.close();
+  const first = openApp('/', v2.firebase, v2.storage);
+  const second = openApp('/', v2.firebase, v2.storage);
+  await within(first.container).findByRole('heading', { name: offerHeading });
+  await within(second.container).findByRole('heading', { name: offerHeading });
+  const release = v2.hold();
+
+  await user.click(within(first.container).getByRole('button', { name: 'Don’t add them' }));
+  await user.click(within(second.container).getByRole('button', { name: 'Add 1 note' }));
+  release();
+
+  await waitFor(() => expect(within(second.container).getByRole('navigation', { name: 'Main' })).toBeInTheDocument());
+  expect(getDocument(v2.db, v2.ada, 'hola')).toBeUndefined();
+});

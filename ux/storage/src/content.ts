@@ -346,6 +346,28 @@ export function putDocument(db: Database, doc: NewDocument): ContentDocument {
   return updateDocument(db, doc.userId, doc.id, { ...doc, _deleted: false });
 }
 
+/**
+ * Saves a copy of a document kept in another store as this phone's latest edit of it, in place of the one this phone
+ * holds, deleted or not. The ETag is the held copy's, as the server last sent it here.
+ */
+export function replaceDocument(db: Database, userId: string, copy: ContentDocument): ContentDocument {
+  const { serverEtag: _, ...fields } = copy;
+  const held = stored(db, userId, copy.id);
+  const replaced: ContentDocument = {
+    ...fields,
+    ...(typeof held?.serverEtag === 'string' ? { serverEtag: held.serverEtag } : {}),
+    userId,
+    createdAt: typeof copy.createdAt === 'number' ? copy.createdAt : Date.now(),
+    updatedAt: Date.now(),
+    _deleted: false,
+  };
+  db.insert(content)
+    .values(columnsOf(replaced))
+    .onConflictDoUpdate({ target: [content.userId, content.id], set: columnsOf(replaced) })
+    .run();
+  return replaced;
+}
+
 /** Saves a rating of a note: its next review, that day's review document and the review day, in one write. */
 export function saveRating(
   db: Database,

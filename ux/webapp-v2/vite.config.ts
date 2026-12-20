@@ -30,7 +30,8 @@ export default defineConfig(({ mode }) => ({
     environment: 'jsdom',
     css: true,
     setupFiles: ['./src/test/oneReact.ts', './src/test/setup.ts', './src/test/layout.ts'],
-    // So Study AI's tests run LangChain on the browser's stand-in for AsyncLocalStorage too.
-    server: { deps: { inline: [/@langchain\//] } },
+    // So Study AI's tests run LangChain on the browser's stand-in for AsyncLocalStorage too, and a test can make
+    // v1's database afresh: RxDB keeps every Dexie database it opened for the life of its module.
+    server: { deps: { inline: [/@langchain\//, /\/rxdb\//] } },
   },
 }));
