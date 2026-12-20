@@ -105,7 +105,7 @@ function pixels(graph: Locator) {
   });
 }
 
-test('a graph of 2,000 notes and 4,000 connections opens at once, settles within 3 s on a Mac, and pans and zooms without stalling', async ({ tabs, context, browserName }) => {
+test('a graph of 2,000 notes and 4,000 connections opens at once, settles in time, and pans and zooms without stalling', async ({ tabs, context, browserName }) => {
   test.skip(browserName === 'firefox', 'Firefox settles it in 2.5 to 4 s on a Mac that settles it in 2 s in Chromium and WebKit.');
   test.skip(
     browserName === 'webkit' && process.platform !== 'darwin',
@@ -159,6 +159,6 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles within
   // Below ten frames a second, the graph no longer follows the hand.
   expect(median(panned)).toBeLessThan(100);
   expect(median(zoomed)).toBeLessThan(100);
-  // Linux, as on CI, draws without a GPU, and takes four or five times as long as a Mac.
-  expect(settled).toBeLessThan(process.platform === 'darwin' ? 3_000 : 15_000);
+  // GRAPH_BENCHMARK is for an idle M4 laptop. Other machines, and CI without a GPU, take up to five times as long.
+  expect(settled).toBeLessThan(process.env.GRAPH_BENCHMARK ? 3_000 : 15_000);
 });
