@@ -131,6 +131,11 @@ int main(int argc, char **argv) {
     std::cerr << error.getMessage() << "\n" << error.getStack() << std::endl;
     return 1;
   }
+  // A script that stalls leaves nothing to run, so only one that says how it finished passes.
   auto code = global.getProperty(rt, "__exitCode");
-  return code.isNumber() ? (int)code.getNumber() : 0;
+  if (!code.isNumber()) {
+    std::cerr << "The script stopped without setting __exitCode." << std::endl;
+    return 1;
+  }
+  return (int)code.getNumber();
 }

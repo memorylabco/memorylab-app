@@ -116,10 +116,15 @@ async function turn() {
   check(stopped === 'Still ', 'stops a reply part-way when asked');
 }
 
+const finished = (code: number) => ((globalThis as { __exitCode?: number }).__exitCode = code);
+
 turn().then(
-  () => print('Study AI ran a turn on Hermes.'),
+  () => {
+    print('Study AI ran a turn on Hermes.');
+    finished(0);
+  },
   (error: unknown) => {
     print(error instanceof Error ? `${error.message}\n${error.stack}` : String(error));
-    (globalThis as { __exitCode?: number }).__exitCode = 1;
+    finished(1);
   },
 );
