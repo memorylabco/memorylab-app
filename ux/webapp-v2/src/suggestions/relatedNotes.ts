@@ -1,7 +1,7 @@
+import type { Ai } from '@memorylab/agent/ai';
 import type { NoteRef } from '@memorylab/core';
 import type { Editor } from '@tiptap/react';
 
-import type { Ai } from '../agent/ai';
 import { wrapWithBrackets } from '../editor/noteLink';
 import { relatedByMeaning } from '../linkPicker/notes';
 import type { Storage } from '../storage/storage';

@@ -3,8 +3,8 @@ import * as schema from '@memorylab/storage/schema';
 import Sqlite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 
-import type { AgentStorage } from '../context';
-import { reads, writes } from '../../storage/calls';
+import { reads, writes } from '../storage/calls';
+import type { Storage } from '../storage/storage';
 
 type StorageFunction = (db: Database, ...args: unknown[]) => unknown;
 
@@ -23,7 +23,7 @@ export function nodeStorage() {
     return structuredClone(db.transaction((tx) => write(tx as unknown as Database, ...sent)) ?? null);
   }
 
-  const storage: AgentStorage = {
+  const storage: Pick<Storage, 'read' | 'write'> = {
     read: async (name, ...args) => call(name, args) as never,
     write: async (name, ...args) => call(name, args) as never,
   };

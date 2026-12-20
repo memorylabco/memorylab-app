@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { pageContentOf, pageContentText, pagePlainText, type ContentDocument } from '@memorylab/core';
 import { generateJSON, getSchema, type Content, type JSONContent } from '@tiptap/core';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
@@ -27,7 +27,6 @@ import { ExtractPanel } from './extract/ExtractPanel';
 import { wholeText } from './extract/pageText';
 import { SelectionTools } from './extract/SelectionTools';
 import { useExtraction } from './extract/useExtraction';
-import { pageContentOf, pageContentText, pagePlainText } from './pageContent';
 import '../notes/NoteScreen.css';
 import './PageScreen.css';
 

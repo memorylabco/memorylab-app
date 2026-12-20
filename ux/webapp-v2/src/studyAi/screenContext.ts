@@ -1,8 +1,7 @@
-import type { ContentDocument } from '@memorylab/core';
+import type { MessageAttachment } from '@memorylab/agent';
+import { pageContentText, pagePlainText, type ContentDocument } from '@memorylab/core';
 import { useEffect, useState } from 'react';
 
-import { pageContentText, pagePlainText } from '../pages/pageContent';
-import type { MessageAttachment } from '../agent/types';
 import type { Place } from '../frame/place';
 import type { Storage } from '../storage/storage';
 import { textOnScreen } from './onScreen';

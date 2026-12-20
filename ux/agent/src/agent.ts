@@ -13,7 +13,7 @@ import { stagingStorage } from './staging';
 import { AgentState, type AgentStateType, type QuizSession } from './state';
 import { agentTools, WRITE_TOOLS } from './tools';
 import type { StartQuizArgs } from './tools/interaction';
-import type { QuizRecord } from '../quiz/types';
+import type { QuizRecord } from './quizRecord';
 import type {
   InterruptPayload,
   Message,

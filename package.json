@@ -5,6 +5,7 @@
   "workspaces": [
     "ux/core",
     "ux/storage",
+    "ux/agent",
     "ux/webapp-v2",
     "ux/website",
     "ux/mobileapp"

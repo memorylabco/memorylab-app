@@ -16,3 +16,4 @@ export * from './reviewDays';
 export * from './reviewLog';
 export type { ReviewRating } from './reviewRating';
 export { laterWrite, sameRevision, type PushRow } from './syncConflicts';
+export { pageContentOf, pageContentText, pagePlainText } from './pageContent';

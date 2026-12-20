@@ -1,8 +1,8 @@
+import type { InterruptPayload, Message } from '@memorylab/agent';
+import type { AppliedChange } from '@memorylab/agent/changes';
 import type { NoteFields } from '@memorylab/storage';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
-import type { AppliedChange } from '../agent/changes';
-import type { InterruptPayload, Message } from '../agent/types';
 import { useAuth } from '../auth/AuthProvider';
 import { contentApiUrl } from '../auth/config';
 import type { Place } from '../frame/place';

@@ -1,0 +1,43 @@
+{
+  "name": "@memorylab/agent",
+  "version": "1.0.0",
+  "description": "Study AI's agent, its tools and its AI client, which web v2 and the phone share",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ai": "./src/ai.ts",
+    "./asyncLocalStorage": "./src/asyncLocalStorageShim.ts",
+    "./changes": "./src/changes.ts",
+    "./quizRecord": "./src/quizRecord.ts",
+    "./test/extensionThread.json": "./src/test/extensionThread.json",
+    "./test/fakeAiEndpoint": "./src/test/fakeAiEndpoint.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:hermes": "node hermes/run.mjs"
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "^4.1.6",
+    "@langchain/core": "^1.5.1",
+    "@langchain/langgraph": "1.4.8",
+    "@langchain/langgraph-checkpoint": "^1.2.3",
+    "@memorylab/core": "*",
+    "@memorylab/storage": "*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^25.0.1",
+    "@types/sql.js": "^1.16.1",
+    "better-sqlite3": "^13.2.0",
+    "sql.js": "^1.17.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "author": "Jacy Gao",
+  "license": "MIT"
+}

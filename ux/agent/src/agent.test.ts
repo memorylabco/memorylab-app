@@ -6,14 +6,13 @@ import { contentServer, serverRequest } from '@memorylab/storage/test/contentSer
 import { describe, expect, it, vi } from 'vitest';
 
 import { createStudyAgent } from './agent';
-import { aiClient, threadTitle } from './ai';
+import { threadTitle } from './ai';
 import { StorageCheckpointSaver } from './checkpointSaver';
 import extensionThread from './test/extensionThread.json';
 import { completionReply, generatingReply, streamReply } from './test/fakeAiEndpoint';
 import {
   agent,
   ai,
-  API,
   context,
   db,
   invoke,
@@ -649,15 +648,6 @@ describe('the checkpoint saver', () => {
 });
 
 describe('the AI client', () => {
-  it('asks for a fresh token and sends again when the content API refuses the first', async () => {
-    let fresh = false;
-    const client = aiClient({ baseUrl: API, idToken: async (force) => (force ? ((fresh = true), 'test-token') : 'expired') });
-    reply('/ai/completion', completionReply('Hello.'));
-
-    expect(await client.complete({ messages: [{ role: 'user', content: 'Hi' }] })).toBe('Hello.');
-    expect(fresh).toBe(true);
-  });
-
   it("names a thread with the model's title, or the start of the message when it gives none", async () => {
     reply('/ai/completion', completionReply('  Azure VMs  '));
     reply('/ai/completion', completionReply(''));

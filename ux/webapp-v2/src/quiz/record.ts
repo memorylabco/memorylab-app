@@ -1,22 +1,4 @@
-import type { Outcome, QuizRecord } from './types';
-
-export const rightCount = (record: Pick<QuizRecord, 'questions'>) => record.questions.filter((q) => q.outcome === 'right').length;
-
-export const OUTCOME_WORDS: Record<Outcome, string> = {
-  right: 'right',
-  partly: 'partly right',
-  missed: 'missed',
-  skipped: 'skipped',
-};
-
-/** The quiz as the model reads it in the thread, so a question asked after it can be about any answer. */
-export function recordText(record: QuizRecord): string {
-  const lines = record.questions.map((q, i) => {
-    const response = q.response ? `, answered "${q.response}"` : '';
-    return `Q${i + 1} (from ${q.source}): "${q.question}" → ${OUTCOME_WORDS[q.outcome]}${response}. The answer: ${q.answer}`;
-  });
-  return [`[Quiz on "${record.title}": ${rightCount(record)} of ${record.questions.length} right]`, ...lines].join('\n');
-}
+export { OUTCOME_WORDS, rightCount } from '@memorylab/agent/quizRecord';
 
 type Listener = (threadId: string) => void;
 

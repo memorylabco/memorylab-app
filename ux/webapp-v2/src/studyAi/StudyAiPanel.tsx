@@ -1,6 +1,6 @@
+import type { InterruptPayload, Message } from '@memorylab/agent';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
-import type { InterruptPayload, Message } from '../agent/types';
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
 import { CheckIcon, ChevronDownIcon, CloseIcon, PlusIcon } from '../components/icons';

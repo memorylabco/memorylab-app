@@ -1,0 +1,41 @@
+/** The Questions switch: choices for facts and typed why and how, all choices, or all typed. */
+export type QuizMode = 'mixed' | 'quick' | 'words';
+
+/** What a quiz covers. `total` is how many questions were asked for in chat. */
+export type QuizScope =
+  | { kind: 'note'; noteId: string; total?: number }
+  | { kind: 'deck'; deckId: string; total?: number }
+  | { kind: 'page'; pageId: string; total?: number }
+  /** `sourceId` is the note or page the text was selected in. */
+  | { kind: 'selection'; text: string; sourceId?: string }
+  /** The notes the model picked in chat, by id or, failing that, by title. */
+  | { kind: 'notes'; topic: string; notes: { id?: string; title: string }[]; total?: number };
+
+export type Outcome = 'right' | 'partly' | 'missed' | 'skipped';
+
+/** A finished quiz as its Study AI thread keeps it. Nothing else of it is stored. */
+export type QuizRecord = {
+  id: string;
+  title: string;
+  scope: QuizScope;
+  mode: QuizMode;
+  questions: { question: string; source: string; outcome: Outcome; response?: string; answer: string }[];
+};
+
+export const rightCount = (record: Pick<QuizRecord, 'questions'>) => record.questions.filter((q) => q.outcome === 'right').length;
+
+export const OUTCOME_WORDS: Record<Outcome, string> = {
+  right: 'right',
+  partly: 'partly right',
+  missed: 'missed',
+  skipped: 'skipped',
+};
+
+/** The quiz as the model reads it in the thread, so a question asked after it can be about any answer. */
+export function recordText(record: QuizRecord): string {
+  const lines = record.questions.map((q, i) => {
+    const response = q.response ? `, answered "${q.response}"` : '';
+    return `Q${i + 1} (from ${q.source}): "${q.question}" → ${OUTCOME_WORDS[q.outcome]}${response}. The answer: ${q.answer}`;
+  });
+  return [`[Quiz on "${record.title}": ${rightCount(record)} of ${record.questions.length} right]`, ...lines].join('\n');
+}

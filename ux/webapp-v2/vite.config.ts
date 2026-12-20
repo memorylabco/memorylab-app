@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => ({
     // drizzle-orm, and the worker's driver and the schema must share one copy.
     dedupe: ['react', 'react-dom', 'drizzle-orm'],
     // LangGraph's interrupt() finds its run through AsyncLocalStorage, which a browser lacks.
-    alias: { 'node:async_hooks': fileURLToPath(new URL('./src/agent/asyncLocalStorageShim.ts', import.meta.url)) },
+    alias: { 'node:async_hooks': fileURLToPath(import.meta.resolve('@memorylab/agent/asyncLocalStorage')) },
   },
   server: { headers },
   preview: { headers },
@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => ({
     environment: 'jsdom',
     css: true,
     setupFiles: ['./src/test/oneReact.ts', './src/test/setup.ts', './src/test/layout.ts'],
-    // So the agent's tests run LangChain on the browser's stand-in for AsyncLocalStorage too.
+    // So Study AI's tests run LangChain on the browser's stand-in for AsyncLocalStorage too.
     server: { deps: { inline: [/@langchain\//] } },
   },
 }));

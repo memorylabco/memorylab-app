@@ -1,3 +1,4 @@
+import { applyStudyAiChanges, undoStudyAiChanges } from '@memorylab/agent/changes';
 import {
   agentCheckpoint,
   agentCheckpointWrites,
@@ -51,7 +52,6 @@ import {
   type Database,
 } from '@memorylab/storage';
 
-import { applyStudyAiChanges, undoStudyAiChanges } from '../agent/changes';
 import { archiveContent } from '../archive/archiveContent';
 import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
 import { deckContent, deckSearch } from '../decks/deckContent';

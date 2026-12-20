@@ -1,8 +1,9 @@
 # Working in this repository
 
 This repository holds Memory Lab's web app v2 (`ux/webapp-v2`), the phone app
-(`ux/mobileapp`), the storage both use (`ux/storage`), `ux/core` and the
-website (`ux/website`). The content API is in `memorylabco/memorylab-api`.
+(`ux/mobileapp`), the storage and the Study AI agent both use (`ux/storage`,
+`ux/agent`), `ux/core` and the website (`ux/website`). The content API is in
+`memorylabco/memorylab-api`.
 
 ## Rules
 
@@ -60,6 +61,9 @@ npm run build --workspace=ux/webapp-v2
 npm run typecheck --workspace=ux/storage
 npm run db:check --workspace=ux/storage
 npm test --workspace=ux/storage
+npm run typecheck --workspace=ux/agent
+npm test --workspace=ux/agent
+npm run test:hermes --workspace=ux/agent   # macOS only; CI doesn't run it
 npm run typecheck --workspace=ux/mobileapp
 npm test --workspace=ux/mobileapp
 npm run export --workspace=ux/mobileapp

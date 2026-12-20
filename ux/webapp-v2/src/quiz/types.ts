@@ -1,15 +1,4 @@
-/** The Questions switch: choices for facts and typed why and how, all choices, or all typed. */
-export type QuizMode = 'mixed' | 'quick' | 'words';
-
-/** What a quiz covers. `total` is how many questions were asked for in chat. */
-export type QuizScope =
-  | { kind: 'note'; noteId: string; total?: number }
-  | { kind: 'deck'; deckId: string; total?: number }
-  | { kind: 'page'; pageId: string; total?: number }
-  /** `sourceId` is the note or page the text was selected in. */
-  | { kind: 'selection'; text: string; sourceId?: string }
-  /** The notes the model picked in chat, by id or, failing that, by title. */
-  | { kind: 'notes'; topic: string; notes: { id?: string; title: string }[]; total?: number };
+export type { Outcome, QuizMode, QuizRecord, QuizScope } from '@memorylab/agent/quizRecord';
 
 export type MaterialKind = 'note' | 'page' | 'selection';
 
@@ -39,15 +28,4 @@ export type QuizQuestion = {
   options: QuizOption[];
 };
 
-export type Outcome = 'right' | 'partly' | 'missed' | 'skipped';
-
 export type MarkPoint = { kind: 'got' | 'missed' | 'wrong' | 'so'; text: string };
-
-/** A finished quiz as its Study AI thread keeps it. Nothing else of it is stored. */
-export type QuizRecord = {
-  id: string;
-  title: string;
-  scope: QuizScope;
-  mode: QuizMode;
-  questions: { question: string; source: string; outcome: Outcome; response?: string; answer: string }[];
-};

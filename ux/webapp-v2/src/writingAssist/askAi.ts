@@ -1,4 +1,4 @@
-import type { Ai } from '../agent/ai';
+import type { Ai } from '@memorylab/agent/ai';
 
 export type WritingRequest = { context: string; selected: string; request: string };
 

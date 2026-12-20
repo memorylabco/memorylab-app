@@ -1,11 +1,10 @@
-import type { ContentDocument } from '@memorylab/core';
+import { pageContentText, pagePlainText, type ContentDocument } from '@memorylab/core';
 import { topics, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { and, asc, desc, eq, inArray, ne, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 
 import { plainText } from '../decks/plainText';
 import { topicPaths } from '../frame/topicPaths';
-import { pageContentText, pagePlainText } from '../pages/pageContent';
 
 export type SearchKind = 'note' | 'deck' | 'page';
 

@@ -1,4 +1,4 @@
-import type { QuizRecord } from '../quiz/types';
+import type { QuizRecord } from './quizRecord';
 
 export type MentionType = 'note' | 'deck' | 'page' | 'topic' | 'thread';
 

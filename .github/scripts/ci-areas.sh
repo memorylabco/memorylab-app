@@ -9,8 +9,8 @@ if [ "$event" != pull_request ]; then
 fi
 
 every_job='^(package\.json|package-lock\.json|\.github/workflows/ci\.yml)$|^\.github/scripts/'
-web_v2='^ux/(webapp-v2|core|storage)/'
-mobile='^ux/(mobileapp|core|storage)/'
+web_v2='^ux/(webapp-v2|core|storage|agent)/'
+mobile='^ux/(mobileapp|core|storage|agent)/'
 website='^ux/(website|core)/'
 # Browsers differ in storage, the tab locks and the messages between tabs. The private-window tests of v2's storage
 # screens skip Chromium.

@@ -1,8 +1,8 @@
+import type { Message } from '@memorylab/agent';
 import { deckColor, type ContentDocument } from '@memorylab/core';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
-import type { Message } from '../agent/types';
 import { useAuth } from '../auth/AuthProvider';
 import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';

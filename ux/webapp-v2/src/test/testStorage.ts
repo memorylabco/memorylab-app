@@ -1,4 +1,4 @@
-import { nodeStorage } from '../agent/test/nodeStorage';
+import { nodeStorage } from './nodeStorage';
 import { createAccountTables, haltAccount, removeAccount, resumeAccount } from '../storage/accounts';
 import type { ReadName, WriteName } from '../storage/calls';
 import type { Storage } from '../storage/storage';
