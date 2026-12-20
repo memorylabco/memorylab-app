@@ -215,13 +215,11 @@ describe('a draft_note call that replaces an earlier draft', () => {
     expect(JSON.parse(answerTo(call.id)!)).toMatchObject({ id: second![0]!.id });
   });
 
-  it('shows once in the reply that made both', async () => {
-    const agent = drafter();
-    const threadId = await startThread();
+  // Drafts ubiquitous, then replaces it in the same answer, once the first call's answer has given its id.
+  async function draftAndReplaceInOneAnswer(agent: ReturnType<typeof drafter>, threadId: string) {
     const first = draftCall(ubiquitous);
     reply(STREAM, streamReply({ toolCalls: [first] }));
     reply(STREAM, {
-      // The id is known only once the first call has been answered.
       response: () => {
         const { id } = JSON.parse(answerTo(first.id)!) as { id: string };
         return streamReply({ toolCalls: [draftCall({ ...ubiquitous, content: 'Everywhere.', replaces: id })] }).response as Response;
@@ -229,12 +227,54 @@ describe('a draft_note call that replaces an earlier draft', () => {
       calls: ['draft_note'],
     });
     reply(STREAM, streamReply({ content: 'Drafted.' }));
-
     await agent.sendMessage('Add the word ubiquitous, simply', threadId);
+    return (JSON.parse(answerTo(first.id)!) as { id: string }).id;
+  }
+
+  it('shows once in the reply that made both', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+
+    await draftAndReplaceInOneAnswer(agent, threadId);
 
     const made = drafts(await agent.threadHistory(threadId));
     expect(made).toEqual([[expect.objectContaining({ content: 'Everywhere.' })]]);
     expect(made[0]![0]).not.toHaveProperty('replaces');
+  });
+
+  it('shows once, as last revised, when a later reply replaces it twice', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+    const id = await draftUbiquitous(agent, threadId);
+    reply(
+      STREAM,
+      streamReply({
+        toolCalls: [
+          draftCall({ ...ubiquitous, content: 'Everywhere.', replaces: id }),
+          draftCall({ ...ubiquitous, content: '**Everywhere.**', replaces: id }),
+        ],
+      }),
+    );
+    reply(STREAM, streamReply({ content: 'Made it simpler.' }));
+
+    await agent.sendMessage('Simpler, in bold', threadId);
+
+    const [, second] = drafts(await agent.threadHistory(threadId));
+    expect(second).toEqual([expect.objectContaining({ replaces: id, content: '**Everywhere.**' })]);
+  });
+
+  it('replaces the version shown when a later reply names the one it took the place of', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+    const hidden = await draftAndReplaceInOneAnswer(agent, threadId);
+    const shown = drafts(await agent.threadHistory(threadId))[0]![0]!.id;
+    reply(STREAM, streamReply({ toolCalls: [draftCall({ ...ubiquitous, content: 'Seen everywhere.', replaces: hidden })] }));
+    reply(STREAM, streamReply({ content: 'Changed it.' }));
+
+    await agent.sendMessage('Say seen', threadId);
+
+    const [, second] = drafts(await agent.threadHistory(threadId));
+    expect(second).toEqual([expect.objectContaining({ replaces: shown, content: 'Seen everywhere.' })]);
   });
 
   it("is a new draft when what it replaces isn't a draft in the thread", async () => {
