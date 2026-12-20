@@ -47,8 +47,9 @@ const NoteMarkdown = Markdown.extend({
 
 /**
  * The extensions that decide how a note's markdown is read and written. The
- * web's InlineEditor and the phone's editor bundle both build from this list,
- * so a note saved on one reads the same on the other.
+ * phone's editor bundle builds from this list, and v1's InlineEditor from its
+ * own copy, so a note saved on one reads the same on the other. Unlike v1's,
+ * this writes no empty paragraphs at a note's end.
  *
  * @param {object}   [options]
  * @param {object}   [options.noteLink] - NoteLink, configured by the caller
