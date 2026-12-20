@@ -27,6 +27,8 @@ const ubiquitous = {
   flashcard: { front: 'What does "ubiquitous" mean?', back: 'Found everywhere', hint: 'Think "everywhere".' },
 };
 
+const card = (title: string) => ({ flashcard: { front: `What does "${title}" mean?`, back: `${title}, defined.`, hint: '' } });
+
 const drafts = (history: Message[]) =>
   history.flatMap((message) => (message.role === 'assistant' ? [message.drafts ?? []] : []));
 
@@ -82,6 +84,23 @@ describe('a draft_note call', () => {
     expect(answerTo(call.id)).toMatch(/^Tool error: /);
     expect(drafts(await agent.threadHistory(threadId))).toEqual([[]]);
   });
+
+  it('makes no draft with both a flashcard and a cloze, or neither, or a cloze without a blank, and tells the model why', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+    const both = draftCall({ ...ubiquitous, cloze: { text: 'Phones are {{ubiquitous}}.' } });
+    const neither = draftCall({ title: 'Ubiquitous', content: 'Found everywhere.' });
+    const unblanked = draftCall({ title: 'Ubiquitous', content: 'Found everywhere.', cloze: { text: 'Phones are ubiquitous.' } });
+    reply(STREAM, streamReply({ toolCalls: [both, neither, unblanked] }));
+    reply(STREAM, streamReply({ content: 'Sorry.' }));
+
+    await agent.sendMessage('Add the word ubiquitous', threadId);
+
+    expect(answerTo(both.id)).toMatch(/^Tool error: .*flashcard or a cloze/);
+    expect(answerTo(neither.id)).toMatch(/^Tool error: .*flashcard or a cloze/);
+    expect(answerTo(unblanked.id)).toMatch(/^Tool error: .*\{\{/);
+    expect(drafts(await agent.threadHistory(threadId))).toEqual([[]]);
+  });
 });
 
 describe("a drafting thread's history", () => {
@@ -120,7 +139,7 @@ describe("a drafting thread's history", () => {
     const agent = drafter();
     const threadId = await startThread();
     const words = ['Ephemeral', 'Laconic', 'Sanguine'];
-    reply(STREAM, streamReply({ toolCalls: words.map((title) => draftCall({ title, content: `${title}, defined.` })) }));
+    reply(STREAM, streamReply({ toolCalls: words.map((title) => draftCall({ title, content: `${title}, defined.`, ...card(title) })) }));
     reply(STREAM, streamReply({ content: 'Drafted three notes.' }));
 
     await agent.sendMessage('Add these: ephemeral, laconic, sanguine', threadId);
@@ -178,7 +197,7 @@ describe('a draft_note call that replaces an earlier draft', () => {
     return drafts(await agent.threadHistory(threadId))[0]![0]!.id;
   }
 
-  it('shows in the new reply as that draft, updated, and the earlier reply keeps the draft it made', async () => {
+  it('shows in the new reply as that draft, updated, with its own id, and the earlier reply keeps the draft it made', async () => {
     const agent = drafter();
     const threadId = await startThread();
     const id = await draftUbiquitous(agent, threadId);
@@ -191,8 +210,9 @@ describe('a draft_note call that replaces an earlier draft', () => {
 
     const [first, second] = drafts(await agent.threadHistory(threadId));
     expect(first).toEqual([expect.objectContaining({ id, content: ubiquitous.content })]);
-    expect(second).toEqual([expect.objectContaining({ id, content: 'Everywhere.', status: 'drafted' })]);
-    expect(JSON.parse(answerTo(call.id)!)).toMatchObject({ id });
+    expect(second).toEqual([expect.objectContaining({ replaces: id, content: 'Everywhere.', status: 'drafted' })]);
+    expect(second![0]!.id).not.toBe(id);
+    expect(JSON.parse(answerTo(call.id)!)).toMatchObject({ id: second![0]!.id });
   });
 
   it('shows once in the reply that made both', async () => {
@@ -212,14 +232,16 @@ describe('a draft_note call that replaces an earlier draft', () => {
 
     await agent.sendMessage('Add the word ubiquitous, simply', threadId);
 
-    expect(drafts(await agent.threadHistory(threadId))).toEqual([[expect.objectContaining({ content: 'Everywhere.' })]]);
+    const made = drafts(await agent.threadHistory(threadId));
+    expect(made).toEqual([[expect.objectContaining({ content: 'Everywhere.' })]]);
+    expect(made[0]![0]).not.toHaveProperty('replaces');
   });
 
   it("is a new draft when what it replaces isn't a draft in the thread", async () => {
     const agent = drafter();
     const threadId = await startThread();
     const id = await draftUbiquitous(agent, threadId);
-    reply(STREAM, streamReply({ toolCalls: [draftCall({ title: 'Laconic', content: 'Brief.', replaces: 'no-such-draft' })] }));
+    reply(STREAM, streamReply({ toolCalls: [draftCall({ title: 'Laconic', content: 'Brief.', ...card('Laconic'), replaces: 'no-such-draft' })] }));
     reply(STREAM, streamReply({ content: 'Drafted laconic.' }));
 
     await agent.sendMessage('Add laconic', threadId);
@@ -227,13 +249,14 @@ describe('a draft_note call that replaces an earlier draft', () => {
     const [, second] = drafts(await agent.threadHistory(threadId));
     expect(second).toEqual([expect.objectContaining({ title: 'Laconic' })]);
     expect([id, 'no-such-draft']).not.toContain(second![0]!.id);
+    expect(second![0]).not.toHaveProperty('replaces');
   });
 });
 
 describe('what the user did with each draft', () => {
   async function draftThree(agent: ReturnType<typeof drafter>, threadId: string) {
     const words = ['Ephemeral', 'Laconic', 'Sanguine'];
-    reply(STREAM, streamReply({ toolCalls: words.map((title) => draftCall({ title, content: `${title}, defined.` })) }));
+    reply(STREAM, streamReply({ toolCalls: words.map((title) => draftCall({ title, content: `${title}, defined.`, ...card(title) })) }));
     reply(STREAM, streamReply({ content: 'Drafted three notes.' }));
     await agent.sendMessage('Add these: ephemeral, laconic, sanguine', threadId);
     return drafts(await agent.threadHistory(threadId))[0]!.map((draft) => draft.id);
@@ -288,19 +311,43 @@ describe('what the user did with each draft', () => {
     ]);
   });
 
+  async function simplerEphemeral(agent: ReturnType<typeof drafter>, threadId: string, ephemeral: string) {
+    reply(STREAM, streamReply({ toolCalls: [draftCall({ title: 'Ephemeral', content: 'Brief.', ...card('Ephemeral'), replaces: ephemeral })] }));
+    reply(STREAM, streamReply({ content: 'Made it simpler.' }));
+    await agent.sendMessage('Simpler', threadId);
+    return drafts(await agent.threadHistory(threadId))[1]![0]!.id;
+  }
+
   it('applies to the draft as the user saw it, not to a version the model made after', async () => {
     const agent = drafter();
     const threadId = await startThread();
     const [ephemeral] = await draftThree(agent, threadId);
     await agent.markDraft(threadId, ephemeral!, { status: 'saved', noteId: 'note-1' });
-    reply(STREAM, streamReply({ toolCalls: [draftCall({ title: 'Ephemeral', content: 'Brief.', replaces: ephemeral })] }));
-    reply(STREAM, streamReply({ content: 'Made it simpler.' }));
 
-    await agent.sendMessage('Simpler', threadId);
+    await simplerEphemeral(agent, threadId, ephemeral!);
 
     const [first, second] = drafts(await agent.threadHistory(threadId));
     expect(first![0]).toMatchObject({ id: ephemeral, status: 'saved', noteId: 'note-1' });
-    expect(second).toEqual([expect.objectContaining({ id: ephemeral, content: 'Brief.', status: 'drafted' })]);
+    expect(second).toEqual([expect.objectContaining({ replaces: ephemeral, content: 'Brief.', status: 'drafted' })]);
+  });
+
+  it('applies to the earlier version it names once the model has made a later one, and stays so when the thread opens again', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+    const [ephemeral, laconic] = await draftThree(agent, threadId);
+    await agent.markDraft(threadId, ephemeral!, { status: 'saved', noteId: 'note-1' });
+    const simpler = await simplerEphemeral(agent, threadId, ephemeral!);
+
+    await agent.markDraft(threadId, ephemeral!, { status: 'drafted' });
+    await agent.markDraft(threadId, laconic!, { status: 'saved', noteId: 'note-2' });
+
+    const [first, second] = drafts(await drafter().threadHistory(threadId));
+    expect(first!.map(({ id, status }) => ({ id, status }))).toEqual([
+      { id: ephemeral, status: 'drafted' },
+      { id: laconic, status: 'saved' },
+      expect.objectContaining({ status: 'drafted' }),
+    ]);
+    expect(second).toEqual([expect.objectContaining({ id: simpler, status: 'drafted' })]);
   });
 
   it("can't be kept for a draft the thread doesn't have", async () => {
