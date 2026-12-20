@@ -24,15 +24,35 @@ function streamed(events: (string | { __tool_calls: ToolCall[] })[], chunkSize =
   return chunks;
 }
 
-type Reply = { chunks: Uint8Array[]; hold?: boolean };
+type Sent = {
+  messages: { role: string; content?: string; toolCallId?: string }[];
+  tools?: { name: string }[];
+  preset?: string;
+};
 
-// Answers as expo/fetch does: a response whose body is read in chunks, and which an aborted signal stops.
+// What the model streams back, and what the request it answers must carry beyond being one the endpoint accepts.
+type Reply = { chunks: Uint8Array[]; calls?: string[]; hold?: boolean; expects?: (body: Sent) => boolean };
+
+const refused = { ok: false, status: 400, statusText: 'Bad request', text: async () => 'Bad request' } as unknown as Response;
+
+// Answers as the completion endpoint does through expo/fetch: a body read in chunks, which an aborted signal stops.
+// It answers a request it wouldn't accept, or one without what its reply expects, with 400.
 function fakeContentApi(replies: Reply[]) {
-  const sent: { path: string; body: { preset?: string; tools?: { name: string }[] } }[] = [];
+  const sent: Sent[] = [];
   async function fetch(path: string, init: RequestInit) {
-    sent.push({ path, body: JSON.parse(String(init.body)) });
+    const body = JSON.parse(String(init.body)) as Sent;
     const reply = replies.shift();
     if (!reply) throw new Error(`No reply for ${path}`);
+    const offered = (name: string) => body.tools?.some((tool) => tool.name === name) ?? false;
+    const accepted =
+      path === '/ai/completion/stream' &&
+      init.method === 'POST' &&
+      body.preset === 'agent' &&
+      body.messages.length > 0 &&
+      (reply.calls ?? []).every(offered) &&
+      (reply.expects?.(body) ?? true);
+    if (!accepted) return refused;
+    sent.push(body);
     const signal = init.signal;
     let next = 0;
     const read = () =>
@@ -53,6 +73,9 @@ function fakeContentApi(replies: Reply[]) {
   return { fetch, sent };
 }
 
+// The tool's answer to the model, as the next request sends it.
+const toolAnswer = (body: Sent, id: string) => body.messages.find((message) => message.role === 'tool' && message.toolCallId === id)?.content;
+
 const check = (ok: boolean, what: string) => {
   if (!ok) throw new Error(`Failed: ${what}`);
   print(`ok - ${what}`);
@@ -65,8 +88,18 @@ async function turn() {
   createDocument(db, { id: 'deck-1', userId, contentType: 'deck', title: 'Cell biology' });
 
   const api = fakeContentApi([
-    { chunks: streamed([{ __tool_calls: [{ id: 'call_1', name: 'get_decks', arguments: '{}' }] }]) },
+    { calls: ['get_decks'], chunks: streamed([{ __tool_calls: [{ id: 'call_1', name: 'get_decks', arguments: '{}' }] }]) },
     {
+      calls: ['create_note'],
+      // The model files the note under a deck only once get_decks has given it the user's.
+      expects: (body) => {
+        try {
+          const decks = JSON.parse(toolAnswer(body, 'call_1') ?? '') as { id: string; title: string }[];
+          return decks.some((deck) => deck.id === 'deck-1' && deck.title === 'Cell biology');
+        } catch {
+          return false;
+        }
+      },
       chunks: streamed([
         {
           __tool_calls: [
@@ -79,7 +112,10 @@ async function turn() {
         },
       ]),
     },
-    { chunks: streamed(['Added ', 'a note on ', 'mitochondria — ', 'ünïcödé ✓.']) },
+    {
+      expects: (body) => toolAnswer(body, 'call_2')?.includes('Mitochondria') ?? false,
+      chunks: streamed(['Added ', 'a note on ', 'mitochondria — ', 'ünïcödé ✓.']),
+    },
     { chunks: streamed(['Still ']), hold: true },
   ]);
   const agent = createStudyAgent({ storage: databaseStorage(db), userId: () => userId, ai: aiClient(api.fetch) });
@@ -88,7 +124,7 @@ async function turn() {
   let review: InterruptPayload | undefined;
   const asked = await agent.sendMessage('Add a note on mitochondria', threadId, { onInterrupt: (payload) => (review = payload) });
   check(asked === '' && review?.type === 'operation-review', 'stops for the user to review a write');
-  check(api.sent[1]!.body.tools!.some((tool) => tool.name === 'create_note'), 'offers the write tools');
+  check(api.sent.length === 2, "reads the user's decks through a tool, and offers the write tools");
 
   let applied = 0;
   let streamedText = '';
