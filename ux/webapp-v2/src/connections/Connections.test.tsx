@@ -118,6 +118,22 @@ describe('Connections', () => {
     expect(screen.queryByRole('region', { name: 'Connection' })).not.toBeInTheDocument();
   });
 
+  it('takes the keyboard to a connection chosen from the list, and back to it when closed', async () => {
+    const krebs = app.note({ title: 'Krebs cycle' });
+    const respiration = app.note({ title: 'Cellular respiration' });
+    connect(krebs, respiration, { relation: 'partOf', reason: 'The Krebs cycle is the second stage of cellular respiration.' });
+    await openConnections();
+    const user = userEvent.setup();
+    const line = await screen.findByRole('button', { name: 'Krebs cycle is part of Cellular respiration' });
+
+    line.focus();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Connection' })).toHaveFocus());
+    await user.click(within(screen.getByRole('region', { name: 'Connection' })).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(line).toHaveFocus());
+  });
+
   it('says a connection a person made has no type or reason yet', async () => {
     const krebs = app.note({ title: 'Krebs cycle' });
     const respiration = app.note({ title: 'Cellular respiration' });

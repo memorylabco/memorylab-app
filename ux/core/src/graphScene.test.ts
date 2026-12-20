@@ -199,6 +199,20 @@ describe('graphScene', () => {
     expect(at(scene, 'c')).toEqual({ x: size.width / 2, y: size.height / 2 });
   });
 
+  it('marks a line focused, with its two notes, bringing it into view', () => {
+    const scene = settled();
+    scene.zoomAt(at(scene, 'a'), 16);
+
+    scene.focus('b-c');
+
+    expect(scene.focusedLine?.link).toEqual(row.links[1]);
+    expect(scene.active).toBeNull();
+    expect([...scene.near].map((body) => body.id).sort()).toEqual(['b', 'c']);
+    const middle = between(at(scene, 'b'), at(scene, 'c'));
+    expect(middle.x).toBeCloseTo(size.width / 2);
+    expect(middle.y).toBeCloseTo(size.height / 2);
+  });
+
   it('tells its renderer when the view pans', () => {
     const onChange = vi.fn();
     const scene = settled(row, { onChange });
@@ -209,5 +223,19 @@ describe('graphScene', () => {
     scene.move(1, { x: start.x + 40, y: start.y });
 
     expect(onChange).toHaveBeenCalled();
+  });
+
+  it('has the line tapped selected by the time it tells its renderer', () => {
+    let seen: unknown = 'not told';
+    let told: GraphScene | undefined;
+    const scene = settled(row, { onChange: () => (seen = told?.selected?.link ?? null) });
+    told = scene;
+    const line = between(at(scene, 'a'), at(scene, 'b'));
+
+    tap(scene, line);
+    expect(seen).toEqual(row.links[0]);
+
+    tap(scene, empty(scene));
+    expect(seen).toBeNull();
   });
 });
