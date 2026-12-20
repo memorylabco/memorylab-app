@@ -22,39 +22,45 @@ test('the test after one that ran past its time limit renders its own screen', a
   expect(screen.getByRole('header', { name: 'Decks' })).toBeVisible();
 });
 
-let thenCalls = 0;
+describe('a test that returns a thenable', () => {
+  let thenCalls = 0;
 
-test('a test that returns a thenable has it run once', () => {
-  const thenable = {
-    then(resolve: () => void) {
-      thenCalls++;
-      resolve();
-    },
-  };
-  return thenable as unknown as Promise<void>;
-});
+  afterEach(() => {
+    expect(thenCalls).toBe(1);
+  });
 
-test('the thenable before ran once', () => {
-  expect(thenCalls).toBe(1);
+  test('has it run once', () => {
+    const thenable = {
+      then(resolve: () => void) {
+        thenCalls++;
+        resolve();
+      },
+    };
+    return thenable as unknown as Promise<void>;
+  });
 });
 
 test('a generator test runs to its end', function* (): Generator<Promise<string>, void, string> {
   expect(yield Promise.resolve('resolved')).toBe('resolved');
 } as unknown as jest.ProvidesCallback);
 
-let lateBodyFinished = false;
+describe('a concurrent test that runs past its time limit', () => {
+  let finished: boolean | undefined;
 
-test.concurrent.failing(
-  'a concurrent test that runs past its time limit fails',
-  async () => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    lateBodyFinished = true;
-  },
-  5,
-);
+  // Jest runs no afterEach for a concurrent test.
+  afterAll(() => {
+    if (finished !== undefined) expect(finished).toBe(true);
+  });
 
-test.concurrent('a concurrent test beside it passes', async () => {});
+  test.concurrent.failing(
+    'fails, and its body finishes before the tests after it start',
+    async () => {
+      finished = false;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      finished = true;
+    },
+    5,
+  );
 
-test('the test after a timed-out concurrent test starts once its body has finished', () => {
-  expect(lateBodyFinished).toBe(true);
+  test.concurrent('leaves a concurrent test beside it to pass', async () => {});
 });
