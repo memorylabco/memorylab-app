@@ -1,4 +1,4 @@
-import type { RouteObject } from 'react-router';
+import { Navigate, type RouteObject } from 'react-router';
 import { ComponentGallery } from './ComponentGallery';
 import { Archive } from './archive/Archive';
 import { ExtensionSignIn } from './auth/ExtensionSignIn';
@@ -65,6 +65,9 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/login', element: <SignIn /> },
       { path: '/auth', element: <ExtensionSignIn /> },
+      // Addresses only v1 served, kept for bookmarks and links to them.
+      { path: '/discover', element: <Navigate to="/" replace /> },
+      { path: '/pages/:pageId/:view', element: <Navigate to=".." relative="path" replace /> },
       {
         element: <RequireSignIn />,
         children: [
