@@ -8,6 +8,7 @@ const [babelJest, babel] = preset.transform[scripts];
 
 module.exports = {
   preset: 'jest-expo',
+  testEnvironment: '<rootDir>/src/test/environment.js',
   setupFilesAfterEnv: ['<rootDir>/src/test/setup.ts'],
   resolver: '<rootDir>/jest.resolver.js',
   // npm nests some of Expo's own packages, such as expo-modules-core, inside expo here.
