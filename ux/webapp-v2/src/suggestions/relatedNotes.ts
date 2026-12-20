@@ -4,8 +4,6 @@ import type { Editor } from '@tiptap/react';
 
 import type { AuthorisedFetch } from '../auth/authorisedFetch';
 import { wrapWithBrackets } from '../editor/noteLink';
-import { noteTitle } from '../linkPicker/notes';
-import type { Storage } from '../storage/storage';
 
 const NOTE_LINK = /\[\[([^\]|]+)\|([^\]]+)\]\]/g;
 
@@ -25,27 +23,6 @@ export function nearestNotes(
 ): Promise<RelatedNote[]> {
   const exclude = linkedNotes(content).map(({ id }) => id);
   return findRelatedNotes(send, { noteId, title, content, exclude }, signal);
-}
-
-/**
- * The user's notes nearest in meaning to the one being written, nearest first. The server can return a note archived
- * or deleted since its last pass, which storage leaves out.
- */
-export async function suggestLinks(
-  storage: Storage,
-  userId: string,
-  noteId: string,
-  note: { title: string; content: string },
-  send: AuthorisedFetch,
-  signal: AbortSignal,
-): Promise<NoteRef[]> {
-  const nearest = await nearestNotes(send, noteId, note, signal);
-  const notes = new Map((await storage.read('allNotes', userId)).map((doc) => [doc.id, doc]));
-  signal.throwIfAborted();
-  return nearest.flatMap(({ id }) => {
-    const doc = notes.get(id);
-    return doc ? [{ id, title: noteTitle(doc) }] : [];
-  });
 }
 
 /** Adds a link to another note at the end of the note, as the phone does. */

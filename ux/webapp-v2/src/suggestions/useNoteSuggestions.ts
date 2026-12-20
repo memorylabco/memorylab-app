@@ -1,16 +1,17 @@
 import type { NoteRef } from '@memorylab/core';
+import type { RelatedNote } from '@memorylab/storage';
 import { useMemo, useState } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
-import { MIN_WORDS } from '../linkPicker/notes';
+import { MIN_WORDS, noteTitle } from '../linkPicker/notes';
 import { deckChoices } from '../notes/details/choices';
 import type { DraftCard, PanelSuggestions } from '../notes/details/suggestions';
-import { useQuery, useStorage } from '../storage/StorageProvider';
+import { useQuery } from '../storage/StorageProvider';
 import { noteWords, useAiAllowed, useAskOnPause } from './askOnPause';
 import { suggestForCapture, type CaptureInput } from './captureSuggest';
-import { linkedNotes, suggestLinks } from './relatedNotes';
+import { linkedNotes, nearestNotes } from './relatedNotes';
 
 type NoteText = { title: string; content: string };
 
@@ -35,7 +36,6 @@ export function useNoteSuggestions({
   onLink: (note: NoteRef) => void;
 }) {
   const { user } = useAuth();
-  const storage = useStorage();
   const allowed = useAiAllowed();
   const [text, setText] = useState(read);
   const { data: decks } = useQuery('decks', userId);
@@ -60,11 +60,19 @@ export function useNoteSuggestions({
     );
 
   const suggested = useAskOnPause(isNew && ready, text, read, (note, signal) => ask(null, note, signal));
-  const related = useAskOnPause(isNew && ready, text, read, (note, signal) =>
-    suggestLinks(storage, userId, id, note, authorisedFetch(contentApiUrl, signedIn!.idToken), signal),
+  // A failed ask answers none, so related notes found for text since rewritten go.
+  const nearest = useAskOnPause(isNew && ready, text, read, (note, signal) =>
+    nearestNotes(authorisedFetch(contentApiUrl, signedIn!.idToken), id, note, signal).catch((): RelatedNote[] => []),
   );
+  const { data: found } = useQuery('notesWithIds', userId, nearest?.map((note) => note.id) ?? []);
+  const byId = useMemo(() => new Map(found?.map((note) => [note.id, note])), [found]);
 
   const linked = linkedNotes(text.content);
+  // The server can return a note archived or deleted since its last pass, or since it answered.
+  const related = (nearest ?? []).flatMap(({ id: near }) => {
+    const note = byId.get(near);
+    return note && !linked.some((link) => link.id === near) ? [{ id: near, title: noteTitle(note) }] : [];
+  });
   const draft: DraftCard | undefined =
     ready && noteWords(text.title, text.content).length >= MIN_WORDS
       ? async (kind, signal) => (await ask(kind, text, signal))[kind]
@@ -76,7 +84,7 @@ export function useNoteSuggestions({
         tags: (suggested?.tags ?? []).filter((tag) => knownTags?.includes(tag)),
         links: {
           linked,
-          related: (related ?? []).filter((note) => !linked.some((link) => link.id === note.id)).slice(0, mostRelated),
+          related: related.slice(0, mostRelated),
           onLink,
         },
         draft,
