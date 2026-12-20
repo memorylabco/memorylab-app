@@ -301,6 +301,7 @@ function CardView({
   const [exercise, setExercise] = useState(card.exercise ?? exercises[0]);
   const [revealed, setRevealed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const others = exercises.filter((e) => e !== exercise);
   const revising = isRevising(note);
   const title = titleOf(note);
@@ -316,6 +317,13 @@ function CardView({
     onEdit(exercise);
   };
   const editLabel = `Edit ${exerciseNames[exercise]}`;
+  const rate = (rating: ReviewRating) => {
+    try {
+      onAnswer(rating, exercise);
+    } catch {
+      setSaveFailed(true);
+    }
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.body}>
@@ -389,8 +397,13 @@ function CardView({
       </View>
 
       <View style={width}>
+        {revealed && saveFailed && (
+          <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+            Memory Lab couldn’t save this review. Try again.
+          </Text>
+        )}
         {revealed ? (
-          <Feedback note={note} settings={settings} colors={colors} onAnswer={(rating) => onAnswer(rating, exercise)} />
+          <Feedback note={note} settings={settings} colors={colors} onAnswer={rate} />
         ) : (
           <View style={styles.revealRow}>
             <Pressable
@@ -955,6 +968,14 @@ const styles = StyleSheet.create({
   },
   feedback: {
     gap: 10,
+  },
+  saveFailed: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 10,
   },
   feedbackPrompt: {
     fontFamily: fonts.bodySemiBold,
