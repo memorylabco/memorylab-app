@@ -18,9 +18,11 @@ import {
   getDocument,
   notesByDeck,
   pages,
+  replaceDocument,
   searchCards,
   searchDecks,
   searchNotes,
+  storePull,
   tags,
   topics,
   updateDocument,
@@ -106,6 +108,56 @@ test('updating a document sets updatedAt to now, keeps createdAt and marks it fo
   expect(updated.createdAt).toBe(Date.parse('2026-03-01T09:00:00.000Z'));
   expect(getDocument(db, alice, 'n1')?.content).toBe('new');
   expect(documentsToPush(db, alice)).toEqual([updated]);
+});
+
+// A copy of a guest's note, kept in another store along with the ETag that store last saw.
+const keptCopy = {
+  id: 'n1',
+  userId: 'guest',
+  contentType: 'note',
+  title: 'Kept',
+  content: '',
+  createdAt: 5,
+  updatedAt: 7,
+  _deleted: false,
+  serverEtag: '"old"',
+};
+
+test('replacing a document with a copy kept elsewhere stores only the copy\'s fields, with the held copy\'s ETag, for the next push', () => {
+  const held = { ...keptCopy, userId: alice, title: 'Old', flashcard: { front: 'Q', back: 'A' }, updatedAt: 6, serverEtag: '"new"' };
+  storePull(db, alice, [held], { token: 't1' });
+  vi.setSystemTime(new Date('2026-03-05T10:00:00.000Z'));
+
+  const replaced = replaceDocument(db, alice, keptCopy);
+
+  expect(getDocument(db, alice, 'n1')).toEqual({
+    id: 'n1',
+    userId: alice,
+    contentType: 'note',
+    title: 'Kept',
+    content: '',
+    createdAt: 5,
+    updatedAt: Date.parse('2026-03-05T10:00:00.000Z'),
+    _deleted: false,
+    serverEtag: '"new"',
+  });
+  expect(documentsToPush(db, alice)).toEqual([replaced]);
+});
+
+test('replacing a document this phone doesn\'t hold creates it as made when the copy was, without the copy\'s ETag', () => {
+  replaceDocument(db, alice, keptCopy);
+
+  expect(getDocument(db, alice, 'n1')).toEqual({
+    id: 'n1',
+    userId: alice,
+    contentType: 'note',
+    title: 'Kept',
+    content: '',
+    createdAt: 5,
+    updatedAt: Date.parse('2026-03-01T09:00:00.000Z'),
+    _deleted: false,
+  });
+  expect(ids(documentsToPush(db, alice))).toEqual(['n1']);
 });
 
 test('deleting a document marks it deleted for the next push and hides it from every query', () => {
