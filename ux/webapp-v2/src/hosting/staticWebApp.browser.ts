@@ -1,0 +1,319 @@
+import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer as createHttpServer, type IncomingMessage, type OutgoingHttpHeaders, type Server } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import { connect, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+import { startContentApi, type ContentApi } from '../storage/browser/contentApi';
+
+const appRoot = fileURLToPath(new URL('../..', import.meta.url));
+const origin = 'https://memorylab.co';
+const reportPath = '/test-csp-report';
+
+type Reply = { status: number; headers?: OutgoingHttpHeaders; body?: string | Buffer };
+type Request = { method: string; url: URL; headers: IncomingMessage['headers']; body: Buffer };
+type Host = (request: Request) => Reply | Promise<Reply>;
+
+type StaticWebAppConfig = {
+  globalHeaders?: Record<string, string>;
+  navigationFallback?: { rewrite: string; exclude?: string[] };
+};
+
+const types: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.wasm': 'application/wasm',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json',
+};
+
+const matches = (pattern: string, path: string) =>
+  new RegExp(`^${pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(path);
+
+/**
+ * Static Web Apps at the web app's address, serving a production build as staticwebapp.config.json tells it to. Its
+ * content security policy also reports to the test, so a violation in a worker is seen too.
+ */
+function staticWebApp(dist: string, violations: unknown[]): Host {
+  const configFile = join(appRoot, 'staticwebapp.config.json');
+  const config: StaticWebAppConfig = existsSync(configFile) ? JSON.parse(readFileSync(configFile, 'utf8')) : {};
+  const headers: OutgoingHttpHeaders = { ...config.globalHeaders };
+  const policy = Object.keys(headers).find((name) => name.toLowerCase() === 'content-security-policy');
+  if (policy) headers[policy] = `${headers[policy]}; report-uri ${reportPath}`;
+
+  const file = (path: string) => {
+    const full = join(dist, decodeURIComponent(path));
+    return full.startsWith(dist) && existsSync(full) && statSync(full).isFile() ? full : null;
+  };
+
+  return ({ url, body }) => {
+    if (url.pathname === reportPath) {
+      violations.push(JSON.parse(body.toString()));
+      return { status: 204 };
+    }
+    const fallback = config.navigationFallback;
+    const served =
+      file(url.pathname) ??
+      (fallback && !fallback.exclude?.some((pattern) => matches(pattern, url.pathname)) ? file(fallback.rewrite) : null);
+    if (!served) return { status: 404, headers, body: 'Not found' };
+    const type = types[extname(served)] ?? 'application/octet-stream';
+    return { status: 200, headers: { ...headers, 'Content-Type': type }, body: readFileSync(served) };
+  };
+}
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+const json = (body: unknown, status = 200): Reply => ({
+  status,
+  headers: { ...cors, 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+/** Firebase's sign-in services, accepting the one custom token the content API hands out and refreshing its ID token. */
+function firebase(customToken: string, userId: string) {
+  const now = Math.floor(Date.now() / 1000);
+  const email = `${userId}@example.com`;
+  const idToken = (n: number) =>
+    [
+      base64url({ alg: 'RS256', typ: 'JWT' }),
+      base64url({ sub: userId, user_id: userId, email, iat: now, exp: now + 3600, auth_time: now, n }),
+      'signature',
+    ].join('.');
+  const [first, refreshed] = [idToken(1), idToken(2)];
+
+  const identityToolkit: Host = ({ method, url, body }) => {
+    if (method === 'OPTIONS') return { status: 204, headers: cors };
+    const sent = JSON.parse(body.toString() || '{}');
+    if (url.pathname === '/v1/accounts:signInWithCustomToken' && sent.token === customToken) {
+      return json({ idToken: first, refreshToken: 'refresh', expiresIn: '3600', isNewUser: false });
+    }
+    if (url.pathname === '/v1/accounts:lookup' && [first, refreshed].includes(sent.idToken)) {
+      return json({ users: [{ localId: userId, email, emailVerified: true, createdAt: '1000', lastLoginAt: '1000' }] });
+    }
+    return json({ error: { message: 'INVALID_CUSTOM_TOKEN' } }, 400);
+  };
+  const secureToken: Host = ({ method, url, body }) => {
+    if (method === 'OPTIONS') return { status: 204, headers: cors };
+    const sent = new URLSearchParams(body.toString());
+    if (url.pathname === '/v1/token' && sent.get('grant_type') === 'refresh_token' && sent.get('refresh_token') === 'refresh') {
+      return json({ access_token: refreshed, refresh_token: 'refresh', expires_in: '3600' });
+    }
+    return json({ error: { message: 'INVALID_REFRESH_TOKEN' } }, 400);
+  };
+  return { identityToolkit, secureToken, first, refreshed };
+}
+
+/** The content API: Google's sign-in hands back a custom token, and sync goes to the test's content API. */
+function contentApi(api: ContentApi, customToken: string): Host {
+  return async ({ method, url, headers, body }) => {
+    if (url.pathname === '/api/google/authenticate/start') {
+      return { status: 302, headers: { Location: `${url.searchParams.get('state')}#customToken=${customToken}` } };
+    }
+    const response = await fetch(`${api.url}${url.pathname.replace(/^\/api/, '')}`, {
+      method,
+      headers: Object.entries(headers).flatMap(([name, value]) =>
+        typeof value === 'string' && name !== 'host' ? [[name, value]] : [],
+      ),
+      body: method === 'GET' || method === 'OPTIONS' ? undefined : body.toString(),
+    });
+    return { status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) };
+  };
+}
+
+// Firebase readies its sign-in popup as the page opens in Safari and on phones: Google's script opens an iframe on the
+// auth domain, and the page waits for it.
+const gapi = `
+  window.gapi = {
+    load: (module, { callback }) => callback(),
+    iframes: {
+      CROSS_ORIGIN_IFRAMES_FILTER: () => true,
+      getContext: () => ({
+        open(options, ready) {
+          const frame = document.createElement('iframe');
+          frame.src = options.url;
+          options.where.appendChild(frame);
+          return ready({ restyle: async () => {}, ping: async () => {}, register: () => {} });
+        },
+      }),
+    },
+  };
+  window[new URL(document.currentScript.src).searchParams.get('onload')]();
+`;
+
+const googleScript: Host = ({ url }) =>
+  url.pathname === '/js/api.js' ? { status: 200, headers: { 'Content-Type': 'text/javascript' }, body: gapi } : { status: 404 };
+
+const authDomain: Host = ({ url }) =>
+  url.pathname === '/__/auth/iframe' ? { status: 200, headers: { 'Content-Type': 'text/html' }, body: '<!doctype html>' } : { status: 404 };
+
+/**
+ * Every HTTPS address the browser asks for, answered on this machine. The browser reaches them through a proxy that
+ * sends each to one local server, so the page and its workers alike stay off the network.
+ */
+async function fakeInternet(hosts: Record<string, Host>, certificate: { key: string; cert: string }, unexpected: string[]) {
+  const https = createHttpsServer(certificate, async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const url = new URL(req.url ?? '/', `https://${req.headers.host}`);
+    const host = hosts[url.hostname];
+    if (!host) unexpected.push(url.href);
+    const request = { method: req.method ?? 'GET', url, headers: req.headers, body: Buffer.concat(chunks) };
+    const reply = host ? await host(request) : { status: 404 };
+    res.writeHead(reply.status, reply.headers);
+    res.end(reply.body);
+  });
+  const proxy = createHttpServer((req, res) => {
+    unexpected.push(req.url ?? '');
+    res.writeHead(404).end();
+  });
+  proxy.on('connect', (_req, client, head) => {
+    const { port } = https.address() as AddressInfo;
+    const server = connect(port, '127.0.0.1', () => {
+      client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      server.write(head);
+      server.pipe(client).pipe(server);
+    });
+    const end = () => {
+      server.destroy();
+      client.destroy();
+    };
+    server.on('error', end);
+    client.on('error', end);
+  });
+  const listen = (server: Server) => new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await Promise.all([listen(https), listen(proxy)]);
+  const close = (server: Server) => {
+    server.closeAllConnections();
+    return new Promise<void>((resolve) => server.close(() => resolve()));
+  };
+  return {
+    proxy: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
+    close: () => Promise.all([close(https), close(proxy)]),
+  };
+}
+
+type Site = {
+  page: Page;
+  api: ContentApi;
+  tokens: { first: string; refreshed: string };
+  violations: unknown[];
+  unexpected: string[];
+};
+
+const test = base.extend<{ site: Site }, { dist: string; certificate: { key: string; cert: string } }>({
+  dist: [
+    async ({}, use) => {
+      const outDir = await mkdtemp(join(tmpdir(), 'webapp-v2-dist-'));
+      await build({ root: appRoot, mode: 'production', logLevel: 'error', build: { outDir, emptyOutDir: true } });
+      await use(outDir);
+      await rm(outDir, { recursive: true, force: true });
+    },
+    { scope: 'worker', timeout: 120_000 },
+  ],
+  certificate: [
+    async ({}, use) => {
+      const dir = await mkdtemp(join(tmpdir(), 'webapp-v2-cert-'));
+      const [key, cert] = [join(dir, 'key.pem'), join(dir, 'cert.pem')];
+      execFileSync(
+        'openssl',
+        ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=memorylab.co'],
+        { stdio: 'ignore' },
+      );
+      await use({ key: readFileSync(key, 'utf8'), cert: readFileSync(cert, 'utf8') });
+      await rm(dir, { recursive: true, force: true });
+    },
+    { scope: 'worker' },
+  ],
+  site: async ({ browserName, playwright, dist, certificate }, use, testInfo) => {
+    const violations: unknown[] = [];
+    const unexpected: string[] = [];
+    // Playwright's WebKit keeps the origin private file system across runs, so each test signs in a user new to it.
+    const userId = `alice-${Date.now()}`;
+    const api = await startContentApi({ userId });
+    const customToken = `custom-token-${userId}`;
+    const auth = firebase(customToken, userId);
+    api.accept(auth.first);
+    const internet = await fakeInternet(
+      {
+        'memorylab.co': staticWebApp(dist, violations),
+        'sync.memorylab.co': contentApi(api, customToken),
+        'identitytoolkit.googleapis.com': auth.identityToolkit,
+        'securetoken.googleapis.com': auth.secureToken,
+        'apis.google.com': googleScript,
+        'auth.memorylab.co': authDomain,
+      },
+      certificate,
+      unexpected,
+    );
+    // WebKit keeps no origin private file system for a context without a profile on disk.
+    const context: BrowserContext = await playwright[browserName].launchPersistentContext(testInfo.outputPath('profile'), {
+      proxy: { server: internet.proxy },
+      ignoreHTTPSErrors: true,
+    });
+    await use({ page: context.pages()[0] ?? (await context.newPage()), api, tokens: auth, violations, unexpected });
+    await context.close();
+    await internet.close();
+    await api.close();
+  },
+});
+
+async function signInWithGoogle(page: Page) {
+  expect((await page.goto(`${origin}/login`))?.status()).toBe(200);
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 });
+}
+
+const openAllNotes = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /All notes/ }).click();
+
+function expectWithinPolicy(site: Site) {
+  expect(site.violations).toEqual([]);
+  expect(site.unexpected).toEqual([]);
+}
+
+const note = { id: 'from-phone', title: 'From the phone' };
+
+test('signs in with Google and syncs at the web app address, all within its content security policy', async ({ site }) => {
+  const { page, api } = site;
+  api.server.save(note);
+
+  await signInWithGoogle(page);
+  await openAllNotes(page);
+
+  await expect(page.getByText(note.title)).toBeVisible({ timeout: 15_000 });
+  expectWithinPolicy(site);
+});
+
+test('opens a note from its address, without cross-origin isolation', async ({ site }) => {
+  const { page, api } = site;
+  api.server.save(note);
+  await signInWithGoogle(page);
+  await openAllNotes(page);
+  await expect(page.getByText(note.title)).toBeVisible({ timeout: 15_000 });
+
+  const response = await page.goto(`${origin}/notes/${note.id}`);
+
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(note.title, { timeout: 15_000 });
+  expect(response?.headers()['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(false);
+  expectWithinPolicy(site);
+});
+
+test('refreshes an ID token the content API calls expired, within the content security policy', async ({ site }) => {
+  const { page, api, tokens } = site;
+  api.server.save(note);
+  api.accept(tokens.refreshed);
+
+  await signInWithGoogle(page);
+  await openAllNotes(page);
+
+  await expect(page.getByText(note.title)).toBeVisible({ timeout: 15_000 });
+  expect(api.received.at(-1)?.token).toBe(tokens.refreshed);
+  expectWithinPolicy(site);
+});

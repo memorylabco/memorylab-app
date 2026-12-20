@@ -88,6 +88,8 @@ expect_every_browser "a browser test's helper" true ux/webapp-v2/src/studyAi/bro
 expect_every_browser "a browser test's helper in v2's own browser folder" true ux/webapp-v2/src/browser/fixtures.ts
 expect_every_browser "the browser tests' config" true ux/webapp-v2/playwright.config.ts
 expect_every_browser "v2's build config, which bundles the storage worker" true ux/webapp-v2/vite.config.ts
+expect_every_browser "v2's Static Web Apps config, as only WebKit loads Google's sign-in frame" true \
+  ux/webapp-v2/staticwebapp.config.json
 expect_every_browser 'web app v2 dependencies' true ux/webapp-v2/package.json
 expect_every_browser 'the root package' true package.json
 expect_every_browser 'the lockfile' true package-lock.json
