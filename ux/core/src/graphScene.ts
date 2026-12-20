@@ -26,6 +26,9 @@ const frameMs = 1000 / 60;
 const maxTicks = 8;
 const tickBudgetMs = 10;
 const lineReach = 6;
+const restingAlpha = 0.001;
+// The layout comes to rest after this many ticks, about two seconds at 60 fps.
+const settleTicks = 120;
 
 // Hubs grow by the square root of their links, so one with dozens stays in proportion.
 const radiusOf = (node: GraphNode) => 2 + Math.sqrt(node.linked.length) * 0.6;
@@ -275,11 +278,13 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
       simulation?.stop();
       simulation = forceSimulation(bodies)
         .velocityDecay(0.25)
+        .alphaMin(restingAlpha)
+        .alphaDecay(1 - restingAlpha ** (1 / settleTicks))
         .force('link', forceLink<GraphBody, GraphTie>(ties).distance(30))
-        .force('charge', forceManyBody().strength(-80))
+        .force('charge', forceManyBody().strength(-80).theta(1.2))
         .force('x', forceX(0).strength(0.15))
         .force('y', forceY(0).strength(0.15))
-        .force('collide', forceCollide<GraphBody>((body) => body.radius + 3).iterations(3))
+        .force('collide', forceCollide<GraphBody>((body) => body.radius + 3))
         .alpha(before.size === 0 ? 1 : 0.3)
         .stop();
       if (!sameNotes && !press) following = true;
