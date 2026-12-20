@@ -11,10 +11,14 @@ import { operationPlan } from './plans';
 import { toServerMessages } from './serverMessages';
 import { stagingStorage } from './staging';
 import { AgentState, type AgentStateType, type QuizSession } from './state';
-import { agentTools, WRITE_TOOLS } from './tools';
+import { agentTools, draftingTools, WRITE_TOOLS } from './tools';
+import { draftedNote } from './tools/draft';
 import type { StartQuizArgs } from './tools/interaction';
 import type { QuizRecord } from './quizRecord';
 import type {
+  Draft,
+  DraftedNote,
+  DraftMark,
   InterruptPayload,
   Message,
   MessageAttachment,
@@ -66,6 +70,7 @@ const TOOL_STATUS: Record<string, string> = {
   create_deck: 'Creating deck...',
   start_quiz: 'Preparing quiz...',
   ask_user: 'Asking for clarification...',
+  draft_note: 'Drafting note...',
 };
 
 const MAX_QUIZ_QUESTIONS = 20;
@@ -82,18 +87,27 @@ const lastMessage = (state: AgentStateType) => state.messages[state.messages.len
 
 /**
  * The Study AI for one signed-in session: its tools read and write through storage, and threads are `thread` documents.
- * `writes` names the write tools the model is offered, or gives all or none.
+ * `writes` names the write tools the model is offered, or gives all or none. A `drafting` agent only drafts notes,
+ * which save nothing, and is offered no other tool but reading the user's decks and tags.
  */
-export function createStudyAgent(context: AgentContext, { writes = true }: { writes?: boolean | readonly string[] } = {}) {
+export function createStudyAgent(
+  context: AgentContext,
+  { writes = true, drafting = false }: { writes?: boolean | readonly string[]; drafting?: boolean } = {},
+) {
   const offered = (name: string) => !WRITE_TOOLS.has(name) || (Array.isArray(writes) ? writes.includes(name) : writes === true);
   // A turn's writes wait in a batch while its tools run, and are saved together.
   const staging = stagingStorage(context.storage);
+  // The ids of the thread's drafts as the tools node starts, which a draft can replace.
+  let drafted = new Set<string>();
   // Write tools read the turn's earlier changes; read tools read the content as it was before the turn.
   const writing = agentTools({ ...context, storage: staging.tools });
-  const tools = agentTools(context)
-    .map((tool) => (WRITE_TOOLS.has(tool.name) ? writing.find((candidate) => candidate.name === tool.name)! : tool))
-    .filter((tool) => offered(tool.name));
+  const tools = drafting
+    ? draftingTools(context, (id) => drafted.has(id))
+    : agentTools(context)
+        .map((tool) => (WRITE_TOOLS.has(tool.name) ? writing.find((candidate) => candidate.name === tool.name)! : tool))
+        .filter((tool) => offered(tool.name));
   const definitions = tools.map((tool) => tool.definition);
+  const preset = drafting ? 'capture-agent' : 'agent';
 
   // One run goes at a time, as the screen allows one message in flight.
   let callbacks: RunCallbacks = {};
@@ -129,7 +143,7 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
   async function agentNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
     emitStatus('Thinking...');
     const { content, toolCalls } = await context.ai.stream(
-      { messages: toServerMessages(state.messages), tools: definitions, preset: 'agent' },
+      { messages: toServerMessages(state.messages), tools: definitions, preset },
       emitToken,
       config.signal,
     );
@@ -204,6 +218,7 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
     let pendingQuiz: QuizSession | null = null;
 
     const calls = lastMessage(state).tool_calls ?? [];
+    drafted = draftIds(state.messages);
     const answered = new Map<string, ToolMessage>();
     const changed = new Set<string>();
     // A question stops the node, which runs again from the start once it's answered, so questions go before any change.
@@ -535,6 +550,18 @@ export function createStudyAgent(context: AgentContext, { writes = true }: { wri
       await outsideAnyRun(() => graph.updateState(threadConfig(threadId), { messages }, 'agent'));
     },
 
+    /** Keeps in the thread what the user did with a version of a draft. The model is told with the next message. */
+    async markDraft(threadId: string, draftId: string, mark: DraftMark): Promise<void> {
+      requireThread(threadId);
+      const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
+      const draft = history((state.values?.messages ?? []) as BaseMessage[])
+        .flatMap((message) => (message.role === 'assistant' ? (message.drafts ?? []) : []))
+        .find((candidate) => candidate.id === draftId);
+      if (!draft) throw new Error(`No draft ${draftId} in this thread`);
+      const message = new HumanMessage({ content: '', additional_kwargs: { draftMark: { draftId, title: draft.title, ...markOf(mark) } } });
+      await outsideAnyRun(() => graph.updateState(threadConfig(threadId), { messages: [message] }, 'agent'));
+    },
+
     /** What the thread stopped to ask the user, if it is still waiting for the answer. */
     async pendingQuestion(threadId: string): Promise<InterruptPayload | undefined> {
       if (!threadId?.trim()) return undefined;
@@ -572,16 +599,70 @@ function notesWithText(answer: string): { id: string; title: string }[] {
   );
 }
 
+const markOf = (mark: DraftMark): DraftMark => (mark.status === 'saved' ? { status: 'saved', noteId: mark.noteId } : { status: mark.status });
+
+function draftIds(messages: BaseMessage[]): Set<string> {
+  const toolOf = new Map<string, string>();
+  const ids = new Set<string>();
+  for (const message of messages) {
+    if (message instanceof AIMessage) for (const call of message.tool_calls ?? []) if (call.id) toolOf.set(call.id, call.name);
+    if (message instanceof ToolMessage && toolOf.get(message.tool_call_id) === 'draft_note' && typeof message.content === 'string') {
+      const draft = draftedNote(message.content);
+      if (draft) ids.add(draft.id);
+    }
+  }
+  return ids;
+}
+
 function history(messages: BaseMessage[]): Message[] {
   const result: Message[] = [];
   const toolOf = new Map<string, string>();
   let read: { id: string; title: string }[] = [];
+  let drafts: Draft[] = [];
+  // Where each version shown is, which a mark applies to.
+  const shown = new Map<string, { drafts: Draft[]; index: number; note: DraftedNote }>();
+  // Each version's draft, as the id of its first version.
+  const origin = new Map<string, string>();
+  // Each version an answer replaced before it ended, and the version shown instead.
+  const shownInstead = new Map<string, string>();
+  const showing = (id: string) => {
+    let version = id;
+    while (shownInstead.has(version)) version = shownInstead.get(version)!;
+    return version;
+  };
   for (const message of messages) {
     if (message instanceof ToolMessage) {
-      if (!READS_NOTES.has(toolOf.get(message.tool_call_id) ?? '') || typeof message.content !== 'string') continue;
+      if (typeof message.content !== 'string') continue;
+      const tool = toolOf.get(message.tool_call_id) ?? '';
+      if (tool === 'draft_note') {
+        const note = draftedNote(message.content);
+        if (!note) continue;
+        if (note.replaces) note.replaces = showing(note.replaces);
+        const first = note.replaces ? (origin.get(note.replaces) ?? note.replaces) : note.id;
+        origin.set(note.id, first);
+        // An answer shows the last version it made of each draft, in the place of the first.
+        const index = drafts.findIndex((draft) => origin.get(draft.id) === first);
+        const at = index === -1 ? drafts.length : index;
+        const earlier = drafts[index];
+        if (earlier) {
+          shown.delete(earlier.id);
+          shownInstead.set(earlier.id, note.id);
+          if (earlier.replaces) note.replaces = earlier.replaces;
+          else delete note.replaces;
+        }
+        drafts[at] = { ...note, status: 'drafted' };
+        shown.set(note.id, { drafts, index: at, note });
+      }
+      if (!READS_NOTES.has(tool)) continue;
       for (const note of notesWithText(message.content)) if (!read.some((seen) => seen.id === note.id)) read.push(note);
     } else if (message instanceof HumanMessage) {
       const kwargs = message.additional_kwargs ?? {};
+      const mark = kwargs.draftMark as ({ draftId: string } & DraftMark) | undefined;
+      if (mark) {
+        const where = shown.get(mark.draftId);
+        if (where) where.drafts[where.index] = { ...where.note, ...markOf(mark) };
+        continue;
+      }
       if (kwargs.quizRecord) {
         result.push({ role: 'quiz-summary', content: '', record: kwargs.quizRecord as QuizRecord });
         continue;
@@ -633,6 +714,7 @@ function history(messages: BaseMessage[]): Message[] {
       }
       if (message.content) {
         read = [];
+        drafts = [];
         result.push({
           role: 'user',
           content: message.content as string,
@@ -661,8 +743,14 @@ function history(messages: BaseMessage[]): Message[] {
         continue;
       }
       if (!calls.length) {
-        result.push({ role: 'assistant', content: message.content as string, ...(read.length ? { read } : {}) });
+        result.push({
+          role: 'assistant',
+          content: message.content as string,
+          ...(read.length ? { read } : {}),
+          ...(drafts.length ? { drafts } : {}),
+        });
         read = [];
+        drafts = [];
       }
     }
   }

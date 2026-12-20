@@ -1,6 +1,7 @@
-import { WRITE_TOOLS } from '@memorylab/agent';
+import { createStudyAgent, WRITE_TOOLS } from '@memorylab/agent';
+import { aiClient } from '@memorylab/agent/ai';
 import extensionThread from '@memorylab/agent/test/extensionThread.json';
-import { completionReply, finishingReply, generatingReply, streamReply } from '@memorylab/agent/test/fakeAiEndpoint';
+import { completionReply, fakeAiEndpoint, finishingReply, generatingReply, streamReply } from '@memorylab/agent/test/fakeAiEndpoint';
 import { createDocument, createNote, getDocument, storePull, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -20,6 +21,7 @@ import {
   selectText,
   STREAM,
 } from './test/studyAiApp';
+import { nodeStorage } from '../test/nodeStorage';
 
 // The panel and the agent load when the panel first opens; compiling them once here keeps that out of each test's time.
 beforeAll(async () => {
@@ -34,6 +36,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+/** A thread the phone's Study AI drafted a note in, as its storage keeps it. */
+async function threadDraftedOnThePhone() {
+  const { db, storage } = nodeStorage();
+  const userId = 'phone-user';
+  const phoneAi = fakeAiEndpoint('https://phone.test/api', 'phone-token');
+  const send = (path: string, init: RequestInit) =>
+    phoneAi.fetch(`https://phone.test/api${path}`, { ...init, headers: { ...(init.headers as Record<string, string>), 'X-USER-AUTH': 'phone-token' } });
+  const agent = createStudyAgent({ storage, userId: () => userId, ai: aiClient(send) }, { drafting: true });
+  const threadId = await agent.createThread('Ubiquitous');
+  const draft = { title: 'Ubiquitous', content: 'Found everywhere.', flashcard: { front: 'Ubiquitous?', back: 'Found everywhere', hint: '' } };
+  phoneAi.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'draft_note', arguments: JSON.stringify(draft) }] }));
+  phoneAi.reply(STREAM, streamReply({ content: 'Drafted a note on ubiquitous.' }));
+  await agent.sendMessage('Add the word ubiquitous', threadId);
+  return getDocument(db, userId, threadId)!;
+}
 
 describe('asking about what is on screen', () => {
   it('sends the note as the editor shows it, before the edit is saved', async () => {
@@ -477,6 +495,25 @@ describe('threads', () => {
     await ask(user, 'Where do they run?');
     await within(panel()).findByText('They run in Azure.');
     expect(lastSent().body.messages.map((message) => message.content)).toContain('Azure VMs are virtual machines.');
+  });
+
+  it('opens a thread the phone drafted notes in, with its messages, and carries it on', async () => {
+    const drafted = await threadDraftedOnThePhone();
+    openApp('/', (db, userId) => {
+      storePull(db, userId, [{ ...drafted, userId, _deleted: false, serverEtag: '"1"' }], { token: 'save-1' });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+
+    await user.click(within(panel()).getByRole('button', { name: 'New thread' }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /Ubiquitous/ }));
+
+    expect(await within(panel()).findByText('Drafted a note on ubiquitous.')).toBeInTheDocument();
+    expect(within(panel()).getByText('Add the word ubiquitous')).toBeInTheDocument();
+    ai.reply(STREAM, streamReply({ content: 'It means found everywhere.' }));
+    await ask(user, 'What does it mean?');
+    await within(panel()).findByText('It means found everywhere.');
+    expect(lastSent().body.preset).toBe('agent');
   });
 
   it('starts a new thread', async () => {

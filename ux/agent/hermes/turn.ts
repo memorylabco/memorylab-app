@@ -31,7 +31,7 @@ type Sent = {
 };
 
 // What the model streams back, and what the request it answers must carry beyond being one the endpoint accepts.
-type Reply = { chunks: Uint8Array[]; calls?: string[]; hold?: boolean; expects?: (body: Sent) => boolean };
+type Reply = { chunks: Uint8Array[]; calls?: string[]; hold?: boolean; preset?: string; expects?: (body: Sent) => boolean };
 
 const refused = { ok: false, status: 400, statusText: 'Bad request', text: async () => 'Bad request' } as unknown as Response;
 
@@ -47,7 +47,7 @@ function fakeContentApi(replies: Reply[]) {
     const accepted =
       path === '/ai/completion/stream' &&
       init.method === 'POST' &&
-      body.preset === 'agent' &&
+      body.preset === (reply.preset ?? 'agent') &&
       body.messages.length > 0 &&
       (reply.calls ?? []).every(offered) &&
       (reply.expects?.(body) ?? true);
@@ -150,6 +150,37 @@ async function turn() {
   setTimeout(() => agent.abort(), 50);
   const stopped = await agent.sendMessage('And another', threadId);
   check(stopped === 'Still ', 'stops a reply part-way when asked');
+
+  await draft(db, userId);
+}
+
+async function draft(db: Database, userId: string) {
+  const draft = { title: 'Ubiquitous', content: 'Found everywhere.', deckId: 'deck-1', flashcard: { front: 'Ubiquitous?', back: 'Found everywhere', hint: '' } };
+  const api = fakeContentApi([
+    {
+      preset: 'capture-agent',
+      calls: ['draft_note'],
+      expects: (body) => JSON.stringify(body.tools?.map((tool) => tool.name)) === '["get_decks","get_tags","draft_note"]',
+      chunks: streamed([{ __tool_calls: [{ id: 'call_3', name: 'draft_note', arguments: JSON.stringify(draft) }] }]),
+    },
+    { preset: 'capture-agent', chunks: streamed(['Drafted ', 'ubiquitous.']) },
+  ]);
+  const agent = createStudyAgent({ storage: databaseStorage(db), userId: () => userId, ai: aiClient(api.fetch) }, { drafting: true });
+  const threadId = await agent.createThread('Hermes drafting');
+  const notesBefore = db.select().from(schema.content).all().filter((row) => row.contentType === 'note').length;
+
+  const answer = await agent.sendMessage('Add the word ubiquitous', threadId);
+  check(answer === 'Drafted ubiquitous.', 'drafts a note under the capture-agent preset, offered only the drafting tools');
+  const notesAfter = db.select().from(schema.content).all().filter((row) => row.contentType === 'note').length;
+  check(notesAfter === notesBefore, 'saves nothing for a draft');
+
+  const reply = (await agent.threadHistory(threadId)).find((message) => message.role === 'assistant');
+  const made = reply?.role === 'assistant' ? reply.drafts?.[0] : undefined;
+  check(made?.title === 'Ubiquitous' && made.deckId === 'deck-1' && made.status === 'drafted', 'shows the draft in its reply');
+
+  await agent.markDraft(threadId, made!.id, { status: 'saved', noteId: 'note-1' });
+  const saved = (await agent.threadHistory(threadId)).find((message) => message.role === 'assistant');
+  check(saved?.role === 'assistant' && saved.drafts?.[0]?.status === 'saved', 'keeps the draft saved in the thread');
 }
 
 const finished = (code: number) => ((globalThis as { __exitCode?: number }).__exitCode = code);
