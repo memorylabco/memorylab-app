@@ -621,6 +621,15 @@ function history(messages: BaseMessage[]): Message[] {
   let drafts: Draft[] = [];
   // Where each version shown is, which a mark applies to.
   const shown = new Map<string, { drafts: Draft[]; index: number; note: DraftedNote }>();
+  // Each version's draft, as the id of its first version.
+  const origin = new Map<string, string>();
+  // Each version an answer replaced before it ended, and the version shown instead.
+  const shownInstead = new Map<string, string>();
+  const showing = (id: string) => {
+    let version = id;
+    while (shownInstead.has(version)) version = shownInstead.get(version)!;
+    return version;
+  };
   for (const message of messages) {
     if (message instanceof ToolMessage) {
       if (typeof message.content !== 'string') continue;
@@ -628,12 +637,16 @@ function history(messages: BaseMessage[]): Message[] {
       if (tool === 'draft_note') {
         const note = draftedNote(message.content);
         if (!note) continue;
-        // A version replaced in the answer that made it isn't shown, and the new one takes its place.
-        const index = drafts.findIndex((draft) => draft.id === note.replaces);
+        if (note.replaces) note.replaces = showing(note.replaces);
+        const first = note.replaces ? (origin.get(note.replaces) ?? note.replaces) : note.id;
+        origin.set(note.id, first);
+        // An answer shows the last version it made of each draft, in the place of the first.
+        const index = drafts.findIndex((draft) => origin.get(draft.id) === first);
         const at = index === -1 ? drafts.length : index;
         const earlier = drafts[index];
         if (earlier) {
           shown.delete(earlier.id);
+          shownInstead.set(earlier.id, note.id);
           if (earlier.replaces) note.replaces = earlier.replaces;
           else delete note.replaces;
         }
