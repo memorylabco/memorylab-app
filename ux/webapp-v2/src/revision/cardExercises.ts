@@ -1,21 +1,29 @@
-import { pickExercise } from '@memorylab/core';
-import { getDocument, noteConnections, reviews, type Database } from '@memorylab/storage';
+import { pickExercise, type ContentDocument, type SavedReview } from '@memorylab/core';
+import { getDocument, reviews, type Database } from '@memorylab/storage';
 
 import type { Exercise } from './revision';
 
+export type ExerciseCard = { note: ContentDocument; exercise: Exercise };
+
 /**
- * The exercise each note's card asks today, by the note's id. Revision asks nothing through a connection yet, so a
- * note due one is asked the way it would be if it had no connections.
+ * Each note as stored, in the given order, with the exercise its card asks today; a note not stored is left out.
+ * Revision asks nothing through a connection yet, so a note is asked as if it had none.
  */
-export function cardExercises(db: Database, userId: string, noteIds: string[]): Record<string, Exercise> {
-  const asked = reviews(db, userId);
-  const noteById = (id: string) => getDocument(db, userId, id);
-  const exercises: Record<string, Exercise> = {};
-  for (const id of noteIds) {
-    const note = noteById(id);
-    if (!note) continue;
-    const picked = pickExercise(note, asked, noteConnections(db, userId, id), noteById);
-    exercises[id] = picked.kind === 'relate' ? (pickExercise(note, asked, [], noteById).kind as Exercise) : picked.kind;
+export function cardExercises(db: Database, userId: string, noteIds: string[]): ExerciseCard[] {
+  const wanted = new Set(noteIds);
+  const reviewsOf = new Map<string, SavedReview[]>();
+  for (const review of reviews(db, userId)) {
+    if (!wanted.has(review.noteId)) continue;
+    const own = reviewsOf.get(review.noteId);
+    if (own) own.push(review);
+    else reviewsOf.set(review.noteId, [review]);
   }
-  return exercises;
+  const cards: ExerciseCard[] = [];
+  for (const id of noteIds) {
+    const note = getDocument(db, userId, id);
+    if (!note) continue;
+    const { kind } = pickExercise(note, reviewsOf.get(id) ?? [], [], () => undefined);
+    cards.push({ note, exercise: kind as Exercise });
+  }
+  return cards;
 }

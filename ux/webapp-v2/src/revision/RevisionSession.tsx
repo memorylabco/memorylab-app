@@ -66,8 +66,15 @@ export function RevisionSession() {
         cards = deckSession(due, active, new Set(decks), settings.sessionLimit);
       }
       if (cards.length === 0) return null;
-      const exercises = await storage.read('cardExercises', userId, cards.map((card) => card.id));
-      return { cards, exercises, deckTitles, settings, scheduled: given.length === 0 };
+      const asked = await storage.read('cardExercises', userId, cards.map((card) => card.id));
+      if (asked.length === 0) return null;
+      return {
+        cards: asked.map(({ note }) => note),
+        exercises: Object.fromEntries(asked.map(({ note, exercise }) => [note.id, exercise])),
+        deckTitles,
+        settings,
+        scheduled: given.length === 0,
+      };
     };
     build().then(
       (built) => !stopped && setSession(built),
@@ -151,8 +158,9 @@ function SessionRun({ cards: initialCards, exercises: initialExercises, deckTitl
         setRevealed(false);
         return;
       }
+      // The card keeps what it asked, which the person may already have seen answered.
       if (JSON.stringify(current.reviewData ?? null) !== JSON.stringify(card.reviewData ?? null)) {
-        setCards((shown) => shown.map((note) => (note.id === card.id ? current : note)));
+        setCards((shown) => shown.map((note) => (note.id === card.id ? { ...note, reviewData: current.reviewData } : note)));
         return;
       }
       await storage.write('saveRating', userId, card.id, rating, { kind: exercise }, settings, time);
@@ -209,16 +217,14 @@ function SessionRun({ cards: initialCards, exercises: initialExercises, deckTitl
 
   // The card shows the note as stored, with the edits and any review saved elsewhere meanwhile, and asks what it now calls for.
   const backToCard = async (id: string) => {
-    const [current, picked] = await Promise.all([
-      storage.read('getDocument', userId, id),
-      storage.read('cardExercises', userId, [id]),
-    ]);
-    if (!current || leftSession(current)) {
+    const [asked] = await storage.read('cardExercises', userId, [id]);
+    if (!asked || leftSession(asked.note)) {
       setCards((shown) => shown.filter((note) => note.id !== id));
       setRevealed(false);
     } else {
-      setCards((shown) => shown.map((note) => (note.id === id ? current : note)));
-      setExercises((shown) => ({ ...shown, ...picked }));
+      setCards((shown) => shown.map((note) => (note.id === id ? asked.note : note)));
+      setExercises((shown) => ({ ...shown, [id]: asked.exercise }));
+      if (asked.exercise !== exercises[id]) setRevealed(false);
     }
     setEditing(null);
   };
