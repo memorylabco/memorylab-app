@@ -264,3 +264,45 @@ test('once the person has chosen, opens the app while v1’s database waits to b
   expect(screen.queryByRole('heading', { name: offerHeading })).not.toBeInTheDocument();
   held.close();
 });
+
+test('a tab still finding the notes when another tab chooses doesn’t offer them', async () => {
+  const user = userEvent.setup();
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  await v1.close();
+  const first = openApp('/', v2.firebase, v2.storage);
+  await within(first.container).findByRole('heading', { name: offerHeading });
+  const release = v2.holdReads('v1Offer');
+  const second = openApp('/', v2.firebase, v2.storage);
+  await waitFor(() => expect(release.waiting()).toBeGreaterThan(0));
+
+  await user.click(within(first.container).getByRole('button', { name: 'Don’t add them' }));
+  await waitFor(async () => expect(await databaseNames()).toEqual([]));
+  release();
+
+  await waitFor(() => expect(within(second.container).getByRole('navigation', { name: 'Main' })).toBeInTheDocument());
+  expect(within(second.container).queryByRole('heading', { name: offerHeading })).not.toBeInTheDocument();
+});
+
+test('of two tabs choosing at once, only the first choice is kept', async () => {
+  const user = userEvent.setup();
+  const v2 = v2Browser();
+  const v1 = await v1Browser();
+  v1GuestSession('guest-1');
+  await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: 'Hello' });
+  await v1.close();
+  const first = openApp('/', v2.firebase, v2.storage);
+  const second = openApp('/', v2.firebase, v2.storage);
+  await within(first.container).findByRole('heading', { name: offerHeading });
+  await within(second.container).findByRole('heading', { name: offerHeading });
+  const release = v2.hold();
+
+  await user.click(within(first.container).getByRole('button', { name: 'Don’t add them' }));
+  await user.click(within(second.container).getByRole('button', { name: 'Add 1 note' }));
+  release();
+
+  await waitFor(() => expect(within(second.container).getByRole('navigation', { name: 'Main' })).toBeInTheDocument());
+  expect(getDocument(v2.db, v2.ada, 'hola')).toBeUndefined();
+});
