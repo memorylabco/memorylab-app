@@ -134,6 +134,21 @@ describe('Connections', () => {
     await waitFor(() => expect(line).toHaveFocus());
   });
 
+  it('takes the keyboard to a connection’s details when it is chosen again while they are open', async () => {
+    connect(app.note({ title: 'Krebs cycle' }), app.note({ title: 'Cellular respiration' }));
+    await openConnections();
+    const user = userEvent.setup();
+    const line = await screen.findByRole('button', { name: 'Krebs cycle is connected to Cellular respiration' });
+    line.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Connection' })).toHaveFocus());
+
+    line.focus();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Connection' })).toHaveFocus());
+  });
+
   it('says a connection a person made has no type or reason yet', async () => {
     const krebs = app.note({ title: 'Krebs cycle' });
     const respiration = app.note({ title: 'Cellular respiration' });
