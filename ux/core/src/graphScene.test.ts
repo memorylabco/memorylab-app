@@ -1,0 +1,213 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { Graph, GraphLink, GraphNode } from './connectionGraph';
+import { graphScene, type GraphScene, type Point } from './graphScene';
+
+const size = { width: 800, height: 600 };
+
+const node = (id: string, linked: string[] = []): GraphNode => ({ id, title: id, unwritten: false, linked });
+const link = (source: string, target: string): GraphLink => ({ id: `${source}-${target}`, source, target, relation: 'partOf', reason: 'Why' });
+
+/** Three notes in a row, a—b—c, and one on its own. */
+const row: Graph = {
+  nodes: [node('a', ['b']), node('b', ['a', 'c']), node('c', ['b']), node('d')],
+  links: [link('a', 'b'), link('b', 'c')],
+};
+
+let clock = 0;
+
+function settled(graph: Graph = row, options: Parameters<typeof graphScene>[0] = {}) {
+  const scene = graphScene({ now: () => clock, ...options });
+  scene.resize(size.width, size.height);
+  scene.show(graph);
+  settle(scene);
+  return scene;
+}
+
+function settle(scene: GraphScene, every = 1000 / 60) {
+  let frames = 0;
+  while (scene.frame((clock += every))) if (++frames > 5000) throw new Error('The graph never settled');
+  return frames;
+}
+
+const at = (scene: GraphScene, id: string) => {
+  const body = scene.bodies.find((each) => each.id === id)!;
+  return scene.toScreen(body);
+};
+
+const between = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+/** A point on the screen far from every note and line. */
+function empty(scene: GraphScene): Point {
+  for (let y = 10; y < size.height; y += 20) {
+    for (let x = 10; x < size.width; x += 20) {
+      const point = { x, y };
+      const clear = scene.bodies.every((body) => distance(scene.toScreen(body), point) > 40);
+      const off = scene.ties.every((tie) => distance(between(scene.toScreen(tie.source), scene.toScreen(tie.target)), point) > 40);
+      if (clear && off) return point;
+    }
+  }
+  throw new Error('No empty point');
+}
+
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function tap(scene: GraphScene, point: Point, pointerId = 1) {
+  scene.press(pointerId, point);
+  return scene.release(pointerId, point);
+}
+
+describe('graphScene', () => {
+  it('lays the notes out apart from each other, and fits them on the screen once settled', () => {
+    const scene = settled();
+
+    for (const body of scene.bodies) {
+      const point = scene.toScreen(body);
+      expect(point.x).toBeGreaterThan(0);
+      expect(point.x).toBeLessThan(size.width);
+      expect(point.y).toBeGreaterThan(0);
+      expect(point.y).toBeLessThan(size.height);
+      for (const other of scene.bodies) if (other !== body) expect(distance(body, other)).toBeGreaterThanOrEqual(body.radius + other.radius);
+    }
+  });
+
+  it('settles in about the same time when frames come ten times a second', () => {
+    const scene = graphScene({ now: () => clock });
+    scene.resize(size.width, size.height);
+    scene.show(row);
+
+    expect(settle(scene, 100)).toBeLessThan(80);
+  });
+
+  it('opens a note that is tapped', () => {
+    const scene = settled();
+
+    expect(tap(scene, at(scene, 'b'))).toEqual({ open: row.nodes[1] });
+  });
+
+  it('opens a note pressed and moved less than a few pixels', () => {
+    const scene = settled();
+    const point = at(scene, 'b');
+
+    scene.press(1, point);
+    scene.move(1, { x: point.x + 2, y: point.y + 1 });
+
+    expect(scene.release(1, { x: point.x + 2, y: point.y + 1 })).toEqual({ open: row.nodes[1] });
+  });
+
+  it('moves a note dragged under the pointer, without opening it', () => {
+    const scene = settled();
+    const to = { x: 100, y: 100 };
+
+    scene.press(1, at(scene, 'd'));
+    scene.move(1, { x: 300, y: 300 });
+    scene.move(1, to);
+    const action = scene.release(1, to);
+
+    expect(action).toBeNull();
+    expect(at(scene, 'd').x).toBeCloseTo(to.x);
+    expect(at(scene, 'd').y).toBeCloseTo(to.y);
+  });
+
+  it('pans the graph dragged from an empty spot, keeping the line selected', () => {
+    const scene = settled();
+    expect(tap(scene, between(at(scene, 'a'), at(scene, 'b')))).toEqual({ select: row.links[0] });
+    const start = empty(scene);
+    const before = at(scene, 'a');
+
+    scene.press(1, start);
+    scene.move(1, { x: start.x + 50, y: start.y + 20 });
+
+    expect(scene.release(1, { x: start.x + 50, y: start.y + 20 })).toBeNull();
+    expect(at(scene, 'a').x).toBeCloseTo(before.x + 50);
+    expect(at(scene, 'a').y).toBeCloseTo(before.y + 20);
+    expect(scene.selected?.link).toEqual(row.links[0]);
+  });
+
+  it('selects a line that is tapped, and clears it when an empty spot is', () => {
+    const scene = settled();
+
+    expect(tap(scene, between(at(scene, 'b'), at(scene, 'c')))).toEqual({ select: row.links[1] });
+    expect(scene.selected?.link).toEqual(row.links[1]);
+
+    expect(tap(scene, empty(scene))).toEqual({ select: null });
+    expect(scene.selected).toBeNull();
+  });
+
+  it('selects a line by its id, and drops it when the graph no longer has it', () => {
+    const scene = settled();
+
+    scene.select('a-b');
+    expect(scene.selected?.link).toEqual(row.links[0]);
+
+    scene.show({ nodes: row.nodes, links: [row.links[1]!] });
+    expect(scene.selected).toBeNull();
+  });
+
+  it('keeps the graph point under the pointer where it is when zooming', () => {
+    const scene = settled();
+    const point = at(scene, 'a');
+
+    scene.zoomAt({ x: point.x + 30, y: point.y - 10 }, 3);
+
+    expect(at(scene, 'a').x).toBeCloseTo(point.x - 60);
+    expect(at(scene, 'a').y).toBeCloseTo(point.y + 20);
+  });
+
+  it('ignores a second pointer while the first is pressed', () => {
+    const scene = settled();
+    const b = at(scene, 'b');
+
+    scene.press(1, b);
+    scene.press(2, empty(scene));
+    scene.move(2, { x: 10, y: 10 });
+
+    expect(scene.release(2, { x: 10, y: 10 })).toBeNull();
+    expect(scene.release(1, b)).toEqual({ open: row.nodes[1] });
+  });
+
+  it('opens nothing when a pressed note leaves the graph, or the press is cancelled', () => {
+    const scene = settled();
+
+    scene.press(1, at(scene, 'd'));
+    scene.show({ nodes: row.nodes.slice(0, 3), links: row.links });
+    expect(scene.release(1, { x: 0, y: 0 })).toBeNull();
+
+    const b = at(scene, 'b');
+    scene.press(1, b);
+    scene.cancel(1);
+    expect(scene.release(1, b)).toBeNull();
+  });
+
+  it('keeps each note where it was when a note is added', () => {
+    const scene = settled();
+    const before = scene.bodies.map((body) => ({ id: body.id, x: body.x, y: body.y }));
+
+    scene.show({ nodes: [...row.nodes, node('e')], links: row.links });
+
+    for (const { id, x, y } of before) expect(scene.bodies.find((body) => body.id === id)).toMatchObject({ x, y });
+  });
+
+  it('brings a note focused off the screen into view', () => {
+    const scene = settled();
+    scene.zoomAt(at(scene, 'a'), 16);
+    expect(at(scene, 'c').x > size.width || at(scene, 'c').x < 0 || at(scene, 'c').y > size.height || at(scene, 'c').y < 0).toBe(true);
+
+    scene.focus('c');
+
+    expect(scene.active?.id).toBe('c');
+    expect(at(scene, 'c')).toEqual({ x: size.width / 2, y: size.height / 2 });
+  });
+
+  it('tells its renderer when the view pans', () => {
+    const onChange = vi.fn();
+    const scene = settled(row, { onChange });
+    onChange.mockClear();
+    const start = empty(scene);
+
+    scene.press(1, start);
+    scene.move(1, { x: start.x + 40, y: start.y });
+
+    expect(onChange).toHaveBeenCalled();
+  });
+});

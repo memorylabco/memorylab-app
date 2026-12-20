@@ -14,6 +14,27 @@ test('clicking a note on the graph opens it', async ({ tabs }) => {
   await expect.poll(() => tab.path()).toBe('/notes/n1');
 });
 
+test('clicking a line shows its type and reason', async ({ tabs }) => {
+  const tab = await tabs.openApp('/connections');
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
+  await tab.write('createNote', 'alice', 'n2', { title: 'Cellular respiration', content: '', tags: [], topicId: null });
+  await tab.write('saveConnection', 'alice', { fromNoteId: 'n1', toNoteId: 'n2', relation: 'partOf', reason: 'It is the second stage.' });
+  const graph = tab.page.getByRole('img', { name: /^Graph of/ });
+  await expect(graph).toHaveAccessibleName('Graph of 2 notes');
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+  const box = (await graph.boundingBox())!;
+
+  // The graph is fitted to its middle, where the line between its two notes crosses.
+  await tab.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+  const details = tab.page.getByRole('region', { name: 'Connection' });
+  await expect(details).toContainText('Krebs cycle → Cellular respiration');
+  await expect(details).toContainText('Part of');
+  await expect(details).toContainText('It is the second stage.');
+  expect(await tab.path()).toBe('/connections');
+});
+
 test('dragging the graph moves it without opening a note', async ({ tabs }) => {
   const tab = await tabs.openApp('/connections');
   await tab.holds();
