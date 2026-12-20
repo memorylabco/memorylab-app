@@ -58,7 +58,7 @@ const suggestCalls = (kind?: 'flashcard' | 'cloze' | null) =>
       (kind === undefined || r.body.capture.kind === kind),
   );
 
-const linkCalls = () => network.requests.filter((r) => r.url.pathname.endsWith('/ai/completion') && r.body?.preset === 'relate-recall');
+const linkCalls = () => network.requests.filter((r) => r.url.pathname.endsWith('/notes/related'));
 
 // Only the pause timer is faked; the editor's page and its messages keep real time.
 function fakePauses() {
@@ -340,7 +340,7 @@ test('typing asks for a deck and tags as often as for links: once, and again onl
   seedDeck(user.id, 'cells', 'Cell Biology');
   seedTags(user.id, 'mine', ['membranes']);
   replying({ deckId: 'cells' });
-  network.model = (preset) => (preset === 'relate-recall' ? JSON.stringify({ indices: [] }) : '');
+  network.nearest = () => [];
   await openCapture();
 
   const sentence = 'The inner membrane folds into cristae to hold more ATP synthase';
@@ -515,7 +515,7 @@ test('on a note’s screen, + Flashcard and + Cloze draft from the note as it is
   seedTags(user.id, 'mine', ['organelles']);
   seedNote();
   replying({ deckId: 'cells', tags: ['organelles'] });
-  network.model = (preset) => (preset === 'relate-recall' ? JSON.stringify({ indices: [0] }) : '');
+  network.nearest = () => ['n-mito'];
   await openNote();
 
   await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria, the powerhouse');
