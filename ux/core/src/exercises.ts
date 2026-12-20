@@ -1,5 +1,4 @@
 import type { Connection } from './connections';
-import type { ContentDocument } from './contentDocument';
 import type { SavedReview } from './reviewLog';
 
 export type ExerciseKind = 'recall' | 'explain' | 'flashcard' | 'cloze' | 'relate';
@@ -7,12 +6,12 @@ export type ExerciseKind = 'recall' | 'explain' | 'flashcard' | 'cloze' | 'relat
 /** Relate asks for a note through one of its connections; the other kinds ask for the note on its own. */
 export type Exercise = { kind: Exclude<ExerciseKind, 'relate'> } | { kind: 'relate'; connectionId: string };
 
-type Note = Pick<ContentDocument, 'id' | 'flashcard' | 'cloze'>;
-type StoredConnection = Connection & Partial<Pick<ContentDocument, '_deleted'>>;
-type NoteById = (id: string) => Pick<ContentDocument, '_deleted' | 'isArchived'> | undefined;
+type Note = { id: string; flashcard?: { front?: unknown; back?: unknown } | null; cloze?: { text?: unknown } | null };
+type StoredConnection = Connection & { _deleted?: boolean };
+type NoteById = (id: string) => { _deleted?: boolean; isArchived?: unknown } | undefined;
 
-const byTime = (a: SavedReview, b: SavedReview) =>
-  a.date.localeCompare(b.date) || a.reviewedAt.localeCompare(b.reviewedAt);
+// A review's date is the local one, which differs between time zones; its time is in UTC.
+const byTime = (a: SavedReview, b: SavedReview) => a.reviewedAt.localeCompare(b.reviewedAt);
 
 /** The kinds that ask for the note on its own, in the order a note never asked is asked them. */
 function singleNoteExercises(note: Note): Exercise[] {
