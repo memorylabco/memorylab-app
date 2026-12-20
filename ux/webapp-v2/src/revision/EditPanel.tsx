@@ -10,7 +10,7 @@ import { canSaveCloze, canSaveFlashcard } from '../notes/details/fields';
 import { NoteTextEditor, type Flush } from '../notes/NoteScreen';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import type { CardFields } from './cardFields';
-import { exerciseOf } from './revision';
+import type { Exercise } from './revision';
 import './EditPanel.css';
 
 type CardKind = 'flashcard' | 'cloze';
@@ -105,6 +105,7 @@ type CardSaver = { flush: () => Promise<string | null>; drop: () => void; keep: 
 export function EditPanel({
   userId,
   note,
+  exercise,
   deck,
   onDone,
   onArchive,
@@ -112,6 +113,7 @@ export function EditPanel({
 }: {
   userId: string;
   note: ContentDocument;
+  exercise: Exercise;
   deck?: string;
   /** Closes the panel once the note and its card are saved, or rejects if the note can't be read again. */
   onDone: () => Promise<void>;
@@ -122,7 +124,6 @@ export function EditPanel({
   const storage = useStorage();
   const flushNote = useRef<Flush | null>(null);
   const card = useRef<CardSaver | null>(null);
-  const exercise = exerciseOf(note);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Nothing in the panel changes the note meanwhile, so what goes back to the card is what was saved.
@@ -210,8 +211,8 @@ export function EditPanel({
           {/* Its controls, such as the toolbar, could change the note after it was saved. */}
           <fieldset className="session-edit-body" disabled={closing}>
             <NoteTextEditor userId={userId} id={note.id} flush={flushNote} readOnly={closing} />
-            {exercise === 'recall' ? (
-              <p className="session-edit-plain">This note has no cards, so you revise it as written.</p>
+            {exercise === 'recall' || exercise === 'explain' ? (
+              <p className="session-edit-plain">This card asks for the note as written.</p>
             ) : (
               <CardEditor userId={userId} id={note.id} kind={exercise} saver={card} />
             )}
