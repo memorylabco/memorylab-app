@@ -2,8 +2,9 @@ import { contentServer as serverFor, type ContentServer } from '@memorylab/stora
 import { DeviceEventEmitter, Platform } from 'react-native';
 
 // Jest runs on Node; the app's type-check doesn't include Node's types.
-const { createHash, randomUUID } = require('node:crypto') as {
+const { createHash, getRandomValues, randomUUID } = require('node:crypto') as {
   createHash(algorithm: string): { update(data: string): { digest(encoding: 'hex'): string } };
+  getRandomValues<T extends ArrayBufferView>(array: T): T;
   randomUUID(): string;
 };
 
@@ -66,6 +67,7 @@ export const secureStoreHolds = (text: string) => [...secureStore.values()].some
 export const fakeCrypto = {
   CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
   CryptoEncoding: { HEX: 'hex' },
+  getRandomValues,
   randomUUID,
   digestStringAsync: async (algorithm: string, data: string) => {
     if (algorithm !== 'SHA-256') throw new Error(`unexpected digest ${algorithm}`);

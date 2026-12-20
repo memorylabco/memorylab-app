@@ -4,6 +4,6 @@
     "lib": ["ES2023", "DOM"],
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "*.config.ts"],
+  "include": ["src/**/*.ts", "hermes/**/*.ts", "*.config.ts"],
   "exclude": []
 }
