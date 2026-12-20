@@ -206,6 +206,10 @@ export function allNotes(db: Database, userId: string): ContentDocument[] {
   return documents(db, userId, ...isNote);
 }
 
+export function notesWithIds(_db: Database, _userId: string, _ids: string[]): ContentDocument[] {
+  return [];
+}
+
 export function notesByDeck(db: Database, userId: string, deckId: string): ContentDocument[] {
   return documents(db, userId, ...isNote, eq(content.topicId, deckId));
 }
