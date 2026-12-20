@@ -1,6 +1,9 @@
 export * from './asrs';
 export * from './fsrs';
 export * from './connections';
+export * from './connectionGraph';
+export { fold } from './fold';
+export * from './graphScene';
 export type { ContentDocument } from './contentDocument';
 export type { Checkpoint, PullResponse, SyncStatus } from './syncModels';
 export { stripNoteLinks } from './noteLinks';

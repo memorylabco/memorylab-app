@@ -57,3 +57,27 @@ export function connection(userId: string, fields: ConnectionFields): Connection
     state: fields.state ?? 'applied',
   };
 }
+
+/** Each relation's name, as a connection's type is shown. */
+export const RELATION_NAMES: Record<ConnectionRelation, string> = {
+  prerequisite: 'Prerequisite',
+  exampleOf: 'Example of',
+  partOf: 'Part of',
+  causes: 'Causes',
+  contrastsWith: 'Contrasts with',
+  sameIdea: 'Same idea',
+};
+
+const phrases: Record<ConnectionRelation, string> = {
+  prerequisite: 'is a prerequisite of',
+  exampleOf: 'is an example of',
+  partOf: 'is part of',
+  causes: 'causes',
+  contrastsWith: 'contrasts with',
+  sameIdea: 'is the same idea as',
+};
+
+/** The connection as a sentence between its notes' titles, as in "Krebs cycle is part of Cellular respiration". */
+export function connectionSentence(from: string, relation: ConnectionRelation | null, to: string): string {
+  return `${from} ${relation ? phrases[relation] : 'is connected to'} ${to}`;
+}

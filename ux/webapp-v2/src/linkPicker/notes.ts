@@ -1,6 +1,7 @@
 import {
   buildRecallPrompt,
   buildRerankPrompt,
+  fold,
   MAX_POOL,
   parseModelJson,
   RECALL_MAX,
@@ -15,9 +16,6 @@ import type { Ai } from '@memorylab/agent/ai';
 
 export const noteTitle = (note: ContentDocument) =>
   typeof note.title === 'string' && note.title.trim() ? note.title : 'Untitled note';
-
-/** Folded for matching: any case, with or without accents. */
-export const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase();
 
 const newestFirst = (a: ContentDocument, b: ContentDocument) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
 

@@ -1,26 +1,18 @@
-import { allNotes, archivedDecks, archivedNotes, createNote, decks, updateDocument, type Database } from '@memorylab/storage';
+import type { GraphContent } from '@memorylab/core';
 
-const RESOLVED = /\[\[([^\]|]+)\|[^\]]+\]\]/g;
+import { connections } from './connections';
+import { allNotes, archivedDecks, archivedNotes, createNote, decks, updateDocument } from './content';
+import type { Database } from './database';
+
 const PENDING = /\[\[([^\]|]+)\]\]/g;
-
-export type ConnectionNote = {
-  id: string;
-  title: string;
-  deckId: string | null;
-  color?: string;
-  /** The ids its `[[id|text]]` links name. */
-  links: string[];
-  /** The titles its `[[title]]` links name, for notes not written yet. */
-  unwritten: string[];
-};
 
 const titled = (title: unknown) => (typeof title === 'string' && title.trim() ? title : 'Untitled note');
 
-/** Every note not archived, with the notes it links to, read where the text is so only the links cross to the screen. */
-export function connectionsContent(db: Database, userId: string): ConnectionNote[] {
+/** Every note not archived, with the titles of the notes not written yet it links to, and every connection. */
+export function graphContent(db: Database, userId: string): GraphContent {
   // A note stays in its deck when the deck is archived.
   const colours = new Map([...decks(db, userId), ...archivedDecks(db, userId)].map((deck) => [deck.id, deck.customization?.color]));
-  return allNotes(db, userId).map((note) => {
+  const notes = allNotes(db, userId).map((note) => {
     const text = typeof note.content === 'string' ? note.content : '';
     const deckId = typeof note.topicId === 'string' ? note.topicId : null;
     const color = deckId === null ? undefined : colours.get(deckId);
@@ -29,10 +21,10 @@ export function connectionsContent(db: Database, userId: string): ConnectionNote
       title: titled(note.title),
       deckId,
       ...(typeof color === 'string' ? { color } : {}),
-      links: [...text.matchAll(RESOLVED)].map((match) => match[1]!),
       unwritten: [...text.matchAll(PENDING)].map((match) => match[1]!),
     };
   });
+  return { notes, connections: connections(db, userId) };
 }
 
 /** Writes the note a `[[title]]` link names, and points every note's `[[title]]` at it, archived notes too. */

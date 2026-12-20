@@ -19,6 +19,7 @@ import {
   dueNotes,
   editNote,
   getDocument,
+  graphContent,
   noteConnections,
   noteCounts,
   notesByDeck,
@@ -47,12 +48,12 @@ import {
   tags,
   topics,
   updateDocument,
+  writeLinkedNote,
   type Database,
 } from '@memorylab/storage';
 
 import { archiveContent } from '../archive/archiveContent';
 import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
-import { connectionsContent, writeLinkedNote } from '../connections/connectionsContent';
 import { deckContent, deckSearch } from '../decks/deckContent';
 import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck } from '../decks/deckWrites';
 import { frameContent } from '../frame/frameContent';
@@ -76,7 +77,6 @@ export const reads = {
   archivedDecks,
   archivedNotes,
   connections,
-  connectionsContent,
   deckContent,
   decks,
   decksByTopic,
@@ -85,6 +85,7 @@ export const reads = {
   dueNotes,
   frameContent,
   getDocument,
+  graphContent,
   noteConnections,
   noteCounts,
   noteIdsMatching,
