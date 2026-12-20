@@ -134,6 +134,13 @@ jobs:
       - name: Test storage
         run: npm test --workspace=ux/storage
 
+      # The Hermes check, test:hermes, needs the macOS build of Hermes, so CI doesn't run it.
+      - name: Type-check the agent
+        run: npm run typecheck --workspace=ux/agent
+
+      - name: Test the agent
+        run: npm test --workspace=ux/agent
+
       - name: Type-check mobile app
         run: npm run typecheck --workspace=ux/mobileapp
 
