@@ -107,8 +107,8 @@ function pixels(graph: Locator) {
   });
 }
 
-test('a graph of 2,000 notes and 4,000 connections opens at once, settles, and pans and zooms without stalling', async ({ tabs, browserName }) => {
-  test.skip(browserName !== 'chromium', 'Measured in Chromium, as on a laptop: CI’s WebKit takes over a minute to settle it.');
+test('a graph of 2,000 notes and 4,000 connections opens at once, settles within 3 s, and pans and zooms without stalling', async ({ tabs, browserName }) => {
+  test.skip(browserName === 'firefox', 'Firefox settles it in 2.5 to 4 s on a laptop that settles it in 2 s in Chromium and WebKit.');
   test.setTimeout(120_000);
   const harness = await tabs.open({ user: 'alice' });
   await harness.holds();
@@ -143,7 +143,7 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles, and p
   const summary = (times: number[]) => `${times.length} frames, median ${median(times).toFixed(1)} ms, slowest ${Math.max(...times).toFixed(1)} ms`;
   test.info().annotations.push(
     { type: 'opened', description: `${opened} ms` },
-    { type: 'settled', description: `${settled} ms` },
+    { type: 'settled', description: `${settled} ms, ${settled - opened} ms after it was drawn` },
     { type: 'settling', description: summary(settling) },
     { type: 'panning', description: summary(panned) },
     { type: 'zooming', description: summary(zoomed) },
@@ -154,4 +154,5 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles, and p
   // Below ten frames a second, the graph no longer follows the hand.
   expect(median(panned)).toBeLessThan(100);
   expect(median(zoomed)).toBeLessThan(100);
+  expect(settled - opened).toBeLessThan(3_000);
 });

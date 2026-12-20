@@ -16,6 +16,27 @@ const row: Graph = {
 
 let clock = 0;
 
+/** Notes in a ring, each linked twice: mostly to one of the next thirty, sometimes to any, picked the same way each run. */
+function library(notes: number): Graph {
+  let seed = 7;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const links = new Map<string, GraphLink>();
+  while (links.size < notes * 2) {
+    const from = Math.floor(random() * notes);
+    const to = random() < 0.8 ? (from + 1 + Math.floor(random() * 30)) % notes : Math.floor(random() * notes);
+    if (from !== to && !links.has(`n${to}-n${from}`)) links.set(`n${from}-n${to}`, link(`n${from}`, `n${to}`));
+  }
+  const linked = new Map<string, string[]>();
+  for (const { source, target } of links.values()) {
+    linked.set(source, [...(linked.get(source) ?? []), target]);
+    linked.set(target, [...(linked.get(target) ?? []), source]);
+  }
+  return {
+    nodes: Array.from({ length: notes }, (_, i) => node(`n${i}`, linked.get(`n${i}`))),
+    links: [...links.values()],
+  };
+}
+
 function settled(graph: Graph = row, options: Parameters<typeof graphScene>[0] = {}) {
   const scene = graphScene({ now: () => clock, ...options });
   scene.resize(size.width, size.height);
@@ -77,6 +98,26 @@ describe('graphScene', () => {
     scene.show(row);
 
     expect(settle(scene, 100)).toBeLessThan(80);
+  });
+
+  it('comes to rest in about two seconds at sixty frames a second', () => {
+    const scene = graphScene({ now: () => clock });
+    scene.resize(size.width, size.height);
+    scene.show(row);
+
+    expect(settle(scene)).toBeLessThan(125);
+  });
+
+  it('lays out 2,000 notes with no two overlapping', () => {
+    const scene = settled(library(2000));
+
+    const overlapping: string[] = [];
+    for (const [i, body] of scene.bodies.entries()) {
+      for (const other of scene.bodies.slice(i + 1)) {
+        if (distance(body, other) < body.radius + other.radius) overlapping.push(`${body.id}-${other.id}`);
+      }
+    }
+    expect(overlapping).toEqual([]);
   });
 
   it('opens a note that is tapped', () => {
