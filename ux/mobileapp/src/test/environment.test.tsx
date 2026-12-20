@@ -3,6 +3,10 @@ import { signedIn } from './signedIn';
 
 beforeEach(signedIn);
 
+afterEach(() => {
+  jest.useRealTimers();
+});
+
 test.failing(
   'a test that runs past its time limit fails',
   async () => {
@@ -20,18 +24,21 @@ test('the test after one that ran past its time limit renders its own screen', a
 
 let thenCalls = 0;
 
-test('a test that returns a thenable has it run once', () => ({
-  then(resolve: () => void) {
-    thenCalls++;
-    resolve();
-  },
-}));
+test('a test that returns a thenable has it run once', () => {
+  const thenable = {
+    then(resolve: () => void) {
+      thenCalls++;
+      resolve();
+    },
+  };
+  return thenable as unknown as Promise<void>;
+});
 
 test('the thenable before ran once', () => {
   expect(thenCalls).toBe(1);
 });
 
-test('a generator test runs to its end', function* () {
+test('a generator test runs to its end', function* (): Generator<Promise<string>, void, string> {
   expect(yield Promise.resolve('resolved')).toBe('resolved');
 } as unknown as jest.ProvidesCallback);
 
