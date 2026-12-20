@@ -115,7 +115,6 @@ describe('pickExercise', () => {
       expect(pickExercise(note('due'), [...asked, review('Easy', 5, relate(toC.id))], [toA, toB, toC])).toEqual(relate(toB.id));
     });
 
-    // Once a note is known well, only its connections are asked, until a rating other than Easy.
     it('keeps asking through connections while every rating is Easy', () => {
       const asked = ratings('Easy', 'Easy', ['Easy', relate(toA.id)], ['Easy', relate(toA.id)]);
 
