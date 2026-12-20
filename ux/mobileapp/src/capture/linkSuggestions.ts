@@ -1,23 +1,9 @@
-import {
-  buildRecallPrompt,
-  buildRerankPrompt,
-  MAX_POOL,
-  parseModelJson,
-  RECALL_MAX,
-  resolveIndices,
-  stripNoteLinks,
-  validateAndFilter,
-  type NoteRef,
-  type NoteWithContent,
-} from '@memorylab/core';
-import { allNotes, type Database } from '@memorylab/storage';
+import type { NoteRef } from '@memorylab/core';
+import { allNotes, findRelatedNotes, type Database, type Request } from '@memorylab/storage';
 
 import { titleOf } from '@/notes/notes';
 
 export type LinkedNote = NoteRef;
-
-/** Sends one user message to a content API completion preset and returns the model's text. */
-export type Complete = (preset: 'relate-recall' | 'relate-rerank', prompt: string) => Promise<string>;
 
 const NOTE_LINK = /\[\[([^\]|]+)\|([^\]]+)\]\]/g;
 
@@ -48,28 +34,23 @@ export function changedSubstantially(before: string[], after: string[]): boolean
   return changed >= Math.max(MIN_WORDS, Math.ceil(Math.max(before.length, after.length) / 5));
 }
 
-/** Runs the web's two-stage related-notes pipeline over the signed-in user's notes on the phone. */
+const MAX_SUGGESTIONS = 3;
+
+/** The user's notes nearest in meaning to the note, nearest first, leaving out those it links to and those not on the phone. */
 export async function suggestLinks(
   db: Database,
   userId: string,
   note: { title: string; content: string },
-  complete: Complete,
+  send: Request,
+  signal?: AbortSignal,
 ): Promise<LinkedNote[]> {
-  const anchors: NoteWithContent[] = [{ id: '', title: note.title, content: stripNoteLinks(note.content) }];
-  const pool = allNotes(db, userId)
-    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-    .slice(0, MAX_POOL)
-    .map((doc) => ({
-      id: doc.id,
-      title: titleOf(doc),
-      content: stripNoteLinks(typeof doc.content === 'string' ? doc.content : ''),
-    }));
-  if (!pool.length) return [];
-
-  const recall = await complete('relate-recall', buildRecallPrompt(anchors, pool.map(({ id, title }) => ({ id, title }))));
-  const survivors = resolveIndices((parseModelJson(recall) as { indices?: unknown } | null)?.indices, pool, RECALL_MAX);
-  if (!survivors.length) return [];
-
-  const rerank = await complete('relate-rerank', buildRerankPrompt(anchors, survivors));
-  return validateAndFilter(parseModelJson(rerank), survivors, undefined).matches.map(({ id, title }) => ({ id, title }));
+  const exclude = linkedNotes(note.content).map(({ id }) => id);
+  const found = await findRelatedNotes(send, { title: note.title, content: note.content, exclude }, signal);
+  const notes = new Map(allNotes(db, userId).map((doc) => [doc.id, doc]));
+  return found
+    .flatMap(({ id }) => {
+      const doc = notes.get(id);
+      return doc ? [{ id, title: titleOf(doc) }] : [];
+    })
+    .slice(0, MAX_SUGGESTIONS);
 }
