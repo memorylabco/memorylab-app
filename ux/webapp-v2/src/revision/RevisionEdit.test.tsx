@@ -1,5 +1,5 @@
-import { localDate, schedulingSettings } from '@memorylab/core';
-import { deleteDocument, saveRating, updateDocument } from '@memorylab/storage';
+import { localDate, reviewDocument, schedulingSettings } from '@memorylab/core';
+import { createDocument, deleteDocument, saveRating, updateDocument } from '@memorylab/storage';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ const progress = () => screen.findByText(/^\d+ of \d+$/);
 const showsProgress = (text: string) => waitFor(() => expect(screen.getByText(/^\d+ of \d+$/)).toHaveTextContent(text));
 const panel = () => screen.findByRole('dialog', { name: 'Edit note' });
 const panelClosed = () => waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit note' })).not.toBeInTheDocument());
-const card = () => screen.getByRole('article', { name: /^(Flashcard|Cloze|Note)$/ });
+const card = () => screen.getByRole('article', { name: /^(Flashcard|Cloze|Note|Explain)$/ });
 const rateButton = (rating: string) => screen.getByRole('button', { name: new RegExp(`^${rating}\\b`) });
 const done = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: /^Done · back to card/ }));
 // Saves wait for a pause in typing, so a check for one waits longer than Testing Library's default second.
@@ -119,6 +119,23 @@ describe('the edit panel', () => {
     expect(app.stored(`review-${id}-${localDate(new Date())}`)).toMatchObject({ rating: 'Easy' });
   });
 
+  it('edits only the note on a card asking the note on its own, though the note has a flashcard', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ flashcard: { front: 'What makes ATP?', back: 'Mitochondria' } });
+    createDocument(app.db, reviewDocument(app.userId, id, 'Hard', new Date(Date.now() - day), { kind: 'flashcard' }));
+    app.open(`/revision/session?notes=${id}`);
+    await progress();
+
+    await user.keyboard('e');
+    const edit = await panel();
+
+    expect(await within(edit).findByRole('textbox', { name: 'Note' })).toBeInTheDocument();
+    expect(within(edit).queryByRole('textbox', { name: 'Front' })).not.toBeInTheDocument();
+    expect(within(edit).queryByText(/has no cards/)).not.toBeInTheDocument();
+    expect(within(edit).getByText('This card asks for the note as written.')).toBeInTheDocument();
+  });
+
   it('doesn’t open with E while you type in a field', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
@@ -137,6 +154,25 @@ describe('the edit panel', () => {
 });
 
 describe('the card after Done', () => {
+  it('asks the note another way when its flashcard was removed elsewhere while the panel was open', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Mitochondria', content: 'Makes ATP.', flashcard: { front: 'What makes ATP?', back: 'Mitochondria' } });
+    app.open(`/revision/session?notes=${id}`);
+    await progress();
+    expect(card()).toHaveAccessibleName('Flashcard');
+
+    await user.keyboard('e');
+    await panel();
+    updateDocument(app.db, app.userId, id, { flashcard: null });
+    await done(user);
+
+    await panelClosed();
+    expect(card()).toHaveAccessibleName('Note');
+    await user.keyboard(' ');
+    expect(within(card()).getByText('Makes ATP.')).toBeInTheDocument();
+  });
+
   it('shows an edited flashcard, and stores it keeping its hint', async () => {
     const user = userEvent.setup();
     const app = revisionApp();

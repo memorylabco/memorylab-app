@@ -20,7 +20,7 @@ export function revisionApp() {
   firebase.onUserChanged((user) => {
     userId = user!.id;
   })();
-  const { db, storage, hold, refuse, refuseNext, refuseReads } = testStorage();
+  const { db, storage, hold, holdReads, refuse, refuseNext, refuseReads } = testStorage();
 
   const seed = (fields: Record<string, unknown> & { contentType: string }) => {
     const id = (fields.id as string | undefined) ?? crypto.randomUUID();
@@ -34,6 +34,7 @@ export function revisionApp() {
     userId,
     storage,
     hold,
+    holdReads,
     refuse,
     refuseNext,
     refuseReads,
