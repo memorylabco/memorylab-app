@@ -1,0 +1,62 @@
+.ml-v1-leftovers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-18);
+}
+
+.ml-v1-leftovers .ml-signin-heading p {
+  margin: 0;
+  font-size: var(--text-15);
+  line-height: var(--leading-15);
+  color: var(--color-body);
+}
+
+.ml-v1-leftovers-list {
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-12);
+}
+
+.ml-v1-leftovers-note + .ml-v1-leftovers-note {
+  border-top: 1px solid var(--color-divider);
+}
+
+.ml-v1-leftovers-note label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-10);
+  padding: var(--space-10) var(--space-12);
+  cursor: pointer;
+}
+
+.ml-v1-leftovers-note input {
+  grid-row: span 2;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--color-primary);
+}
+
+.ml-v1-leftovers-title {
+  overflow: hidden;
+  font-size: var(--text-14);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-v1-leftovers-deck {
+  font-size: var(--text-13);
+  color: var(--color-secondary);
+}
+
+.ml-v1-leftovers-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}

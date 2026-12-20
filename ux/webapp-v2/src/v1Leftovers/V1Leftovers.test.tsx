@@ -57,7 +57,7 @@ test('offers the guest notes v1 kept in this browser, with their decks', async (
   openApp('/', v2.firebase, v2.storage);
 
   expect(await screen.findByRole('heading', { name: offerHeading })).toBeInTheDocument();
-  expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Hola', 'Adiós']);
+  expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Adiós', 'Hola']);
   expect(screen.getByRole('listitem', { name: 'Hola' })).toHaveTextContent('Spanish');
   expect(screen.getByRole('listitem', { name: 'Adiós' })).toHaveTextContent('Ungrouped');
   expect(queryApp()).not.toBeInTheDocument();

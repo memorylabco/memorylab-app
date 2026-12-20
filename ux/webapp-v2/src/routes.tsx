@@ -19,6 +19,7 @@ import { FirstSync } from './storageScreens/FirstSync';
 import { NoStorageBanner } from './storageScreens/NoStorageBanner';
 import { AllNotesWithSuggestions } from './suggestions/DeckSuggestion';
 import { ManageTags } from './tags/ManageTags';
+import { V1Leftovers } from './v1Leftovers/V1Leftovers';
 
 const at = (screen: PlainScreen): PlaceHandle => ({ place: () => ({ screen }) });
 
@@ -74,8 +75,13 @@ export const routes: RouteObject[] = [
           {
             element: <FirstSync />,
             children: [
-              { path: '/', element: <AppLayout />, children: screens },
-              { path: '/revision/session', element: <RevisionSession /> },
+              {
+                element: <V1Leftovers />,
+                children: [
+                  { path: '/', element: <AppLayout />, children: screens },
+                  { path: '/revision/session', element: <RevisionSession /> },
+                ],
+              },
             ],
           },
         ],

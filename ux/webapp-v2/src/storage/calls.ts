@@ -67,6 +67,7 @@ import { studyAiThreads } from '../studyAi/threads';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
 import { removeTag, renameTag, tagList } from '../tags/tagList';
+import { keepV1Notes, v1Offer } from '../v1Leftovers/leftovers';
 
 /** The storage functions a screen can read by name. */
 export const reads = {
@@ -111,6 +112,7 @@ export const reads = {
   tags,
   topics,
   ungroupedNotes,
+  v1Offer,
 };
 
 /** The storage functions a screen can write with by name; each one but `unseenWrites` makes every tab read again. */
@@ -132,6 +134,7 @@ export const writes = {
   deleteNotes,
   deletePage,
   editNote,
+  keepV1Notes,
   moveDeck,
   moveNotes,
   movePage,
