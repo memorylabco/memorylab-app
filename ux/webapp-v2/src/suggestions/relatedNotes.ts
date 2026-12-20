@@ -1,10 +1,9 @@
-import type { Ai } from '@memorylab/agent/ai';
 import type { NoteRef } from '@memorylab/core';
+import { findRelatedNotes, type RelatedNote } from '@memorylab/storage';
 import type { Editor } from '@tiptap/react';
 
+import type { AuthorisedFetch } from '../auth/authorisedFetch';
 import { wrapWithBrackets } from '../editor/noteLink';
-import { relatedByMeaning } from '../linkPicker/notes';
-import type { Storage } from '../storage/storage';
 
 const NOTE_LINK = /\[\[([^\]|]+)\|([^\]]+)\]\]/g;
 
@@ -15,22 +14,15 @@ export function linkedNotes(markdown: string): NoteRef[] {
   return [...seen.values()];
 }
 
-/**
- * The user's notes related to the one being written, by the relate presets. The note itself is no candidate, and
- * storage leaves out deleted and archived notes.
- */
-export async function suggestLinks(
-  storage: Storage,
-  userId: string,
+/** Asks the content API for the notes nearest in meaning to the note being written, but those it links to. */
+export function nearestNotes(
+  send: AuthorisedFetch,
   noteId: string,
-  note: { title: string; content: string },
-  ai: Ai,
-  signal: AbortSignal,
-): Promise<NoteRef[]> {
-  const notes = (await storage.read('allNotes', userId)).filter((doc) => doc.id !== noteId);
-  signal.throwIfAborted();
-  const sent: Ai = { ...ai, complete: (options) => ai.complete(options, signal) };
-  return (await relatedByMeaning(sent, note, notes)).map(({ id, title }) => ({ id, title }));
+  { title, content }: { title: string; content: string },
+  signal?: AbortSignal,
+): Promise<RelatedNote[]> {
+  const exclude = linkedNotes(content).map(({ id }) => id);
+  return findRelatedNotes(send, { noteId, title, content, exclude }, signal);
 }
 
 /** Adds a link to another note at the end of the note, as the phone does. */

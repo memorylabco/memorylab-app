@@ -17,6 +17,7 @@ import {
   dueNotes,
   getDocument,
   notesByDeck,
+  notesWithIds,
   pages,
   replaceDocument,
   searchCards,
@@ -237,6 +238,19 @@ test('all notes and an empty search leave out review days', () => {
 
   expect(ids(allNotes(db, alice))).toEqual(['n1']);
   expect(ids(searchNotes(db, alice, ''))).toEqual(['n1']);
+});
+
+test("notes with ids returns the user's notes among the ids, without archived or deleted ones, decks or another user's", () => {
+  note(alice, 'kept');
+  note(alice, 'not-asked');
+  note(alice, 'archived', { isArchived: true });
+  note(alice, 'deleted');
+  deleteDocument(db, alice, 'deleted');
+  createDocument(db, { id: 'd1', userId: alice, contentType: 'deck', title: 'Deck' });
+  note(bob, 'bobs');
+
+  expect(ids(notesWithIds(db, alice, ['kept', 'archived', 'deleted', 'd1', 'bobs', 'missing']))).toEqual(['kept']);
+  expect(notesWithIds(db, alice, [])).toEqual([]);
 });
 
 test('notes by deck returns the notes whose topicId is the deck', () => {

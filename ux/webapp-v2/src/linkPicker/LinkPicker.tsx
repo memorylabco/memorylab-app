@@ -1,5 +1,5 @@
-import { aiClient } from '@memorylab/agent/ai';
-import { deckColor, fold, type ContentDocument, type RelatedNoteMatch } from '@memorylab/core';
+import { deckColor, fold, type ContentDocument } from '@memorylab/core';
+import type { RelatedNote } from '@memorylab/storage';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -13,7 +13,8 @@ import { linkQuery, linkTo, type LinkQuery } from '../editor/noteLinkTrigger';
 import { writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
 import { useQuery, useStorage } from '../storage/StorageProvider';
-import { noteTitle, relatedByMeaning, saysEnough, titleMatches } from './notes';
+import { nearestNotes } from '../suggestions/relatedNotes';
+import { noteTitle, saysEnough, titleMatches } from './notes';
 import './LinkPicker.css';
 
 const TITLE_MATCHES = 5;
@@ -22,7 +23,7 @@ const GAP = 8;
 const MARGIN = 16;
 const MAX_HEIGHT = 480;
 
-type Related = Promise<RelatedNoteMatch[]>;
+type Related = Promise<RelatedNote[]>;
 
 export type LinkPickerProps = {
   editor: Editor;
@@ -50,31 +51,35 @@ type Entry =
   | { kind: 'note'; key: string; note: ContentDocument; detail: string; color: string | undefined }
   | { kind: 'create'; key: string; title: string };
 
-function useRelated(
-  { editor, userId, noteId, title, query, asked }: LinkPickerProps & { query: LinkQuery; asked: Map<string, Related> },
-  others: ContentDocument[] | undefined,
-): 'offline' | 'asking' | RelatedNoteMatch[] {
+function useRelated({
+  editor,
+  userId,
+  noteId,
+  title,
+  query,
+  asked,
+}: LinkPickerProps & { query: LinkQuery; asked: Map<string, Related> }): 'offline' | 'asking' | RelatedNote[] {
   const { user } = useAuth();
   const online = useOnline();
-  const [found, setFound] = useState<{ key: string; matches: RelatedNoteMatch[] }>();
+  const [found, setFound] = useState<{ key: string; matches: RelatedNote[] }>();
   // The note as it was when the picker opened, without the `[[` being typed.
   const [note] = useState(() => ({
     title: title(),
     content: writeNoteMarkdown(editor, editor.state.tr.delete(query.from, query.to).doc.toJSON()),
   }));
   const key = `${note.title}\n${note.content}`;
-  const allowed = online && !!user && user.id === userId && !!others && saysEnough(note);
+  const allowed = online && !!user && user.id === userId && saysEnough(note);
 
-  const latest = useRef({ others, user });
-  latest.current = { others, user };
+  const latest = useRef(user);
+  latest.current = user;
 
   useEffect(() => {
-    const { others: pool, user: asker } = latest.current;
-    if (!allowed || !pool || !asker) return;
+    const asker = latest.current;
+    if (!allowed || !asker) return;
     let current = true;
     let asking = asked.get(key);
     if (!asking) {
-      asking = relatedByMeaning(aiClient(authorisedFetch(contentApiUrl, asker.idToken)), note, pool);
+      asking = nearestNotes(authorisedFetch(contentApiUrl, asker.idToken), noteId, note);
       asked.set(key, asking);
       asking.catch(() => asked.delete(key));
     }
@@ -85,7 +90,7 @@ function useRelated(
     return () => {
       current = false;
     };
-  }, [allowed, asked, key, note]);
+  }, [allowed, asked, key, note, noteId]);
 
   if (!online) return 'offline';
   if (!allowed) return [];
@@ -115,7 +120,7 @@ function Picker(props: LinkPickerProps & { query: LinkQuery; asked: Map<string, 
   const { data: notes } = useQuery('allNotes', userId);
   const { data: decks } = useQuery('decks', userId);
   const others = useMemo(() => notes?.filter((note) => note.id !== noteId), [notes, noteId]);
-  const related = useRelated(props, others);
+  const related = useRelated(props);
 
   const deckOf = useMemo(() => new Map(decks?.map((deck) => [deck.id, deck])), [decks]);
   const deckDetail = (note: ContentDocument) => {
@@ -123,9 +128,9 @@ function Picker(props: LinkPickerProps & { query: LinkQuery; asked: Map<string, 
     const title = deck && (typeof deck.title === 'string' && deck.title.trim() ? deck.title : 'Untitled deck');
     return { deck: title ?? 'Not in a deck', color: deck && deckColor(deck) };
   };
-  const toEntry = (note: ContentDocument, why?: string): Entry => {
+  const toEntry = (note: ContentDocument): Entry => {
     const { deck, color } = deckDetail(note);
-    return { kind: 'note', key: note.id, note, detail: why ? `${deck} · ${why}` : deck, color };
+    return { kind: 'note', key: note.id, note, detail: deck, color };
   };
 
   const typed = query.query.trim();
@@ -136,7 +141,7 @@ function Picker(props: LinkPickerProps & { query: LinkQuery; asked: Map<string, 
     ? related
         .filter((match) => byId.has(match.id) && !shown.has(match.id))
         .slice(0, RELATED)
-        .map((match) => toEntry(byId.get(match.id)!, match.explanation))
+        .map((match) => toEntry(byId.get(match.id)!))
     : [];
   const named = others?.some((note) => fold(noteTitle(note).trim()) === fold(typed));
   const create: Entry | undefined = others && typed && !named ? { kind: 'create', key: '\0create', title: typed } : undefined;
