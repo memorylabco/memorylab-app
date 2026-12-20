@@ -155,6 +155,23 @@ describe('pickExercise', () => {
       expect(pick(note('due'), ratings('Easy', 'Easy', 'Hard').reverse(), [toA]).kind).not.toBe('relate');
     });
 
+    it('reads ratings in the order they were made, not by the dates they were saved with', () => {
+      const made = (rating: ReviewRating, date: string, reviewedAt: string): SavedReview => ({
+        ...review(rating, 1),
+        id: `review-due-${date}`,
+        date,
+        reviewedAt,
+      });
+      // The second was rated in Los Angeles, where it was still 17 November.
+      const asked = [
+        made('Hard', '2026-11-18', '2026-11-18T04:00:00.000Z'),
+        made('Easy', '2026-11-17', '2026-11-18T05:00:00.000Z'),
+        made('Easy', '2026-11-19', '2026-11-19T09:00:00.000Z'),
+      ];
+
+      expect(pick(note('due'), asked, [toA])).toEqual(relate(toA.id));
+    });
+
     it('reads only the note’s own reviews that are not deleted', () => {
       const others = [review('Easy', 1, recall, 'other'), review('Easy', 2, recall, 'other')];
       const deleted = { ...review('Hard', 3), _deleted: true };
