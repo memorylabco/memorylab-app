@@ -146,8 +146,8 @@ test.describe('a revision done offline', () => {
 
     await sync();
     expect(schedule(getDocument(db, reviser, 'n1')?.reviewData)).toEqual(schedule(rated));
-    const received = reviews(db, reviser).map(({ id, noteId, rating }) => ({ id, noteId, rating }));
-    expect(received).toEqual([{ id: reviewId, noteId: 'n1', rating: 'Easy' }]);
+    const received = reviews(db, reviser).map(({ id, noteId, rating, exercise, connectionId }) => ({ id, noteId, rating, exercise, connectionId }));
+    expect(received).toEqual([{ id: reviewId, noteId: 'n1', rating: 'Easy', exercise: 'recall', connectionId: null }]);
     expect(reviewDates(db, reviser)).toEqual([localDate(time)]);
     expect(dueNotes(db, reviser)).toEqual([]);
   });
