@@ -317,3 +317,24 @@ test('refreshes an ID token the content API calls expired, within the content se
   expect(api.received.at(-1)?.token).toBe(tokens.refreshed);
   expectWithinPolicy(site);
 });
+
+test('blocks a script and a connection its content security policy does not name', async ({ site }) => {
+  const { page } = site;
+  expect((await page.goto(`${origin}/login`))?.status()).toBe(200);
+
+  const ran = await page.evaluate(() => {
+    const script = document.createElement('script');
+    script.textContent = 'window.unnamedScriptRan = true';
+    document.head.append(script);
+    return 'unnamedScriptRan' in window;
+  });
+  const connected = await page.evaluate(() =>
+    fetch('https://example.com/', { mode: 'no-cors' }).then(
+      () => true,
+      () => false,
+    ),
+  );
+
+  expect(ran).toBe(false);
+  expect(connected).toBe(false);
+});
