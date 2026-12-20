@@ -1,6 +1,6 @@
 ---
 settles: "which editor the phone uses for notes, how note markdown gets in and out of it, and what note markdown does not survive a save and reload"
-issue: [67, 58]
+issue: [67, 58, 330]
 recorded: 2026-11-29
 versions: { "@10play/tentap-editor": 1.1.0, "@tiptap/*": 3.13.0, "react-native-webview": 14.0.1, react: 19.3.0, expo: 58 }
 recheck-when: 10tap upgrades, the web upgrades TipTap, or v1's InlineEditor.jsx or noteContent.js gains an extension with a schema or markdown rules
@@ -34,6 +34,7 @@ Nothing.
 - Shared fixtures: `ux/core/fixtures/note-markdown/`. The web and the phone save each byte for byte, as v2 does.
 - `noteContentExtensions()` replaces StarterKit's code block and ordered list. TipTap 3.13's own write every code block with a three-backtick fence and every ordered list from `1.`.
 - Not round-tripped, on the web or the phone: empty paragraphs, which collapse to one blank line.
+- The phone's writer drops empty paragraphs at a note's end. TipTap's `TrailingNode` adds one after a last list, code block, quote or rule on the first transaction, even a focus, and v1's copy still writes it as a trailing blank line.
 
 ## Limits
 

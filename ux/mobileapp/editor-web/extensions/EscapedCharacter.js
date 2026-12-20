@@ -1,5 +1,4 @@
 import { Mark } from '@tiptap/core';
-import { Markdown } from '@tiptap/markdown';
 
 const NAME = 'escapedCharacter';
 const ESCAPABLE = /[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]/g;
@@ -21,17 +20,9 @@ export const EscapedCharacter = Mark.create({
 const isEscaped = (mark) => mark.type === NAME;
 
 // The writer copies text as it is and opens a run of one mark once, so each backslash goes back into the text.
-function withBackslashes(node) {
+export function withBackslashes(node) {
   if (node.type === 'text' && node.marks?.some(isEscaped)) {
     return { ...node, text: node.text.replace(ESCAPABLE, '\\$&'), marks: node.marks.filter((mark) => !isEscaped(mark)) };
   }
   return node.content ? { ...node, content: node.content.map(withBackslashes) } : node;
 }
-
-export const MarkdownWithEscapes = Markdown.extend({
-  onBeforeCreate(event) {
-    this.parent?.(event);
-    const { editor } = this;
-    editor.getMarkdown = () => editor.markdown.serialize(withBackslashes(editor.getJSON()));
-  },
-});
