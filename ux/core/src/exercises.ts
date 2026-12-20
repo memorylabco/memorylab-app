@@ -42,7 +42,12 @@ const askedAs = (exercise: Exercise) => ('connectionId' in exercise ? exercise.c
  * The exercise a due note gets today, from its reviews and its connections. Either may hold other notes'; only the
  * note's own count. Ties go the same way on every device.
  */
-export function pickExercise(note: Note, reviews: Iterable<SavedReview>, connections: Iterable<StoredConnection>): Exercise {
+export function pickExercise(
+  note: Note,
+  reviews: Iterable<SavedReview>,
+  connections: Iterable<StoredConnection>,
+  _noteById: (id: string) => Pick<ContentDocument, '_deleted' | 'isArchived'> | undefined,
+): Exercise {
   const own = [...reviews].filter((review) => review.noteId === note.id && !review._deleted).sort(byTime);
   const knownWell = own.length >= 2 && own.slice(-2).every((review) => review.rating === 'Easy');
   const asked = new Map<string, number>();
