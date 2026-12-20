@@ -272,6 +272,38 @@ describe('a new note', () => {
     expect(linkButtons(panel)).toEqual([]);
   });
 
+  it('drops the related notes it showed once asking about the rewritten note fails, and keeps the deck', async () => {
+    const user = setup();
+    const { ai, newNote } = seed();
+    newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    const panel = await details();
+    await waitFor(() => expect(linkButtons(panel)).toHaveLength(3));
+    ai.failRelated = 500;
+    await typeInNote(user, ' Chloroplasts make sugar.');
+    await pause(aPause);
+
+    await waitFor(() => expect(ai.related).toHaveLength(2));
+    await waitFor(() => expect(linkButtons(panel)).toEqual([]));
+    expect(within(panel).getByRole('button', { name: 'Deck: Cell Biology, suggested' })).toBeInTheDocument();
+  }, 15_000);
+
+  it('stops suggesting a related note archived or deleted after it was suggested', async () => {
+    const user = setup();
+    const { app, krebs, newNote } = seed();
+    newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    const panel = await details();
+    await within(panel).findByRole('button', { name: 'Link Krebs cycle' });
+    await act(() => app.storage.write('archiveNote', app.userId, krebs));
+
+    await waitFor(() => expect(within(panel).queryByRole('button', { name: 'Link Krebs cycle' })).toBeNull());
+  });
+
   it('suggests no related notes while the server has them off, and still a deck and tags', async () => {
     const user = setup();
     const { ai, newNote } = seed();
