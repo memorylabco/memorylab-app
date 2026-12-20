@@ -1,6 +1,6 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 
-import { allNotes, createDocument, type Database } from '@memorylab/storage';
+import { allNotes, createDocument, deleteDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
 import { editorPage, typeInEditor } from './test/editorPage';
@@ -29,29 +29,13 @@ function seedNote(userId: string, id: string, title: string, text = '', fields: 
   createDocument(db, { id, userId, contentType: 'note', title, content: text, tags: [], ...fields });
 }
 
-// Relates an anchor that mentions `when` to the candidates titled `related`, as the presets reply.
-function modelRelating(related: string[], when = '') {
-  network.model = (preset, prompt) => {
-    const anchor = prompt.slice(0, prompt.indexOf('Candidate notes'));
-    const candidates = [...prompt.matchAll(/^(\d+): (?:### )?(.+)$/gm)].map(([, index, title]) => ({ index: Number(index), title }));
-    const picked = anchor.includes(when) ? candidates.filter((candidate) => related.includes(candidate.title)) : [];
-    if (preset === 'relate-recall') return JSON.stringify({ indices: picked.map((candidate) => candidate.index) });
-    if (preset === 'relate-rerank')
-      return JSON.stringify({
-        matches: picked.map(({ index, title }) => ({
-          index,
-          relationType: 'same_domain',
-          confidence: 0.9,
-          explanation: `${title} is part of the same topic.`,
-        })),
-      });
-    return '';
-  };
+// The search finds the notes `ids`, nearest first, for text that mentions `when`, and nothing for any other.
+function relating(ids: string[], when = '') {
+  network.nearest = (text) => (text.includes(when) ? ids : []);
 }
 
-const completions = (preset?: string) =>
-  network.requests.filter((r) => r.url.pathname.endsWith('/ai/completion') && (!preset || r.body?.preset === preset));
-const prompt = (request: { body: any }) => request.body.messages[0].content as string;
+const searches = () => network.requests.filter((r) => r.url.pathname.endsWith('/notes/related'));
+const completions = () => network.requests.filter((r) => r.url.pathname.endsWith('/ai/completion'));
 
 // Only the pause timer is faked; the editor's page and its messages keep real time.
 function fakePauses() {
@@ -95,44 +79,78 @@ async function type(text: string) {
 }
 
 const suggestion = (title: string) => screen.queryByRole('button', { name: `Link ${title}` });
+const suggestions = () =>
+  screen.queryAllByRole('button', { name: /^Link / }).map((button) => button.props.accessibilityLabel.replace(/^Link /, ''));
 
-test('a two-second pause in typing suggests links from the user’s own notes only', async () => {
+test('a two-second pause in typing suggests the user’s notes nearest in meaning, nearest first', async () => {
   seedNote(user.id, 'krebs', 'Krebs cycle', 'The citric acid cycle runs in the matrix.');
   seedNote(user.id, 'golgi', 'Golgi apparatus', 'Packages proteins.');
-  seedNote(user.id, 'cristae', 'Cristae', 'Folds of the inner membrane.', { isArchived: true });
-  seedNote(other, 'theirs', 'Electron transport chain', 'Someone else’s note.');
-  modelRelating(['Krebs cycle', 'Golgi apparatus', 'Cristae', 'Electron transport chain']);
+  relating(['golgi', 'krebs']);
   await openCapture();
 
   await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
   await type('Mitochondria have two membranes and their own DNA.');
   await pause(1900);
-  expect(completions()).toEqual([]);
+  expect(searches()).toEqual([]);
 
   await pause(100);
   await waitFor(() => expect(suggestion('Krebs cycle')).toBeVisible());
-  expect(suggestion('Golgi apparatus')).toBeVisible();
+  expect(suggestions()).toEqual(['Golgi apparatus', 'Krebs cycle']);
   expect(screen.getByText('Dashed items are suggestions. Tap to add.')).toBeVisible();
-  expect(suggestion('Cristae')).toBeNull();
-  expect(suggestion('Electron transport chain')).toBeNull();
+  expect(searches()).toHaveLength(1);
+  expect(searches()[0].body).toMatchObject({ title: 'Mitochondria', content: 'Mitochondria have two membranes and their own DNA.' });
+  expect(completions().map((r) => r.body.preset)).toEqual(['capture-suggest']);
+});
 
-  const [recall] = completions('relate-recall');
-  expect(prompt(recall)).toContain('### Mitochondria\nMitochondria have two membranes and their own DNA.');
-  expect(prompt(recall)).toContain('Krebs cycle');
-  expect(prompt(recall)).toContain('Golgi apparatus');
-  const [rerank] = completions('relate-rerank');
-  expect(prompt(rerank)).toContain('The citric acid cycle runs in the matrix.');
-  const sent = JSON.stringify(completions().map((r) => r.body));
-  expect(sent).not.toContain('Electron transport chain');
-  expect(sent).not.toContain('Someone else');
-  expect(sent).not.toContain('Cristae');
-  expect(completions('relate-recall')).toHaveLength(1);
-  expect(completions('relate-rerank')).toHaveLength(1);
+test('a found note that is archived, deleted or not on the phone is not suggested', async () => {
+  seedNote(user.id, 'krebs', 'Krebs cycle');
+  seedNote(user.id, 'cristae', 'Cristae', '', { isArchived: true });
+  seedNote(user.id, 'golgi', 'Golgi apparatus');
+  deleteDocument(db, user.id, 'golgi');
+  seedNote(user.id, 'mito', 'Mitochondrion');
+  seedNote(user.id, 'atp', 'ATP synthase');
+  relating(['cristae', 'golgi', 'unsynced', 'krebs', 'mito', 'atp']);
+  await openCapture();
+
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
+  await type('Mitochondria have two membranes.');
+  await pause(2000);
+  await waitFor(() => expect(suggestion('Krebs cycle')).toBeVisible());
+  expect(suggestions()).toEqual(['Krebs cycle', 'Mitochondrion', 'ATP synthase']);
+});
+
+test('at most three notes are suggested, nearest first', async () => {
+  for (let i = 1; i <= 5; i++) seedNote(user.id, `n${i}`, `Note ${i}`);
+  relating(['n4', 'n2', 'n5', 'n1', 'n3']);
+  await openCapture();
+
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
+  await type('Mitochondria have two membranes.');
+  await pause(2000);
+  await waitFor(() => expect(suggestion('Note 4')).toBeVisible());
+  expect(suggestions()).toEqual(['Note 4', 'Note 2', 'Note 5']);
+});
+
+test('notes the note already links to are left out of the search, so others take their place', async () => {
+  for (let i = 1; i <= 4; i++) seedNote(user.id, `n${i}`, `Note ${i}`);
+  relating(['n1', 'n2', 'n3', 'n4']);
+  await openCapture();
+
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
+  await type('Mitochondria have two membranes.');
+  await pause(2000);
+  await waitFor(() => expect(suggestions()).toEqual(['Note 1', 'Note 2', 'Note 3']));
+  await fireEvent.press(suggestion('Note 1')!);
+  await waitFor(() => expect(screen.getByLabelText('Linked to Note 1')).toBeVisible());
+
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria, the powerhouse of every living cell');
+  await pause(2000);
+  await waitFor(() => expect(suggestions()).toEqual(['Note 2', 'Note 3', 'Note 4']));
 });
 
 test('typing a sentence asks once, and asks again only when the note changes substantially', async () => {
   seedNote(user.id, 'krebs', 'Krebs cycle');
-  modelRelating(['Krebs cycle']);
+  relating(['krebs']);
   await openCapture();
 
   const sentence = 'The inner membrane folds into cristae to hold more ATP synthase';
@@ -143,21 +161,21 @@ test('typing a sentence asks once, and asks again only when the note changes sub
   }
   await pause(2000);
   await waitFor(() => expect(suggestion('Krebs cycle')).toBeVisible());
-  expect(completions('relate-recall')).toHaveLength(1);
+  expect(searches()).toHaveLength(1);
 
   await type(`${sentence} too.`);
   await pause(5000);
-  expect(completions('relate-recall')).toHaveLength(1);
+  expect(searches()).toHaveLength(1);
 
   await type('Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast');
   await pause(2000);
-  await waitFor(() => expect(completions('relate-recall')).toHaveLength(2));
+  await waitFor(() => expect(searches()).toHaveLength(2));
 });
 
 test('a tapped suggestion is saved as the web’s [[noteId|title]] link, which the editor reads back', async () => {
   seedNote(user.id, 'krebs', 'Krebs cycle');
   seedNote(user.id, 'golgi', 'Golgi apparatus');
-  modelRelating(['Krebs cycle', 'Golgi apparatus']);
+  relating(['krebs', 'golgi']);
   await openCapture();
 
   await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
@@ -185,7 +203,7 @@ test('a tapped suggestion is saved as the web’s [[noteId|title]] link, which t
 
 test('a suggestion left untapped is not saved', async () => {
   seedNote(user.id, 'krebs', 'Krebs cycle');
-  modelRelating(['Krebs cycle']);
+  relating(['krebs']);
   await openCapture();
 
   await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
@@ -201,7 +219,7 @@ test('a suggestion left untapped is not saved', async () => {
 
 test('offline, capture shows the banner and asks nothing, then nothing for that note once back online', async () => {
   seedNote(user.id, 'krebs', 'Krebs cycle');
-  modelRelating(['Krebs cycle']);
+  relating(['krebs']);
   setOffline(true);
   await openCapture();
 
@@ -217,13 +235,14 @@ test('offline, capture shows the banner and asks nothing, then nothing for that 
   await type('Mitochondria have two membranes, and the inner one folds into cristae for ATP synthase.');
   await pause(5000);
 
+  expect(searches()).toEqual([]);
   expect(completions()).toEqual([]);
   expect(suggestion('Krebs cycle')).toBeNull();
 });
 
 test('a note typed before the phone drops offline asks nothing once it reconnects', async () => {
   seedNote(user.id, 'krebs', 'Krebs cycle');
-  modelRelating(['Krebs cycle']);
+  relating(['krebs']);
   await openCapture();
 
   await type('Mitochondria have two membranes.');
@@ -235,32 +254,33 @@ test('a note typed before the phone drops offline asks nothing once it reconnect
   await type('Mitochondria have two membranes, and the inner one folds into cristae for ATP synthase.');
   await pause(5000);
 
+  expect(searches()).toEqual([]);
   expect(completions()).toEqual([]);
 });
 
 test('a reply that arrives after the user rewrote the note adds no suggestions for the old text', async () => {
   seedNote(user.id, 'krebs', 'Krebs cycle');
-  modelRelating(['Krebs cycle'], 'Mitochondria');
+  relating(['krebs'], 'Mitochondria');
   let release!: () => void;
   network.held = new Promise((resolve) => (release = resolve));
   await openCapture();
 
   await type('Mitochondria have two membranes.');
   await pause(2000);
-  await waitFor(() => expect(completions('relate-recall')).toHaveLength(1));
+  await waitFor(() => expect(searches()).toHaveLength(1));
   await type('Photosynthesis turns light, water and carbon dioxide into sugar.');
   await act(async () => release());
   await pause(1000);
   expect(suggestion('Krebs cycle')).toBeNull();
 
   await pause(1000);
-  await waitFor(() => expect(completions('relate-recall')).toHaveLength(2));
+  await waitFor(() => expect(searches()).toHaveLength(2));
   expect(suggestion('Krebs cycle')).toBeNull();
 });
 
 test('a reply that arrives after the user left capture is dropped', async () => {
   seedNote(user.id, 'krebs', 'Krebs cycle');
-  modelRelating(['Krebs cycle']);
+  relating(['krebs']);
   let release!: () => void;
   network.held = new Promise((resolve) => (release = resolve));
   const errors = jest.spyOn(console, 'error');
@@ -268,14 +288,13 @@ test('a reply that arrives after the user left capture is dropped', async () => 
 
   await type('Mitochondria have two membranes.');
   await pause(2000);
-  await waitFor(() => expect(completions('relate-recall')).toHaveLength(1));
+  await waitFor(() => expect(searches()).toHaveLength(1));
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Discard' }));
   await waitFor(() => expect(openPages.size).toBe(0));
   await act(async () => release());
   await pause(2000);
 
-  expect(completions('relate-rerank')).toEqual([]);
   expect(screen).toHavePathname('/');
   expect(errors).not.toHaveBeenCalled();
   errors.mockRestore();
@@ -284,7 +303,7 @@ test('a reply that arrives after the user left capture is dropped', async () => 
 test('a note is not sent when capture closes while the sign-in is being refreshed', async () => {
   await saveSession({ user, idToken: 'expiring-id-token', refreshToken: network.validRefreshToken, expiresAt: Date.now() + 30_000 });
   seedNote(user.id, 'krebs', 'Krebs cycle');
-  modelRelating(['Krebs cycle']);
+  relating(['krebs']);
   let release!: () => void;
   network.held = new Promise((resolve) => (release = resolve));
   await openCapture();
@@ -298,12 +317,13 @@ test('a note is not sent when capture closes while the sign-in is being refreshe
   await act(async () => release());
   await pause(2000);
 
+  expect(searches()).toEqual([]);
   expect(completions()).toEqual([]);
 });
 
 test('a suggested note with no title is linked as Untitled note', async () => {
   seedNote(user.id, 'untitled', '', 'The citric acid cycle runs in the matrix.');
-  modelRelating(['Untitled note']);
+  relating(['untitled']);
   await openCapture();
 
   await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
@@ -321,15 +341,17 @@ test('a suggested note with no title is linked as Untitled note', async () => {
   );
 });
 
-test('an AI error leaves capture working by hand', async () => {
+test('a failed search leaves capture working by hand', async () => {
   seedNote(user.id, 'krebs', 'Krebs cycle');
-  network.modelFails = true;
+  relating(['krebs']);
+  network.relatedFails = true;
   await openCapture();
 
   await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
   await type('Mitochondria have two membranes.');
   await pause(2000);
-  await waitFor(() => expect(completions('relate-recall')).toHaveLength(1));
+  await waitFor(() => expect(searches()).toHaveLength(1));
+  expect(suggestions()).toEqual([]);
 
   jest.useRealTimers();
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
@@ -337,24 +359,22 @@ test('an AI error leaves capture working by hand', async () => {
   expect(screen).toHavePathname('/');
 });
 
-test('recall is sent the user’s 2000 most recently updated notes and no more', async () => {
-  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'queueMicrotask'] });
-  db.transaction((tx) => {
-    for (let i = 0; i <= 2000; i++) {
-      jest.setSystemTime(Date.parse('2026-03-01T09:00:00.000Z') + i * 1000);
-      createDocument(tx, { id: `n${i}`, userId: user.id, contentType: 'note', title: `Note ${i}`, content: '', tags: [] });
-    }
-  });
-  jest.useRealTimers();
-  network.model = (preset) => (preset === 'relate-recall' ? JSON.stringify({ indices: [] }) : '');
+test('while the server’s related notes are off, capture suggests no links and works by hand', async () => {
+  seedNote(user.id, 'krebs', 'Krebs cycle');
+  const errors = jest.spyOn(console, 'error');
   await openCapture();
 
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
   await type('Mitochondria have two membranes.');
   await pause(2000);
-  await waitFor(() => expect(completions('relate-recall')).toHaveLength(1));
+  await waitFor(() => expect(searches()).toHaveLength(1));
+  expect(suggestions()).toEqual([]);
+  expect(screen.queryByText('Dashed items are suggestions. Tap to add.')).toBeNull();
 
-  const titles = [...prompt(completions('relate-recall')[0]).matchAll(/^\d+: (.+)$/gm)].map(([, title]) => title);
-  expect(titles).toHaveLength(2000);
-  expect(titles).not.toContain('Note 0');
-  expect(titles[0]).toBe('Note 2000');
+  jest.useRealTimers();
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(allNotes(db, user.id)).toHaveLength(2));
+  expect(screen).toHavePathname('/');
+  expect(errors).not.toHaveBeenCalled();
+  errors.mockRestore();
 });

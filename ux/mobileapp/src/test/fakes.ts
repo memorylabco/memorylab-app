@@ -576,6 +576,10 @@ export const network = {
   // The content API's capture-suggest reply, already filtered as the API filters the model's.
   suggest: undefined as ((capture: any) => unknown) | undefined,
   suggestFails: undefined as 400 | 502 | undefined,
+  // The ids of the caller's notes nearest in meaning to the text, nearest first, as the content API's vector
+  // search finds them before leaving any out. Undefined answers 404, as while the server's graph is off.
+  nearest: undefined as ((text: string) => string[]) | undefined,
+  relatedFails: false,
   // The content API's sync endpoints answer 503 until a test gives them a server.
   server: undefined as ContentServer | undefined,
 };
@@ -659,6 +663,20 @@ function contentApi(req: Request): Reply | undefined {
       if (network.modelFails) return { status: 500 };
       if (!network.model) return { status: 503 };
       return { status: 200, body: { text: network.model(req.body.preset, message.content) } };
+    }
+    case 'POST /notes/related': {
+      if (!valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
+      if (!network.nearest) return { status: 404, body: { error: 'Related notes are off on this server.' } };
+      const { noteId, title, content, exclude = [], count = 10 } = req.body ?? {};
+      const text = [title, content].filter((part) => typeof part === 'string' && part.trim()).map((part) => part.trim());
+      if (!noteId && !text.length) return { status: 400, body: { error: 'A noteId, or a title or content, is required.' } };
+      if (!Number.isInteger(count) || count < 1 || count > 50) return { status: 400, body: { error: 'Count must be from 1 to 50.' } };
+      if (network.relatedFails) return { status: 500 };
+      const ids = network
+        .nearest(text.join('\n\n'))
+        .filter((id) => id !== noteId && !exclude.includes(id))
+        .slice(0, count);
+      return { status: 200, body: { notes: ids.map((id, i) => ({ id, similarity: 0.9 - i / 100 })) } };
     }
     case 'POST /sync/pull':
     case 'POST /sync/push': {
@@ -762,6 +780,8 @@ export function resetFakes() {
   network.modelFails = false;
   network.suggest = undefined;
   network.suggestFails = undefined;
+  network.nearest = undefined;
+  network.relatedFails = false;
   network.server = undefined;
   connectivityListeners.clear();
   idTokenExpiry.clear();
