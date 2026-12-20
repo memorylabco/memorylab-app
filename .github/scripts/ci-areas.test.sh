@@ -48,6 +48,9 @@ expect 'storage' 'web_v2=true mobile=true website=false' ux/storage/src/content.
 expect 'the sync client' 'web_v2=true mobile=true website=false' ux/storage/src/sync.ts
 expect 'migrations' 'web_v2=true mobile=true website=false' ux/storage/drizzle/0001_sync_checkpoints.sql
 expect 'storage dependencies' 'web_v2=true mobile=true website=false' ux/storage/package.json
+expect 'the agent' 'web_v2=true mobile=true website=false' ux/agent/src/agent.ts
+expect "the agent's Hermes check" 'web_v2=true mobile=true website=false' ux/agent/hermes/turn.ts
+expect 'agent dependencies' 'web_v2=true mobile=true website=false' ux/agent/package.json
 expect 'web app v2' 'web_v2=true mobile=false website=false' ux/webapp-v2/src/components/Button.tsx
 expect "v2's sync" 'web_v2=true mobile=false website=false' ux/webapp-v2/src/sync/workerSync.ts
 expect 'web app v2 dependencies' 'web_v2=true mobile=false website=false' ux/webapp-v2/package.json
@@ -70,6 +73,7 @@ expect 'a file moved from core to the website, listed as its deletion and additi
 expect_every_browser 'a v2 screen' false ux/webapp-v2/src/notes/NoteScreen.tsx
 expect_every_browser "a v2 screen's unit test" false ux/webapp-v2/src/notes/NoteScreen.test.tsx
 expect_every_browser 'core outside sync' false ux/core/src/fsrs.ts
+expect_every_browser 'the agent' false ux/agent/src/agent.ts
 expect_every_browser "v2's storage worker" true ux/webapp-v2/src/storage/worker.ts
 expect_every_browser "v2's storage harness" true ux/webapp-v2/src/storage/harness/app.tsx
 expect_every_browser "v2's sync" true ux/webapp-v2/src/sync/workerSync.ts
