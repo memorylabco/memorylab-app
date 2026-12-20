@@ -28,6 +28,21 @@ test('keeps what a tab wrote across a reload', async ({ tabs }) => {
   expect(await tab.read('getDocument', 'alice', 'kept')).toMatchObject({ id: 'kept', title: 'Kept' });
 });
 
+test('opens a database whose pool a page left with too few files, as one left while making them does', async ({ page, tabs }) => {
+  await page.goto(`/src/storage/harness/harness.html?db=${tabs.name}-setup`);
+  // The pool's files sit in its directory's .opaque folder, and one made but never written to is empty.
+  await page.evaluate(async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const pool = await (await root.getDirectoryHandle(`.${name}`, { create: true })).getDirectoryHandle('.opaque', { create: true });
+    await pool.getFileHandle('cut-off', { create: true });
+  }, tabs.name);
+  const tab = await tabs.open();
+
+  const created = await tab.write('createNote', 'alice', 'n1', note('One'));
+
+  expect(await tab.read('getDocument', 'alice', 'n1')).toEqual(created);
+});
+
 test('reports a write that fails', async ({ tabs }) => {
   const tab = await tabs.open();
 
