@@ -151,3 +151,33 @@ test('reports the markdown of a note the user edits', async () => {
     timeout: 5000,
   });
 });
+
+test.each([
+  { last: 'a list', markdown: 'Verbs:\n\n- ser\n- estar' },
+  { last: 'a numbered list', markdown: 'Verbs:\n\n1. ser\n2. estar' },
+  { last: 'a code block', markdown: 'Verbs:\n\n```\nser\n```' },
+  { last: 'a quote', markdown: 'Verbs:\n\n> ser and estar' },
+  { last: 'a rule', markdown: 'Verbs:\n\n---' },
+])('keeps a note ending in $last as it was once the user taps into it', async ({ markdown }) => {
+  const editor = createRef<NoteEditorHandle>();
+  await render(<NoteEditor ref={editor} markdown={markdown} />);
+  await editor.current!.getMarkdown();
+  const [page] = openPages;
+
+  await act(async () => page.document.querySelector<HTMLElement>('.ProseMirror')!.focus());
+
+  expect(await editor.current!.getMarkdown()).toBe(markdown);
+});
+
+test('reports a note ending in a list as the user leaves it after typing at its end', async () => {
+  const editor = createRef<NoteEditorHandle>();
+  const onChange = jest.fn();
+  await render(<NoteEditor ref={editor} markdown={'Verbs:\n\n- ser\n- estar'} onChange={onChange} />);
+  await editor.current!.getMarkdown();
+
+  const [page] = openPages;
+  const text = page.document.querySelector('.ProseMirror li:last-child p')!.lastChild as Text;
+  text.data += '!';
+
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('Verbs:\n\n- ser\n- estar!'), { timeout: 3000 });
+});
