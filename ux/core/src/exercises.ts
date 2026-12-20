@@ -9,6 +9,7 @@ export type Exercise = { kind: Exclude<ExerciseKind, 'relate'> } | { kind: 'rela
 
 type Note = Pick<ContentDocument, 'id' | 'flashcard' | 'cloze'>;
 type StoredConnection = Connection & Partial<Pick<ContentDocument, '_deleted'>>;
+type NoteById = (id: string) => Pick<ContentDocument, '_deleted' | 'isArchived'> | undefined;
 
 const byTime = (a: SavedReview, b: SavedReview) =>
   a.date.localeCompare(b.date) || a.reviewedAt.localeCompare(b.reviewedAt);
@@ -22,9 +23,12 @@ function singleNoteExercises(note: Note): Exercise[] {
   return exercises;
 }
 
-function connectionExercises(note: Note, connections: Iterable<StoredConnection>): Exercise[] {
+const shown = (neighbour: ReturnType<NoteById>) => !!neighbour && !neighbour._deleted && neighbour.isArchived !== true;
+
+function connectionExercises(note: Note, connections: Iterable<StoredConnection>, noteById: NoteById): Exercise[] {
   return [...connections]
     .filter((c) => c.state === 'applied' && !c._deleted && (c.fromNoteId === note.id || c.toNoteId === note.id))
+    .filter((c) => shown(noteById(c.fromNoteId === note.id ? c.toNoteId : c.fromNoteId)))
     .map((c) => c.id)
     .sort()
     .map((connectionId) => ({ kind: 'relate', connectionId }));
@@ -40,13 +44,14 @@ const askedAs = (exercise: Exercise) => ('connectionId' in exercise ? exercise.c
 
 /**
  * The exercise a due note gets today, from its reviews and its connections. Either may hold other notes'; only the
- * note's own count. Ties go the same way on every device.
+ * note's own count. `noteById` finds a connection's other note, which is passed over if missing, deleted or archived.
+ * Ties go the same way on every device.
  */
 export function pickExercise(
   note: Note,
   reviews: Iterable<SavedReview>,
   connections: Iterable<StoredConnection>,
-  _noteById: (id: string) => Pick<ContentDocument, '_deleted' | 'isArchived'> | undefined,
+  noteById: NoteById,
 ): Exercise {
   const own = [...reviews].filter((review) => review.noteId === note.id && !review._deleted).sort(byTime);
   const knownWell = own.length >= 2 && own.slice(-2).every((review) => review.rating === 'Easy');
@@ -56,7 +61,7 @@ export function pickExercise(
     if (exercise) asked.set(exercise, index);
   });
   const lastAsked = (exercise: Exercise) => asked.get(askedAs(exercise)) ?? -1;
-  return candidates(singleNoteExercises(note), connectionExercises(note, connections), knownWell).reduce((least, exercise) =>
+  return candidates(singleNoteExercises(note), connectionExercises(note, connections, noteById), knownWell).reduce((least, exercise) =>
     lastAsked(exercise) < lastAsked(least) ? exercise : least,
   );
 }
