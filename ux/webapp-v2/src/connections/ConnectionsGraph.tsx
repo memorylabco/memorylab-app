@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { connectionSentence, RELATION_NAMES, type Graph, type GraphLink, type GraphNode } from '@memorylab/core';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '../components/Button';
-import { PlusIcon } from '../components/icons';
+import { CloseIcon, PlusIcon } from '../components/icons';
 import { plural } from '../home/homeData';
-import type { Graph, GraphNode } from './graph';
 import { graphCanvas, type GraphCanvas } from './graphCanvas';
 
 const zoomStep = 1.5;
@@ -11,20 +11,27 @@ const zoomStep = 1.5;
 const named = (node: GraphNode) => (node.unwritten ? `${node.title} (not written yet)` : node.title);
 
 /**
- * The graph, drawn on a canvas. The notes are listed for the keyboard and screen readers too, out of sight: focusing
- * one marks it on the graph.
+ * The graph, drawn on a canvas. The notes and lines are listed for the keyboard and screen readers too, out of sight:
+ * focusing a note marks it on the graph, and choosing a line selects it.
  */
 export function ConnectionsGraph({ graph, onOpen }: { graph: Graph; onOpen: (node: GraphNode) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawn = useRef<GraphCanvas | null>(null);
   const opened = useRef(onOpen);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const nodes = useMemo(() => new Map(graph.nodes.map((node) => [node.id, node])), [graph]);
+  const selected = graph.links.find((link) => link.id === selectedId) ?? null;
+  // The graph drops a line it no longer has, so it isn't selected again if it comes back.
+  if (selectedId !== null && !selected) setSelectedId(null);
 
   useEffect(() => {
     opened.current = onOpen;
   });
 
   useEffect(() => {
-    const canvas = graphCanvas(canvasRef.current!, (node) => opened.current(node));
+    const canvas = graphCanvas(canvasRef.current!, (action) =>
+      'open' in action ? opened.current(action.open) : setSelectedId(action.select?.id ?? null),
+    );
     drawn.current = canvas;
     return () => {
       canvas.destroy();
@@ -35,6 +42,11 @@ export function ConnectionsGraph({ graph, onOpen }: { graph: Graph; onOpen: (nod
   useEffect(() => {
     drawn.current?.show(graph);
   }, [graph]);
+
+  const select = (id: string | null) => {
+    setSelectedId(id);
+    drawn.current?.select(id);
+  };
 
   return (
     <div className="connections-graph">
@@ -54,6 +66,16 @@ export function ConnectionsGraph({ graph, onOpen }: { graph: Graph; onOpen: (nod
           </li>
         ))}
       </ul>
+      <ul aria-label="Connections in the graph" className="ml-visually-hidden connections-list">
+        {graph.links.map((link) => (
+          <li key={link.id}>
+            <button type="button" onClick={() => select(link.id)}>
+              {connectionSentence(named(nodes.get(link.source)!), link.relation, named(nodes.get(link.target)!))}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {selected && <ConnectionDetails link={selected} nodes={nodes} onClose={() => select(null)} />}
       {graph.nodes.length === 0 && <p className="connections-empty">No connections to display</p>}
       <div className="connections-zoom">
         <Button iconOnly aria-label="Zoom in" onClick={() => drawn.current?.zoom(zoomStep)}>
@@ -78,6 +100,21 @@ export function ConnectionsGraph({ graph, onOpen }: { graph: Graph; onOpen: (nod
         <span>Bigger = more links</span>
       </div>
     </div>
+  );
+}
+
+function ConnectionDetails({ link, nodes, onClose }: { link: GraphLink; nodes: Map<string, GraphNode>; onClose: () => void }) {
+  return (
+    <section aria-label="Connection" className="connections-details">
+      <div className="connections-details-heading">
+        <p className="connections-details-type">{link.relation ? RELATION_NAMES[link.relation] : 'No type yet'}</p>
+        <Button iconOnly size="sm" aria-label="Close" onClick={onClose}>
+          <CloseIcon size={14} />
+        </Button>
+      </div>
+      <p className="connections-details-notes">{`${named(nodes.get(link.source)!)} → ${named(nodes.get(link.target)!)}`}</p>
+      <p className="connections-details-reason">{link.reason ?? 'No reason yet'}</p>
+    </section>
   );
 }
 

@@ -12,10 +12,13 @@ module.exports = {
   resolver: '<rootDir>/jest.resolver.js',
   // npm nests some of Expo's own packages, such as expo-modules-core, inside expo here.
   modulePaths: [path.join(__dirname, 'node_modules/expo/node_modules')],
-  // 10tap publishes its TypeScript source for React Native.
-  transformIgnorePatterns: [expoPackages.replace('(?!(', '(?!(@10play|'), ...otherIgnored],
-  // The app build runs the React Compiler, which babel-preset-expo turns on only for a caller that asks, as Metro does.
-  transform: { [scripts]: [babelJest, { ...babel, caller: { ...babel.caller, supportsReactCompiler: true } }] },
+  // 10tap publishes its TypeScript source for React Native, and d3's packages only ES modules, as .mjs files.
+  transformIgnorePatterns: [expoPackages.replace('(?!(', '(?!(@10play|d3-|'), ...otherIgnored],
+  transform: {
+    // The app build runs the React Compiler, which babel-preset-expo turns on only for a caller that asks, as Metro does.
+    [scripts]: [babelJest, { ...babel, caller: { ...babel.caller, supportsReactCompiler: true } }],
+    '\\.mjs$': [babelJest, babel],
+  },
   // A React 18 sits at the repository root, where hoisted packages such as react-freeze would find it.
   moduleNameMapper: {
     '^react$': react,

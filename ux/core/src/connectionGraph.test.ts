@@ -45,13 +45,13 @@ describe('connectionGraph', () => {
   });
 
   it('draws no connection to a note it has not been given, such as an archived or deleted one', () => {
-    const graph = connectionGraph(
-      { notes: [note('a')], connections: [connected({ fromNoteId: 'a', toNoteId: 'archived' })] },
-      everything,
-    );
+    const content = { notes: [note('a')], connections: [connected({ fromNoteId: 'a', toNoteId: 'archived' })] };
+
+    const graph = connectionGraph(content, everything);
 
     expect(graph.links).toEqual([]);
     expect(shown(graph)).toEqual({ a: [] });
+    expect(shown(connectionGraph(content, { ...everything, orphans: false }))).toEqual({});
   });
 
   it('shows a note not written yet once, linked to every note that names it', () => {

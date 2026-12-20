@@ -165,7 +165,7 @@ test.describe('writing a note not written yet while a note that links to it is o
   }
 
   async function writeIt(graph: AppTab) {
-    await graph.page.getByRole('button', { name: 'Krebs cycle (not written yet)' }).focus();
+    await graph.page.getByRole('list', { name: 'Notes in the graph' }).getByRole('button', { name: 'Krebs cycle (not written yet)' }).focus();
     await graph.page.keyboard.press('Enter');
     await graph.page.getByRole('alertdialog', { name: 'Write Krebs cycle?' }).getByRole('button', { name: 'Write it' }).click();
     await expect.poll(() => graph.path()).not.toBe('/connections');

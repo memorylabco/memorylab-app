@@ -174,3 +174,48 @@
 .connections-key-unwritten {
   border: 1.5px dashed var(--color-secondary);
 }
+
+.connections-details {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  box-sizing: border-box;
+  width: min(320px, calc(100% - 28px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-12) var(--space-14);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-14);
+  background: var(--color-card);
+  box-shadow: var(--shadow-popup);
+}
+
+.connections-details p {
+  margin: 0;
+}
+
+.connections-details-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.connections-details-type {
+  font-size: var(--text-12);
+  font-weight: 700;
+  color: var(--color-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.connections-details-notes {
+  font-size: var(--text-15);
+  font-weight: 700;
+}
+
+.connections-details-reason {
+  font-size: var(--text-14);
+  color: var(--color-body);
+}
