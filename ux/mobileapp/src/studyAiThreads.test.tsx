@@ -154,7 +154,7 @@ test('the thread title waits while a reply is on its way', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'The word laconic' })).toBeEnabled());
 });
 
-test('dictation started as the list opens stops once it starts listening', async () => {
+test('dictation still starting as the list opens never listens', async () => {
   savedElsewhere({ id: extensionThread.id, name: 'Azure chat' }, 1);
   const permission = held();
   speech.permissionHeld = permission.until;
@@ -164,7 +164,33 @@ test('dictation started as the list opens stops once it starts listening', async
   await fireEvent.press(screen.getByRole('button', { name: 'Study AI' }));
   await act(async () => permission.release());
 
-  await waitFor(() => expect(speech.startedWith).toHaveLength(1));
-  await waitFor(() => expect(speech.listening).toBe(false));
+  await waitFor(() => expect(speech.permissionRequests).toBe(1));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(speech.startedWith).toHaveLength(0);
+  expect(speech.listening).toBe(false);
   expect(screen.getByLabelText('Earlier conversations')).toBeVisible();
+});
+
+test('dictation still starting as a conversation is chosen never listens in the one chosen, and Dictate then starts afresh', async () => {
+  savedElsewhere({ id: extensionThread.id, name: 'Azure chat' }, 1);
+  const permission = held();
+  speech.permissionHeld = permission.until;
+  await openStudyAi();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Study AI' }));
+  await fireEvent.press(within(await earlier()).getByRole('button', { name: /^Azure chat/ }));
+  expect(await screen.findByText('Azure VMs are virtual machines.')).toBeVisible();
+  await act(async () => permission.release());
+
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(speech.startedWith).toHaveLength(0);
+  expect(speech.listening).toBe(false);
+  expect(screen.getByRole('button', { name: 'Dictate' })).toBeVisible();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+  await waitFor(() => expect(speech.listening).toBe(true));
+  await act(async () => speech.say('Where do they run?', true));
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop' }));
+  expect(screen.getByLabelText('Message').props.value).toBe('Where do they run?');
 });
