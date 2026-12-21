@@ -83,11 +83,12 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     onHeardRef.current(text.trim());
   };
 
+  // The recognizer is the phone's one, so a screen under another takes only what it started.
   useSpeechRecognitionEvent('start', () => {
-    active.current = true;
-    setListening(true);
+    if (active.current) setListening(true);
   });
   useSpeechRecognitionEvent('result', (event) => {
+    if (!active.current) return;
     const transcript = event.results[0]?.transcript ?? '';
     if (event.isFinal) {
       const repeats = stopping.current && Platform.OS === 'ios';
@@ -98,7 +99,7 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     }
   });
   useSpeechRecognitionEvent('error', (event) => {
-    if (quietEndings.has(event.error)) return;
+    if (!active.current || quietEndings.has(event.error)) return;
     setProblem(
       event.error === 'not-allowed'
         ? messages.denied
@@ -109,6 +110,7 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
   });
   // A recognizer can end without a final result for the last words.
   useSpeechRecognitionEvent('end', () => {
+    if (!active.current) return;
     active.current = false;
     settle(unsettled.current);
     setListening(false);

@@ -13,8 +13,17 @@ import { fonts, useColors } from '@/theme';
 import { noteDraftOf, toSave } from './draftNotes';
 import type { StudyAi } from './useStudyAi';
 
+type Props = {
+  drafts: Draft[];
+  /** The ids of drafts a later answer changed. */
+  replaced: Set<string>;
+  ai: StudyAi;
+  /** Called as the note form opens over the conversation. */
+  beforeEdit(): void;
+};
+
 /** The notes an answer drafted, each to save, edit or remove, and Save all for more than one. */
-export function Drafts({ drafts, replaced, ai }: { drafts: Draft[]; replaced: Set<string>; ai: StudyAi }) {
+export function Drafts({ drafts, replaced, ai, beforeEdit }: Props) {
   const stored = useContent(noteChoices);
   const [editing, setEditing] = useState<Draft | null>(null);
   const unsaved = toSave(drafts, replaced);
@@ -30,7 +39,10 @@ export function Drafts({ drafts, replaced, ai }: { drafts: Draft[]; replaced: Se
           disabled={ai.busy}
           failed={ai.draftFailed?.id === draft.id ? ai.draftFailed.text : null}
           onSave={() => ai.drafts.save([draft])}
-          onEdit={() => setEditing(draft)}
+          onEdit={() => {
+            beforeEdit();
+            setEditing(draft);
+          }}
           onRemove={() => ai.drafts.remove(draft)}
           onUndo={() => ai.drafts.undo(draft)}
         />

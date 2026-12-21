@@ -1,10 +1,10 @@
-import type { Draft, Message } from '@memorylab/agent';
+import type { Draft, DraftMark, Message } from '@memorylab/agent';
 import type { NoteFields } from '@memorylab/storage';
 import { useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { noteFields } from '@/capture/draft';
-import { noteDraftOf } from './draftNotes';
+import { noteDraftOf, withMarks } from './draftNotes';
 import type { StudyAiSession } from './session';
 
 /** A message on its way, and the reply streamed for it so far. */
@@ -94,16 +94,17 @@ export function useStudyAi() {
   async function changeDrafts(
     list: Draft[],
     couldnt: string,
-    change: (session: StudyAiSession, threadId: string, draft: Draft) => Promise<void>,
+    change: (session: StudyAiSession, threadId: string, draft: Draft) => Promise<DraftMark>,
   ) {
     if (!session || !threadId || inFlight.current) return false;
     inFlight.current = true;
     setMarking(true);
     setDraftFailed(null);
     let failedAt: Draft | null = null;
+    const marks = new Map<string, DraftMark>();
     for (const draft of list) {
       try {
-        await change(session, threadId, draft);
+        marks.set(draft.id, await change(session, threadId, draft));
       } catch {
         failedAt = draft;
         break;
@@ -112,7 +113,8 @@ export function useStudyAi() {
     const messages = await session.agent.threadHistory(threadId).catch(() => null);
     inFlight.current = false;
     if (!open.current) return !failedAt;
-    if (messages?.length) setHistory(messages);
+    // The thread holds the marks even when it can't be read back, so the screen shows them as made.
+    setHistory((current) => (messages?.length ? messages : withMarks(current, marks)));
     if (failedAt) setDraftFailed({ id: failedAt.id, text: couldnt });
     setMarking(false);
     return !failedAt;

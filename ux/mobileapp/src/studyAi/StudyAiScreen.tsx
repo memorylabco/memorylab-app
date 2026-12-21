@@ -31,6 +31,12 @@ export function StudyAiScreen() {
   const [text, setText] = useState('');
   const dictation = useDictation((heard) => setText((current) => appendWords(current, heard)));
   const started = ai.history.length > 0 || ai.sending !== null;
+  // A draft saved or removed changes the conversation's height too, but only new messages scroll it.
+  const messagesShown = useRef(0);
+  const followNewMessages = () => {
+    if (started && (ai.sending || ai.history.length !== messagesShown.current)) scroll.current?.scrollToEnd();
+    messagesShown.current = ai.history.length;
+  };
   const canSend = ai.ready && !offline && !ai.busy && !dictation.listening;
 
   const sendField = () => {
@@ -69,10 +75,10 @@ export function StudyAiScreen() {
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          onContentSizeChange={() => started && scroll.current?.scrollToEnd()}
+          onContentSizeChange={followNewMessages}
         >
           {started ? (
-            <Conversation ai={ai} />
+            <Conversation ai={ai} beforeEdit={() => dictation.listening && dictation.stop()} />
           ) : (
             <View style={styles.welcome}>
               <Text style={[styles.question, { color: colors.ink }]}>What do you want to remember?</Text>
@@ -145,7 +151,7 @@ function ThreadTitle({ threadId }: { threadId: string | null }) {
   );
 }
 
-function Conversation({ ai }: { ai: StudyAi }) {
+function Conversation({ ai, beforeEdit }: { ai: StudyAi; beforeEdit(): void }) {
   const colors = useColors();
   const replaced = replacedDrafts(ai.history);
   return (
@@ -154,7 +160,7 @@ function Conversation({ ai }: { ai: StudyAi }) {
         message.role === 'assistant' && message.drafts ? (
           <View key={index} style={styles.drafted}>
             <Said message={message} />
-            <Drafts drafts={message.drafts} replaced={replaced} ai={ai} />
+            <Drafts drafts={message.drafts} replaced={replaced} ai={ai} beforeEdit={beforeEdit} />
           </View>
         ) : (
           <Said key={index} message={message} />
