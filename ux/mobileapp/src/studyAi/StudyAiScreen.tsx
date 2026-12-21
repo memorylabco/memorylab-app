@@ -31,8 +31,8 @@ export function StudyAiScreen() {
   const started = ai.history.length > 0 || ai.sending !== null;
   const canSend = ai.ready && !offline && !ai.sending && !dictation.listening;
 
-  const send = (message: string) => {
-    if (canSend && ai.send(message)) setText('');
+  const sendField = () => {
+    if (canSend && ai.send(text)) setText('');
   };
 
   // A message whose reply failed goes back in the field to send again, unless the user has started another.
@@ -84,7 +84,7 @@ export function StudyAiScreen() {
                     label={example}
                     variant="outline"
                     disabled={!canSend}
-                    onPress={() => send(example)}
+                    onPress={() => canSend && ai.send(example)}
                     style={styles.example}
                   />
                 ))}
@@ -120,7 +120,7 @@ export function StudyAiScreen() {
               }}
             />
             <View style={styles.spacer} />
-            <PillButton label="Send" disabled={!canSend || !text.trim()} onPress={() => send(text)} />
+            <PillButton label="Send" disabled={!canSend || !text.trim()} onPress={sendField} />
           </View>
         </View>
       </View>
