@@ -322,6 +322,76 @@ describe('each setting', () => {
   });
 });
 
+describe('AI for new notes', () => {
+  const settingsId = (app: App) => `settings-${app.userId}`;
+
+  async function modeGroup() {
+    await settingsDialog();
+    const group = screen.getByRole('radiogroup', { name: 'AI for new notes' });
+    await waitFor(() => expect(within(group).getByRole('radio', { name: 'Copilot' })).not.toHaveAttribute('aria-disabled', 'true'));
+    return group;
+  }
+
+  it('shows Copilot for an account whose settings hold no mode', async () => {
+    const app = settingsApp();
+    app.settings({ revisionNotesCount: 20 });
+    app.open('/settings');
+
+    const group = await modeGroup();
+
+    expect(within(group).getByRole('radio', { name: 'Copilot' })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: 'Autopilot' })).not.toBeChecked();
+  });
+
+  it('shows the mode the phone saved, saying what each one does', async () => {
+    const app = settingsApp();
+    app.settings({ aiMode: 'autopilot' });
+    app.open('/settings');
+
+    const group = await modeGroup();
+
+    await waitFor(() => expect(within(group).getByRole('radio', { name: 'Autopilot' })).toBeChecked());
+    expect(within(group).getByRole('radio', { name: 'Autopilot' })).toHaveAccessibleDescription(
+      'AI files your new notes in a deck and tags them for you.',
+    );
+    expect(within(group).getByRole('radio', { name: 'Copilot' })).toHaveAccessibleDescription(
+      'AI suggests a deck and tags for your new notes, and asks before adding them.',
+    );
+  });
+
+  it('saves the choice to the settings document, keeping its other settings and changing no note', async () => {
+    const user = userEvent.setup();
+    const app = settingsApp();
+    app.settings({ revisionNotesCount: 20 });
+    const noteId = app.note({ title: 'Filed by hand', tags: ['biology'] });
+    const note = app.stored(noteId);
+    app.open('/settings');
+    const group = await modeGroup();
+
+    await user.click(within(group).getByRole('radio', { name: 'Autopilot' }));
+
+    await waitFor(() => expect(app.stored(settingsId(app))).toMatchObject({ aiMode: 'autopilot', revisionNotesCount: 20 }));
+    expect(within(group).getByRole('radio', { name: 'Autopilot' })).toBeChecked();
+    expect(app.stored(noteId)).toEqual(note);
+
+    await user.click(within(group).getByRole('radio', { name: 'Copilot' }));
+
+    await waitFor(() => expect(app.stored(settingsId(app))).toMatchObject({ aiMode: 'copilot' }));
+  });
+
+  it('shows a mode chosen on another device once a sync brings it', async () => {
+    const app = settingsApp();
+    app.settings({ aiMode: 'copilot' });
+    app.open('/settings');
+    const group = await modeGroup();
+    const synced = { ...app.stored(settingsId(app))!, aiMode: 'autopilot', updatedAt: Date.now() + 1000 };
+
+    await act(() => app.storage.write('storePull', app.userId, [synced], { token: 't1' }));
+
+    await waitFor(() => expect(within(group).getByRole('radio', { name: 'Autopilot' })).toBeChecked());
+  });
+});
+
 describe('the theme', () => {
   it('switches the app to dark', async () => {
     const user = userEvent.setup();
