@@ -18,6 +18,7 @@ const messages = {
   notDownloaded: (language: string) =>
     `This phone hasn’t downloaded ${languageName(language)} for dictation yet. Pick it again in Profile, under Dictation language, to download it.`,
   failed: 'Dictation stopped. Try again.',
+  busy: 'Dictation is still finishing. Try again.',
   unread: 'Memory Lab couldn’t read the dictation language on this phone. Try again.',
 };
 
@@ -72,9 +73,9 @@ function claimRecognizer(owner: object) {
   });
 }
 
-// An end that never comes, such as from a recognizer reset, mustn't keep dictation off for good.
 const LONGEST_END = 3000;
 
+/** Waits for the recognizer to end, and says whether it did in time. */
 async function recognizerFree() {
   const deadline = Date.now() + LONGEST_END;
   while (recognizer.owner && Date.now() < deadline) {
@@ -82,6 +83,7 @@ async function recognizerFree() {
     await Promise.race([recognizer.ended, new Promise((resolve) => (timer = setTimeout(resolve, deadline - Date.now())))]);
     clearTimeout(timer);
   }
+  return !recognizer.owner;
 }
 
 export type Dictation = {
@@ -198,8 +200,13 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
       setProblem(messages.denied);
       return;
     }
-    await recognizerFree();
+    const free = await recognizerFree();
     if (!current()) return;
+    // Taking the recognizer from a screen still listening would leave that screen listening for good.
+    if (!free) {
+      setProblem(messages.busy);
+      return;
+    }
     claimRecognizer(self);
     // Set before the start event arrives, so closing the screen in between still aborts.
     active.current = true;
