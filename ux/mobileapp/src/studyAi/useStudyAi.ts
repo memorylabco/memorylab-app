@@ -16,7 +16,8 @@ export function useStudyAi() {
   const [threadId, setThreadId] = useState<string | null>(null);
   const [history, setHistory] = useState<Message[]>([]);
   const [sending, setSending] = useState<Sending | null>(null);
-  const [failed, setFailed] = useState(false);
+  // The message whose reply failed.
+  const [failed, setFailed] = useState<string | null>(null);
   const open = useRef(true);
   // One message at a time: the agent shares its callbacks and its abort between runs.
   const inFlight = useRef(false);
@@ -38,20 +39,29 @@ export function useStudyAi() {
     };
   }, [userId]);
 
-  async function sendMessage(text: string) {
+  /** Sends a message unless one is on its way, and says whether it was taken. */
+  function sendMessage(text: string) {
     const message = text.trim();
     if (!message || !session || inFlight.current) return false;
     inFlight.current = true;
-    setFailed(false);
+    setFailed(null);
     setSending({ message, reply: '' });
+    void run(session, message).finally(() => {
+      inFlight.current = false;
+    });
+    return true;
+  }
+
+  async function run(session: StudyAiSession, message: string) {
     let id = threadId;
+    let ok = true;
     try {
       if (!id) {
         id = await session.agent.createThread('New thread');
         if (!open.current) {
           // Closed while it was being made, so nothing will ever be said in it.
           await session.dropThread(id);
-          return true;
+          return;
         }
         setThreadId(id);
         session.nameThread(id, message).catch(() => {});
@@ -60,16 +70,14 @@ export function useStudyAi() {
         onToken: (token) => setSending((current) => current && { ...current, reply: current.reply + token }),
       });
     } catch {
-      if (open.current) setFailed(true);
-    } finally {
-      inFlight.current = false;
+      ok = false;
     }
-    if (!open.current) return true;
-    const messages = id ? await session.agent.threadHistory(id) : [];
-    if (!open.current) return true;
-    setHistory(messages);
+    const messages = id ? await session.agent.threadHistory(id).catch(() => null) : null;
+    if (!open.current) return;
+    // The thread holds at least the message sent, unless it couldn't be read.
+    if (messages?.length) setHistory(messages);
+    if (!ok) setFailed(message);
     setSending(null);
-    return true;
   }
 
   return { ready: session !== null, threadId, history, sending, failed, send: sendMessage };

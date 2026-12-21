@@ -1,7 +1,7 @@
 import type { Message } from '@memorylab/agent';
 import { getDocument } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -31,10 +31,14 @@ export function StudyAiScreen() {
   const started = ai.history.length > 0 || ai.sending !== null;
   const canSend = ai.ready && !offline && !ai.sending && !dictation.listening;
 
-  const send = async (message: string) => {
-    if (!canSend) return;
-    if (await ai.send(message)) setText((current) => (current.trim() === message.trim() ? '' : current));
+  const send = (message: string) => {
+    if (canSend && ai.send(message)) setText('');
   };
+
+  // A message whose reply failed goes back in the field to send again, unless the user has started another.
+  useEffect(() => {
+    if (ai.failed) setText((current) => (current.trim() ? current : ai.failed!));
+  }, [ai.failed]);
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
@@ -71,7 +75,7 @@ export function StudyAiScreen() {
             <View style={styles.welcome}>
               <Text style={[styles.question, { color: colors.ink }]}>What do you want to remember?</Text>
               <Text style={[styles.lead, { color: colors.secondary }]}>
-                Tell me a word, a fact or an idea. I’ll draft the note and its card, and nothing is saved until you say so.
+                Tell me a word, a fact or an idea. I’ll draft the note and its card, and nothing is added to your notes until you save it.
               </Text>
               <View style={styles.examples}>
                 {EXAMPLES.map((example) => (
@@ -80,12 +84,17 @@ export function StudyAiScreen() {
                     label={example}
                     variant="outline"
                     disabled={!canSend}
-                    onPress={() => void send(example)}
+                    onPress={() => send(example)}
                     style={styles.example}
                   />
                 ))}
               </View>
             </View>
+          )}
+          {ai.failed && (
+            <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+              Study AI couldn’t answer. Try again.
+            </Text>
           )}
         </ScrollView>
 
@@ -111,7 +120,7 @@ export function StudyAiScreen() {
               }}
             />
             <View style={styles.spacer} />
-            <PillButton label="Send" disabled={!canSend || !text.trim()} onPress={() => void send(text)} />
+            <PillButton label="Send" disabled={!canSend || !text.trim()} onPress={() => send(text)} />
           </View>
         </View>
       </View>
@@ -152,11 +161,6 @@ function Conversation({ ai }: { ai: StudyAi }) {
             </Text>
           )}
         </>
-      )}
-      {ai.failed && (
-        <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-          Study AI couldn’t answer. Try again.
-        </Text>
       )}
     </View>
   );
@@ -264,6 +268,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   failed: {
+    marginTop: 14,
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 18,

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 export type Connectivity = 'unknown' | 'online' | 'offline';
 
-const connectivityOf = (state: NetworkState): Connectivity =>
+export const connectivityOf = (state: NetworkState): Connectivity =>
   state.isConnected === false || state.isInternetReachable === false
     ? 'offline'
     : state.isConnected
