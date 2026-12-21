@@ -14,6 +14,7 @@ export const rules: { title: string; points: string[] }[] = [
     points: [
       'Web: sign in, the first sync (W2), v1’s leftover notes where v1 left some (W3), then onboarding, then Home.',
       'Phone: sign in, the first sync (P2, new: the phone opens on an empty library today), then onboarding, then Home. Onboarding needs the synced account to know its path and whether it is done.',
+      'The phone app reaches the App Store and Google Play with v2’s launch, so the web’s Welcome (W4) and What’s new (W7) link to both.',
     ],
   },
   {
@@ -44,5 +45,4 @@ export const questions: string[] = [
   'Should Autopilot or Copilot start picked with the path’s default, as drawn, or start with neither picked, so each person has to choose?',
   'For a new account, is “What are you learning?” (first decks) the right first step, or should it write a first note instead? Decks give Autopilot somewhere to file the first notes.',
   'May the phone show “Getting your notes” until its first sync finishes (P2), like the web, rather than opening on a library that fills in?',
-  'W4 and W7 link to the App Store and Google Play. Will the phone app be in both stores when v2 switches? If not, that row goes.',
 ];
