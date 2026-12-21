@@ -389,3 +389,46 @@ test('a saved draft shows it is saved, and can’t be saved twice, when the thre
   expect((await draft('Ubiquitous')).queryByRole('button', { name: 'Save' })).toBeNull();
   expect(notes()).toHaveLength(2);
 });
+
+test('an earlier conversation chosen shows its drafts as saved, removed or still to save', async () => {
+  model(() => [word('Ephemeral'), word('Laconic'), word('Sanguine')]);
+  network.model = (preset) => (preset === 'thread-title' ? 'Three words' : '');
+  await openStudyAi();
+  await send('Add these: ephemeral, laconic, sanguine');
+  await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Save' }));
+  await (await draft('Ephemeral')).findByText('Saved · first review tomorrow');
+  await fireEvent.press((await draft('Laconic')).getByRole('button', { name: 'Remove' }));
+  await (await draft('Laconic')).findByText('Removed');
+  await screen.findByRole('button', { name: 'Three words' });
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Close' })[0]);
+  await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+  await screen.findByText('What do you want to remember?');
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Study AI' }));
+  await fireEvent.press(within(await screen.findByLabelText('Earlier conversations')).getByRole('button', { name: /^Three words/ }));
+
+  expect(await (await draft('Ephemeral')).findByText('Saved · first review tomorrow')).toBeVisible();
+  expect((await draft('Laconic')).getByText('Removed')).toBeVisible();
+  expect((await draft('Sanguine')).getByRole('button', { name: 'Save' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Save all' })).toBeEnabled();
+});
+
+test('the conversation chosen from the list scrolls to its end', async () => {
+  const scrolled = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
+  model(() => [ubiquitous]);
+  network.model = (preset) => (preset === 'thread-title' ? 'The word ubiquitous' : '');
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await draft('Ubiquitous');
+  await conversationGrows();
+  const title = await screen.findByRole('button', { name: 'The word ubiquitous' });
+
+  await fireEvent.press(title);
+  await fireEvent.press(within(await screen.findByLabelText('Earlier conversations')).getByRole('button', { name: /^The word ubiquitous/ }));
+  await draft('Ubiquitous');
+  scrolled.mockClear();
+  await conversationGrows();
+
+  expect(scrolled).toHaveBeenCalled();
+  scrolled.mockRestore();
+});
