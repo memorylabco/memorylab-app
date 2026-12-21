@@ -10,13 +10,13 @@ describe('aiModeOf', () => {
     expect(aiModeOf({ aiMode: 'copilot' })).toBe('copilot');
   });
 
-  it('reads Copilot from an account with no settings, or settings without a mode, as the content API does', () => {
+  it('reads Copilot from an account with no settings, or settings without a mode', () => {
     expect(aiModeOf(undefined)).toBe('copilot');
     expect(aiModeOf(null)).toBe('copilot');
     expect(aiModeOf({ revisionNotesCount: 10 })).toBe('copilot');
   });
 
-  it('reads Copilot from a mode it doesn’t know, as the content API does', () => {
+  it('reads Copilot from a mode it doesn’t know', () => {
     for (const aiMode of ['Autopilot', 'auto', '', true, 1, null, { mode: 'autopilot' }]) {
       expect(aiModeOf({ aiMode })).toBe('copilot');
     }
