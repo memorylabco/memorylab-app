@@ -370,6 +370,31 @@ test('dictation in the note form waits for the message’s dictation to end, the
   expect(field()).toBe('Make it simpler');
 });
 
+test('dictation in the note form says so when the message’s dictation hasn’t ended, and leaves the message’s to stop', async () => {
+  model(() => [ubiquitous]);
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await draft('Ubiquitous');
+  await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+  await waitFor(() => expect(speech.listening).toBe(true));
+  await act(async () => speech.say('Make it simpler'));
+  let end!: () => void;
+  speech.endHeld = new Promise((resolve) => (end = resolve));
+
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
+  await editorPage();
+  await fireEvent.press(form().getByRole('button', { name: 'Dictate' }));
+
+  expect(await form().findByText('Dictation is still finishing. Try again.', {}, { timeout: 5000 })).toBeVisible();
+  expect(speech.startedWith).toHaveLength(1);
+  speech.endHeld = undefined;
+  await act(async () => end());
+  await fireEvent.press(form().getByRole('button', { name: 'Close' }));
+  expect(screen.getByRole('button', { name: 'Dictate' })).toBeEnabled();
+  expect(field()).toBe('Make it simpler');
+  expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+}, 20000);
+
 // Jest lays nothing out, so the test says when the conversation's height changes.
 async function conversationGrows() {
   let node = screen.getByLabelText('Conversation');
