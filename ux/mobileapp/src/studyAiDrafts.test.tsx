@@ -71,6 +71,13 @@ async function send(message: string) {
   await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
 }
 
+// The note form Edit opens, over the conversation, which stays in the tree.
+function form() {
+  let node = screen.getByRole('header', { name: 'New note' });
+  while (node.type !== 'Modal') node = node.parent!;
+  return within(node);
+}
+
 const drafts = (title: string) => screen.queryAllByLabelText(`Draft: ${title}`);
 const draft = async (title: string) => within(await screen.findByLabelText(`Draft: ${title}`));
 const notes = () => allNotes(db, user.id);
@@ -218,8 +225,7 @@ test('Edit opens the note form filled in with the draft, and its Save saves the 
   expect(notes()).toHaveLength(1);
 
   await fireEvent.changeText(screen.getByLabelText('Title'), 'Ubiquitous (adj.)');
-  // The form covers the conversation, whose Save is still in the tree.
-  const save = screen.getAllByRole('button', { name: 'Save' }).at(-1)!;
+  const save = form().getByRole('button', { name: 'Save' });
   await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
   await fireEvent.press(save);
 
@@ -235,8 +241,7 @@ test('the note form opened by Edit closes back to the draft, saving nothing', as
   await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
   await editorPage();
 
-  // The form covers the conversation, whose Close is still in the tree.
-  await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+  await fireEvent.press(form().getByRole('button', { name: 'Close' }));
 
   expect(await (await draft('Ubiquitous')).findByRole('button', { name: 'Save' })).toBeEnabled();
   expect(screen.queryByRole('header', { name: 'New note' })).toBeNull();
@@ -309,14 +314,13 @@ test('dictation in the note form Edit opens writes into the form only, not the m
   await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
   await editorPage();
 
-  // The form covers the conversation, whose Dictate is still in the tree.
-  await fireEvent.press(screen.getAllByRole('button', { name: 'Dictate' }).at(-1)!);
+  await fireEvent.press(form().getByRole('button', { name: 'Dictate' }));
   await waitFor(() => expect(speech.listening).toBe(true));
   await act(async () => speech.say('Seen in every home.'));
-  await fireEvent.press(screen.getAllByRole('button', { name: 'Stop' }).at(-1)!);
+  await fireEvent.press(form().getByRole('button', { name: 'Stop' }));
 
   await waitFor(() => expect(editorText()).toContain('Seen in every home.'));
-  await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+  await fireEvent.press(form().getByRole('button', { name: 'Close' }));
   expect(field()).toBe('');
 });
 
@@ -334,7 +338,7 @@ test('Edit stops dictating a message, keeping what was heard in the message fiel
 
   expect(speech.listening).toBe(false);
   expect(editorText()).toBe('Adjective. Found everywhere at once.');
-  await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+  await fireEvent.press(form().getByRole('button', { name: 'Close' }));
   expect(field()).toBe('Make it simpler');
 });
 
@@ -351,6 +355,7 @@ test('a draft saved or removed keeps the conversation where it is, and a new rep
   await openStudyAi();
   await send('Add these: ephemeral, laconic');
   await draft('Laconic');
+  await conversationGrows();
   scrolled.mockClear();
 
   await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Remove' }));
