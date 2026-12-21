@@ -552,11 +552,25 @@ export function dragContent(scrollView: { props: { keyboardDismissMode?: string;
 
 // --- fetch: the content API and Firebase Auth's REST API ---------------------
 
-type Request = { method: string; url: URL; headers: Record<string, string>; body: any };
-type Reply = { status: number; body?: unknown };
+type Request = { method: string; url: URL; headers: Record<string, string>; body: any; signal?: AbortSignal };
+type Reply = { status: number; body?: unknown; stream?: ReadableStream<Uint8Array> };
+
+type ToolCall = { id: string; name: string; arguments: string };
+
+/** What the model behind a streamed completion is sent: its preset, the names of the tools offered, and the messages. */
+export type AgentRequest = {
+  preset: string | undefined;
+  tools: string[];
+  messages: { role: string; content?: string; toolCallId?: string; toolCalls?: ToolCall[] }[];
+};
+
+/** What the model streams back: tokens of text, or tool calls. Its reply ends once `until` settles. */
+export type AgentReply = { tokens?: string[]; toolCalls?: ToolCall[]; until?: Promise<void> };
 
 export const network = {
   offline: false,
+  // A test can hold the phone's answers to reads of the network's state until it resolves this promise.
+  stateHeld: undefined as Promise<void> | undefined,
   requests: [] as Request[],
   unexpected: [] as string[],
   // The refresh token the content API still accepts.
@@ -572,6 +586,8 @@ export const network = {
   heldPath: undefined as { path: string; until: Promise<void> } | undefined,
   // The model behind the content API's completion presets, answering with the text it would return.
   model: undefined as ((preset: string, prompt: string) => string) | undefined,
+  // The model behind the content API's streamed completions, such as Study AI's.
+  agent: undefined as ((request: AgentRequest) => AgentReply) | undefined,
   modelFails: false,
   // The content API's capture-suggest reply, already filtered as the API filters the model's.
   suggest: undefined as ((capture: any) => unknown) | undefined,
@@ -598,7 +614,10 @@ export function setOffline(offline: boolean) {
 
 export const fakeNetwork = {
   NetworkStateType: { NONE: 'NONE', WIFI: 'WIFI' },
-  getNetworkStateAsync: async () => ({ ...connectivity(), type: network.offline ? 'NONE' : 'WIFI' }),
+  getNetworkStateAsync: async () => {
+    await network.stateHeld;
+    return { ...connectivity(), type: network.offline ? 'NONE' : 'WIFI' };
+  },
   addNetworkStateListener(listener: (state: { isConnected: boolean; isInternetReachable: boolean }) => void) {
     connectivityListeners.add(listener);
     return { remove: () => connectivityListeners.delete(listener) };
@@ -664,6 +683,17 @@ function contentApi(req: Request): Reply | undefined {
       if (!network.model) return { status: 503 };
       return { status: 200, body: { text: network.model(req.body.preset, message.content) } };
     }
+    case 'POST /ai/completion/stream': {
+      if (!valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
+      const { preset, messages, tools = [] } = req.body ?? {};
+      if (!Array.isArray(messages) || messages.length === 0) return { status: 400, body: { error: 'Messages is required' } };
+      if (!network.agent) return { status: 503 };
+      const offered = (tools as { name: string }[]).map((tool) => tool.name);
+      const reply = network.agent({ preset, tools: offered, messages });
+      const unoffered = (reply.toolCalls ?? []).filter((call) => !offered.includes(call.name));
+      if (unoffered.length) throw new Error(`The model can't call ${unoffered.map((call) => call.name).join(', ')}, which wasn't offered`);
+      return { status: 200, stream: streamed(reply, req.signal) };
+    }
     case 'POST /notes/related': {
       if (!valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
       if (!network.nearest) return { status: 404, body: { error: 'Related notes are off on this server.' } };
@@ -690,6 +720,26 @@ function contentApi(req: Request): Reply | undefined {
     }
   }
   return undefined;
+}
+
+const encoder = new TextEncoder();
+
+// As the endpoint sends them: each token, then any tool calls, as an event of its own, and [DONE] once the reply ends.
+function streamed({ tokens = [], toolCalls, until }: AgentReply, signal?: AbortSignal) {
+  const events = [...tokens.map((token) => JSON.stringify(token)), ...(toolCalls ? [JSON.stringify({ __tool_calls: toolCalls })] : [])];
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      signal?.addEventListener('abort', () => controller.error(new DOMException('The operation was aborted.', 'AbortError')));
+      try {
+        for (const event of events) controller.enqueue(encoder.encode(`data: ${event}\n\n`));
+        await until;
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      } catch {
+        // The stream errors once the request is aborted, and enqueuing then throws.
+      }
+    },
+  });
 }
 
 function firebase(req: Request): Reply | undefined {
@@ -734,6 +784,7 @@ export const fakeFetch = async (
     url: new URL(input),
     headers,
     body: init.body && headers['content-type'] === 'application/json' ? JSON.parse(init.body) : undefined,
+    signal: init.signal,
   };
   network.requests.push(req);
   await network.held;
@@ -748,6 +799,7 @@ export const fakeFetch = async (
     network.unexpected.push(`${req.method} ${input}`);
     return new Response(null, { status: 404 });
   }
+  if (reply.stream) return new Response(reply.stream, { status: reply.status, headers: { 'Content-Type': 'text/event-stream' } });
   return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
     status: reply.status,
     headers: { 'Content-Type': 'application/json' },
@@ -771,6 +823,7 @@ export function resetFakes() {
   apple.cancels = false;
   apple.hashedNonce = undefined;
   network.offline = false;
+  network.stateHeld = undefined;
   network.requests = [];
   network.unexpected = [];
   network.validRefreshToken = 'firebase-refresh-1';
@@ -781,6 +834,7 @@ export function resetFakes() {
   network.held = undefined;
   network.heldPath = undefined;
   network.model = undefined;
+  network.agent = undefined;
   network.modelFails = false;
   network.suggest = undefined;
   network.suggestFails = undefined;

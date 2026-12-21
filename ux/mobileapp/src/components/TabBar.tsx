@@ -1,8 +1,8 @@
-import { useRouter } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useNewNote } from '@/studyAi/newNote';
 import { fonts, useColors, useIsTablet } from '@/theme';
 import { LogoMark, PlusIcon } from './icons';
 
@@ -16,7 +16,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const isTablet = useIsTablet();
-  const router = useRouter();
+  const newNote = useNewNote();
 
   const items = state.routes.map((route, index) => {
     const { options } = descriptors[route.key];
@@ -100,7 +100,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="New note"
-          onPress={() => router.push('/capture')}
+          onPress={newNote}
           style={[styles.sideNewNote, { backgroundColor: colors.plus }]}
         >
           <PlusIcon color={colors.onPlus} size={18} />

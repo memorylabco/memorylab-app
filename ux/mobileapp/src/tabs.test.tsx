@@ -32,16 +32,16 @@ test.each(tabs)('the $label tab shows its screen', async ({ label, path, heading
   expect(screen.getByRole('tab', { name: label })).toBeSelected();
 });
 
-test.each(tabs)('the + button on the $label tab opens capture', async ({ path }) => {
+test.each(tabs)('the + button on the $label tab opens Study AI', async ({ path }) => {
   await renderRouter('./src/app', { initialUrl: path });
 
   await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
 
-  expect(screen).toHavePathname('/capture');
-  expect(screen.getByRole('header', { name: 'New note' })).toBeVisible();
+  expect(screen).toHavePathname('/study-ai');
+  expect(screen.getByText('What do you want to remember?')).toBeVisible();
 });
 
-test('closing capture returns to the tab it was opened from', async () => {
+test('closing Study AI returns to the tab it was opened from', async () => {
   await renderRouter('./src/app', { initialUrl: '/decks' });
 
   await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
@@ -84,5 +84,5 @@ test('a tablet keeps every tab and the new note button', async () => {
   }
   await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
 
-  expect(screen).toHavePathname('/capture');
+  expect(screen).toHavePathname('/study-ai');
 });

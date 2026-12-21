@@ -1,0 +1,305 @@
+import type { Message } from '@memorylab/agent';
+import { getDocument } from '@memorylab/storage';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { appendWords } from '@/capture/draft';
+import { DictateButton, DictationBar, PillButton } from '@/capture/parts';
+import { useConnectivity } from '@/capture/useConnectivity';
+import { useDictation } from '@/capture/useDictation';
+import { goBack } from '@/components/goBack';
+import { CloseIcon } from '@/components/icons';
+import { useKeyboardLift } from '@/components/keyboardLift';
+import { useContent } from '@/storage/useContent';
+import { fonts, useColors } from '@/theme';
+import { useStudyAi, type StudyAi } from './useStudyAi';
+
+const EXAMPLES = ['Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine', 'How vaccines train the immune system'];
+
+/** Study AI opened from +, which drafts notes from what the user tells it. */
+export function StudyAiScreen() {
+  const colors = useColors();
+  const router = useRouter();
+  const ai = useStudyAi();
+  const offline = useConnectivity() === 'offline';
+  const aboveKeyboard = useKeyboardLift();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const [text, setText] = useState('');
+  const dictation = useDictation((heard) => setText((current) => appendWords(current, heard)));
+  const started = ai.history.length > 0 || ai.sending !== null;
+  const canSend = ai.ready && !offline && !ai.sending && !dictation.listening;
+
+  const sendField = () => {
+    if (canSend && ai.send(text)) setText('');
+  };
+
+  // A message whose reply failed goes back in the field to send again, unless the user has started another.
+  useEffect(() => {
+    if (ai.failed) setText((current) => (current.trim() ? current : ai.failed!));
+  }, [ai.failed]);
+
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
+      <View style={[styles.screen, { paddingBottom: aboveKeyboard.lift }]} onLayout={aboveKeyboard.onLayout}>
+        <View style={[styles.header, { borderColor: colors.border }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            onPress={() => goBack(router, '/')}
+            style={[styles.close, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <CloseIcon color={colors.ink} />
+          </Pressable>
+          <ThreadTitle threadId={ai.threadId} />
+          <View style={styles.close} />
+        </View>
+        {offline && (
+          <Text accessibilityRole="alert" style={[styles.offline, { color: colors.ink, backgroundColor: colors.chip }]}>
+            <Text style={styles.bold}>Offline.</Text> AI drafting is off. Write the note yourself, and it syncs when you’re
+            back online.
+          </Text>
+        )}
+
+        <ScrollView
+          ref={scroll}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          onContentSizeChange={() => started && scroll.current?.scrollToEnd()}
+        >
+          {started ? (
+            <Conversation ai={ai} />
+          ) : (
+            <View style={styles.welcome}>
+              <Text style={[styles.question, { color: colors.ink }]}>What do you want to remember?</Text>
+              <Text style={[styles.lead, { color: colors.secondary }]}>
+                Tell me a word, a fact or an idea. I’ll draft the note and its card, and nothing is added to your notes until you save it.
+              </Text>
+              <View style={styles.examples}>
+                {EXAMPLES.map((example) => (
+                  <PillButton
+                    key={example}
+                    label={example}
+                    variant="outline"
+                    disabled={!canSend}
+                    onPress={() => canSend && ai.send(example)}
+                    style={styles.example}
+                  />
+                ))}
+              </View>
+            </View>
+          )}
+          {ai.failed && (
+            <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+              Study AI couldn’t answer. Try again.
+            </Text>
+          )}
+        </ScrollView>
+
+        <DictationBar dictation={dictation} />
+        <View style={[styles.composer, { borderColor: colors.border }]}>
+          <TextInput
+            accessibilityLabel="Message"
+            placeholder="Tell Study AI what to remember"
+            placeholderTextColor={colors.secondary}
+            multiline
+            value={text}
+            onChangeText={setText}
+            style={[styles.field, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
+          />
+          <View style={styles.actions}>
+            <DictateButton dictation={dictation} />
+            <PillButton
+              label="Write it myself"
+              variant="plain"
+              onPress={() => {
+                if (dictation.listening) dictation.stop();
+                router.replace('/capture');
+              }}
+            />
+            <View style={styles.spacer} />
+            <PillButton label="Send" disabled={!canSend || !text.trim()} onPress={sendField} />
+          </View>
+        </View>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function ThreadTitle({ threadId }: { threadId: string | null }) {
+  const colors = useColors();
+  const name = useContent(
+    useCallback((db, userId) => {
+      const thread = threadId ? getDocument(db, userId, threadId) : undefined;
+      return typeof thread?.name === 'string' && thread.name !== 'New thread' ? thread.name : 'Study AI';
+    }, [threadId]),
+  );
+  return (
+    <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: colors.ink }]}>
+      {name}
+    </Text>
+  );
+}
+
+function Conversation({ ai }: { ai: StudyAi }) {
+  const colors = useColors();
+  return (
+    <View accessibilityLabel="Conversation" style={styles.conversation}>
+      {ai.history.map((message, index) => (
+        <Said key={index} message={message} />
+      ))}
+      {ai.sending && (
+        <>
+          <Said message={{ role: 'user', content: ai.sending.message }} />
+          {ai.sending.reply ? (
+            <Said message={{ role: 'assistant', content: ai.sending.reply }} />
+          ) : (
+            <Text accessibilityRole="progressbar" style={[styles.thinking, { color: colors.secondary }]}>
+              Thinking…
+            </Text>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
+function Said({ message }: { message: Message }) {
+  const colors = useColors();
+  if (message.role === 'user') {
+    return (
+      <View style={[styles.user, { backgroundColor: colors.plus }]}>
+        <Text style={[styles.message, { color: colors.onPlus }]}>{message.content}</Text>
+      </View>
+    );
+  }
+  if (message.role !== 'assistant' || !message.content) return null;
+  return <Text style={[styles.message, styles.reply, { color: colors.ink }]}>{message.content}</Text>;
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  close: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    flex: 1,
+    textAlign: 'center',
+    fontFamily: fonts.bodyBold,
+    fontSize: 15,
+  },
+  offline: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+  },
+  bold: {
+    fontFamily: fonts.bodyBold,
+  },
+  body: {
+    flexGrow: 1,
+    padding: 20,
+  },
+  welcome: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 12,
+  },
+  question: {
+    fontFamily: fonts.display,
+    fontSize: 28,
+    lineHeight: 34,
+  },
+  lead: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  examples: {
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 8,
+  },
+  example: {
+    paddingVertical: 8,
+  },
+  conversation: {
+    gap: 14,
+  },
+  user: {
+    alignSelf: 'flex-end',
+    maxWidth: '85%',
+    borderRadius: 18,
+    borderBottomRightRadius: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  message: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  reply: {
+    alignSelf: 'flex-start',
+  },
+  thinking: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+  },
+  failed: {
+    marginTop: 14,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    padding: 12,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  composer: {
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  field: {
+    minHeight: 44,
+    maxHeight: 140,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingTop: 11,
+    paddingBottom: 11,
+    fontFamily: fonts.body,
+    fontSize: 15,
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  spacer: {
+    flex: 1,
+  },
+});

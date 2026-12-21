@@ -1,10 +1,10 @@
-import { useRouter } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DecksIcon, HomeIcon, PlusIcon, ProfileIcon, ReviseIcon } from '@/components/icons';
 import { phoneTabBarHeight, TabBar } from '@/components/TabBar';
+import { useNewNote } from '@/studyAi/newNote';
 import { useColors, useIsTablet } from '@/theme';
 
 export default function TabsLayout() {
@@ -44,13 +44,13 @@ export default function TabsLayout() {
 function PlusButton() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const router = useRouter();
+  const newNote = useNewNote();
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="New note"
-      onPress={() => router.push('/capture')}
+      onPress={newNote}
       style={[
         styles.plus,
         {

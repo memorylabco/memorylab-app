@@ -24,7 +24,8 @@ export function onLocalWrite(listener: () => void) {
   };
 }
 
-function changed() {
+/** Tells the screens to read again and sync to push, after a write made outside `useWrite`. */
+export function contentWritten() {
   contentChanged();
   for (const listener of writeListeners) listener();
 }
@@ -57,7 +58,7 @@ export function useWrite() {
   const userId = useUserId();
   return <T,>(change: Change<T>): T => {
     const result = change(appDatabase(), userId);
-    changed();
+    contentWritten();
     return result;
   };
 }
