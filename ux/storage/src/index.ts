@@ -1,4 +1,5 @@
 export * from './agentCheckpoints';
+export * from './aiMode';
 export * from './connections';
 export * from './content';
 export * from './graph';

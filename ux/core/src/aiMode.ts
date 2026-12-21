@@ -5,5 +5,5 @@ export type AiMode = 'autopilot' | 'copilot';
  * the settings document. Anything but `"autopilot"` reads as Copilot, as the content API reads it.
  */
 export function aiModeOf(settings?: Record<string, unknown> | null): AiMode {
-  return 'copilot';
+  return settings?.aiMode === 'autopilot' ? 'autopilot' : 'copilot';
 }

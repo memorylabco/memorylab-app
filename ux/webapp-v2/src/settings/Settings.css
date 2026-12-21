@@ -85,6 +85,10 @@
   color: var(--color-secondary);
 }
 
+.settings-paragraph {
+  margin: var(--space-4) 0 0;
+}
+
 .settings-error {
   margin: 0;
   font-size: var(--text-14);

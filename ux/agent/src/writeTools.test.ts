@@ -607,6 +607,8 @@ describe('a write call with arguments its schema refuses', () => {
 describe('a sync after the agent runs', () => {
   it('pushes the notes, decks and topics it wrote, and none of its checkpoints', async () => {
     const server = contentServer(userId!);
+    // An account the server already holds, so its first sync saves no AI mode.
+    server.save({ id: 'older-note', title: 'Older' });
     const threadId = await startThread();
     reply('/ai/completion/stream', streamReply({
       toolCalls: [

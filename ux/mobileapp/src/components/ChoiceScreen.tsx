@@ -9,7 +9,7 @@ import { fonts, useColors } from '@/theme';
 type Props<T> = {
   title: string;
   text: string;
-  choices: readonly { value: T; label: string }[];
+  choices: readonly { value: T; label: string; description?: string }[];
   chosen: T | undefined;
   onChoose: (value: T) => void;
   message?: string;
@@ -39,7 +39,7 @@ export function ChoiceScreen<T>({ title, text, choices, chosen, onChoose, messag
           accessibilityLabel={title}
           style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
         >
-          {choices.map(({ value, label }, index) => {
+          {choices.map(({ value, label, description }, index) => {
             const checked = value === chosen;
             return (
               <Pressable
@@ -54,7 +54,10 @@ export function ChoiceScreen<T>({ title, text, choices, chosen, onChoose, messag
                   index > 0 && { borderTopWidth: 1, borderTopColor: colors.divider },
                 ]}
               >
-                <Text style={[styles.rowLabel, { color: colors.ink }]}>{label}</Text>
+                <View style={styles.rowText}>
+                  <Text style={[styles.rowLabel, { color: colors.ink }]}>{label}</Text>
+                  {description && <Text style={[styles.description, { color: colors.secondary }]}>{description}</Text>}
+                </View>
                 {checked && <CheckIcon color={colors.ink} />}
               </Pressable>
             );
@@ -74,5 +77,7 @@ const styles = StyleSheet.create({
   message: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 12 },
   card: { borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8 },
-  rowLabel: { flex: 1, fontFamily: fonts.bodySemiBold, fontSize: 15 },
+  rowText: { flex: 1, gap: 2 },
+  rowLabel: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
+  description: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
 });

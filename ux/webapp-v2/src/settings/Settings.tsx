@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { aiModeOf, type AiMode, type ContentDocument } from '@memorylab/core';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
+import { RadioGroup } from '../components/RadioGroup';
 import { ProfileIcon } from '../components/icons';
 import { Select } from '../components/Select';
 import { Switch } from '../components/Switch';
@@ -26,6 +27,11 @@ import {
 } from './choices';
 import { isOpenedOverApp } from './link';
 import './Settings.css';
+
+const aiModes = [
+  { value: 'autopilot', label: 'Autopilot', description: 'AI files your new notes in a deck and tags them for you.' },
+  { value: 'copilot', label: 'Copilot', description: 'AI suggests a deck and tags for your new notes, and asks before adding them.' },
+] as const;
 
 const extensionUrl = 'https://chromewebstore.google.com/detail/memorylabco/ghocgpchgoimajkinghlhhjcmbbdoiom';
 
@@ -75,8 +81,9 @@ export function Settings({ onClose }: { onClose: () => void }) {
   const reminder = reminderOf(doc);
   const ready = read && !!userId;
 
-  const change = (changes: Record<string, unknown>) =>
-    storage.write('changeSettings', userId, changes).catch(() => toast.show({ title: 'Couldn’t save that setting. Try again.' }));
+  const failed = () => toast.show({ title: 'Couldn’t save that setting. Try again.' });
+  const change = (changes: Record<string, unknown>) => storage.write('changeSettings', userId, changes).catch(failed);
+  const changeAiMode = (mode: AiMode) => storage.write('changeAiMode', userId, mode).catch(failed);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title="Settings" size="lg">
@@ -170,6 +177,17 @@ export function Settings({ onClose }: { onClose: () => void }) {
               )}
             </Row>
           )}
+        </Section>
+
+        <Section title="AI">
+          <RadioGroup
+            label="AI for new notes"
+            options={aiModes}
+            value={aiModeOf(doc)}
+            disabled={!ready}
+            onValueChange={changeAiMode}
+          />
+          <p className="settings-note settings-paragraph">Only notes you make from now on follow this. Notes you already have stay as they are.</p>
         </Section>
 
         <Section title="Capture anywhere">

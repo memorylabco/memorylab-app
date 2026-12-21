@@ -85,6 +85,7 @@ describe('a new account', () => {
     await sync(db);
 
     expect(aiMode(db, user.id)).toBe('autopilot');
+    expect(documentsToPush(db, user.id)).toEqual([]);
     expect(server.get(settingsId)).toMatchObject({ contentType: 'settings', aiMode: 'autopilot' });
   });
 
@@ -182,7 +183,7 @@ describe('an existing account', () => {
     expect(aiMode(db, user.id)).toBe('copilot');
   });
 
-  test('one that only ever deleted what it made stays Copilot', async () => {
+  test('one whose only document on the server is deleted stays Copilot', async () => {
     server.save({ id: 'n1', title: 'Gone', _deleted: true });
     const db = await device();
 
