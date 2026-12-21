@@ -38,11 +38,6 @@ export function StudyAiScreen() {
     if (canSend && ai.send(text)) setText('');
   };
 
-  // The list has no Stop, so dictation that starts listening while it is open, as a pending start can, stops.
-  useEffect(() => {
-    if (listing && dictation.listening) dictation.stop();
-  }, [listing, dictation.listening]);
-
   // A message whose reply failed goes back in the field to send again, unless the user has started another.
   useEffect(() => {
     if (ai.failed) setText((current) => (current.trim() ? current : ai.failed!));
@@ -64,7 +59,11 @@ export function StudyAiScreen() {
             threadId={ai.threadId}
             listing={listing}
             disabled={!canList}
-            onPress={() => setListing(!listing)}
+            onPress={() => {
+              // The list has no Stop, and what is heard would go to whichever conversation is chosen.
+              if (!listing) dictation.stop();
+              setListing(!listing);
+            }}
           />
           <View style={styles.close} />
         </View>

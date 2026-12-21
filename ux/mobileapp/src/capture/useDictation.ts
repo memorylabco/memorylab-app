@@ -74,6 +74,8 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
   const active = useRef(false);
   const written = useRef<string[]>([]);
   const stopping = useRef(false);
+  // Moves on with each stop, so a start still asking for permission or a language doesn't go on to listen.
+  const starts = useRef(0);
 
   const settle = (text: string) => {
     unsettled.current = '';
@@ -124,6 +126,8 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
   }, []);
 
   const start = useCallback(async () => {
+    const run = ++starts.current;
+    const current = () => mounted.current && run === starts.current;
     setProblem(null);
     const ios = Platform.OS === 'ios';
     // On iOS this asks about the phone's own language, not the one dictated in.
@@ -137,21 +141,21 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
       ios ? undefined : askPermission(),
       readDictationLanguage().catch(() => null),
     ]);
-    if (!mounted.current) return;
+    if (!current()) return;
     if (language === null) {
       setProblem(messages.unread);
       return;
     }
     if (ios) {
       const onDevice = await iosRecognisesOnDevice(language);
-      if (!mounted.current) return;
+      if (!current()) return;
       if (!onDevice) {
         setProblem(messages.languageOffDevice(language));
         return;
       }
     }
     const { granted } = earlyPermission ?? (await askPermission());
-    if (!mounted.current) return;
+    if (!current()) return;
     if (!granted) {
       setProblem(messages.denied);
       return;
@@ -170,7 +174,10 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     });
   }, []);
 
+  /** Stops listening, or a start still on its way. */
   const stop = useCallback(() => {
+    starts.current++;
+    if (!active.current) return;
     stopping.current = true;
     ExpoSpeechRecognitionModule.stop();
   }, []);
