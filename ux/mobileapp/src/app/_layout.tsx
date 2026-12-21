@@ -86,6 +86,7 @@ function Routes() {
         <Stack.Protected guard={status === 'signedIn'}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="capture" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="study-ai" options={{ presentation: 'modal' }} />
           <Stack.Screen name="delete-account" />
           <Stack.Screen name="dictation-language" />
           <Stack.Screen name="notes-per-session" />

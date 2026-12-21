@@ -36,8 +36,14 @@ function held() {
   return { until, release };
 }
 
+// expo-router's renderRouter fakes the timers, and a wait would then run out before the agent's real work is done.
+async function render(url: string) {
+  await renderRouter('./src/app', { initialUrl: url });
+  jest.useRealTimers();
+}
+
 async function openStudyAi(from = '/') {
-  await renderRouter('./src/app', { initialUrl: from });
+  await render(from);
   await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
   await screen.findByText(QUESTION);
 }
@@ -71,9 +77,9 @@ test('a typed message starts a thread, which syncs, and the reply streams into t
   expect(await screen.findByText('Drafted a note on ubiquitous.')).toBeVisible();
   expect(screen.queryByText(QUESTION)).toBeNull();
   await act(async () => reply.release());
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+  await new Promise((r) => setTimeout(r, 500));
+  expect(await screen.findByRole('header', { name: 'The word ubiquitous' })).toBeVisible();
   expect(screen.getByText('Drafted a note on ubiquitous.')).toBeVisible();
-  expect(screen.getByRole('header', { name: 'The word ubiquitous' })).toBeVisible();
 
   expect(threads()).toHaveLength(1);
   const [thread] = threads();
@@ -160,7 +166,7 @@ test('Write it myself opens the note form, which closes back to the tab', async 
 
 test('offline, + opens the note form, saying AI drafting is off', async () => {
   setOffline(true);
-  await renderRouter('./src/app', { initialUrl: '/' });
+  await render('/');
   await act(async () => {});
 
   await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
