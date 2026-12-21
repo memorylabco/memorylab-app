@@ -170,6 +170,8 @@ export const speech = {
   iosStopRepeats: 'phrase' as 'phrase' | 'session',
   // A last phrase Android 13 and later can still send while stopping, with no interim result first.
   androidStopPhrase: undefined as string | undefined,
+  // A test can hold the end of a recognition stopped until it resolves this promise, as iOS stops on its own time.
+  endHeld: undefined as Promise<void> | undefined,
   // The phrases heard since starting, the last of which may still be spoken.
   phrases: [] as { transcript: string; settled: boolean }[],
   /** Hears a phrase, still being spoken unless `isFinal`; iOS 18 and later settle a phrase at each pause. */
@@ -203,7 +205,8 @@ const stopSpeech = () => {
     emitResult(repeated.map((phrase) => phrase.transcript).join(' '), true);
   }
   if (speech.listening && !ios() && speech.androidStopPhrase !== undefined) emitResult(speech.androidStopPhrase, true);
-  endSpeech();
+  if (speech.endHeld) void speech.endHeld.then(endSpeech);
+  else endSpeech();
 };
 
 const ios = () => Platform.OS === 'ios';
@@ -255,6 +258,12 @@ export const fakeSpeechRecognition = {
     },
     stop: stopSpeech,
     abort: endSpeech,
+    addListener<K extends keyof SpeechEvents>(name: K, listener: SpeechEvents[K]) {
+      const listeners = speechListeners.get(name) ?? new Set();
+      speechListeners.set(name, listeners);
+      listeners.add(listener);
+      return { remove: () => listeners.delete(listener) };
+    },
     getSupportedLocales: async () => {
       await speech.localesHeld;
       if (speech.localesFail) throw new Error('error_5');
@@ -856,6 +865,7 @@ export function resetFakes() {
   speech.download = 'download_success';
   speech.downloadsRequested = [];
   speech.listening = false;
+  speech.endHeld = undefined;
   speech.startedWith = [];
   speech.iosStopRepeats = 'phrase';
   speech.androidStopPhrase = undefined;
