@@ -1,10 +1,11 @@
 import { allNotes, createDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
+import { ScrollView } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { editorPage, editorText } from './test/editorPage';
-import { acceptIdToken, network, user, type AgentReply, type AgentRequest } from './test/fakes';
+import { acceptIdToken, network, speech, user, type AgentReply, type AgentRequest } from './test/fakes';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -15,6 +16,7 @@ beforeEach(async () => {
   acceptIdToken('stored-id-token');
   db = await openAppDatabase();
   db.run(sql`drop trigger if exists full_disk`);
+  db.run(sql`drop trigger if exists unreadable`);
   db.delete(content).run();
   createDocument(db, { id: 'd-words', userId: user.id, contentType: 'deck', title: 'Words' });
   createDocument(db, { id: 'n-old', userId: user.id, contentType: 'note', title: 'Old', content: 'Old', tags: ['vocab'] });
@@ -295,5 +297,90 @@ test('a draft that can’t be saved says so, and can be saved again', async () =
   db.run(sql`drop trigger full_disk`);
   await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Save' }));
   expect(await (await draft('Ubiquitous')).findByText('Saved · first review tomorrow')).toBeVisible();
+  expect(notes()).toHaveLength(2);
+});
+
+const field = () => screen.getByLabelText('Message').props.value as string;
+
+test('dictation in the note form Edit opens writes into the form only, not the message field', async () => {
+  model(() => [ubiquitous]);
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
+  await editorPage();
+
+  // The form covers the conversation, whose Dictate is still in the tree.
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Dictate' }).at(-1)!);
+  await waitFor(() => expect(speech.listening).toBe(true));
+  await act(async () => speech.say('Seen in every home.'));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Stop' }).at(-1)!);
+
+  await waitFor(() => expect(editorText()).toContain('Seen in every home.'));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+  expect(field()).toBe('');
+});
+
+test('Edit stops dictating a message, keeping what was heard in the message field', async () => {
+  model(() => [ubiquitous]);
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await draft('Ubiquitous');
+  await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+  await waitFor(() => expect(speech.listening).toBe(true));
+  await act(async () => speech.say('Make it simpler'));
+
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
+  await editorPage();
+
+  expect(speech.listening).toBe(false);
+  expect(editorText()).toBe('Adjective. Found everywhere at once.');
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+  expect(field()).toBe('Make it simpler');
+});
+
+// Jest lays nothing out, so the test says when the conversation's height changes.
+async function conversationGrows() {
+  let node = screen.getByLabelText('Conversation');
+  while (node.type !== 'RCTScrollView') node = node.parent!;
+  await fireEvent(node, 'contentSizeChange', 390, Math.random() * 5000);
+}
+
+test('a draft saved or removed keeps the conversation where it is, and a new reply scrolls to the end', async () => {
+  const scrolled = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
+  model(() => [word('Ephemeral'), word('Laconic')]);
+  await openStudyAi();
+  await send('Add these: ephemeral, laconic');
+  await draft('Laconic');
+  scrolled.mockClear();
+
+  await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Remove' }));
+  await (await draft('Ephemeral')).findByText('Removed');
+  await conversationGrows();
+  await fireEvent.press((await draft('Laconic')).getByRole('button', { name: 'Save' }));
+  await (await draft('Laconic')).findByText('Saved · first review tomorrow');
+  await conversationGrows();
+
+  expect(scrolled).not.toHaveBeenCalled();
+  model(() => [], 'Anything else?');
+  await send('Thanks');
+  await screen.findByText('Anything else?');
+  await conversationGrows();
+  expect(scrolled).toHaveBeenCalled();
+  scrolled.mockRestore();
+});
+
+test('a saved draft shows it is saved, and can’t be saved twice, when the thread can’t be read back', async () => {
+  model(() => [ubiquitous]);
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await draft('Ubiquitous');
+  // Each change the thread keeps leaves it unreadable.
+  db.run(sql`create trigger unreadable after update on content when new.content_type = 'thread'
+    begin update content set document = json_set(document, '$.checkpoint', 'unreadable') where user_id = new.user_id and id = new.id; end`);
+
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Save' }));
+
+  expect(await (await draft('Ubiquitous')).findByText('Saved · first review tomorrow')).toBeVisible();
+  expect((await draft('Ubiquitous')).queryByRole('button', { name: 'Save' })).toBeNull();
   expect(notes()).toHaveLength(2);
 });
