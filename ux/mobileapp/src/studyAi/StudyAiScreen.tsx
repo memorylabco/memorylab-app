@@ -10,10 +10,11 @@ import { DictateButton, DictationBar, PillButton } from '@/capture/parts';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { useDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
-import { CloseIcon } from '@/components/icons';
+import { ChevronDownIcon, CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
+import { ThreadList } from './ThreadList';
 import { useStudyAi, type StudyAi } from './useStudyAi';
 
 const EXAMPLES = ['Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine', 'How vaccines train the immune system'];
@@ -27,9 +28,11 @@ export function StudyAiScreen() {
   const aboveKeyboard = useKeyboardLift();
   const scroll = useRef<ScrollViewInstance>(null);
   const [text, setText] = useState('');
+  const [listing, setListing] = useState(false);
   const dictation = useDictation((heard) => setText((current) => appendWords(current, heard)));
   const started = ai.history.length > 0 || ai.sending !== null;
   const canSend = ai.ready && !offline && !ai.sending && !dictation.listening;
+  const canList = ai.ready && !ai.sending;
 
   const sendField = () => {
     if (canSend && ai.send(text)) setText('');
@@ -52,7 +55,15 @@ export function StudyAiScreen() {
           >
             <CloseIcon color={colors.ink} />
           </Pressable>
-          <ThreadTitle threadId={ai.threadId} />
+          <ThreadTitle
+            threadId={ai.threadId}
+            listing={listing}
+            disabled={!canList}
+            onPress={() => {
+              if (dictation.listening) dictation.stop();
+              setListing(!listing);
+            }}
+          />
           <View style={styles.close} />
         </View>
         {offline && (
@@ -67,9 +78,17 @@ export function StudyAiScreen() {
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          onContentSizeChange={() => started && scroll.current?.scrollToEnd()}
+          onContentSizeChange={() => started && !listing && scroll.current?.scrollToEnd()}
         >
-          {started ? (
+          {listing ? (
+            <ThreadList
+              current={ai.threadId}
+              onChoose={(id) => {
+                setListing(false);
+                void ai.openThread(id);
+              }}
+            />
+          ) : started ? (
             <Conversation ai={ai} />
           ) : (
             <View style={styles.welcome}>
@@ -91,44 +110,58 @@ export function StudyAiScreen() {
               </View>
             </View>
           )}
-          {ai.failed && (
+          {ai.failed && !listing && (
             <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
               Study AI couldn’t answer. Try again.
             </Text>
           )}
         </ScrollView>
 
-        <DictationBar dictation={dictation} />
-        <View style={[styles.composer, { borderColor: colors.border }]}>
-          <TextInput
-            accessibilityLabel="Message"
-            placeholder="Tell Study AI what to remember"
-            placeholderTextColor={colors.secondary}
-            multiline
-            value={text}
-            onChangeText={setText}
-            style={[styles.field, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
-          />
-          <View style={styles.actions}>
-            <DictateButton dictation={dictation} />
-            <PillButton
-              label="Write it myself"
-              variant="plain"
-              onPress={() => {
-                if (dictation.listening) dictation.stop();
-                router.replace('/capture');
-              }}
-            />
-            <View style={styles.spacer} />
-            <PillButton label="Send" disabled={!canSend || !text.trim()} onPress={sendField} />
-          </View>
-        </View>
+        {!listing && (
+          <>
+            <DictationBar dictation={dictation} />
+            <View style={[styles.composer, { borderColor: colors.border }]}>
+              <TextInput
+                accessibilityLabel="Message"
+                placeholder="Tell Study AI what to remember"
+                placeholderTextColor={colors.secondary}
+                multiline
+                value={text}
+                onChangeText={setText}
+                style={[styles.field, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
+              />
+              <View style={styles.actions}>
+                <DictateButton dictation={dictation} />
+                <PillButton
+                  label="Write it myself"
+                  variant="plain"
+                  onPress={() => {
+                    if (dictation.listening) dictation.stop();
+                    router.replace('/capture');
+                  }}
+                />
+                <View style={styles.spacer} />
+                <PillButton label="Send" disabled={!canSend || !text.trim()} onPress={sendField} />
+              </View>
+            </View>
+          </>
+        )}
       </View>
     </SafeAreaView>
   );
 }
 
-function ThreadTitle({ threadId }: { threadId: string | null }) {
+function ThreadTitle({
+  threadId,
+  listing,
+  disabled,
+  onPress,
+}: {
+  threadId: string | null;
+  listing: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
   const colors = useColors();
   const name = useContent(
     useCallback((db, userId) => {
@@ -137,9 +170,22 @@ function ThreadTitle({ threadId }: { threadId: string | null }) {
     }, [threadId]),
   );
   return (
-    <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: colors.ink }]}>
-      {name}
-    </Text>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={name}
+      accessibilityHint={listing ? 'Goes back to the conversation' : 'Shows earlier conversations'}
+      accessibilityState={{ disabled, expanded: listing }}
+      disabled={disabled}
+      onPress={onPress}
+      style={styles.titleButton}
+    >
+      <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: colors.ink }]}>
+        {name}
+      </Text>
+      <View style={listing && styles.flipped}>
+        <ChevronDownIcon color={colors.secondary} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -201,11 +247,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: {
+  titleButton: {
     flex: 1,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  title: {
+    flexShrink: 1,
     textAlign: 'center',
     fontFamily: fonts.bodyBold,
     fontSize: 15,
+  },
+  flipped: {
+    transform: [{ rotate: '180deg' }],
   },
   offline: {
     fontFamily: fonts.body,
