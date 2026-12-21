@@ -10,12 +10,13 @@ import { DictateButton, DictationBar, PillButton } from '@/capture/parts';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { useDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
-import { CloseIcon } from '@/components/icons';
+import { ChevronDownIcon, CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { Drafts } from './Drafts';
 import { replacedDrafts } from './draftNotes';
+import { ThreadList } from './ThreadList';
 import { useStudyAi, type StudyAi } from './useStudyAi';
 
 const EXAMPLES = ['Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine', 'How vaccines train the immune system'];
@@ -29,15 +30,23 @@ export function StudyAiScreen() {
   const aboveKeyboard = useKeyboardLift();
   const scroll = useRef<ScrollViewInstance>(null);
   const [text, setText] = useState('');
+  const [listing, setListing] = useState(false);
   const dictation = useDictation((heard) => setText((current) => appendWords(current, heard)));
   const started = ai.history.length > 0 || ai.sending !== null;
-  // A draft saved or removed changes the conversation's height too, but only new messages scroll it.
-  const messagesShown = useRef(0);
+  // A draft saved or removed changes the conversation's height too, but only new messages, or another thread, scroll it.
+  const shownMessages = useRef('');
   const followNewMessages = () => {
-    if (started && (ai.sending || ai.history.length !== messagesShown.current)) scroll.current?.scrollToEnd();
-    messagesShown.current = ai.history.length;
+    if (!started || listing) return;
+    const shown = `${ai.threadId}:${ai.history.length}`;
+    if (ai.sending || shown !== shownMessages.current) scroll.current?.scrollToEnd();
+    shownMessages.current = shown;
   };
+  // The conversation comes back from the list at its top, to be scrolled to its end.
+  useEffect(() => {
+    shownMessages.current = '';
+  }, [listing]);
   const canSend = ai.ready && !offline && !ai.busy && !dictation.listening;
+  const canList = ai.ready && !ai.busy;
 
   const sendField = () => {
     if (canSend && ai.send(text)) setText('');
@@ -60,7 +69,16 @@ export function StudyAiScreen() {
           >
             <CloseIcon color={colors.ink} />
           </Pressable>
-          <ThreadTitle threadId={ai.threadId} />
+          <ThreadTitle
+            threadId={ai.threadId}
+            listing={listing}
+            disabled={!canList}
+            onPress={() => {
+              // The list has no Stop, and what is heard would go to whichever conversation is chosen.
+              if (!listing) dictation.stop();
+              setListing(!listing);
+            }}
+          />
           <View style={styles.close} />
         </View>
         {offline && (
@@ -71,14 +89,24 @@ export function StudyAiScreen() {
         )}
 
         <ScrollView
+          // Its own scroll view, so the list opens at its top however far the conversation was scrolled.
+          key={listing ? 'list' : 'conversation'}
           ref={scroll}
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           onContentSizeChange={followNewMessages}
         >
-          {started ? (
-            <Conversation ai={ai} beforeEdit={() => dictation.listening && dictation.stop()} />
+          {listing ? (
+            <ThreadList
+              current={ai.threadId}
+              onChoose={async (id) => {
+                // The composer comes back only once the conversation chosen is the one a message continues.
+                if (await ai.openThread(id)) setListing(false);
+              }}
+            />
+          ) : started ? (
+            <Conversation ai={ai} beforeEdit={dictation.stop} />
           ) : (
             <View style={styles.welcome}>
               <Text style={[styles.question, { color: colors.ink }]}>What do you want to remember?</Text>
@@ -99,44 +127,58 @@ export function StudyAiScreen() {
               </View>
             </View>
           )}
-          {ai.failed && (
+          {ai.failed && !listing && (
             <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
               Study AI couldn’t answer. Try again.
             </Text>
           )}
         </ScrollView>
 
-        <DictationBar dictation={dictation} />
-        <View style={[styles.composer, { borderColor: colors.border }]}>
-          <TextInput
-            accessibilityLabel="Message"
-            placeholder="Tell Study AI what to remember"
-            placeholderTextColor={colors.secondary}
-            multiline
-            value={text}
-            onChangeText={setText}
-            style={[styles.field, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
-          />
-          <View style={styles.actions}>
-            <DictateButton dictation={dictation} />
-            <PillButton
-              label="Write it myself"
-              variant="plain"
-              onPress={() => {
-                if (dictation.listening) dictation.stop();
-                router.replace('/capture');
-              }}
-            />
-            <View style={styles.spacer} />
-            <PillButton label="Send" disabled={!canSend || !text.trim()} onPress={sendField} />
-          </View>
-        </View>
+        {!listing && (
+          <>
+            <DictationBar dictation={dictation} />
+            <View style={[styles.composer, { borderColor: colors.border }]}>
+              <TextInput
+                accessibilityLabel="Message"
+                placeholder="Tell Study AI what to remember"
+                placeholderTextColor={colors.secondary}
+                multiline
+                value={text}
+                onChangeText={setText}
+                style={[styles.field, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
+              />
+              <View style={styles.actions}>
+                <DictateButton dictation={dictation} />
+                <PillButton
+                  label="Write it myself"
+                  variant="plain"
+                  onPress={() => {
+                    if (dictation.listening) dictation.stop();
+                    router.replace('/capture');
+                  }}
+                />
+                <View style={styles.spacer} />
+                <PillButton label="Send" disabled={!canSend || !text.trim()} onPress={sendField} />
+              </View>
+            </View>
+          </>
+        )}
       </View>
     </SafeAreaView>
   );
 }
 
-function ThreadTitle({ threadId }: { threadId: string | null }) {
+function ThreadTitle({
+  threadId,
+  listing,
+  disabled,
+  onPress,
+}: {
+  threadId: string | null;
+  listing: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
   const colors = useColors();
   const name = useContent(
     useCallback((db, userId) => {
@@ -145,9 +187,22 @@ function ThreadTitle({ threadId }: { threadId: string | null }) {
     }, [threadId]),
   );
   return (
-    <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: colors.ink }]}>
-      {name}
-    </Text>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={name}
+      accessibilityHint={listing ? 'Goes back to the conversation' : 'Shows earlier conversations'}
+      accessibilityState={{ disabled, expanded: listing }}
+      disabled={disabled}
+      onPress={onPress}
+      style={styles.titleButton}
+    >
+      <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: colors.ink }]}>
+        {name}
+      </Text>
+      <View style={listing && styles.flipped}>
+        <ChevronDownIcon color={colors.secondary} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -217,11 +272,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: {
+  titleButton: {
     flex: 1,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  title: {
+    flexShrink: 1,
     textAlign: 'center',
     fontFamily: fonts.bodyBold,
     fontSize: 15,
+  },
+  flipped: {
+    transform: [{ rotate: '180deg' }],
   },
   offline: {
     fontFamily: fonts.body,

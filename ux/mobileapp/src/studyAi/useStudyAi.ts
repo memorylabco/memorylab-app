@@ -28,6 +28,8 @@ export function useStudyAi() {
   const open = useRef(true);
   // One message at a time: the agent shares its callbacks and its abort between runs.
   const inFlight = useRef(false);
+  // Moves on with each thread opened or message sent, so an older read of a thread's history isn't shown.
+  const shown = useRef(0);
 
   useEffect(() => {
     send.current = auth.authorizedFetch;
@@ -51,6 +53,7 @@ export function useStudyAi() {
     const message = text.trim();
     if (!message || !session || inFlight.current) return false;
     inFlight.current = true;
+    shown.current++;
     setFailed(null);
     setSending({ message, reply: '' });
     void run(session, message).finally(() => {
@@ -88,6 +91,21 @@ export function useStudyAi() {
   }
 
   /**
+   * Shows an earlier thread, which the next message continues, and says whether it did: not while a message is on its
+   * way, nor once another thread is chosen or a message sent before it is read.
+   */
+  async function openThread(id: string) {
+    if (!session || inFlight.current) return false;
+    const opening = ++shown.current;
+    const messages = await session.agent.threadHistory(id);
+    if (!open.current || opening !== shown.current) return false;
+    setThreadId(id);
+    setHistory(messages);
+    setFailed(null);
+    return true;
+  }
+
+  /**
    * Changes each draft in turn, stopping at one that can't be changed, unless a message or another change is on its
    * way. Says whether every draft was changed.
    */
@@ -98,6 +116,7 @@ export function useStudyAi() {
   ) {
     if (!session || !threadId || inFlight.current) return false;
     inFlight.current = true;
+    const showing = shown.current;
     setMarking(true);
     setDraftFailed(null);
     let failedAt: Draft | null = null;
@@ -114,7 +133,7 @@ export function useStudyAi() {
     inFlight.current = false;
     if (!open.current) return !failedAt;
     // The thread holds the marks even when it can't be read back, so the screen shows them as made.
-    setHistory((current) => (messages?.length ? messages : withMarks(current, marks)));
+    if (showing === shown.current) setHistory((current) => (messages?.length ? messages : withMarks(current, marks)));
     if (failedAt) setDraftFailed({ id: failedAt.id, text: couldnt });
     setMarking(false);
     return !failedAt;
@@ -140,6 +159,7 @@ export function useStudyAi() {
     sending,
     failed,
     send: sendMessage,
+    openThread,
     /** A message or a change to a draft is on its way. */
     busy: sending !== null || marking,
     draftFailed,
