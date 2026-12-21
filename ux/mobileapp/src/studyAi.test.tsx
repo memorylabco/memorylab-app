@@ -1,5 +1,6 @@
 import { type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
+import { sql } from 'drizzle-orm';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { acceptIdToken, contentServer, network, setOffline, speech, user, type AgentReply, type AgentRequest } from './test/fakes';
@@ -14,6 +15,7 @@ beforeEach(async () => {
   await signedIn();
   acceptIdToken('stored-id-token');
   db = await openAppDatabase();
+  db.run(sql`drop trigger if exists full_disk`);
   db.delete(content).run();
 });
 
@@ -141,14 +143,49 @@ test('an example request is sent when tapped', async () => {
   expect(await screen.findByText('Heard: Add these: ephemeral, laconic, sanguine')).toBeVisible();
 });
 
-test('a reply that fails says so, and the message can be sent again', async () => {
+const field = () => screen.getByLabelText('Message').props.value as string;
+
+test('a sent message leaves the field for the next one while its reply streams', async () => {
+  const reply = held();
+  model((message) => ({ tokens: [`Heard: ${message}`], until: message.includes('ubiquitous') ? reply.until : undefined }));
+  await openStudyAi();
+
+  await send('Add the word ubiquitous');
+  expect(await screen.findByText('Heard: Add the word ubiquitous')).toBeVisible();
+  expect(field()).toBe('');
+  await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+  await waitFor(() => expect(speech.listening).toBe(true));
+  await act(async () => speech.say('Add the word laconic'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop' }));
+  await act(async () => reply.release());
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+  expect(field()).toBe('Add the word laconic');
+});
+
+test('a reply that fails says so, and its message is back in the field to send again', async () => {
   await openStudyAi();
 
   await send('Add the word ubiquitous');
 
   expect(await screen.findByText('Study AI couldn’t answer. Try again.')).toBeVisible();
+  expect(field()).toBe('Add the word ubiquitous');
   model((message) => ({ tokens: [`Heard: ${message}`] }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByText('Heard: Add the word ubiquitous')).toBeVisible();
+});
+
+test('a thread that can’t be saved says Study AI couldn’t answer, and keeps the message to send again', async () => {
+  model((message) => ({ tokens: [`Heard: ${message}`] }));
+  await openStudyAi();
+  db.run(sql`create trigger full_disk before insert on content begin select raise(fail, 'database or disk is full'); end`);
+
   await send('Add the word ubiquitous');
+
+  expect(await screen.findByText('Study AI couldn’t answer. Try again.')).toBeVisible();
+  expect(field()).toBe('Add the word ubiquitous');
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
   expect(await screen.findByText('Heard: Add the word ubiquitous')).toBeVisible();
 });
 
@@ -162,6 +199,19 @@ test('Write it myself opens the note form, which closes back to the tab', async 
   expect(screen.queryByText(/^Offline\./)).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
   expect(screen).toHavePathname('/decks');
+});
+
+test('+ pressed before the phone has said whether it is online waits for it, and opens the note form when offline', async () => {
+  const state = held();
+  network.stateHeld = state.until;
+  network.offline = true;
+  await render('/');
+
+  await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+  await act(async () => state.release());
+
+  await waitFor(() => expect(screen).toHavePathname('/capture'));
+  expect(await screen.findByText(/^Offline\./)).toBeVisible();
 });
 
 test('offline, + opens the note form, saying AI drafting is off', async () => {

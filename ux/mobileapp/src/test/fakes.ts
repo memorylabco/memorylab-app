@@ -569,6 +569,8 @@ export type AgentReply = { tokens?: string[]; toolCalls?: ToolCall[]; until?: Pr
 
 export const network = {
   offline: false,
+  // A test can hold the phone's answers to reads of the network's state until it resolves this promise.
+  stateHeld: undefined as Promise<void> | undefined,
   requests: [] as Request[],
   unexpected: [] as string[],
   // The refresh token the content API still accepts.
@@ -612,7 +614,10 @@ export function setOffline(offline: boolean) {
 
 export const fakeNetwork = {
   NetworkStateType: { NONE: 'NONE', WIFI: 'WIFI' },
-  getNetworkStateAsync: async () => ({ ...connectivity(), type: network.offline ? 'NONE' : 'WIFI' }),
+  getNetworkStateAsync: async () => {
+    await network.stateHeld;
+    return { ...connectivity(), type: network.offline ? 'NONE' : 'WIFI' };
+  },
   addNetworkStateListener(listener: (state: { isConnected: boolean; isInternetReachable: boolean }) => void) {
     connectivityListeners.add(listener);
     return { remove: () => connectivityListeners.delete(listener) };
@@ -818,6 +823,7 @@ export function resetFakes() {
   apple.cancels = false;
   apple.hashedNonce = undefined;
   network.offline = false;
+  network.stateHeld = undefined;
   network.requests = [];
   network.unexpected = [];
   network.validRefreshToken = 'firebase-refresh-1';
