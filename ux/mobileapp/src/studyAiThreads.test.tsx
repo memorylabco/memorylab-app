@@ -3,7 +3,7 @@ import { type Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
-import { acceptIdToken, contentServer, network, user, type AgentRequest, type AgentReply, type ContentServer } from './test/fakes';
+import { acceptIdToken, contentServer, network, speech, user, type AgentRequest, type AgentReply, type ContentServer } from './test/fakes';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -152,4 +152,19 @@ test('the thread title waits while a reply is on its way', async () => {
   expect(title).toBeDisabled();
   await act(async () => reply.release());
   await waitFor(() => expect(screen.getByRole('button', { name: 'The word laconic' })).toBeEnabled());
+});
+
+test('dictation started as the list opens stops once it starts listening', async () => {
+  savedElsewhere({ id: extensionThread.id, name: 'Azure chat' }, 1);
+  const permission = held();
+  speech.permissionHeld = permission.until;
+  await openStudyAi();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Study AI' }));
+  await act(async () => permission.release());
+
+  await waitFor(() => expect(speech.startedWith).toHaveLength(1));
+  await waitFor(() => expect(speech.listening).toBe(false));
+  expect(screen.getByLabelText('Earlier conversations')).toBeVisible();
 });
