@@ -1,0 +1,297 @@
+import { allNotes, createDocument, type Database } from '@memorylab/storage';
+import { content } from '@memorylab/storage/schema';
+import { sql } from 'drizzle-orm';
+
+import { openAppDatabase } from './storage/appDatabase';
+import { editorPage, editorText } from './test/editorPage';
+import { acceptIdToken, network, user, type AgentReply, type AgentRequest } from './test/fakes';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
+import { signedIn } from './test/signedIn';
+
+let db: Database;
+
+beforeEach(async () => {
+  await signedIn();
+  acceptIdToken('stored-id-token');
+  db = await openAppDatabase();
+  db.run(sql`drop trigger if exists full_disk`);
+  db.delete(content).run();
+  createDocument(db, { id: 'd-words', userId: user.id, contentType: 'deck', title: 'Words' });
+  createDocument(db, { id: 'n-old', userId: user.id, contentType: 'note', title: 'Old', content: 'Old', tags: ['vocab'] });
+});
+
+type Args = Record<string, unknown>;
+
+const ubiquitous = {
+  title: 'Ubiquitous',
+  content: '*Adjective.* Found everywhere at once.',
+  deckId: 'd-words',
+  tags: ['vocab'],
+  flashcard: { front: 'What does "ubiquitous" mean?', back: 'Found everywhere', hint: '' },
+};
+
+const word = (title: string): Args => ({
+  title,
+  content: `${title}, defined.`,
+  flashcard: { front: `What does "${title.toLowerCase()}" mean?`, back: `${title}, defined.` },
+});
+
+const asked: AgentRequest[] = [];
+let calls = 0;
+
+/**
+ * The model drafts with one draft_note call for each of `drafts` gives for the message, then says `reply`. A drafting
+ * call is given the ids of the drafts it was told of, in order.
+ */
+function model(drafts: (message: string, ids: string[]) => Args[], reply = 'Here is your draft.', held?: Promise<void>) {
+  asked.length = 0;
+  network.model = () => '';
+  network.agent = (request): AgentReply => {
+    asked.push(request);
+    const last = request.messages.at(-1)!;
+    if (last.role === 'tool') return { tokens: [reply], until: held };
+    const ids = request.messages.flatMap((message) => (message.role === 'tool' ? [JSON.parse(message.content!).id as string] : []));
+    const args = drafts(last.content ?? '', ids);
+    if (!args.length) return { tokens: [reply], until: held };
+    return { toolCalls: args.map((draft) => ({ id: `call_${++calls}`, name: 'draft_note', arguments: JSON.stringify(draft) })) };
+  };
+}
+
+async function openStudyAi() {
+  await renderRouter('./src/app', { initialUrl: '/' });
+  jest.useRealTimers();
+  await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+  await screen.findByText('What do you want to remember?');
+}
+
+async function send(message: string) {
+  await fireEvent.changeText(screen.getByLabelText('Message'), message);
+  await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+}
+
+const drafts = (title: string) => screen.queryAllByLabelText(`Draft: ${title}`);
+const draft = async (title: string) => within(await screen.findByLabelText(`Draft: ${title}`));
+const notes = () => allNotes(db, user.id);
+// What the model was told with the last message sent, before the message itself.
+const toldModel = () => asked.at(-1)!.messages.filter((message) => message.role === 'user').map((message) => message.content);
+
+test('a request gets a reply with a draft note: its title, content, card, deck and tags, and nothing is saved', async () => {
+  model(() => [ubiquitous]);
+  await openStudyAi();
+
+  await send('Add the word ubiquitous');
+
+  const card = await draft('Ubiquitous');
+  expect(card.getByText('Ubiquitous')).toBeVisible();
+  expect(card.getByText('Adjective. Found everywhere at once.')).toBeVisible();
+  expect(card.getByText('What does "ubiquitous" mean?')).toBeVisible();
+  expect(card.getByText('Found everywhere')).toBeVisible();
+  expect(card.getByText('Words')).toBeVisible();
+  expect(card.getByText('#vocab')).toBeVisible();
+  expect(card.getByRole('button', { name: 'Save' })).toBeEnabled();
+  expect(card.getByRole('button', { name: 'Edit' })).toBeEnabled();
+  expect(card.getByRole('button', { name: 'Remove' })).toBeEnabled();
+  expect(screen.getByText('Here is your draft.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Save all' })).toBeNull();
+  expect(notes().map((note) => note.id)).toEqual(['n-old']);
+});
+
+test('a draft with a cloze shows the cloze with its blanks hidden', async () => {
+  model(() => [{ title: 'Sanguine', content: 'Hopeful.', cloze: { text: 'A {{sanguine}} person stays hopeful.' } }]);
+  await openStudyAi();
+
+  await send('Add the word sanguine');
+
+  expect((await draft('Sanguine')).getByText('A _____ person stays hopeful.')).toBeVisible();
+});
+
+test('Save saves the draft as a note, due tomorrow, and the draft shows it is saved', async () => {
+  model(() => [ubiquitous]);
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Save' }));
+
+  expect(await (await draft('Ubiquitous')).findByText('Saved · first review tomorrow')).toBeVisible();
+  const card = await draft('Ubiquitous');
+  expect(card.queryByRole('button', { name: 'Save' })).toBeNull();
+  expect(card.getByRole('button', { name: 'Undo' })).toBeVisible();
+  const saved = notes().find((note) => note.id !== 'n-old')!;
+  expect(saved).toMatchObject({
+    title: 'Ubiquitous',
+    content: '*Adjective.* Found everywhere at once.',
+    topicId: 'd-words',
+    tags: ['vocab'],
+    flashcard: { front: 'What does "ubiquitous" mean?', back: 'Found everywhere', hint: '' },
+  });
+  const due = new Date(saved.reviewData.nextReviewDate).getTime() - Date.now();
+  expect(due).toBeGreaterThan(23 * 60 * 60 * 1000);
+  expect(due).toBeLessThanOrEqual(24 * 60 * 60 * 1000);
+});
+
+test('Undo takes a saved draft back out of the notes, and it can be saved again', async () => {
+  model(() => [ubiquitous]);
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Save' }));
+
+  await fireEvent.press(await (await draft('Ubiquitous')).findByRole('button', { name: 'Undo' }));
+
+  expect(await (await draft('Ubiquitous')).findByRole('button', { name: 'Save' })).toBeEnabled();
+  expect(screen.queryByText('Saved · first review tomorrow')).toBeNull();
+  expect(notes().map((note) => note.id)).toEqual(['n-old']);
+});
+
+test('Remove sets a draft aside, saving nothing, Undo brings it back, and the model is told what the user did', async () => {
+  model(() => [ubiquitous], 'Done.');
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Remove' }));
+
+  expect(await (await draft('Ubiquitous')).findByText('Removed')).toBeVisible();
+  expect((await draft('Ubiquitous')).queryByRole('button', { name: 'Save' })).toBeNull();
+  expect(notes().map((note) => note.id)).toEqual(['n-old']);
+  model(() => [], 'Removed it.');
+  await send('Thanks');
+  await screen.findByText('Removed it.');
+  expect(toldModel()).toEqual([
+    'Add the word ubiquitous',
+    expect.stringMatching(/^\[Draft "Ubiquitous" \(id: [^)]+\): the user removed it\]$/),
+    'Thanks',
+  ]);
+
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Undo' }));
+  expect(await (await draft('Ubiquitous')).findByRole('button', { name: 'Save' })).toBeEnabled();
+});
+
+test('a request for several things gets one draft for each, and Save all saves every one', async () => {
+  model(() => [word('Ephemeral'), word('Laconic'), word('Sanguine')], 'Here are three drafts.');
+  await openStudyAi();
+
+  await send('Add these: ephemeral, laconic, sanguine');
+
+  await screen.findByText('Here are three drafts.');
+  expect(drafts('Ephemeral')).toHaveLength(1);
+  expect(drafts('Laconic')).toHaveLength(1);
+  expect(drafts('Sanguine')).toHaveLength(1);
+  expect(notes()).toHaveLength(1);
+  await fireEvent.press(screen.getByRole('button', { name: 'Save all' }));
+
+  await waitFor(() => expect(screen.getAllByText('Saved · first review tomorrow')).toHaveLength(3));
+  expect(screen.queryByRole('button', { name: 'Save all' })).toBeNull();
+  expect(notes().map((note) => note.title).sort()).toEqual(['Ephemeral', 'Laconic', 'Old', 'Sanguine']);
+});
+
+test('Save all saves only the drafts not yet saved or removed', async () => {
+  model(() => [word('Ephemeral'), word('Laconic'), word('Sanguine')]);
+  await openStudyAi();
+  await send('Add these: ephemeral, laconic, sanguine');
+  await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Save' }));
+  await (await draft('Ephemeral')).findByText('Saved · first review tomorrow');
+  await fireEvent.press((await draft('Laconic')).getByRole('button', { name: 'Remove' }));
+  await (await draft('Laconic')).findByText('Removed');
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Save all' }));
+
+  expect(await (await draft('Sanguine')).findByText('Saved · first review tomorrow')).toBeVisible();
+  expect(notes().map((note) => note.title).sort()).toEqual(['Ephemeral', 'Old', 'Sanguine']);
+  expect(screen.queryByRole('button', { name: 'Save all' })).toBeNull();
+});
+
+test('Edit opens the note form filled in with the draft, and its Save saves the note as edited', async () => {
+  model(() => [ubiquitous]);
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
+
+  await editorPage();
+  expect(screen.getByRole('header', { name: 'New note' })).toBeVisible();
+  expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ubiquitous');
+  expect(editorText()).toBe('Adjective. Found everywhere at once.');
+  expect(screen.getByRole('button', { name: 'Deck: Words' })).toBeVisible();
+  expect(screen.getByText('#vocab')).toBeVisible();
+  expect(screen.getByText('What does "ubiquitous" mean?')).toBeVisible();
+  expect(notes()).toHaveLength(1);
+
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Ubiquitous (adj.)');
+  const save = screen.getByRole('button', { name: 'Save' });
+  await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
+  await fireEvent.press(save);
+
+  expect(await (await draft('Ubiquitous')).findByText('Saved · first review tomorrow')).toBeVisible();
+  expect(screen.queryByRole('header', { name: 'New note' })).toBeNull();
+  expect(notes().find((note) => note.id !== 'n-old')).toMatchObject({ title: 'Ubiquitous (adj.)', topicId: 'd-words' });
+});
+
+test('the note form opened by Edit closes back to the draft, saving nothing', async () => {
+  model(() => [ubiquitous]);
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
+  await editorPage();
+
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+
+  expect(await (await draft('Ubiquitous')).findByRole('button', { name: 'Save' })).toBeEnabled();
+  expect(screen.queryByRole('header', { name: 'New note' })).toBeNull();
+  expect(screen).toHavePathname('/study-ai');
+  expect(notes()).toHaveLength(1);
+});
+
+test('the next message changes a draft, and the reply shows it updated, in place of the earlier version', async () => {
+  model((message, ids) =>
+    message === 'Make it simpler' ? [{ ...ubiquitous, content: 'Everywhere.', replaces: ids[0] }] : [ubiquitous],
+  );
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await draft('Ubiquitous');
+
+  await send('Make it simpler');
+
+  await waitFor(() => expect(drafts('Ubiquitous')).toHaveLength(2));
+  const [earlier, updated] = drafts('Ubiquitous').map((card) => within(card));
+  expect(updated.getByText('Everywhere.')).toBeVisible();
+  expect(updated.getByRole('button', { name: 'Save' })).toBeEnabled();
+  expect(earlier.getByText('Changed in a later reply')).toBeVisible();
+  expect(earlier.queryByRole('button', { name: 'Save' })).toBeNull();
+  await fireEvent.press(updated.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(notes().find((note) => note.id !== 'n-old')).toMatchObject({ content: 'Everywhere.' }));
+});
+
+test('a draft can’t be saved or changed while a reply is on its way', async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  model((message) => (message === 'Add the word ubiquitous' ? [ubiquitous] : []));
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await draft('Ubiquitous');
+  model(() => [], 'Anything else?', held);
+
+  await send('Thanks');
+  await screen.findByText('Anything else?');
+
+  const card = await draft('Ubiquitous');
+  expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(card.getByRole('button', { name: 'Edit' })).toBeDisabled();
+  expect(card.getByRole('button', { name: 'Remove' })).toBeDisabled();
+  await act(async () => release());
+  await waitFor(() => expect(card.getByRole('button', { name: 'Save' })).toBeEnabled());
+});
+
+test('a draft that can’t be saved says so, and can be saved again', async () => {
+  model(() => [ubiquitous]);
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  db.run(sql`create trigger full_disk before insert on content begin select raise(fail, 'database or disk is full'); end`);
+
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Save' }));
+
+  expect(await screen.findByText('Memory Lab couldn’t save this draft. Try again.')).toBeVisible();
+  expect(notes()).toHaveLength(1);
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Save' }));
+  expect(await (await draft('Ubiquitous')).findByText('Saved · first review tomorrow')).toBeVisible();
+  expect(notes()).toHaveLength(2);
+});
