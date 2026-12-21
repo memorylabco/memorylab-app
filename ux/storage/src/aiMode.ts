@@ -1,7 +1,9 @@
 import { aiModeOf, type AiMode, type ContentDocument } from '@memorylab/core';
+import { and, eq } from 'drizzle-orm';
 
 import { changeSettings, settings, syncCheckpoint } from './content';
 import type { Database } from './database';
+import { content } from './schema';
 
 export function aiMode(db: Database, userId: string): AiMode {
   return aiModeOf(settings(db, userId));
@@ -15,6 +17,7 @@ export function changeAiMode(db: Database, userId: string, mode: AiMode): Conten
 /**
  * Saves Autopilot for a new account, before this device's first push: one the server holds no document of, deleted
  * ones included, when this device has never pulled and its settings hold no mode. `serverHoldsAny` asks the server.
+ * The settings it saves are no later than before, so another device's copy wins a conflict with them.
  */
 export async function saveAutopilotForNewAccount(
   db: Database,
@@ -27,5 +30,11 @@ export async function saveAutopilotForNewAccount(
   const holdsAny = await serverHoldsAny();
   // A mode can be chosen while the server answers.
   if (holdsAny || stopped() || chosen()) return undefined;
-  return changeAiMode(db, userId, 'autopilot');
+  const updatedAt = settings(db, userId)?.updatedAt ?? 0;
+  const saved = { ...changeAiMode(db, userId, 'autopilot'), updatedAt };
+  db.update(content)
+    .set({ document: saved })
+    .where(and(eq(content.userId, userId), eq(content.id, saved.id)))
+    .run();
+  return saved;
 }

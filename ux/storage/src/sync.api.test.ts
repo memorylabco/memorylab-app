@@ -175,3 +175,17 @@ test('a new account’s first client saves it as Autopilot, notes made before th
   expect(documentsToPush(first, userId)).toEqual([]);
   expect(documentsToPush(second, userId)).toEqual([]);
 });
+
+test('a mode chosen on a second client before its first sync wins over a new account’s default', async () => {
+  const first = await phone();
+  const second = await phone();
+  changeAiMode(second, userId, 'copilot');
+
+  await sync(first);
+  await sync(second);
+  await sync(first);
+
+  expect(aiMode(first, userId)).toBe('copilot');
+  expect(aiMode(second, userId)).toBe('copilot');
+  expect(documentsToPush(second, userId)).toEqual([]);
+});
