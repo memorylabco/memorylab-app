@@ -161,6 +161,8 @@ test.describe('first sync', () => {
   test.beforeEach(({ api }) => {
     for (let n = 1; n <= 1200; n++) api.server.save({ id: `n${n}`, title: `Note ${n}` });
     api.step();
+    // Lets through the first sync's question of whether the account is new.
+    api.allow();
   });
 
   test('asks for the most the server sends, counts the items as they arrive, and says when it has finished', async ({ api, tabs }) => {
@@ -176,7 +178,7 @@ test.describe('first sync', () => {
     api.allow();
 
     await expect(a.finished).toHaveText('true');
-    expect(api.pulls().map((pull) => pull.body.batchSize)).toEqual([500, 500, 500, 500]);
+    expect(api.pulls().map((pull) => pull.body.batchSize)).toEqual([1, 500, 500, 500, 500]);
   });
 
   test('interrupted by a reload, resumes from its checkpoint and finishes once everything has arrived', async ({ api, tabs }) => {

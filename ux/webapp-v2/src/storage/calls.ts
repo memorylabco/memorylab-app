@@ -2,10 +2,12 @@ import { applyStudyAiChanges, undoStudyAiChanges } from '@memorylab/agent/change
 import {
   agentCheckpoint,
   agentCheckpointWrites,
+  aiMode,
   allNotes,
   archiveNote,
   archivedDecks,
   archivedNotes,
+  changeAiMode,
   changeSettings,
   connections,
   createDocument,
@@ -75,6 +77,7 @@ import { chooseV1Leftovers, v1LeftoversChosen, v1Offer } from '../v1Leftovers/le
 export const reads = {
   agentCheckpoint,
   agentCheckpointWrites,
+  aiMode,
   allNotes,
   archiveContent,
   archivedDecks,
@@ -128,6 +131,7 @@ export const writes = {
   archiveNote,
   archiveNotes,
   archivePage,
+  changeAiMode,
   changeSettings,
   chooseV1Leftovers,
   colourDeck,

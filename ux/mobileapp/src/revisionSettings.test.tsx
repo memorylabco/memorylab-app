@@ -270,6 +270,8 @@ test('a change on the phone updates the web’s settings document and keeps ever
 });
 
 test('the first choice creates the settings document the web reads, and the next choice changes that one', async () => {
+  // An account the server holds notes of, which its first sync doesn't give settings.
+  server.save({ id: 'n1', title: 'From v1' });
   await openProfile();
 
   const createdAt = await choose('Notes per session', '15 notes');

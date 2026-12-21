@@ -598,6 +598,8 @@ describe('threads', () => {
 describe('a sync after the agent runs', () => {
   it('pushes the thread, and none of the checkpoints or pending writes kept between its steps', async () => {
     const server = contentServer(userId!);
+    // An account the server already holds, so its first sync saves no AI mode.
+    server.save({ id: 'older-note', title: 'Older' });
     const threadId = await startThread();
     reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_1', name: 'ask_user', arguments: '{"question":"Which deck?"}' }] }));
     await agent.sendMessage('File my note', threadId);
@@ -616,6 +618,8 @@ describe('the checkpoint saver', () => {
 
   it("keeps a subgraph's checkpoint and its pending writes in this browser, apart from the thread", async () => {
     const server = contentServer(userId!);
+    // An account the server already holds, so its first sync saves no AI mode.
+    server.save({ id: 'older-note', title: 'Older' });
     const threadId = await startThread();
     await syncContent(db, userId!, serverRequest(() => server));
     const saver = new StorageCheckpointSaver(context);

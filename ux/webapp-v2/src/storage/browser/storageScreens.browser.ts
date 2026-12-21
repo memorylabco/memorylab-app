@@ -32,6 +32,8 @@ test.describe('the first sync in this browser', () => {
     api.accept('token-a', 'token-b', 'token-c');
     for (let n = 1; n <= 1200; n++) api.server.save({ id: `n${n}`, title: `Note ${n}` });
     api.step();
+    // Lets through the first sync's question of whether the account is new.
+    api.allow();
   });
 
   test('shows the items as they arrive, keeps its count through a reload, and opens the app once all have arrived', async ({

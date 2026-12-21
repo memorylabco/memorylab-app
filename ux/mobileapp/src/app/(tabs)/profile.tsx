@@ -16,7 +16,8 @@ import {
   type DailyReminder,
 } from '@/reminders/dailyReminder';
 import { longestGapName, percent, revisionSettings } from '@/revise/revision';
-import { changeSettings, documentsToPush, type Database } from '@memorylab/storage';
+import { aiModeNames } from '@/settings/aiModes';
+import { aiMode, changeSettings, documentsToPush, type Database } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet } from '@/theme';
 import { themeNames, useThemeChoice } from '@/themeChoice';
@@ -30,6 +31,7 @@ export default function ProfileScreen() {
   const { user, signOut } = useAccount();
   const unsynced = useContent(unsyncedCount);
   const { sessionLimit, targetRecall, longestGapDays, forgotButton } = useContent(revisionSettings);
+  const mode = useContent(aiMode);
   const write = useWrite();
   const dictationLanguage = useDictationLanguage();
   const dictationLanguageShown =
@@ -95,6 +97,13 @@ export default function ProfileScreen() {
               onPress={() => write((db, userId) => changeSettings(db, userId, { forgotButton: !forgotButton }))}
             />
           </View>
+        </View>
+
+        <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
+          AI
+        </Text>
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <ValueRow label="AI for new notes" value={aiModeNames[mode]} onPress={() => router.push('/ai-mode')} first />
         </View>
 
         <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
@@ -178,14 +187,24 @@ export default function ProfileScreen() {
   );
 }
 
-function ValueRow({ label, value, onPress }: { label: string; value: string | undefined; onPress: () => void }) {
+function ValueRow({
+  label,
+  value,
+  onPress,
+  first = false,
+}: {
+  label: string;
+  value: string | undefined;
+  onPress: () => void;
+  first?: boolean;
+}) {
   const colors = useColors();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={value ? `${label}, ${value}` : label}
       onPress={onPress}
-      style={[styles.row, styles.valueRow, styles.divided, { borderTopColor: colors.divider }]}
+      style={[styles.row, styles.valueRow, !first && [styles.divided, { borderTopColor: colors.divider }]]}
     >
       <Text style={[styles.rowLabel, styles.grow, { color: colors.ink }]}>{label}</Text>
       {value && <Text style={[styles.value, { color: colors.secondary }]}>{value}</Text>}

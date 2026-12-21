@@ -1,4 +1,5 @@
 export * from './asrs';
+export { aiModeOf, type AiMode } from './aiMode';
 export * from './fsrs';
 export * from './connections';
 export * from './connectionGraph';

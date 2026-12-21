@@ -57,6 +57,8 @@ test('a first sync reads every page of the server’s documents, sending back ea
 
   expect(allNotes(db, user.id)).toHaveLength(250);
   expect(server.pulls.map((pull) => pull.checkpoint)).toEqual([
+    // Whether the account is new, read before the first push.
+    { token: null },
     { token: null },
     { token: 'save-100' },
     { token: 'save-200' },
@@ -72,6 +74,7 @@ test('a sync can ask for larger pulls, up to what the server allows', async () =
 
   expect(allNotes(db, user.id)).toHaveLength(1200);
   expect(server.pulls).toEqual([
+    { checkpoint: { token: null }, batchSize: 1 },
     { checkpoint: { token: null }, batchSize: 500 },
     { checkpoint: { token: 'save-500' }, batchSize: 500 },
     { checkpoint: { token: 'save-1000' }, batchSize: 500 },
@@ -320,6 +323,7 @@ describe('two phones editing the same note offline', () => {
 
 test('an edit made while a push is on its way is pushed by the next sync', async () => {
   const db = await phone();
+  await sync(db);
   createNote(db, user.id, 'n1', note('Sent'));
   const release = held();
 

@@ -109,6 +109,8 @@ test("signing out removes the user's checkpoints and pending writes, and no othe
 });
 
 test('a sync pushes no checkpoint or pending write, only content', async () => {
+  // An account the server already holds, so its first sync saves no AI mode.
+  server.save({ id: 'older-note', title: 'Older' });
   saveAgentCheckpoint(db, alice, checkpoint('t1', 'quiz:1'));
   saveAgentCheckpointWrites(db, alice, [write('t1', 'cp-1', 'task', 0)]);
 

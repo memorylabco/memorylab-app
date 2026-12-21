@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { beforeEach, expect, test } from 'vitest';
 
+import { aiMode, changeAiMode } from './aiMode';
 import { connections, noteConnections, removeConnection, saveConnection } from './connections';
 import { allNotes, createNote, documentsToPush, editNote, recordReviewDay, reviewDates } from './content';
 import type { Database } from './database';
@@ -155,4 +156,36 @@ test('a connection made on one client reaches a second with every field, and its
   ]);
   expect(connections(second, userId)).toHaveLength(2);
   expect(documentsToPush(first, userId)).toEqual([]);
+});
+
+test('a new account’s first client saves it as Autopilot, notes made before that sync and all, and a second client keeps the mode chosen since', async () => {
+  const first = await phone();
+  createNote(first, userId, 'n1', note('Made before the first sync'));
+
+  await sync(first);
+  expect(aiMode(first, userId)).toBe('autopilot');
+  expect(documentsToPush(first, userId)).toEqual([]);
+
+  changeAiMode(first, userId, 'copilot');
+  await sync(first);
+  const second = await phone();
+  await sync(second);
+
+  expect(aiMode(second, userId)).toBe('copilot');
+  expect(documentsToPush(first, userId)).toEqual([]);
+  expect(documentsToPush(second, userId)).toEqual([]);
+});
+
+test('a mode chosen on a second client before its first sync wins over a new account’s default', async () => {
+  const first = await phone();
+  const second = await phone();
+  changeAiMode(second, userId, 'copilot');
+
+  await sync(first);
+  await sync(second);
+  await sync(first);
+
+  expect(aiMode(first, userId)).toBe('copilot');
+  expect(aiMode(second, userId)).toBe('copilot');
+  expect(documentsToPush(second, userId)).toEqual([]);
 });

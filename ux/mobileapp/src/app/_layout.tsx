@@ -91,6 +91,7 @@ function Routes() {
           <Stack.Screen name="dictation-language" />
           <Stack.Screen name="notes-per-session" />
           <Stack.Screen name="target-recall" />
+          <Stack.Screen name="ai-mode" />
           <Stack.Screen name="longest-gap" />
           <Stack.Screen name="theme" />
           <Stack.Screen name="revision" options={{ presentation: 'fullScreenModal' }} />

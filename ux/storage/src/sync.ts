@@ -1,5 +1,6 @@
 import type { Checkpoint, ContentDocument, PullResponse, PushRow } from '@memorylab/core';
 
+import { saveAutopilotForNewAccount } from './aiMode';
 import { documentsToPush, storePull, storePush, syncCheckpoint } from './content';
 import type { Database } from './database';
 
@@ -70,9 +71,25 @@ async function pull(
   }
 }
 
-/** Pushes the phone's changes, then pulls the server's until it has caught up. */
+// Reads the first of the account's documents from the start, storing nothing.
+async function serverHoldsAny(request: Request) {
+  const reply = await post<PullResponse>(request, '/sync/pull', { checkpoint: { token: null }, batchSize: 1 });
+  return (reply.documents ?? []).length > 0;
+}
+
+/**
+ * Pushes the phone's changes, then pulls the server's until it has caught up. A device's first sync of a new account
+ * saves it as Autopilot first.
+ */
 export async function syncContent(db: Database, userId: string, request: Request, options: SyncOptions = {}) {
+  const { stopped = () => false } = options;
+  // Checked here too, so a later sync reads what to push before it first waits.
+  if (syncCheckpoint(db, userId) === undefined) {
+    const saved = await saveAutopilotForNewAccount(db, userId, () => serverHoldsAny(request), stopped);
+    if (saved) options.stored?.();
+    if (stopped()) return;
+  }
   await push(db, userId, request, options);
-  if (options.stopped?.()) return;
+  if (stopped()) return;
   await pull(db, userId, request, options);
 }
