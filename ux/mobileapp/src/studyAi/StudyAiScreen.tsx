@@ -14,6 +14,8 @@ import { ChevronDownIcon, CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
+import { Drafts } from './Drafts';
+import { replacedDrafts } from './draftNotes';
 import { ThreadList } from './ThreadList';
 import { useStudyAi, type StudyAi } from './useStudyAi';
 
@@ -31,8 +33,20 @@ export function StudyAiScreen() {
   const [listing, setListing] = useState(false);
   const dictation = useDictation((heard) => setText((current) => appendWords(current, heard)));
   const started = ai.history.length > 0 || ai.sending !== null;
-  const canSend = ai.ready && !offline && !ai.sending && !dictation.listening;
-  const canList = ai.ready && !ai.sending;
+  // A draft saved or removed changes the conversation's height too, but only new messages, or another thread, scroll it.
+  const shownMessages = useRef('');
+  const followNewMessages = () => {
+    if (!started || listing) return;
+    const shown = `${ai.threadId}:${ai.history.length}`;
+    if (ai.sending || shown !== shownMessages.current) scroll.current?.scrollToEnd();
+    shownMessages.current = shown;
+  };
+  // The conversation comes back from the list at its top, to be scrolled to its end.
+  useEffect(() => {
+    shownMessages.current = '';
+  }, [listing]);
+  const canSend = ai.ready && !offline && !ai.busy && !dictation.listening;
+  const canList = ai.ready && !ai.busy;
 
   const sendField = () => {
     if (canSend && ai.send(text)) setText('');
@@ -81,7 +95,7 @@ export function StudyAiScreen() {
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          onContentSizeChange={() => started && !listing && scroll.current?.scrollToEnd()}
+          onContentSizeChange={followNewMessages}
         >
           {listing ? (
             <ThreadList
@@ -92,7 +106,7 @@ export function StudyAiScreen() {
               }}
             />
           ) : started ? (
-            <Conversation ai={ai} />
+            <Conversation ai={ai} beforeEdit={dictation.stop} />
           ) : (
             <View style={styles.welcome}>
               <Text style={[styles.question, { color: colors.ink }]}>What do you want to remember?</Text>
@@ -192,13 +206,21 @@ function ThreadTitle({
   );
 }
 
-function Conversation({ ai }: { ai: StudyAi }) {
+function Conversation({ ai, beforeEdit }: { ai: StudyAi; beforeEdit(): void }) {
   const colors = useColors();
+  const replaced = replacedDrafts(ai.history);
   return (
     <View accessibilityLabel="Conversation" style={styles.conversation}>
-      {ai.history.map((message, index) => (
-        <Said key={index} message={message} />
-      ))}
+      {ai.history.map((message, index) =>
+        message.role === 'assistant' && message.drafts ? (
+          <View key={index} style={styles.drafted}>
+            <Said message={message} />
+            <Drafts drafts={message.drafts} replaced={replaced} ai={ai} beforeEdit={beforeEdit} />
+          </View>
+        ) : (
+          <Said key={index} message={message} />
+        ),
+      )}
       {ai.sending && (
         <>
           <Said message={{ role: 'user', content: ai.sending.message }} />
@@ -306,6 +328,9 @@ const styles = StyleSheet.create({
   },
   conversation: {
     gap: 14,
+  },
+  drafted: {
+    gap: 10,
   },
   user: {
     alignSelf: 'flex-end',

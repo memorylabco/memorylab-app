@@ -1,7 +1,10 @@
-import type { Message } from '@memorylab/agent';
+import type { Draft, DraftMark, Message } from '@memorylab/agent';
+import type { NoteFields } from '@memorylab/storage';
 import { useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { noteFields } from '@/capture/draft';
+import { noteDraftOf, withMarks } from './draftNotes';
 import type { StudyAiSession } from './session';
 
 /** A message on its way, and the reply streamed for it so far. */
@@ -18,6 +21,10 @@ export function useStudyAi() {
   const [sending, setSending] = useState<Sending | null>(null);
   // The message whose reply failed.
   const [failed, setFailed] = useState<string | null>(null);
+  // A draft being saved, removed or put back.
+  const [marking, setMarking] = useState(false);
+  // The draft that couldn't be saved or changed, and what to say.
+  const [draftFailed, setDraftFailed] = useState<{ id: string; text: string } | null>(null);
   const open = useRef(true);
   // One message at a time: the agent shares its callbacks and its abort between runs.
   const inFlight = useRef(false);
@@ -98,7 +105,66 @@ export function useStudyAi() {
     return true;
   }
 
-  return { ready: session !== null, threadId, history, sending, failed, send: sendMessage, openThread };
+  /**
+   * Changes each draft in turn, stopping at one that can't be changed, unless a message or another change is on its
+   * way. Says whether every draft was changed.
+   */
+  async function changeDrafts(
+    list: Draft[],
+    couldnt: string,
+    change: (session: StudyAiSession, threadId: string, draft: Draft) => Promise<DraftMark>,
+  ) {
+    if (!session || !threadId || inFlight.current) return false;
+    inFlight.current = true;
+    const showing = shown.current;
+    setMarking(true);
+    setDraftFailed(null);
+    let failedAt: Draft | null = null;
+    const marks = new Map<string, DraftMark>();
+    for (const draft of list) {
+      try {
+        marks.set(draft.id, await change(session, threadId, draft));
+      } catch {
+        failedAt = draft;
+        break;
+      }
+    }
+    const messages = await session.agent.threadHistory(threadId).catch(() => null);
+    inFlight.current = false;
+    if (!open.current) return !failedAt;
+    // The thread holds the marks even when it can't be read back, so the screen shows them as made.
+    if (showing === shown.current) setHistory((current) => (messages?.length ? messages : withMarks(current, marks)));
+    if (failedAt) setDraftFailed({ id: failedAt.id, text: couldnt });
+    setMarking(false);
+    return !failedAt;
+  }
+
+  const couldntSave = 'Memory Lab couldn’t save this draft. Try again.';
+  const couldntChange = 'Memory Lab couldn’t change this draft. Try again.';
+
+  const drafts = {
+    save: (list: Draft[]) =>
+      changeDrafts(list, couldntSave, (session, threadId, draft) => session.saveDraft(threadId, draft, noteFields(noteDraftOf(draft)))),
+    /** Saves a draft as edited in the note form. */
+    saveEdited: (draft: Draft, fields: NoteFields) =>
+      changeDrafts([draft], couldntSave, (session, threadId) => session.saveDraft(threadId, draft, fields)),
+    remove: (draft: Draft) => changeDrafts([draft], couldntChange, (session, threadId) => session.removeDraft(threadId, draft)),
+    undo: (draft: Draft) => changeDrafts([draft], couldntChange, (session, threadId) => session.undoDraft(threadId, draft)),
+  };
+
+  return {
+    ready: session !== null,
+    threadId,
+    history,
+    sending,
+    failed,
+    send: sendMessage,
+    openThread,
+    /** A message or a change to a draft is on its way. */
+    busy: sending !== null || marking,
+    draftFailed,
+    drafts,
+  };
 }
 
 export type StudyAi = ReturnType<typeof useStudyAi>;

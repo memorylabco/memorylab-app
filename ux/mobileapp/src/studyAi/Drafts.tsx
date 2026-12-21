@@ -1,0 +1,252 @@
+import type { Draft } from '@memorylab/agent';
+import { useState } from 'react';
+import { Modal, StyleSheet, Text, View } from 'react-native';
+
+import { noteChoices } from '@/capture/choices';
+import { clozePreview } from '@/capture/draft';
+import { NoteForm } from '@/capture/NoteForm';
+import { PillButton } from '@/capture/parts';
+import { CheckIcon } from '@/components/icons';
+import { plainText } from '@/notes/plainText';
+import { useContent } from '@/storage/useContent';
+import { fonts, useColors } from '@/theme';
+import { noteDraftOf, toSave } from './draftNotes';
+import type { StudyAi } from './useStudyAi';
+
+type Props = {
+  drafts: Draft[];
+  /** The ids of drafts a later answer changed. */
+  replaced: Set<string>;
+  ai: StudyAi;
+  /** Called as the note form opens over the conversation. */
+  beforeEdit(): void;
+};
+
+/** The notes an answer drafted, each to save, edit or remove, and Save all for more than one. */
+export function Drafts({ drafts, replaced, ai, beforeEdit }: Props) {
+  const stored = useContent(noteChoices);
+  const [editing, setEditing] = useState<Draft | null>(null);
+  const unsaved = toSave(drafts, replaced);
+
+  return (
+    <View style={styles.drafts}>
+      {drafts.map((draft) => (
+        <DraftCard
+          key={draft.id}
+          draft={draft}
+          replaced={replaced.has(draft.id)}
+          deck={stored.decks.find((deck) => deck.id === draft.deckId)}
+          disabled={ai.busy}
+          failed={ai.draftFailed?.id === draft.id ? ai.draftFailed.text : null}
+          onSave={() => ai.drafts.save([draft])}
+          onEdit={() => {
+            beforeEdit();
+            setEditing(draft);
+          }}
+          onRemove={() => ai.drafts.remove(draft)}
+          onUndo={() => ai.drafts.undo(draft)}
+        />
+      ))}
+      {drafts.length > 1 && unsaved.length > 0 && (
+        <PillButton label="Save all" disabled={ai.busy} onPress={() => ai.drafts.save(unsaved)} style={styles.saveAll} />
+      )}
+      <Modal visible={editing !== null} animationType="slide" onRequestClose={() => setEditing(null)}>
+        {editing && (
+          <NoteForm
+            heading="New note"
+            initial={noteDraftOf(editing)}
+            drafts
+            suggestions
+            decks={stored.decks}
+            knownTags={stored.tags}
+            onClose={() => setEditing(null)}
+            onSave={async (fields) => {
+              if (!(await ai.drafts.saveEdited(editing, fields))) throw new Error('The draft wasn’t saved');
+              setEditing(null);
+            }}
+          />
+        )}
+      </Modal>
+    </View>
+  );
+}
+
+type CardProps = {
+  draft: Draft;
+  /** A later answer changed this draft. */
+  replaced: boolean;
+  deck: { title: string; color?: string } | undefined;
+  disabled: boolean;
+  failed: string | null;
+  onSave(): void;
+  onEdit(): void;
+  onRemove(): void;
+  onUndo(): void;
+};
+
+function DraftCard({ draft, replaced, deck, disabled, failed, onSave, onEdit, onRemove, onUndo }: CardProps) {
+  const colors = useColors();
+  const setAside = draft.status === 'removed' || (draft.status === 'drafted' && replaced);
+
+  return (
+    <View
+      accessibilityLabel={`Draft: ${draft.title}`}
+      style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }, setAside && styles.setAside]}
+    >
+      {!setAside && (draft.deckId || draft.tags.length > 0) && (
+        <View style={styles.meta}>
+          {deck && (
+            <View style={[styles.chip, { backgroundColor: colors.chip }]}>
+              <View style={[styles.swatch, { backgroundColor: deck.color ?? colors.border }]} />
+              <Text style={[styles.chipText, { color: colors.onChip }]}>{deck.title}</Text>
+            </View>
+          )}
+          {draft.tags.map((tag) => (
+            <Text key={tag} style={[styles.chipText, styles.chip, { color: colors.onChip, backgroundColor: colors.chip }]}>
+              #{tag}
+            </Text>
+          ))}
+        </View>
+      )}
+      <Text style={[styles.title, { color: colors.ink }]}>{draft.title}</Text>
+      {!setAside && (
+        <>
+          <Text numberOfLines={4} style={[styles.content, { color: colors.body }]}>
+            {plainText(draft.content)}
+          </Text>
+          <View style={[styles.flashcard, { backgroundColor: colors.sunken }]}>
+            <Text style={[styles.kind, { color: colors.secondary }]}>{draft.flashcard ? 'Flashcard' : 'Cloze'}</Text>
+            {draft.flashcard ? (
+              <>
+                <Text style={[styles.front, { color: colors.ink }]}>{draft.flashcard.front}</Text>
+                <Text style={[styles.back, { color: colors.secondary }]}>{draft.flashcard.back}</Text>
+              </>
+            ) : (
+              <Text style={[styles.front, { color: colors.ink }]}>{clozePreview(draft.cloze.text)}</Text>
+            )}
+          </View>
+        </>
+      )}
+      {failed && (
+        <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+          {failed}
+        </Text>
+      )}
+      {draft.status === 'saved' ? (
+        <View style={styles.footer}>
+          <CheckIcon color={colors.link} />
+          <Text style={[styles.status, { color: colors.ink }]}>Saved · first review tomorrow</Text>
+          <View style={styles.spacer} />
+          <PillButton label="Undo" variant="plain" disabled={disabled} onPress={onUndo} />
+        </View>
+      ) : draft.status === 'removed' ? (
+        <View style={styles.footer}>
+          <Text style={[styles.status, { color: colors.secondary }]}>Removed</Text>
+          <View style={styles.spacer} />
+          <PillButton label="Undo" variant="plain" disabled={disabled} onPress={onUndo} />
+        </View>
+      ) : replaced ? (
+        <Text style={[styles.status, { color: colors.secondary }]}>Changed in a later reply</Text>
+      ) : (
+        <View style={styles.footer}>
+          <PillButton label="Save" disabled={disabled} onPress={onSave} />
+          <PillButton label="Edit" variant="outline" disabled={disabled} onPress={onEdit} />
+          <View style={styles.spacer} />
+          <PillButton label="Remove" variant="plain" disabled={disabled} onPress={onRemove} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  drafts: {
+    gap: 10,
+  },
+  card: {
+    gap: 8,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  setAside: {
+    opacity: 0.7,
+  },
+  meta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  swatch: {
+    width: 10,
+    height: 10,
+    borderRadius: 3,
+  },
+  chipText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
+  },
+  title: {
+    fontFamily: fonts.heading,
+    fontSize: 18,
+  },
+  content: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  flashcard: {
+    gap: 4,
+    padding: 12,
+    borderRadius: 12,
+  },
+  kind: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  front: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  back: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  failed: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    padding: 10,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
+  },
+  status: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+  },
+  spacer: {
+    flex: 1,
+  },
+  saveAll: {
+    alignSelf: 'flex-end',
+  },
+});

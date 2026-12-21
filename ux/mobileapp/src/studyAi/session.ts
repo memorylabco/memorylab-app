@@ -1,4 +1,15 @@
-import { aiClient, createStudyAgent, databaseStorage, threadTitle, type AgentStorage, type ApiFetch } from '@memorylab/agent';
+import {
+  aiClient,
+  createStudyAgent,
+  databaseStorage,
+  threadTitle,
+  type AgentStorage,
+  type ApiFetch,
+  type Draft,
+  type DraftMark,
+} from '@memorylab/agent';
+import { createNote, deleteDocument, getDocument, type NoteFields } from '@memorylab/storage';
+import { randomUUID } from 'expo-crypto';
 
 import { appDatabase } from '@/storage/appDatabase';
 import { contentWritten } from '@/storage/useContent';
@@ -29,6 +40,40 @@ export function startStudyAi(userId: string, send: ApiFetch) {
     },
     async dropThread(threadId: string) {
       await storage.write('deleteDocument', userId, threadId);
+    },
+    /** Saves a draft as a note with the fields given, and keeps in the thread that it was saved. */
+    async saveDraft(threadId: string, draft: Draft, fields: NoteFields): Promise<DraftMark> {
+      const noteId = randomUUID();
+      createNote(appDatabase(), userId, noteId, fields);
+      contentWritten();
+      const mark: DraftMark = { status: 'saved', noteId };
+      try {
+        await agent.markDraft(threadId, draft.id, mark);
+      } catch (error) {
+        deleteDocument(appDatabase(), userId, noteId);
+        contentWritten();
+        throw error;
+      }
+      return mark;
+    },
+    async removeDraft(threadId: string, draft: Draft): Promise<DraftMark> {
+      const mark: DraftMark = { status: 'removed' };
+      await agent.markDraft(threadId, draft.id, mark);
+      return mark;
+    },
+    /** Puts a saved or removed draft back as drafted, deleting the note it was saved as. */
+    async undoDraft(threadId: string, draft: Draft): Promise<DraftMark> {
+      const mark: DraftMark = { status: 'drafted' };
+      await agent.markDraft(threadId, draft.id, mark);
+      if (draft.status !== 'saved' || !getDocument(appDatabase(), userId, draft.noteId)) return mark;
+      try {
+        deleteDocument(appDatabase(), userId, draft.noteId);
+        contentWritten();
+      } catch (error) {
+        await agent.markDraft(threadId, draft.id, { status: 'saved', noteId: draft.noteId });
+        throw error;
+      }
+      return mark;
     },
   };
 }

@@ -18,6 +18,7 @@ const messages = {
   notDownloaded: (language: string) =>
     `This phone hasn’t downloaded ${languageName(language)} for dictation yet. Pick it again in Profile, under Dictation language, to download it.`,
   failed: 'Dictation stopped. Try again.',
+  busy: 'Dictation is still finishing. Try again.',
   unread: 'Memory Lab couldn’t read the dictation language on this phone. Try again.',
 };
 
@@ -50,6 +51,41 @@ function unwritten(final: string, written: string[], unsettled: string): string 
   return final;
 }
 
+/**
+ * The phone's one recognizer. A screen under another can be dictating as well, so the hook that started it takes its
+ * events until it ends, and a start elsewhere waits for that end.
+ */
+const recognizer = { owner: null as object | null, ended: Promise.resolve(), release: () => {} };
+let watchingEnds = false;
+
+function claimRecognizer(owner: object) {
+  if (!watchingEnds) {
+    watchingEnds = true;
+    // After the owner's own end handler, which settles the last words, even once its screen has gone.
+    ExpoSpeechRecognitionModule.addListener('end', () => void Promise.resolve().then(() => recognizer.release()));
+  }
+  recognizer.owner = owner;
+  recognizer.ended = new Promise((resolve) => {
+    recognizer.release = () => {
+      recognizer.owner = null;
+      resolve();
+    };
+  });
+}
+
+const LONGEST_END = 3000;
+
+/** Waits for the recognizer to end, and says whether it did in time. */
+async function recognizerFree() {
+  const deadline = Date.now() + LONGEST_END;
+  while (recognizer.owner && Date.now() < deadline) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([recognizer.ended, new Promise((resolve) => (timer = setTimeout(resolve, deadline - Date.now())))]);
+    clearTimeout(timer);
+  }
+  return !recognizer.owner;
+}
+
 export type Dictation = {
   listening: boolean;
   /** The language dictation listens in, as a BCP-47 tag, once read from the phone. */
@@ -72,6 +108,7 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
   const listeningIn = useRef(defaultDictationLanguage);
   const unsettled = useRef('');
   const active = useRef(false);
+  const self = useRef({}).current;
   const written = useRef<string[]>([]);
   const stopping = useRef(false);
   // Moves on with each stop, so a start still asking for permission or a language doesn't go on to listen.
@@ -85,11 +122,13 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     onHeardRef.current(text.trim());
   };
 
+  const owns = () => recognizer.owner === self;
+
   useSpeechRecognitionEvent('start', () => {
-    active.current = true;
-    setListening(true);
+    if (owns()) setListening(true);
   });
   useSpeechRecognitionEvent('result', (event) => {
+    if (!owns()) return;
     const transcript = event.results[0]?.transcript ?? '';
     if (event.isFinal) {
       const repeats = stopping.current && Platform.OS === 'ios';
@@ -100,7 +139,7 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     }
   });
   useSpeechRecognitionEvent('error', (event) => {
-    if (quietEndings.has(event.error)) return;
+    if (!owns() || quietEndings.has(event.error)) return;
     setProblem(
       event.error === 'not-allowed'
         ? messages.denied
@@ -111,6 +150,7 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
   });
   // A recognizer can end without a final result for the last words.
   useSpeechRecognitionEvent('end', () => {
+    if (!owns()) return;
     active.current = false;
     settle(unsettled.current);
     setListening(false);
@@ -160,6 +200,14 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
       setProblem(messages.denied);
       return;
     }
+    const free = await recognizerFree();
+    if (!current()) return;
+    // Taking the recognizer from a screen still listening would leave that screen listening for good.
+    if (!free) {
+      setProblem(messages.busy);
+      return;
+    }
+    claimRecognizer(self);
     // Set before the start event arrives, so closing the screen in between still aborts.
     active.current = true;
     listeningIn.current = language;
