@@ -21,6 +21,8 @@ export function useStudyAi() {
   const open = useRef(true);
   // One message at a time: the agent shares its callbacks and its abort between runs.
   const inFlight = useRef(false);
+  // Moves on with each thread opened or message sent, so an older read of a thread's history isn't shown.
+  const shown = useRef(0);
 
   useEffect(() => {
     send.current = auth.authorizedFetch;
@@ -44,6 +46,7 @@ export function useStudyAi() {
     const message = text.trim();
     if (!message || !session || inFlight.current) return false;
     inFlight.current = true;
+    shown.current++;
     setFailed(null);
     setSending({ message, reply: '' });
     void run(session, message).finally(() => {
@@ -80,7 +83,22 @@ export function useStudyAi() {
     setSending(null);
   }
 
-  return { ready: session !== null, threadId, history, sending, failed, send: sendMessage };
+  /**
+   * Shows an earlier thread, which the next message continues, and says whether it did: not while a message is on its
+   * way, nor once another thread is chosen or a message sent before it is read.
+   */
+  async function openThread(id: string) {
+    if (!session || inFlight.current) return false;
+    const opening = ++shown.current;
+    const messages = await session.agent.threadHistory(id);
+    if (!open.current || opening !== shown.current) return false;
+    setThreadId(id);
+    setHistory(messages);
+    setFailed(null);
+    return true;
+  }
+
+  return { ready: session !== null, threadId, history, sending, failed, send: sendMessage, openThread };
 }
 
 export type StudyAi = ReturnType<typeof useStudyAi>;
