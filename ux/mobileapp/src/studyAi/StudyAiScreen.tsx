@@ -38,6 +38,11 @@ export function StudyAiScreen() {
     if (canSend && ai.send(text)) setText('');
   };
 
+  // The list has no Stop, so dictation that starts listening while it is open, as a pending start can, stops.
+  useEffect(() => {
+    if (listing && dictation.listening) dictation.stop();
+  }, [listing, dictation.listening]);
+
   // A message whose reply failed goes back in the field to send again, unless the user has started another.
   useEffect(() => {
     if (ai.failed) setText((current) => (current.trim() ? current : ai.failed!));
@@ -59,10 +64,7 @@ export function StudyAiScreen() {
             threadId={ai.threadId}
             listing={listing}
             disabled={!canList}
-            onPress={() => {
-              if (dictation.listening) dictation.stop();
-              setListing(!listing);
-            }}
+            onPress={() => setListing(!listing)}
           />
           <View style={styles.close} />
         </View>
@@ -74,6 +76,8 @@ export function StudyAiScreen() {
         )}
 
         <ScrollView
+          // Its own scroll view, so the list opens at its top however far the conversation was scrolled.
+          key={listing ? 'list' : 'conversation'}
           ref={scroll}
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
@@ -83,9 +87,9 @@ export function StudyAiScreen() {
           {listing ? (
             <ThreadList
               current={ai.threadId}
-              onChoose={(id) => {
-                setListing(false);
-                void ai.openThread(id);
+              onChoose={async (id) => {
+                // The composer comes back only once the conversation chosen is the one a message continues.
+                if (await ai.openThread(id)) setListing(false);
               }}
             />
           ) : started ? (

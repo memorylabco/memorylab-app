@@ -83,15 +83,19 @@ export function useStudyAi() {
     setSending(null);
   }
 
-  /** Shows an earlier thread, which the next message continues. Waits while a message is on its way. */
+  /**
+   * Shows an earlier thread, which the next message continues, and says whether it did: not while a message is on its
+   * way, nor once another thread is chosen or a message sent before it is read.
+   */
   async function openThread(id: string) {
-    if (!session || inFlight.current) return;
+    if (!session || inFlight.current) return false;
     const opening = ++shown.current;
     const messages = await session.agent.threadHistory(id);
-    if (!open.current || opening !== shown.current) return;
+    if (!open.current || opening !== shown.current) return false;
     setThreadId(id);
     setHistory(messages);
     setFailed(null);
+    return true;
   }
 
   return { ready: session !== null, threadId, history, sending, failed, send: sendMessage, openThread };
