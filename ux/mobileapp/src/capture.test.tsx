@@ -136,6 +136,7 @@ test('a note saved from Home shows on Home at once', async () => {
   expect(within(screen.getByRole('link', { name: /^Cell Biology/ })).getByText('0 notes')).toBeVisible();
 
   await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Write it myself' }));
   await waitFor(() => expect([...openPages][0]?.document.querySelector('.ProseMirror')).toBeTruthy(), { timeout: 5000 });
   await fireEvent.press(screen.getByRole('button', { name: 'Deck: Ungrouped' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Cell Biology' }));

@@ -1,0 +1,171 @@
+import { type Database } from '@memorylab/storage';
+import { content } from '@memorylab/storage/schema';
+
+import { openAppDatabase } from './storage/appDatabase';
+import { acceptIdToken, contentServer, network, setOffline, speech, user, type AgentReply, type AgentRequest } from './test/fakes';
+import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
+import { signedIn } from './test/signedIn';
+
+const QUESTION = 'What do you want to remember?';
+
+let db: Database;
+
+beforeEach(async () => {
+  await signedIn();
+  acceptIdToken('stored-id-token');
+  db = await openAppDatabase();
+  db.delete(content).run();
+});
+
+const asked: AgentRequest[] = [];
+
+// The model answers each message it is sent with what `answer` gives for it.
+function model(answer: (message: string) => AgentReply) {
+  asked.length = 0;
+  network.agent = (request) => {
+    asked.push(request);
+    const last = request.messages.at(-1)!;
+    return answer(last.role === 'user' ? (last.content ?? '') : '');
+  };
+  network.model = (preset, prompt) => (preset === 'thread-title' && prompt.includes('ubiquitous') ? 'The word ubiquitous' : '');
+}
+
+function held() {
+  let release!: () => void;
+  const until = new Promise<void>((resolve) => (release = resolve));
+  return { until, release };
+}
+
+async function openStudyAi(from = '/') {
+  await renderRouter('./src/app', { initialUrl: from });
+  await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+  await screen.findByText(QUESTION);
+}
+
+async function send(message: string) {
+  await fireEvent.changeText(screen.getByLabelText('Message'), message);
+  await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+}
+
+const threads = () => db.select().from(content).all().filter((row) => row.contentType === 'thread' && row.userId === user.id);
+
+test('+ opens Study AI, asking what to remember, with the microphone and example requests', async () => {
+  await openStudyAi();
+
+  expect(screen).toHavePathname('/study-ai');
+  expect(screen.getByText(QUESTION)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Dictate' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add the word ubiquitous' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add these: ephemeral, laconic, sanguine' })).toBeVisible();
+});
+
+test('a typed message starts a thread, which syncs, and the reply streams into the conversation', async () => {
+  const server = (network.server = contentServer());
+  const reply = held();
+  model(() => ({ tokens: ['Drafted ', 'a note on ubiquitous.'], until: reply.until }));
+  await openStudyAi();
+
+  await send('Add the word ubiquitous');
+
+  expect(await screen.findByText('Add the word ubiquitous')).toBeVisible();
+  expect(await screen.findByText('Drafted a note on ubiquitous.')).toBeVisible();
+  expect(screen.queryByText(QUESTION)).toBeNull();
+  await act(async () => reply.release());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+  expect(screen.getByText('Drafted a note on ubiquitous.')).toBeVisible();
+  expect(screen.getByRole('header', { name: 'The word ubiquitous' })).toBeVisible();
+
+  expect(threads()).toHaveLength(1);
+  const [thread] = threads();
+  await waitFor(() => expect(server.get(thread.id)).toMatchObject({ contentType: 'thread', name: 'The word ubiquitous' }));
+});
+
+test('Study AI only drafts notes: it asks under the capture-agent preset, offering only decks, tags and draft_note', async () => {
+  model(() => ({ tokens: ['For now I can add notes.'] }));
+  await openStudyAi();
+
+  await send('What is photosynthesis?');
+
+  expect(await screen.findByText('For now I can add notes.')).toBeVisible();
+  expect(asked).toEqual([
+    expect.objectContaining({
+      preset: 'capture-agent',
+      tools: ['get_decks', 'get_tags', 'draft_note'],
+      messages: [expect.objectContaining({ role: 'user', content: 'What is photosynthesis?' })],
+    }),
+  ]);
+});
+
+test('a later message continues the same thread', async () => {
+  model((message) => ({ tokens: [`Heard: ${message}`] }));
+  await openStudyAi();
+
+  await send('Add the word ubiquitous');
+  expect(await screen.findByText('Heard: Add the word ubiquitous')).toBeVisible();
+  await send('Make it simpler');
+
+  expect(await screen.findByText('Heard: Make it simpler')).toBeVisible();
+  expect(screen.getByText('Heard: Add the word ubiquitous')).toBeVisible();
+  expect(threads()).toHaveLength(1);
+  expect(asked.at(-1)!.messages.filter((message) => message.role === 'user').map((message) => message.content)).toEqual([
+    'Add the word ubiquitous',
+    'Make it simpler',
+  ]);
+});
+
+test('a spoken message is sent as heard', async () => {
+  model((message) => ({ tokens: [`Heard: ${message}`] }));
+  await openStudyAi();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+  await waitFor(() => expect(speech.listening).toBe(true));
+  await act(async () => speech.say('Add the word laconic'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+
+  expect(await screen.findByText('Heard: Add the word laconic')).toBeVisible();
+});
+
+test('an example request is sent when tapped', async () => {
+  model((message) => ({ tokens: [`Heard: ${message}`] }));
+  await openStudyAi();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Add these: ephemeral, laconic, sanguine' }));
+
+  expect(await screen.findByText('Heard: Add these: ephemeral, laconic, sanguine')).toBeVisible();
+});
+
+test('a reply that fails says so, and the message can be sent again', async () => {
+  await openStudyAi();
+
+  await send('Add the word ubiquitous');
+
+  expect(await screen.findByText('Study AI couldn’t answer. Try again.')).toBeVisible();
+  model((message) => ({ tokens: [`Heard: ${message}`] }));
+  await send('Add the word ubiquitous');
+  expect(await screen.findByText('Heard: Add the word ubiquitous')).toBeVisible();
+});
+
+test('Write it myself opens the note form, which closes back to the tab', async () => {
+  await openStudyAi('/decks');
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Write it myself' }));
+
+  expect(screen).toHavePathname('/capture');
+  expect(screen.getByRole('header', { name: 'New note' })).toBeVisible();
+  expect(screen.queryByText(/^Offline\./)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  expect(screen).toHavePathname('/decks');
+});
+
+test('offline, + opens the note form, saying AI drafting is off', async () => {
+  setOffline(true);
+  await renderRouter('./src/app', { initialUrl: '/' });
+  await act(async () => {});
+
+  await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+
+  expect(screen).toHavePathname('/capture');
+  expect(screen.getByRole('header', { name: 'New note' })).toBeVisible();
+  expect(await screen.findByText(/^Offline\./)).toBeVisible();
+});

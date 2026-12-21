@@ -127,6 +127,7 @@ test('the note editor opens in the theme chosen', async () => {
   await chooseTheme('Dark');
 
   await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Write it myself' }));
 
   const { document } = await editorPage();
   expect(document.defaultView!.getComputedStyle(document.body).backgroundColor).toBe('rgb(18, 17, 16)');
