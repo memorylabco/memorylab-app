@@ -60,6 +60,13 @@ test('the choice says what each mode does, and saves the one picked without chan
   expect(screen.getByRole('radio', { name: 'Copilot' })).toBeChecked();
   expect(screen.getByText('AI files your new notes in a deck and tags them for you.')).toBeVisible();
   expect(screen.getByText('AI suggests a deck and tags for your new notes, and asks before adding them.')).toBeVisible();
+  // A screen reader reads a radio's label, and hint, but not the text inside it.
+  expect(screen.getByHintText('AI files your new notes in a deck and tags them for you.')).toBe(
+    screen.getByRole('radio', { name: 'Autopilot' }),
+  );
+  expect(screen.getByHintText('AI suggests a deck and tags for your new notes, and asks before adding them.')).toBe(
+    screen.getByRole('radio', { name: 'Copilot' }),
+  );
   await fireEvent.press(screen.getByRole('radio', { name: 'Autopilot' }));
 
   expect(screen.getByRole('radio', { name: 'Autopilot' })).toBeChecked();

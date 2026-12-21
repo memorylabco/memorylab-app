@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { aiMode, changeAiMode } from './aiMode';
 import { allNotes, changeSettings, createNote, documentsToPush, settings } from './content';
 import type { Database } from './database';
-import { syncContent } from './sync';
+import { syncContent, type Request } from './sync';
 import { contentServer, network, serverRequest, type ContentServer } from './test/contentServer';
 import { openDatabase } from './test/nodeDatabase';
 
@@ -140,6 +140,27 @@ describe('a new account', () => {
     network.offline = false;
     await sync(db);
     expect(aiMode(db, user.id)).toBe('autopilot');
+  });
+
+  test('a first sync whose pull fails after its first page still leaves it on Autopilot', async () => {
+    const db = await device();
+    createNote(db, user.id, 'n1', { title: 'Made offline', content: '' });
+    let failed = false;
+    const failingOnce: Request = async (path, init) => {
+      const resumed = path === '/sync/pull' && JSON.parse(String(init.body)).checkpoint.token !== null;
+      if (resumed && !failed) {
+        failed = true;
+        throw new TypeError('Network request failed');
+      }
+      return request(path, init);
+    };
+
+    await expect(syncContent(db, user.id, failingOnce)).rejects.toThrow();
+    await sync(db);
+
+    expect(failed).toBe(true);
+    expect(aiMode(db, user.id)).toBe('autopilot');
+    expect(server.get(settingsId)).toMatchObject({ aiMode: 'autopilot' });
   });
 
   test('a first sync stopped before it finishes saves nothing', async () => {
