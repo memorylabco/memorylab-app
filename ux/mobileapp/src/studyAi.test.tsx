@@ -163,6 +163,17 @@ test('a sent message leaves the field for the next one while its reply streams',
   expect(field()).toBe('Add the word laconic');
 });
 
+test('an example tapped leaves what the user was writing in the field', async () => {
+  model((message) => ({ tokens: [`Heard: ${message}`] }));
+  await openStudyAi();
+
+  await fireEvent.changeText(screen.getByLabelText('Message'), 'The Krebs cycle, in three steps');
+  await fireEvent.press(screen.getByRole('button', { name: 'Add the word ubiquitous' }));
+
+  expect(await screen.findByText('Heard: Add the word ubiquitous')).toBeVisible();
+  expect(field()).toBe('The Krebs cycle, in three steps');
+});
+
 test('a reply that fails says so, and its message is back in the field to send again', async () => {
   await openStudyAi();
 
@@ -212,6 +223,21 @@ test('+ pressed before the phone has said whether it is online waits for it, and
 
   await waitFor(() => expect(screen).toHavePathname('/capture'));
   expect(await screen.findByText(/^Offline\./)).toBeVisible();
+});
+
+test('+ pressed twice while the phone says whether it is online opens one screen, which closes back to the tab', async () => {
+  const state = held();
+  network.stateHeld = state.until;
+  network.offline = true;
+  await render('/decks');
+
+  await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+  await act(async () => state.release());
+  await waitFor(() => expect(screen).toHavePathname('/capture'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+
+  expect(screen).toHavePathname('/decks');
 });
 
 test('offline, + opens the note form, saying AI drafting is off', async () => {
