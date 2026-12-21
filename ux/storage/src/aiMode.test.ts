@@ -108,6 +108,23 @@ describe('a new account', () => {
     expect(server.get(settingsId)).toMatchObject({ aiMode: 'copilot' });
   });
 
+  test('a mode chosen while its first sync waits on the server is kept', async () => {
+    const db = await device();
+    let release = () => {};
+    network.held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    const syncing = sync(db);
+    changeAiMode(db, user.id, 'copilot');
+    network.held = undefined;
+    release();
+    await syncing;
+
+    expect(aiMode(db, user.id)).toBe('copilot');
+    expect(server.get(settingsId)).toMatchObject({ aiMode: 'copilot' });
+  });
+
   test('settings changed on the device before its first sync are kept beside Autopilot', async () => {
     const db = await device();
     changeSettings(db, user.id, { forgotButton: true });

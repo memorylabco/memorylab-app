@@ -46,6 +46,7 @@ export function ChoiceScreen<T>({ title, text, choices, chosen, onChoose, messag
                 key={label}
                 accessibilityRole="radio"
                 accessibilityLabel={label}
+                accessibilityHint={description}
                 accessibilityState={{ checked }}
                 onPress={() => onChoose(value)}
                 style={[
