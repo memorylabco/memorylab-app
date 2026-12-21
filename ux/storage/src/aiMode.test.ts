@@ -125,6 +125,52 @@ describe('a new account', () => {
     expect(server.get(settingsId)).toMatchObject({ aiMode: 'copilot' });
   });
 
+  test('a mode chosen on another device while this one waits on the server wins over this one’s default', async () => {
+    const first = await device();
+    const second = await device();
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let asking = true;
+    const heldAnswer: Request = async (path, init) => {
+      const reply = await request(path, init);
+      if (asking && path === '/sync/pull') {
+        asking = false;
+        await answered;
+      }
+      return reply;
+    };
+
+    const syncing = syncContent(second, user.id, heldAnswer);
+    await vi.waitFor(() => expect(server.pulls).toHaveLength(1));
+    changeAiMode(first, user.id, 'copilot');
+    await sync(first);
+    vi.setSystemTime(Date.now() + 60_000);
+    answer();
+    await syncing;
+    await sync(first);
+
+    expect(server.get(settingsId)).toMatchObject({ aiMode: 'copilot' });
+    expect(aiMode(second, user.id)).toBe('copilot');
+    expect(aiMode(first, user.id)).toBe('copilot');
+  });
+
+  test('a mode chosen on a second device before its first sync wins over the first device’s default', async () => {
+    const first = await device();
+    const second = await device();
+    changeAiMode(second, user.id, 'copilot');
+    vi.setSystemTime(Date.now() + 60_000);
+
+    await sync(first);
+    await sync(second);
+    await sync(first);
+
+    expect(server.get(settingsId)).toMatchObject({ aiMode: 'copilot' });
+    expect(aiMode(first, user.id)).toBe('copilot');
+    expect(aiMode(second, user.id)).toBe('copilot');
+  });
+
   test('settings changed on the device before its first sync are kept beside Autopilot', async () => {
     const db = await device();
     changeSettings(db, user.id, { forgotButton: true });
