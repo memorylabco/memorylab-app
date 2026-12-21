@@ -14,6 +14,8 @@ import { CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
+import { Drafts } from './Drafts';
+import { replacedDrafts } from './draftNotes';
 import { useStudyAi, type StudyAi } from './useStudyAi';
 
 const EXAMPLES = ['Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine', 'How vaccines train the immune system'];
@@ -29,7 +31,7 @@ export function StudyAiScreen() {
   const [text, setText] = useState('');
   const dictation = useDictation((heard) => setText((current) => appendWords(current, heard)));
   const started = ai.history.length > 0 || ai.sending !== null;
-  const canSend = ai.ready && !offline && !ai.sending && !dictation.listening;
+  const canSend = ai.ready && !offline && !ai.busy && !dictation.listening;
 
   const sendField = () => {
     if (canSend && ai.send(text)) setText('');
@@ -145,11 +147,19 @@ function ThreadTitle({ threadId }: { threadId: string | null }) {
 
 function Conversation({ ai }: { ai: StudyAi }) {
   const colors = useColors();
+  const replaced = replacedDrafts(ai.history);
   return (
     <View accessibilityLabel="Conversation" style={styles.conversation}>
-      {ai.history.map((message, index) => (
-        <Said key={index} message={message} />
-      ))}
+      {ai.history.map((message, index) =>
+        message.role === 'assistant' && message.drafts ? (
+          <View key={index} style={styles.drafted}>
+            <Said message={message} />
+            <Drafts drafts={message.drafts} replaced={replaced} ai={ai} />
+          </View>
+        ) : (
+          <Said key={index} message={message} />
+        ),
+      )}
       {ai.sending && (
         <>
           <Said message={{ role: 'user', content: ai.sending.message }} />
@@ -246,6 +256,9 @@ const styles = StyleSheet.create({
   },
   conversation: {
     gap: 14,
+  },
+  drafted: {
+    gap: 10,
   },
   user: {
     alignSelf: 'flex-end',

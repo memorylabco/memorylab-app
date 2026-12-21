@@ -1,4 +1,6 @@
-import { aiClient, createStudyAgent, databaseStorage, threadTitle, type AgentStorage, type ApiFetch } from '@memorylab/agent';
+import { aiClient, createStudyAgent, databaseStorage, threadTitle, type AgentStorage, type ApiFetch, type Draft } from '@memorylab/agent';
+import { createNote, deleteDocument, getDocument, type NoteFields } from '@memorylab/storage';
+import { randomUUID } from 'expo-crypto';
 
 import { appDatabase } from '@/storage/appDatabase';
 import { contentWritten } from '@/storage/useContent';
@@ -29,6 +31,34 @@ export function startStudyAi(userId: string, send: ApiFetch) {
     },
     async dropThread(threadId: string) {
       await storage.write('deleteDocument', userId, threadId);
+    },
+    /** Saves a draft as a note with the fields given, and keeps in the thread that it was saved. */
+    async saveDraft(threadId: string, draft: Draft, fields: NoteFields) {
+      const noteId = randomUUID();
+      createNote(appDatabase(), userId, noteId, fields);
+      contentWritten();
+      try {
+        await agent.markDraft(threadId, draft.id, { status: 'saved', noteId });
+      } catch (error) {
+        deleteDocument(appDatabase(), userId, noteId);
+        contentWritten();
+        throw error;
+      }
+    },
+    async removeDraft(threadId: string, draft: Draft) {
+      await agent.markDraft(threadId, draft.id, { status: 'removed' });
+    },
+    /** Puts a saved or removed draft back as drafted, deleting the note it was saved as. */
+    async undoDraft(threadId: string, draft: Draft) {
+      await agent.markDraft(threadId, draft.id, { status: 'drafted' });
+      if (draft.status !== 'saved' || !getDocument(appDatabase(), userId, draft.noteId)) return;
+      try {
+        deleteDocument(appDatabase(), userId, draft.noteId);
+        contentWritten();
+      } catch (error) {
+        await agent.markDraft(threadId, draft.id, { status: 'saved', noteId: draft.noteId });
+        throw error;
+      }
     },
   };
 }

@@ -211,12 +211,13 @@ test('Edit opens the note form filled in with the draft, and its Save saves the 
   expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ubiquitous');
   expect(editorText()).toBe('Adjective. Found everywhere at once.');
   expect(screen.getByRole('button', { name: 'Deck: Words' })).toBeVisible();
-  expect(screen.getByText('#vocab')).toBeVisible();
-  expect(screen.getByText('What does "ubiquitous" mean?')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Remove tag vocab' })).toBeVisible();
+  expect(within(screen.getByRole('button', { name: 'Edit flashcard' })).getByText('What does "ubiquitous" mean?')).toBeVisible();
   expect(notes()).toHaveLength(1);
 
   await fireEvent.changeText(screen.getByLabelText('Title'), 'Ubiquitous (adj.)');
-  const save = screen.getByRole('button', { name: 'Save' });
+  // The form covers the conversation, whose Save is still in the tree.
+  const save = screen.getAllByRole('button', { name: 'Save' }).at(-1)!;
   await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
   await fireEvent.press(save);
 
@@ -232,6 +233,7 @@ test('the note form opened by Edit closes back to the draft, saving nothing', as
   await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
   await editorPage();
 
+  // The form covers the conversation, whose Close is still in the tree.
   await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
 
   expect(await (await draft('Ubiquitous')).findByRole('button', { name: 'Save' })).toBeEnabled();
