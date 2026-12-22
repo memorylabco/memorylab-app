@@ -81,3 +81,8 @@ const phrases: Record<ConnectionRelation, string> = {
 export function connectionSentence(from: string, relation: ConnectionRelation | null, to: string): string {
   return `${from} ${relation ? phrases[relation] : 'is connected to'} ${to}`;
 }
+
+/** The question for the connection's end that is the due note, with the other end, the neighbour, as its cue. */
+export function relateQuestion(connection: Connection, dueNoteId: string, neighbourTitle: string): string {
+  return '';
+}
