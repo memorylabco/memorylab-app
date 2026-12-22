@@ -1,5 +1,5 @@
 import { localDate, reviewDocument, schedulingSettings } from '@memorylab/core';
-import { createDocument, deleteDocument, saveRating, updateDocument } from '@memorylab/storage';
+import { createDocument, deleteDocument, saveConnection, saveRating, updateDocument } from '@memorylab/storage';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -14,7 +14,7 @@ const progress = () => screen.findByText(/^\d+ of \d+$/);
 const showsProgress = (text: string) => waitFor(() => expect(screen.getByText(/^\d+ of \d+$/)).toHaveTextContent(text));
 const panel = () => screen.findByRole('dialog', { name: 'Edit note' });
 const panelClosed = () => waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit note' })).not.toBeInTheDocument());
-const card = () => screen.getByRole('article', { name: /^(Flashcard|Cloze|Note|Explain)$/ });
+const card = () => screen.getByRole('article', { name: /^(Flashcard|Cloze|Note|Explain|Relate)$/ });
 const rateButton = (rating: string) => screen.getByRole('button', { name: new RegExp(`^${rating}\\b`) });
 const done = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: /^Done · back to card/ }));
 // Saves wait for a pause in typing, so a check for one waits longer than Testing Library's default second.
@@ -132,6 +132,29 @@ describe('the edit panel', () => {
     expect(within(edit).queryByRole('textbox', { name: 'Front' })).not.toBeInTheDocument();
     expect(within(edit).queryByText(/has no cards/)).not.toBeInTheDocument();
     expect(within(edit).getByText('This card asks for the note as written.')).toBeInTheDocument();
+  });
+
+  it('edits only the note on a card asking through a connection, and Done asks the same connection again', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Spaced repetition', flashcard: { front: 'What makes reviews stick?', back: 'Spacing' } });
+    const neighbour = app.note({ title: 'Forgetting curve' });
+    saveConnection(app.db, app.userId, { fromNoteId: neighbour, toNoteId: id, relation: 'causes' });
+    for (const daysAgo of [2, 1])
+      createDocument(app.db, reviewDocument(app.userId, id, 'Easy', new Date(Date.now() - daysAgo * day), { kind: 'flashcard' }));
+    app.open(`/revision/session?notes=${id}`);
+    await screen.findByRole('article', { name: 'Relate' });
+
+    await user.keyboard('e');
+    const edit = await panel();
+    expect(await within(edit).findByRole('textbox', { name: 'Note' })).toBeInTheDocument();
+    expect(within(edit).queryByRole('textbox', { name: 'Front' })).not.toBeInTheDocument();
+    expect(within(edit).getByText('This card asks for the note as written.')).toBeInTheDocument();
+    await done(user);
+    await panelClosed();
+
+    const relate = screen.getByRole('article', { name: 'Relate' });
+    expect(within(relate).getByText('What does Forgetting curve lead to?')).toBeInTheDocument();
   });
 
   it('doesn’t open with E while you type in a field', async () => {

@@ -175,25 +175,119 @@ describe('the exercise a card asks', () => {
     expect(todaysReview(app, id)).toMatchObject({ rating: 'Easy', exercise: 'explain' });
   });
 
-  it('asks a note known well on its own, as exercises on its connections aren’t asked yet', async () => {
+  it('asks a note known well on its own when it has no connections', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
     const id = app.note({ title: 'Spaced repetition', content: 'Reviews spread out over time.' });
-    const neighbour = app.note({ title: 'Forgetting curve' });
-    saveConnection(app.db, app.userId, { fromNoteId: neighbour, toNoteId: id, relation: 'causes' });
     asked(app, id, 'Easy', 2, 'recall');
     asked(app, id, 'Easy', 1, 'explain');
     app.open(`/revision/session?notes=${id}`);
 
     const note = await screen.findByRole('article', { name: 'Note' });
     expect(within(note).getByText('Spaced repetition')).toBeInTheDocument();
-    expect(within(note).queryByText('Forgetting curve')).not.toBeInTheDocument();
     await reveal(user);
-    expect(within(note).getByText('Reviews spread out over time.')).toBeInTheDocument();
     await user.click(rateButton('Easy'));
 
     await screen.findByRole('heading', { name: 'Session complete' });
     expect(todaysReview(app, id)).toMatchObject({ exercise: 'recall', connectionId: null });
+  });
+});
+
+describe('a card asking through a connection', () => {
+  const knownWell = (app: ReturnType<typeof revisionApp>, id: string) =>
+    [2, 1].forEach((daysAgo) =>
+      createDocument(app.db, reviewDocument(app.userId, id, 'Easy', new Date(Date.now() - daysAgo * day), { kind: 'recall' })),
+    );
+  const todaysReview = (app: ReturnType<typeof revisionApp>, id: string) => app.stored(`review-${id}-${localDate(new Date())}`);
+
+  it('shows the neighbour and the connection’s question for the due note, then the note and why they connect', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Spaced repetition', content: 'Reviews spread out over time.' });
+    const neighbour = app.note({ title: 'Forgetting curve', reviewData: { nextReviewDate: new Date(Date.now() + 5 * day).toISOString() } });
+    const { id: connectionId } = saveConnection(app.db, app.userId, {
+      fromNoteId: neighbour,
+      toNoteId: id,
+      relation: 'causes',
+      reason: 'Spacing reviews counters the forgetting the curve shows.',
+      fromQuestion: 'What does spacing reviews work against?',
+      toQuestion: 'The forgetting curve: what technique does it lead to?',
+    });
+    knownWell(app, id);
+    app.open(`/revision/session?notes=${id}`);
+
+    const relate = await screen.findByRole('article', { name: 'Relate' });
+    expect(within(relate).getByText('Forgetting curve')).toBeInTheDocument();
+    expect(within(relate).getByText('The forgetting curve: what technique does it lead to?')).toBeInTheDocument();
+    expect(within(relate).queryByText(/Spaced repetition/)).not.toBeInTheDocument();
+    expect(within(relate).queryByText('Reviews spread out over time.')).not.toBeInTheDocument();
+    expect(within(relate).queryByText(/counters the forgetting/)).not.toBeInTheDocument();
+
+    await reveal(user);
+    expect(within(relate).getByText('Spaced repetition')).toBeInTheDocument();
+    expect(within(relate).getByText('Reviews spread out over time.')).toBeInTheDocument();
+    expect(within(relate).getByText('Spacing reviews counters the forgetting the curve shows.')).toBeInTheDocument();
+    await user.click(rateButton('Easy'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(todaysReview(app, id)).toMatchObject({ rating: 'Easy', exercise: 'relate', connectionId });
+    expect(app.stored(id)!.reviewData.lastReviewDate).toBeDefined();
+  });
+
+  it('moves only the due note’s schedule, not its neighbour’s', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Spaced repetition' });
+    const neighbourReviewData = { nextReviewDate: new Date(Date.now() + 5 * day).toISOString() };
+    const neighbour = app.note({ title: 'Forgetting curve', reviewData: neighbourReviewData });
+    saveConnection(app.db, app.userId, { fromNoteId: neighbour, toNoteId: id, relation: 'causes' });
+    knownWell(app, id);
+    const before = app.stored(id)!.reviewData;
+    app.open(`/revision/session?notes=${id}`);
+
+    await screen.findByRole('article', { name: 'Relate' });
+    await reveal(user);
+    await user.click(rateButton('Hard'));
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(app.stored(id)!.reviewData).not.toEqual(before);
+    expect(app.stored(neighbour)!.reviewData).toEqual(neighbourReviewData);
+    expect(todaysReview(app, neighbour)).toBeUndefined();
+  });
+
+  it('words the question from the connection’s type and direction when it holds none, and shows no reason it lacks', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Forgetting curve', content: 'Memory fades fast at first.' });
+    const neighbour = app.note({ title: 'Spaced repetition' });
+    saveConnection(app.db, app.userId, { fromNoteId: id, toNoteId: neighbour, relation: 'causes' });
+    knownWell(app, id);
+    app.open(`/revision/session?notes=${id}`);
+
+    const relate = await screen.findByRole('article', { name: 'Relate' });
+    expect(within(relate).getByText('What leads to Spaced repetition?')).toBeInTheDocument();
+    await reveal(user);
+    expect(within(relate).getByText('Memory fades fast at first.')).toBeInTheDocument();
+    expect(within(relate).queryByText(/Why they connect/)).not.toBeInTheDocument();
+  });
+
+  it('asks the note on its own again after a Hard rating through its connection', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Spaced repetition' });
+    const neighbour = app.note({ title: 'Forgetting curve' });
+    saveConnection(app.db, app.userId, { fromNoteId: neighbour, toNoteId: id, relation: 'causes' });
+    knownWell(app, id);
+    const first = app.open(`/revision/session?notes=${id}`);
+    await screen.findByRole('article', { name: 'Relate' });
+    await reveal(user);
+    await user.click(rateButton('Hard'));
+    await screen.findByRole('heading', { name: 'Session complete' });
+    first.unmount();
+
+    app.open(`/revision/session?notes=${id}`);
+
+    expect(await screen.findByRole('article', { name: /^(Note|Explain)$/ })).toBeInTheDocument();
   });
 });
 
