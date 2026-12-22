@@ -12,6 +12,8 @@ import { fonts, useColors } from '@/theme';
 
 type Props = { noteId: string; title: string };
 
+const stop = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
+
 /** The note's connections, each opening the note at its other end, with a way to remove each and to add one. */
 export function NoteConnections({ noteId, title }: Props) {
   const colors = useColors();
@@ -28,22 +30,22 @@ export function NoteConnections({ noteId, title }: Props) {
       {connections.length === 0 && <Text style={[styles.empty, { color: colors.secondary }]}>No connections yet.</Text>}
       {connections.map((connection) => {
         const [from, to] = connection.fromNoteId === noteId ? [title, connection.title] : [connection.title, title];
+        const sentence = connectionSentence(from, connection.relation, to);
+        const madeBy = connection.madeBy === 'person' ? 'Connected by you' : 'Connected by AI';
         return (
           <View key={connection.id} style={[styles.row, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Pressable
               accessibilityRole="link"
-              accessibilityLabel={connection.title}
+              accessibilityLabel={[connection.title, sentence, connection.reason ?? '', madeBy].filter(Boolean).map(stop).join(' ')}
               onPress={() => router.push({ pathname: '/note/[id]', params: { id: connection.noteId } })}
               style={styles.text}
             >
               <Text numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
                 {connection.title}
               </Text>
-              <Text style={[styles.sentence, { color: colors.onChip }]}>{connectionSentence(from, connection.relation, to)}</Text>
+              <Text style={[styles.sentence, { color: colors.onChip }]}>{sentence}</Text>
               {connection.reason && <Text style={[styles.reason, { color: colors.secondary }]}>{connection.reason}</Text>}
-              <Text style={[styles.madeBy, { color: colors.secondary }]}>
-                {connection.madeBy === 'person' ? 'Connected by you' : 'Connected by AI'}
-              </Text>
+              <Text style={[styles.madeBy, { color: colors.secondary }]}>{madeBy}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"

@@ -7,6 +7,7 @@ import {
   connectionCandidates,
   findRelatedNotes,
   listedConnections,
+  notesWithIds,
   saveConnection,
   searchNotes,
   type ConnectionCandidate,
@@ -23,6 +24,8 @@ import { fonts, useColors } from '@/theme';
 
 const none: ConnectionCandidate[] = [];
 
+const isLiveNote = (db: Database, userId: string, id: string) => notesWithIds(db, userId, [id]).length > 0;
+
 /** Picks a note to connect the note to, from those related by meaning while online, or by searching. */
 export default function ConnectScreen() {
   const colors = useColors();
@@ -36,18 +39,27 @@ export default function ConnectScreen() {
   const query = text.trim();
   const [relatedIds, setRelatedIds] = useState<string[]>([]);
 
+  const there = useContent(useCallback((db: Database, user: string) => isLiveNote(db, user, id), [id]));
+
   useEffect(() => {
-    if (online !== 'online') return;
+    if (online !== 'online' || !there) return;
+    let current = true;
+    setRelatedIds([]);
     const asking = new AbortController();
     const exclude = listedConnections(appDatabase(), userId, id).map((connection) => connection.noteId);
     findRelatedNotes(auth.authorizedFetch, { noteId: id, exclude }, asking.signal).then(
-      (notes) => setRelatedIds(notes.map((note) => note.id)),
+      (notes) => {
+        if (current) setRelatedIds(notes.map((note) => note.id));
+      },
       // Related notes are a help: without them the search still finds every note.
       () => {},
     );
-    return () => asking.abort();
+    return () => {
+      current = false;
+      asking.abort();
+    };
     // Asked once each time the phone comes online, not again when the sign-in refreshes.
-  }, [online, id, userId]);
+  }, [online, id, userId, there]);
 
   const related = useContent(
     useCallback((db: Database, user: string) => connectionCandidates(db, user, id, relatedIds), [id, relatedIds]),
@@ -60,9 +72,13 @@ export default function ConnectScreen() {
     ),
   );
 
+  const close = () => goBack(router, { pathname: '/note/[id]', params: { id } });
   const pick = (other: string) => {
-    write((db, user) => saveConnection(db, user, { fromNoteId: id, toNoteId: other }));
-    goBack(router, { pathname: '/note/[id]', params: { id } });
+    write((db, user) => {
+      // A sync can delete or archive the note between showing the picker and the pick.
+      if (isLiveNote(db, user, id)) saveConnection(db, user, { fromNoteId: id, toNoteId: other });
+    });
+    close();
   };
 
   return (
@@ -71,7 +87,7 @@ export default function ConnectScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close"
-          onPress={() => goBack(router, { pathname: '/note/[id]', params: { id } })}
+          onPress={close}
           style={[styles.close, { backgroundColor: colors.card, borderColor: colors.border }]}
         >
           <CloseIcon color={colors.ink} />
@@ -81,37 +97,43 @@ export default function ConnectScreen() {
         </Text>
         <View style={styles.close} />
       </View>
-      <View style={styles.bar}>
-        <View style={[styles.field, { backgroundColor: colors.card, borderColor: colors.ink }]}>
-          <SearchIcon color={colors.secondary} size={18} />
-          <TextField
-            accessibilityLabel="Search your notes"
-            placeholder="Search your notes"
-            placeholderTextColor={colors.secondary}
-            autoCorrect={false}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-            value={text}
-            onChangeText={setText}
-            style={[styles.input, { color: colors.ink }]}
-          />
-        </View>
-      </View>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-        {query !== '' ? (
-          matches.length > 0 ? (
-            <Candidates label={`Notes matching “${query}”`} heading="Notes" notes={matches} onPick={pick} />
-          ) : (
-            <Text style={[styles.message, { color: colors.secondary }]}>No notes to connect match “{query}”.</Text>
-          )
-        ) : online === 'offline' ? (
-          <Text style={[styles.message, { color: colors.secondary }]}>Related by meaning shows when you’re online.</Text>
-        ) : related.length > 0 ? (
-          <Candidates label="Related by meaning" heading="Related by meaning" notes={related} onPick={pick} />
-        ) : (
-          <Text style={[styles.message, { color: colors.secondary }]}>Search for a note to connect.</Text>
-        )}
-      </ScrollView>
+      {!there ? (
+        <Text style={[styles.message, styles.missing, { color: colors.secondary }]}>This note isn’t on this phone.</Text>
+      ) : (
+        <>
+          <View style={styles.bar}>
+            <View style={[styles.field, { backgroundColor: colors.card, borderColor: colors.ink }]}>
+              <SearchIcon color={colors.secondary} size={18} />
+              <TextField
+                accessibilityLabel="Search your notes"
+                placeholder="Search your notes"
+                placeholderTextColor={colors.secondary}
+                autoCorrect={false}
+                returnKeyType="search"
+                clearButtonMode="while-editing"
+                value={text}
+                onChangeText={setText}
+                style={[styles.input, { color: colors.ink }]}
+              />
+            </View>
+          </View>
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            {query !== '' ? (
+              matches.length > 0 ? (
+                <Candidates label={`Notes matching “${query}”`} heading="Notes" notes={matches} onPick={pick} />
+              ) : (
+                <Text style={[styles.message, { color: colors.secondary }]}>No notes to connect match “{query}”.</Text>
+              )
+            ) : online === 'offline' ? (
+              <Text style={[styles.message, { color: colors.secondary }]}>Related by meaning shows when you’re online.</Text>
+            ) : related.length > 0 ? (
+              <Candidates label="Related by meaning" heading="Related by meaning" notes={related} onPick={pick} />
+            ) : (
+              <Text style={[styles.message, { color: colors.secondary }]}>Search for a note to connect.</Text>
+            )}
+          </ScrollView>
+        </>
+      )}
     </SafeAreaView>
   );
 }
@@ -238,5 +260,9 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 15,
     paddingHorizontal: 4,
+  },
+  missing: {
+    paddingHorizontal: 24,
+    paddingTop: 16,
   },
 });
