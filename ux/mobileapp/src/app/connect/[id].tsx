@@ -75,8 +75,10 @@ export default function ConnectScreen() {
   const close = () => goBack(router, { pathname: '/note/[id]', params: { id } });
   const pick = (other: string) => {
     write((db, user) => {
-      // A sync can delete or archive the note between showing the picker and the pick.
-      if (isLiveNote(db, user, id)) saveConnection(db, user, { fromNoteId: id, toNoteId: other });
+      // A sync can delete either note, or connect them, between showing the picker and the pick.
+      if (isLiveNote(db, user, id) && connectionCandidates(db, user, id, [other]).length > 0) {
+        saveConnection(db, user, { fromNoteId: id, toNoteId: other });
+      }
     });
     close();
   };
