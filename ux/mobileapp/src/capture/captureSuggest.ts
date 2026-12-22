@@ -5,6 +5,8 @@ import type { Cloze, Flashcard } from './draft';
 export type CaptureSuggestion = { flashcard: Flashcard | null; cloze: Cloze | null; deckId: string | null; tags: string[] };
 
 export type CaptureInput = {
+  /** The note's id, which leaves it out of the notes its deck is picked from. */
+  noteId?: string;
   kind: 'flashcard' | 'cloze' | null;
   title: string;
   content: string;
