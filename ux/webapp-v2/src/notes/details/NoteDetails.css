@@ -393,10 +393,21 @@
 
 .note-connection p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .note-connection-note {
   align-self: flex-start;
+  max-width: 100%;
+  height: auto;
+  min-height: 32px;
+  padding-block: var(--space-6);
+  border-radius: var(--radius-14);
+  overflow-wrap: anywhere;
+}
+
+.note-connection-note svg {
+  flex-shrink: 0;
 }
 
 .note-panel .note-tag-add {

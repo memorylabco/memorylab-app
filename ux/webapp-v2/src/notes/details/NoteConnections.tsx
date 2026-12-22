@@ -64,7 +64,7 @@ export function NoteConnections({ userId, id, title, onFailed }: Props) {
           </button>
         }
       >
-        <Candidates userId={userId} id={id} listed={listed ?? []} onChoose={connect} />
+        <Candidates userId={userId} id={id} listed={listed} onChoose={connect} />
       </Popover>
     </section>
   );
@@ -108,17 +108,18 @@ function Connection({
   );
 }
 
-/** The note's nearest notes in meaning on the content API, while online, or none where it finds none. */
-function useRelated(userId: string, id: string, exclude: string[]): string[] {
+/** The note's nearest notes in meaning on the content API but those excluded, while online, or none where it finds none. */
+function useRelated(userId: string, id: string, exclude: string[] | undefined): string[] {
   const { user } = useAuth();
   const online = useOnline();
   const [found, setFound] = useState<string[]>([]);
   const asker = online && user?.id === userId ? user : undefined;
-  // Asked once each time the picker opens.
-  const [excluded] = useState(exclude);
+  // Asked once each time the picker opens, once the notes to exclude are known.
+  const [excluded, setExcluded] = useState(exclude);
+  if (excluded === undefined && exclude !== undefined) setExcluded(exclude);
 
   useEffect(() => {
-    if (!asker) return;
+    if (!asker || !excluded) return;
     const controller = new AbortController();
     findRelatedNotes(authorisedFetch(contentApiUrl, asker.idToken), { noteId: id, exclude: excluded }, controller.signal).then(
       (notes) => setFound(notes.map((note) => note.id)),
@@ -138,23 +139,26 @@ function Candidates({
 }: {
   userId: string;
   id: string;
-  listed: ListedConnection[];
+  /** Undefined until read. */
+  listed: ListedConnection[] | undefined;
   onChoose: (note: ConnectionCandidate) => void;
 }) {
   const [query, setQuery] = useState('');
   const related = useRelated(
     userId,
     id,
-    listed.map((connection) => connection.noteId),
+    listed?.map((connection) => connection.noteId),
   );
   const { data: notes } = useQuery('allNotes', userId);
   const { data: byMeaning } = useQuery('connectionCandidates', userId, id, related);
   const wanted = fold(query.trim());
   const meaning = (byMeaning ?? []).filter((note) => fold(note.title).includes(wanted));
   const shown = new Set(meaning.map((note) => note.id));
-  const matches = notes ? titleMatches(notes, query, BY_TITLE + listed.length + 1 + shown.size).map((note) => note.id) : [];
+  const matches = notes ? titleMatches(notes, query, BY_TITLE + (listed?.length ?? 0) + 1 + shown.size).map((note) => note.id) : [];
   const { data: byTitle } = useQuery('connectionCandidates', userId, id, matches);
-  const titled = (byTitle ?? []).filter((note) => !shown.has(note.id)).slice(0, BY_TITLE);
+  // Until the matches are read, the last read is of what was typed before.
+  const current = new Set(matches);
+  const titled = (byTitle ?? []).filter((note) => current.has(note.id) && !shown.has(note.id)).slice(0, BY_TITLE);
 
   return (
     <Combobox
