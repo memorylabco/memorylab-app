@@ -134,7 +134,8 @@ test('a note known well is asked through its connection with no network: the nei
   expect(getDocument(db, user.id, 'curve')?.reviewData).toEqual({ ...dueReview, nextReviewDate: '2026-04-01T09:00:00.000Z' });
   expect(reviewOf('spaced')).toMatchObject({ exercise: 'relate', connectionId: link.id });
   expect(reviewOf('curve')).toBeUndefined();
-  expect(network.requests).toEqual([]);
+  // The only requests are the sync's tries to push the rating, which fail offline.
+  expect(network.requests.filter((request) => !request.url.pathname.endsWith('/sync/push'))).toEqual([]);
 });
 
 test('a connection with no question for the due note’s end asks it in words for its type and direction', async () => {
@@ -193,4 +194,24 @@ test('Edit note on a card asked through a connection edits the due note, and the
   await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
   expect(screen.getByRole('header', { name: 'Spacing effect' })).toBeVisible();
   expect(getDocument(db, user.id, 'spaced')?.title).toBe('Spacing effect');
+});
+
+test('a card asked through a connection, shown as a note from its menu, can be asked through the connection again', async () => {
+  note('spaced', 'Spaced repetition');
+  note('curve', 'Forgetting curve', { reviewData: { ...dueReview, nextReviewDate: '2026-04-01T09:00:00.000Z' } });
+  const link = synced({ fromNoteId: 'curve', toNoteId: 'spaced', relation: 'causes' });
+  knownWell('spaced');
+
+  await startSession();
+  await fireEvent.press(screen.getByRole('button', { name: 'More options' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Show as note' }));
+  expect(screen.getByRole('header', { name: 'Spaced repetition' })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'More options' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Show as relate' }));
+
+  expect(screen.getByText('What does Forgetting curve lead to?')).toBeVisible();
+  expect(screen.queryByText('Spaced repetition')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Hard/ }));
+  expect(reviewOf('spaced')).toMatchObject({ exercise: 'relate', connectionId: link.id });
 });
