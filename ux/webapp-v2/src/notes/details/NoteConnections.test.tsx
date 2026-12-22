@@ -104,6 +104,19 @@ describe('a note’s connections', () => {
     await waitFor(async () => expect(await listed()).toEqual(['ATP synthase']));
     expect(app.stored(ai.id)).toMatchObject({ ...describedByAi, state: 'removed', _deleted: false });
   });
+
+  it('say when a removal could not be saved, and stay listed', async () => {
+    const user = userEvent.setup();
+    const app = connectionsApp();
+    app.connect({ fromNoteId: 'n1', toNoteId: 'n2', ...describedByAi });
+    app.open('/notes/n1');
+    app.refuseNext('removeConnection');
+
+    await user.click(await within(await connections()).findByRole('button', { name: 'Remove connection to Krebs cycle' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Memory Lab couldn’t save that change. Try again.');
+    expect(await listed()).toEqual(['Krebs cycle']);
+  });
 });
 
 describe('connecting a note', () => {
