@@ -1,5 +1,6 @@
 export * from './asrs';
 export { aiModeOf, type AiMode } from './aiMode';
+export { fileNewNote, type Filing, type NewNoteFiling } from './newNoteFiling';
 export * from './fsrs';
 export * from './connections';
 export * from './connectionGraph';
