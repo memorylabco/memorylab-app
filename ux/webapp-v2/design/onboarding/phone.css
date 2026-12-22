@@ -1,0 +1,752 @@
+/* The phone's colours (ux/mobileapp/src/theme.ts) and its sign-in screens' own (ux/mobileapp/src/auth/ui.tsx). */
+:root {
+  --p-background: #f6f5f2;
+  --p-ink: #1c1a17;
+  --p-secondary: #5e5850;
+  --p-card: #ffffff;
+  --p-border: #e4e0d9;
+  --p-accent: #fba73b;
+  --p-accent-tint: #fef1de;
+  --p-on-accent-tint: #1c1a17;
+  --p-link: #a3560a;
+  --p-divider: #eeeae4;
+  --p-sunken: #ece8e2;
+  --p-chip: #f1eee9;
+  --p-on-chip: #3b3631;
+  --p-on-accent: #2a1a05;
+  --p-picked: #fff8ee;
+  --p-radio: #a8a096;
+  --p-scrim: rgba(28, 26, 23, 0.45);
+  --p-strong-border: #c9c2b8;
+  --p-body: #3b3631;
+  --p-alert: #f2f2f2;
+  --p-alert-ink: #000000;
+  --p-alert-line: rgba(60, 60, 67, 0.29);
+  --p-alert-button: #007aff;
+
+  --p-auth-background: #1c1a17;
+  --p-auth-surface: #2e2a25;
+  --p-auth-border: #4a443d;
+  --p-auth-text: #ffffff;
+  --p-auth-muted: #cfc9c0;
+  --p-auth-faint: #b5ada3;
+
+  --p-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --p-body-font: 'Open Sans', system-ui, sans-serif;
+}
+
+:root[data-theme='dark'] {
+  --p-background: #121110;
+  --p-ink: #f3efea;
+  --p-secondary: #b5ada3;
+  --p-card: #1e1c1a;
+  --p-border: #34302b;
+  --p-accent-tint: #3a2a14;
+  --p-on-accent-tint: #fbc57a;
+  --p-link: #fbc57a;
+  --p-divider: #2a2723;
+  --p-sunken: #26231f;
+  --p-chip: #2a2723;
+  --p-on-chip: #d9d2c8;
+  --p-picked: #2a2116;
+  --p-radio: #7a7268;
+  --p-scrim: rgba(0, 0, 0, 0.6);
+  --p-strong-border: #4a443d;
+  --p-body: #dcd6ce;
+  --p-alert: #252525;
+  --p-alert-ink: #ffffff;
+  --p-alert-line: rgba(84, 84, 88, 0.65);
+  --p-alert-button: #0a84ff;
+}
+
+.ph {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 390px;
+  height: 844px;
+  overflow: hidden;
+  background: var(--p-background);
+  color: var(--p-ink);
+  font-family: var(--p-body-font);
+}
+
+.ph * {
+  box-sizing: border-box;
+}
+
+.ph h1,
+.ph p {
+  margin: 0;
+}
+
+.ph-status {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  height: 54px;
+  padding: 6px 30px 0 42px;
+  font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.ph-status-icons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ph-screen {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 24px 16px;
+}
+
+.ph-home-indicator {
+  flex-shrink: 0;
+  align-self: center;
+  width: 134px;
+  height: 5px;
+  margin: 8px 0 13px;
+  border-radius: 3px;
+  background: currentColor;
+}
+
+.ph-title {
+  font-family: var(--p-display);
+  font-weight: 800;
+  font-size: 28px;
+  line-height: 34px;
+  letter-spacing: -0.5px;
+}
+
+.ph-text {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--p-secondary);
+}
+
+.ph-hint {
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--p-secondary);
+}
+
+/* Sign-in: dark in both themes, as on the phone. */
+.ph-auth {
+  background: var(--p-auth-background);
+  color: var(--p-auth-text);
+}
+
+.ph-auth-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 28px;
+}
+
+.ph-auth-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 26px;
+  background: var(--p-auth-surface);
+  color: var(--p-accent);
+}
+
+.ph-auth-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ph-auth-heading h1 {
+  font-family: var(--p-display);
+  font-weight: 800;
+  font-size: 38px;
+  line-height: 44px;
+  letter-spacing: -1px;
+}
+
+.ph-auth-heading p {
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--p-auth-muted);
+}
+
+.ph-auth-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ph-auth-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 54px;
+  border: 1px solid var(--p-auth-border);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--p-auth-text);
+  font-family: var(--p-body-font);
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.ph-auth-button[data-variant='light'] {
+  border-color: var(--p-auth-text);
+  background: var(--p-auth-text);
+  color: var(--p-auth-background);
+}
+
+.ph-auth-button[data-variant='filled'] {
+  background: var(--p-auth-surface);
+}
+
+.ph-auth-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--p-auth-text);
+  color: var(--p-auth-background);
+  font-family: var(--p-display);
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.ph-auth-small {
+  margin-top: 8px !important;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--p-auth-faint);
+}
+
+.ph-auth-small u {
+  color: var(--p-auth-text);
+}
+
+/* First sync */
+.ph-sync {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+}
+
+.ph-sync-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--p-secondary);
+}
+
+.ph-sync-count span {
+  font-family: var(--p-display);
+  font-weight: 800;
+  font-size: 48px;
+  line-height: 56px;
+  color: var(--p-ink);
+}
+
+.ph-sync-account {
+  padding-top: 14px;
+  border-top: 1px solid var(--p-divider);
+  font-size: 13px;
+  text-align: center;
+  color: var(--p-secondary);
+}
+
+.ph-sync-account strong {
+  color: var(--p-link);
+}
+
+/* Onboarding steps */
+.ph-top {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+}
+
+.ph-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.ph-dots span {
+  width: 22px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--p-sunken);
+}
+
+.ph-dots span[data-on] {
+  background: var(--p-accent);
+}
+
+.ph-skip {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--p-secondary);
+}
+
+.ph-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  padding: 8px 0 16px;
+  overflow-y: auto;
+}
+
+.ph-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ph-primary,
+.ph-secondary {
+  height: 54px;
+  border: none;
+  border-radius: 16px;
+  font-family: var(--p-body-font);
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.ph-primary {
+  background: var(--p-accent);
+  color: var(--p-on-accent);
+}
+
+.ph-primary:disabled {
+  background: var(--p-sunken);
+  color: var(--p-secondary);
+}
+
+.ph-secondary {
+  background: transparent;
+  color: var(--p-ink);
+}
+
+.ph-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ph-logo-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+  background: var(--p-accent);
+  color: #1c1a17;
+}
+
+.ph-features {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ph-features li {
+  display: flex;
+  gap: 14px;
+}
+
+.ph-features li > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--p-secondary);
+}
+
+.ph-features strong {
+  font-size: 15px;
+  color: var(--p-ink);
+}
+
+.ph-feature-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--p-accent-tint);
+  color: var(--p-on-accent-tint);
+}
+
+.ph-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ph-mode {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--p-border);
+  border-radius: 18px;
+  background: var(--p-card);
+}
+
+.ph-mode[data-on] {
+  border-color: var(--p-accent);
+  background: var(--p-picked);
+}
+
+.ph-radio {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border: 2px solid var(--p-radio);
+  border-radius: 10px;
+}
+
+.ph-mode[data-on] .ph-radio {
+  border: 6px solid var(--p-ink);
+}
+
+.ph-mode-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--p-body);
+}
+
+.ph-mode-text strong {
+  font-size: 16px;
+  color: var(--p-ink);
+}
+
+.ph-mode-text .ob-preview {
+  margin-top: 4px;
+}
+
+.ph-either {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--p-secondary);
+}
+
+.ph-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ph-chip {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--p-border);
+  border-radius: 999px;
+  background: var(--p-card);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.ph-chip[data-on] {
+  border-color: var(--p-ink);
+  background: var(--p-ink);
+  color: var(--p-background);
+  font-weight: 700;
+}
+
+.ph-field {
+  display: flex;
+  align-items: center;
+  height: 50px;
+  padding: 0 14px;
+  border: 1px solid var(--p-border);
+  border-radius: 14px;
+  background: var(--p-card);
+  font-size: 15px;
+  color: var(--p-secondary);
+}
+
+.ph-wheel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 0;
+  border: 1px solid var(--p-border);
+  border-radius: 18px;
+  background: var(--p-card);
+}
+
+.ph-wheel-band {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  right: 12px;
+  height: 36px;
+  margin-top: -18px;
+  border-radius: 10px;
+  background: var(--p-chip);
+}
+
+.ph-wheel-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px 48px 48px;
+  height: 36px;
+  align-items: center;
+  font-size: 21px;
+  text-align: center;
+}
+
+.ph-wheel-row[data-distance='1'] {
+  opacity: 0.45;
+  font-size: 18px;
+}
+
+.ph-wheel-row[data-distance='2'] {
+  opacity: 0.2;
+  font-size: 15px;
+}
+
+.ph-notification {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 20px;
+  background: var(--p-chip);
+  font-size: 14px;
+  line-height: 19px;
+}
+
+.ph-notification-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--p-accent);
+  color: #1c1a17;
+}
+
+.ph-notification-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.ph-notification-top {
+  display: flex;
+  justify-content: space-between;
+}
+
+.ph-notification-top span {
+  font-size: 13px;
+  color: var(--p-secondary);
+}
+
+/* iOS's system alert over the screen that asked */
+.ph-under-alert {
+  position: relative;
+  width: 390px;
+  height: 844px;
+}
+
+.ph-alert-scrim {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.ph-alert {
+  width: 270px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--p-alert);
+  color: var(--p-alert-ink);
+  font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  text-align: center;
+}
+
+.ph-alert-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 19px 16px 17px;
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.ph-alert-text strong {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.ph-alert-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 0.5px solid var(--p-alert-line);
+  font-size: 17px;
+  color: var(--p-alert-button);
+}
+
+.ph-alert-buttons span {
+  padding: 11px 0;
+}
+
+.ph-alert-buttons span + span {
+  border-left: 0.5px solid var(--p-alert-line);
+  font-weight: 600;
+}
+
+/* Study AI from +, as on the phone */
+.ph-ai-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -24px;
+  padding: 8px 12px;
+  border-bottom: 0.5px solid var(--p-border);
+  font-size: 15px;
+}
+
+.ph-ai-close,
+.ph-ai-close-space {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+}
+
+.ph-ai-close {
+  border: 0.5px solid var(--p-border);
+  background: var(--p-card);
+}
+
+.ph-ai-welcome {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+
+.ph-ai-examples {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ph-ai-examples span {
+  padding: 8px 14px;
+  border: 1px solid var(--p-border);
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.ph-ai-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 -24px;
+  padding: 12px 16px 0;
+  border-top: 0.5px solid var(--p-border);
+}
+
+.ph-ai-field {
+  min-height: 48px;
+  padding: 13px 14px;
+  border: 1px solid var(--p-border);
+  border-radius: 16px;
+  background: var(--p-card);
+  font-size: 15px;
+  color: var(--p-secondary);
+}
+
+.ph-ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ph-ai-mic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  background: var(--p-accent);
+  color: var(--p-on-accent);
+}
+
+.ph-ai-plain {
+  padding: 8px 12px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.ph-ai-spacer {
+  flex: 1;
+}
+
+.ph-ai-send {
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: var(--p-sunken);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--p-secondary);
+}
