@@ -132,10 +132,10 @@ export function NoteForm({
     }));
     settle(filed);
   };
-  // Autopilot files each reply once, as it arrives or as Autopilot is chosen while the note is as the reply was for.
+  // Autopilot files a reply as it arrives, and again whenever Autopilot is chosen or the note is put back as it was for.
   useEffect(() => {
     if (current && filing && (filing.apply.deckId !== undefined || filing.apply.tags.length > 0)) file(filing.apply);
-  }, [suggested, mode]);
+  }, [suggested, mode, current]);
   const draftCard =
     drafts && gate.allowed && noteWords(draft.title, draft.content).length >= MIN_WORDS
       ? async (kind: CardKind, signal: AbortSignal) => (await ask(kind, { title: draft.title, content: draft.content }, signal))[kind]
