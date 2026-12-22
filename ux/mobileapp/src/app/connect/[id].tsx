@@ -106,8 +106,10 @@ export default function ConnectScreen() {
           )
         ) : online === 'offline' ? (
           <Text style={[styles.message, { color: colors.secondary }]}>Related by meaning shows when you’re online.</Text>
+        ) : related.length > 0 ? (
+          <Candidates label="Related by meaning" heading="Related by meaning" notes={related} onPick={pick} />
         ) : (
-          related.length > 0 && <Candidates label="Related by meaning" heading="Related by meaning" notes={related} onPick={pick} />
+          <Text style={[styles.message, { color: colors.secondary }]}>Search for a note to connect.</Text>
         )}
       </ScrollView>
     </SafeAreaView>
