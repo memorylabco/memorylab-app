@@ -1,5 +1,14 @@
-import { isRevising, ratingGaps, type ContentDocument, type ReviewRating } from '@memorylab/core';
-import { archivedDecks, getDocument, stopRevising, updateDocument, type Database } from '@memorylab/storage';
+import {
+  isRevising,
+  ratingGaps,
+  relateQuestion,
+  type ContentDocument,
+  type Exercise as AskedExercise,
+  type ExerciseKind,
+  type ReviewRating,
+  type SavedConnection,
+} from '@memorylab/core';
+import { archivedDecks, cardExercises, getDocument, stopRevising, updateDocument, type Database } from '@memorylab/storage';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -39,8 +48,10 @@ import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 
+// The note at a connection's other end is the cue for the card's note.
+type Relate = { connection: SavedConnection; neighbour: ContentDocument };
 // An edit replaces note, so the review the card was shown with is kept apart.
-type Card = { note: ContentDocument; shown: ShownReview; deck?: string; exercise?: Exercise };
+type Card = { note: ContentDocument; shown: ShownReview; deck?: string; exercise?: ExerciseKind; relate?: Relate };
 // A single card is one opened from search, so answering it goes back there.
 type Session = { cards: Card[]; settings: RevisionSettings; startedAt: number; single?: boolean };
 
@@ -58,11 +69,16 @@ export default function RevisionScreen() {
       return { cards: [{ note, shown: shownReview(note), deck: deckTitle(note, titles), exercise }], settings, startedAt: Date.now(), single: true };
     }
     if (typeof decks !== 'string' || !decks) return null;
-    const cards = sessionNotes(db, userId, new Set(decks.split(',')), settings.sessionLimit).map((note) => ({
-      note,
-      shown: shownReview(note),
-      deck: deckTitle(note, titles),
-    }));
+    const noteIds = sessionNotes(db, userId, new Set(decks.split(',')), settings.sessionLimit).map((note) => note.id);
+    const cards = cardExercises(db, userId, noteIds).map(
+      (asked): Card => ({
+        note: asked.note,
+        shown: shownReview(asked.note),
+        deck: deckTitle(asked.note, titles),
+        exercise: asked.exercise.kind,
+        relate: 'connection' in asked ? { connection: asked.connection, neighbour: asked.neighbour } : undefined,
+      }),
+    );
     return cards.length ? { cards, settings, startedAt: Date.now() } : null;
   });
 
@@ -81,7 +97,10 @@ const archivedDeckIds = (db: Database, userId: string) =>
     .sort()
     .join(',');
 
-type Editing = { note: ContentDocument; exercise: Exercise };
+type Editing = { note: ContentDocument; exercise: ExerciseKind };
+
+const asNote = (exercise: ExerciseKind): exercise is 'recall' | 'explain' | 'relate' =>
+  exercise !== 'flashcard' && exercise !== 'cloze';
 
 function RevisionSession({ cards: sessionCards, settings, startedAt, single }: Session) {
   const colors = useColors();
@@ -128,8 +147,8 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
   if (index >= cards.length) return <SessionComplete {...tally} forgotButton={settings.forgotButton} startedAt={startedAt} />;
 
   const card = cards[index];
-  const answer = (rating: ReviewRating, exercise: Exercise) => {
-    if (write((db, userId) => review(db, userId, card.note.id, card.shown, rating, { kind: exercise }, settings)) === 'reviewed') {
+  const answer = (rating: ReviewRating, exercise: AskedExercise) => {
+    if (write((db, userId) => review(db, userId, card.note.id, card.shown, rating, exercise, settings)) === 'reviewed') {
       setTally((current) => ({ ...current, [rating]: current[rating] + 1 }));
     }
     if (single) endSession();
@@ -168,7 +187,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
         </View>
         {editing && (
           <View style={[StyleSheet.absoluteFill, { bottom: aboveKeyboard.lift }]}>
-            {editing.exercise === 'recall' ? (
+            {asNote(editing.exercise) ? (
               <NoteTextEditor
                 initial={draftOf(editing.note)}
                 onSave={(fields) => saveEdit(editing.note.id, fields)}
@@ -279,7 +298,15 @@ function Progress({ position, total }: { position: number; total: number }) {
   );
 }
 
-const exerciseNames: Record<Exercise, string> = { flashcard: 'flashcard', cloze: 'cloze', recall: 'note' };
+const exerciseNames: Record<ExerciseKind, string> = {
+  flashcard: 'flashcard',
+  cloze: 'cloze',
+  recall: 'note',
+  explain: 'note',
+  relate: 'note',
+};
+
+const showAsNames: Record<ExerciseKind, string> = { ...exerciseNames, explain: 'explain', relate: 'relate' };
 
 function CardView({
   card,
@@ -290,24 +317,26 @@ function CardView({
 }: {
   card: Card;
   settings: RevisionSettings;
-  onAnswer: (rating: ReviewRating, exercise: Exercise) => void;
+  onAnswer: (rating: ReviewRating, exercise: AskedExercise) => void;
   onStopRevising: () => void;
-  onEdit: (exercise: Exercise) => void;
+  onEdit: (exercise: ExerciseKind) => void;
 }) {
-  const { note, deck } = card;
+  const { note, deck, relate } = card;
   const colors = useColors();
   const isTablet = useIsTablet();
   const exercises = exercisesOf(note);
-  const [exercise, setExercise] = useState(card.exercise ?? exercises[0]);
+  const [exercise, setExercise] = useState<ExerciseKind>(card.exercise ?? exercises[0]);
   const [revealed, setRevealed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const others = exercises.filter((e) => e !== exercise);
+  // The kind picked for the card stays on offer once another is shown.
+  const kinds: ExerciseKind[] = card.exercise && !exercises.some((e) => e === card.exercise) ? [card.exercise, ...exercises] : exercises;
+  const others = kinds.filter((e) => e !== exercise);
   const revising = isRevising(note);
   const title = titleOf(note);
   const width = isTablet ? styles.tabletWidth : styles.phoneWidth;
 
-  const show = (next: Exercise) => {
+  const show = (next: ExerciseKind) => {
     setExercise(next);
     setRevealed(false);
     setMenuOpen(false);
@@ -319,7 +348,7 @@ function CardView({
   const editLabel = `Edit ${exerciseNames[exercise]}`;
   const rate = (rating: ReviewRating) => {
     try {
-      onAnswer(rating, exercise);
+      onAnswer(rating, exercise === 'relate' ? { kind: 'relate', connectionId: relate!.connection.id } : { kind: exercise });
     } catch {
       setSaveFailed(true);
     }
@@ -368,7 +397,7 @@ function CardView({
           <View style={[styles.menu, { borderColor: colors.border }]}>
             {others.map((other) => (
               <Pressable key={other} accessibilityRole="button" onPress={() => show(other)} style={styles.menuItem}>
-                <Text style={[styles.menuText, { color: colors.ink }]}>{`Show as ${exerciseNames[other]}`}</Text>
+                <Text style={[styles.menuText, { color: colors.ink }]}>{`Show as ${showAsNames[other]}`}</Text>
               </Pressable>
             ))}
             {revising && (
@@ -381,10 +410,15 @@ function CardView({
 
         {exercise === 'flashcard' && <FlashcardBody note={note} revealed={revealed} colors={colors} isTablet={isTablet} />}
         {exercise === 'cloze' && <ClozeBody note={note} revealed={revealed} colors={colors} />}
-        {exercise === 'recall' && <NoteBody note={note} title={title} revealed={revealed} colors={colors} />}
+        {(exercise === 'recall' || exercise === 'explain') && (
+          <NoteBody note={note} title={title} explain={exercise === 'explain'} revealed={revealed} colors={colors} />
+        )}
+        {exercise === 'relate' && relate && (
+          <RelateBody note={note} title={title} relate={relate} revealed={revealed} colors={colors} isTablet={isTablet} />
+        )}
 
-        {exercise === 'recall' ? (
-          others.length === 0 && (
+        {exercise === 'relate' ? null : asNote(exercise) ? (
+          exercises.length === 1 && (
             <Text style={[styles.footer, { color: colors.secondary }]}>This note has no cards yet.</Text>
           )
         ) : (
@@ -423,7 +457,7 @@ function CardView({
               style={[styles.reveal, styles.grow, { backgroundColor: colors.ink }]}
             >
               <Text style={[styles.buttonText, { color: colors.background }]}>
-                {exercise === 'flashcard' ? 'Show answer' : exercise === 'cloze' ? 'Reveal answers' : 'Show note'}
+                {revealLabels[exercise]}
               </Text>
             </Pressable>
           </View>
@@ -433,11 +467,21 @@ function CardView({
   );
 }
 
-function Chip({ exercise, colors }: { exercise: Exercise; colors: Colors }) {
+const revealLabels: Record<ExerciseKind, string> = {
+  flashcard: 'Show answer',
+  cloze: 'Reveal answers',
+  recall: 'Show note',
+  explain: 'Show note',
+  relate: 'Show answer',
+};
+
+function Chip({ exercise, colors }: { exercise: ExerciseKind; colors: Colors }) {
   const look = {
     flashcard: { label: 'Flashcard', background: colors.accentTint, color: colors.onAccentTint },
     cloze: { label: 'Cloze', background: colors.ink, color: colors.background },
     recall: { label: 'Note', background: colors.chip, color: colors.body },
+    explain: { label: 'Explain', background: colors.chip, color: colors.body },
+    relate: { label: 'Relate', background: colors.accent, color: colors.onAccent },
   }[exercise];
   return <Text style={[styles.chip, { backgroundColor: look.background, color: look.color }]}>{look.label}</Text>;
 }
@@ -529,30 +573,92 @@ function ClozeBody({ note, revealed, colors }: { note: ContentDocument; revealed
 function NoteBody({
   note,
   title,
+  explain,
   revealed,
   colors,
 }: {
   note: ContentDocument;
   title: string;
+  explain: boolean;
   revealed: boolean;
   colors: Colors;
 }) {
   return (
     <View style={styles.noteBody}>
       <View style={styles.noteHeading}>
-        <Text style={[styles.clozeTitle, { color: colors.secondary }]}>What do you remember about</Text>
+        <Text style={[styles.clozeTitle, { color: colors.secondary }]}>
+          {explain ? 'Explain in your own words' : 'What do you remember about'}
+        </Text>
         <Text testID="note-title" accessibilityRole="header" style={[styles.noteTitle, { color: colors.ink }]}>
           {title}
         </Text>
       </View>
       {revealed ? (
-        <View style={[styles.noteContent, { borderTopColor: colors.divider }]}>
+        <View style={[styles.noteContent, styles.noteHeading, { borderTopColor: colors.divider }]}>
+          {explain && <Text style={[styles.clozeTitle, { color: colors.secondary }]}>Your note</Text>}
           <Markdown text={note.content || ''} style={[styles.noteText, { color: colors.body }]} />
         </View>
       ) : (
         <Text style={[styles.helper, { color: colors.secondary }]}>
-          Say it out loud or in your head, then check the note.
+          {explain
+            ? 'Explain it in your own words, aloud or in your head, then show the note to compare.'
+            : 'Say it out loud or in your head, then check the note.'}
         </Text>
+      )}
+    </View>
+  );
+}
+
+// The card's own note is the answer, so its title stays hidden until the answer shows.
+function RelateBody({
+  note,
+  title,
+  relate,
+  revealed,
+  colors,
+  isTablet,
+}: {
+  note: ContentDocument;
+  title: string;
+  relate: Relate;
+  revealed: boolean;
+  colors: Colors;
+  isTablet: boolean;
+}) {
+  const { connection, neighbour } = relate;
+  const cue = titleOf(neighbour);
+  const question = relateQuestion(connection, note.id, cue);
+  const reason = connection.reason?.trim();
+  return (
+    <View style={revealed ? styles.answerBody : styles.centredBody}>
+      <View style={styles.noteHeading}>
+        <Text style={[styles.clozeTitle, { color: colors.secondary }]}>{cue}</Text>
+        <Text
+          style={
+            revealed
+              ? [styles.askedQuestion, isTablet && styles.tabletAskedQuestion, { color: colors.secondary }]
+              : [styles.question, { color: colors.ink }]
+          }
+        >
+          {question}
+        </Text>
+      </View>
+      {revealed && (
+        <View style={[styles.noteContent, styles.noteBody, { borderTopColor: colors.divider }]}>
+          <View style={styles.noteHeading}>
+            <Text style={[styles.clozeTitle, { color: colors.secondary }]}>Your note</Text>
+            <Text testID="note-title" accessibilityRole="header" style={[styles.noteTitle, { color: colors.ink }]}>
+              {title}
+            </Text>
+          </View>
+          <Markdown text={note.content || ''} style={[styles.noteText, { color: colors.body }]} />
+          {reason ? (
+            <View style={styles.noteHeading}>
+              <Text style={[styles.clozeTitle, { color: colors.secondary }]}>Why they connect</Text>
+              <Text style={[styles.noteText, { color: colors.body }]}>{reason}</Text>
+            </View>
+          ) : null}
+        </View>
       )}
     </View>
   );
