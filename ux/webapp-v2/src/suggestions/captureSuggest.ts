@@ -18,6 +18,8 @@ export type CaptureInput = {
   content: string;
   decks: { id: string; title: string }[];
   tags: string[];
+  /** The note asked about, which the API leaves out of the notes nearest it, as it may already hold the note. */
+  noteId?: string;
 };
 
 const isString = (value: unknown): value is string => typeof value === 'string';

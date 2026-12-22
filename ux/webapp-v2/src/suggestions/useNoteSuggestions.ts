@@ -55,7 +55,7 @@ export function useNoteSuggestions({
   const ask = (kind: CaptureInput['kind'], note: NoteText, signal: AbortSignal) =>
     suggestForCapture(
       authorisedFetch(contentApiUrl, signedIn!.idToken),
-      { kind, ...note, decks: sentDecks!, tags: knownTags! },
+      { kind, noteId: id, ...note, decks: sentDecks!, tags: knownTags! },
       signal,
     );
 

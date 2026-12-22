@@ -1,5 +1,5 @@
-import type { ContentDocument } from '@memorylab/core';
-import { useState } from 'react';
+import { fileNewNote, type ContentDocument } from '@memorylab/core';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { Button } from '../../components/Button';
@@ -33,7 +33,7 @@ type Props = {
   id: string;
   /** A new note takes details only once the editor has created it. */
   isNew: boolean;
-  /** The AI's suggestions, shown beside what the user picked while there is a connection. */
+  /** The AI's suggestions, applied, asked about or shown only while there is a connection. */
   suggestions?: PanelSuggestions;
 };
 
@@ -48,14 +48,11 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
   const disabled = !note;
   const shown = online ? suggestions : undefined;
   const choices = decks && topics ? deckChoices(decks, topics) : [];
-  // Once the user picks a deck, even Ungrouped, no suggestion replaces it.
-  const [deckChosen, setDeckChosen] = useState(false);
-  const suggestedDeck =
-    deckChosen || note?.topicId ? undefined : choices.find((choice) => choice.id !== null && choice.id === shown?.deckId);
   const tags = tagsOf(note);
-  const suggestedTags = (shown?.tags ?? []).filter((tag) => !tags.some((kept) => sameTag(kept, tag)));
+  const filing = useFiling(userId, note, change, choices, shown);
+  const askedDeck = choices.find((choice) => choice.id !== null && choice.id === filing.ask.deckId);
   const links = shown?.links;
-  const hasSuggestions = !!suggestedDeck || suggestedTags.length > 0 || (links?.related.length ?? 0) > 0;
+  const hasSuggestions = (links?.related.length ?? 0) > 0;
 
   return (
     <aside className="note-details" aria-label="Note details">
@@ -79,18 +76,34 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
             </h2>
             <div className="note-panel-field">
               <span className="note-panel-label">Deck</span>
-              <DeckPicker
-                note={note}
-                choices={choices}
-                suggested={suggestedDeck}
-                disabled={disabled}
-                change={change}
-                onChosen={() => setDeckChosen(true)}
-              />
+              <DeckPicker note={note} choices={choices} disabled={disabled} change={change} onChosen={filing.chooseDeck} />
+              {askedDeck && (
+                <Ask
+                  question={`Add to ${askedDeck.title}?`}
+                  disabled={disabled}
+                  onAdd={() => filing.addDeck(askedDeck.id!)}
+                  onDecline={() => filing.settle({ deckIds: [askedDeck.id!] })}
+                />
+              )}
             </div>
             <div className="note-panel-field">
               <span className="note-panel-label">Tags</span>
-              <Tags note={note} knownTags={knownTags} suggested={suggestedTags} disabled={disabled} change={change} />
+              <Tags
+                note={note}
+                knownTags={knownTags}
+                disabled={disabled}
+                change={change}
+                onRemoved={(tag) => filing.settle({ tags: [tag] })}
+              />
+              {filing.ask.tags.map((tag) => (
+                <Ask
+                  key={tag}
+                  question={`Tag it #${tag}?`}
+                  disabled={disabled}
+                  onAdd={() => filing.addTag(tag)}
+                  onDecline={() => filing.settle({ tags: [tag] })}
+                />
+              ))}
             </div>
             {links && (links.linked.length > 0 || links.related.length > 0) && (
               <div className="note-panel-field">
@@ -133,24 +146,111 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
   );
 }
 
+type Settled = { deckIds: string[]; tags: string[] };
+
+const none: Settled = { deckIds: [], tags: [] };
+
+/**
+ * The deck and tags the AI suggests for a new note, applied under Autopilot and asked about under Copilot. A deck or
+ * tag Autopilot applied, or the person declined or removed, is never offered again, nor a deck once the person picks one.
+ */
+function useFiling(
+  userId: string,
+  note: ContentDocument | undefined,
+  change: Change,
+  choices: DeckChoice[],
+  shown: PanelSuggestions | undefined,
+) {
+  const { data: mode } = useQuery('aiMode', userId);
+  const [deckChosen, setDeckChosen] = useState(false);
+  const [settled, setSettled] = useState(none);
+  // The effect can run again before the state it set is rendered.
+  const settledNow = useRef(settled);
+  const settle = (more: Partial<Settled>) => {
+    const { deckIds, tags } = settledNow.current;
+    settledNow.current = { deckIds: [...deckIds, ...(more.deckIds ?? [])], tags: [...tags, ...(more.tags ?? [])] };
+    setSettled(settledNow.current);
+  };
+
+  const tags = tagsOf(note);
+  const suggestedDeck = choices.find((choice) => choice.id !== null && choice.id === shown?.deckId)?.id ?? null;
+  const filing =
+    mode && note
+      ? fileNewNote({
+          mode,
+          suggested: { deckId: suggestedDeck, tags: shown?.tags ?? [] },
+          note: { deckId: typeof note.topicId === 'string' && note.topicId ? note.topicId : null, tags },
+          deckChosen,
+          settled,
+        })
+      : { apply: { tags: [] }, ask: { tags: [] } };
+
+  const applying = filing.apply;
+  const applyingKey = JSON.stringify(applying);
+  useEffect(() => {
+    const deckId = applying.deckId && !settledNow.current.deckIds.includes(applying.deckId) ? applying.deckId : undefined;
+    const added = applying.tags.filter((tag) => !settledNow.current.tags.some((kept) => sameTag(kept, tag)));
+    if (!deckId && added.length === 0) return;
+    settle({ deckIds: deckId ? [deckId] : [], tags: added });
+    void change({ ...(deckId ? { topicId: deckId } : {}), ...(added.length > 0 ? { tags: [...tags, ...added] } : {}) });
+  }, [applyingKey]);
+
+  return {
+    ask: filing.ask,
+    settle,
+    chooseDeck: () => setDeckChosen(true),
+    // Not settled, so one that fails to save is asked about again.
+    addDeck(deckId: string) {
+      void change({ topicId: deckId });
+    },
+    addTag(tag: string) {
+      void change({ tags: withTag(tags, tag) });
+    },
+  };
+}
+
+/** One suggestion asked about, which the person adds or declines. */
+function Ask({
+  question,
+  disabled,
+  onAdd,
+  onDecline,
+}: {
+  question: string;
+  disabled: boolean;
+  onAdd: () => void;
+  onDecline: () => void;
+}) {
+  return (
+    <div role="group" aria-label={question} className="note-ask">
+      <span className="note-ask-question">{question}</span>
+      <span className="note-ask-actions">
+        <Button size="sm" variant="primary" disabled={disabled} onClick={onAdd}>
+          Add
+        </Button>
+        <Button size="sm" variant="ghost" disabled={disabled} onClick={onDecline}>
+          Not now
+        </Button>
+      </span>
+    </div>
+  );
+}
+
 function DeckPicker({
   note,
   choices,
-  suggested,
   disabled,
   change,
   onChosen,
 }: {
   note: ContentDocument | undefined;
   choices: DeckChoice[];
-  /** The AI's deck, which clicking takes and opens the picker to change. */
-  suggested?: DeckChoice;
   disabled: boolean;
   change: Change;
   onChosen: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const current = suggested ?? choices.find((choice) => choice.id !== null && choice.id === note?.topicId) ?? ungrouped;
+  const current = choices.find((choice) => choice.id !== null && choice.id === note?.topicId) ?? ungrouped;
 
   return (
     <div className="note-deck-row">
@@ -160,17 +260,7 @@ function DeckPicker({
         title="Deck"
         align="start"
         trigger={
-          <button
-            type="button"
-            className={suggested ? 'note-deck note-deck-suggested' : 'note-deck'}
-            aria-label={suggested ? `Deck: ${current.title}, suggested` : `Deck: ${current.title}`}
-            disabled={disabled}
-            onClick={() => {
-              if (!suggested) return;
-              onChosen();
-              change({ topicId: suggested.id });
-            }}
-          >
+          <button type="button" className="note-deck" aria-label={`Deck: ${current.title}`} disabled={disabled}>
             <Swatch color={current.color} />
             <span>{current.title}</span>
             <ChevronDownIcon size={14} />
@@ -186,7 +276,6 @@ function DeckPicker({
           }}
         />
       </Popover>
-      {suggested && <span className="note-panel-hint">Suggested · click to change</span>}
     </div>
   );
 }
@@ -194,15 +283,15 @@ function DeckPicker({
 function Tags({
   note,
   knownTags,
-  suggested,
   disabled,
   change,
+  onRemoved,
 }: {
   note: ContentDocument | undefined;
   knownTags: string[];
-  suggested: string[];
   disabled: boolean;
   change: Change;
+  onRemoved: (tag: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const tags = tagsOf(note);
@@ -223,23 +312,14 @@ function Tags({
             className="note-tag-remove"
             aria-label={`Remove tag ${tag}`}
             disabled={disabled}
-            onClick={() => change({ tags: tags.filter((kept) => kept !== tag) })}
+            onClick={() => {
+              onRemoved(tag);
+              change({ tags: tags.filter((kept) => kept !== tag) });
+            }}
           >
             ×
           </button>
         </span>
-      ))}
-      {suggested.map((tag) => (
-        <button
-          key={tag}
-          type="button"
-          className="note-suggestion"
-          aria-label={`Suggested tag ${tag}`}
-          disabled={disabled}
-          onClick={() => add(tag)}
-        >
-          + #{tag}
-        </button>
       ))}
       <Popover
         open={open}

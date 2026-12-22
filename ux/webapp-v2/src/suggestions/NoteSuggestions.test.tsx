@@ -13,7 +13,17 @@ type User = ReturnType<typeof userEvent.setup>;
 const typingGap = 400;
 const aPause = 3000;
 
-const SUGGESTED = 'Suggested · click to change';
+const askedDeck = (deck: string) => `Add to ${deck}?`;
+const askedTag = (tag: string) => `Tag it #${tag}?`;
+
+/** The suggestions the panel asks about, each with Add and Not now. */
+const asked = (panel: HTMLElement) =>
+  within(panel)
+    .queryAllByRole('group', { name: /^(Add to .*|Tag it #.*)\?$/ })
+    .map((group) => group.getAttribute('aria-label'));
+
+const answer = async (user: User, panel: HTMLElement, question: string, button: 'Add' | 'Not now') =>
+  user.click(within(await within(panel).findByRole('group', { name: question })).getByRole('button', { name: button }));
 
 const pause = (ms: number) =>
   act(async () => {
@@ -46,8 +56,13 @@ const capture = (ai: ReturnType<typeof fakeAi>, kind: 'flashcard' | 'cloze' | nu
  * Two decks and an archived one, tags on another note, and notes the vector search finds nearest to whatever it is
  * sent, `findsAny` one: every note on the server, the one asked about, archived and deleted ones too.
  */
-function seed(model: Model = {}, findsAny: (query: RelatedNotesQuery) => boolean = () => true) {
+function seed(
+  model: Model = {},
+  findsAny: (query: RelatedNotesQuery) => boolean = () => true,
+  mode: 'autopilot' | 'copilot' = 'copilot',
+) {
   const app = revisionApp();
+  app.settings({ aiMode: mode });
   const cells = app.deck('Cell Biology');
   const genetics = app.deck('Genetics');
   app.deck('Shelved', { isArchived: true });
@@ -84,8 +99,8 @@ afterEach(() => {
 
 const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
-describe('a new note', () => {
-  it('is sent after a pause in typing, and gets a deck, tags and up to 3 related notes from your own', async () => {
+describe('a new note under Copilot', () => {
+  it('is sent after a pause in typing, and asks about a deck and each tag, and gets up to 3 related notes from your own', async () => {
     const user = setup();
     const { app, ai, cells, genetics, newNote } = seed();
     const { id } = newNote();
@@ -96,10 +111,9 @@ describe('a new note', () => {
     await pause(aPause);
 
     const panel = await details();
-    expect(await within(panel).findByRole('button', { name: 'Deck: Cell Biology, suggested' })).toBeInTheDocument();
-    expect(within(panel).getByText(SUGGESTED)).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: 'Suggested tag membranes' })).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: 'Suggested tag energy' })).toBeInTheDocument();
+    await within(panel).findByRole('group', { name: askedDeck('Cell Biology') });
+    expect(asked(panel)).toEqual([askedDeck('Cell Biology'), askedTag('membranes'), askedTag('energy')]);
+    expect(within(panel).getByRole('button', { name: 'Deck: Ungrouped' })).toBeInTheDocument();
     await waitFor(() =>
       expect(linkButtons(panel).map((link) => link.getAttribute('aria-label'))).toEqual([
         'Link Tagged',
@@ -111,7 +125,7 @@ describe('a new note', () => {
 
     expect(capture(ai, null)).toHaveLength(1);
     const [sent] = capture(ai, null);
-    expect(sent).toMatchObject({ title: 'Mitochondria', content: 'Mitochondria have two membranes and cristae.' });
+    expect(sent).toMatchObject({ noteId: id(), title: 'Mitochondria', content: 'Mitochondria have two membranes and cristae.' });
     expect(sent!.decks.map((deck) => deck.id).sort()).toEqual([cells, genetics].sort());
     expect(sent!.tags.sort()).toEqual(['energy', 'membranes', 'organelles']);
     expect(ai.related).toEqual([
@@ -119,7 +133,7 @@ describe('a new note', () => {
     ]);
   });
 
-  it('saves none of the suggestions until each is clicked', async () => {
+  it('saves none of the suggestions until each is added', async () => {
     const user = setup();
     const { app, cells, krebs, newNote } = seed();
     const { id } = newNote();
@@ -131,9 +145,10 @@ describe('a new note', () => {
     await pause(aPause);
     expect(app.stored(id())).toMatchObject({ topicId: null, tags: [], content: 'Mitochondria have two membranes and cristae.' });
 
-    await user.click(within(panel).getByRole('button', { name: 'Suggested tag energy' }));
+    await answer(user, panel, askedTag('energy'), 'Add');
     await waitFor(() => expect(app.stored(id())?.tags).toEqual(['energy']));
-    expect(within(panel).getByRole('button', { name: 'Suggested tag membranes' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Remove tag energy' })).toBeInTheDocument();
+    expect(asked(panel)).toEqual([askedDeck('Cell Biology'), askedTag('membranes')]);
 
     await user.click(within(panel).getByRole('button', { name: 'Link Krebs cycle' }));
     await pause(aPause);
@@ -142,9 +157,74 @@ describe('a new note', () => {
     expect(within(panel).queryByRole('button', { name: 'Link Krebs cycle' })).toBeNull();
     expect(app.stored(id())?.topicId).toBeNull();
 
-    await user.click(within(panel).getByRole('button', { name: 'Deck: Cell Biology, suggested' }));
+    await answer(user, panel, askedDeck('Cell Biology'), 'Add');
     await waitFor(() => expect(app.stored(id())?.topicId).toBe(cells));
+    expect(within(panel).getByRole('button', { name: 'Deck: Cell Biology' })).toBeInTheDocument();
+    expect(asked(panel)).toEqual([askedTag('membranes')]);
     expect(app.stored(id())?.tags).toEqual(['energy']);
+  });
+
+  it('saves nothing you say Not now to, and asks about it no more as the note changes', async () => {
+    const user = setup();
+    const { app, ai, newNote } = seed();
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    const panel = await details();
+    await answer(user, panel, askedDeck('Cell Biology'), 'Not now');
+    await answer(user, panel, askedTag('membranes'), 'Not now');
+    expect(asked(panel)).toEqual([askedTag('energy')]);
+
+    await typeInNote(user, ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast');
+    await pause(aPause);
+    await waitFor(() => expect(capture(ai, null)).toHaveLength(2));
+    await pause(typingGap);
+
+    expect(asked(panel)).toEqual([askedTag('energy')]);
+    expect(within(panel).getByRole('button', { name: 'Deck: Ungrouped' })).toBeInTheDocument();
+    expect(app.stored(id())).toMatchObject({ topicId: null, tags: [] });
+  }, 15_000);
+
+  it('asks again about a deck or tag whose Add failed to save, and saves it when Add is clicked again', async () => {
+    const user = setup();
+    const { app, cells, newNote } = seed();
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    const panel = await details();
+    app.refuseNext('updateDocument');
+    await answer(user, panel, askedDeck('Cell Biology'), 'Add');
+    await within(panel).findByRole('alert');
+    app.refuseNext('updateDocument');
+    await answer(user, panel, askedTag('energy'), 'Add');
+
+    await waitFor(() => expect(asked(panel)).toEqual([askedDeck('Cell Biology'), askedTag('membranes'), askedTag('energy')]));
+    expect(app.stored(id())).toMatchObject({ topicId: null, tags: [] });
+
+    await answer(user, panel, askedDeck('Cell Biology'), 'Add');
+    await answer(user, panel, askedTag('energy'), 'Add');
+    await waitFor(() => expect(app.stored(id())).toMatchObject({ topicId: cells, tags: ['energy'] }));
+    expect(asked(panel)).toEqual([askedTag('membranes')]);
+  });
+
+  it('stops asking about the deck once you pick one, and about a tag once you add it yourself', async () => {
+    const user = setup();
+    const { app, genetics, newNote } = seed();
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    const panel = await details();
+    await within(panel).findByRole('group', { name: askedDeck('Cell Biology') });
+    await user.click(within(panel).getByRole('button', { name: 'Deck: Ungrouped' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Deck' })).getByRole('option', { name: 'Genetics' }));
+    await user.click(within(panel).getByRole('button', { name: 'Add tag' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Add tag' })).getByRole('option', { name: 'membranes' }));
+
+    await waitFor(() => expect(app.stored(id())).toMatchObject({ topicId: genetics, tags: ['membranes'] }));
+    expect(asked(panel)).toEqual([askedTag('energy')]);
   });
 
   it('asks for notes related to it but those it links to, and suggests none it links to', async () => {
@@ -182,7 +262,7 @@ describe('a new note', () => {
       await pause(typingGap);
     }
     await pause(aPause);
-    await screen.findByRole('button', { name: 'Deck: Cell Biology, suggested' });
+    await screen.findByRole('group', { name: askedDeck('Cell Biology') });
     expect(capture(ai, null)).toHaveLength(1);
     expect(ai.related).toHaveLength(1);
 
@@ -216,9 +296,7 @@ describe('a new note', () => {
     await pause(aPause);
 
     expect(within(panel).getByRole('button', { name: 'Deck: Genetics' })).toBeInTheDocument();
-    expect(within(panel).queryByText(SUGGESTED)).toBeNull();
-    expect(within(panel).queryByRole('button', { name: 'Suggested tag organelles' })).toBeNull();
-    expect(within(panel).getByRole('button', { name: 'Suggested tag membranes' })).toBeInTheDocument();
+    expect(asked(panel)).toEqual([askedTag('membranes')]);
     expect(app.stored(id())).toMatchObject({ topicId: genetics, tags: ['organelles'] });
   });
 
@@ -246,8 +324,7 @@ describe('a new note', () => {
     await pause(typingGap);
 
     const panel = await details();
-    expect(within(panel).queryByText(SUGGESTED)).toBeNull();
-    expect(within(panel).queryAllByRole('button', { name: /^Suggested tag/ })).toEqual([]);
+    expect(asked(panel)).toEqual([]);
     expect(linkButtons(panel)).toEqual([]);
   });
 
@@ -266,7 +343,7 @@ describe('a new note', () => {
     await user.click(within(await screen.findByRole('dialog', { name: 'Deck' })).getByRole('option', { name: 'Cell Biology' }));
 
     await waitFor(() => expect(app.stored(id())?.topicId).toBe(cells));
-    expect(within(panel).queryByText(SUGGESTED)).toBeNull();
+    expect(asked(panel)).toEqual([]);
     expect(linkButtons(panel)).toEqual([]);
   });
 
@@ -285,7 +362,7 @@ describe('a new note', () => {
 
     await waitFor(() => expect(ai.related).toHaveLength(2));
     await waitFor(() => expect(linkButtons(panel)).toEqual([]));
-    expect(within(panel).getByRole('button', { name: 'Deck: Cell Biology, suggested' })).toBeInTheDocument();
+    expect(asked(panel)).toContain(askedDeck('Cell Biology'));
   }, 15_000);
 
   it('stops suggesting a related note archived or deleted after it was suggested', async () => {
@@ -312,18 +389,80 @@ describe('a new note', () => {
     await pause(aPause);
 
     const panel = await details();
-    expect(await within(panel).findByRole('button', { name: 'Deck: Cell Biology, suggested' })).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: 'Suggested tag membranes' })).toBeInTheDocument();
+    await within(panel).findByRole('group', { name: askedDeck('Cell Biology') });
+    expect(asked(panel)).toContain(askedTag('membranes'));
     await waitFor(() => expect(ai.related).toHaveLength(1));
     await pause(typingGap);
     expect(linkButtons(panel)).toEqual([]);
   });
 });
 
-describe('an existing note', () => {
-  it('gets no deck, tag or link suggestions however much you type', async () => {
+describe('a new note under Autopilot', () => {
+  const autopilot = (model: Model = {}) => seed(model, () => true, 'autopilot');
+
+  it('is filed in the suggested deck and given the suggested tags, asking about neither', async () => {
     const user = setup();
-    const { app, ai } = seed();
+    const { app, ai, cells, newNote } = autopilot();
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+
+    await waitFor(() => expect(app.stored(id())).toMatchObject({ topicId: cells, tags: ['membranes', 'energy'] }));
+    const panel = await details();
+    expect(within(panel).getByRole('button', { name: 'Deck: Cell Biology' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Remove tag membranes' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Remove tag energy' })).toBeInTheDocument();
+    expect(asked(panel)).toEqual([]);
+    expect(capture(ai, null)[0]).toMatchObject({ noteId: id() });
+  });
+
+  it('adds back no tag you removed, and keeps the deck you moved it to, as the note changes', async () => {
+    const user = setup();
+    const { app, ai, cells, newNote } = autopilot();
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(app.stored(id())).toMatchObject({ topicId: cells, tags: ['membranes', 'energy'] }));
+    const panel = await details();
+    await user.click(within(panel).getByRole('button', { name: 'Remove tag membranes' }));
+    await user.click(within(panel).getByRole('button', { name: 'Deck: Cell Biology' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Deck' })).getByRole('option', { name: 'Ungrouped' }));
+    await waitFor(() => expect(app.stored(id())).toMatchObject({ topicId: null, tags: ['energy'] }));
+
+    await typeInNote(user, ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast');
+    await pause(aPause);
+    await waitFor(() => expect(capture(ai, null)).toHaveLength(2));
+    await pause(aPause);
+
+    expect(app.stored(id())).toMatchObject({ topicId: null, tags: ['energy'] });
+    expect(asked(panel)).toEqual([]);
+  }, 15_000);
+
+  it('keeps the deck you chose before the reply came, and adds the tags', async () => {
+    const user = setup();
+    const { app, ai, genetics, newNote } = autopilot();
+    const release = ai.hold();
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(capture(ai, null)).toHaveLength(1));
+    const panel = await details();
+    await user.click(within(panel).getByRole('button', { name: 'Deck: Ungrouped' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Deck' })).getByRole('option', { name: 'Genetics' }));
+    release();
+    await pause(aPause);
+
+    await waitFor(() => expect(app.stored(id())).toMatchObject({ topicId: genetics, tags: ['membranes', 'energy'] }));
+  });
+});
+
+describe('an existing note', () => {
+  it('gets no deck, tag or link suggestions however much you type, under Autopilot too', async () => {
+    const user = setup();
+    const { app, ai } = seed({}, () => true, 'autopilot');
     app.note({ id: 'n1', title: 'Mitochondria', content: 'Mitochondria have two membranes.' });
     app.open('/notes/n1');
 
@@ -336,7 +475,8 @@ describe('an existing note', () => {
     expect(ai.sent).toEqual([]);
     expect(ai.related).toEqual([]);
     expect(within(panel).getByRole('button', { name: 'Deck: Ungrouped' })).toBeInTheDocument();
-    expect(within(panel).queryByText(SUGGESTED)).toBeNull();
+    expect(asked(panel)).toEqual([]);
+    expect(app.stored('n1')).toMatchObject({ topicId: null, tags: [] });
   });
 });
 
@@ -366,7 +506,7 @@ describe('offline', () => {
     await pause(aPause);
 
     expect(within(panel).queryByRole('button', { name: 'Redraft' })).toBeNull();
-    expect(within(panel).queryByText(SUGGESTED)).toBeNull();
+    expect(asked(panel)).toEqual([]);
     expect(ai.sent).toEqual([]);
     expect(ai.related).toEqual([]);
   });
@@ -393,7 +533,7 @@ describe('offline', () => {
     await pause(aPause);
 
     const panel = await details();
-    expect(within(panel).queryByText(SUGGESTED)).toBeNull();
+    expect(asked(panel)).toEqual([]);
     expect(capture(ai, null)).toHaveLength(1);
   });
 });

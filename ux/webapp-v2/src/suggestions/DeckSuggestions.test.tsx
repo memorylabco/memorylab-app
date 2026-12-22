@@ -54,7 +54,7 @@ afterEach(() => {
 
 describe('Deck suggestions for ungrouped notes', () => {
   it("asks the AI for a deck for each ungrouped note, from the user's decks not archived, without the note's links", async () => {
-    const { app, ai, cells, spanish } = seed();
+    const { app, ai, cells, spanish, atp: atpId } = seed();
     app.open('/notes?filter=ungrouped');
 
     expect(await accept('ATP yield', 'Cell Biology')).toHaveTextContent('Cell Biology');
@@ -62,6 +62,7 @@ describe('Deck suggestions for ungrouped notes', () => {
     expect(ai.sent).toHaveLength(2);
     const atp = ai.sent.find((sent) => sent.title === 'ATP yield')!;
     expect(atp.userId).toBe(app.userId);
+    expect(atp.noteId).toBe(atpId);
     expect(atp.content).toBe('Roughly 30 ATP, see glycolysis.');
     expect(atp.decks.map((deck) => deck.id).sort()).toEqual([cells, spanish].sort());
     expect(screen.getByText(/Dashed decks are AI suggestions/)).toBeInTheDocument();
@@ -78,6 +79,19 @@ describe('Deck suggestions for ungrouped notes', () => {
     expect(pendingPush(app, atp)).toBe(true);
     expect(await screen.findByText('ATP yield moved to Cell Biology.')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('link', { name: /ATP yield/ })).toBeNull());
+  });
+
+  it('only suggests under Autopilot too, moving no note until Accept is clicked', async () => {
+    const { app, atp, ser } = seed();
+    app.settings({ aiMode: 'autopilot' });
+    app.open('/notes?filter=ungrouped');
+
+    await accept('ATP yield', 'Cell Biology');
+    await accept('Ser vs estar', 'Spanish');
+    await settle();
+
+    expect(app.stored(atp)?.topicId).toBeNull();
+    expect(app.stored(ser)?.topicId).toBeNull();
   });
 
   it("opens the deck picker on Change, and moves the note to the deck chosen instead", async () => {
