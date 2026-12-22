@@ -90,12 +90,22 @@ test('asks a note known well on its own when its only connection is to check, re
   expect(kinds(cardExercises(db, alice, ['due']))).toEqual([['due', { kind: 'recall' }]]);
 });
 
-test("asks through neither another account's connection nor its reviews", () => {
+test("asks a note known well on its own when only another account has a connection to it", () => {
   note('due');
   note('neighbour');
   note('due', {}, bob);
   note('neighbour', {}, bob);
   saveConnection(db, bob, { fromNoteId: 'due', toNoteId: 'neighbour' });
+  knownWell('due');
+
+  expect(kinds(cardExercises(db, alice, ['due']))).toEqual([['due', { kind: 'recall' }]]);
+});
+
+test("asks a connected note on its own when only another account's reviews rated it Easy", () => {
+  note('due');
+  note('neighbour');
+  note('due', {}, bob);
+  saveConnection(db, alice, { fromNoteId: 'due', toNoteId: 'neighbour' });
   knownWell('due', bob);
 
   expect(kinds(cardExercises(db, alice, ['due']))).toEqual([['due', { kind: 'recall' }]]);
