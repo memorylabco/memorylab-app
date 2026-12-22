@@ -9,6 +9,8 @@ import { NoteForm } from '@/capture/NoteForm';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
 import { NoteActions } from '@/notes/NoteActions';
+import { NoteConnections } from '@/notes/NoteConnections';
+import { titleOf } from '@/notes/notes';
 import { isRevising } from '@memorylab/core';
 import { archiveNote, deleteDocument, editNote, getDocument, resumeRevising, stopRevising, type Database } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
@@ -46,21 +48,24 @@ export default function NoteScreen() {
         close();
       }}
       footer={
-        <NoteActions
-          title={typeof stored.note.title === 'string' ? stored.note.title : ''}
-          revising={isRevising(stored.note)}
-          onRevising={(revising) =>
-            write((db, userId) => (revising ? resumeRevising(db, userId, id) : stopRevising(db, userId, id)))
-          }
-          onArchive={() => {
-            write((db, userId) => archiveNote(db, userId, id));
-            close();
-          }}
-          onDelete={() => {
-            write((db, userId) => deleteDocument(db, userId, id));
-            close();
-          }}
-        />
+        <>
+          <NoteConnections noteId={id} title={titleOf(stored.note)} />
+          <NoteActions
+            title={typeof stored.note.title === 'string' ? stored.note.title : ''}
+            revising={isRevising(stored.note)}
+            onRevising={(revising) =>
+              write((db, userId) => (revising ? resumeRevising(db, userId, id) : stopRevising(db, userId, id)))
+            }
+            onArchive={() => {
+              write((db, userId) => archiveNote(db, userId, id));
+              close();
+            }}
+            onDelete={() => {
+              write((db, userId) => deleteDocument(db, userId, id));
+              close();
+            }}
+          />
+        </>
       }
     />
   );
