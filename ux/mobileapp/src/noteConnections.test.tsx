@@ -1,0 +1,281 @@
+import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
+
+import type { ConnectionFields } from '@memorylab/core';
+import { createDocument, deleteDocument, documentsToPush, noteConnections, saveConnection, type Database } from '@memorylab/storage';
+import { content, syncCheckpoints } from '@memorylab/storage/schema';
+import { openAppDatabase } from './storage/appDatabase';
+import { editorPage } from './test/editorPage';
+import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
+import { signedIn } from './test/signedIn';
+
+let db: Database;
+
+beforeEach(async () => {
+  await signedIn();
+  acceptIdToken('stored-id-token');
+  db = await openAppDatabase();
+  db.delete(content).run();
+  db.delete(syncCheckpoints).run();
+});
+
+function seedNote(id: string, title: string, fields: Record<string, unknown> = {}) {
+  createDocument(db, { id, userId: user.id, contentType: 'note', title, content: '', tags: [], ...fields });
+}
+
+const connect = (fields: ConnectionFields) => saveConnection(db, user.id, fields);
+
+const ai = {
+  madeBy: 'ai',
+  model: 'gpt-5-mini',
+  confidence: 0.93,
+  state: 'applied',
+} as const;
+
+function seedLibrary() {
+  seedNote('spaced', 'Spaced repetition');
+  seedNote('curve', 'The forgetting curve');
+  seedNote('leitner', 'Leitner boxes');
+  seedNote('recall', 'Active recall');
+  connect({
+    ...ai,
+    fromNoteId: 'curve',
+    toNoteId: 'spaced',
+    relation: 'causes',
+    reason: 'Spaced repetition was devised to flatten the forgetting curve.',
+  });
+  connect({ ...ai, fromNoteId: 'leitner', toNoteId: 'spaced', relation: 'exampleOf', reason: 'Boxes set when each card comes back.' });
+}
+
+async function openNote(id: string) {
+  await renderRouter('./src/app', { initialUrl: `/note/${id}` });
+  await editorPage();
+}
+
+const connectionsList = () => screen.getByLabelText('Connections');
+const listed = () =>
+  within(connectionsList())
+    .queryAllByRole('link')
+    .map((link) => link.props.accessibilityLabel);
+
+async function openPicker() {
+  await fireEvent.press(screen.getByRole('button', { name: 'Connect a note' }));
+  return screen.findByLabelText('Search your notes');
+}
+
+const relatedSearches = () => network.requests.filter((r) => r.url.pathname.endsWith('/notes/related'));
+
+test('a note’s connections are listed by the note at the other end, each saying how the two relate and why', async () => {
+  seedLibrary();
+
+  await openNote('spaced');
+
+  expect(listed()).toEqual(['Leitner boxes', 'The forgetting curve']);
+  const curve = within(connectionsList()).getByRole('link', { name: 'The forgetting curve' });
+  expect(within(curve).getByText('The forgetting curve causes Spaced repetition')).toBeVisible();
+  expect(within(curve).getByText('Spaced repetition was devised to flatten the forgetting curve.')).toBeVisible();
+  const leitner = within(connectionsList()).getByRole('link', { name: 'Leitner boxes' });
+  expect(within(leitner).getByText('Leitner boxes is an example of Spaced repetition')).toBeVisible();
+});
+
+test('a connection a person made that the AI hasn’t described yet is listed with no type or reason', async () => {
+  seedNote('spaced', 'Spaced repetition');
+  seedNote('recall', 'Active recall');
+  connect({ fromNoteId: 'spaced', toNoteId: 'recall' });
+
+  await openNote('spaced');
+
+  const recall = within(connectionsList()).getByRole('link', { name: 'Active recall' });
+  expect(within(recall).getByText('Spaced repetition is connected to Active recall')).toBeVisible();
+  expect(within(recall).getByText('Connected by you')).toBeVisible();
+});
+
+test('removed, outdated and unchecked connections, and those to an archived or deleted note, are not listed', async () => {
+  seedLibrary();
+  seedNote('archived', 'Archived note', { isArchived: true });
+  seedNote('deleted', 'Deleted note');
+  deleteDocument(db, user.id, 'deleted');
+  connect({ ...ai, fromNoteId: 'spaced', toNoteId: 'archived' });
+  connect({ ...ai, fromNoteId: 'spaced', toNoteId: 'deleted' });
+  connect({ ...ai, fromNoteId: 'spaced', toNoteId: 'recall', state: 'removed' });
+  connect({ ...ai, fromNoteId: 'curve', toNoteId: 'leitner', state: 'outdated' });
+  seedNote('ebbinghaus', 'Ebbinghaus');
+  connect({ ...ai, fromNoteId: 'ebbinghaus', toNoteId: 'spaced', state: 'toCheck' });
+
+  await openNote('spaced');
+
+  expect(listed()).toEqual(['Leitner boxes', 'The forgetting curve']);
+});
+
+test('a note with no connections says so', async () => {
+  seedNote('spaced', 'Spaced repetition');
+
+  await openNote('spaced');
+
+  expect(within(connectionsList()).getByText('No connections yet.')).toBeVisible();
+});
+
+test('tapping a connection opens the note at the other end, which lists the connection back', async () => {
+  seedLibrary();
+  await openNote('spaced');
+
+  await fireEvent.press(within(connectionsList()).getByRole('link', { name: 'The forgetting curve' }));
+
+  await waitFor(() => expect(screen).toHavePathname('/note/curve'));
+  await waitFor(() => expect(screen.getByLabelText('Title')).toHaveDisplayValue('The forgetting curve'));
+  expect(listed()).toEqual(['Spaced repetition']);
+});
+
+test('a removed connection leaves the list, is kept as removed and waits to be pushed', async () => {
+  seedLibrary();
+  await openNote('spaced');
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove connection to The forgetting curve' }));
+  expect(screen.getByText('Remove the connection to “The forgetting curve”?')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove' }));
+
+  await waitFor(() => expect(listed()).toEqual(['Leitner boxes']));
+  const removed = noteConnections(db, user.id, 'curve');
+  expect(removed).toEqual([expect.objectContaining({ fromNoteId: 'curve', toNoteId: 'spaced', state: 'removed', madeBy: 'ai' })]);
+  expect(documentsToPush(db, user.id).map((doc) => doc.id)).toContain(removed[0]!.id);
+});
+
+test('keeping a connection when asked to remove it leaves it listed and applied', async () => {
+  seedLibrary();
+  await openNote('spaced');
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove connection to Leitner boxes' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Keep' }));
+
+  expect(listed()).toEqual(['Leitner boxes', 'The forgetting curve']);
+  expect(noteConnections(db, user.id, 'leitner')).toEqual([expect.objectContaining({ state: 'applied' })]);
+});
+
+test('the picker offers the notes related by meaning that aren’t connected yet, and one picked is connected by the person', async () => {
+  seedLibrary();
+  seedNote('ebbinghaus', 'Ebbinghaus');
+  seedNote('archived', 'Archived note', { isArchived: true });
+  network.nearest = () => ['curve', 'archived', 'unsynced', 'recall', 'ebbinghaus'];
+  await openNote('spaced');
+
+  await openPicker();
+
+  const related = await screen.findByLabelText('Related by meaning');
+  await waitFor(() =>
+    expect(within(related).getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([
+      'Connect Active recall',
+      'Connect Ebbinghaus',
+    ]),
+  );
+  expect(relatedSearches()).toHaveLength(1);
+  expect(relatedSearches()[0]!.body).toMatchObject({ noteId: 'spaced' });
+  expect(relatedSearches()[0]!.body.title).toBeUndefined();
+
+  await fireEvent.press(within(related).getByRole('button', { name: 'Connect Active recall' }));
+
+  await waitFor(() => expect(screen).toHavePathname('/note/spaced'));
+  expect(listed()).toEqual(['Active recall', 'Leitner boxes', 'The forgetting curve']);
+  const made = noteConnections(db, user.id, 'recall');
+  expect(made).toEqual([
+    expect.objectContaining({ fromNoteId: 'spaced', toNoteId: 'recall', madeBy: 'person', state: 'applied', relation: null, reason: null }),
+  ]);
+  expect(documentsToPush(db, user.id).map((doc) => doc.id)).toContain(made[0]!.id);
+});
+
+test('a pair whose connection was removed is offered again, and picking it connects it as the person’s', async () => {
+  seedLibrary();
+  connect({ ...ai, fromNoteId: 'recall', toNoteId: 'spaced', relation: 'sameIdea', reason: 'Old reason.', state: 'removed' });
+  network.nearest = () => ['recall'];
+  await openNote('spaced');
+  await openPicker();
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Connect Active recall' }));
+
+  await waitFor(() => expect(listed()).toEqual(['Active recall', 'Leitner boxes', 'The forgetting curve']));
+  expect(noteConnections(db, user.id, 'recall')).toEqual([
+    expect.objectContaining({ madeBy: 'person', state: 'applied', relation: null, reason: null, model: null }),
+  ]);
+});
+
+test('the picker finds the notes whose titles match what is typed, offline too, leaving out those already connected', async () => {
+  seedLibrary();
+  seedNote('ebbinghaus', 'Ebbinghaus and the curve');
+  setOffline(true);
+  await openNote('spaced');
+  const search = await openPicker();
+
+  await fireEvent.changeText(search, 'curve');
+
+  const matches = await screen.findByLabelText('Notes matching “curve”');
+  expect(within(matches).getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual(['Connect Ebbinghaus and the curve']);
+  expect(screen.getByText('Related by meaning shows when you’re online.')).toBeVisible();
+  expect(relatedSearches()).toEqual([]);
+
+  await fireEvent.press(within(matches).getByRole('button', { name: 'Connect Ebbinghaus and the curve' }));
+
+  await waitFor(() => expect(listed()).toEqual(['Ebbinghaus and the curve', 'Leitner boxes', 'The forgetting curve']));
+});
+
+test('the picker still searches by title when the server has related notes off or fails to find them', async () => {
+  for (const fails of [false, true]) {
+    db.delete(content).run();
+    network.requests.length = 0;
+    seedLibrary();
+    if (fails) {
+      network.nearest = () => ['recall'];
+      network.relatedFails = true;
+    } else {
+      network.nearest = undefined;
+    }
+    await openNote('spaced');
+    const search = await openPicker();
+
+    await waitFor(() => expect(relatedSearches()).toHaveLength(1));
+    expect(screen.queryByLabelText('Related by meaning')).toBeNull();
+    await fireEvent.changeText(search, 'recall');
+    expect(await screen.findByRole('button', { name: 'Connect Active recall' })).toBeVisible();
+  }
+});
+
+test('a connection made on the phone reaches the server, and one removed reaches it removed', async () => {
+  const server: ContentServer = (network.server = contentServer());
+  seedLibrary();
+  network.nearest = () => ['recall'];
+  await openNote('spaced');
+  await openPicker();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Connect Active recall' }));
+  const [made] = noteConnections(db, user.id, 'recall');
+
+  await waitFor(() => expect(server.get(made!.id)).toMatchObject({ madeBy: 'person', state: 'applied', fromNoteId: 'spaced' }));
+
+  await waitFor(() => expect(screen).toHavePathname('/note/spaced'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove connection to Active recall' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Remove' }));
+
+  await waitFor(() => expect(server.get(made!.id)).toMatchObject({ state: 'removed' }));
+});
+
+test('a connection synced from another device shows on the open note', async () => {
+  const server: ContentServer = (network.server = contentServer());
+  seedLibrary();
+  await openNote('spaced');
+  await waitFor(() => expect(server.get('spaced')).toBeDefined());
+
+  server.save({
+    id: 'connection-6-recall-spaced',
+    contentType: 'connection',
+    fromNoteId: 'recall',
+    toNoteId: 'spaced',
+    relation: 'partOf',
+    reason: 'Recall is what each spaced review asks for.',
+    fromQuestion: null,
+    toQuestion: null,
+    madeBy: 'ai',
+    model: 'gpt-5-mini',
+    confidence: 0.95,
+    state: 'applied',
+    updatedAt: Date.now(),
+  });
+  await act(() => jest.advanceTimersByTimeAsync(60_000));
+
+  await waitFor(() => expect(listed()).toEqual(['Active recall', 'Leitner boxes', 'The forgetting curve']));
+});
