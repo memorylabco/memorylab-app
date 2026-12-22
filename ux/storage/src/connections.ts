@@ -34,3 +34,15 @@ export function noteConnections(db: Database, userId: string, noteId: string): S
   const end = (field: string) => eq(sql`json_extract(${content.document}, ${`$.${field}`})`, noteId);
   return stored(db, userId, or(end('fromNoteId'), end('toNoteId'))!);
 }
+
+export type ListedConnection = SavedConnection & { noteId: string; title: string };
+
+export function listedConnections(db: Database, userId: string, noteId: string): ListedConnection[] {
+  return [];
+}
+
+export type ConnectionCandidate = { id: string; title: string };
+
+export function connectionCandidates(db: Database, userId: string, noteId: string, ids: string[]): ConnectionCandidate[] {
+  return [];
+}
