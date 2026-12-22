@@ -1,0 +1,178 @@
+import { connectionSentence, fold, RELATION_NAMES } from '@memorylab/core';
+import { findRelatedNotes, type ConnectionCandidate, type ListedConnection } from '@memorylab/storage';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+
+import { useAuth } from '../../auth/AuthProvider';
+import { authorisedFetch } from '../../auth/authorisedFetch';
+import { contentApiUrl } from '../../auth/config';
+import { Combobox } from '../../components/Combobox';
+import { Popover } from '../../components/Popover';
+import { useOnline } from '../../frame/frameData';
+import { titleMatches } from '../../linkPicker/notes';
+import { useQuery, useStorage } from '../../storage/StorageProvider';
+import { NoteLinkIcon } from '../toolbarIcons';
+
+const BY_TITLE = 8;
+
+type Props = {
+  userId: string;
+  id: string;
+  /** The note's own title, as its connections' sentences name it. */
+  title: string;
+  onFailed: (failed: boolean) => void;
+};
+
+/** The note's applied connections, each with its type and reason, which a person can remove or add to. */
+export function NoteConnections({ userId, id, title, onFailed }: Props) {
+  const storage = useStorage();
+  const { data: listed } = useQuery('listedConnections', userId, id);
+  const [open, setOpen] = useState(false);
+
+  const write = (done: Promise<unknown>) => {
+    onFailed(false);
+    done.catch(() => onFailed(true));
+  };
+  const connect = (other: ConnectionCandidate) => {
+    setOpen(false);
+    write(storage.write('saveConnection', userId, { fromNoteId: id, toNoteId: other.id }));
+  };
+
+  return (
+    <section className="note-panel" aria-labelledby={`${id}-connections`}>
+      <h2 id={`${id}-connections`} className="note-panel-heading">
+        Connections · {listed?.length ?? 0}
+      </h2>
+      <ul className="note-connections" aria-label="Connections">
+        {listed?.map((connection) => (
+          <Connection
+            key={connection.id}
+            connection={connection}
+            title={title}
+            onRemove={() => write(storage.write('removeConnection', userId, connection.id))}
+          />
+        ))}
+      </ul>
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        title="Connect a note"
+        align="start"
+        trigger={
+          <button type="button" className="note-tag-add">
+            Connect a note
+          </button>
+        }
+      >
+        <Candidates userId={userId} id={id} listed={listed ?? []} onChoose={connect} />
+      </Popover>
+    </section>
+  );
+}
+
+function Connection({
+  connection,
+  title,
+  onRemove,
+}: {
+  connection: ListedConnection;
+  title: string;
+  onRemove: () => void;
+}) {
+  const { relation } = connection;
+  const fromHere = connection.fromNoteId !== connection.noteId;
+  return (
+    <li className="note-card note-connection">
+      <div className="note-card-top">
+        <span className="note-card-kind">{relation ? RELATION_NAMES[relation] : 'Linked'}</span>
+        <button
+          type="button"
+          className="note-tag-remove"
+          aria-label={`Remove connection to ${connection.title}`}
+          onClick={onRemove}
+        >
+          ×
+        </button>
+      </div>
+      <Link to={`/notes/${connection.noteId}`} className="note-linked note-connection-note">
+        <NoteLinkIcon size={14} />
+        {connection.title}
+      </Link>
+      {relation && (
+        <p className="note-card-front">
+          {fromHere ? connectionSentence(title, relation, connection.title) : connectionSentence(connection.title, relation, title)}
+        </p>
+      )}
+      {connection.reason && <p className="note-card-back">{connection.reason}</p>}
+    </li>
+  );
+}
+
+/** The note's nearest notes in meaning on the content API, while online, or none where it finds none. */
+function useRelated(userId: string, id: string, exclude: string[]): string[] {
+  const { user } = useAuth();
+  const online = useOnline();
+  const [found, setFound] = useState<string[]>([]);
+  const asker = online && user?.id === userId ? user : undefined;
+  // Asked once each time the picker opens.
+  const [excluded] = useState(exclude);
+
+  useEffect(() => {
+    if (!asker) return;
+    const controller = new AbortController();
+    findRelatedNotes(authorisedFetch(contentApiUrl, asker.idToken), { noteId: id, exclude: excluded }, controller.signal).then(
+      (notes) => setFound(notes.map((note) => note.id)),
+      () => setFound([]),
+    );
+    return () => controller.abort();
+  }, [asker, id, excluded]);
+
+  return asker ? found : [];
+}
+
+function Candidates({
+  userId,
+  id,
+  listed,
+  onChoose,
+}: {
+  userId: string;
+  id: string;
+  listed: ListedConnection[];
+  onChoose: (note: ConnectionCandidate) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const related = useRelated(
+    userId,
+    id,
+    listed.map((connection) => connection.noteId),
+  );
+  const { data: notes } = useQuery('allNotes', userId);
+  const { data: byMeaning } = useQuery('connectionCandidates', userId, id, related);
+  const wanted = fold(query.trim());
+  const meaning = (byMeaning ?? []).filter((note) => fold(note.title).includes(wanted));
+  const shown = new Set(meaning.map((note) => note.id));
+  const matches = notes ? titleMatches(notes, query, BY_TITLE + listed.length + 1 + shown.size).map((note) => note.id) : [];
+  const { data: byTitle } = useQuery('connectionCandidates', userId, id, matches);
+  const titled = (byTitle ?? []).filter((note) => !shown.has(note.id)).slice(0, BY_TITLE);
+
+  return (
+    <Combobox
+      label="Find a note"
+      placeholder="Find a note"
+      inline
+      autoFocus
+      groups={[
+        { label: 'Related by meaning', items: meaning },
+        { label: 'Notes', items: titled },
+      ]}
+      itemKey={(note) => note.id}
+      itemLabel={(note) => note.title}
+      filter={null}
+      query={query}
+      onQueryChange={setQuery}
+      empty="No notes match"
+      onChoose={onChoose}
+    />
+  );
+}

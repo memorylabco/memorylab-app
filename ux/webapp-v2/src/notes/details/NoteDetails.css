@@ -377,3 +377,28 @@
 .note-card-ai-strip .note-card-help {
   flex: 1 1 160px;
 }
+
+.note-connections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-connections:empty {
+  display: none;
+}
+
+.note-connection p {
+  margin: 0;
+}
+
+.note-connection-note {
+  align-self: flex-start;
+}
+
+.note-panel .note-tag-add {
+  align-self: flex-start;
+}

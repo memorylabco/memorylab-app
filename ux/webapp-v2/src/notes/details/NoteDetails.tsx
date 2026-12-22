@@ -6,6 +6,7 @@ import { Button } from '../../components/Button';
 import { ChevronDownIcon, OfflineIcon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
 import { useOnline } from '../../frame/frameData';
+import { noteTitle } from '../../linkPicker/notes';
 import { useQuery } from '../../storage/StorageProvider';
 import { NoteLinkIcon } from '../toolbarIcons';
 import { CardForm } from './CardForm';
@@ -23,6 +24,7 @@ import {
   type Flashcard,
 } from './fields';
 import type { DraftCard as Draft, PanelSuggestions } from './suggestions';
+import { NoteConnections } from './NoteConnections';
 import { useNoteDetails } from './useNoteDetails';
 import './NoteDetails.css';
 
@@ -41,6 +43,7 @@ type Props = {
 export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
   const online = useOnline();
   const { note, change, failed } = useNoteDetails(userId, id);
+  const [connectionFailed, setConnectionFailed] = useState(false);
   const { data: decks } = useQuery('decks', userId);
   const { data: topics } = useQuery('topics', userId);
   const { data: knownTags } = useQuery('tags', userId);
@@ -121,8 +124,11 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
               <span className="note-panel-hint">Dashed items are AI suggestions. Click one to add it.</span>
             )}
           </section>
+          {note && (
+            <NoteConnections userId={userId} id={id} title={noteTitle(note)} onFailed={setConnectionFailed} />
+          )}
           <Cards note={note} disabled={disabled} change={change} draft={shown?.draft} />
-          {failed && (
+          {(failed || connectionFailed) && (
             <p className="note-panel-failed" role="alert">
               Memory Lab couldn’t save that change. Try again.
             </p>
