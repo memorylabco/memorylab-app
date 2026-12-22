@@ -82,7 +82,6 @@ test('a note’s connections are listed by the note at the other end, each sayin
 
 test('a screen reader reads each connection as it shows: the note, how the two relate, why, and who connected them', async () => {
   seedLibrary();
-  seedNote('recall', 'Active recall');
   connect({ fromNoteId: 'spaced', toNoteId: 'recall' });
 
   await openNote('spaced');
