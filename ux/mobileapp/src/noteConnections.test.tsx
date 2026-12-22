@@ -4,6 +4,7 @@ import type { ConnectionFields } from '@memorylab/core';
 import { createDocument, deleteDocument, documentsToPush, noteConnections, saveConnection, type Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { openAppDatabase } from './storage/appDatabase';
+import { contentChanged } from './storage/useContent';
 import { editorPage } from './test/editorPage';
 import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
 import { signedIn } from './test/signedIn';
@@ -52,10 +53,12 @@ async function openNote(id: string) {
 }
 
 const connectionsList = () => screen.getByLabelText('Connections');
+// Each link is named by its note's title first, and the rest of what it shows after.
 const listed = () =>
   within(connectionsList())
     .queryAllByRole('link')
-    .map((link) => link.props.accessibilityLabel);
+    .map((link) => link.props.accessibilityLabel.split('. ')[0]);
+const linkTo = (title: string) => within(connectionsList()).getByRole('link', { name: new RegExp(`^${title}\\. `) });
 
 async function openPicker() {
   await fireEvent.press(screen.getByRole('button', { name: 'Connect a note' }));
@@ -70,11 +73,26 @@ test('a note’s connections are listed by the note at the other end, each sayin
   await openNote('spaced');
 
   expect(listed()).toEqual(['Leitner boxes', 'The forgetting curve']);
-  const curve = within(connectionsList()).getByRole('link', { name: 'The forgetting curve' });
+  const curve = linkTo('The forgetting curve');
   expect(within(curve).getByText('The forgetting curve causes Spaced repetition')).toBeVisible();
   expect(within(curve).getByText('Spaced repetition was devised to flatten the forgetting curve.')).toBeVisible();
-  const leitner = within(connectionsList()).getByRole('link', { name: 'Leitner boxes' });
+  const leitner = linkTo('Leitner boxes');
   expect(within(leitner).getByText('Leitner boxes is an example of Spaced repetition')).toBeVisible();
+});
+
+test('a screen reader reads each connection as it shows: the note, how the two relate, why, and who connected them', async () => {
+  seedLibrary();
+  seedNote('recall', 'Active recall');
+  connect({ fromNoteId: 'spaced', toNoteId: 'recall' });
+
+  await openNote('spaced');
+
+  expect(linkTo('The forgetting curve').props.accessibilityLabel).toBe(
+    'The forgetting curve. The forgetting curve causes Spaced repetition. Spaced repetition was devised to flatten the forgetting curve. Connected by AI.',
+  );
+  expect(linkTo('Active recall').props.accessibilityLabel).toBe(
+    'Active recall. Spaced repetition is connected to Active recall. Connected by you.',
+  );
 });
 
 test('a connection a person made that the AI hasn’t described yet is listed with no type or reason', async () => {
@@ -84,7 +102,7 @@ test('a connection a person made that the AI hasn’t described yet is listed wi
 
   await openNote('spaced');
 
-  const recall = within(connectionsList()).getByRole('link', { name: 'Active recall' });
+  const recall = linkTo('Active recall');
   expect(within(recall).getByText('Spaced repetition is connected to Active recall')).toBeVisible();
   expect(within(recall).getByText('Connected by you')).toBeVisible();
 });
@@ -97,7 +115,8 @@ test('removed, outdated and unchecked connections, and those to an archived or d
   connect({ ...ai, fromNoteId: 'spaced', toNoteId: 'archived' });
   connect({ ...ai, fromNoteId: 'spaced', toNoteId: 'deleted' });
   connect({ ...ai, fromNoteId: 'spaced', toNoteId: 'recall', state: 'removed' });
-  connect({ ...ai, fromNoteId: 'curve', toNoteId: 'leitner', state: 'outdated' });
+  seedNote('interleaving', 'Interleaving');
+  connect({ ...ai, fromNoteId: 'interleaving', toNoteId: 'spaced', state: 'outdated' });
   seedNote('ebbinghaus', 'Ebbinghaus');
   connect({ ...ai, fromNoteId: 'ebbinghaus', toNoteId: 'spaced', state: 'toCheck' });
 
@@ -118,11 +137,30 @@ test('tapping a connection opens the note at the other end, which lists the conn
   seedLibrary();
   await openNote('spaced');
 
-  await fireEvent.press(within(connectionsList()).getByRole('link', { name: 'The forgetting curve' }));
+  await fireEvent.press(linkTo('The forgetting curve'));
 
   await waitFor(() => expect(screen).toHavePathname('/note/curve'));
   await waitFor(() => expect(screen.getByLabelText('Title')).toHaveDisplayValue('The forgetting curve'));
   expect(listed()).toEqual(['Spaced repetition']);
+});
+
+test('going round a cycle of connections comes back to the note already open, with what was typed in it', async () => {
+  seedLibrary();
+  await openNote('spaced');
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Spaced repetition, unsaved');
+
+  await fireEvent.press(linkTo('Leitner boxes'));
+  await waitFor(() => expect(screen).toHavePathname('/note/leitner'));
+  await waitFor(() => expect(listed()).toEqual(['Spaced repetition']));
+  await fireEvent.press(linkTo('Spaced repetition'));
+
+  await waitFor(() => expect(screen).toHavePathname('/note/spaced'));
+  await waitFor(() => expect(screen.getByLabelText('Title')).toHaveDisplayValue('Spaced repetition, unsaved'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen).toHavePathname('/note/leitner'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen).not.toHavePathname('/note/leitner'));
+  expect(screen).not.toHavePathname('/note/spaced');
 });
 
 test('a removed connection leaves the list, is kept as removed and waits to be pushed', async () => {
@@ -233,26 +271,82 @@ test('typing in the picker shows the notes matching it in place of those related
   expect(relatedSearches()).toHaveLength(1);
 });
 
-test('the picker asks for a search when the server has related notes off or fails to find them', async () => {
-  for (const fails of [false, true]) {
-    db.delete(content).run();
-    network.requests.length = 0;
-    seedLibrary();
-    if (fails) {
+test.each([
+  ['has related notes off', () => (network.nearest = undefined)],
+  [
+    'fails to find them',
+    () => {
       network.nearest = () => ['recall'];
       network.relatedFails = true;
-    } else {
-      network.nearest = undefined;
-    }
-    await openNote('spaced');
-    const search = await openPicker();
+    },
+  ],
+])('the picker asks for a search when the server %s', async (_, server) => {
+  seedLibrary();
+  server();
+  await openNote('spaced');
+  const search = await openPicker();
 
-    await waitFor(() => expect(relatedSearches()).toHaveLength(1));
-    expect(screen.queryByLabelText('Related by meaning')).toBeNull();
-    expect(screen.getByText('Search for a note to connect.')).toBeVisible();
-    await fireEvent.changeText(search, 'recall');
-    expect(await screen.findByRole('button', { name: 'Connect Active recall' })).toBeVisible();
-  }
+  await waitFor(() => expect(relatedSearches()).toHaveLength(1));
+  expect(screen.queryByLabelText('Related by meaning')).toBeNull();
+  expect(screen.getByText('Search for a note to connect.')).toBeVisible();
+  await fireEvent.changeText(search, 'recall');
+  expect(await screen.findByRole('button', { name: 'Connect Active recall' })).toBeVisible();
+});
+
+test('related notes found before the phone went offline are not shown again when a later search for them fails', async () => {
+  seedLibrary();
+  network.nearest = () => ['recall'];
+  await openNote('spaced');
+  await openPicker();
+  await screen.findByLabelText('Related by meaning');
+
+  await act(async () => setOffline(true));
+  network.relatedFails = true;
+  await act(async () => setOffline(false));
+
+  await waitFor(() => expect(relatedSearches()).toHaveLength(2));
+  await waitFor(() => expect(screen.getByText('Search for a note to connect.')).toBeVisible());
+  expect(screen.queryByLabelText('Related by meaning')).toBeNull();
+});
+
+test('a picker opened for a note not on the phone offers nothing to connect it to', async () => {
+  seedLibrary();
+  network.nearest = () => ['recall'];
+
+  await renderRouter('./src/app', { initialUrl: '/connect/missing' });
+
+  expect(await screen.findByText('This note isn’t on this phone.')).toBeVisible();
+  expect(screen.queryByLabelText('Search your notes')).toBeNull();
+  expect(relatedSearches()).toEqual([]);
+});
+
+test('a note deleted while its picker is open can no longer be connected', async () => {
+  seedLibrary();
+  network.nearest = () => ['recall'];
+  await openNote('spaced');
+  await openPicker();
+  await screen.findByRole('button', { name: 'Connect Active recall' });
+
+  await act(async () => {
+    deleteDocument(db, user.id, 'spaced');
+    contentChanged();
+  });
+
+  expect(await screen.findByText('This note isn’t on this phone.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Connect Active recall' })).toBeNull();
+});
+
+test('a note deleted just before a pick is not connected', async () => {
+  seedLibrary();
+  network.nearest = () => ['recall'];
+  await openNote('spaced');
+  await openPicker();
+  const pick = await screen.findByRole('button', { name: 'Connect Active recall' });
+
+  deleteDocument(db, user.id, 'spaced');
+  await fireEvent.press(pick);
+
+  expect(noteConnections(db, user.id, 'recall')).toEqual([]);
 });
 
 test('a connection made on the phone reaches the server, and one removed reaches it removed', async () => {
