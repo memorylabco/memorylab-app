@@ -70,6 +70,7 @@ describe('a card drafted by the AI', () => {
     expect(ai.sent).toEqual([
       {
         kind: 'flashcard',
+        noteId: 'n1',
         title: 'Mitochondria',
         content: 'Mitochondria have two membranes, see glycolysis.',
         decks: [{ id: cells, title: 'Cell Biology' }],
