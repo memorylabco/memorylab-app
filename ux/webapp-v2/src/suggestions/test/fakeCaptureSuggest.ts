@@ -13,6 +13,8 @@ type Capture = {
   content: string;
   decks: { id: string; title: string }[];
   tags: string[];
+  /** The note asked about, which the API leaves out of its nearest notes. */
+  noteId?: string;
 };
 
 export type SentCapture = Capture & { userId: string };
@@ -42,7 +44,8 @@ const isCapture = (capture: any): capture is Capture =>
   Array.isArray(capture.decks) &&
   capture.decks.every((deck: any) => isString(deck?.id) && isString(deck?.title)) &&
   Array.isArray(capture.tags) &&
-  capture.tags.every(isString);
+  capture.tags.every(isString) &&
+  (capture.noteId === undefined || isString(capture.noteId));
 
 /**
  * The content API's `/ai/completion` with the capture-suggest preset, and its `/notes/related`, answering only a
