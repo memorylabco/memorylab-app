@@ -3,6 +3,7 @@ import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import type { AiMode } from '@memorylab/core';
 import { allNotes, changeAiMode, createDocument, getDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';
+import { contentChanged } from './storage/useContent';
 import { content } from '@memorylab/storage/schema';
 import { editorPage, typeInEditor } from './test/editorPage';
 import { acceptIdToken, network, setOffline, user } from './test/fakes';
@@ -41,6 +42,13 @@ function seedTags(userId: string, id: string, tags: string[]) {
 }
 
 const setMode = (mode: AiMode) => changeAiMode(db, user.id, mode);
+
+// As a sync that brings the setting from another device.
+const switchMode = (mode: AiMode) =>
+  act(async () => {
+    setMode(mode);
+    contentChanged();
+  });
 
 const flashcard = { front: 'Why is the inner membrane folded into cristae?', back: 'To increase its surface area.', hint: 'Think of ATP synthase.' };
 const cloze = { title: 'Cristae', text: 'The inner membrane folds into {{cristae}}.', answers: ['cristae'] };
@@ -375,6 +383,60 @@ test('under Copilot, a declined deck or tag is not asked about again for the not
   const note = await saved();
   expect(note.topicId).toBeNull();
   expect(note.tags).toEqual([]);
+});
+
+test('a pause sends the user’s decks as v2 does, by title and a blank one as Untitled deck, so the API reads the same 200', async () => {
+  for (let i = 0; i < 200; i++) seedDeck(user.id, `d${i}`, `Deck ${String(i).padStart(3, '0')}`);
+  seedDeck(user.id, 'blank', ' ');
+  seedDeck(user.id, 'first', 'Anatomy');
+  replying();
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(suggestCalls(null)).toHaveLength(1));
+
+  const sent: { id: string; title: string }[] = suggestCalls(null)[0].body.capture.decks;
+  expect(sent).toHaveLength(202);
+  expect(sent[0]).toEqual({ id: 'first', title: 'Anatomy' });
+  expect(sent[1]).toEqual({ id: 'd0', title: 'Deck 000' });
+  expect(sent[201]).toEqual({ id: 'blank', title: 'Untitled deck' });
+});
+
+test('switching to Autopilot during capture files the note as the AI suggested for its text', async () => {
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  seedTags(user.id, 'mine', ['membranes']);
+  replying({ deckId: 'cells', tags: ['membranes'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByText(askDeck('Cell Biology'))).toBeVisible());
+  await switchMode('autopilot');
+
+  expect(screen.getByRole('button', { name: 'Deck: Cell Biology' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Remove tag membranes' })).toBeVisible();
+  expect(screen.queryByText(ASKED)).toBeNull();
+});
+
+test('switching to Autopilot during capture files nothing the AI suggested for text since rewritten', async () => {
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  seedTags(user.id, 'mine', ['membranes']);
+  replying({ deckId: 'cells', tags: ['membranes'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByText(askDeck('Cell Biology'))).toBeVisible());
+  network.suggestFails = 502;
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'The Treaty of Westphalia');
+  await type('The Peace of Westphalia ended the Thirty Years War in 1648.');
+  await pause(2000);
+  await waitFor(() => expect(suggestCalls(null)).toHaveLength(2));
+  await switchMode('autopilot');
+
+  expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Remove tag membranes' })).toBeNull();
 });
 
 test('under Autopilot, a pause files the new note in the suggested deck and gives it the suggested tags, asking nothing', async () => {
