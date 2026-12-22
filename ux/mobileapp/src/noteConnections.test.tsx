@@ -203,11 +203,11 @@ test('the picker finds the notes matching what is typed, offline too, leaving ou
   await openNote('spaced');
   const search = await openPicker();
 
+  expect(screen.getByText('Related by meaning shows when you’re online.')).toBeVisible();
   await fireEvent.changeText(search, 'curve');
 
   const matches = await screen.findByLabelText('Notes matching “curve”');
   expect(within(matches).getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual(['Connect Ebbinghaus and the curve']);
-  expect(screen.getByText('Related by meaning shows when you’re online.')).toBeVisible();
   expect(relatedSearches()).toEqual([]);
 
   await fireEvent.press(within(matches).getByRole('button', { name: 'Connect Ebbinghaus and the curve' }));
@@ -215,7 +215,25 @@ test('the picker finds the notes matching what is typed, offline too, leaving ou
   await waitFor(() => expect(listed()).toEqual(['Ebbinghaus and the curve', 'Leitner boxes', 'The forgetting curve']));
 });
 
-test('the picker still searches by title when the server has related notes off or fails to find them', async () => {
+test('typing in the picker shows the notes matching it in place of those related by meaning, which come back once it is cleared', async () => {
+  seedLibrary();
+  network.nearest = () => ['recall'];
+  await openNote('spaced');
+  const search = await openPicker();
+  await screen.findByLabelText('Related by meaning');
+
+  await fireEvent.changeText(search, 'recall');
+
+  expect(await screen.findByLabelText('Notes matching “recall”')).toBeVisible();
+  expect(screen.queryByLabelText('Related by meaning')).toBeNull();
+
+  await fireEvent.changeText(search, '');
+
+  expect(await screen.findByLabelText('Related by meaning')).toBeVisible();
+  expect(relatedSearches()).toHaveLength(1);
+});
+
+test('the picker still searches when the server has related notes off or fails to find them', async () => {
   for (const fails of [false, true]) {
     db.delete(content).run();
     network.requests.length = 0;
