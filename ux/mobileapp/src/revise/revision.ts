@@ -88,9 +88,9 @@ export function sessionNotes(db: Database, userId: string, deckKeys: Set<string>
   return picked.slice(0, sessionSize(picked.length, sessionLimit));
 }
 
+/** The kinds a card's menu can show its note as. */
 export type Exercise = Extract<ExerciseKind, 'flashcard' | 'cloze' | 'recall'>;
 
-// The order the web picks a note's exercise in.
 export function exercisesOf(note: ContentDocument): Exercise[] {
   const exercises: Exercise[] = [];
   if (note.flashcard?.front || note.flashcard?.back) exercises.push('flashcard');
