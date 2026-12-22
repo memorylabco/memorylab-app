@@ -152,7 +152,7 @@ const none: Settled = { deckIds: [], tags: [] };
 
 /**
  * The deck and tags the AI suggests for a new note, applied under Autopilot and asked about under Copilot. A deck or
- * tag applied, declined or removed once is never offered again, nor a deck once the person picks one themselves.
+ * tag Autopilot applied, or the person declined or removed, is never offered again, nor a deck once the person picks one.
  */
 function useFiling(
   userId: string,
@@ -199,12 +199,11 @@ function useFiling(
     ask: filing.ask,
     settle,
     chooseDeck: () => setDeckChosen(true),
+    // Not settled, so one that fails to save is asked about again.
     addDeck(deckId: string) {
-      settle({ deckIds: [deckId] });
       void change({ topicId: deckId });
     },
     addTag(tag: string) {
-      settle({ tags: [tag] });
       void change({ tags: withTag(tags, tag) });
     },
   };
