@@ -81,3 +81,26 @@ const phrases: Record<ConnectionRelation, string> = {
 export function connectionSentence(from: string, relation: ConnectionRelation | null, to: string): string {
   return `${from} ${relation ? phrases[relation] : 'is connected to'} ${to}`;
 }
+
+// Each asks for one end with the other's title as the cue: `forTo` when the due note is the `to` end.
+const wordings: Record<ConnectionRelation, { forTo: (cue: string) => string; forFrom: (cue: string) => string }> = {
+  prerequisite: { forTo: (cue) => `What builds on ${cue}?`, forFrom: (cue) => `What do you need to know before ${cue}?` },
+  exampleOf: { forTo: (cue) => `What is ${cue} an example of?`, forFrom: (cue) => `What is an example of ${cue}?` },
+  partOf: { forTo: (cue) => `What is ${cue} part of?`, forFrom: (cue) => `What is part of ${cue}?` },
+  causes: { forTo: (cue) => `What does ${cue} lead to?`, forFrom: (cue) => `What leads to ${cue}?` },
+  contrastsWith: { forTo: (cue) => `What contrasts with ${cue}?`, forFrom: (cue) => `What contrasts with ${cue}?` },
+  sameIdea: { forTo: (cue) => `What is the same idea as ${cue}?`, forFrom: (cue) => `What is the same idea as ${cue}?` },
+};
+
+/**
+ * The question for the connection's end that is the due note, with the other end, the neighbour, as its cue. A
+ * connection without one gets a wording for its type and direction.
+ */
+export function relateQuestion(connection: Connection, dueNoteId: string, neighbourTitle: string): string {
+  const dueIsTo = connection.toNoteId === dueNoteId;
+  const question = (dueIsTo ? connection.toQuestion : connection.fromQuestion)?.trim();
+  if (question) return question;
+  if (!connection.relation) return `What connects to ${neighbourTitle}?`;
+  const wording = wordings[connection.relation];
+  return dueIsTo ? wording.forTo(neighbourTitle) : wording.forFrom(neighbourTitle);
+}

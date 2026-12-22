@@ -7,6 +7,7 @@ import {
   archiveNote,
   archivedDecks,
   archivedNotes,
+  cardExercises,
   changeAiMode,
   changeSettings,
   connections,
@@ -64,7 +65,6 @@ import { saveNoteText } from '../notes/noteText';
 import { notesFromPage, saveExtractedNotes } from '../pages/extract/extractStore';
 import { archivePage, deletePage, movePage, pageFamily, savePageText, unarchivePage } from '../pages/pageStore';
 import { quizMaterial } from '../quiz/quizMaterial';
-import { cardExercises } from '../revision/cardExercises';
 import { saveCardFields } from '../revision/cardFields';
 import { search } from '../search/searchContent';
 import { studyAiThreads } from '../studyAi/threads';

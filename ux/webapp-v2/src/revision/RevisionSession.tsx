@@ -1,4 +1,15 @@
-import { isRevising, ratingGaps, reviewStreak, stripNoteLinks, type ContentDocument, type ReviewRating } from '@memorylab/core';
+import {
+  isRevising,
+  ratingGaps,
+  relateQuestion,
+  reviewStreak,
+  stripNoteLinks,
+  type ContentDocument,
+  type ExerciseKind,
+  type ReviewRating,
+  type SavedConnection,
+} from '@memorylab/core';
+import type { ExerciseCard } from '@memorylab/storage';
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
@@ -18,7 +29,6 @@ import {
   noteTitle,
   ratingsOffered,
   revisionSettings,
-  type Exercise,
   type RevisionSettings,
 } from './revision';
 import { useToday } from './useToday';
@@ -27,7 +37,8 @@ import './Revision.css';
 // A scheduled session revises due notes, and a practice one the given notes, due or not.
 type Session = {
   cards: ContentDocument[];
-  exercises: Record<string, Exercise>;
+  /** What each note's card asks, by the note's id; the card shows the note as `cards` holds it. */
+  asked: Record<string, ExerciseCard>;
   deckTitles: Map<string, string>;
   settings: RevisionSettings;
   scheduled: boolean;
@@ -70,7 +81,7 @@ export function RevisionSession() {
       if (asked.length === 0) return null;
       return {
         cards: asked.map(({ note }) => note),
-        exercises: Object.fromEntries(asked.map(({ note, exercise }) => [note.id, exercise])),
+        asked: Object.fromEntries(asked.map((card) => [card.note.id, card])),
         deckTitles,
         settings,
         scheduled: given.length === 0,
@@ -106,14 +117,14 @@ const somethingOpen = () =>
     (open) => !open.closest('[aria-live]'),
   );
 
-function SessionRun({ cards: initialCards, exercises: initialExercises, deckTitles, settings, scheduled }: Session) {
+function SessionRun({ cards: initialCards, asked: initialAsked, deckTitles, settings, scheduled }: Session) {
   const userId = useAuth().user!.id;
   const storage = useStorage();
   const navigate = useNavigate();
   const toast = useToast();
   const { today, catchUp } = useToday();
   const [cards, setCards] = useState(initialCards);
-  const [exercises, setExercises] = useState(initialExercises);
+  const [asked, setAsked] = useState(initialAsked);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   // The note in the panel, which holds the session on its card, unrated, until Done.
@@ -126,7 +137,7 @@ function SessionRun({ cards: initialCards, exercises: initialExercises, deckTitl
   const cardRef = useRef<HTMLElement>(null);
 
   const card = cards[index] as ContentDocument | undefined;
-  const exercise = card ? (exercises[card.id] ?? 'recall') : 'recall';
+  const cardAsks = card ? asked[card.id] : undefined;
   const leftSession = (note: ContentDocument) => note.isArchived === true || (scheduled && !isRevising(note));
 
   // Another tab or a sync can take the note on screen out of revision.
@@ -163,7 +174,7 @@ function SessionRun({ cards: initialCards, exercises: initialExercises, deckTitl
         setCards((shown) => shown.map((note) => (note.id === card.id ? { ...note, reviewData: current.reviewData } : note)));
         return;
       }
-      await storage.write('saveRating', userId, card.id, rating, { kind: exercise }, settings, time);
+      await storage.write('saveRating', userId, card.id, rating, cardAsks?.exercise ?? { kind: 'recall' }, settings, time);
       setTally((current) => ({ ...current, [rating]: current[rating] + 1 }));
       if (isRevising(card)) setComingBack((current) => ({ ...current, [rating]: current[rating] + 1 }));
       setRevealed(false);
@@ -217,14 +228,14 @@ function SessionRun({ cards: initialCards, exercises: initialExercises, deckTitl
 
   // The card shows the note as stored, with the edits and any review saved elsewhere meanwhile, and asks what it now calls for.
   const backToCard = async (id: string) => {
-    const [asked] = await storage.read('cardExercises', userId, [id]);
-    if (!asked || leftSession(asked.note)) {
+    const [again] = await storage.read('cardExercises', userId, [id]);
+    if (!again || leftSession(again.note)) {
       setCards((shown) => shown.filter((note) => note.id !== id));
       setRevealed(false);
     } else {
-      setCards((shown) => shown.map((note) => (note.id === id ? asked.note : note)));
-      setExercises((shown) => ({ ...shown, [id]: asked.exercise }));
-      if (asked.exercise !== exercises[id]) setRevealed(false);
+      setCards((shown) => shown.map((note) => (note.id === id ? again.note : note)));
+      setAsked((shown) => ({ ...shown, [id]: again }));
+      if (JSON.stringify(again.exercise) !== JSON.stringify(asked[id]?.exercise)) setRevealed(false);
     }
     setEditing(null);
   };
@@ -301,7 +312,7 @@ function SessionRun({ cards: initialCards, exercises: initialExercises, deckTitl
               key={card.id}
               ref={cardRef}
               note={card}
-              exercise={exercise}
+              asked={cardAsks}
               deck={deckTitles.get(card.topicId)}
               revealed={revealed}
               onOpenNote={() => navigate(`/notes/${card.id}`)}
@@ -342,7 +353,7 @@ function SessionRun({ cards: initialCards, exercises: initialExercises, deckTitl
           key={editing.id}
           userId={userId}
           note={editing}
-          exercise={exercises[editing.id] ?? 'recall'}
+          exercise={asked[editing.id]?.exercise.kind ?? 'recall'}
           deck={deckTitles.get(editing.topicId)}
           onDone={() => backToCard(editing.id)}
           onArchive={archive}
@@ -404,13 +415,19 @@ function RatingButtons({
   );
 }
 
-const exerciseNames: Record<Exercise, string> = { flashcard: 'Flashcard', cloze: 'Cloze', recall: 'Note', explain: 'Explain' };
+const exerciseNames: Record<ExerciseKind, string> = {
+  flashcard: 'Flashcard',
+  cloze: 'Cloze',
+  recall: 'Note',
+  explain: 'Explain',
+  relate: 'Relate',
+};
 
 const textOf = (value: unknown) => (typeof value === 'string' ? stripNoteLinks(value) : '');
 
 function CardView({
   note,
-  exercise,
+  asked,
   deck,
   revealed,
   onOpenNote,
@@ -420,7 +437,7 @@ function CardView({
   ref,
 }: {
   note: ContentDocument;
-  exercise: Exercise;
+  asked: ExerciseCard | undefined;
   deck?: string;
   revealed: boolean;
   onOpenNote: () => void;
@@ -430,6 +447,7 @@ function CardView({
   ref: Ref<HTMLElement>;
 }) {
   const title = noteTitle(note);
+  const exercise = asked?.exercise.kind ?? 'recall';
 
   return (
     <article ref={ref} tabIndex={-1} aria-label={exerciseNames[exercise]} className="session-card">
@@ -461,6 +479,9 @@ function CardView({
         {exercise === 'recall' && (
           <NoteFace note={note} title={title} revealed={revealed} hint="Recall what you wrote in this note." />
         )}
+        {asked && 'connection' in asked && (
+          <RelateFace note={note} title={title} connection={asked.connection} neighbour={asked.neighbour} revealed={revealed} />
+        )}
         {exercise === 'explain' && (
           <NoteFace
             note={note}
@@ -471,13 +492,16 @@ function CardView({
         )}
       </div>
 
-      <button type="button" className="session-source" onClick={onEdit}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 3h9l4 4v14H6z" />
-          <path d="M14 3v5h5" />
-        </svg>
-        <span>From note: {title}</span>
-      </button>
+      {/* A note asked through a connection is the answer, so its title waits for the answer. */}
+      {(exercise !== 'relate' || revealed) && (
+        <button type="button" className="session-source" onClick={onEdit}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 3h9l4 4v14H6z" />
+            <path d="M14 3v5h5" />
+          </svg>
+          <span>From note: {title}</span>
+        </button>
+      )}
     </article>
   );
 }
@@ -535,6 +559,40 @@ function NoteFace({ note, title, revealed, hint }: { note: ContentDocument; titl
       <p className="session-prompt">{title}</p>
       {!revealed && <p className="session-card-hint">{hint}</p>}
       {revealed && <Answer label="Your note" text={textOf(note.content)} />}
+    </>
+  );
+}
+
+function RelateFace({
+  note,
+  title,
+  connection,
+  neighbour,
+  revealed,
+}: {
+  note: ContentDocument;
+  title: string;
+  connection: SavedConnection;
+  neighbour: ContentDocument;
+  revealed: boolean;
+}) {
+  const cue = noteTitle(neighbour);
+  const reason = connection.reason?.trim();
+  return (
+    <>
+      <p className="session-cue">{cue}</p>
+      <p className="session-prompt">{relateQuestion(connection, note.id, cue)}</p>
+      {!revealed && <p className="session-card-hint">Recall the note it asks for, then show it to compare.</p>}
+      {revealed && (
+        <>
+          <div className="session-answer">
+            <span className="session-answer-label">Your note</span>
+            <p className="session-answer-title">{title}</p>
+            <p className="session-answer-text">{textOf(note.content)}</p>
+          </div>
+          {reason && <Answer label="Why they connect" text={reason} />}
+        </>
+      )}
     </>
   );
 }
