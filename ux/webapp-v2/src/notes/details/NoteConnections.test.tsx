@@ -166,6 +166,40 @@ describe('connecting a note', () => {
     expect(await listed()).toEqual(['Krebs cycle']);
   });
 
+  it('offers only notes matching what is typed, while the matches are still being read', async () => {
+    const user = userEvent.setup();
+    const app = connectionsApp();
+    fakeRelatedNotes(app.firebase, () => []);
+    app.open('/notes/n1');
+
+    const picker = await openPicker(user);
+    await waitFor(() => expect(offered(picker, 'Notes')).toContain('Glycolysis'));
+    const release = app.holdReads('connectionCandidates');
+    await user.type(within(picker).getByRole('combobox', { name: 'Find a note' }), 'azzz');
+
+    expect(within(picker).queryAllByRole('option')).toEqual([]);
+    await user.keyboard('{ArrowDown}{Enter}');
+    release();
+
+    await waitFor(() => expect(within(picker).getByText('No notes match')).toBeInTheDocument());
+    expect(storedConnections(app.db, app.userId)).toEqual([]);
+  });
+
+  it('asks for related notes other than those connected, when opened before they are read', async () => {
+    const user = userEvent.setup();
+    const app = connectionsApp();
+    const ai = fakeRelatedNotes(app.firebase, () => ['n2', 'n4']);
+    app.connect({ fromNoteId: 'n1', toNoteId: 'n2', ...describedByAi });
+    const release = app.holdReads('listedConnections');
+    app.open('/notes/n1');
+
+    const picker = await openPicker(user);
+    release();
+
+    await waitFor(() => expect(offered(picker, 'Related by meaning')).toEqual(['Glycolysis']));
+    expect(ai.sent).toEqual([expect.objectContaining({ noteId: 'n1', exclude: ['n2'] })]);
+  });
+
   it('finds notes by title alone, asking nothing, while offline', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const user = userEvent.setup();
