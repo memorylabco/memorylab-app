@@ -337,6 +337,14 @@
   color: var(--color-on-accent-tint);
 }
 
+.session-cue {
+  margin: 0;
+  font-size: var(--text-15);
+  font-weight: var(--weight-bold);
+  line-height: 22px;
+  color: var(--color-secondary);
+}
+
 .session-card-hint {
   margin: 0;
   font-size: var(--text-15);
@@ -358,6 +366,14 @@
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--color-secondary);
+}
+
+.session-answer-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 20px;
+  font-weight: var(--weight-bold);
+  line-height: 28px;
 }
 
 .session-answer-text {

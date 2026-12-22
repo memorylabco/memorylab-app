@@ -4,7 +4,6 @@ import {
   reviewRatings,
   schedulingSettings,
   type ContentDocument,
-  type ExerciseKind,
   type ReviewRating,
   type SchedulingSettings,
 } from '@memorylab/core';
@@ -115,9 +114,6 @@ export function givenSession(
   const once = [...new Map(notes.map((note) => [note.id, note])).values()];
   return once.slice(0, sessionSize(once.length, sessionLimit));
 }
-
-/** The kinds a revision card asks, each for its note on its own. */
-export type Exercise = Exclude<ExerciseKind, 'relate'>;
 
 export type ClozePart = { text: string } | { answer: string; blank: number };
 

@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
-import type { ContentDocument } from '@memorylab/core';
+import type { ContentDocument, ExerciseKind } from '@memorylab/core';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 
 import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
@@ -10,7 +10,6 @@ import { canSaveCloze, canSaveFlashcard } from '../notes/details/fields';
 import { NoteTextEditor, type Flush } from '../notes/NoteScreen';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import type { CardFields } from './cardFields';
-import type { Exercise } from './revision';
 import './EditPanel.css';
 
 type CardKind = 'flashcard' | 'cloze';
@@ -113,7 +112,7 @@ export function EditPanel({
 }: {
   userId: string;
   note: ContentDocument;
-  exercise: Exercise;
+  exercise: ExerciseKind;
   deck?: string;
   /** Closes the panel once the note and its card are saved, or rejects if the note can't be read again. */
   onDone: () => Promise<void>;
@@ -211,10 +210,10 @@ export function EditPanel({
           {/* Its controls, such as the toolbar, could change the note after it was saved. */}
           <fieldset className="session-edit-body" disabled={closing}>
             <NoteTextEditor userId={userId} id={note.id} flush={flushNote} readOnly={closing} />
-            {exercise === 'recall' || exercise === 'explain' ? (
-              <p className="session-edit-plain">This card asks for the note as written.</p>
-            ) : (
+            {exercise === 'flashcard' || exercise === 'cloze' ? (
               <CardEditor userId={userId} id={note.id} kind={exercise} saver={card} />
+            ) : (
+              <p className="session-edit-plain">This card asks for the note as written.</p>
             )}
           </fieldset>
 
