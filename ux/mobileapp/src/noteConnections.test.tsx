@@ -233,7 +233,7 @@ test('typing in the picker shows the notes matching it in place of those related
   expect(relatedSearches()).toHaveLength(1);
 });
 
-test('the picker still searches when the server has related notes off or fails to find them', async () => {
+test('the picker asks for a search when the server has related notes off or fails to find them', async () => {
   for (const fails of [false, true]) {
     db.delete(content).run();
     network.requests.length = 0;
@@ -249,6 +249,7 @@ test('the picker still searches when the server has related notes off or fails t
 
     await waitFor(() => expect(relatedSearches()).toHaveLength(1));
     expect(screen.queryByLabelText('Related by meaning')).toBeNull();
+    expect(screen.getByText('Search for a note to connect.')).toBeVisible();
     await fireEvent.changeText(search, 'recall');
     expect(await screen.findByRole('button', { name: 'Connect Active recall' })).toBeVisible();
   }

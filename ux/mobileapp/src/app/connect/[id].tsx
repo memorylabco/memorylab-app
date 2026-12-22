@@ -98,13 +98,13 @@ export default function ConnectScreen() {
         </View>
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-        {query !== '' &&
-          (matches.length > 0 ? (
+        {query !== '' ? (
+          matches.length > 0 ? (
             <Candidates label={`Notes matching “${query}”`} heading="Notes" notes={matches} onPick={pick} />
           ) : (
             <Text style={[styles.message, { color: colors.secondary }]}>No notes to connect match “{query}”.</Text>
-          ))}
-        {online === 'offline' ? (
+          )
+        ) : online === 'offline' ? (
           <Text style={[styles.message, { color: colors.secondary }]}>Related by meaning shows when you’re online.</Text>
         ) : (
           related.length > 0 && <Candidates label="Related by meaning" heading="Related by meaning" notes={related} onPick={pick} />
