@@ -1,0 +1,240 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import {
+  connectionCandidates,
+  findRelatedNotes,
+  listedConnections,
+  saveConnection,
+  searchNotes,
+  type ConnectionCandidate,
+  type Database,
+} from '@memorylab/storage';
+import { useAuth } from '@/auth/AuthProvider';
+import { useConnectivity } from '@/capture/useConnectivity';
+import { goBack } from '@/components/goBack';
+import { CloseIcon, SearchIcon } from '@/components/icons';
+import { TextField } from '@/components/TextField';
+import { appDatabase } from '@/storage/appDatabase';
+import { useContent, useUserId, useWrite } from '@/storage/useContent';
+import { fonts, useColors } from '@/theme';
+
+const none: ConnectionCandidate[] = [];
+
+/** Picks a note to connect the note to, from those related by meaning while online, or by searching. */
+export default function ConnectScreen() {
+  const colors = useColors();
+  const router = useRouter();
+  const auth = useAuth();
+  const userId = useUserId();
+  const write = useWrite();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const online = useConnectivity();
+  const [text, setText] = useState('');
+  const query = text.trim();
+  const [relatedIds, setRelatedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (online !== 'online') return;
+    const asking = new AbortController();
+    const exclude = listedConnections(appDatabase(), userId, id).map((connection) => connection.noteId);
+    findRelatedNotes(auth.authorizedFetch, { noteId: id, exclude }, asking.signal).then(
+      (notes) => setRelatedIds(notes.map((note) => note.id)),
+      // Related notes are a help: without them the search still finds every note.
+      () => {},
+    );
+    return () => asking.abort();
+    // Asked once each time the phone comes online, not again when the sign-in refreshes.
+  }, [online, id, userId]);
+
+  const related = useContent(
+    useCallback((db: Database, user: string) => connectionCandidates(db, user, id, relatedIds), [id, relatedIds]),
+  );
+  const matches = useContent(
+    useCallback(
+      (db: Database, user: string) =>
+        query ? connectionCandidates(db, user, id, searchNotes(db, user, query).map((note) => note.id)) : none,
+      [id, query],
+    ),
+  );
+
+  const pick = (other: string) => {
+    write((db, user) => saveConnection(db, user, { fromNoteId: id, toNoteId: other }));
+    goBack(router, { pathname: '/note/[id]', params: { id } });
+  };
+
+  return (
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { borderColor: colors.border }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={() => goBack(router, { pathname: '/note/[id]', params: { id } })}
+          style={[styles.close, { backgroundColor: colors.card, borderColor: colors.border }]}
+        >
+          <CloseIcon color={colors.ink} />
+        </Pressable>
+        <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+          Connect a note
+        </Text>
+        <View style={styles.close} />
+      </View>
+      <View style={styles.bar}>
+        <View style={[styles.field, { backgroundColor: colors.card, borderColor: colors.ink }]}>
+          <SearchIcon color={colors.secondary} size={18} />
+          <TextField
+            accessibilityLabel="Search your notes"
+            placeholder="Search your notes"
+            placeholderTextColor={colors.secondary}
+            autoCorrect={false}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            value={text}
+            onChangeText={setText}
+            style={[styles.input, { color: colors.ink }]}
+          />
+        </View>
+      </View>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        {query !== '' &&
+          (matches.length > 0 ? (
+            <Candidates label={`Notes matching “${query}”`} heading="Notes" notes={matches} onPick={pick} />
+          ) : (
+            <Text style={[styles.message, { color: colors.secondary }]}>No notes to connect match “{query}”.</Text>
+          ))}
+        {online === 'offline' ? (
+          <Text style={[styles.message, { color: colors.secondary }]}>Related by meaning shows when you’re online.</Text>
+        ) : (
+          related.length > 0 && <Candidates label="Related by meaning" heading="Related by meaning" notes={related} onPick={pick} />
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Candidates({
+  label,
+  heading,
+  notes,
+  onPick,
+}: {
+  label: string;
+  heading: string;
+  notes: ConnectionCandidate[];
+  onPick(id: string): void;
+}) {
+  const colors = useColors();
+  return (
+    <View accessibilityLabel={label} style={styles.section}>
+      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.secondary }]}>
+        {heading}
+      </Text>
+      <View style={[styles.list, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        {notes.map((note, index) => (
+          <Pressable
+            key={note.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Connect ${note.title}`}
+            onPress={() => onPick(note.id)}
+            style={[styles.row, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}
+          >
+            <Text numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
+              {note.title}
+            </Text>
+            <Text style={[styles.add, { color: colors.link }]}>Connect</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  heading: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 15,
+  },
+  close: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bar: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 14,
+  },
+  field: {
+    height: 48,
+    borderRadius: 16,
+    borderWidth: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+  },
+  input: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 16,
+    padding: 0,
+  },
+  content: {
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    gap: 20,
+  },
+  section: {
+    gap: 8,
+  },
+  sectionTitle: {
+    paddingHorizontal: 4,
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  list: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 20,
+  },
+  row: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  title: {
+    flex: 1,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+  },
+  add: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+  },
+  message: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    paddingHorizontal: 4,
+  },
+});

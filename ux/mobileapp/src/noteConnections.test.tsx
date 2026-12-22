@@ -196,7 +196,7 @@ test('a pair whose connection was removed is offered again, and picking it conne
   ]);
 });
 
-test('the picker finds the notes whose titles match what is typed, offline too, leaving out those already connected', async () => {
+test('the picker finds the notes matching what is typed, offline too, leaving out those already connected', async () => {
   seedLibrary();
   seedNote('ebbinghaus', 'Ebbinghaus and the curve');
   setOffline(true);
