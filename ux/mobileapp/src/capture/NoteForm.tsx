@@ -105,7 +105,7 @@ export function NoteForm({
 
   const ask = (kind: CaptureInput['kind'], note: { title: string; content: string }, signal: AbortSignal) =>
     suggestForCapture(auth.authorizedFetch, { noteId, kind, ...note, decks, tags: knownTags }, signal);
-  const suggested = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, (note, signal) => ask(null, note, signal));
+  const { answer: suggested, current } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, (note, signal) => ask(null, note, signal));
   const filing = suggested
     ? fileNewNote({
         mode,
@@ -132,9 +132,9 @@ export function NoteForm({
     }));
     settle(filed);
   };
-  // Autopilot files each reply once, as it arrives or as Autopilot is chosen.
+  // Autopilot files each reply once, as it arrives or as Autopilot is chosen while the note is as the reply was for.
   useEffect(() => {
-    if (filing && (filing.apply.deckId !== undefined || filing.apply.tags.length > 0)) file(filing.apply);
+    if (current && filing && (filing.apply.deckId !== undefined || filing.apply.tags.length > 0)) file(filing.apply);
   }, [suggested, mode]);
   const draftCard =
     drafts && gate.allowed && noteWords(draft.title, draft.content).length >= MIN_WORDS
