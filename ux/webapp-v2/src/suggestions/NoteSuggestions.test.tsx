@@ -186,6 +186,29 @@ describe('a new note under Copilot', () => {
     expect(app.stored(id())).toMatchObject({ topicId: null, tags: [] });
   }, 15_000);
 
+  it('asks again about a deck or tag whose Add failed to save, and saves it when Add is clicked again', async () => {
+    const user = setup();
+    const { app, cells, newNote } = seed();
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    const panel = await details();
+    app.refuseNext('updateDocument');
+    await answer(user, panel, askedDeck('Cell Biology'), 'Add');
+    await within(panel).findByRole('alert');
+    app.refuseNext('updateDocument');
+    await answer(user, panel, askedTag('energy'), 'Add');
+
+    await waitFor(() => expect(asked(panel)).toEqual([askedDeck('Cell Biology'), askedTag('membranes'), askedTag('energy')]));
+    expect(app.stored(id())).toMatchObject({ topicId: null, tags: [] });
+
+    await answer(user, panel, askedDeck('Cell Biology'), 'Add');
+    await answer(user, panel, askedTag('energy'), 'Add');
+    await waitFor(() => expect(app.stored(id())).toMatchObject({ topicId: cells, tags: ['energy'] }));
+    expect(asked(panel)).toEqual([askedTag('membranes')]);
+  });
+
   it('stops asking about the deck once you pick one, and about a tag once you add it yourself', async () => {
     const user = setup();
     const { app, genetics, newNote } = seed();
