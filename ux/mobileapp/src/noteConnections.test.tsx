@@ -335,7 +335,7 @@ test('a note deleted while its picker is open can no longer be connected', async
   expect(screen.queryByRole('button', { name: 'Connect Active recall' })).toBeNull();
 });
 
-test('a note deleted just before a pick is not connected', async () => {
+test('the note being connected, deleted just before a pick, is not connected', async () => {
   seedLibrary();
   network.nearest = () => ['recall'];
   await openNote('spaced');
@@ -346,6 +346,34 @@ test('a note deleted just before a pick is not connected', async () => {
   await fireEvent.press(pick);
 
   expect(noteConnections(db, user.id, 'recall')).toEqual([]);
+});
+
+test('a note deleted just before it is picked is not connected to', async () => {
+  seedLibrary();
+  network.nearest = () => ['recall'];
+  await openNote('spaced');
+  await openPicker();
+  const pick = await screen.findByRole('button', { name: 'Connect Active recall' });
+
+  deleteDocument(db, user.id, 'recall');
+  await fireEvent.press(pick);
+
+  expect(noteConnections(db, user.id, 'recall')).toEqual([]);
+});
+
+test('a connection the AI made just before its note is picked is kept as the AI made it', async () => {
+  seedLibrary();
+  network.nearest = () => ['recall'];
+  await openNote('spaced');
+  await openPicker();
+  const pick = await screen.findByRole('button', { name: 'Connect Active recall' });
+
+  connect({ ...ai, fromNoteId: 'recall', toNoteId: 'spaced', relation: 'partOf', reason: 'Each review is a recall.' });
+  await fireEvent.press(pick);
+
+  expect(noteConnections(db, user.id, 'recall')).toEqual([
+    expect.objectContaining({ madeBy: 'ai', relation: 'partOf', reason: 'Each review is a recall.', state: 'applied' }),
+  ]);
 });
 
 test('a connection made on the phone reaches the server, and one removed reaches it removed', async () => {
