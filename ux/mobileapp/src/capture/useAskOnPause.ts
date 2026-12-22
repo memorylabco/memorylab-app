@@ -24,9 +24,12 @@ export type Ask<T> = (note: { title: string; content: string }, signal: AbortSig
 
 type Asked = { words: string[]; controller: AbortController };
 
-/** Asks once typing pauses, and again only when the note changes substantially. A failed ask answers nothing. */
-export function useAskOnPause<T>(allowed: boolean, title: string, content: string, ask: Ask<T>): T | undefined {
-  const [answer, setAnswer] = useState<T>();
+/**
+ * Asks once typing pauses, and again only when the note changes substantially. A failed ask answers nothing, and the
+ * last answer stays until the next. `current` is whether that answer is for the note as it is.
+ */
+export function useAskOnPause<T>(allowed: boolean, title: string, content: string, ask: Ask<T>): { answer?: T; current: boolean } {
+  const [answered, setAnswered] = useState<{ answer: T; words: string[] }>();
   const words = useMemo(() => noteWords(title, content), [title, content]);
   const asked = useRef<Asked | null>(null);
   const latest = useRef(ask);
@@ -49,7 +52,7 @@ export function useAskOnPause<T>(allowed: boolean, title: string, content: strin
       const { signal } = (asked.current = { words, controller: new AbortController() }).controller;
       latest.current({ title, content }, signal).then(
         (found) => {
-          if (!signal.aborted) setAnswer(found);
+          if (!signal.aborted) setAnswered({ answer: found, words });
         },
         () => {},
       );
@@ -57,5 +60,5 @@ export function useAskOnPause<T>(allowed: boolean, title: string, content: strin
     return () => clearTimeout(timer);
   }, [allowed, words, title, content]);
 
-  return answer;
+  return { answer: answered?.answer, current: !!answered && !changedSubstantially(answered.words, words) };
 }

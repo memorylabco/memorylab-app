@@ -1,7 +1,9 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 
-import { allNotes, createDocument, getDocument, type Database } from '@memorylab/storage';
+import type { AiMode } from '@memorylab/core';
+import { allNotes, changeAiMode, createDocument, getDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';
+import { contentChanged } from './storage/useContent';
 import { content } from '@memorylab/storage/schema';
 import { editorPage, typeInEditor } from './test/editorPage';
 import { acceptIdToken, network, setOffline, user } from './test/fakes';
@@ -14,7 +16,9 @@ const other = 'uid-2';
 const DRAFTED = 'Drafted from your note. Edit anything, then add it.';
 const KEPT = 'Kept your edits. Tap Redraft for a new draft.';
 const FAILED = 'Couldn’t draft this card. Write it yourself, or tap Redraft.';
-const SUGGESTED = 'Suggested · tap to change';
+const askDeck = (deck: string) => `Add to ${deck}?`;
+const askTag = (tag: string) => `Tag it #${tag}?`;
+const ASKED = /^(Add to .*|Tag it #.*)\?$/;
 
 let db: Database;
 
@@ -36,6 +40,15 @@ function seedDeck(userId: string, id: string, title: string) {
 function seedTags(userId: string, id: string, tags: string[]) {
   createDocument(db, { id, userId, contentType: 'note', title: id, content: '', tags });
 }
+
+const setMode = (mode: AiMode) => changeAiMode(db, user.id, mode);
+
+// As a sync that brings the setting from another device.
+const switchMode = (mode: AiMode) =>
+  act(async () => {
+    setMode(mode);
+    contentChanged();
+  });
 
 const flashcard = { front: 'Why is the inner membrane folded into cristae?', back: 'To increase its surface area.', hint: 'Think of ATP synthase.' };
 const cloze = { title: 'Cristae', text: 'The inner membrane folds into {{cristae}}.', answers: ['cristae'] };
@@ -145,6 +158,7 @@ test('+ Flashcard drafts the card in one call, sending only the user’s decks a
   expect(screen.getByText(DRAFTED)).toBeVisible();
   expect(suggestCalls('flashcard')).toHaveLength(1);
   expect(suggestCalls('flashcard')[0].body.capture).toEqual({
+    noteId: expect.any(String),
     kind: 'flashcard',
     title: 'Mitochondria',
     content: 'Mitochondria have two membranes.',
@@ -257,7 +271,7 @@ test('offline, no draft, deck or tags are asked for, and none for that note once
   await pause(1000);
 
   expect(suggestCalls()).toEqual([]);
-  expect(screen.queryByText(SUGGESTED)).toBeNull();
+  expect(screen.queryByText(ASKED)).toBeNull();
 });
 
 test('a draft on its way when the phone drops offline fills nothing, even once it reconnects', async () => {
@@ -279,7 +293,9 @@ test('a draft on its way when the phone drops offline fills nothing, even once i
   expect(suggestCalls('flashcard')).toHaveLength(1);
 });
 
-test('a pause suggests a deck and tags, which are not saved unless tapped', async () => {
+const otherTopic = 'Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast';
+
+test('under Copilot, a pause asks about the suggested deck and each tag, and saves none unless added', async () => {
   seedDeck(user.id, 'cells', 'Cell Biology');
   seedDeck(user.id, 'genetics', 'Genetics');
   seedDeck(other, 'theirs', 'Their Deck');
@@ -293,12 +309,14 @@ test('a pause suggests a deck and tags, which are not saved unless tapped', asyn
   expect(suggestCalls()).toEqual([]);
   await pause(100);
 
-  await waitFor(() => expect(screen.getByText(SUGGESTED)).toBeVisible());
-  expect(screen.getByRole('button', { name: 'Deck: Cell Biology, suggested' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Suggested tag membranes' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Suggested tag energy' })).toBeVisible();
+  await waitFor(() => expect(screen.getByText(askDeck('Cell Biology'))).toBeVisible());
+  expect(screen.getByText(askTag('membranes'))).toBeVisible();
+  expect(screen.getByText(askTag('energy'))).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Remove tag membranes' })).toBeNull();
   expect(suggestCalls(null)).toHaveLength(1);
   expect(suggestCalls(null)[0].body.capture).toEqual({
+    noteId: expect.any(String),
     kind: null,
     title: 'Mitochondria',
     content: 'Mitochondria have two membranes.',
@@ -311,11 +329,12 @@ test('a pause suggests a deck and tags, which are not saved unless tapped', asyn
   await save();
 
   const note = await saved();
+  expect(note.id).toBe(suggestCalls(null)[0].body.capture.noteId);
   expect(note.topicId).toBeNull();
   expect(note.tags).toEqual([]);
 });
 
-test('a tapped suggested deck and tag are saved, and the tags left untapped are not', async () => {
+test('under Copilot, the deck and each tag are added or declined on their own', async () => {
   seedDeck(user.id, 'cells', 'Cell Biology');
   seedTags(user.id, 'mine', ['membranes', 'energy']);
   replying({ deckId: 'cells', tags: ['membranes', 'energy'] });
@@ -323,16 +342,172 @@ test('a tapped suggested deck and tag are saved, and the tags left untapped are 
 
   await writeNote();
   await pause(2000);
-  await waitFor(() => expect(screen.getByText(SUGGESTED)).toBeVisible());
-  await press('Deck: Cell Biology, suggested');
-  expect(screen.queryByText(SUGGESTED)).toBeNull();
+  await waitFor(() => expect(screen.getByText(askDeck('Cell Biology'))).toBeVisible());
+  await press('Add to Cell Biology');
+  expect(screen.queryByText(askDeck('Cell Biology'))).toBeNull();
   expect(screen.getByRole('button', { name: 'Deck: Cell Biology' })).toBeVisible();
-  await press('Suggested tag energy');
+  await press('Not now, #membranes');
+  expect(screen.queryByText(askTag('membranes'))).toBeNull();
+  await press('Add #energy');
+  expect(screen.queryByText(askTag('energy'))).toBeNull();
   expect(screen.getByRole('button', { name: 'Remove tag energy' })).toBeVisible();
   await save();
 
   const note = await saved();
   expect(note.topicId).toBe('cells');
+  expect(note.tags).toEqual(['energy']);
+});
+
+test('under Copilot, a declined deck or tag is not asked about again for the note, and a newly suggested one is', async () => {
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  seedTags(user.id, 'mine', ['membranes', 'energy', 'organelles']);
+  replying({ deckId: 'cells', tags: ['membranes', 'energy'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByText(askDeck('Cell Biology'))).toBeVisible());
+  await press('Not now, Cell Biology deck');
+  await press('Not now, #membranes');
+  replying({ deckId: 'cells', tags: ['membranes', 'energy', 'organelles'] });
+  await type(otherTopic);
+  await pause(2000);
+
+  await waitFor(() => expect(screen.getByText(askTag('organelles'))).toBeVisible());
+  expect(suggestCalls(null)).toHaveLength(2);
+  expect(screen.getByText(askTag('energy'))).toBeVisible();
+  expect(screen.queryByText(askTag('membranes'))).toBeNull();
+  expect(screen.queryByText(askDeck('Cell Biology'))).toBeNull();
+  await save();
+
+  const note = await saved();
+  expect(note.topicId).toBeNull();
+  expect(note.tags).toEqual([]);
+});
+
+test('a pause sends the user’s decks as v2 does, by title and a blank one as Untitled deck, so the API reads the same 200', async () => {
+  for (let i = 0; i < 200; i++) seedDeck(user.id, `d${i}`, `Deck ${String(i).padStart(3, '0')}`);
+  seedDeck(user.id, 'blank', ' ');
+  seedDeck(user.id, 'first', 'Anatomy');
+  replying();
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(suggestCalls(null)).toHaveLength(1));
+
+  const sent: { id: string; title: string }[] = suggestCalls(null)[0].body.capture.decks;
+  expect(sent).toHaveLength(202);
+  expect(sent[0]).toEqual({ id: 'first', title: 'Anatomy' });
+  expect(sent[1]).toEqual({ id: 'd0', title: 'Deck 000' });
+  expect(sent[201]).toEqual({ id: 'blank', title: 'Untitled deck' });
+});
+
+test('switching to Autopilot during capture files the note as the AI suggested for its text', async () => {
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  seedTags(user.id, 'mine', ['membranes']);
+  replying({ deckId: 'cells', tags: ['membranes'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByText(askDeck('Cell Biology'))).toBeVisible());
+  await switchMode('autopilot');
+
+  expect(screen.getByRole('button', { name: 'Deck: Cell Biology' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Remove tag membranes' })).toBeVisible();
+  expect(screen.queryByText(ASKED)).toBeNull();
+});
+
+test('switching to Autopilot during capture files nothing the AI suggested for text since rewritten', async () => {
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  seedTags(user.id, 'mine', ['membranes']);
+  replying({ deckId: 'cells', tags: ['membranes'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByText(askDeck('Cell Biology'))).toBeVisible());
+  network.suggestFails = 502;
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'The Treaty of Westphalia');
+  await type('The Peace of Westphalia ended the Thirty Years War in 1648.');
+  await pause(2000);
+  await waitFor(() => expect(suggestCalls(null)).toHaveLength(2));
+  await switchMode('autopilot');
+
+  expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Remove tag membranes' })).toBeNull();
+});
+
+test('under Autopilot, a reply for text rewritten and then put back before the next pause files the note once it is back', async () => {
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  seedTags(user.id, 'mine', ['membranes']);
+  replying({ deckId: 'cells', tags: ['membranes'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByText(askDeck('Cell Biology'))).toBeVisible());
+  await type('The Peace of Westphalia ended the Thirty Years War in 1648.');
+  await switchMode('autopilot');
+  expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
+  await type('Mitochondria have two membranes.');
+
+  expect(screen.getByRole('button', { name: 'Deck: Cell Biology' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Remove tag membranes' })).toBeVisible();
+  expect(suggestCalls(null)).toHaveLength(1);
+});
+
+test('under Autopilot, a pause files the new note in the suggested deck and gives it the suggested tags, asking nothing', async () => {
+  setMode('autopilot');
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  seedTags(user.id, 'mine', ['organelles', 'membranes', 'energy']);
+  replying({ deckId: 'cells', tags: ['membranes', 'energy'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Deck: Cell Biology' })).toBeVisible());
+  expect(screen.getByRole('button', { name: 'Remove tag membranes' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Remove tag energy' })).toBeVisible();
+  expect(screen.queryByText(ASKED)).toBeNull();
+  await save();
+
+  const note = await saved();
+  expect(note.topicId).toBe('cells');
+  expect(note.tags).toEqual(['membranes', 'energy']);
+});
+
+test('under Autopilot, a later suggestion leaves the deck the person picked, and adds back no tag they removed', async () => {
+  setMode('autopilot');
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  seedDeck(user.id, 'genetics', 'Genetics');
+  seedTags(user.id, 'mine', ['membranes', 'energy', 'organelles']);
+  replying({ deckId: 'cells', tags: ['membranes'] });
+  await openCapture();
+
+  await press('Add tag');
+  await press('Add tag organelles');
+  await press('Remove tag organelles');
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Remove tag membranes' })).toBeVisible());
+  await press('Remove tag membranes');
+  await press('Deck: Cell Biology');
+  await press('Genetics');
+  replying({ deckId: 'cells', tags: ['membranes', 'energy', 'organelles'] });
+  await type(otherTopic);
+  await pause(2000);
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Remove tag energy' })).toBeVisible());
+  expect(suggestCalls(null)).toHaveLength(2);
+  expect(screen.getByRole('button', { name: 'Deck: Genetics' })).toBeVisible();
+  expect(screen.queryByText(ASKED)).toBeNull();
+  await save();
+
+  const note = await saved();
+  expect(note.topicId).toBe('genetics');
   expect(note.tags).toEqual(['energy']);
 });
 
@@ -350,7 +525,7 @@ test('typing asks for a deck and tags as often as for links: once, and again onl
     await pause(400);
   }
   await pause(2000);
-  await waitFor(() => expect(screen.getByText(SUGGESTED)).toBeVisible());
+  await waitFor(() => expect(screen.getByText(askDeck('Cell Biology'))).toBeVisible());
   expect(suggestCalls(null)).toHaveLength(1);
   expect(linkCalls()).toHaveLength(1);
 
@@ -370,7 +545,11 @@ test('typing asks for a deck and tags as often as for links: once, and again onl
   expect(suggestCalls('flashcard')).toHaveLength(1);
 });
 
-test('a deck or tag the user chose before the reply arrives is kept', async () => {
+test.each([
+  ['autopilot', ['organelles', 'energy']],
+  ['copilot', ['organelles']],
+] as const)('under %s, a deck or tag the user chose before the reply arrives is kept, and not asked about', async (mode, tags) => {
+  setMode(mode);
   seedDeck(user.id, 'cells', 'Cell Biology');
   seedDeck(user.id, 'genetics', 'Genetics');
   seedTags(user.id, 'mine', ['organelles', 'energy']);
@@ -390,16 +569,17 @@ test('a deck or tag the user chose before the reply arrives is kept', async () =
   await pause(1000);
 
   expect(screen.getByRole('button', { name: 'Deck: Genetics' })).toBeVisible();
-  expect(screen.queryByText(SUGGESTED)).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Suggested tag organelles' })).toBeNull();
+  expect(screen.queryByText(askDeck('Cell Biology'))).toBeNull();
+  expect(screen.queryByText(askTag('organelles'))).toBeNull();
   await save();
 
   const note = await saved();
   expect(note.topicId).toBe('genetics');
-  expect(note.tags).toEqual(['organelles']);
+  expect(note.tags).toEqual(tags);
 });
 
-test('a suggested deck or tag the user does not have is not shown', async () => {
+test.each(['autopilot', 'copilot'] as const)('under %s, a suggested deck or tag the user does not have is left out', async (mode) => {
+  setMode(mode);
   seedDeck(user.id, 'cells', 'Cell Biology');
   seedDeck(other, 'theirs', 'Their Deck');
   seedTags(user.id, 'mine', ['organelles']);
@@ -409,11 +589,23 @@ test('a suggested deck or tag the user does not have is not shown', async () => 
 
   await writeNote();
   await pause(2000);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Suggested tag organelles' })).toBeVisible());
+  await waitFor(() =>
+    expect(
+      mode === 'autopilot'
+        ? screen.getByRole('button', { name: 'Remove tag organelles' })
+        : screen.getByText(askTag('organelles')),
+    ).toBeVisible(),
+  );
 
-  expect(screen.queryByText(SUGGESTED)).toBeNull();
+  expect(screen.queryByText(/^Add to /)).toBeNull();
   expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Suggested tag secret' })).toBeNull();
+  expect(screen.queryByText(askTag('secret'))).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Remove tag secret' })).toBeNull();
+  await save();
+
+  const note = await saved();
+  expect(note.topicId).toBeNull();
+  expect(note.tags).toEqual(mode === 'autopilot' ? ['organelles'] : []);
 });
 
 test('a failed deck-and-tags call leaves capture working by hand', async () => {
@@ -510,43 +702,50 @@ async function openNote() {
 
 const storedNote = () => getDocument(db, user.id, 'n-mito');
 
-test('on a note’s screen, + Flashcard and + Cloze draft from the note as it is on screen, and no deck, tags or links are suggested', async () => {
-  seedDeck(user.id, 'cells', 'Cell Biology');
-  seedTags(user.id, 'mine', ['organelles']);
-  seedNote();
-  replying({ deckId: 'cells', tags: ['organelles'] });
-  network.nearest = () => ['n-mito'];
-  await openNote();
+test.each(['autopilot', 'copilot'] as const)(
+  'under %s, a note’s screen drafts + Flashcard and + Cloze from the note as it is on screen, and files, tags and links nothing',
+  async (mode) => {
+    setMode(mode);
+    seedDeck(user.id, 'cells', 'Cell Biology');
+    seedTags(user.id, 'mine', ['organelles']);
+    seedNote();
+    replying({ deckId: 'cells', tags: ['organelles'] });
+    network.nearest = () => ['n-mito'];
+    await openNote();
 
-  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria, the powerhouse');
-  await type('Mitochondria have two membranes, and the inner one folds into cristae.');
-  await pause(5000);
-  await press('Add flashcard');
-  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue(flashcard.front));
-  expect(screen.getByText(DRAFTED)).toBeVisible();
-  expect(suggestCalls('flashcard')).toHaveLength(1);
-  expect(suggestCalls('flashcard')[0].body.capture).toEqual({
-    kind: 'flashcard',
-    title: 'Mitochondria, the powerhouse',
-    content: 'Mitochondria have two membranes, and the inner one folds into cristae.',
-    decks: [{ id: 'cells', title: 'Cell Biology' }],
-    tags: ['organelles'],
-  });
-  await press('Add card');
-  await press('Add cloze');
-  await waitFor(() => expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue(cloze.text));
-  expect(suggestCalls('cloze')).toHaveLength(1);
-  await press('Add card');
-  await pause(5000);
+    await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria, the powerhouse');
+    await type('Mitochondria have two membranes, and the inner one folds into cristae.');
+    await pause(5000);
+    await press('Add flashcard');
+    await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue(flashcard.front));
+    expect(screen.getByText(DRAFTED)).toBeVisible();
+    expect(suggestCalls('flashcard')).toHaveLength(1);
+    expect(suggestCalls('flashcard')[0].body.capture).toEqual({
+      noteId: 'n-mito',
+      kind: 'flashcard',
+      title: 'Mitochondria, the powerhouse',
+      content: 'Mitochondria have two membranes, and the inner one folds into cristae.',
+      decks: [{ id: 'cells', title: 'Cell Biology' }],
+      tags: ['organelles'],
+    });
+    await press('Add card');
+    await press('Add cloze');
+    await waitFor(() => expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue(cloze.text));
+    expect(suggestCalls('cloze')).toHaveLength(1);
+    await press('Add card');
+    await pause(5000);
 
-  expect(suggestCalls(null)).toEqual([]);
-  expect(linkCalls()).toEqual([]);
-  expect(screen.queryByText(SUGGESTED)).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Suggested tag organelles' })).toBeNull();
-  await save();
-  await waitFor(() => expect(storedNote()?.flashcard).toEqual(flashcard));
-  expect(storedNote()?.cloze).toEqual(cloze);
-});
+    expect(suggestCalls(null)).toEqual([]);
+    expect(linkCalls()).toEqual([]);
+    expect(screen.queryByText(ASKED)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
+    await save();
+    await waitFor(() => expect(storedNote()?.flashcard).toEqual(flashcard));
+    expect(storedNote()?.cloze).toEqual(cloze);
+    expect(storedNote()?.topicId).toBeNull();
+    expect(storedNote()?.tags).toEqual([]);
+  },
+);
 
 test('a note’s screen drafts a card only once the note on screen has three words', async () => {
   replying();

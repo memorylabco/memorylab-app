@@ -1,5 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 
 import { noteChoices } from '@/capture/choices';
 import { emptyDraft } from '@/capture/draft';
@@ -11,10 +12,12 @@ export default function CaptureScreen() {
   const router = useRouter();
   const stored = useContent(noteChoices);
   const write = useWrite();
+  const [id] = useState(randomUUID);
 
   return (
     <NoteForm
       heading="New note"
+      noteId={id}
       initial={emptyDraft}
       drafts
       suggestions
@@ -23,7 +26,7 @@ export default function CaptureScreen() {
       askToDiscard
       onClose={() => router.back()}
       onSave={(fields) => {
-        write((db, userId) => createNote(db, userId, randomUUID(), fields));
+        write((db, userId) => createNote(db, userId, id, fields));
         router.back();
       }}
     />

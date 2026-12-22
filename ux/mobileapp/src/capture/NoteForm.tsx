@@ -1,5 +1,5 @@
 import { usePreventRemove } from 'expo-router';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -10,7 +10,9 @@ import { CloseIcon, TrashIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
-import type { NoteFields } from '@memorylab/storage';
+import { fileNewNote, type NewNoteFiling } from '@memorylab/core';
+import { aiMode, type NoteFields } from '@memorylab/storage';
+import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { CardEditor, type CardKind } from './CardEditor';
 import { suggestForCapture, type CaptureInput } from './captureSuggest';
@@ -26,6 +28,8 @@ export type DeckOption = { id: string; title: string; color?: string };
 
 type Props = {
   heading: string;
+  /** The note's id, once it has one. */
+  noteId?: string;
   initial: NoteDraft;
   decks: DeckOption[];
   /** The user's tags, offered as they type one. */
@@ -36,7 +40,7 @@ type Props = {
   footer?: ReactNode;
   /** Drafts a card from the note while online, and says when AI is off. */
   drafts?: boolean;
-  /** Suggests a deck, tags and links while online. */
+  /** Files a new note in a deck and tags it as the AI suggests while online, asking first under Copilot, and suggests links. */
   suggestions?: boolean;
   /** Asks Discard or Keep editing before the screen closes with text or a card written, except by saving. */
   askToDiscard?: boolean;
@@ -45,6 +49,7 @@ type Props = {
 /** The note form capture opens, and an opened note is edited in. */
 export function NoteForm({
   heading,
+  noteId,
   initial,
   decks,
   knownTags,
@@ -66,6 +71,8 @@ export function NoteForm({
   const unlinked = links.filter((note) => !linked.some((link) => link.id === note.id));
   const [pickingDeck, setPickingDeck] = useState(false);
   const [deckChosen, setDeckChosen] = useState(false);
+  const [settled, setSettled] = useState<{ deckIds: string[]; tags: string[] }>({ deckIds: [], tags: [] });
+  const mode = useContent(aiMode);
   const [typingTag, setTypingTag] = useState<string | null>(null);
   const [card, setCard] = useState<CardKind | null>(null);
   const [saving, setSaving] = useState(false);
@@ -97,10 +104,38 @@ export function NoteForm({
   };
 
   const ask = (kind: CaptureInput['kind'], note: { title: string; content: string }, signal: AbortSignal) =>
-    suggestForCapture(auth.authorizedFetch, { kind, ...note, decks, tags: knownTags }, signal);
-  const suggested = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, (note, signal) => ask(null, note, signal));
-  const suggestedDeck = deckChosen || draft.deckId !== null ? undefined : decks.find((option) => option.id === suggested?.deckId);
-  const suggestedTags = (suggested?.tags ?? []).filter((tag) => knownTags.includes(tag) && !draft.tags.includes(tag));
+    suggestForCapture(auth.authorizedFetch, { noteId, kind, ...note, decks, tags: knownTags }, signal);
+  const { answer: suggested, current } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, (note, signal) => ask(null, note, signal));
+  const filing = suggested
+    ? fileNewNote({
+        mode,
+        suggested: {
+          deckId: decks.some((option) => option.id === suggested.deckId) ? suggested.deckId : null,
+          tags: suggested.tags.filter((tag) => knownTags.includes(tag)),
+        },
+        note: draft,
+        deckChosen,
+        settled,
+      })
+    : undefined;
+  const askedDeck = decks.find((option) => option.id === filing?.ask.deckId);
+  const settle = (filed: NewNoteFiling['apply']) =>
+    setSettled((current) => ({
+      deckIds: filed.deckId === undefined ? current.deckIds : [...current.deckIds, filed.deckId],
+      tags: [...current.tags, ...filed.tags],
+    }));
+  const file = (filed: NewNoteFiling['apply']) => {
+    setDraft((current) => ({
+      ...current,
+      ...(filed.deckId !== undefined && { deckId: filed.deckId }),
+      tags: filed.tags.reduce(withTag, current.tags),
+    }));
+    settle(filed);
+  };
+  // Autopilot files a reply as it arrives, and again whenever Autopilot is chosen or the note is put back as it was for.
+  useEffect(() => {
+    if (current && filing && (filing.apply.deckId !== undefined || filing.apply.tags.length > 0)) file(filing.apply);
+  }, [suggested, mode, current]);
   const draftCard =
     drafts && gate.allowed && noteWords(draft.title, draft.content).length >= MIN_WORDS
       ? async (kind: CardKind, signal: AbortSignal) => (await ask(kind, { title: draft.title, content: draft.content }, signal))[kind]
@@ -181,32 +216,25 @@ export function NoteForm({
             )}
             <View style={styles.deckRow}>
               <Text style={[styles.label, styles.deckLabel, { color: colors.secondary }]}>Deck</Text>
-              {suggestedDeck ? (
-                <PillButton
-                  variant="suggestion"
-                  accessibilityLabel={`Deck: ${suggestedDeck.title}, suggested`}
-                  onPress={() => {
-                    chooseDeck(suggestedDeck.id);
-                    setPickingDeck(true);
-                  }}
-                >
-                  <View style={[styles.swatch, { backgroundColor: suggestedDeck.color ?? colors.border }]} />
-                  <Text style={[styles.chipText, { color: colors.link }]}>{suggestedDeck.title}</Text>
-                  <Chevron color={colors.link} />
-                </PillButton>
-              ) : (
-                <PillButton
-                  variant="outline"
-                  accessibilityLabel={`Deck: ${deck?.title ?? 'Ungrouped'}`}
-                  onPress={() => setPickingDeck((open) => !open)}
-                >
-                  <View style={[styles.swatch, { backgroundColor: deck?.color ?? colors.border }]} />
-                  <Text style={[styles.chipText, { color: colors.ink }]}>{deck?.title ?? 'Ungrouped'}</Text>
-                  <Chevron color={colors.ink} />
-                </PillButton>
-              )}
-              {suggestedDeck && <Text style={[styles.hint, { color: colors.secondary }]}>Suggested · tap to change</Text>}
+              <PillButton
+                variant="outline"
+                accessibilityLabel={`Deck: ${deck?.title ?? 'Ungrouped'}`}
+                onPress={() => setPickingDeck((open) => !open)}
+              >
+                <View style={[styles.swatch, { backgroundColor: deck?.color ?? colors.border }]} />
+                <Text style={[styles.chipText, { color: colors.ink }]}>{deck?.title ?? 'Ungrouped'}</Text>
+                <Chevron color={colors.ink} />
+              </PillButton>
             </View>
+            {askedDeck && (
+              <AskToFile
+                question={`Add to ${askedDeck.title}?`}
+                addLabel={`Add to ${askedDeck.title}`}
+                declineLabel={`Not now, ${askedDeck.title} deck`}
+                onAdd={() => file({ deckId: askedDeck.id, tags: [] })}
+                onDecline={() => settle({ deckId: askedDeck.id, tags: [] })}
+              />
+            )}
             {pickingDeck && (
               <View style={[styles.deckList, { borderColor: colors.border, backgroundColor: colors.card }]}>
                 {[{ id: null, title: 'Ungrouped', color: undefined }, ...decks].map((option) => (
@@ -250,24 +278,28 @@ export function NoteForm({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Remove tag ${tag}`}
-                      onPress={() => update({ tags: draft.tags.filter((kept) => kept !== tag) })}
+                      onPress={() => {
+                        update({ tags: draft.tags.filter((kept) => kept !== tag) });
+                        settle({ tags: [tag] });
+                      }}
                       style={styles.removeTag}
                     >
                       <Text style={[styles.chipText, { color: colors.secondary }]}>×</Text>
                     </Pressable>
                   </View>
                 ))}
-                {suggestedTags.map((tag) => (
-                  <PillButton
-                    key={tag}
-                    label={`+ #${tag}`}
-                    accessibilityLabel={`Suggested tag ${tag}`}
-                    variant="suggestion"
-                    onPress={() => update({ tags: withTag(draft.tags, tag) })}
-                  />
-                ))}
                 {typingTag === null && <PillButton label="Add tag" variant="outline" onPress={() => setTypingTag('')} />}
               </View>
+              {filing?.ask.tags.map((tag) => (
+                <AskToFile
+                  key={tag}
+                  question={`Tag it #${tag}?`}
+                  addLabel={`Add #${tag}`}
+                  declineLabel={`Not now, #${tag}`}
+                  onAdd={() => file({ tags: [tag] })}
+                  onDecline={() => settle({ tags: [tag] })}
+                />
+              ))}
               {typingTag !== null && (
                 <>
                   <TextField
@@ -398,6 +430,29 @@ export function NoteForm({
   );
 }
 
+function AskToFile({
+  question,
+  addLabel,
+  declineLabel,
+  onAdd,
+  onDecline,
+}: {
+  question: string;
+  addLabel: string;
+  declineLabel: string;
+  onAdd(): void;
+  onDecline(): void;
+}) {
+  const colors = useColors();
+  return (
+    <View style={[styles.ask, { borderColor: colors.link, backgroundColor: colors.accentTint }]}>
+      <Text style={[styles.askText, { color: colors.ink }]}>{question}</Text>
+      <PillButton label="Not now" accessibilityLabel={declineLabel} variant="plain" onPress={onDecline} style={styles.askButton} />
+      <PillButton label="Add" accessibilityLabel={addLabel} onPress={onAdd} style={styles.askButton} />
+    </View>
+  );
+}
+
 function CardRow({ kind, text, onPress }: { kind: string; text: string; onPress(): void }) {
   const colors = useColors();
   return (
@@ -501,6 +556,25 @@ const styles = StyleSheet.create({
   hint: {
     fontFamily: fonts.body,
     fontSize: 12,
+  },
+  ask: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingLeft: 14,
+    paddingRight: 4,
+    paddingVertical: 4,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+  },
+  askText: {
+    flex: 1,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+  },
+  askButton: {
+    paddingHorizontal: 14,
   },
   saveFailed: {
     fontFamily: fonts.body,

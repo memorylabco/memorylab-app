@@ -35,6 +35,7 @@ export default function NoteScreen() {
     <NoteForm
       key={stored.note.id}
       heading="Edit note"
+      noteId={id}
       initial={draftOf(stored.note)}
       drafts
       decks={stored.decks}
