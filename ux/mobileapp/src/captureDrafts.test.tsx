@@ -439,6 +439,25 @@ test('switching to Autopilot during capture files nothing the AI suggested for t
   expect(screen.queryByRole('button', { name: 'Remove tag membranes' })).toBeNull();
 });
 
+test('under Autopilot, a reply for text rewritten and then put back before the next pause files the note once it is back', async () => {
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  seedTags(user.id, 'mine', ['membranes']);
+  replying({ deckId: 'cells', tags: ['membranes'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByText(askDeck('Cell Biology'))).toBeVisible());
+  await type('The Peace of Westphalia ended the Thirty Years War in 1648.');
+  await switchMode('autopilot');
+  expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
+  await type('Mitochondria have two membranes.');
+
+  expect(screen.getByRole('button', { name: 'Deck: Cell Biology' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Remove tag membranes' })).toBeVisible();
+  expect(suggestCalls(null)).toHaveLength(1);
+});
+
 test('under Autopilot, a pause files the new note in the suggested deck and gives it the suggested tags, asking nothing', async () => {
   setMode('autopilot');
   seedDeck(user.id, 'cells', 'Cell Biology');
