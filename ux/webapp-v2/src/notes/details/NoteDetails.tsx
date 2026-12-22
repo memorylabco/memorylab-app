@@ -49,7 +49,7 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
   const shown = online ? suggestions : undefined;
   const choices = decks && topics ? deckChoices(decks, topics) : [];
   const tags = tagsOf(note);
-  const filing = useFiling(userId, note, change, shown);
+  const filing = useFiling(userId, note, change, choices, shown);
   const askedDeck = choices.find((choice) => choice.id !== null && choice.id === filing.ask.deckId);
   const links = shown?.links;
   const hasSuggestions = (links?.related.length ?? 0) > 0;
@@ -100,7 +100,7 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
                   key={tag}
                   question={`Tag it #${tag}?`}
                   disabled={disabled}
-                  onAdd={() => filing.addTag(tags, tag)}
+                  onAdd={() => filing.addTag(tag)}
                   onDecline={() => filing.settle({ tags: [tag] })}
                 />
               ))}
@@ -154,12 +154,17 @@ const none: Settled = { deckIds: [], tags: [] };
  * The deck and tags the AI suggests for a new note, applied under Autopilot and asked about under Copilot. A deck or
  * tag applied, declined or removed once is never offered again, nor a deck once the person picks one themselves.
  */
-function useFiling(userId: string, note: ContentDocument | undefined, change: Change, shown: PanelSuggestions | undefined) {
+function useFiling(
+  userId: string,
+  note: ContentDocument | undefined,
+  change: Change,
+  choices: DeckChoice[],
+  shown: PanelSuggestions | undefined,
+) {
   const { data: mode } = useQuery('aiMode', userId);
-  const { data: decks } = useQuery('decks', userId);
   const [deckChosen, setDeckChosen] = useState(false);
   const [settled, setSettled] = useState(none);
-  // The effect that applies reads what is settled before the render after its last write.
+  // The effect can run again before the state it set is rendered.
   const settledNow = useRef(settled);
   const settle = (more: Partial<Settled>) => {
     const { deckIds, tags } = settledNow.current;
@@ -168,7 +173,7 @@ function useFiling(userId: string, note: ContentDocument | undefined, change: Ch
   };
 
   const tags = tagsOf(note);
-  const suggestedDeck = decks?.some((deck) => deck.id === shown?.deckId) ? shown!.deckId! : null;
+  const suggestedDeck = choices.find((choice) => choice.id !== null && choice.id === shown?.deckId)?.id ?? null;
   const filing =
     mode && note
       ? fileNewNote({
@@ -198,9 +203,9 @@ function useFiling(userId: string, note: ContentDocument | undefined, change: Ch
       settle({ deckIds: [deckId] });
       void change({ topicId: deckId });
     },
-    addTag(current: string[], tag: string) {
+    addTag(tag: string) {
       settle({ tags: [tag] });
-      void change({ tags: withTag(current, tag) });
+      void change({ tags: withTag(tags, tag) });
     },
   };
 }
