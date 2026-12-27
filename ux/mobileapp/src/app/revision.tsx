@@ -329,6 +329,7 @@ function CardView({
   const [revealed, setRevealed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [stopFailed, setStopFailed] = useState(false);
   // The kind picked for the card stays on offer once another is shown.
   const kinds: ExerciseKind[] = card.exercise && !exercises.some((e) => e === card.exercise) ? [card.exercise, ...exercises] : exercises;
   const others = kinds.filter((e) => e !== exercise);
@@ -351,6 +352,13 @@ function CardView({
       onAnswer(rating, exercise === 'relate' ? { kind: 'relate', connectionId: relate!.connection.id } : { kind: exercise });
     } catch {
       setSaveFailed(true);
+    }
+  };
+  const stop = () => {
+    try {
+      onStopRevising();
+    } catch {
+      setStopFailed(true);
     }
   };
 
@@ -401,9 +409,14 @@ function CardView({
               </Pressable>
             ))}
             {revising && (
-              <Pressable accessibilityRole="button" onPress={onStopRevising} style={styles.menuItem}>
+              <Pressable accessibilityRole="button" onPress={stop} style={styles.menuItem}>
                 <Text style={[styles.menuText, { color: colors.ink }]}>Stop revising</Text>
               </Pressable>
+            )}
+            {revising && stopFailed && (
+              <Text accessibilityRole="alert" style={[styles.alert, styles.inMenu, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+                Memory Lab couldn’t stop revising this note. Try again.
+              </Text>
             )}
           </View>
         )}
@@ -432,7 +445,7 @@ function CardView({
 
       <View style={width}>
         {revealed && saveFailed && (
-          <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+          <Text accessibilityRole="alert" style={[styles.alert, styles.aboveFeedback, { color: colors.ink, backgroundColor: colors.accentTint }]}>
             Memory Lab couldn’t save this review. Try again.
           </Text>
         )}
@@ -1075,13 +1088,19 @@ const styles = StyleSheet.create({
   feedback: {
     gap: 10,
   },
-  saveFailed: {
+  alert: {
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 18,
     padding: 12,
     borderRadius: 12,
+  },
+  aboveFeedback: {
     marginBottom: 10,
+  },
+  inMenu: {
+    marginHorizontal: 8,
+    marginBottom: 8,
   },
   feedbackPrompt: {
     fontFamily: fonts.bodySemiBold,
