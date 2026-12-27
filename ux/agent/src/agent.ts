@@ -51,7 +51,10 @@ export type SendOptions = RunCallbacks & {
 };
 
 export type ResumeOptions = RunCallbacks & {
-  /** The question answered, as the agent reported it. While the thread waits on another, the answer goes nowhere and that one is asked again. */
+  /**
+   * The question answered, as the agent reported it. Unless the thread still waits on that question, nothing runs, and
+   * `onInterrupt` is given the question it waits on instead, if any.
+   */
   question?: InterruptPayload;
 };
 
@@ -499,6 +502,11 @@ export function createStudyAgent(
     return reply;
   }
 
+  async function waitingOn(threadId: string): Promise<InterruptPayload | undefined> {
+    const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
+    return questionOf(state.tasks.flatMap((task) => task.interrupts)[0] as Interrupt<InterruptPayload> | undefined);
+  }
+
   const requireThread = (threadId: string) => {
     if (!threadId?.trim()) throw new Error('threadId must not be empty');
   };
@@ -534,8 +542,16 @@ export function createStudyAgent(
     /** Answers what the agent stopped to ask, and returns its reply. */
     async resume(threadId: string, value: unknown, options: ResumeOptions = {}): Promise<string> {
       requireThread(threadId);
-      const stop = options.question?.id;
-      const resume = stop ? { [stop]: value } : value;
+      const { question } = options;
+      if (question) {
+        const waiting = await waitingOn(threadId);
+        if (!waiting || canonical(waiting) !== canonical(question)) {
+          if (waiting) options.onInterrupt?.(waiting);
+          return '';
+        }
+      }
+      // Should another page answer it meanwhile, LangGraph gives this answer only to a question of the same step.
+      const resume = question?.id ? { [question.id]: value } : value;
       const result = await run(new Command({ resume }), threadId, [], options);
       return (await finish(threadId, result, options.onToken)) ?? '';
     },
@@ -572,8 +588,7 @@ export function createStudyAgent(
     /** What the thread stopped to ask the user, if it is still waiting for the answer. */
     async pendingQuestion(threadId: string): Promise<InterruptPayload | undefined> {
       if (!threadId?.trim()) return undefined;
-      const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
-      return questionOf(state.tasks.flatMap((task) => task.interrupts)[0] as Interrupt<InterruptPayload> | undefined);
+      return waitingOn(threadId);
     },
 
     /** A thread's messages, as a screen shows them. */
@@ -590,6 +605,12 @@ export function createStudyAgent(
 }
 
 export type StudyAgent = ReturnType<typeof createStudyAgent>;
+
+// Compares by content, whatever order a question's fields were stored in.
+const canonical = (question: InterruptPayload) =>
+  JSON.stringify(question, (_key, value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value,
+  );
 
 const questionOf = (stop: Interrupt<InterruptPayload> | undefined): InterruptPayload | undefined =>
   stop && { ...stop.value!, id: stop.id };
