@@ -1,6 +1,6 @@
 import type { ContentDocument } from '@memorylab/core';
 import { createDocument, documentsToPush, type Database } from '@memorylab/storage';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { fireEvent, renderRouter, screen, waitFor } from './test/router';
 
 import { openAppDatabase } from './storage/appDatabase';
@@ -14,6 +14,7 @@ let db: Database;
 beforeEach(async () => {
   await signedIn();
   db = await openAppDatabase();
+  db.run(sql`drop trigger if exists full_disk`);
   db.delete(content).run();
 });
 
@@ -254,6 +255,43 @@ test('a stopped note revised again is due the next local day', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Resume revising' }));
 
   await waitFor(() => expect(storedNote()?.reviewData).toEqual({ ...stoppedReviewData, nextReviewDate: startOfTomorrow() }));
+  expect(screen.getByRole('button', { name: 'Stop revising' })).toBeVisible();
+});
+
+const fullDisk = sql`create trigger full_disk before update on content begin select raise(fail, 'database or disk is full'); end`;
+
+test('stopping revision that fails to save says so, keeps the note in revision, and stops it on the next tap', async () => {
+  seed();
+  await openNote();
+  db.run(fullDisk);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Memory Lab couldn’t stop revising this note. Try again.');
+  expect(storedNote()?.reviewData).toEqual(reviewData);
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
+
+  await waitFor(() => expect(storedNote()?.reviewData).toEqual(stoppedReviewData));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Resume revising' })).toBeVisible();
+});
+
+test('resuming revision that fails to save says so, keeps the note out of revision, and resumes it on the next tap', async () => {
+  createDocument(db, { id: 'd-cell', userId: user.id, contentType: 'deck', title: 'Cell Biology' });
+  pulled({ ...mitochondria, reviewData: stoppedReviewData });
+  await openNote();
+  db.run(fullDisk);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Resume revising' }));
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Memory Lab couldn’t resume revising this note. Try again.');
+  expect(storedNote()?.reviewData).toEqual(stoppedReviewData);
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press(screen.getByRole('button', { name: 'Resume revising' }));
+
+  await waitFor(() => expect(storedNote()?.reviewData).toEqual({ ...stoppedReviewData, nextReviewDate: startOfTomorrow() }));
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('button', { name: 'Stop revising' })).toBeVisible();
 });
 
