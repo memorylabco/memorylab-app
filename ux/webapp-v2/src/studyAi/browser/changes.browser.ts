@@ -109,3 +109,35 @@ test('an edit after a reload applies as edited', async ({ api, context, tabs }) 
   expect(await titled(tab, 'Spindles')).toHaveLength(0);
   expect(await tab.read('getDocument', 'alice', 'naps')).toMatchObject({ isArchived: false });
 });
+
+async function openThread(page: Page, thread: string) {
+  await page.getByRole('button', { name: 'Open Study AI' }).click();
+  await panel(page).getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('menuitem', { name: new RegExp(thread) }).click();
+}
+
+test('Apply in a second tab, after the first applied, applies nothing and shows the review the thread waits on now', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const first = await tabs.openApp('/', { token: TOKEN });
+  await first.holds();
+  await first.write('createNote', 'alice', 'naps', { title: 'Naps', content: 'Short sleep.', tags: [], topicId: null, isArchived: false });
+  await first.page.getByRole('button', { name: 'Open Study AI' }).click();
+  ai.callTools([call('call_1', 'archive_note', { id: 'naps' })]);
+  await ask(first.page, 'Archive naps');
+  await expect(card(first.page, '1 change to review')).toBeVisible();
+  const second = await tabs.openApp('/', { token: TOKEN });
+  await openThread(second.page, 'Archive naps');
+  await expect(card(second.page, '1 change to review')).toContainText('Naps');
+
+  ai.callTools([call('call_2', 'create_note', { title: 'Spindles', content: 'Bursts in N2.' })]);
+  await card(first.page, '1 change to review').getByRole('button', { name: 'Apply 1 change' }).click();
+  await expect(card(first.page, '1 change to review')).toContainText('Spindles');
+  ai.reply('Created.');
+  await card(second.page, '1 change to review').getByRole('button', { name: 'Apply 1 change' }).click();
+
+  await expect(card(second.page, '1 change to review')).toContainText('Spindles');
+  await expect(card(second.page, '1 change to review').getByRole('button', { name: 'Apply 1 change' })).toBeEnabled();
+  expect(await titled(second, 'Spindles')).toHaveLength(0);
+  expect(ai.stream()).toHaveLength(2);
+});
