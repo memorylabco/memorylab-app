@@ -300,6 +300,8 @@ describe('the email reminder', () => {
     ['a time zone this device doesn’t know', { reminderTime: '08:00', timezone: 'Not/A_Zone' }],
     ['no time zone', { reminderTime: '08:00' }],
     ['no local time', { timezone: 'Australia/Sydney' }],
+    ['a local time with more after it', { reminderTime: '08:00garbage', timezone: 'Australia/Sydney' }],
+    ['a local time out of range', { reminderTime: '08:99', timezone: 'Australia/Sydney' }],
   ])('shows the saved UTC hour with %s', async (_, fields) => {
     vi.useFakeTimers({ now: winter, toFake: ['Date'] });
     const app = settingsApp();
