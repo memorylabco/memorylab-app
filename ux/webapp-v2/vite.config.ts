@@ -1,21 +1,22 @@
 import { defineConfig } from 'vitest/config';
-import type { Connect, Plugin } from 'vite';
+import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 
 // v2 isn't cross-origin isolated: its database doesn't need it, and a popup keeps its opener.
 const headers = { 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' };
 
+const harnessPages = new Set(['/src/storage/harness/harness.html', '/src/storage/harness/app.html']);
+
 // Playwright's WebKit sometimes never loads a new tab whose page sends this header, so the harness's test-only pages go without it.
-function headersOutsideHarness(): Plugin {
-  const setHeaders: Connect.NextHandleFunction = (req, res, next) => {
-    if (!req.url?.startsWith('/src/storage/harness/')) for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
-    next();
-  };
+function headersOutsideHarnessPages(): Plugin {
   return {
-    name: 'headers-outside-harness',
-    configureServer: (server) => void server.middlewares.use(setHeaders),
-    configurePreviewServer: (server) => void server.middlewares.use(setHeaders),
+    name: 'headers-outside-harness-pages',
+    configurePreviewServer: (server) =>
+      void server.middlewares.use((req, res, next) => {
+        if (!harnessPages.has(req.url?.split('?')[0] ?? '')) for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+        next();
+      }),
   };
 }
 
@@ -23,7 +24,7 @@ function headersOutsideHarness(): Plugin {
 if (process.env.VITEST) process.env.TZ = 'Australia/Sydney';
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), headersOutsideHarness()],
+  plugins: [react(), ...(mode === 'harness' ? [headersOutsideHarnessPages()] : [])],
   resolve: {
     // npm hoists Base UI to the repository root, where `react` is React 18. ux/storage installs its own
     // drizzle-orm, and the worker's driver and the schema must share one copy.
@@ -31,6 +32,8 @@ export default defineConfig(({ mode }) => ({
     // LangGraph's interrupt() finds its run through AsyncLocalStorage, which a browser lacks.
     alias: { 'node:async_hooks': fileURLToPath(import.meta.resolve('@memorylab/agent/asyncLocalStorage')) },
   },
+  server: { headers },
+  preview: { headers: mode === 'harness' ? {} : headers },
   worker: { format: 'es' },
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
   // The browser tests build the storage harness beside the app, and only they do.
