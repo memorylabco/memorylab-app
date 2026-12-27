@@ -51,8 +51,8 @@ export type SendOptions = RunCallbacks & {
 };
 
 export type ResumeOptions = RunCallbacks & {
-  /** The `id` of the question answered. While the thread waits on another, the answer goes nowhere and that one is asked again. */
-  question?: string;
+  /** The question answered, as the agent reported it. While the thread waits on another, the answer goes nowhere and that one is asked again. */
+  question?: InterruptPayload;
 };
 
 const TOOL_STATUS: Record<string, string> = {
@@ -534,7 +534,8 @@ export function createStudyAgent(
     /** Answers what the agent stopped to ask, and returns its reply. */
     async resume(threadId: string, value: unknown, options: ResumeOptions = {}): Promise<string> {
       requireThread(threadId);
-      const resume = options.question ? { [options.question]: value } : value;
+      const stop = options.question?.id;
+      const resume = stop ? { [stop]: value } : value;
       const result = await run(new Command({ resume }), threadId, [], options);
       return (await finish(threadId, result, options.onToken)) ?? '';
     },

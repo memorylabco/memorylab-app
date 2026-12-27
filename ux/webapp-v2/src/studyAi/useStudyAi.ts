@@ -339,7 +339,7 @@ export function useStudyAi({ place, online, thread }: { place: Place; online: bo
     const id = threadId;
     if (!id) return false;
     // Another tab may have answered the question on screen already.
-    const asked = question?.id;
+    const asked = question ?? undefined;
     return exclusive(null, (current) => run(id, current, (callbacks) => session!.agent.resume(id, value, { ...callbacks, question: asked })));
   }
 

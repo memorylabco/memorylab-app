@@ -164,11 +164,11 @@ describe('a turn of changes', () => {
     const first = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
     reply(STREAM, streamReply({ toolCalls: [{ id: 'call_9', name: 'create_note', arguments: JSON.stringify({ title: 'Dreams', content: 'In REM.' }) }] }));
     let next: InterruptPayload | undefined;
-    await agent.resume(threadId, answer(first, [true]), { question: first.id, onInterrupt: (payload) => (next = payload) });
+    await agent.resume(threadId, answer(first, [true]), { question: first, onInterrupt: (payload) => (next = payload) });
 
     reply(STREAM, streamReply({ content: 'Done.' }));
     let asked: InterruptPayload | undefined;
-    await agent.resume(threadId, answer(first, [true]), { question: first.id, onInterrupt: (payload) => (asked = payload) });
+    await agent.resume(threadId, answer(first, [true]), { question: first, onInterrupt: (payload) => (asked = payload) });
 
     expect(asked).toEqual(next);
     expect(await agent.pendingQuestion(threadId)).toEqual(next);
