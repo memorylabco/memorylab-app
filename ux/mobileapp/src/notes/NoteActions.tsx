@@ -17,13 +17,23 @@ type Props = {
 export function NoteActions({ title, revising, onRevising, onArchive, onDelete }: Props) {
   const colors = useColors();
   const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState<'stop' | 'resume' | null>(null);
+  const toggle = revising ? 'stop' : 'resume';
+  const toggleRevising = () => {
+    try {
+      onRevising(!revising);
+      setFailed(null);
+    } catch {
+      setFailed(toggle);
+    }
+  };
 
   return (
     <View style={[styles.actions, { borderColor: colors.border }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={revising ? 'Stop revising' : 'Resume revising'}
-        onPress={() => onRevising(!revising)}
+        onPress={toggleRevising}
         style={[styles.item, { backgroundColor: colors.card, borderColor: colors.border }]}
       >
         <ReviseIcon color={colors.ink} size={20} />
@@ -34,6 +44,11 @@ export function NoteActions({ title, revising, onRevising, onArchive, onDelete }
           )}
         </View>
       </Pressable>
+      {failed === toggle && (
+        <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+          {`Memory Lab couldn’t ${failed} revising this note. Try again.`}
+        </Text>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Archive note"
@@ -108,5 +123,12 @@ const styles = StyleSheet.create({
   },
   danger: {
     fontFamily: fonts.bodyBold,
+  },
+  saveFailed: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    padding: 12,
+    borderRadius: 12,
   },
 });

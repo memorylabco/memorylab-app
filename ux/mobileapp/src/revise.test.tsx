@@ -678,6 +678,31 @@ test('stopping revision of the last card left completes the session', async () =
   expect(getDocument(db, user.id, 'a')?.reviewData).not.toHaveProperty('nextReviewDate');
 });
 
+test('stopping revision that fails to save says so, keeps the card in revision, and stops it on the next tap', async () => {
+  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
+  note('b', { flashcard: { front: 'Q2', back: 'A2' } });
+  await openRevise();
+  await startSession();
+  const first = noteTitle();
+  const due = getDocument(db, user.id, first)!.reviewData;
+  db.run(sql`create trigger full_disk before update on content begin select raise(fail, 'database or disk is full'); end`);
+  await fireEvent.press(screen.getByRole('button', { name: 'More options' }));
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Memory Lab couldn’t stop revising this note. Try again.');
+  expect(screen.getByText('Card 1 of 2')).toBeVisible();
+  expect(noteTitle()).toBe(first);
+  expect(getDocument(db, user.id, first)?.reviewData).toEqual(due);
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
+
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('Card 1 of 1')).toBeVisible();
+  expect(noteTitle()).not.toBe(first);
+  expect(getDocument(db, user.id, first)?.reviewData).not.toHaveProperty('nextReviewDate');
+});
+
 test('a card out of revision, opened from search, offers its ratings with no gap, and rating it leaves it out', async () => {
   const { nextReviewDate: _, ...stopped } = reviewData(daysAgo(1));
   note('stopped', { reviewData: stopped });
