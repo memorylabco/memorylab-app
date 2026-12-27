@@ -192,6 +192,19 @@ describe('a turn of changes', () => {
     expect(notesTitled('Spindles')).toHaveLength(1);
   });
 
+  it('applies nothing when stopped as the answer is sent', async () => {
+    const threadId = await startThread();
+    const first = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
+    reply(STREAM, streamReply({ content: 'Created.' }));
+
+    const answering = agent.resume(threadId, answer(first, [true]), { question: first });
+    agent.abort();
+
+    expect(await answering).toBe('');
+    expect(notesTitled('Spindles')).toHaveLength(0);
+    expect(await agent.pendingQuestion(threadId)).toEqual(first);
+  });
+
   it('applies a change once when the same answer is sent twice', async () => {
     const threadId = await startThread();
     const review = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);

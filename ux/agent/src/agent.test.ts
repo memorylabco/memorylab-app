@@ -193,10 +193,10 @@ describe('a question waiting for an answer', () => {
     expect(await reloaded.pendingQuestion(threadId)).toBeUndefined();
   });
 
-  it('stays waiting when given the answer to an earlier question of the same turn', async () => {
+  it('stays waiting when given the answer to an earlier question of the same turn, worded the same', async () => {
     const threadId = await startThread();
-    const askUser = (id: string, question: string) => ({ id, name: 'ask_user', arguments: JSON.stringify({ question }) });
-    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1', 'Which deck?'), askUser('call_2', 'Which tag?')] }));
+    const askUser = (id: string) => ({ id, name: 'ask_user', arguments: JSON.stringify({ question: 'Which deck?' }) });
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1'), askUser('call_2')] }));
     let first: InterruptPayload | undefined;
     await agent.sendMessage('File my note', threadId, { onInterrupt: (payload) => (first = payload) });
     let second: InterruptPayload | undefined;
@@ -206,7 +206,7 @@ describe('a question waiting for an answer', () => {
     let asked: InterruptPayload | undefined;
     await agent.resume(threadId, ['Azure'], { question: first, onInterrupt: (payload) => (asked = payload) });
 
-    expect(second).toMatchObject({ type: 'clarification', value: [{ question: 'Which tag?' }] });
+    expect(second).toMatchObject({ type: 'clarification', value: [{ question: 'Which deck?' }] });
     expect(asked).toEqual(second);
     expect(await agent.pendingQuestion(threadId)).toEqual(second);
   });
