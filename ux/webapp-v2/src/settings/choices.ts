@@ -51,15 +51,60 @@ function utcHourFrom(time: string, now: Date) {
   return (at.getUTCHours() + (at.getUTCMinutes() > 0 ? 1 : 0)) % 24;
 }
 
+/** The local time as the content API reads it, as `H:mm` or `H:mm:ss`. */
+const localTimeOf = (time: unknown) => {
+  const match = typeof time === 'string' ? /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(time) : null;
+  if (!match || Number(match[1]) > 23 || Number(match[2]) > 59 || Number(match[3] ?? 0) > 59) return undefined;
+  return { hour: Number(match[1]), minute: Number(match[2]) };
+};
+
+/** A zone's offset from UTC in minutes at an instant, or undefined for a zone this browser doesn't know. */
+function offsetIn(zone: string, at: number) {
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+    }).formatToParts(at);
+  } catch {
+    return undefined;
+  }
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)!.value);
+  const wall = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'));
+  return (wall - Math.floor(at / 60_000) * 60_000) / 60_000;
+}
+
+/** The instant the content API sends a reminder at a local time in a zone, on that zone's day at `now`. */
+function sentAt(time: { hour: number; minute: number }, zone: string, now: Date) {
+  const offsetNow = offsetIn(zone, now.getTime());
+  if (offsetNow === undefined) return undefined;
+  const today = new Date(now.getTime() + offsetNow * 60_000);
+  const wall = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), time.hour, time.minute);
+  const day = 24 * 60 * 60_000;
+  const offsets = [...new Set([offsetIn(zone, wall - day)!, offsetIn(zone, wall + day)!])];
+  const valid = offsets.filter((offset) => offsetIn(zone, wall - offset * 60_000) === offset);
+  // Like the content API, a time a change skips or repeats is read at the standard offset, the smaller one.
+  const offset = valid.length === 1 ? valid[0] : Math.min(...offsets);
+  const sent = wall - offset * 60_000;
+  return new Date(Math.floor(sent / 3_600_000) * 3_600_000);
+}
+
 /**
- * The reminder as this device sees it. The time is when the email reaches this device, from the UTC hour the content
- * API sends it at, so a time set in another time zone shows as this device's.
+ * The reminder as this device sees it. The time is when the email reaches this device: the content API sends it in
+ * the UTC hour holding the local time in its zone that day, or at the hour of the saved UTC time without them.
  */
 export function reminderOf(settings: ContentDocument | undefined, now = new Date()): Reminder {
   const on = settings?.reminderEnabled === true;
+  const local = localTimeOf(settings?.reminderTime);
+  const sent = local && typeof settings?.timezone === 'string' ? sentAt(local, settings.timezone, now) : undefined;
+  if (sent) return { on, time: `${pad(sent.getHours())}:${pad(sent.getMinutes())}` };
   const utc = hoursAndMinutes(settings?.reminderUtcTime);
   if (utc) return { on, time: localTimeAt(utc.hour, now) };
-  const local = hoursAndMinutes(settings?.reminderTime);
   return { on, time: localTimeAt(utcHourFrom(local ? `${local.hour}:${pad(local.minute)}` : defaultTime, now), now) };
 }
 
