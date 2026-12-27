@@ -1,16 +1,17 @@
 import { withDeckColor, type ContentDocument } from '@memorylab/core';
 import {
-  allNotes,
   archivedDecks,
   createDocument,
   decks,
   deleteDeck as deleteStoredDeck,
   dueNotes,
   getDocument,
+  noteCountsByDeck,
   notesByDeck,
   topics,
   updateDocument,
   type Database,
+  type DeckCount,
 } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 import type { Change } from '@/storage/useContent';
@@ -73,16 +74,17 @@ export function readLibrary(db: Database, userId: string): Library {
   const active = decks(db, userId);
   const archived = archivedDecks(db, userId);
   const paths = topicPaths(topics(db, userId));
-  const notes = allNotes(db, userId);
-  const noteCounts = countBy(notes);
+  const counts = noteCountsByDeck(db, userId);
+  const noteCounts = new Map(counts.map((row) => [row.deckId, row.count]));
   const dueCounts = countBy(dueNotes(db, userId));
 
   const deckIds = new Set([...active, ...archived].map((deck) => deck.id));
+  const sum = (rows: DeckCount[]) => rows.reduce((total, row) => total + row.count, 0);
   return {
     sections: sectionsOf(active, paths, noteCounts, dueCounts),
     archived: sectionsOf(archived, paths, noteCounts, dueCounts),
-    notes: notes.length,
-    ungroupedNotes: notes.filter((note) => !deckIds.has(note.topicId)).length,
+    notes: sum(counts),
+    ungroupedNotes: sum(counts.filter((row) => row.deckId === null || !deckIds.has(row.deckId))),
   };
 }
 
