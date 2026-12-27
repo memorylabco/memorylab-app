@@ -1,6 +1,6 @@
 import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import type { RunnableConfig } from '@langchain/core/runnables';
-import { Command, END, GraphInterrupt, START, StateGraph } from '@langchain/langgraph';
+import { Command, END, GraphInterrupt, START, StateGraph, type Interrupt } from '@langchain/langgraph';
 
 import type { AppliedBatch } from './changes';
 import { StorageCheckpointSaver } from './checkpointSaver';
@@ -48,6 +48,11 @@ export type SendOptions = RunCallbacks & {
   tags?: string[];
   /** Runs the thread again from its last checkpoint, without a new message. */
   isRetry?: boolean;
+};
+
+export type ResumeOptions = RunCallbacks & {
+  /** The `id` of the question answered. While the thread waits on another, the answer goes nowhere and that one is asked again. */
+  question?: string;
 };
 
 const TOOL_STATUS: Record<string, string> = {
@@ -471,8 +476,8 @@ export function createStudyAgent(
       await outsideAnyRun(async () => {
         const stream = await graph.stream(input as never, { ...threadConfig(threadId), tags, streamMode: ['custom', 'updates'], signal });
         for await (const chunk of stream) {
-          const [mode, data] = chunk as unknown as [string, { __interrupt__?: { value: InterruptPayload }[] }];
-          if (mode === 'updates' && data?.__interrupt__ && !asked) asked = data.__interrupt__[0]!.value;
+          const [mode, data] = chunk as unknown as [string, { __interrupt__?: Interrupt<InterruptPayload>[] }];
+          if (mode === 'updates' && data?.__interrupt__ && !asked) asked = questionOf(data.__interrupt__[0]);
         }
       });
     } catch (error) {
@@ -527,10 +532,11 @@ export function createStudyAgent(
     },
 
     /** Answers what the agent stopped to ask, and returns its reply. */
-    async resume(threadId: string, value: unknown, callbacks: RunCallbacks = {}): Promise<string> {
+    async resume(threadId: string, value: unknown, options: ResumeOptions = {}): Promise<string> {
       requireThread(threadId);
-      const result = await run(new Command({ resume: value }), threadId, [], callbacks);
-      return (await finish(threadId, result, callbacks.onToken)) ?? '';
+      const resume = options.question ? { [options.question]: value } : value;
+      const result = await run(new Command({ resume }), threadId, [], options);
+      return (await finish(threadId, result, options.onToken)) ?? '';
     },
 
     abort() {
@@ -566,7 +572,7 @@ export function createStudyAgent(
     async pendingQuestion(threadId: string): Promise<InterruptPayload | undefined> {
       if (!threadId?.trim()) return undefined;
       const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
-      return state.tasks.flatMap((task) => task.interrupts)[0]?.value as InterruptPayload | undefined;
+      return questionOf(state.tasks.flatMap((task) => task.interrupts)[0] as Interrupt<InterruptPayload> | undefined);
     },
 
     /** A thread's messages, as a screen shows them. */
@@ -583,6 +589,9 @@ export function createStudyAgent(
 }
 
 export type StudyAgent = ReturnType<typeof createStudyAgent>;
+
+const questionOf = (stop: Interrupt<InterruptPayload> | undefined): InterruptPayload | undefined =>
+  stop && { ...stop.value!, id: stop.id };
 
 // The tools that answer with notes' text, unless asked for titles only.
 const READS_NOTES = new Set(['search_notes', 'get_notes_by_topic', 'get_notes_by_deck', 'get_notes_by_id']);

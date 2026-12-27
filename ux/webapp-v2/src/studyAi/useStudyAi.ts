@@ -338,7 +338,9 @@ export function useStudyAi({ place, online, thread }: { place: Place; online: bo
   function answer(value: unknown) {
     const id = threadId;
     if (!id) return false;
-    return exclusive(null, (current) => run(id, current, (callbacks) => session!.agent.resume(id, value, callbacks)));
+    // Another tab may have answered the question on screen already.
+    const asked = question?.id;
+    return exclusive(null, (current) => run(id, current, (callbacks) => session!.agent.resume(id, value, { ...callbacks, question: asked })));
   }
 
   function undoState(batch: string | undefined): UndoState | undefined {

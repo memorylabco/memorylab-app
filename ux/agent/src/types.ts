@@ -33,7 +33,7 @@ export type OperationDecision = {
 };
 
 /** What the agent stops to ask the user; resume it with the answer. */
-export type InterruptPayload =
+export type InterruptPayload = (
   | { type: 'clarification'; value: Omit<Question, 'correctAnswer'>[] }
   | {
       type: 'operation-review';
@@ -46,7 +46,11 @@ export type InterruptPayload =
   | {
       type: 'quiz-question';
       value: { question: Omit<Question, 'correctAnswer'>; correctAnswer: string; index: number; total: number };
-    };
+    }
+) & {
+  /** The stop that asked it, so an answer can go to that stop alone. */
+  id?: string;
+};
 
 /** A note the agent drafted, which saves nothing. Each version of a draft has its own id. */
 export type DraftedNote = {

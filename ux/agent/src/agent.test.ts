@@ -172,7 +172,7 @@ describe('ask_user', () => {
 
     const answer = await agent.resume(threadId, ['Azure']);
 
-    expect(asked).toEqual({ type: 'clarification', value: [{ question: 'Which deck?', choices: [] }] });
+    expect(asked).toEqual({ type: 'clarification', value: [{ question: 'Which deck?', choices: [] }], id: expect.any(String) });
     expect(answer).toBe('Filed in Azure.');
     expect(ai.sent[1]!.body.messages).toContainEqual({ role: 'user', content: '[Clarification: "Which deck?" → "Azure"]' });
   });
@@ -182,11 +182,12 @@ describe('a question waiting for an answer', () => {
   it('is still waiting when the thread opens in a page loaded afresh, and the answer carries the run on', async () => {
     const threadId = await startThread();
     reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_1', name: 'ask_user', arguments: '{"question":"Which deck?"}' }] }));
-    await agent.sendMessage('File my note', threadId);
+    let asked: InterruptPayload | undefined;
+    await agent.sendMessage('File my note', threadId, { onInterrupt: (payload) => (asked = payload) });
 
     const reloaded = createStudyAgent(context);
 
-    expect(await reloaded.pendingQuestion(threadId)).toEqual({ type: 'clarification', value: [{ question: 'Which deck?', choices: [] }] });
+    expect(await reloaded.pendingQuestion(threadId)).toEqual(asked);
     reply('/ai/completion/stream', streamReply({ content: 'Filed in Azure.' }));
     expect(await reloaded.resume(threadId, ['Azure'])).toBe('Filed in Azure.');
     expect(await reloaded.pendingQuestion(threadId)).toBeUndefined();
@@ -305,7 +306,7 @@ describe('streamed replies', () => {
 
     await agent.sendMessage('File my note', await startThread(), { onInterrupt: (p) => (asked = p) });
 
-    expect(asked).toEqual({ type: 'clarification', value: [{ question: 'Which deck should it go in?', choices: [] }] });
+    expect(asked).toMatchObject({ type: 'clarification', value: [{ question: 'Which deck should it go in?', choices: [] }] });
   });
 
   it('streams each token to the screen as it arrives', async () => {
