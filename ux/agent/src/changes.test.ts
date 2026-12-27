@@ -159,6 +159,24 @@ describe('a turn of changes', () => {
     expect(server.get(notesTitled('Spindles')[0]!.id)).toMatchObject({ content: 'Bursts in N2.', _deleted: false });
   });
 
+  it('answers only the review it is given for, and asks again the one the thread waits on now', async () => {
+    const threadId = await startThread();
+    const first = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
+    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_9', name: 'create_note', arguments: JSON.stringify({ title: 'Dreams', content: 'In REM.' }) }] }));
+    let next: InterruptPayload | undefined;
+    await agent.resume(threadId, answer(first, [true]), { question: first.id, onInterrupt: (payload) => (next = payload) });
+
+    reply(STREAM, streamReply({ content: 'Done.' }));
+    let asked: InterruptPayload | undefined;
+    await agent.resume(threadId, answer(first, [true]), { question: first.id, onInterrupt: (payload) => (asked = payload) });
+
+    expect(asked).toEqual(next);
+    expect(await agent.pendingQuestion(threadId)).toEqual(next);
+    expect(notesTitled('Spindles')).toHaveLength(1);
+    expect(notesTitled('Dreams')).toHaveLength(0);
+    expect(ai.sent).toHaveLength(2);
+  });
+
   it('applies a change once when the same answer is sent twice', async () => {
     const threadId = await startThread();
     const review = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
