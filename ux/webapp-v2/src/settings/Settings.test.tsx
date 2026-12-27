@@ -255,6 +255,61 @@ describe('the email reminder', () => {
     await waitFor(() => expect(combobox('Send it at')).toHaveTextContent('7:00 pm'));
   });
 
+  it.each([
+    ['winter', winter, '21:00:00'],
+    ['summer', summer, '22:00:00'],
+  ])('shows a time set on the other side of a daylight saving change at the time picked, in %s', async (_, now, savedUtcTime) => {
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    const app = settingsApp();
+    app.settings({ reminderEnabled: true, reminderTime: '08:00', timezone: 'Australia/Sydney', reminderUtcTime: savedUtcTime });
+    app.open('/settings');
+    await settingsDialog();
+
+    await waitFor(() => expect(combobox('Send it at')).toHaveTextContent('8:00 am'));
+  });
+
+  it('shows a time set in another time zone before its daylight saving change at the time it reaches this device', async () => {
+    vi.useFakeTimers({ now: summer, toFake: ['Date'] });
+    const app = settingsApp();
+    // 8:00 am in London's summer, an hour ahead of UTC.
+    app.settings({ reminderEnabled: true, reminderTime: '08:00', timezone: 'Europe/London', reminderUtcTime: '07:00:00' });
+    app.open('/settings');
+    await settingsDialog();
+
+    await waitFor(() => expect(combobox('Send it at')).toHaveTextContent('7:00 pm'));
+  });
+
+  // 2:30 am is skipped in Sydney on the day daylight saving starts, and 1:30 am repeated in New York on the day it ends.
+  it.each([
+    ['starts', new Date('2026-10-04T00:00:00Z'), 'Australia/Sydney', '02:30', '15:30:00', '3:00 am'],
+    ['ends', new Date('2026-11-01T12:00:00Z'), 'America/New_York', '01:30', '05:30:00', '5:00 pm'],
+  ])(
+    'shows a time a change skips or repeats at the hour the email is sent, on the day daylight saving %s',
+    async (_, now, timezone, reminderTime, reminderUtcTime, shown) => {
+      vi.useFakeTimers({ now, toFake: ['Date'] });
+      const app = settingsApp();
+      app.settings({ reminderEnabled: true, reminderTime, timezone, reminderUtcTime });
+      app.open('/settings');
+      await settingsDialog();
+
+      await waitFor(() => expect(combobox('Send it at')).toHaveTextContent(shown));
+    },
+  );
+
+  it.each([
+    ['a time zone this device doesn’t know', { reminderTime: '08:00', timezone: 'Not/A_Zone' }],
+    ['no time zone', { reminderTime: '08:00' }],
+    ['no local time', { timezone: 'Australia/Sydney' }],
+  ])('shows the saved UTC hour with %s', async (_, fields) => {
+    vi.useFakeTimers({ now: winter, toFake: ['Date'] });
+    const app = settingsApp();
+    app.settings({ reminderEnabled: true, reminderUtcTime: '21:00:00', ...fields });
+    app.open('/settings');
+    await settingsDialog();
+
+    await waitFor(() => expect(combobox('Send it at')).toHaveTextContent('7:00 am'));
+  });
+
   describe('in a time zone half an hour off UTC', () => {
     const zone = process.env.TZ;
     afterEach(() => {
