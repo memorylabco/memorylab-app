@@ -34,7 +34,12 @@ export type OperationDecision = {
 
 /** What the agent stops to ask the user; resume it with the answer. */
 export type InterruptPayload = (
-  | { type: 'clarification'; value: Omit<Question, 'correctAnswer'>[] }
+  | {
+      type: 'clarification';
+      value: Omit<Question, 'correctAnswer'>[];
+      /** The tool call that asked, which tells apart two questions of one turn worded the same. */
+      call?: string;
+    }
   | {
       type: 'operation-review';
       value: OperationPlan;

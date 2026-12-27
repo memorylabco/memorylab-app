@@ -172,7 +172,7 @@ describe('ask_user', () => {
 
     const answer = await agent.resume(threadId, ['Azure']);
 
-    expect(asked).toEqual({ type: 'clarification', value: [{ question: 'Which deck?', choices: [] }], id: expect.any(String) });
+    expect(asked).toEqual({ type: 'clarification', value: [{ question: 'Which deck?', choices: [] }], call: 'call_1', id: expect.any(String) });
     expect(answer).toBe('Filed in Azure.');
     expect(ai.sent[1]!.body.messages).toContainEqual({ role: 'user', content: '[Clarification: "Which deck?" → "Azure"]' });
   });

@@ -460,8 +460,8 @@ export function createStudyAgent(
 
   type Outcome = { text: string; interrupted: boolean; stopped: boolean };
 
-  async function run(input: unknown, threadId: string, tags: string[], run: RunCallbacks): Promise<Outcome> {
-    abortController = new AbortController();
+  async function run(input: unknown, threadId: string, tags: string[], run: RunCallbacks, controller = new AbortController()): Promise<Outcome> {
+    abortController = controller;
     let text = '';
     let asked: InterruptPayload | undefined;
     callbacks = {
@@ -543,8 +543,10 @@ export function createStudyAgent(
     async resume(threadId: string, value: unknown, options: ResumeOptions = {}): Promise<string> {
       requireThread(threadId);
       const { question } = options;
+      const controller = (abortController = new AbortController());
       if (question) {
         const waiting = await waitingOn(threadId);
+        if (controller.signal.aborted) return '';
         if (!waiting || canonical(waiting) !== canonical(question)) {
           if (waiting) options.onInterrupt?.(waiting);
           return '';
@@ -552,7 +554,7 @@ export function createStudyAgent(
       }
       // Should another page answer it meanwhile, LangGraph gives this answer only to a question of the same step.
       const resume = question?.id ? { [question.id]: value } : value;
-      const result = await run(new Command({ resume }), threadId, [], options);
+      const result = await run(new Command({ resume }), threadId, [], options, controller);
       return (await finish(threadId, result, options.onToken)) ?? '';
     },
 
