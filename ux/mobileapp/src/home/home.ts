@@ -1,5 +1,5 @@
 import { deckColor, reviewStreak, reviewWeek, type WeekDay } from '@memorylab/core';
-import { allNotes, decks, reviewDates, topics, type Database } from '@memorylab/storage';
+import { decks, noteCountsByDeck, reviewDates, topics, type Database } from '@memorylab/storage';
 import { topicPaths } from '@/decks/library';
 import { dueDecks } from '@/revise/revision';
 
@@ -13,8 +13,7 @@ export function readHome(db: Database, userId: string, now: Date): Home {
   const due = dueDecks(db, userId);
   const dueByDeck = new Map(due.map((deck) => [deck.key, deck.due]));
   const paths = topicPaths(topics(db, userId));
-  const noteCounts = new Map<unknown, number>();
-  for (const note of allNotes(db, userId)) noteCounts.set(note.topicId, (noteCounts.get(note.topicId) ?? 0) + 1);
+  const noteCounts = new Map(noteCountsByDeck(db, userId).map((row) => [row.deckId, row.count]));
 
   const rows = decks(db, userId)
     .map((deck) => ({

@@ -1,7 +1,7 @@
 import { Dimensions } from 'react-native';
 import { fireEvent, renderRouter, screen, within } from './test/router';
 
-import { createDocument, getDocument, topics, updateDocument, type Database } from '@memorylab/storage';
+import { createDocument, getDocument, stopRevising, topics, updateDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
 import { user } from './test/fakes';
@@ -114,6 +114,36 @@ test('All notes on the Decks tab counts the user’s notes and the ones in no de
   await fireEvent.press(screen.getByRole('link', { name: /All notes/ }));
 
   expect(screen).toHavePathname('/all-notes');
+});
+
+test('the Decks tab counts notes stopped from revision, and leaves out deleted and archived notes', async () => {
+  seedLibrary();
+  note('n-stopped', 'Stopped', { topicId: 'd-cell', reviewData: yesterday });
+  stopRevising(db, user.id, 'n-stopped');
+  note('n-deleted', 'Deleted', { topicId: 'd-cell', reviewData: yesterday });
+  updateDocument(db, user.id, 'n-deleted', { _deleted: true });
+  note('n-archived', 'Archived', { topicId: 'd-cell', isArchived: true, reviewData: yesterday });
+  note('n-loose-stopped', 'Loose and stopped', { reviewData: yesterday });
+  stopRevising(db, user.id, 'n-loose-stopped');
+  note('n-loose-deleted', 'Loose and deleted', { reviewData: yesterday });
+  updateDocument(db, user.id, 'n-loose-deleted', { _deleted: true });
+  note('n-loose-archived', 'Loose and archived', { isArchived: true, reviewData: yesterday });
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  const biology = within(section('Biology'));
+  expect(biology.getByText('3 notes')).toBeVisible();
+  expect(biology.getByText('1 due')).toBeVisible();
+  expect(within(screen.getByRole('link', { name: /All notes/ })).getByText('5 notes · 1 ungrouped')).toBeVisible();
+});
+
+test('a note whose deck was deleted counts as ungrouped', async () => {
+  seedLibrary();
+  deck('d-gone', 'Deleted elsewhere');
+  updateDocument(db, user.id, 'd-gone', { _deleted: true });
+  note('n-orphan', 'Orphan', { topicId: 'd-gone' });
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  expect(within(screen.getByRole('link', { name: /All notes/ })).getByText('4 notes · 1 ungrouped')).toBeVisible();
 });
 
 test('a note with no title shows as Untitled note in its deck', async () => {

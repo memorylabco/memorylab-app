@@ -1,6 +1,6 @@
 import { act, fireEvent, renderRouter, screen, within } from './test/router';
 
-import { createDocument, updateDocument, type Database } from '@memorylab/storage';
+import { createDocument, stopRevising, updateDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
 import { user } from './test/fakes';
@@ -153,6 +153,19 @@ test('Home leaves out another account\'s notes and deleted or archived notes', a
   expect(within(cells).getByText('1 note')).toBeVisible();
   expect(within(cells).getByText('1 due')).toBeVisible();
   expect(screen.queryByRole('link', { name: /^Their deck/ })).toBeNull();
+});
+
+test('a deck on Home counts its notes stopped from revision, which are not due', async () => {
+  deck('cells', 'Cell Biology');
+  note('Due', { topicId: 'cells' });
+  note('Stopped', { topicId: 'cells' });
+  stopRevising(db, user.id, 'Stopped');
+
+  await openHome();
+
+  const cells = screen.getByRole('link', { name: /^Cell Biology/ });
+  expect(within(cells).getByText('2 notes')).toBeVisible();
+  expect(within(cells).getByText('1 due')).toBeVisible();
 });
 
 test('Home leaves out an archived deck and the notes due in it', async () => {
