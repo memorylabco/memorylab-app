@@ -51,6 +51,13 @@ function utcHourFrom(time: string, now: Date) {
   return (at.getUTCHours() + (at.getUTCMinutes() > 0 ? 1 : 0)) % 24;
 }
 
+/** The local time as the content API reads it, as `H:mm` or `H:mm:ss`. */
+const localTimeOf = (time: unknown) => {
+  const match = typeof time === 'string' ? /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(time) : null;
+  if (!match || Number(match[1]) > 23 || Number(match[2]) > 59 || Number(match[3] ?? 0) > 59) return undefined;
+  return { hour: Number(match[1]), minute: Number(match[2]) };
+};
+
 /** A zone's offset from UTC in minutes at an instant, or undefined for a zone this browser doesn't know. */
 function offsetIn(zone: string, at: number) {
   let parts: Intl.DateTimeFormatPart[];
@@ -93,7 +100,7 @@ function sentAt(time: { hour: number; minute: number }, zone: string, now: Date)
  */
 export function reminderOf(settings: ContentDocument | undefined, now = new Date()): Reminder {
   const on = settings?.reminderEnabled === true;
-  const local = hoursAndMinutes(settings?.reminderTime);
+  const local = localTimeOf(settings?.reminderTime);
   const sent = local && typeof settings?.timezone === 'string' ? sentAt(local, settings.timezone, now) : undefined;
   if (sent) return { on, time: `${pad(sent.getHours())}:${pad(sent.getMinutes())}` };
   const utc = hoursAndMinutes(settings?.reminderUtcTime);
