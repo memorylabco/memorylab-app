@@ -1,6 +1,6 @@
 import { Validator, type Schema } from '@cfworker/json-schema';
 import type { RunnableConfig } from '@langchain/core/runnables';
-import { tool } from '@langchain/core/tools';
+import { tool, type ToolRunnableConfig } from '@langchain/core/tools';
 
 import type { ToolDefinition } from '../ai';
 
@@ -21,7 +21,7 @@ export function defineTool<A>(
   name: string,
   description: string,
   schema: JsonSchema,
-  run: (args: A, config: RunnableConfig) => Promise<string>,
+  run: (args: A, config: ToolRunnableConfig) => Promise<string>,
 ): AgentTool {
   const parameters = { ...schema, additionalProperties: false };
   // LangChain checks a JSON Schema tool's input with this same library.
@@ -29,7 +29,7 @@ export function defineTool<A>(
   return {
     name,
     refuses: (args) => !validator.validate(args).valid,
-    run: tool((args: unknown, config: RunnableConfig) => run(args as A, config), { name, description, schema: parameters }) as AgentTool['run'],
+    run: tool((args: unknown, config: ToolRunnableConfig) => run(args as A, config), { name, description, schema: parameters }) as AgentTool['run'],
     definition: { name, description, parameters: JSON.stringify(parameters) },
   };
 }

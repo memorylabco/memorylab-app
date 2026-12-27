@@ -172,7 +172,7 @@ describe('ask_user', () => {
 
     const answer = await agent.resume(threadId, ['Azure']);
 
-    expect(asked).toEqual({ type: 'clarification', value: [{ question: 'Which deck?', choices: [] }] });
+    expect(asked).toEqual({ type: 'clarification', value: [{ question: 'Which deck?', choices: [] }], call: 'call_1', id: expect.any(String) });
     expect(answer).toBe('Filed in Azure.');
     expect(ai.sent[1]!.body.messages).toContainEqual({ role: 'user', content: '[Clarification: "Which deck?" → "Azure"]' });
   });
@@ -182,14 +182,33 @@ describe('a question waiting for an answer', () => {
   it('is still waiting when the thread opens in a page loaded afresh, and the answer carries the run on', async () => {
     const threadId = await startThread();
     reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_1', name: 'ask_user', arguments: '{"question":"Which deck?"}' }] }));
-    await agent.sendMessage('File my note', threadId);
+    let asked: InterruptPayload | undefined;
+    await agent.sendMessage('File my note', threadId, { onInterrupt: (payload) => (asked = payload) });
 
     const reloaded = createStudyAgent(context);
 
-    expect(await reloaded.pendingQuestion(threadId)).toEqual({ type: 'clarification', value: [{ question: 'Which deck?', choices: [] }] });
+    expect(await reloaded.pendingQuestion(threadId)).toEqual(asked);
     reply('/ai/completion/stream', streamReply({ content: 'Filed in Azure.' }));
     expect(await reloaded.resume(threadId, ['Azure'])).toBe('Filed in Azure.');
     expect(await reloaded.pendingQuestion(threadId)).toBeUndefined();
+  });
+
+  it('stays waiting when given the answer to an earlier question of the same turn, worded the same', async () => {
+    const threadId = await startThread();
+    const askUser = (id: string) => ({ id, name: 'ask_user', arguments: JSON.stringify({ question: 'Which deck?' }) });
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1'), askUser('call_2')] }));
+    let first: InterruptPayload | undefined;
+    await agent.sendMessage('File my note', threadId, { onInterrupt: (payload) => (first = payload) });
+    let second: InterruptPayload | undefined;
+    await agent.resume(threadId, ['Azure'], { question: first, onInterrupt: (payload) => (second = payload) });
+    reply('/ai/completion/stream', streamReply({ content: 'Filed.' }));
+
+    let asked: InterruptPayload | undefined;
+    await agent.resume(threadId, ['Azure'], { question: first, onInterrupt: (payload) => (asked = payload) });
+
+    expect(second).toMatchObject({ type: 'clarification', value: [{ question: 'Which deck?' }] });
+    expect(asked).toEqual(second);
+    expect(await agent.pendingQuestion(threadId)).toEqual(second);
   });
 
   it("isn't there on a thread that asked nothing, or one that doesn't exist", async () => {
@@ -305,7 +324,7 @@ describe('streamed replies', () => {
 
     await agent.sendMessage('File my note', await startThread(), { onInterrupt: (p) => (asked = p) });
 
-    expect(asked).toEqual({ type: 'clarification', value: [{ question: 'Which deck should it go in?', choices: [] }] });
+    expect(asked).toMatchObject({ type: 'clarification', value: [{ question: 'Which deck should it go in?', choices: [] }] });
   });
 
   it('streams each token to the screen as it arrives', async () => {

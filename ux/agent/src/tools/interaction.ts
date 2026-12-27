@@ -9,7 +9,7 @@ export const askUser = defineTool<{ question: string }>(
     'or more information is needed before proceeding.',
   { type: 'object', properties: { question: string('The question to ask the user') }, required: ['question'] },
   async ({ question }, config) => {
-    const answers = ask<string[]>(config, { type: 'clarification', value: [{ question, choices: [] }] });
+    const answers = ask<string[]>(config, { type: 'clarification', value: [{ question, choices: [] }], call: config.toolCall?.id });
     return answers[0] ?? '';
   },
 );
