@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { undoStudyAiChanges, type AppliedBatch } from './changes';
 import { createStudyAgent } from './agent';
-import { streamReply } from './test/fakeAiEndpoint';
+import { generatingReply, streamReply } from './test/fakeAiEndpoint';
 import { agent, ai, context, db, reply, seedDeck, seedNote, startThread, storage, stored, useAgentHarness, userId } from './test/harness';
 import type { InterruptPayload, OperationDecision } from './types';
 
@@ -175,6 +175,21 @@ describe('a turn of changes', () => {
     expect(notesTitled('Spindles')).toHaveLength(1);
     expect(notesTitled('Dreams')).toHaveLength(0);
     expect(ai.sent).toHaveLength(2);
+  });
+
+  it('runs nothing for an answer to a review once the thread waits on no question', async () => {
+    const threadId = await startThread();
+    const first = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
+    reply(STREAM, generatingReply('Created'));
+    await agent.resume(threadId, answer(first, [true]), { question: first, onToken: () => agent.abort() });
+    reply(STREAM, streamReply({ content: 'Done.' }));
+    const sent = ai.sent.length;
+
+    const stale = await agent.resume(threadId, answer(first, [true]), { question: first });
+
+    expect(stale).toBe('');
+    expect(ai.sent).toHaveLength(sent);
+    expect(notesTitled('Spindles')).toHaveLength(1);
   });
 
   it('applies a change once when the same answer is sent twice', async () => {

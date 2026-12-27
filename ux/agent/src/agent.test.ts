@@ -193,6 +193,24 @@ describe('a question waiting for an answer', () => {
     expect(await reloaded.pendingQuestion(threadId)).toBeUndefined();
   });
 
+  it('stays waiting when given the answer to an earlier question of the same turn', async () => {
+    const threadId = await startThread();
+    const askUser = (id: string, question: string) => ({ id, name: 'ask_user', arguments: JSON.stringify({ question }) });
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1', 'Which deck?'), askUser('call_2', 'Which tag?')] }));
+    let first: InterruptPayload | undefined;
+    await agent.sendMessage('File my note', threadId, { onInterrupt: (payload) => (first = payload) });
+    let second: InterruptPayload | undefined;
+    await agent.resume(threadId, ['Azure'], { question: first, onInterrupt: (payload) => (second = payload) });
+    reply('/ai/completion/stream', streamReply({ content: 'Filed.' }));
+
+    let asked: InterruptPayload | undefined;
+    await agent.resume(threadId, ['Azure'], { question: first, onInterrupt: (payload) => (asked = payload) });
+
+    expect(second).toMatchObject({ type: 'clarification', value: [{ question: 'Which tag?' }] });
+    expect(asked).toEqual(second);
+    expect(await agent.pendingQuestion(threadId)).toEqual(second);
+  });
+
   it("isn't there on a thread that asked nothing, or one that doesn't exist", async () => {
     const threadId = await startThread();
     reply('/ai/completion/stream', streamReply({ content: 'Hello.' }));
