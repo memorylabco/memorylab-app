@@ -22,6 +22,19 @@ const jsonLd = {
   "description": "Capture ideas at the moment you encounter them, link them into a personal knowledge graph, and retain what you learn with spaced repetition.",
 };
 
+const CHATS = [
+  {
+    title: 'Save what you just learned',
+    ask: 'Add this to Memory Lab.',
+    answer: 'Saved to your Biology deck: <strong>How photosynthesis stores light as sugar</strong>',
+  },
+  {
+    title: 'Find what you’ve saved',
+    ask: 'What have I saved about photosynthesis?',
+    answer: 'You have two notes: <strong>How photosynthesis stores light as sugar</strong> and <strong>Why leaves are green</strong>',
+  },
+];
+
 const SECTION_HEADING = "m-0 mb-4 font-sans text-[4rem] max-md:text-[3rem] max-sm:text-[2.5rem] max-[479px]:text-[2rem] font-semibold leading-[1.2] text-[#333]";
 const SECTION_SUBTITLE = "m-0 mx-auto max-w-[1000px] text-[1.5rem] max-md:text-[1.25rem] max-sm:text-[1.125rem] max-[479px]:text-base text-[#666] leading-[1.6]";
 const CONTAINER = "mx-auto box-border max-w-[1200px] px-6 max-sm:px-4 text-center";
@@ -129,6 +142,21 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
             </a>
           </div>
         </div>
+      </section>
+
+      <section class={`${CONTAINER} mt-[var(--space-section)]`}>
+        <h2 class={SECTION_HEADING}>Save it from the chat.</h2>
+        <p class={SECTION_SUBTITLE}>Learning something in Claude or ChatGPT? Say “add this to Memory Lab” and it’s a note in your library. Ask either one to find it again later.</p>
+        <div class="mt-12 grid grid-cols-2 gap-8 text-left max-md:grid-cols-1 max-md:gap-6 max-sm:mt-8">
+          {CHATS.map((chat) => (
+            <div class="flex flex-col gap-3.5 rounded-2xl bg-[#f5f5f5] p-8 max-sm:px-4 max-sm:py-5">
+              <h3 class="m-0 mb-1 text-[1.25rem] font-medium leading-[1.6] text-[#333]">{chat.title}</h3>
+              <p class="m-0 max-w-[85%] self-end rounded-2xl rounded-br-sm bg-primary-lighter px-[18px] py-3 text-base leading-[1.6] text-[#333]">{chat.ask}</p>
+              <p class="m-0 max-w-[90%] self-start rounded-2xl rounded-bl-sm border border-solid border-[rgba(0,0,0,0.12)] bg-white px-[18px] py-3 text-base leading-[1.6] text-[#333]" set:html={chat.answer} />
+            </div>
+          ))}
+        </div>
+        <a href="/connectors" class="btn-outline">Add Memory Lab to Claude or ChatGPT</a>
       </section>
 
       <!-- Knowledge Graph -->

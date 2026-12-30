@@ -1,0 +1,91 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import DocsHeader from '../components/docs/DocsHeader.astro';
+import LandingFooter from '../components/landing/LandingFooter.astro';
+import LoginModalIsland from '../components/landing/islands/LoginModalIsland.jsx';
+import ConnectorAddress from '../components/connectors/ConnectorAddress.astro';
+import ConnectorSteps from '../components/connectors/ConnectorSteps.astro';
+
+const CONNECTOR_ADDRESS = 'https://sync.memorylab.co/api/mcp';
+
+const EXAMPLES = [
+  {
+    title: 'To save',
+    says: [
+      'Add this to Memory Lab.',
+      'Save the three main points as separate notes in Memory Lab.',
+      'Add this to my Biology deck in Memory Lab, with the link.',
+    ],
+  },
+  {
+    title: 'To find',
+    says: [
+      'What have I saved in Memory Lab about photosynthesis?',
+      'Find my Memory Lab notes on French verbs and quiz me.',
+      'Have I already saved something like this in Memory Lab?',
+    ],
+  },
+];
+
+const SECTION = "mx-auto mt-28 box-border max-w-[1200px] px-6 text-center max-sm:mt-16 max-sm:px-4";
+const HEADING = "m-0 mb-4 text-balance text-[3rem] font-semibold leading-[1.2] text-[#333] max-md:text-[2.5rem] max-sm:text-[2rem]";
+const SUBTITLE = "m-0 mx-auto max-w-[860px] text-[1.375rem] leading-[1.6] text-[#666] max-sm:text-[1.125rem]";
+---
+
+<BaseLayout
+  title="Use Memory Lab in Claude and ChatGPT - memory lab"
+  description="Add Memory Lab to Claude or ChatGPT, then save notes from a chat and find what you've saved."
+>
+  <div class="flex min-h-screen flex-col font-sans">
+    <DocsHeader />
+
+    <main class="flex-1 overflow-x-hidden pb-12 max-sm:pb-8">
+      <section class="mx-auto mt-16 box-border max-w-[1200px] px-6 text-center max-sm:mt-8 max-sm:px-4">
+        <h1 class="m-0 mb-4 text-balance text-[4rem] font-semibold leading-[1.2] text-[#333] max-md:text-[3rem] max-sm:text-[2rem]">Use Memory Lab in Claude and ChatGPT</h1>
+        <p class={SUBTITLE}>Say “add this to Memory Lab” and the chat saves a note to your library. Ask what you’ve saved, and it finds your notes.</p>
+        <ConnectorAddress address={CONNECTOR_ADDRESS} />
+      </section>
+
+      <section class={SECTION}>
+        <h2 class={HEADING}>Add it in a few minutes</h2>
+        <ConnectorSteps />
+      </section>
+
+      <section class={SECTION}>
+        <h2 class={HEADING}>Things to say</h2>
+        <div class="mt-12 grid grid-cols-2 gap-8 text-left leading-[1.6] max-md:grid-cols-1 max-md:gap-6 max-sm:mt-8">
+          {EXAMPLES.map((group) => (
+            <div>
+              <h3 class="m-0 mb-4 text-[1.25rem] font-semibold text-[#333]">{group.title}</h3>
+              <ul class="m-0 flex list-none flex-col gap-3 p-0">
+                {group.says.map((line) => (
+                  <li class="rounded-2xl bg-[#f5f5f5] px-5 py-3.5 text-[1.125rem] text-[#333] max-sm:text-base">“{line}”</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section class={SECTION}>
+        <h2 class={HEADING}>What the chat can see</h2>
+        <p class={SUBTITLE}>When Claude or ChatGPT searches Memory Lab, up to 10 matching notes are sent to it: each one’s title, a short excerpt and its link. It can add notes, but it can’t change or delete the ones you have.</p>
+        <a
+          href="/privacy-policy"
+          class="mt-10 inline-block rounded-lg border border-solid border-[rgba(0,0,0,0.23)] px-6 py-3 text-base font-medium leading-[1.4] text-[#555] no-underline hover:border-primary hover:bg-[rgba(0,0,0,0.04)]"
+        >Read our Privacy Policy</a>
+      </section>
+
+      <LoginModalIsland client:only="react" />
+    </main>
+
+    <LandingFooter />
+  </div>
+</BaseLayout>
+
+<script>
+  import { setUpCopy, setUpTabs } from '../components/connectors/behaviour';
+
+  setUpTabs(document);
+  setUpCopy(document);
+</script>

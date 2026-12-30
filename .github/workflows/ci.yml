@@ -184,5 +184,5 @@ jobs:
       - name: Test core
         run: npm test --workspace=ux/core
 
-      - name: Build website
-        run: npm run build --workspace=ux/website
+      - name: Build and test website
+        run: npm test --workspace=ux/website

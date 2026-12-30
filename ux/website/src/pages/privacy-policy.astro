@@ -9,7 +9,7 @@ import DocsLayout from '../layouts/DocsLayout.astro';
   <article>
     <h1>Privacy Policy</h1>
     <p>Effective: November 14, 2025</p>
-    <p>Last updated: October 31, 2026</p>
+    <p>Last updated: December 30, 2026</p>
 
     <p>This Privacy Policy describes how Memory Lab ("Memory Lab", "we", "us", or "our") collects, uses, and protects personal information when you use our website, browser extensions, applications, and related services ("Services"), including Sowie.</p>
     <p>Sowie, our Chrome extension that explains text you highlight, works differently from the rest of Memory Lab: it needs no account. What it collects is described in <a href="#sowie">Section 8</a>. Where that section differs from the rest of this policy, Section 8 applies to Sowie.</p>
@@ -31,7 +31,7 @@ import DocsLayout from '../layouts/DocsLayout.astro';
     <p>We use Google Firebase Authentication for both social login and email/password accounts. We do not store or have access to your password.</p>
 
     <h3>User Content</h3>
-    <p>Content you add to the Service (notes, flashcards, cloze items, or other study materials) may include Personal Information if you choose to include it. This content is stored to provide the Service.</p>
+    <p>Content you add to the Service (notes, flashcards, cloze items, or other study materials) may include Personal Information if you choose to include it. This content is stored to provide the Service. This includes notes you save from Claude or ChatGPT (see Section 3.5).</p>
 
     <h3>Communication Information</h3>
     <p>If you contact us (support requests, feedback, bug reports), we may collect your email and the content of the message.</p>
@@ -94,6 +94,15 @@ import DocsLayout from '../layouts/DocsLayout.astro';
 
     <h3>3.4 With Your Consent</h3>
     <p>We may share your information for any purpose not listed above only with your explicit consent.</p>
+
+    <h3>3.5 Claude and ChatGPT</h3>
+    <p>You can connect Memory Lab to Claude (from Anthropic) or ChatGPT (from OpenAI). This is optional, and nothing is shared with either service through the connection until you add Memory Lab there and sign in. Once you have:</p>
+    <ul>
+      <li><strong>When you ask it to find notes,</strong> your search is sent to Memory Lab, and up to 10 matching notes are sent back to that service: each note’s title, a short excerpt and its link. Claude or ChatGPT may also search your notes when it decides that would help answer you.</li>
+      <li><strong>When you ask it to save a note,</strong> it sends us the note’s title and text, and a source link and deck name if there are any. We store it like any other note, and send back a link to it.</li>
+    </ul>
+    <p>What Claude or ChatGPT receives becomes part of your conversation there. Anthropic or OpenAI then handles it under its own privacy policy and your settings with it, which may include storing it outside Australia or using it to train AI models. We don’t control that.</p>
+    <p>To stop sharing, remove Memory Lab from Claude or ChatGPT. That doesn’t delete what was already sent, which you manage in that service.</p>
 
     <hr />
 
