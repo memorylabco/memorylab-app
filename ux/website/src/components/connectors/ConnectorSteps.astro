@@ -1,0 +1,91 @@
+---
+const SIGN_IN = 'sign in with Apple, Google or an email link. If you’re new, this creates your account.';
+
+const APPS = [
+  {
+    id: 'claude',
+    name: 'Claude',
+    note: 'On a Team or Enterprise plan, an owner adds it first.',
+    steps: [
+      { title: 'Open your connectors', body: 'Go to <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer">claude.ai/customize/connectors</a>, choose <strong>Add</strong>, then <strong>Add custom connector</strong>.' },
+      { title: 'Paste the address', body: 'Paste the Memory Lab address and choose <strong>Continue</strong>.' },
+      { title: 'Name it and add it', body: 'Name it Memory Lab, leave the sign-in settings Claude picked, and choose <strong>Add</strong>.' },
+      { title: 'Sign in to Memory Lab', body: `Choose <strong>Connect</strong>, then ${SIGN_IN}` },
+      { title: 'Start talking', body: 'Open a new chat and say “add this to Memory Lab”.' },
+    ],
+  },
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT',
+    note: 'Work and school accounts may need an admin to allow it.',
+    steps: [
+      { title: 'Open Plugins', body: 'On the web, go to <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">chatgpt.com/plugins</a>, choose the plus button, then <strong>Add custom MCP server</strong>.' },
+      { title: 'Paste the address', body: 'Name it Memory Lab, paste the address under <strong>Server URL</strong>, and choose <strong>OAuth</strong> for authentication.' },
+      { title: 'Create the plugin', body: 'Read the warning ChatGPT shows for any server you add yourself, accept it, and choose <strong>Create as a plugin</strong>.' },
+      { title: 'Sign in to Memory Lab', body: `Install the plugin, then ${SIGN_IN}` },
+      { title: 'Start talking', body: 'Open a new chat, type <strong>@</strong>, pick Memory Lab and say “add this to Memory Lab”.' },
+    ],
+  },
+];
+---
+<div class="js-connector-steps mx-auto mt-12 max-w-[720px] text-left leading-[1.6] max-sm:mt-8">
+  <div role="tablist" aria-label="Choose your app" class="mb-6 flex border-0 border-b border-solid border-[rgba(0,0,0,0.12)]">
+    {APPS.map((app, i) => (
+      <button
+        type="button"
+        role="tab"
+        id={`tab-${app.id}`}
+        aria-controls={`panel-${app.id}`}
+        aria-selected={i === 0 ? 'true' : 'false'}
+        tabindex={i === 0 ? 0 : -1}
+        class="h-14 flex-1 cursor-pointer border-0 border-b-[3px] border-solid border-transparent bg-transparent font-sans text-[18px] font-semibold text-[#666] hover:text-[#333] aria-selected:border-primary aria-selected:text-[#333]"
+      >{app.name}</button>
+    ))}
+  </div>
+  {APPS.map((app, i) => (
+    <div
+      role="tabpanel"
+      id={`panel-${app.id}`}
+      aria-labelledby={`tab-${app.id}`}
+      data-app={app.name}
+      hidden={i !== 0}
+      class="rounded-2xl border border-solid border-[rgba(0,0,0,0.12)] p-10 max-sm:px-5 max-sm:py-6"
+    >
+      <p class="m-0 mb-7 text-base text-[#666]">{app.note}</p>
+      <ol class="m-0 flex list-none flex-col gap-6 p-0">
+        {app.steps.map((step, n) => (
+          <li class="flex gap-4">
+            <span aria-hidden="true" class="mt-px flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-primary text-[13px] font-bold text-[#333]">{n + 1}</span>
+            <div class="min-w-0">
+              <strong class="block text-[18px] font-semibold text-[#333]">{step.title}</strong>
+              <p class="m-0 mt-1 text-base text-[#666]" set:html={step.body} />
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  ))}
+</div>
+
+<noscript>
+  <style is:inline>
+    .js-connector-steps [role='tablist'] { display: none; }
+    .js-connector-steps [role='tabpanel'] { display: block; margin-bottom: 24px; }
+    .js-connector-steps [role='tabpanel']::before { content: attr(data-app); font-size: 24px; font-weight: 600; }
+  </style>
+</noscript>
+
+<style>
+  [role='tabpanel'] a {
+    color: rgb(165, 88, 0);
+  }
+
+  [role='tabpanel'] a:hover {
+    color: rgb(120, 64, 0);
+  }
+
+  [role='tabpanel'] p :global(strong) {
+    font-weight: 600;
+    color: #333;
+  }
+</style>

@@ -6,7 +6,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "test": "astro build && vitest run"
   },
   "dependencies": {
     "@astrojs/react": "^4.4.2",
@@ -42,6 +43,8 @@
     "uuid": "^10.0.0"
   },
   "devDependencies": {
-    "@astrojs/sitemap": "^3.7.3"
+    "@astrojs/sitemap": "^3.7.3",
+    "jsdom": "^23.2.0",
+    "vitest": "^1.6.1"
   }
 }
