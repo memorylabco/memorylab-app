@@ -7,10 +7,10 @@ const APPS = [
     name: 'Claude',
     note: 'On a Team or Enterprise plan, an owner adds it first.',
     steps: [
-      { title: 'Open your connectors', body: 'Go to <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer">claude.ai/customize/connectors</a>, choose <strong>Add</strong>, then <strong>Add custom connector</strong>.' },
-      { title: 'Paste the address', body: 'Paste the Memory Lab address and choose <strong>Continue</strong>.' },
-      { title: 'Name it and add it', body: 'Name it Memory Lab, leave the sign-in settings Claude picked, and choose <strong>Add</strong>.' },
-      { title: 'Sign in to Memory Lab', body: `Choose <strong>Connect</strong>, then ${SIGN_IN}` },
+      { title: 'Open Plugins', body: 'In Claude, go to <strong>Settings</strong>, then <strong>Plugins</strong>.' },
+      { title: 'Add a custom connector', body: 'Choose <strong>Add</strong>, then <strong>Add custom connector</strong>.' },
+      { title: 'Paste the address', body: 'Paste the Memory Lab address from the top of this page.' },
+      { title: 'Sign in to Memory Lab', body: `If Claude asks, ${SIGN_IN}` },
       { title: 'Start talking', body: 'Open a new chat and say “add this to Memory Lab”.' },
     ],
   },
@@ -19,7 +19,7 @@ const APPS = [
     name: 'ChatGPT',
     note: 'OpenAI lists this for Business, Enterprise and Edu plans, where an admin may need to add or allow it.',
     steps: [
-      { title: 'Open Plugins', body: 'On the web, go to <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">chatgpt.com/plugins</a>, choose the plus button, then <strong>Add custom MCP server</strong>.' },
+      { title: 'Open Plugins', body: 'On the web, go to <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">chatgpt.com/plugins</a>, choose <strong>Add</strong>, then <strong>Add custom MCP server</strong>.' },
       { title: 'Paste the address', body: 'Name it Memory Lab, paste the address under <strong>Server URL</strong>, and choose <strong>OAuth</strong> for authentication.' },
       { title: 'Create the plugin', body: 'Read the warning ChatGPT shows for any server you add yourself, accept it, and choose <strong>Create as a plugin</strong>.' },
       { title: 'Sign in to Memory Lab', body: `Install the plugin, then ${SIGN_IN}` },
