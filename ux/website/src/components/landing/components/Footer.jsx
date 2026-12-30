@@ -119,6 +119,9 @@ const Footer = () => {
                   <FooterLink href="https://chromewebstore.google.com/detail/memorylabco/ghocgpchgoimajkinghlhhjcmbbdoiom?hl=en-GB&utm_source=ext_sidebar" target="_blank" rel="noopener noreferrer">
                     Chrome Extension
                   </FooterLink>
+                  <FooterLink href="/connectors">
+                    Claude and ChatGPT
+                  </FooterLink>
                 </FooterSection>
               </Grid>
 

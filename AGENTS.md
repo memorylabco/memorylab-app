@@ -71,7 +71,7 @@ npm run export --workspace=ux/mobileapp
 # Core and website
 npm run typecheck --workspace=ux/core
 npm test --workspace=ux/core
-npm run build --workspace=ux/website
+npm test --workspace=ux/website   # builds it first
 ```
 
 - **Run the sync tests against the content API's sync test host,** started
