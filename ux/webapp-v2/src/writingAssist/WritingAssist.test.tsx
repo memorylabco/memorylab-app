@@ -335,6 +335,110 @@ describe('applying the answer to a note', () => {
   });
 });
 
+describe('Make a list', () => {
+  async function makeAList(markdown: string, selected: string, answer: string) {
+    const app = open('/notes/n1', aNote(markdown), () => answer);
+    const body = await noteEditor();
+    const user = await select(body, selected);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+    return { app, user };
+  }
+
+  it.each([
+    ['dashes', '- Cristae fold\n- The matrix holds enzymes'],
+    ['stars', '* Cristae fold\n* The matrix holds enzymes'],
+    ['numbers', '1. Cristae fold\n2. The matrix holds enzymes'],
+    ['no markers', 'Cristae fold\nThe matrix holds enzymes'],
+  ])('puts its answer in as a bulleted list, one item per line, from lines with %s', async (_, answer) => {
+    const { app, user } = await makeAList('Cristae fold. The matrix holds the enzymes.', 'Cristae fold. The matrix holds the enzymes.', answer);
+
+    const items = within(await prompt()).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(['Cristae fold', 'The matrix holds enzymes']);
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- Cristae fold\n- The matrix holds enzymes'), saved);
+  }, 15000);
+
+  it('inserts its answer below the selection’s paragraph as a bulleted list', async () => {
+    const { app, user } = await makeAList('Cristae fold.\n\nThe end.', 'Cristae fold.', '- Cristae\n- Folds');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Insert below' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae fold.\n\n- Cristae\n- Folds\n\nThe end.'), saved);
+  }, 15000);
+});
+
+describe('the toolbar’s Ask AI', () => {
+  const askButton = async () => within(await screen.findByRole('toolbar', { name: 'Formatting' })).getByRole('button', { name: /^Ask AI/ });
+
+  it('shows its shortcut, and is off until text is selected', async () => {
+    open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    await noteEditor();
+
+    const button = await askButton();
+    expect(button).toHaveTextContent('Ctrl J');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', 'Select some text first');
+  });
+
+  it('opens the prompt on the selected text, as the shortcut does', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    const user = await select(body, 'The matrix holds the enzymes.');
+
+    await waitFor(async () => expect(await askButton()).toBeEnabled());
+    await user.click(await askButton());
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+
+    await answerShown('The matrix has enzymes.');
+    expect(app.ai.sent[0]!.selected).toBe('The matrix holds the enzymes.');
+  });
+
+  it('is off offline, and says why', async () => {
+    open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    await select(body, 'The matrix holds the enzymes.');
+
+    setOnline(false);
+
+    await waitFor(async () => expect(await askButton()).toBeDisabled());
+    expect(await askButton()).toHaveAttribute('title', 'Ask AI needs a connection');
+  });
+
+  it('opens the prompt on a page', async () => {
+    const app = open('/pages/p1', aPage(doc(paragraph('Ser is for traits. The matrix holds the enzymes.'))));
+    const body = await pageEditor();
+    const user = await select(body, 'The matrix holds the enzymes.');
+
+    await waitFor(async () => expect(await askButton()).toBeEnabled());
+    await user.click(await askButton());
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+
+    await answerShown('The matrix has enzymes.');
+    expect(app.ai.sent[0]!.selected).toBe('The matrix holds the enzymes.');
+  });
+
+  it('opens the prompt in the revision session’s edit panel', async () => {
+    const app = revisionApp();
+    fakeWritingAssist(app.firebase, simplified);
+    const id = app.note({ title: 'Mitochondria', content: 'Cristae fold. The matrix holds the enzymes.' });
+    app.open(`/revision/session?notes=${id}`);
+    await screen.findByText(/^\d+ of \d+$/);
+    await userEvent.setup().keyboard('e');
+    const panel = await screen.findByRole('dialog', { name: 'Edit note' });
+    const body = await within(panel).findByRole('textbox', { name: 'Note' });
+    const user = await select(body, 'The matrix holds the enzymes.');
+
+    const button = within(within(panel).getByRole('toolbar', { name: 'Formatting' })).getByRole('button', { name: /^Ask AI/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+
+    expect(await prompt()).toBeInTheDocument();
+  });
+});
+
 describe('applying the answer to a page', () => {
   it('replaces the selection, keeping the page in v1’s schema', async () => {
     const original = doc({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Ser' }] }, paragraph('Ser is for traits. The matrix holds the enzymes.'));

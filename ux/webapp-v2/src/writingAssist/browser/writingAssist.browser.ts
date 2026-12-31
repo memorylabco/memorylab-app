@@ -198,3 +198,15 @@ for (const [scrolled, by] of [
     await expect(prompt(tab.page).getByRole('button', { name: /^Replace/ })).toBeInViewport({ ratio: 1 });
   });
 }
+
+test('the toolbar holds Ask AI on one row beside the note at 1280 pixels wide', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  await fakeWritingAssist(context, 'The matrix has enzymes.');
+  const tab = await openNote(tabs, 'The matrix holds the enzymes.');
+  await tab.page.setViewportSize({ width: 1280, height: 800 });
+
+  const toolbar = tab.page.getByRole('toolbar', { name: 'Formatting' });
+  await expect(toolbar.getByRole('button', { name: /^Ask AI/ })).toBeVisible();
+  const tops = await toolbar.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+});
