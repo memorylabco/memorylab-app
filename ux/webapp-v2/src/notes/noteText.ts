@@ -31,7 +31,8 @@ function pointedSince(base: NoteText, stored: NoteText): Pointed | undefined {
 
 /**
  * Saves a note's title and markdown only over a text the editor knew it had, given in `bases`, so another tab's
- * edit is never written over. A note not in storage is created when `mayCreate`, and a deleted note stays deleted.
+ * edit is never written over. A note not in storage is created when `mayCreate`, in `deckId` if given, and a deleted
+ * note stays deleted.
  * A base whose `[[title]]` links were since pointed at their notes still counts, and the same links are pointed in
  * what is saved.
  */
@@ -40,7 +41,7 @@ export function saveNoteText(
   userId: string,
   id: string,
   next: NoteText,
-  { bases, mayCreate }: { bases: NoteText[]; mayCreate: boolean },
+  { bases, mayCreate, deckId }: { bases: NoteText[]; mayCreate: boolean; deckId?: string },
 ): NoteTextSaved {
   const row = db
     .select({ deleted: content.deleted, document: content.document })
@@ -49,7 +50,7 @@ export function saveNoteText(
     .get();
   if (!row) {
     if (!mayCreate) return { kind: 'deleted' };
-    createNote(db, userId, id, { ...next, tags: [], topicId: null });
+    createNote(db, userId, id, { ...next, tags: [], topicId: deckId ?? null });
     return { kind: 'saved' };
   }
   if (row.deleted) return { kind: 'deleted' };

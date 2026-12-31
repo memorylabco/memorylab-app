@@ -21,6 +21,8 @@ export type Draft = {
   client?: string;
   /** Set for a page's draft, which saves as a page, and is created under `parentId` if it isn't stored yet. */
   page?: Page;
+  /** The deck a new note is created in if it isn't stored yet. */
+  deckId?: string;
 };
 
 export type Page = { parentId: string | null };
@@ -31,11 +33,11 @@ export function saveText(
   userId: string,
   id: string,
   text: NoteText,
-  { bases, mayCreate, page }: { bases: NoteText[]; mayCreate: boolean; page?: Page },
+  { bases, mayCreate, page, deckId }: { bases: NoteText[]; mayCreate: boolean; page?: Page; deckId?: string },
 ) {
   return page
     ? storage.write('savePageText', userId, id, text, { bases, mayCreate, parentId: page.parentId })
-    : storage.write('saveNoteText', userId, id, text, { bases, mayCreate });
+    : storage.write('saveNoteText', userId, id, text, { bases, mayCreate, ...(deckId ? { deckId } : {}) });
 }
 
 type Entry = { key: string; userId: string; noteId: string; tab: string };

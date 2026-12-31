@@ -109,7 +109,7 @@ function Header({ deckId, deck, onDeleting }: { deckId: string; deck: OpenDeck; 
         </div>
         <div className="deck-actions">
           <DeckOptions deckId={deckId} deck={summary} onDeleting={onDeleting} />
-          <Link to="/notes/new" className="deck-button">
+          <Link to={`/notes/new?deck=${encodeURIComponent(deckId)}`} className="deck-button">
             <PlusIcon size={16} />
             Note
           </Link>

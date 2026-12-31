@@ -1,5 +1,5 @@
 import { deckSwatches } from '@memorylab/core';
-import { createDocument, deleteDocument } from '@memorylab/storage';
+import { createDocument, deleteDocument, getDocument } from '@memorylab/storage';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -277,14 +277,44 @@ describe('a deck', () => {
     expect(await screen.findByText('No notes in this deck yet.')).toBeInTheDocument();
   });
 
-  it('starts a new note and offers its options', async () => {
-    const user = userEvent.setup();
+  it('offers its options', async () => {
     await openDeck('cells');
 
     expect(screen.getByRole('button', { name: 'Deck options' })).toBeInTheDocument();
-    await user.click(screen.getByRole('link', { name: 'Note' }));
+  });
 
-    expect(currentPath()).toBe('/notes/new');
+  it('saves a note started with its Note button in the deck', async () => {
+    const user = userEvent.setup();
+    await openDeck('cells');
+
+    await user.click(within(main()).getByRole('link', { name: 'Note' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Title' }), 'Ribosomes');
+
+    await waitFor(() => expect(currentPath()).toMatch(/^\/notes\/(?!new)/));
+    const id = currentPath().replace('/notes/', '');
+    await waitFor(() => expect(getDocument(home.db, home.userId, id)?.topicId).toBe('cells'));
+  });
+
+  it('shows its deck on a note started with its Note button', async () => {
+    const user = userEvent.setup();
+    await openDeck('cells');
+
+    await user.click(within(main()).getByRole('link', { name: 'Note' }));
+
+    expect(await screen.findByRole('button', { name: 'Deck: Cell Biology' })).toBeInTheDocument();
+  });
+
+  it('saves a note started with New note in the sidebar in no deck', async () => {
+    const user = userEvent.setup();
+    await openDeck('cells');
+
+    await user.click(within(sidebar()).getByRole('link', { name: /^New note/ }));
+    await user.type(await screen.findByRole('textbox', { name: 'Title' }), 'Ribosomes');
+
+    await waitFor(() => expect(currentPath()).toMatch(/^\/notes\/(?!new)/));
+    const id = currentPath().replace('/notes/', '');
+    await waitFor(() => expect(getDocument(home.db, home.userId, id)).toBeDefined());
+    expect(getDocument(home.db, home.userId, id)?.topicId ?? null).toBeNull();
   });
 });
 
@@ -299,6 +329,21 @@ describe('a deck that is not open to revise', () => {
     expect(within(main()).queryByRole('link', { name: /^Revise/ })).not.toBeInTheDocument();
     expect(await within(notesTable()).findByRole('link', { name: 'Kept note' })).toBeInTheDocument();
     expect(counts()['Due today']).toBe('0');
+  });
+
+  it('saves a note started with its Note button in the archived deck, and says the deck is archived', async () => {
+    const user = userEvent.setup();
+    home.deck('old', 'Old deck', { isArchived: true });
+    await openDeck('old');
+
+    await user.click(within(main()).getByRole('link', { name: 'Note' }));
+    expect(await screen.findByRole('button', { name: 'Deck: Old deck (archived)' })).toBeInTheDocument();
+    await user.type(await screen.findByRole('textbox', { name: 'Title' }), 'Kept note');
+
+    await waitFor(() => expect(currentPath()).toMatch(/^\/notes\/(?!new)/));
+    const id = currentPath().replace('/notes/', '');
+    await waitFor(() => expect(getDocument(home.db, home.userId, id)?.topicId).toBe('old'));
+    expect(await screen.findByRole('button', { name: 'Deck: Old deck (archived)' })).toBeEnabled();
   });
 
   it('says a deleted deck was deleted', async () => {

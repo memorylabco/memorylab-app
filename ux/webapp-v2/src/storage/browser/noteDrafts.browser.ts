@@ -55,6 +55,21 @@ test('a new note is created with its text when its tab closes before storage cre
   await expect.poll(async () => (await b.read('getDocument', 'alice', id))?.content).toBe('Hola');
 });
 
+test('a new note started in a deck is created in it when its tab closes before storage created it', async ({ tabs }) => {
+  const a = await tabs.openApp('/notes/new?deck=cells');
+  await a.holds();
+  await expect(a.editor).toBeVisible();
+  await a.test('freeze');
+
+  await typeAtEnd(a, 'Hola');
+  await expect.poll(() => a.path()).not.toBe('/notes/new');
+  const id = (await a.path()).replace('/notes/', '');
+  await a.close();
+
+  const b = await tabs.openApp('/');
+  await expect.poll(async () => (await b.read('getDocument', 'alice', id))?.topicId).toBe('cells');
+});
+
 test('a tab still open saves the last edit of a tab that closed before storage saved it', async ({ tabs }) => {
   const b = await tabs.openApp('/');
   await b.holds();

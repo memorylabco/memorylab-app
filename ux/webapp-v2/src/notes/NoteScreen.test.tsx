@@ -420,6 +420,17 @@ describe('a new note', () => {
     await waitFor(() => expect(app.notes().map((note) => note.content)).toEqual(['Hola y adiós']), saved);
   });
 
+  it('started in a deck is created in it once storage takes it, after a failed first save', async () => {
+    const app = openApp('/notes/new?deck=cells', (db, userId) => createDocument(db, { id: 'cells', userId, contentType: 'deck', title: 'Cells' }));
+    app.refuseNext('saveNoteText');
+
+    const user = await typeInNote('R');
+    await waitFor(() => expect(app.router.state.location.pathname).not.toBe('/notes/new'));
+    await user.keyboard('ibosomes');
+
+    await waitFor(() => expect(app.notes().map((note) => note.topicId)).toEqual(['cells']), saved);
+  });
+
   it('is created by a title alone', async () => {
     const app = openApp('/notes/new');
     const user = userEvent.setup();

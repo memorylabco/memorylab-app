@@ -78,6 +78,20 @@ describe('the deck', () => {
     expect(options[1]!.querySelector('.note-deck-swatch')).toHaveStyle({ backgroundColor: '#9CC3A3' });
   });
 
+  it('is shown as archived for a note in an archived deck, which is not offered to move to', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    const old = app.deck('Old deck', { isArchived: true });
+    app.deck('Spanish');
+    app.mitochondria({ topicId: old });
+    app.open('/notes/n1');
+
+    await user.click(await within(await details()).findByRole('button', { name: 'Deck: Old deck (archived)' }));
+
+    const picker = await screen.findByRole('dialog', { name: 'Deck' });
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Ungrouped', 'Spanish']);
+  });
+
   it('moves the note to the deck chosen', async () => {
     const user = userEvent.setup();
     const app = noteApp();
