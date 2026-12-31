@@ -200,14 +200,14 @@ const noteChoices: Choice<DeckNotes>[] = [
 function DeleteDeck({ title, notes, onDelete, onArchive, onCancel }: DeleteProps) {
   const colors = useColors();
   const [chosen, setChosen] = useState<DeckNotes>('keep');
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'delete' | 'archive'>();
   const itsNotes = notes > 0 ? chosen : 'keep';
 
-  const remove = () => {
+  const attempt = (action: 'delete' | 'archive', change: () => void) => {
     try {
-      onDelete(itsNotes);
+      change();
     } catch {
-      setFailed(true);
+      setFailed(action);
     }
   };
 
@@ -222,7 +222,7 @@ function DeleteDeck({ title, notes, onDelete, onArchive, onCancel }: DeleteProps
         </Text>
         {failed && (
           <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-            Memory Lab couldn’t delete this deck. Nothing was changed. Try again.
+            {`Memory Lab couldn’t ${failed} this deck. Nothing was changed. Try again.`}
           </Text>
         )}
         <Text style={[styles.alertBody, { color: colors.onChip }]}>
@@ -236,8 +236,8 @@ function DeleteDeck({ title, notes, onDelete, onArchive, onCancel }: DeleteProps
         )}
       </ScrollView>
       <View style={styles.alertButtons}>
-        <Button label={itsNotes === 'delete' ? 'Delete deck and notes' : 'Delete deck'} variant="danger" onPress={remove} />
-        {onArchive && <Button label="Archive instead" variant="outline" onPress={onArchive} />}
+        <Button label={itsNotes === 'delete' ? 'Delete deck and notes' : 'Delete deck'} variant="danger" onPress={() => attempt('delete', () => onDelete(itsNotes))} />
+        {onArchive && <Button label="Archive instead" variant="outline" onPress={() => attempt('archive', onArchive)} />}
         <Button label="Cancel" variant="outline" onPress={onCancel} />
       </View>
     </View>
