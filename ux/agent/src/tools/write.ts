@@ -3,7 +3,20 @@ import type { ContentDocument } from '@memorylab/core';
 import type { AgentContext } from '../context';
 import { NotADeckError, NotATopicError, NoteNotFoundError, ownDocument, signedInUser } from '../context';
 import { boolean, defineTool, idOrNull, string, stringOrNull, strings } from './define';
-import { deckForModel, deckTaken, deckTitled, fieldsChanged, linksChecked, tagsOf, titleOf, wrongDeck, type NoteChange } from './effects';
+import {
+  additionRefused,
+  deckForModel,
+  deckTaken,
+  deckTitled,
+  fieldsChanged,
+  linksChecked,
+  newContent,
+  tagsOf,
+  titleOf,
+  wrongDeck,
+  type Addition,
+  type NoteChange,
+} from './effects';
 
 const BULK_LIMIT = 500;
 
@@ -76,9 +89,10 @@ export function writeTools(context: AgentContext) {
     ({ deckId, deckTitle }) => wrongDeck(context, deckId, deckTitle),
   );
 
-  const updateNote = defineTool<Omit<NoteChange, 'isArchived'> & { id: string }>(
+  const updateNote = defineTool<Omit<NoteChange, 'isArchived'> & { id: string; add?: Addition }>(
     'update_note',
     "Update an existing note's title, content, or tags. " +
+      "To add to a note's text, use add: it keeps the rest of the note, however long. " +
       'Use addTags/removeTags for tag changes — no need to know existing tags upfront. ' +
       'To move a note to a different deck, use move_note instead. ' +
       'Shows a review to the user before writing.',
@@ -87,15 +101,28 @@ export function writeTools(context: AgentContext) {
       properties: {
         id: string('Note id'),
         title: string('New title, omit to leave unchanged'),
-        content: string('New content, omit to leave unchanged'),
+        content: string(
+          "The note's whole new text, for changes that add can't make. It replaces all of the note, so read it with get_notes_by_id first. Omit to leave unchanged",
+        ),
+        add: {
+          type: 'object',
+          description: 'Text to add to the note, which keeps all it has. Not with content',
+          properties: {
+            text: string('Only the new text, in markdown'),
+            after: string('Words copied exactly from the note, which the new text goes right after. Omit to add at the end'),
+          },
+          required: ['text'],
+          additionalProperties: false,
+        },
         addTags: strings(`Tags to add — ${tagGuidance}`),
         removeTags: strings('Tags to remove'),
       },
       required: ['id'],
     },
-    async ({ id, content, ...change }) => {
+    async ({ id, content: whole, add, ...change }) => {
       const doc = await ownDocument(context, id, 'note');
       if (!doc) throw new NoteNotFoundError(id);
+      const content = newContent(doc, { content: whole, add });
       const links = content === undefined ? undefined : await linksChecked(context, content, doc.content);
       const changes = fieldsChanged(doc, { ...change, content: links?.content });
       if (Object.keys(changes).length > 0) await storage.write('updateDocument', doc.userId, id, changes);
@@ -107,6 +134,12 @@ export function writeTools(context: AgentContext) {
         tags: tagsOf(note),
         ...linksToNoNote(links?.toNoNote ?? []),
       });
+    },
+    async ({ id, content, add }) => {
+      if (!add) return undefined;
+      if (content !== undefined) return "Give add or content, not both: content already has the note's whole new text.";
+      const doc = await ownDocument(context, id, 'note');
+      return doc ? additionRefused(String(doc.content ?? ''), add) : new NoteNotFoundError(id).message;
     },
   );
 

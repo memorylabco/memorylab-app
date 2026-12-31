@@ -10,7 +10,6 @@ import {
   deleteColumn,
   deleteRow,
   deleteTable,
-  goToNextCell,
   tableEditing,
 } from '@tiptap/pm/tables';
 
@@ -59,9 +58,6 @@ const orTable =
   (state, dispatch, view) =>
     command(state, dispatch, view) || deleteTable(state, dispatch);
 
-const nextCell: Command = (state, dispatch, view) =>
-  goToNextCell(1)(state, dispatch) || (addRowAfter(state, undefined) && addRowAfter(state, dispatch) && (!view || goToNextCell(1)(view.state, dispatch)));
-
 /** What the table the caret is in can be asked to do. */
 export const tableCommands = {
   addRowBefore,
@@ -72,9 +68,6 @@ export const tableCommands = {
   deleteRow: orTable(deleteRow),
   deleteColumn: orTable(deleteColumn),
   deleteTable: deleteTable as Command,
-  nextCell,
-  // Out of the first cell, the caret stays.
-  previousCell: ((state, dispatch) => goToNextCell(-1)(state, dispatch) || true) as Command,
   // Every cell selected takes the table with it.
   clearCells: ((state, dispatch) => (wholeTable(state) ? deleteTable : deleteCellSelection)(state, dispatch)) as Command,
 };
@@ -85,7 +78,7 @@ export function runTableCommand(editor: Editor, name: TableCommand): boolean {
   const { view } = editor;
   const done = tableCommands[name](view.state, view.dispatch, view);
   // A row or a column added or taken away can leave cells selected, where typing would replace them.
-  if (done && name !== 'nextCell' && name !== 'previousCell' && view.state.selection instanceof CellSelection) {
+  if (done && view.state.selection instanceof CellSelection) {
     view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.selection.$headCell, 1)));
   }
   return done;
