@@ -1,6 +1,8 @@
 import {
   fold,
+  gapNames,
   isRevising,
+  namesTitle,
   ratingGaps,
   relateQuestion,
   type ContentDocument,
@@ -28,7 +30,6 @@ import { plural } from '@/decks/library';
 import { deckTitle, deckTitles, titleOf } from '@/notes/notes';
 import { Inline, Markdown } from '@/revise/Markdown';
 import {
-  againIn,
   clozeParts,
   comingUp,
   exercisesOf,
@@ -651,7 +652,7 @@ function RelateBody({
   return (
     <View style={revealed ? styles.answerBody : styles.centredBody}>
       <View style={styles.noteHeading}>
-        <Text style={[styles.clozeTitle, { color: colors.secondary }]}>{cue}</Text>
+        {!namesTitle(question, cue) && <Text style={[styles.clozeTitle, { color: colors.secondary }]}>{cue}</Text>}
         <Text
           style={
             revealed
@@ -696,10 +697,12 @@ function Feedback({
 }) {
   const today = useToday();
   const gaps = ratingGaps(note.reviewData, settings, today);
+  const offered = ratingsOffered(settings);
+  const names = gapNames(Object.fromEntries(offered.map((rating) => [rating, gaps[rating]])));
   // A note out of revision stays out when rated, so it has no gap to show.
   const revising = isRevising(note);
   const button = (rating: ReviewRating) => {
-    const again = againIn(gaps[rating]);
+    const again = `Again in ${names[rating]}`;
     const easy = rating === 'Easy';
     return (
       <Pressable
@@ -725,7 +728,7 @@ function Feedback({
     <View style={styles.feedback}>
       <Text style={[styles.feedbackPrompt, { color: colors.secondary }]}>How well did you remember it?</Text>
       <View style={styles.answerRow}>
-        {ratingsOffered(settings).map(button)}
+        {offered.map(button)}
       </View>
     </View>
   );
@@ -742,7 +745,7 @@ function SessionComplete({
   const isTablet = useIsTablet();
   const endSession = useEndSession();
   const userId = useAuth().user!.id;
-  const [{ tomorrow, days }] = useState(() => ({
+  const [{ due, tomorrow, days }] = useState(() => ({
     ...comingUp(appDatabase(), userId),
     days: streak(appDatabase(), userId),
   }));
@@ -765,6 +768,11 @@ function SessionComplete({
           <Text style={[styles.helper, { color: colors.secondary }]}>
             {days > 0 ? `That’s your streak at ${plural(days, 'day')}.` : `You reviewed ${notes(reviewed)}.`}
           </Text>
+          {due > 0 && (
+            <Text style={[styles.helper, { color: colors.secondary }]}>
+              {`${notes(due)} ${due === 1 ? 'is' : 'are'} still due.`}
+            </Text>
+          )}
         </View>
 
         <View style={[styles.stats, width, { backgroundColor: colors.card, borderColor: colors.border }]}>

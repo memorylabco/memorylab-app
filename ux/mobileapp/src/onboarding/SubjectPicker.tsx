@@ -8,6 +8,8 @@ export const subjects = ['Languages', 'Biology', 'Medicine', 'History', 'Law', '
 type Props = {
   shown: readonly string[];
   picked: ReadonlySet<string>;
+  /** Those whose decks are made, which stay picked. */
+  made: ReadonlySet<string>;
   onToggle: (subject: string) => void;
   typed: string;
   onType: (text: string) => void;
@@ -15,7 +17,7 @@ type Props = {
 };
 
 /** The subjects to pick from, and a field that adds one of the person's own. */
-export function SubjectPicker({ shown, picked, onToggle, typed, onType, onAdd }: Props) {
+export function SubjectPicker({ shown, picked, made, onToggle, typed, onType, onAdd }: Props) {
   const colors = useColors();
   return (
     <>
@@ -27,7 +29,8 @@ export function SubjectPicker({ shown, picked, onToggle, typed, onType, onAdd }:
               key={subject}
               accessibilityRole="checkbox"
               accessibilityLabel={subject}
-              accessibilityState={{ checked }}
+              accessibilityState={{ checked, disabled: made.has(subject) }}
+              disabled={made.has(subject)}
               onPress={() => onToggle(subject)}
               style={[styles.chip, checked ? { backgroundColor: colors.ink, borderColor: colors.ink } : { backgroundColor: colors.card, borderColor: colors.border }]}
             >
@@ -54,7 +57,7 @@ export function SubjectPicker({ shown, picked, onToggle, typed, onType, onAdd }:
 
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { height: 34, paddingHorizontal: 14, borderWidth: 1, borderRadius: 999, justifyContent: 'center' },
+  chip: { minHeight: 34, maxWidth: '100%', paddingHorizontal: 14, paddingVertical: 6, borderWidth: 1, borderRadius: 17, justifyContent: 'center' },
   chipLabel: { fontFamily: fonts.bodySemiBold, fontSize: 13 },
   chipChecked: { fontFamily: fonts.bodyBold },
   field: { height: 50, paddingHorizontal: 14, borderWidth: 1, borderRadius: 14, fontFamily: fonts.body, fontSize: 15 },

@@ -1,0 +1,1 @@
+__bold__ and _italic_ and ___both___

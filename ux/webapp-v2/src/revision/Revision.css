@@ -173,6 +173,7 @@
 
 .session-progress {
   flex: 1 1 320px;
+  min-width: 0;
   max-width: 560px;
   margin: 0 auto;
   display: flex;
@@ -187,6 +188,10 @@
   font-size: var(--text-13);
   font-weight: var(--weight-semibold);
   color: var(--color-secondary);
+}
+
+.session-count {
+  flex-shrink: 0;
 }
 
 .session-decks {
@@ -381,77 +386,6 @@
   font-size: 18px;
   line-height: 28px;
   white-space: pre-line;
-}
-
-.formatted {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5em;
-}
-
-.formatted > *,
-.formatted li > *,
-.formatted blockquote > * {
-  margin: 0;
-}
-
-.formatted h1,
-.formatted h2,
-.formatted h3,
-.formatted h4,
-.formatted h5,
-.formatted h6 {
-  font-family: var(--font-heading);
-  font-weight: var(--weight-bold);
-  font-size: 1em;
-}
-
-.formatted h1 {
-  font-size: 1.35em;
-}
-
-.formatted h2 {
-  font-size: 1.2em;
-}
-
-.formatted ul,
-.formatted ol {
-  padding-left: 1.3em;
-}
-
-.formatted li + li {
-  margin-top: 0.25em;
-}
-
-.formatted blockquote {
-  padding-left: var(--space-14);
-  border-left: 3px solid var(--color-border);
-}
-
-.formatted code {
-  padding: 0 0.25em;
-  border-radius: var(--radius-3);
-  background: var(--color-chip);
-  font-size: 0.85em;
-}
-
-.formatted pre {
-  padding: var(--space-10) var(--space-12);
-  border-radius: var(--radius-10);
-  background: var(--color-chip);
-  white-space: pre;
-  overflow-x: auto;
-}
-
-.formatted pre code {
-  padding: 0;
-  background: none;
-}
-
-.formatted hr {
-  width: 100%;
-  border: none;
-  border-top: 1px solid var(--color-divider);
 }
 
 .session-source {

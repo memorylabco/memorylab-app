@@ -1,5 +1,5 @@
 import { connectionId } from '@memorylab/core';
-import { mergeNotes, saveConnection, updateDocument } from '@memorylab/storage';
+import { deleteDocument, mergeNotes, saveConnection, updateDocument } from '@memorylab/storage';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -312,5 +312,42 @@ describe('a note merged into another', () => {
 
     await waitFor(() => expect(path()).toBe('/notes/older'));
     await waitFor(async () => expect(await noteTitle()).toHaveValue('Spaced repetition'));
+  });
+
+  it('says it was deleted once the note it was merged into is deleted too', async () => {
+    const app = mergeApp();
+    mergeNotes(app.db, app.userId, offerId);
+    deleteDocument(app.db, app.userId, 'older');
+    const { path } = app.open('/notes/newer');
+
+    expect(await screen.findByRole('heading', { name: 'This note was deleted' })).toBeInTheDocument();
+    expect(path()).toBe('/notes/newer');
+  });
+});
+
+describe('a note that is gone, while a tab from before an update answers for storage', () => {
+  // That tab's worker doesn't know the read that says what became of a note.
+  function olderApp() {
+    const app = mergeApp();
+    const { read } = app.storage;
+    app.storage.read = (name, ...args) =>
+      name === 'noteState' ? Promise.reject(new Error('No storage function noteState')) : read(name, ...args);
+    return app;
+  }
+
+  it('still opens the note it was merged into', async () => {
+    const app = olderApp();
+    mergeNotes(app.db, app.userId, offerId);
+    const { path } = app.open('/notes/newer');
+
+    await waitFor(() => expect(path()).toBe('/notes/older'));
+  });
+
+  it('says the note couldn’t be opened, not a blank page', async () => {
+    const app = olderApp();
+    deleteDocument(app.db, app.userId, 'newer');
+    app.open('/notes/newer');
+
+    expect(await screen.findByText('This note couldn’t be opened.')).toBeInTheDocument();
   });
 });

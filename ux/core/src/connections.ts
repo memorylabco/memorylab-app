@@ -1,4 +1,5 @@
 import type { ContentDocument } from './contentDocument';
+import { fold } from './fold';
 
 export const connectionType = 'connection';
 
@@ -77,7 +78,7 @@ export const RELATION_NAMES: Record<ConnectionRelation, string> = {
 };
 
 const phrases: Record<ConnectionRelation, string> = {
-  prerequisite: 'is a prerequisite of',
+  prerequisite: 'is a prerequisite for',
   exampleOf: 'is an example of',
   partOf: 'is part of',
   causes: 'causes',
@@ -111,4 +112,15 @@ export function relateQuestion(connection: Connection, dueNoteId: string, neighb
   if (!connection.relation) return `What connects to ${neighbourTitle}?`;
   const wording = wordings[connection.relation];
   return dueIsTo ? wording.forTo(neighbourTitle) : wording.forFrom(neighbourTitle);
+}
+
+/** Whether the question holds the title as whole words, whatever their case and accents. */
+export function namesTitle(question: string, title: string): boolean {
+  const [text, wanted] = [fold(question), fold(title.trim())];
+  if (!wanted) return false;
+  const inWord = (character: string | undefined) => !!character && /[\p{L}\p{N}]/u.test(character);
+  for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + 1)) {
+    if (!inWord(text[at - 1]) && !inWord(text[at + wanted.length])) return true;
+  }
+  return false;
 }

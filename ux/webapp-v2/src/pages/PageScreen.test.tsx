@@ -9,6 +9,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AuthProvider } from '../auth/AuthProvider';
+import { ToastProvider } from '../components/Toast';
 import { routes } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { putCaretAtEnd } from '../test/caret';
@@ -34,10 +35,20 @@ type Seed = Record<string, Partial<ContentDocument>>;
 const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const doc = (...blocks: unknown[]) => ({ type: 'doc', content: blocks });
 
-function openApp(url: string, pages: Seed = {}) {
+/** With `olderBuild`, the database is held by a tab on a build whose archive answers nothing. */
+function openApp(url: string, pages: Seed = {}, { olderBuild = false } = {}) {
   const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
   const userId = signedInId(firebase);
-  const { db, storage, sent, ...control } = testStorage();
+  const { db, storage: current, sent, ...control } = testStorage();
+  const storage: typeof current = olderBuild
+    ? {
+        ...current,
+        write: ((name: string, ...args: unknown[]) =>
+          (current.write as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args).then((result) =>
+            name === 'archivePage' ? null : result,
+          )) as typeof current.write,
+      }
+    : current;
   for (const [id, fields] of Object.entries(pages)) {
     createDocument(db, { id, userId, contentType: 'page', title: id, content: doc(paragraph(id)), ...fields });
     // A new document is never stored deleted.
@@ -47,9 +58,11 @@ function openApp(url: string, pages: Seed = {}) {
   const view = render(
     <StrictMode>
       <StorageProvider storage={storage}>
-        <AuthProvider services={testAuthServices(firebase)}>
-          <RouterProvider router={router} />
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider services={testAuthServices(firebase)}>
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </ToastProvider>
       </StorageProvider>
     </StrictMode>,
   );
@@ -343,6 +356,61 @@ describe('archiving and deleting a page', () => {
     expect(app.row('thesis')?.archived).toBe(false);
   });
 
+  it('says it archived the page and its sub-pages, and Undo brings back only what it archived', async () => {
+    const app = openApp('/pages/week-3', family);
+    const user = await openOptions();
+    await user.click(await screen.findByRole('menuitem', { name: /^Archive page/ }));
+
+    expect(await screen.findByText('Week 3 — Energy and its 2 sub-pages archived.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => expect(app.row('week-3')?.archived).toBe(false));
+    for (const id of ['questions', 'figures']) expect(app.row(id)?.archived, id).toBe(false);
+    expect(app.row('mitchell')?.archived).toBe(true);
+  });
+
+  it('names only the page it archived when it has no sub-pages', async () => {
+    openApp('/pages/trip', family);
+    const user = await openOptions();
+
+    await user.click(await screen.findByRole('menuitem', { name: /^Archive page/ }));
+
+    expect(await screen.findByText('Spanish trip prep archived.')).toBeInTheDocument();
+  });
+
+  it('says so when Undo could not bring the archived page back', async () => {
+    const app = openApp('/pages/trip', family);
+    const user = await openOptions();
+    await user.click(await screen.findByRole('menuitem', { name: /^Archive page/ }));
+    app.refuseNext('restorePages');
+
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    expect(await screen.findByText('Memory Lab couldn’t bring Spanish trip prep back. Try again.')).toBeInTheDocument();
+    expect(app.row('trip')?.archived).toBe(true);
+  });
+
+  it('says it archived the page, offering no Undo, when a tab on an older build archived it', async () => {
+    const app = openApp('/pages/trip', family, { olderBuild: true });
+    const user = await openOptions();
+
+    await user.click(await screen.findByRole('menuitem', { name: /^Archive page/ }));
+
+    expect(await screen.findByText('Spanish trip prep archived.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    expect(app.row('trip')?.archived).toBe(true);
+  });
+
+  it('says it deleted the page', async () => {
+    openApp('/pages/week-3', family);
+    const user = await openOptions();
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete page…' }));
+
+    await user.click(within(await screen.findByRole('alertdialog', { name: 'Delete this page?' })).getByRole('button', { name: 'Delete page' }));
+
+    expect(await screen.findByText('Week 3 — Energy deleted.')).toBeInTheDocument();
+  });
+
   it('asks before deleting it, and keeps it when you cancel', async () => {
     const app = openApp('/pages/week-3', family);
     const user = await openOptions();
@@ -366,6 +434,60 @@ describe('archiving and deleting a page', () => {
     await waitFor(() => expect(app.path()).toBe('/pages/thesis'));
     for (const id of ['week-3', 'questions', 'mitchell', 'figures']) expect(app.row(id)?.deleted, id).toBe(true);
     expect(app.row('thesis')?.deleted).toBe(false);
+  });
+});
+
+describe('an archived page', () => {
+  it('says it is archived, and offers Restore in place of Archive page', async () => {
+    openApp('/pages/mitchell', family);
+
+    expect(await screen.findByText('This page is archived.')).toBeInTheDocument();
+    expect(main().getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+    await openOptions();
+    expect(await screen.findByRole('menuitem', { name: /^Restore page/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /^Archive page/ })).not.toBeInTheDocument();
+  });
+
+  it('is restored with its sub-pages by Restore, and stays open', async () => {
+    const app = openApp('/pages/mitchell', family);
+    const user = userEvent.setup();
+    await screen.findByText('This page is archived.');
+
+    await user.click(main().getByRole('button', { name: 'Restore' }));
+
+    await waitFor(() => expect(app.row('mitchell')?.archived).toBe(false));
+    expect(app.row('figures')?.archived).toBe(false);
+    await waitFor(() => expect(screen.queryByText('This page is archived.')).not.toBeInTheDocument());
+    expect(app.path()).toBe('/pages/mitchell');
+  });
+
+  it('is restored by Restore page in its options', async () => {
+    const app = openApp('/pages/mitchell', family);
+    const user = await openOptions();
+
+    await user.click(await screen.findByRole('menuitem', { name: /^Restore page/ }));
+
+    await waitFor(() => expect(app.row('mitchell')?.archived).toBe(false));
+    expect(app.path()).toBe('/pages/mitchell');
+  });
+
+  it('says so when it could not be restored, and stays archived', async () => {
+    const app = openApp('/pages/mitchell', family);
+    const user = userEvent.setup();
+    await screen.findByText('This page is archived.');
+    app.refuseNext('unarchivePage');
+
+    await user.click(main().getByRole('button', { name: 'Restore' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This page couldn’t be restored.');
+    expect(app.row('mitchell')?.archived).toBe(true);
+  });
+
+  it('is not said of a page that is not archived', async () => {
+    openApp('/pages/week-3', family);
+    await editor();
+
+    expect(screen.queryByText('This page is archived.')).not.toBeInTheDocument();
   });
 });
 

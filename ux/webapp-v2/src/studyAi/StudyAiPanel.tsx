@@ -231,7 +231,7 @@ function Conversation({ answering }: { answering: Answering }) {
       })}
       {ai.sentText !== null && ai.history.at(-1)?.content !== ai.sentText && <div className="study-ai-user">{ai.sentText}</div>}
       {ai.working && <Steps working={ai.working} />}
-      {ai.working?.text && <Reply markdown={ai.working.text} />}
+      {ai.working?.text && <Reply writing markdown={ai.working.text} />}
       {ai.failed && (
         <p role="alert" className="study-ai-failed">
           Study AI couldn’t answer. Try again.

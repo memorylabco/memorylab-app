@@ -58,6 +58,23 @@
   color: var(--color-danger);
 }
 
+.note-archived {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-14);
+  background: var(--color-card);
+  color: var(--color-body);
+  font-size: var(--text-14);
+}
+
+.note-archived p {
+  margin: 0;
+}
+
 .note-toolbar {
   display: flex;
   flex-wrap: wrap;

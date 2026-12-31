@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeEach, expect, test } from 'vitest';
 
 import { aiMode, changeAiMode } from './aiMode';
-import { connections, noteConnections, removeConnection, saveConnection } from './connections';
+import { connections, noteConnections, removeConnection, restoreConnection, saveConnection } from './connections';
 import { allNotes, createNote, documentsToPush, editNote, recordReviewDay, reviewDates } from './content';
 import type { Database } from './database';
 import { onboardingCompleted, skipOnboarding } from './onboarding';
@@ -156,6 +156,41 @@ test('a connection made on one client reaches a second with every field, and its
     expect.objectContaining({ ...connection, state: 'removed', _deleted: false }),
   ]);
   expect(connections(second, userId)).toHaveLength(2);
+  expect(documentsToPush(first, userId)).toEqual([]);
+});
+
+test('a connection restored after its removal synced reaches a second client applied, with every field, and stays so', async () => {
+  const first = await phone();
+  const second = await phone();
+  const connection = {
+    fromNoteId: 'forgetting-curve',
+    toNoteId: 'spaced-repetition',
+    relation: 'causes',
+    reason: 'Spaced repetition was devised to flatten the forgetting curve.',
+    fromQuestion: 'What does spaced repetition set out to counter?',
+    toQuestion: 'The forgetting curve: what technique does it lead to?',
+    madeBy: 'ai',
+    model: 'gpt-5-mini',
+    confidence: 0.82,
+    state: 'applied',
+  } as const;
+  const { id } = saveConnection(first, userId, connection);
+  await sync(first);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  removeConnection(first, userId, id);
+  await sync(first);
+  await sync(second);
+  expect(noteConnections(second, userId, 'spaced-repetition')).toEqual([expect.objectContaining({ state: 'removed' })]);
+
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  restoreConnection(first, userId, id);
+  await sync(first);
+  await sync(second);
+  await sync(first);
+
+  for (const client of [first, second]) {
+    expect(noteConnections(client, userId, 'spaced-repetition')).toEqual([expect.objectContaining({ ...connection, _deleted: false })]);
+  }
   expect(documentsToPush(first, userId)).toEqual([]);
 });
 

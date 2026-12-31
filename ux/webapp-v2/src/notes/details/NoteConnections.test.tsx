@@ -105,6 +105,38 @@ describe('a note’s connections', () => {
     expect(app.stored(ai.id)).toMatchObject({ ...describedByAi, state: 'removed', _deleted: false });
   });
 
+  it('come back as they were with Undo after a person removes one', async () => {
+    const user = userEvent.setup();
+    const app = connectionsApp();
+    const ai = app.connect({ fromNoteId: 'n1', toNoteId: 'n2', ...describedByAi });
+    app.connect({ fromNoteId: 'n1', toNoteId: 'n3' });
+    app.open('/notes/n1');
+    const before = app.stored(ai.id);
+
+    await user.click(await within(await connections()).findByRole('button', { name: 'Remove connection to Krebs cycle' }));
+    await waitFor(async () => expect(await listed()).toEqual(['ATP synthase']));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    await waitFor(async () => expect(await listed()).toEqual(['ATP synthase', 'Krebs cycle']));
+    expect(app.stored(ai.id)).toEqual({ ...before, updatedAt: expect.any(Number) });
+  });
+
+  it('say when Undo could not bring a removed connection back, which stays removed', async () => {
+    const user = userEvent.setup();
+    const app = connectionsApp();
+    const ai = app.connect({ fromNoteId: 'n1', toNoteId: 'n2', ...describedByAi });
+    app.open('/notes/n1');
+    app.refuseNext('restoreConnection');
+
+    await user.click(await within(await connections()).findByRole('button', { name: 'Remove connection to Krebs cycle' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    expect(await screen.findByText('Memory Lab couldn’t bring the connection back. Try again.')).toBeInTheDocument();
+    expect(app.stored(ai.id)).toMatchObject({ state: 'removed' });
+    const panel = await screen.findByRole('complementary', { name: 'Note details' });
+    expect(within(panel).getByRole('heading', { name: 'Connections · 0' })).toBeInTheDocument();
+  });
+
   it('say when a removal could not be saved, and stay listed', async () => {
     const user = userEvent.setup();
     const app = connectionsApp();

@@ -11,7 +11,7 @@ import { useToast } from '../components/Toast';
 import { useOnline } from '../frame/frameData';
 import { shortcutKeyLabel, withShortcutKey } from '../frame/shortcuts';
 import { askWritingAssistant, quickActions } from './askAi';
-import { applyAnswer, askedRange, followRange, stopFollowing, type Asked, type Placement, type Range } from './askSelection';
+import { applyAnswer, askedRange, followRange, linksLeftOut, stopFollowing, type Asked, type Placement, type Range } from './askSelection';
 import './WritingAssist.css';
 
 const GAP = 8;
@@ -153,6 +153,7 @@ function Prompt({
 
   const answer = reply.status === 'answered' ? reply.text : null;
   const canApply = answer !== null && intact && current !== null && !readOnly;
+  const leftOut = answer !== null && current ? linksLeftOut(editor.state, current, answer) : [];
 
   function apply(placement: Placement) {
     if (!canApply || !editor.isEditable) return;
@@ -257,6 +258,7 @@ function Prompt({
             {answer !== null && <span className="writing-assist-preview-text">{answer}</span>}
           </div>
         )}
+        {leftOut.length > 0 && <p className="writing-assist-note">{leavesOut(leftOut)}</p>}
         <div className="writing-assist-buttons">
           <Button variant="primary" disabled={!canApply} onClick={() => apply('replace')}>
             Replace
@@ -284,6 +286,10 @@ function Prompt({
     document.body,
   );
 }
+
+const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+
+const leavesOut = (names: string[]) => `Leaves out the ${names.length === 1 ? 'link' : 'links'} to ${listed(names)}.`;
 
 function usePlace(editor: Editor, popup: React.RefObject<HTMLDivElement | null>, range: Range | null): CSSProperties {
   const [place, setPlace] = useState<CSSProperties>({ top: MARGIN, left: MARGIN });

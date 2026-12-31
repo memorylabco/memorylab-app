@@ -1,7 +1,8 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { Platform } from 'react-native';
 
-import { createDocument, onboardingCompleted, storePull, type Database } from '@memorylab/storage';
+import { deckSwatches } from '@memorylab/core';
+import { createDocument, decks, onboardingCompleted, storePull, type Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { saveSession } from './auth/session';
 import { saveReminder } from './reminders/dailyReminder';
@@ -298,6 +299,86 @@ test.each(opens.flatMap(([where, open]) => ['Remind me at 8:00 am', 'Not now'].m
     expect(reminderStep()).toBeNull();
   },
 );
+
+test('“Back” on the reminder at the end of onboarding opens the step before, and keeps the time picked', async () => {
+  await openAtEndOfOnboarding();
+  await pickTime(18, 30);
+
+  await press('Back');
+  expect(header('What are you learning?')).toBeVisible();
+  await press('I’ll add decks later');
+
+  expect(button('Remind me at 6:30 pm')).toBeVisible();
+});
+
+test('the reminder on its own has no “Back”', async () => {
+  await openAlone();
+
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+});
+
+test('“Back” from the reminder shows the decks made as picked and fixed, and makes only those picked after', async () => {
+  await newPhone({ onboarded: false });
+  await renderRouter('./src/app');
+  expect(await screen.findByRole('header', { name: 'Welcome to Memory Lab' })).toBeVisible();
+  await press('Get started');
+  await press('Continue');
+  const chip = (name: string) => screen.getByRole('checkbox', { name });
+  await fireEvent.press(chip('Biology'));
+  await press('Create 1 deck');
+  expect(reminderStep()).toBeVisible();
+
+  await press('Back');
+  expect(chip('Biology')).toBeChecked();
+  expect(chip('Biology')).toBeDisabled();
+  await press('Continue');
+  expect(reminderStep()).toBeVisible();
+  await press('Back');
+  await fireEvent.press(chip('Law'));
+  await press('Create 1 deck');
+  expect(reminderStep()).toBeVisible();
+  await press('Not now');
+
+  expect(await home()).toBeVisible();
+  expect(decks(db, user.id).map((one) => one.title).sort()).toEqual(['Biology', 'Law']);
+});
+
+test('decks made after going back from the reminder take the colours after those already used', async () => {
+  await newPhone({ onboarded: false });
+  await renderRouter('./src/app');
+  expect(await screen.findByRole('header', { name: 'Welcome to Memory Lab' })).toBeVisible();
+  await press('Get started');
+  await press('Continue');
+  const pick = (name: string) => fireEvent.press(screen.getByRole('checkbox', { name }));
+  await pick('Biology');
+  await press('Create 1 deck');
+  await press('Back');
+
+  await pick('Languages');
+  await fireEvent.changeText(screen.getByPlaceholderText('Add your own, such as Organic chemistry'), 'Spanish');
+  await press('Create 2 decks');
+
+  const colours = Object.fromEntries(decks(db, user.id).map((one) => [one.title, one.customization]));
+  expect(colours).toMatchObject({
+    Biology: { color: deckSwatches[0].hex },
+    Spanish: { color: deckSwatches[1].hex },
+    Languages: { color: deckSwatches[2].hex },
+  });
+});
+
+test('“Back” tapped while “Remind me” is still saving the reminder changes nothing', async () => {
+  await openAtEndOfOnboarding();
+  let release = () => {};
+  secureStoreWrites.held = new Promise<void>((resolve) => (release = resolve));
+
+  await press('Remind me at 8:00 am');
+  await press('Back');
+
+  expect(reminderStep()).toBeVisible();
+  await act(async () => release());
+  expect(await home()).toBeVisible();
+  expect(onboardingCompleted(db, user.id)).toBe(true);
+});
 
 test('“Skip setup” leaves the reminder off, and the phone doesn’t offer it after', async () => {
   await newPhone({ onboarded: false });

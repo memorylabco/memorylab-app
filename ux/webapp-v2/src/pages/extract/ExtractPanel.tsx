@@ -2,13 +2,13 @@ import { deckColor } from '@memorylab/core';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 
+import { AlertDialog, AlertDialogClose } from '../../components/AlertDialog';
 import { Button } from '../../components/Button';
 import { OfflineIcon } from '../../components/icons';
-import { ConnectionCard } from '../../notes/details/NoteConnections';
-import { useQuery, useStorage } from '../../storage/StorageProvider';
-import type { Draft } from './extractNotes';
+import { ConnectionCard, useRemoveConnection } from '../../notes/details/NoteConnections';
+import { useQuery } from '../../storage/StorageProvider';
 import type { SavedFromPage } from './extractStore';
-import { savable, type Extraction } from './useExtraction';
+import { savable, type Extraction, type KeptDraft } from './useExtraction';
 import '../../notes/details/NoteDetails.css';
 import './Extract.css';
 
@@ -30,7 +30,9 @@ export function ExtractPanel({
 }) {
   const { state, online, saving, saveFailed } = extraction;
   const headingId = useId();
-  const drafts = state.kind === 'drafts' ? state.drafts : [];
+  const drafted = state === 'extracting' ? null : extraction.drafted;
+  const drafts = drafted?.drafts ?? [];
+  const left = extraction.drafted?.drafts.length ?? 0;
   const { data: saved } = useQuery('notesFromPage', userId, pageId);
 
   return (
@@ -45,10 +47,10 @@ export function ExtractPanel({
         </div>
       )}
       <section className="note-panel" aria-labelledby={headingId}>
-        {state.kind === 'drafts' ? (
+        {drafted ? (
           <div className="extract-heading">
             <h2 id={headingId} className="note-panel-heading">
-              {notes(drafts.length)} from {state.from === 'selection' ? 'your selection' : 'this page'}
+              {notes(drafts.length)} from {drafted.from === 'selection' ? 'your selection' : 'this page'}
             </h2>
             <span className="extract-hint">AI drafts. Save the ones you want to revise.</span>
           </div>
@@ -62,18 +64,18 @@ export function ExtractPanel({
             </span>
           </div>
         )}
-        {state.kind === 'extracting' && (
+        {state === 'extracting' && (
           <p role="status" className="extract-message">
             Extracting notes…
           </p>
         )}
-        {state.kind === 'nothing' && <p className="extract-message">The AI found nothing to make a note of here.</p>}
-        {state.kind === 'failed' && (
+        {state === 'nothing' && <p className="extract-message">The AI found nothing to make a note of here.</p>}
+        {state === 'failed' && (
           <p role="alert" className="note-panel-failed">
             The AI couldn’t extract notes. Try again.
           </p>
         )}
-        {state.kind === 'stopped' && (
+        {state === 'stopped' && (
           <p className="extract-message">You went offline, so the AI stopped. Extract again once you’re back.</p>
         )}
         {drafts.map((draft) => (
@@ -95,20 +97,34 @@ export function ExtractPanel({
           </Button>
         )}
         <Button
-          variant={state.kind === 'drafts' ? 'ghost' : 'secondary'}
-          disabled={!online || state.kind === 'extracting'}
+          variant={drafted ? 'ghost' : 'secondary'}
+          disabled={!online || !extraction.ready || state === 'extracting'}
           onClick={() => extraction.extract(pageText(), 'page')}
         >
           Extract from the whole page
         </Button>
       </section>
+      <AlertDialog
+        title="Replace your drafts?"
+        description={`${left === 1 ? '1 draft isn’t' : `${left} drafts aren’t`} saved yet. New drafts replace ${left === 1 ? 'it' : 'them'}, with any changes you made.`}
+        open={extraction.asking}
+        onOpenChange={(open) => !open && extraction.answer(false)}
+        actions={
+          <>
+            <AlertDialogClose>Keep drafts</AlertDialogClose>
+            <Button variant="danger" size="lg" onClick={() => extraction.answer(true)}>
+              Replace drafts
+            </Button>
+          </>
+        }
+      />
       <SavedFromThisPage userId={userId} saved={saved} />
       <ConnectsToWhatYouRead userId={userId} saved={saved} />
     </aside>
   );
 }
 
-function DraftCard({ draft, extraction }: { draft: Draft; extraction: Extraction }) {
+function DraftCard({ draft, extraction }: { draft: KeptDraft; extraction: Extraction }) {
   const [editing, setEditing] = useState(false);
 
   return (
@@ -150,7 +166,7 @@ function DraftCard({ draft, extraction }: { draft: Draft; extraction: Extraction
         >
           Save note
         </Button>
-        <Button size="sm" disabled={extraction.saving} onClick={() => setEditing(!editing)}>
+        <Button size="sm" disabled={extraction.saving || draft.submitted} onClick={() => setEditing(!editing)}>
           {editing ? 'Done' : 'Edit'}
         </Button>
         <Button variant="ghost" size="sm" disabled={extraction.saving} onClick={() => extraction.discard(draft.id)}>
@@ -206,15 +222,15 @@ function SavedFromThisPage({ userId, saved }: { userId: string; saved: SavedFrom
 /** The surest connections from the notes saved from the page to notes from other sources, left out while there are none. */
 function ConnectsToWhatYouRead({ userId, saved }: { userId: string; saved: SavedFromPage[] | undefined }) {
   const headingId = useId();
-  const storage = useStorage();
+  const removeConnection = useRemoveConnection(userId);
   const [removeFailed, setRemoveFailed] = useState(false);
   const { data: connections } = useQuery('readingConnections', userId, saved?.map((note) => note.id) ?? []);
   const shown = connections?.slice(0, CONNECTIONS_SHOWN) ?? [];
   if (shown.length === 0) return null;
   const titles = new Map(saved?.map((note) => [note.id, titleOf(note)]));
-  const remove = (id: string) => {
+  const remove = (connection: { id: string; title: string }) => {
     setRemoveFailed(false);
-    storage.write('removeConnection', userId, id).catch(() => setRemoveFailed(true));
+    removeConnection(connection).catch(() => setRemoveFailed(true));
   };
 
   return (
@@ -228,7 +244,7 @@ function ConnectsToWhatYouRead({ userId, saved }: { userId: string; saved: Saved
             key={connection.id}
             connection={connection}
             title={titles.get(connection.captureNoteId) ?? 'Untitled note'}
-            onRemove={() => remove(connection.id)}
+            onRemove={() => remove(connection)}
           />
         ))}
       </ul>

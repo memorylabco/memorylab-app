@@ -1,5 +1,5 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg from 'react-native-svg';
 
@@ -17,21 +17,25 @@ const dateOf = ({ hour, minute }: ReminderTime) => {
 
 const timeOf = (date: Date): ReminderTime => ({ hour: date.getHours(), minute: date.getMinutes() });
 
+export const firstOffered: ReminderTime = { hour: defaultReminder.hour, minute: defaultReminder.minute };
+
 type Props = {
+  time: ReminderTime;
+  onPickTime: (time: ReminderTime) => void;
   /** Its place in onboarding's step dots, or none where it shows on its own. */
   step?: number;
   of?: number;
+  onBack?: () => void;
   onAnswer?: () => void;
 };
 
 /** Offers the daily reminder, at a time the person picks. Either answer marks the reminder as offered on this phone. */
-export function ReminderStep({ step, of, onAnswer }: Props) {
+export function ReminderStep({ time, onPickTime, step, of, onBack, onAnswer }: Props) {
   const colors = useColors();
   const markOffered = useMarkReminderOffered();
-  const [time, setTime] = useState<ReminderTime>({ hour: defaultReminder.hour, minute: defaultReminder.minute });
   // Android's time picker is a dialog, open while this is true.
   const [picking, setPicking] = useState(false);
-  // Set by the first answer, so the other does nothing while the phone asks for notifications or saves the reminder.
+  // Set by the first answer, so the other, and "Back", do nothing while the phone asks for notifications or saves the reminder.
   const answered = useRef(false);
   const shown = formatReminderTime(time);
 
@@ -55,15 +59,20 @@ export function ReminderStep({ step, of, onAnswer }: Props) {
     answer();
   };
 
+  const back = useCallback(() => {
+    if (!answered.current) onBack?.();
+  }, [onBack]);
+
   const pick = (date: Date) => {
     setPicking(false);
-    setTime(timeOf(date));
+    onPickTime(timeOf(date));
   };
 
   return (
     <Step
       step={step}
       of={of}
+      onBack={onBack && back}
       actions={
         <>
           <PrimaryButton label={`Remind me at ${shown}`} onPress={() => void remind()} />
@@ -75,7 +84,7 @@ export function ReminderStep({ step, of, onAnswer }: Props) {
       <Heading title="Revise a little every day" text="On days when notes are due, Memory Lab reminds you at the time you choose." />
       {Platform.OS === 'ios' ? (
         <View style={[styles.card, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          <DateTimePicker mode="time" display="spinner" value={dateOf(time)} onValueChange={(_, date) => setTime(timeOf(date))} />
+          <DateTimePicker mode="time" display="spinner" value={dateOf(time)} onValueChange={(_, date) => onPickTime(timeOf(date))} />
         </View>
       ) : (
         <>

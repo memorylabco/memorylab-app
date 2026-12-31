@@ -12,8 +12,11 @@ import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
 import { CheckIcon, PageIcon, PlusIcon } from '../components/icons';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
+import { useToast } from '../components/Toast';
 import { showDocument } from '../editor/noteMarkdown';
 import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameData';
+import { useScreenTitle } from '../frame/screenTitle';
+import { ArchivedNotice } from '../notes/ArchivedNotice';
 import { ConflictNotice } from '../notes/ConflictNotice';
 import { AfterDrafts, type AdoptedDraft } from '../notes/drafts';
 import { statusLabel, Toolbar } from '../notes/NoteScreen';
@@ -54,6 +57,8 @@ const asDocument = (text: string): JSONContent => {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const parentOf = (value: unknown) => (typeof value === 'string' ? value : null);
+const pageName = (title: string) => title.trim() || 'Untitled page';
+
 const pageTextOf = (page: ContentDocument): NoteText => ({ title: text(page.title), content: pageContentText(page.content) });
 
 type Family = CallResult<'pageFamily'>;
@@ -119,7 +124,9 @@ function SavedPage({ userId, id, adopted }: { userId: string; id: string; adopte
   if (!initial && page?.contentType === 'page' && (family.data || family.error)) {
     setInitial(adopted?.draft.text ?? pageTextOf(page));
   }
-  if (initial && !readable(initial.content)) return <Unreadable />;
+  const unreadable = initial !== null && !readable(initial.content);
+  useScreenTitle(unreadable ? pageName(text(page?.title)) : undefined);
+  if (unreadable) return <Unreadable />;
   if (initial) {
     return (
       <PageForm
@@ -188,6 +195,7 @@ function PageForm({
 }) {
   const storage = useStorage();
   const navigate = useNavigate();
+  const toast = useToast();
   const online = useOnline();
   const [title, setTitle] = useState(initial.title);
   const titleRef = useRef(title);
@@ -197,6 +205,8 @@ function PageForm({
   const parentId = page ? parentOf(page.parentId) : openedIn;
   const stored = page && pageTextOf(page);
   const storedReadable = useMemo(() => !stored || readable(stored.content), [stored?.content]);
+  const titleShown = stored && !storedReadable ? stored.title : title;
+  useScreenTitle(page ? pageName(titleShown) : titleShown.trim() || 'New page');
 
   const [read] = useState(() => () => ({
     title: titleRef.current,
@@ -255,10 +265,45 @@ function PageForm({
     setDialog(null);
     attempt(() => storage.write('movePage', userId, id, target || null), () => undefined, 'This page couldn’t be moved.');
   };
-  const archive = () => attempt(() => storage.write('archivePage', userId, id), leave, 'This page couldn’t be archived.');
+  const archived = page?.isArchived === true;
+  const named = () => titleRef.current.trim() || 'Untitled page';
+  const archive = () => {
+    const name = named();
+    let taken: unknown;
+    attempt(
+      async () => (taken = await storage.write('archivePage', userId, id)),
+      () => {
+        leave();
+        // A tab still on an older build can hold the database, and its archive says nothing of what it took.
+        if (!Array.isArray(taken)) return toast.show({ title: `${name} archived.` });
+        const ids = taken as string[];
+        const below = ids.length - 1;
+        toast.show({
+          title: below > 0 ? `${name} and its ${below === 1 ? 'sub-page' : `${below} sub-pages`} archived.` : `${name} archived.`,
+          action: {
+            label: 'Undo',
+            onClick: () =>
+              void storage
+                .write('restorePages', userId, ids)
+                .catch(() => toast.show({ title: `Memory Lab couldn’t bring ${name} back. Try again.` })),
+          },
+        });
+      },
+      'This page couldn’t be archived.',
+    );
+  };
+  const restore = () => attempt(() => storage.write('unarchivePage', userId, id), () => undefined, 'This page couldn’t be restored.');
   const remove = () => {
     setDialog(null);
-    attempt(() => storage.write('deletePage', userId, id), leave, 'This page couldn’t be deleted.');
+    const name = named();
+    attempt(
+      () => storage.write('deletePage', userId, id),
+      () => {
+        leave();
+        toast.show({ title: `${name} deleted.` });
+      },
+      'This page couldn’t be deleted.',
+    );
   };
 
   // The saver's later saves find that version unknown to it, so they write nothing over it.
@@ -311,10 +356,12 @@ function PageForm({
             </MenuItem>
             <MenuItem onClick={() => setDialog('move')}>Move to…</MenuItem>
             <MenuSeparator />
-            <MenuItem onClick={archive}>
+            <MenuItem onClick={archived ? restore : archive}>
               <span className="page-option">
-                Archive page
-                <span className="page-option-detail">Its sub-pages are archived with it.</span>
+                {archived ? 'Restore page' : 'Archive page'}
+                <span className="page-option-detail">
+                  {archived ? 'Its sub-pages are restored with it.' : 'Its sub-pages are archived with it.'}
+                </span>
               </span>
             </MenuItem>
             <MenuItem danger onClick={() => setDialog('delete')}>
@@ -322,6 +369,8 @@ function PageForm({
             </MenuItem>
           </Menu>
         </div>
+
+        {archived && <ArchivedNotice onRestore={restore}>This page is archived.</ArchivedNotice>}
 
         {failure && (
           <p role="alert" className="page-failure">

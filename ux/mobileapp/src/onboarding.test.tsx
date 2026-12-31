@@ -1,3 +1,4 @@
+import { BackHandler, DeviceEventEmitter } from 'react-native';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 
 import { aiMode, changeAiMode, createDocument, decks, getDocument, onboardingCompleted, storePull, type Database } from '@memorylab/storage';
@@ -7,6 +8,11 @@ import { contentChanged } from './storage/useContent';
 import { forgetFirstSync } from './sync/firstSync';
 import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
 import { onboarded, signedIn } from './test/signedIn';
+
+// The tests run as iOS, which has no back button.
+jest.mock('react-native/Libraries/Utilities/BackHandler', () =>
+  jest.requireActual('react-native/Libraries/Utilities/BackHandler.android'),
+);
 
 const settingsId = `settings-${user.id}`;
 const subjects = ['Languages', 'Biology', 'Medicine', 'History', 'Law', 'Programming', 'Maths', 'Psychology', 'Economics', 'Music'];
@@ -395,4 +401,74 @@ test('someone who leaves before the end sees onboarding again from its first ste
   expect(screen.getByLabelText('Step 1 of 3')).toBeVisible();
   await press('Get started');
   expect(screen.getByRole('radio', { name: 'Copilot' })).toBeChecked();
+});
+
+test('every step after the first has “Back”, which opens the step before with what was picked on it', async () => {
+  await open();
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+  await press('Get started');
+  await fireEvent.press(screen.getByRole('radio', { name: 'Copilot' }));
+
+  await press('Back');
+  expect(welcome()).toBeVisible();
+  expect(screen.getByLabelText('Step 1 of 3')).toBeVisible();
+  await press('Get started');
+  expect(screen.getByRole('radio', { name: 'Copilot' })).toBeChecked();
+  await press('Continue');
+  await fireEvent.press(chip('Biology'));
+  await addOwn('Organic chemistry');
+  await fireEvent.changeText(screen.getByPlaceholderText(ownSubject), 'Spanish');
+
+  await press('Back');
+  expect(mode()).toBeVisible();
+  expect(screen.getByRole('radio', { name: 'Copilot' })).toBeChecked();
+  await press('Continue');
+
+  expect(chip('Biology')).toBeChecked();
+  expect(chip('Organic chemistry')).toBeChecked();
+  expect(screen.getByPlaceholderText(ownSubject)).toHaveDisplayValue('Spanish');
+});
+
+// As Android sends its back button and back gesture.
+const pressAndroidBack = () => act(async () => void DeviceEventEmitter.emit('hardwareBackPress'));
+
+test('Android’s back opens the step before, and leaves the app from the first', async () => {
+  const exit = jest.spyOn(BackHandler, 'exitApp').mockImplementation(() => {});
+  await openLearning();
+
+  await pressAndroidBack();
+  expect(mode()).toBeVisible();
+  await pressAndroidBack();
+  expect(welcome()).toBeVisible();
+  expect(exit).not.toHaveBeenCalled();
+  await pressAndroidBack();
+
+  expect(exit).toHaveBeenCalledTimes(1);
+  exit.mockRestore();
+});
+
+test('a subject still typed counts as added, and “Create decks” makes its deck', async () => {
+  await openLearning();
+  const field = screen.getByPlaceholderText(ownSubject);
+
+  await fireEvent.changeText(field, '   ');
+  expect(button('Create decks')).toBeDisabled();
+  await fireEvent.changeText(field, 'Organic chemistry');
+  expect(button('Create 1 deck')).toBeEnabled();
+  await fireEvent.press(chip('Biology'));
+  await press('Create 2 decks');
+
+  expect(await home()).toBeVisible();
+  expect(deckTitles()).toEqual(['Biology', 'Organic chemistry']);
+});
+
+test('a subject typed that is already picked counts once', async () => {
+  await openLearning();
+  await fireEvent.press(chip('Biology'));
+
+  await fireEvent.changeText(screen.getByPlaceholderText(ownSubject), 'biology');
+  await press('Create 1 deck');
+
+  expect(await home()).toBeVisible();
+  expect(deckTitles()).toEqual(['Biology']);
 });

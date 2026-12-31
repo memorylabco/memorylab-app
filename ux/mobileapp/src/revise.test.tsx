@@ -1,4 +1,4 @@
-import { localDate, rateNote, schedulingSettings, type ContentDocument } from '@memorylab/core';
+import { localDate, rateNote, ratingGaps, schedulingSettings, type ContentDocument } from '@memorylab/core';
 import {
   changeSettings,
   createDocument,
@@ -114,6 +114,18 @@ test('with nothing due the Revise tab says all caught up and what is coming up',
   expect(within(screen.getByLabelText('Tomorrow')).getByText('1 note')).toBeVisible();
   expect(within(screen.getByLabelText('Next 7 days')).getByText('3 notes')).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
+});
+
+test('with no notes, the Revise tab asks for a first note and opens where + does', async () => {
+  deck('cells', 'Cell Biology');
+
+  await openRevise();
+
+  expect(screen.getByRole('header', { name: 'Write your first note' })).toBeVisible();
+  expect(screen.queryByText('All caught up')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Write a note' }));
+
+  expect(screen).toHavePathname('/study-ai');
 });
 
 test('the Revise tab starts by picking from the decks with notes due', async () => {
@@ -274,9 +286,38 @@ test('cards come oldest due first, and a session holds at most the notes the set
 
   await openRevise();
 
-  expect(screen.getByText('Sessions hold up to 2 notes.')).toBeVisible();
+  expect(screen.getByText('Sessions hold up to 2 notes. The rest wait for your next session.')).toBeVisible();
   await startSession();
   expect(await answerEveryCard()).toEqual(['b-oldest', 'c-middle']);
+});
+
+test('the picker says the rest wait only while the ticked decks have more due than a session holds', async () => {
+  changeSettings(db, user.id, { revisionNotesCount: 2 });
+  deck('cells', 'Cell Biology');
+  note('a', { topicId: 'cells' });
+  note('b', { topicId: 'cells' });
+  note('c');
+
+  await openRevise();
+  expect(screen.getByText('Sessions hold up to 2 notes. The rest wait for your next session.')).toBeVisible();
+
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Ungrouped' }));
+
+  expect(screen.getByText('Sessions hold up to 2 notes.')).toBeVisible();
+});
+
+test('Session complete says how many notes are still due, when the session left some', async () => {
+  changeSettings(db, user.id, { revisionNotesCount: 1 });
+  note('a');
+  note('b');
+  note('c');
+  note('later', { reviewData: reviewData(daysAhead(3)) });
+
+  await openRevise();
+  await startSession();
+  await answerEveryCard();
+
+  expect(screen.getByText('2 notes are still due.')).toBeVisible();
 });
 
 test('a session holds ten notes when the settings say nothing', async () => {
@@ -284,7 +325,7 @@ test('a session holds ten notes when the settings say nothing', async () => {
 
   await openRevise();
 
-  expect(screen.getByText('Sessions hold up to 10 notes.')).toBeVisible();
+  expect(screen.getByText('Sessions hold up to 10 notes. The rest wait for your next session.')).toBeVisible();
   expect(screen.getByRole('button', { name: /^Start · 10 notes/ })).toBeVisible();
 });
 
@@ -350,6 +391,23 @@ const daysBetween = (from: Date, to: Date) =>
     (Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) - Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) /
       (24 * 60 * 60 * 1000),
   );
+
+test('Hard and Easy say gaps that round to the same months apart', async () => {
+  const known = [30, 27, 20].reduce(
+    (data, days) => rateNote(data, 'Easy', schedulingSettings(), new Date(daysAgo(days))),
+    undefined as ReturnType<typeof rateNote> | undefined,
+  );
+  note('a', { reviewData: known });
+  const { Hard, Easy } = ratingGaps(known, schedulingSettings());
+  expect(Math.round(Hard / 30)).toBe(Math.round(Easy / 30));
+
+  await renderRouter('./src/app', { initialUrl: '/revision?note=a' });
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+
+  const gap = (rating: string) => screen.getByRole('button', { name: new RegExp(`^${rating}`) }).props.accessibilityLabel.slice(rating.length);
+  expect(gap('Hard')).toMatch(/^, again in \d+ (days|weeks)$/);
+  expect(gap('Hard')).not.toBe(gap('Easy'));
+});
 
 test.each(['Forgot', 'Hard', 'Easy'] as const)(
   '%s shows the gap it gives, stores the shared scheduler’s review data and keeps every other field',
@@ -832,6 +890,7 @@ test('a note reviewed on another device during the session is skipped and not re
   expect(screen.getByText('Card 2 of 2')).toBeVisible();
   await answerEveryCard();
   expect(within(screen.getByLabelText('Reviewed')).getByText('1')).toBeVisible();
+  expect(screen.queryByText(/still due/)).toBeNull();
 });
 
 test('ending a session goes back to the picker, and the notes not reviewed stay due', async () => {
