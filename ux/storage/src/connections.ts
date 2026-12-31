@@ -1,5 +1,12 @@
-import { connection, connectionType, type ConnectionFields, type ContentDocument, type SavedConnection } from '@memorylab/core';
-import { and, eq, or, sql, type SQL } from 'drizzle-orm';
+import {
+  connection,
+  connectionType,
+  sourceOf,
+  type ConnectionFields,
+  type ContentDocument,
+  type SavedConnection,
+} from '@memorylab/core';
+import { and, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 
 import { getDocument, notesWithIds, putDocument, updateDocument } from './content';
 import type { Database } from './database';
@@ -71,4 +78,36 @@ export function connectionCandidates(db: Database, userId: string, noteId: strin
     if (note && !taken.has(id) && !candidates.has(id)) candidates.set(id, { id, title: titled(note) });
   }
   return [...candidates.values()];
+}
+
+export type ReadingConnection = ListedConnection & {
+  /** The end that is one of the capture's notes. */
+  captureNoteId: string;
+};
+
+const surest = (a: SavedConnection, b: SavedConnection) => (b.confidence ?? -1) - (a.confidence ?? -1);
+
+/**
+ * The applied connections from the capture's notes, `noteIds`, to live, unarchived notes from other sources, one for
+ * each such note, by its surest connection. The surest come first, and then by title.
+ */
+export function readingConnections(db: Database, userId: string, noteIds: string[]): ReadingConnection[] {
+  if (noteIds.length === 0) return [];
+  const capture = new Set(noteIds);
+  const end = (field: string) => inArray(sql`json_extract(${content.document}, ${`$.${field}`})`, noteIds);
+  const applied = stored(db, userId, or(end('fromNoteId'), end('toNoteId'))!).filter(
+    (each) => each.state === 'applied' && !(capture.has(each.fromNoteId) && capture.has(each.toNoteId)),
+  );
+  const ends = applied.flatMap((each) => [each.fromNoteId, each.toNoteId]);
+  const notes = new Map(notesWithIds(db, userId, ends).map((note) => [note.id, note]));
+
+  const byNote = new Map<string, ReadingConnection>();
+  for (const each of applied.sort(surest)) {
+    const captureNoteId = capture.has(each.fromNoteId) ? each.fromNoteId : each.toNoteId;
+    const captured = notes.get(captureNoteId);
+    const other = notes.get(captureNoteId === each.fromNoteId ? each.toNoteId : each.fromNoteId);
+    if (!captured || !other || byNote.has(other.id) || sourceOf(captured) === sourceOf(other)) continue;
+    byNote.set(other.id, { ...each, captureNoteId, noteId: other.id, title: titled(other) });
+  }
+  return [...byNote.values()].sort((a, b) => surest(a, b) || a.title.localeCompare(b.title) || a.noteId.localeCompare(b.noteId));
 }
