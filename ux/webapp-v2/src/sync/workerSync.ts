@@ -19,7 +19,8 @@ type Hold = { lost: boolean };
 export type SyncHost = {
   hold(): Hold | undefined;
   open(held: Hold): Promise<Database | undefined>;
-  token(refresh: boolean): Promise<string>;
+  /** An ID token, which nothing waits for once the signal aborts. */
+  token(refresh: boolean, signal: AbortSignal): Promise<string>;
   /** Tells every tab that sync stored something. */
   stored(): void;
   /** Keeps the database file open while a sync runs. */
@@ -49,6 +50,8 @@ export function workerSync(
   // When the request under way is given up on, unless more of its answer arrives first.
   let giveUpAt = Infinity;
   let givingUp: ReturnType<typeof setTimeout> | undefined;
+  // The longest the sync under way has let a request go unanswered.
+  let longestWaitMs = 0;
   // When the browser last went offline or came back.
   let connectionChangedAt = 0;
   // How many sign-outs or account deletions are halting each account, until their writes record the halt or give it up.
@@ -57,6 +60,7 @@ export function workerSync(
   function waitFor(ms: number) {
     clearTimeout(givingUp);
     giveUpAt = Date.now() + ms;
+    longestWaitMs = Math.max(longestWaitMs, ms);
     givingUp = setTimeout(giveUp, ms);
   }
 
@@ -69,9 +73,10 @@ export function workerSync(
     (signal: AbortSignal): Request =>
     async (path, init) => {
       const send = async (refresh: boolean) => {
-        waitFor(requestWaitMs + new TextEncoder().encode(String(init.body ?? '')).length / slowestBytesPerMs);
+        waitFor(requestWaitMs);
         const headers = new Headers(init.headers);
-        headers.set('X-USER-AUTH', await unlessAborted(host.token(refresh), signal));
+        headers.set('X-USER-AUTH', await unlessAborted(host.token(refresh, signal), signal));
+        waitFor(requestWaitMs + new TextEncoder().encode(String(init.body ?? '')).length / slowestBytesPerMs);
         // Firefox otherwise keeps each answer, and the notes in it, on disk past signing out.
         return fetch(`${contentApiUrl}${path}`, { ...init, headers, signal, cache: 'no-store' });
       };
@@ -105,6 +110,7 @@ export function workerSync(
     host.busy(true);
     // A request can wait minutes for an answer before it fails.
     let gotNowhereSince = Date.now();
+    longestWaitMs = 0;
     const stored = () => {
       gotNowhereSince = Date.now();
       host.stored();
@@ -131,7 +137,7 @@ export function workerSync(
         if (clearSyncFailures(db, user)) host.stored();
         return;
       }
-      const { since, changed } = syncFailed(db, user, Math.max(gotNowhereSince, connectionChangedAt), failingAfterMs);
+      const { since, changed } = syncFailed(db, user, Math.max(gotNowhereSince, connectionChangedAt), longestWaitMs, failingAfterMs);
       if (changed) host.stored();
       const left = since + failingAfterMs - Date.now();
       // The timer's own syncs can miss the moment by most of a minute.
