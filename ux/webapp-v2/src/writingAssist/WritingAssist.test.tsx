@@ -452,6 +452,30 @@ describe('Make a list', () => {
     await waitFor(() => expect(app.document('n1')?.content).toBe('1. One\n2. Two\n3. Bar'), saved);
   }, 15000);
 
+  it('says before Replace which links its items leave out, though a line’s marker repeats a link’s text', async () => {
+    const app = open('/notes/n1', aNote('See [[n2|1]] here.'), () => '1. Alpha\n2. Beta');
+    const user = await selectBlock((await noteEditor()).querySelector(':scope > p')!);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+
+    expect(within(await prompt()).getByText('Leaves out the link to 1.')).toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- Alpha\n- Beta'), saved);
+  }, 15000);
+
+  it('keeps a link its first item keeps in a selection that starts in a code block, and says nothing is left out', async () => {
+    const app = open('/notes/n1', aNote('```\na\n```\n\nUse [[n2|ATP]] here.'), () => '- Use [[ATP]] here.\n- More');
+    const user = await selectAcross(await noteEditor(), 'a', 'here.');
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- Use [[n2|ATP]] here.\n- More'), saved);
+  }, 15000);
+
   it('inserts its answer below the selection’s paragraph as a bulleted list', async () => {
     const { app, user } = await makeAList('Cristae fold.\n\nThe end.', 'Cristae fold.', '- Cristae\n- Folds');
 
