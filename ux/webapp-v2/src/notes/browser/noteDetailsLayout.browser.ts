@@ -13,7 +13,7 @@ async function seedConnected(tabs: Tabs) {
   await seed.write('createNote', 'alice', 'n1', { title: 'Mitochondria', content: 'The powerhouse of the cell.', tags: ['organelles', longTag], topicId: null });
   for (let i = 1; i <= 6; i++) {
     await seed.write('createNote', 'alice', `c${i}`, { title: `Connected note ${i}`, content: 'Related.', tags: [], topicId: null });
-    await seed.write('saveConnection', 'alice', { fromNoteId: 'n1', toNoteId: `c${i}`, relation: 'relatedTo', reason, madeBy: 'ai', state: 'applied' });
+    await seed.write('saveConnection', 'alice', { fromNoteId: 'n1', toNoteId: `c${i}`, relation: 'partOf', reason, madeBy: 'ai', state: 'applied' });
   }
   await seed.close();
 }
