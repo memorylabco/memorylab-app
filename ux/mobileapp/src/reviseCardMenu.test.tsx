@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { contentChanged } from './storage/useContent';
+import { editorPage } from './test/editorPage';
 import { user } from './test/fakes';
 import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { signedIn } from './test/signedIn';
@@ -91,13 +92,12 @@ test('the menu is there once the answer shows, and opening the note keeps it sho
 });
 
 test('a note changed while it was open comes back changed, on its card', async () => {
-  twoNotes();
+  twoNotes({ content: 'It turns acetyl groups into carbon dioxide.' });
   await startSession();
   await openNote();
+  await editorPage();
 
   await fireEvent.changeText(screen.getByLabelText('Title'), 'Citric acid cycle');
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
-  jest.useRealTimers();
   await press('Save');
 
   await waitFor(() => expect(screen).toHavePathname('/revision'));
