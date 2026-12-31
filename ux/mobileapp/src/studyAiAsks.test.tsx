@@ -150,6 +150,49 @@ test('an answer half-written is there again, with its question, after Study AI i
   expect(answerField()).toHaveDisplayValue('Cell bio');
 });
 
+test('an answer half-written to one question is not given to the next', async () => {
+  model();
+  await openStudyAi();
+  await send('Move it');
+  await screen.findByText('Which deck?');
+  await fireEvent.changeText(answerField(), 'Cell bio');
+  const reply = network.agent!;
+  network.agent = (request) => (request.messages.at(-1)!.content === 'Rename it' ? { toolCalls: question('To what?') } : reply(request));
+
+  await send('Rename it');
+
+  expect(await screen.findByText('To what?')).toBeVisible();
+  expect(answerField()).toHaveDisplayValue('');
+  await press('Close');
+  await press('New note');
+  await send('Move it');
+  expect(await screen.findByText('Which deck?')).toBeVisible();
+  expect(answerField()).toHaveDisplayValue('');
+});
+
+test('an answer half-written stays with its conversation while another is open', async () => {
+  model();
+  network.model = (preset, prompt) => (preset !== 'thread-title' ? '' : prompt.includes('Hello') ? 'A greeting' : 'Moving a note');
+  await openStudyAi();
+  await send('Hello');
+  await screen.findByText('Heard: Hello');
+  await press('Close');
+  await press('New note');
+  await send('Move it');
+  await screen.findByText('Which deck?');
+  await fireEvent.changeText(answerField(), 'Cell bio');
+
+  await press('Moving a note');
+  await fireEvent.press(await screen.findByRole('button', { name: /^A greeting,/ }));
+  await screen.findByText('Heard: Hello');
+  expect(screen.queryByLabelText('Your answer')).toBeNull();
+  await press('A greeting');
+  await fireEvent.press(await screen.findByRole('button', { name: /^Moving a note,/ }));
+
+  expect(await screen.findByText('Which deck?')).toBeVisible();
+  expect(answerField()).toHaveDisplayValue('Cell bio');
+});
+
 test('an answer the model fails after says so, and is not lost', async () => {
   model();
   await openStudyAi();
