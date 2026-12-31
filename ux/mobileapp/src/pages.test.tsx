@@ -126,7 +126,8 @@ test('a page opens to its title and text, and says it can be edited in the web a
   expect(screen.getByText('Protons cross the membrane.')).toBeVisible();
   expect(screen.getByText('ADP + Pi')).toBeVisible();
   expect(screen.getByText('The end')).toBeVisible();
-  expect(screen.getByText('You can edit this page in the Memory Lab web app.')).toBeVisible();
+  expect(screen.getByText('You can edit this page in the web app.')).toBeVisible();
+  expect(screen.getByText('Edited today')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
   expect(screen).toHavePathname('/pages');
 });

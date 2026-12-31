@@ -30,6 +30,8 @@ function savedNotes(db: Database, userId: string, pageId: string): NoteRowData[]
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
+const editedWhen = (at: number) => `Edited ${editedLabel(at, Date.now()).replace(/^(Today|Yesterday)$/, (day) => day.toLowerCase())}`;
+
 function pageShown(db: Database, userId: string, id: string) {
   const page = getDocument(db, userId, id);
   if (page?.contentType !== 'page') return undefined;
@@ -37,7 +39,7 @@ function pageShown(db: Database, userId: string, id: string) {
   return {
     title: typeof page.title === 'string' && page.title.trim() ? page.title : 'Untitled page',
     archived: page.isArchived === true,
-    edited: typeof page.updatedAt === 'number' ? editedLabel(page.updatedAt, Date.now()) : undefined,
+    edited: typeof page.updatedAt === 'number' ? editedWhen(page.updatedAt) : undefined,
     parent: trail.at(-2),
     blocks: readPage(page.content),
     subPages: trail.at(-1)?.children ?? [],
@@ -51,7 +53,7 @@ export default function PageScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const page = useContent(useCallback((db: Database, userId: string) => pageShown(db, userId, id), [id]));
-  const meta = page && [page.archived && 'Archived', page.edited && `Edited ${page.edited}`].filter(Boolean).join(' · ');
+  const meta = page && [page.archived && 'Archived', page.edited].filter(Boolean).join(' · ');
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -80,7 +82,7 @@ export default function PageScreen() {
             </Text>
             {meta !== '' && <Text style={[styles.meta, { color: colors.secondary }]}>{meta}</Text>}
           </View>
-          <ReadOnly>You can edit this page in the Memory Lab web app.</ReadOnly>
+          <ReadOnly>You can edit this page in the web app.</ReadOnly>
           {page.blocks.length ? (
             <Blocks blocks={page.blocks} style={[styles.text, { color: colors.ink }]} />
           ) : (
