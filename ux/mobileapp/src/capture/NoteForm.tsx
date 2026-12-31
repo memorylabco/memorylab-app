@@ -14,21 +14,25 @@ import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
-import { CardEditor, type CardKind } from './CardEditor';
+import { CardEditor } from './CardEditor';
 import { suggestForCapture } from './captureSuggest';
 import { ChangedElsewhere } from './ChangedElsewhere';
 import {
   canSave,
   cardChanged,
+  changedFields,
   draftChanged,
   hasWriting,
+  cardWritingFor,
   kindsChanged,
   noteFields,
   ontoCards,
   ontoNote,
   withTag,
+  type CardKind,
   type CardWriting,
   type NoteDraft,
+  type NoteField,
 } from './draft';
 import { linkedNotes } from './linkSuggestions';
 import { NoteToolbar } from './NoteToolbar';
@@ -58,10 +62,10 @@ type FormWriting = {
   card: CardWriting | null;
   deckChosen: boolean;
   settled: SettledFiling;
-  /** Whether the note was changed somewhere else in a field the draft changes too. */
-  clashes: boolean;
-  /** The same of a card being written. */
-  cardClashes: boolean;
+  /** The fields the draft changes that were changed somewhere else too. */
+  clashes: NoteField[];
+  /** The same of the cards being written. */
+  cardClashes: CardKind[];
 };
 
 type Opened = Pick<FormWriting, 'saved' | 'draft' | 'card' | 'clashes' | 'cardClashes'>;
@@ -74,13 +78,13 @@ function restored(left: FormWriting, note: NoteDraft, decks: DeckOption[], isNew
     draft.deckId === null || decks.some((deck) => deck.id === draft.deckId) ? draft : { ...draft, deckId: otherDeck };
   if (isNew || !draftChanged(note, left.opened)) return { ...left, draft: inDeck(left.draft) };
   const { draft, clashes } = ontoNote(left.draft, saved, note);
-  const { card, clashes: cardClashes } = left.card ? ontoCards(left.card, left.draft, draft) : { card: null, clashes: false };
+  const { card, clashes: cardClashes } = left.card ? ontoCards(left.card, left.draft, draft) : { card: null, clashes: [] };
   return {
     saved: note,
     draft: inDeck(draft),
     card,
-    clashes: left.clashes || clashes,
-    cardClashes: left.cardClashes || cardClashes,
+    clashes: [...left.clashes, ...clashes],
+    cardClashes: [...left.cardClashes, ...cardClashes],
   };
 }
 
@@ -140,7 +144,7 @@ export function NoteForm({
     note: initial,
     ...(left
       ? restored(left, initial, decks, discards === 'note')
-      : { saved: initial, draft: initial, card: null, clashes: false, cardClashes: false }),
+      : { saved: initial, draft: initial, card: null, clashes: [], cardClashes: [] }),
   }));
   const [draft, setDraft] = useState(opened.draft);
   // What the form last saved or opened with: a note synced while open changes `initial`, not what the form holds.
@@ -159,6 +163,7 @@ export function NoteForm({
   const [cardWriting, setCardWriting] = useState<CardWriting | null>(opened.card);
   // Each opening of the card editor, which starts afresh when one card added leads on to the other.
   const [cardOpened, setCardOpened] = useState(0);
+  const [cardClashes, setCardClashes] = useState(opened.cardClashes);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
 
@@ -176,7 +181,7 @@ export function NoteForm({
     deckChosen,
     settled,
     clashes: opened.clashes,
-    cardClashes: opened.cardClashes,
+    cardClashes,
   };
   const unsaved = useUnsavedWriting(place, written ? writing : null, {
     discards,
@@ -190,6 +195,16 @@ export function NoteForm({
   const closeCard = () => {
     setCard(null);
     setCardWriting(null);
+    setCardClashes([]);
+  };
+  /** Adds or removes a card, then goes on to the other kind if that is half-written, or closes the card editor. */
+  const finishCard = (kind: CardKind, cards: Pick<NoteDraft, CardKind>) => {
+    update(cards);
+    const other = kind === 'flashcard' ? 'cloze' : 'flashcard';
+    if (!cardWriting || !kindsChanged(cardWriting, draft).includes(other)) return closeCard();
+    setCard(other);
+    setCardWriting(cardWritingFor(other, { ...draft, ...cards, [other]: cardWriting[other] }));
+    setCardClashes((kinds) => kinds.filter((clash) => clash !== kind));
     setCardOpened((count) => count + 1);
   };
 
@@ -327,7 +342,7 @@ export function NoteForm({
                 Memory Lab couldn’t save this note. Try again.
               </Text>
             )}
-            {opened.clashes && written && <ChangedElsewhere />}
+            {changedFields(draft, saved).some((field) => opened.clashes.includes(field)) && <ChangedElsewhere />}
             {banner?.(form)}
             <View style={styles.deckRow}>
               <Text style={[styles.label, styles.deckLabel, { color: colors.secondary }]}>Deck</Text>
@@ -514,23 +529,13 @@ export function NoteForm({
               flashcard={draft.flashcard}
               cloze={draft.cloze}
               left={cardWriting}
-              clashes={opened.cardClashes && cardOpened === 0}
+              clashes={cardClashes}
               dictation={dictation}
               onDictationTarget={onDictationTarget}
               onWriting={setCardWriting}
-              onAdd={(added) => {
-                update(added);
-                const other = 'flashcard' in added ? 'cloze' : 'flashcard';
-                if (!cardWriting || !kindsChanged(cardWriting, draft).includes(other)) return closeCard();
-                setCard(other);
-                setCardWriting({ ...cardWriting, ...added, kind: other });
-                setCardOpened((count) => count + 1);
-              }}
+              onAdd={(added) => finishCard('flashcard' in added ? 'flashcard' : 'cloze', added)}
               onDiscard={closeCard}
-              onRemove={(kind) => {
-                update({ [kind]: undefined });
-                closeCard();
-              }}
+              onRemove={(kind) => finishCard(kind, { [kind]: undefined })}
             />
           </View>
         )}

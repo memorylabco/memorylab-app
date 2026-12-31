@@ -13,14 +13,13 @@ import {
   emptyCloze,
   emptyFlashcard,
   makeBlank,
+  type CardKind,
   type CardWriting,
   type Cloze,
   type Flashcard,
 } from './draft';
 import { DictateButton, DictationBar, PillButton } from './parts';
 import type { Dictation } from './useDictation';
-
-export type CardKind = CardWriting['kind'];
 
 type Props = {
   kind: CardKind;
@@ -30,8 +29,8 @@ type Props = {
   cloze?: Cloze;
   /** What the editor held when it was left, which it opens with. */
   left?: CardWriting | null;
-  /** Whether a card it was left with changes to has been changed on another device since. */
-  clashes?: boolean;
+  /** The kinds it was left with changes to that another device has changed since. */
+  clashes?: CardKind[];
   dictation: Dictation;
   /** Where dictated words go while this editor is open. */
   onDictationTarget(target: ((text: string) => void) | null): void;
@@ -102,7 +101,7 @@ export function CardEditor(props: Props) {
         </Text>
       </View>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-        {props.clashes && <ChangedElsewhere to="card" />}
+        {props.clashes?.includes(kind) && <ChangedElsewhere to="card" />}
         {props.saveFailed && (
           <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
             Memory Lab couldn’t save this card. Try again.

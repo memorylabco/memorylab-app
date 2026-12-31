@@ -53,14 +53,19 @@ export const canSave = (draft: NoteDraft) => draft.content.trim() !== '';
 export const hasWriting = (draft: NoteDraft) =>
   draft.title.trim() !== '' || draft.content.trim() !== '' || !!draft.flashcard || !!draft.cloze;
 
+export type CardKind = 'flashcard' | 'cloze';
+
 /** A card's editor, open on one kind with what is written for each. */
-export type CardWriting = { kind: 'flashcard' | 'cloze'; flashcard: Flashcard; cloze: Cloze };
+export type CardWriting = { kind: CardKind; flashcard: Flashcard; cloze: Cloze };
 
 const differs = (one: unknown, other: unknown) => JSON.stringify(one) !== JSON.stringify(other);
 
 type Cards = Pick<NoteDraft, 'flashcard' | 'cloze'>;
 
 const cardsOf = ({ flashcard, cloze }: Cards) => ({ flashcard: flashcard ?? emptyFlashcard, cloze: cloze ?? emptyCloze });
+
+/** A card's editor as it opens on one kind, with the cards given. */
+export const cardWritingFor = (kind: CardKind, cards: Cards): CardWriting => ({ kind, ...cardsOf(cards) });
 
 /** The kinds a card's editor holds writing for that its note's cards don't. */
 export const kindsChanged = (writing: CardWriting, on: Cards) =>
@@ -69,34 +74,36 @@ export const kindsChanged = (writing: CardWriting, on: Cards) =>
 export const cardChanged = (writing: CardWriting, on: Cards) => kindsChanged(writing, on).length > 0;
 
 /**
- * Puts what a card's editor changed in its note's cards onto those cards as they are now, and says whether one it
- * changed has been changed since.
+ * Puts what a card's editor changed in its note's cards onto those cards as they are now, and says which of those it
+ * changed have been changed since.
  */
-export function ontoCards(writing: CardWriting, from: Cards, now: Cards): { card: CardWriting; clashes: boolean } {
+export function ontoCards(writing: CardWriting, from: Cards, now: Cards): { card: CardWriting; clashes: CardKind[] } {
   const changed = kindsChanged(writing, from);
   const cards = cardsOf(now);
   return {
     card: { ...writing, ...cards, ...Object.fromEntries(changed.map((kind) => [kind, writing[kind]])) },
-    clashes: changed.some((kind) => differs(cardsOf(from)[kind], cards[kind]) && differs(writing[kind], cards[kind])),
+    clashes: changed.filter((kind) => differs(cardsOf(from)[kind], cards[kind]) && differs(writing[kind], cards[kind])),
   };
 }
 
 export const draftChanged = (draft: NoteDraft, from: NoteDraft) => differs(noteFields(draft), noteFields(from));
 
-const changedFields = (draft: NoteDraft, from: NoteDraft) =>
+export type NoteField = keyof NoteDraft;
+
+export const changedFields = (draft: NoteDraft, from: NoteDraft): NoteField[] =>
   (['title', 'content', 'deckId', 'tags', 'flashcard', 'cloze'] as const).filter((field) =>
     draftChanged({ ...from, [field]: draft[field] }, from),
   );
 
 /**
- * Puts the changes a draft made to a note onto the note as it is now, and says whether one is to a field also changed
- * in the note since.
+ * Puts the changes a draft made to a note onto the note as it is now, and says which are to fields also changed in
+ * the note since.
  */
-export function ontoNote(draft: NoteDraft, from: NoteDraft, now: NoteDraft): { draft: NoteDraft; clashes: boolean } {
+export function ontoNote(draft: NoteDraft, from: NoteDraft, now: NoteDraft): { draft: NoteDraft; clashes: NoteField[] } {
   const changed = changedFields(draft, from);
   const changes = Object.fromEntries(changed.map((field) => [field, draft[field]]));
   const since = changedFields(now, from).filter((field) => draftChanged({ ...now, [field]: draft[field] }, now));
-  return { draft: { ...now, ...changes }, clashes: changed.some((field) => since.includes(field)) };
+  return { draft: { ...now, ...changes }, clashes: changed.filter((field) => since.includes(field)) };
 }
 
 export function noteFields(draft: NoteDraft): NoteFields {

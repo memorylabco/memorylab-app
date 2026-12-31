@@ -19,8 +19,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { CardEditor, type CardKind } from '@/capture/CardEditor';
-import { cardChanged, draftOf, ontoCards, storedCloze, type CardWriting, type NoteDraft } from '@/capture/draft';
+import { CardEditor } from '@/capture/CardEditor';
+import { cardChanged, draftOf, ontoCards, storedCloze, type CardKind, type CardWriting, type NoteDraft } from '@/capture/draft';
 import { NoteTextEditor } from '@/capture/NoteTextEditor';
 import { useCardDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
@@ -223,7 +223,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
 }
 
 /** What a card's editor left on the phone held, and the note it was opened on. */
-type EditWriting = { from: NoteDraft; card: CardWriting; clashes: boolean };
+type EditWriting = { from: NoteDraft; card: CardWriting; clashes: CardKind[] };
 
 function EditCard({
   place,
@@ -243,9 +243,9 @@ function EditCard({
   const from = draftOf(note);
   const left = useWritingLeft<EditWriting>(place);
   const [opened] = useState(() => {
-    if (!left) return { card: null, clashes: false };
+    if (!left) return { card: null, clashes: [] };
     const { card, clashes } = ontoCards(left.card, left.from, from);
-    return { card, clashes: left.clashes || clashes };
+    return { card, clashes: [...left.clashes, ...clashes] };
   });
   const [card, setCard] = useState<CardWriting | null>(opened.card);
   const changed = (card && cardChanged(card, from)) || dictation.heard.trim() !== '';

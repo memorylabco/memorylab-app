@@ -7,14 +7,14 @@ import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
 import { ChangedElsewhere } from './ChangedElsewhere';
-import { draftChanged, ontoNote, type NoteDraft } from './draft';
+import { changedFields, draftChanged, ontoNote, type NoteDraft, type NoteField } from './draft';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
 import { useDictation } from './useDictation';
 
 type Fields = { title: string; content: string };
 
-type TextWriting = { from: NoteDraft; draft: NoteDraft; clashes: boolean };
+type TextWriting = { from: NoteDraft; draft: NoteDraft; clashes: NoteField[] };
 
 type Props = {
   /** Where its writing is kept on the phone until it is saved or discarded. */
@@ -31,9 +31,9 @@ export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
   const editor = useRef<NoteEditorHandle>(null);
   const left = useWritingLeft<TextWriting>(place);
   const [opened] = useState(() => {
-    if (!left) return { draft: initial, clashes: false };
+    if (!left) return { draft: initial, clashes: [] };
     const { draft, clashes } = ontoNote(left.draft, left.from, initial);
-    return { draft, clashes: left.clashes || clashes };
+    return { draft, clashes: [...left.clashes, ...clashes] };
   });
   const [title, setTitle] = useState(opened.draft.title);
   const [content, setContent] = useState(opened.draft.content);
@@ -78,7 +78,7 @@ export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
         <PillButton label="Save" disabled={content.trim() === '' || dictation.listening || saving} onPress={save} />
       </View>
       <View style={styles.body}>
-        {opened.clashes && changed && <ChangedElsewhere />}
+        {changedFields(draft, initial).some((field) => opened.clashes.includes(field)) && <ChangedElsewhere />}
         {saveFailed && (
           <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
             Memory Lab couldn’t save this note. Try again.
