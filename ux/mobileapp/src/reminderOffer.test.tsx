@@ -12,6 +12,7 @@ import {
   contentServer,
   network,
   notifications,
+  restoreBackupToNewPhone,
   secureStoreReads,
   secureStoreWrites,
   timePicker,
@@ -330,6 +331,18 @@ test('someone who leaves the reminder at the end of onboarding without answering
 
   expect(await screen.findByRole('header', { name: 'Welcome to Memory Lab' })).toBeVisible();
   expect(screen.getByLabelText('Step 1 of 4')).toBeVisible();
+});
+
+test.each(['Remind me at 8:00 am', 'Not now'])('an iPhone restored from the backup of one that answered “%s” offers the reminder', async (answer) => {
+  await openAlone();
+  await press(answer);
+  expect(await home()).toBeVisible();
+  await screen.unmount();
+
+  restoreBackupToNewPhone();
+  await renderRouter('./src/app');
+
+  await waitFor(() => expect(reminderStep()).toBeVisible());
 });
 
 test('a phone that offered the reminder to one account doesn’t offer it to another', async () => {
