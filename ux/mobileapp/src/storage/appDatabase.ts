@@ -1,4 +1,4 @@
-import { clearRemoved, openDatabase, type Database } from '@memorylab/storage';
+import { changedByLaterRelease, clearRemoved, openDatabase, type Database } from '@memorylab/storage';
 
 import { authConfig, productionContentApiUrl } from '@/auth/config';
 import { createFirstSyncTable } from '@/sync/firstSync';
@@ -27,8 +27,18 @@ export function clearFiles(db: Database) {
   }
 }
 
+/** The database can only be opened by a later version of the app, which an update from before it can follow. */
+export class ChangedByLaterVersion extends Error {
+  constructor() {
+    super('A later version of Memory Lab has changed this database');
+    this.name = 'ChangedByLaterVersion';
+  }
+}
+
 async function open() {
-  const db = openDatabase(openDriver(appDatabaseName));
+  const driver = openDriver(appDatabaseName);
+  if (changedByLaterRelease(driver)) throw new ChangedByLaterVersion();
+  const db = openDatabase(driver);
   createFirstSyncTable(db);
   createKeptWritingTable(db);
   clearFiles(db);
