@@ -24,6 +24,7 @@ export * from './reviewLog';
 export { noSessionLimit, sessionLimitOf, sessionSize } from './sessionLimit';
 export type { ReviewRating } from './reviewRating';
 export { laterWrite, sameRevision, type PushRow } from './syncConflicts';
+export { pageTrail, pageTree, type PageNode } from './pageTree';
 export { pageContentOf, pageContentText, pagePlainText } from './pageContent';
 export {
   followsBlankLine,

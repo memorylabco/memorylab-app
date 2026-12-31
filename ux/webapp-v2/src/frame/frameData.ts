@@ -1,3 +1,4 @@
+import { pageTree, type PageNode } from '@memorylab/core';
 import { useSyncExternalStore } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -15,8 +16,6 @@ export type SidebarDeck = { id: string; title: string; color?: string; due: numb
 // `notInDeck` is on that group alone, when some note is in no deck.
 export type DeckGroup = { topicId: string | null; path: string[]; decks: SidebarDeck[]; notInDeck?: { due: number } };
 
-export type PageNode = { id: string; title: string; children: PageNode[] };
-
 export type FrameData = {
   due: number;
   notes: number;
@@ -24,16 +23,6 @@ export type FrameData = {
   pages: PageNode[];
   sync: SyncState;
 };
-
-// The pages from the top of the tree down to the one with this id, or none if it isn't there.
-export function pageTrail(pages: PageNode[], id: string): PageNode[] {
-  for (const page of pages) {
-    if (page.id === id) return [page];
-    const below = pageTrail(page.children, id);
-    if (below.length > 0) return [page, ...below];
-  }
-  return [];
-}
 
 function subscribe(onChange: () => void) {
   window.addEventListener('online', onChange);
@@ -84,32 +73,6 @@ function deckGroups(content: FrameContent): DeckGroup[] {
   const topics = [...groups.values()].filter((group) => group.topicId !== null);
   topics.sort((a, b) => a.path.join(' › ').localeCompare(b.path.join(' › ')));
   return [...topics, ...(groups.has(null) ? [groups.get(null)!] : [])];
-}
-
-type Outline = FrameContent['pages'][number];
-
-// A page whose parent isn't listed, archived or deleted or never synced, goes at the top.
-export function pageTree(pages: Outline[]): PageNode[] {
-  const ids = new Set(pages.map((page) => page.id));
-  const below = new Map<string | null, Outline[]>();
-  for (const page of pages) {
-    const parent = typeof page.parentId === 'string' && ids.has(page.parentId) ? page.parentId : null;
-    below.set(parent, [...(below.get(parent) ?? []), page]);
-  }
-  const placed = new Set<string>();
-  const nodes = (level: Outline[]): PageNode[] =>
-    level
-      .filter((page) => !placed.has(page.id))
-      .map((page) => {
-        placed.add(page.id);
-        return { id: page.id, title: titled(page.title, 'Untitled page'), children: [] as PageNode[] };
-      })
-      .sort(byTitle)
-      .map((node) => ({ ...node, children: nodes(below.get(node.id) ?? []) }));
-  const roots = nodes(below.get(null) ?? []);
-  // Pages whose parents form a loop have no way down from the top.
-  const looped = nodes(pages.filter((page) => !placed.has(page.id)));
-  return [...roots, ...looped].sort(byTitle);
 }
 
 // After a failed read, the last one no longer shows that every edit was sent.

@@ -8,6 +8,7 @@ import {
   noteCountsByDeck,
   notesByDeck,
   notesDueTodayByDeck,
+  pageOutlines,
   topics,
   updateDocument,
   type Database,
@@ -42,7 +43,7 @@ export function topicPaths(all: ContentDocument[]) {
 export type DeckSummary = { deck: ContentDocument; notes: number; due: number };
 // A section with no topicId holds the decks with no topic.
 export type DeckSection = { topicId: string | null; title: string; decks: DeckSummary[] };
-export type Library = { sections: DeckSection[]; archived: DeckSection[]; notes: number; ungroupedNotes: number };
+export type Library = { sections: DeckSection[]; archived: DeckSection[]; notes: number; ungroupedNotes: number; pages: number };
 
 function sectionsOf(deckDocs: ContentDocument[], paths: Map<string, string>, notes: Map<unknown, number>, due: Map<unknown, number>) {
   const sections = new Map<string, DeckSection>();
@@ -79,6 +80,7 @@ export function readLibrary(db: Database, userId: string): Library {
     archived: sectionsOf(archived, paths, noteCounts, dueCounts),
     notes: sum(counts),
     ungroupedNotes: sum(counts.filter((row) => row.deckId === null || !deckIds.has(row.deckId))),
+    pages: pageOutlines(db, userId).length,
   };
 }
 

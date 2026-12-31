@@ -94,6 +94,20 @@ function joined(runs: Run[]): Run[] {
   return kept;
 }
 
+const isBlank = (run: Run) => 'text' in run && !run.text.trim();
+
+/** A line's runs without the space at its ends, or none if it holds no more than space. */
+export function trimmed(runs: Run[]): Run[] {
+  const from = runs.findIndex((run) => !isBlank(run));
+  if (from === -1) return [];
+  const kept = runs.slice(from, runs.findLastIndex((run) => !isBlank(run)) + 1);
+  return kept.map((run, at) => {
+    if (!('text' in run)) return run;
+    const text = at === 0 ? run.text.trimStart() : run.text;
+    return { ...run, text: at === kept.length - 1 ? text.trimEnd() : text };
+  });
+}
+
 function runsOf(tokens: Token[] | undefined, fill: Fill, marks: Marks = {}): Run[] {
   const runs = (tokens ?? []).flatMap((token): Run[] => {
     const inner = (added: Marks = {}) => runsOf((token as Tokens.Generic).tokens, fill, { ...marks, ...added });
@@ -132,6 +146,9 @@ function runsOf(tokens: Token[] | undefined, fill: Fill, marks: Marks = {}): Run
 // Without U+FE0E, iOS draws the square as an emoji.
 const BULLETS = ['•', '◦', '▪\uFE0E'];
 
+/** The marker of the item at `at` in a list `depth` lists deep, numbered from `start` if it has one. */
+export const markerOf = (at: number, depth: number, start?: number) => (start === undefined ? BULLETS[Math.min(depth, BULLETS.length - 1)] : `${start + at}.`);
+
 // A cell holds one line of markdown, so a line break in it is written as a tag.
 const inCell =
   (fill: Fill): Fill =>
@@ -153,8 +170,7 @@ function blocksOf(tokens: Token[], fill: Fill, depth = 0): Block[] {
         return [{ kind: 'heading', level: (token as Tokens.Heading).depth, runs: runsOf(token.tokens, fill) }];
       case 'list': {
         const { items, ordered, start } = token as Tokens.List;
-        const marker = (at: number) => (ordered ? `${Number(start) + at}.` : BULLETS[Math.min(depth, BULLETS.length - 1)]);
-        return [{ kind: 'list', items: items.map((item, at) => ({ marker: marker(at), blocks: blocksOf(withBoxInLine(item.tokens), fill, depth + 1) })) }];
+        return [{ kind: 'list', items: items.map((item, at) => ({ marker: markerOf(at, depth, ordered ? Number(start) : undefined), blocks: blocksOf(withBoxInLine(item.tokens), fill, depth + 1) })) }];
       }
       case 'blockquote':
         return [{ kind: 'quote', blocks: blocksOf((token as Tokens.Blockquote).tokens, fill, depth) }];

@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ChevronIcon, MoreIcon, NoteIcon, PlusIcon } from '@/components/icons';
+import { ChevronIcon, MoreIcon, NoteIcon, PageIcon, PlusIcon } from '@/components/icons';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -86,31 +86,26 @@ export function DeckList({ compact, selected, onOpen }: Props) {
       </View>
 
       {!showArchived && (
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => router.push('/all-notes')}
-          style={[
-            styles.allNotes,
-            compact ? styles.compactAllNotes : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 },
-          ]}
-        >
-          <View style={[styles.allNotesIcon, compact && styles.compactAllNotesIcon, { backgroundColor: colors.plus }]}>
-            {!compact && <NoteIcon color={colors.onPlus} />}
-          </View>
-          <View style={styles.flex}>
-            <Text style={[styles.deckTitle, { color: colors.ink }]}>All notes</Text>
-            {!compact && (
-              <Text style={[styles.meta, { color: colors.secondary }]}>
-                {plural(library.notes, 'note')} · {library.ungroupedNotes} ungrouped
-              </Text>
-            )}
-          </View>
-          {compact ? (
-            <Text style={[styles.meta, { color: colors.secondary }]}>{library.notes}</Text>
-          ) : (
-            <ChevronIcon color={colors.secondary} />
+        <View style={styles.links}>
+          <ListLink
+            label="All notes"
+            count={library.notes}
+            detail={`${plural(library.notes, 'note')} · ${library.ungroupedNotes} ungrouped`}
+            Icon={NoteIcon}
+            compact={compact}
+            onPress={() => router.push('/all-notes')}
+          />
+          {library.pages > 0 && (
+            <ListLink
+              label="Pages"
+              count={library.pages}
+              detail={plural(library.pages, 'page')}
+              Icon={PageIcon}
+              compact={compact}
+              onPress={() => router.push('/pages')}
+            />
           )}
-        </Pressable>
+        </View>
       )}
 
       {sections.length === 0 && (
@@ -164,6 +159,47 @@ function findSummary(sections: DeckSection[], deckId: string) {
     if (found) return found;
   }
   return undefined;
+}
+
+function ListLink({
+  label,
+  count,
+  detail,
+  Icon,
+  compact,
+  onPress,
+}: {
+  label: string;
+  count: number;
+  detail: string;
+  Icon: typeof NoteIcon;
+  compact: boolean;
+  onPress(): void;
+}) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      onPress={onPress}
+      style={[
+        styles.listLink,
+        compact ? styles.compactListLink : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 },
+      ]}
+    >
+      <View style={[styles.listLinkIcon, compact && styles.compactListLinkIcon, { backgroundColor: colors.plus }]}>
+        <Icon color={colors.onPlus} size={compact ? 14 : 18} />
+      </View>
+      <View style={styles.flex}>
+        <Text style={[styles.deckTitle, { color: colors.ink }]}>{label}</Text>
+        {!compact && <Text style={[styles.meta, { color: colors.secondary }]}>{detail}</Text>}
+      </View>
+      {compact ? (
+        <Text style={[styles.meta, { color: colors.secondary }]}>{count}</Text>
+      ) : (
+        <ChevronIcon color={colors.secondary} />
+      )}
+    </Pressable>
+  );
 }
 
 function DeckRow({
@@ -282,7 +318,10 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
   },
-  allNotes: {
+  links: {
+    gap: 10,
+  },
+  listLink: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -291,21 +330,21 @@ const styles = StyleSheet.create({
     minHeight: 60,
     borderRadius: 18,
   },
-  compactAllNotes: {
+  compactListLink: {
     minHeight: 44,
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 10,
     borderRadius: 12,
   },
-  allNotesIcon: {
+  listLinkIcon: {
     width: 36,
     height: 36,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  compactAllNotesIcon: {
+  compactListLinkIcon: {
     width: 28,
     height: 28,
     borderRadius: 8,
