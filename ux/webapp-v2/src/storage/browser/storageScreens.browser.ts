@@ -8,6 +8,8 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const gettingNotes = (page: Page) => page.getByRole('heading', { name: 'Getting your notes' });
 const app = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 const count = (page: Page) => page.getByRole('status');
+// All 1,200 notes take Firefox up to 3.5 s on CI's slower machines.
+const arrived = { timeout: 15_000 };
 
 /** Records whether the first-sync screen ever showed in each page loaded from now on, from before its first paint. */
 function watchFirstSync(context: BrowserContext) {
@@ -55,7 +57,7 @@ test.describe('the first sync in this browser', () => {
 
     api.flow();
 
-    await expect(app(a.page)).toBeVisible();
+    await expect(app(a.page)).toBeVisible(arrived);
     await expect(gettingNotes(a.page)).toBeHidden();
     expect(await a.path()).toBe('/notes');
   });
@@ -79,14 +81,14 @@ test.describe('the first sync in this browser', () => {
 
     api.flow();
 
-    await expect(app(a.page)).toBeVisible();
-    await expect(app(b.page)).toBeVisible();
+    await expect(app(a.page)).toBeVisible(arrived);
+    await expect(app(b.page)).toBeVisible(arrived);
   });
 
   test('once finished, never shows again in this browser: not on reload, nor in a new tab', async ({ api, context, tabs }) => {
     const a = await tabs.openApp('/', { token: 'token-a' });
     api.flow();
-    await expect(app(a.page)).toBeVisible();
+    await expect(app(a.page)).toBeVisible(arrived);
 
     await watchFirstSync(context);
     await reload(a);
@@ -113,7 +115,7 @@ test.describe('the first sync in this browser', () => {
     await expect(gettingNotes(a.page)).toBeVisible();
     api.flow();
 
-    await expect(app(a.page)).toBeVisible();
+    await expect(app(a.page)).toBeVisible(arrived);
   });
 });
 
