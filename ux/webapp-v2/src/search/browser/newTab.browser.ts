@@ -40,7 +40,7 @@ test('opens a search result in a new tab by Cmd+Enter, a middle-click or a Cmd-c
   await expect(field(page)).toBeFocused();
   await page.keyboard.type('mito');
   await expect(field(page)).toHaveValue('mito');
-  await expect(dialog(page).getByRole('option')).toHaveCount(2);
+  await expect(dialog(page).getByRole('option', { name: /^Mito/ })).toHaveCount(2);
   await page.keyboard.press('ArrowDown');
   const highlighted = dialog(page).locator('[role="option"][data-highlighted]');
   const second = (await highlighted.getAttribute('href'))!;
@@ -77,7 +77,7 @@ test('keeps the results out of the tab order, so Tab leaves Cmd+Enter opening a 
   await expect(field(page)).toBeFocused();
   await page.keyboard.type('mito');
   await expect(field(page)).toHaveValue('mito');
-  await expect(dialog(page).getByRole('option')).toHaveCount(3);
+  await expect(dialog(page).getByRole('option', { name: /^Mito/ })).toHaveCount(3);
 
   await page.keyboard.press('Tab');
   await expect(dialog(page).locator('[role="option"]:focus')).toHaveCount(0);

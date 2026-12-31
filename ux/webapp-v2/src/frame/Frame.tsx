@@ -56,6 +56,8 @@ export function Frame({ data }: { data: FrameData }) {
   const [studyAIOpen, setStudyAIOpen] = useState(false);
   // A thread to show in Study AI, such as a quiz's; a new object each time, so the same thread opens again.
   const [studyAiThread, setStudyAiThread] = useState<{ id: string } | null>(null);
+  // A question to ask in a new thread, such as the search's; cleared when the panel closes, so it's asked once.
+  const [studyAiQuestion, setStudyAiQuestion] = useState<{ text: string } | null>(null);
   const hideRef = useRef<HTMLButtonElement>(null);
   const showRef = useRef<HTMLButtonElement>(null);
   const focusToggle = useRef(false);
@@ -92,6 +94,17 @@ export function Frame({ data }: { data: FrameData }) {
     setStudyAIOpen(true);
   };
 
+  const askStudyAi = (text: string) => {
+    if (!studyAIOpen) studyAiPanel();
+    setStudyAiQuestion({ text });
+    setStudyAIOpen(true);
+  };
+
+  const closeStudyAi = () => {
+    setStudyAIOpen(false);
+    setStudyAiQuestion(null);
+  };
+
   const frame = (
     <div className="frame">
       {!hidden && (
@@ -121,8 +134,9 @@ export function Frame({ data }: { data: FrameData }) {
           onShowSidebar={toggleFromButton}
           onSearch={() => setDialog('search')}
           onStudyAI={() => {
-            if (!studyAIOpen) studyAiPanel();
-            setStudyAIOpen(!studyAIOpen);
+            if (studyAIOpen) return closeStudyAi();
+            studyAiPanel();
+            setStudyAIOpen(true);
           }}
         />
         <div className="frame-body">
@@ -135,14 +149,15 @@ export function Frame({ data }: { data: FrameData }) {
                 onFail={() => {
                   studyAiPanelFailed = true;
                 }}
-                onClose={() => setStudyAIOpen(false)}
+                onClose={closeStudyAi}
               >
                 <Suspense fallback={<aside aria-label="Study AI" aria-busy="true" />}>
                   <StudyAiPanel
                     place={place}
                     online={data.sync !== 'offline'}
                     thread={studyAiThread}
-                    onClose={() => setStudyAIOpen(false)}
+                    question={studyAiQuestion}
+                    onClose={closeStudyAi}
                   />
                 </Suspense>
               </StudyAiBoundary>
@@ -151,7 +166,7 @@ export function Frame({ data }: { data: FrameData }) {
         </div>
       </div>
 
-      <SearchDialog open={dialog === 'search'} onOpenChange={closeDialog} />
+      <SearchDialog open={dialog === 'search'} onOpenChange={closeDialog} studyAiOnline={data.sync !== 'offline'} onAskStudyAi={askStudyAi} />
       {dialog === 'new-deck' && <NewDeck onClose={() => setDialog(null)} />}
     </div>
   );

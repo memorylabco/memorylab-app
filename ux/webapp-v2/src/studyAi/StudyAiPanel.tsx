@@ -365,17 +365,20 @@ export function StudyAiPanel({
   place,
   online,
   thread,
+  question,
   onClose,
 }: {
   place: Place;
   online: boolean;
   /** A thread to open, a new object each time it should open. */
   thread?: { id: string } | null;
+  /** A question to ask in a new thread, a new object each time it should be asked. */
+  question?: { text: string } | null;
   onClose: () => void;
 }) {
   const { user } = useAuth();
   const userId = user?.id ?? '';
-  const ai = useStudyAi({ place, online, thread });
+  const ai = useStudyAi({ place, online, thread, question });
   const quiz = useQuiz();
   const context = useScreenContext(userId, place);
   const selection = useMainSelection(JSON.stringify(place));

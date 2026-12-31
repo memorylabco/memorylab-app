@@ -19,8 +19,9 @@ export type ComboboxProps<Item> = ItemSource<Item> & {
   // Used to filter, and shown in the input once an item is the value.
   itemLabel: (item: Item) => string;
   renderItem?: (item: Item) => ReactNode;
-  // Makes each item a link, which ⌘↵, a middle-click or a ⌘-click opens in a new tab.
-  itemHref?: (item: Item) => string;
+  // Makes each item with a URL a link, which ⌘↵, a middle-click or a ⌘-click opens in a new tab.
+  itemHref?: (item: Item) => string | undefined;
+  itemDisabled?: (item: Item) => boolean;
   // Matches the label anywhere, ignoring case and accents, unless replaced; null shows the items as given.
   filter?: ((item: Item, query: string) => boolean) | null;
   query?: string;
@@ -29,6 +30,8 @@ export type ComboboxProps<Item> = ItemSource<Item> & {
   // Passing a value, even null, makes this a picker that keeps the chosen item in its input.
   value?: Item | null;
   empty?: ReactNode;
+  // Shown above the items, whether or not there are any.
+  status?: ReactNode;
   create?: { label: (query: string) => ReactNode; onCreate: (query: string) => void };
   // Shows the list under the input, always open, as in a search dialog.
   inline?: boolean;
@@ -42,8 +45,24 @@ type Entry<Item> =
 type EntryGroup<Item> = { label: string; items: Entry<Item>[] };
 
 export function Combobox<Item>(props: ComboboxProps<Item>) {
-  const { label, hideLabel, placeholder, itemKey, itemLabel, renderItem, itemHref, filter, onChoose, value, empty, create, inline, autoFocus } =
-    props;
+  const {
+    label,
+    hideLabel,
+    placeholder,
+    itemKey,
+    itemLabel,
+    renderItem,
+    itemHref,
+    itemDisabled,
+    filter,
+    onChoose,
+    value,
+    empty,
+    status,
+    create,
+    inline,
+    autoFocus,
+  } = props;
   const id = useId();
   const highlighted = useRef<Entry<Item> | undefined>(undefined);
   const picker = value !== undefined;
@@ -86,6 +105,8 @@ export function Combobox<Item>(props: ComboboxProps<Item>) {
     entries = createEntry ? [...flat, createEntry] : flat;
   }
 
+  const href = (entry: Entry<Item>) => (entry.kind === 'item' ? itemHref?.(entry.item) : undefined);
+
   const choose = (entry: Entry<Item> & { kind: 'item' }) => {
     onChoose(entry.item);
     setQuery(picker ? entry.label : '');
@@ -97,13 +118,13 @@ export function Combobox<Item>(props: ComboboxProps<Item>) {
       value={entry}
       className="ml-popup-item ml-combobox-item"
       data-kind={entry.kind}
-      {...(entry.kind === 'item' &&
-        itemHref && {
+      disabled={entry.kind === 'item' && !!itemDisabled?.(entry.item)}
+      {...(href(entry) !== undefined && {
           // Focus stays in the input, which takes the keys that move between items and choose one.
-          render: <a href={itemHref(entry.item)} tabIndex={-1} />,
+          render: <a href={href(entry)} tabIndex={-1} />,
           // Base UI leaves a link's clicks to the browser, so a plain one is chosen here.
           onClick: (event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || entry.kind !== 'item') return;
             event.preventDefault();
             choose(entry);
           },
@@ -122,6 +143,7 @@ export function Combobox<Item>(props: ComboboxProps<Item>) {
 
   const list = (
     <>
+      {status !== undefined && <BaseCombobox.Status className="ml-combobox-empty">{status}</BaseCombobox.Status>}
       <BaseCombobox.Empty className="ml-combobox-empty">{empty}</BaseCombobox.Empty>
       <BaseCombobox.List className="ml-combobox-list">
         {props.groups
@@ -175,10 +197,10 @@ export function Combobox<Item>(props: ComboboxProps<Item>) {
             className="ml-combobox-input"
             autoFocus={autoFocus}
             onKeyDown={(event) => {
-              const entry = highlighted.current;
-              if (event.key !== 'Enter' || !withShortcutKey(event.nativeEvent) || entry?.kind !== 'item' || !itemHref) return;
+              const url = highlighted.current && href(highlighted.current);
+              if (event.key !== 'Enter' || !withShortcutKey(event.nativeEvent) || url === undefined) return;
               event.preventDefault();
-              window.open(itemHref(entry.item), '_blank', 'noopener');
+              window.open(url, '_blank', 'noopener');
             }}
           />
         </div>
