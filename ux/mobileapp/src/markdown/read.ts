@@ -1,8 +1,9 @@
 import { stripNoteLinks } from '@memorylab/core';
 import { formulaTokenizers, withBarsInFormulas, type FormulaToken } from '@memorylab/core/formulas';
-import { Marked, type Token, type TokenizerAndRendererExtension, type Tokens } from 'marked';
+import { Marked, Tokenizer, type Token, type TokenizerAndRendererExtension, type Tokens } from 'marked';
 
 import { clozeParts } from './cloze';
+import { linesOfList, withItemsIndented } from './listIndent';
 
 export type Marks = { bold?: true; italic?: true; strike?: true; underline?: true; code?: true; filled?: true };
 
@@ -48,6 +49,15 @@ const readerOf = (inNote: boolean) =>
       ),
     ],
     tokenizer: {
+      list(src) {
+        const lines = linesOfList(src);
+        const indented = lines && withItemsIndented(lines);
+        // False leaves it to marked.
+        if (!indented || indented.every((line, at) => line === lines[at])) return false;
+        const list = Tokenizer.prototype.list.call(this, indented.join('\n'));
+        // Marked goes on from the end of what it read, in the lines as they were.
+        return list ? { ...list, raw: lines.slice(0, list.raw.split('\n').length).join('\n') } : false;
+      },
       html(src) {
         if (!this.rules.block.html.test(src)) return undefined;
         const [raw] = UP_TO_BLANK_LINE.exec(src)!;
