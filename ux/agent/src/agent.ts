@@ -28,6 +28,7 @@ import type {
   ReadSource,
   SavedAs,
 } from './types';
+import { editedSince, losesUnread } from './wholeNote';
 
 export type RunCallbacks = {
   onToken?(token: string): void;
@@ -88,6 +89,9 @@ const MAX_QUIZ_QUESTIONS = 20;
 
 const NO_REPLY = 'Agent failed to generate a response';
 
+const SECOND_REWRITE =
+  "Nothing was put to the user: another call in this turn already changes this note's text. Put all of its text changes in one call, or make this one once the user has answered.";
+
 const normalizeQuestion = (text: string) =>
   text.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -100,8 +104,8 @@ const lastMessage = (state: AgentStateType) => state.messages[state.messages.len
 
 /**
  * The Study AI for one signed-in session: its tools read and write through storage, and threads are `thread` documents.
- * `writes` names the write tools the model is offered, or gives all or none. A `drafting` agent only drafts notes,
- * which save nothing, and is offered no other tool but reading the user's decks and tags.
+ * `writes` names the write tools the model is offered, or gives all or none. A `drafting` agent answers
+ * from the user's content too, but only drafts new notes, which saves nothing, and is offered no write tool.
  */
 export function createStudyAgent(
   context: AgentContext,
@@ -121,7 +125,7 @@ export function createStudyAgent(
         .map((tool) => (WRITE_TOOLS.has(tool.name) ? writing.find((candidate) => candidate.name === tool.name)! : tool))
         .filter((tool) => offered(tool.name));
   const definitions = tools.map((tool) => tool.definition);
-  const preset = drafting ? 'capture-agent' : 'agent';
+  const preset = drafting ? 'phone-agent' : 'agent';
 
   // One run goes at a time, as the screen allows one message in flight.
   let callbacks: RunCallbacks = {};
@@ -162,8 +166,8 @@ export function createStudyAgent(
       config.signal,
     );
     if (!toolCalls?.length) {
-      // Kept, an empty reply would end the thread's turn. A drafting turn's drafts show with its reply, even an empty one.
-      if (!content.trim() && !drafting) throw new Error(NO_REPLY);
+      // Kept, an empty reply would end the thread's turn. A turn's drafts show with its reply, even an empty one.
+      if (!content.trim() && !draftedSinceAsked(state.messages)) throw new Error(NO_REPLY);
       return { messages: [new AIMessage({ content })] };
     }
     return {
@@ -182,8 +186,10 @@ export function createStudyAgent(
   }
 
   /** Works out the turn's reviews, each on top of the changes before it, by making the changes in a batch it drops. */
-  async function reviewOf(calls: ToolCall[]): Promise<PendingReview> {
+  async function reviewOf(calls: ToolCall[], messages: BaseMessage[]): Promise<PendingReview> {
     const review: PendingReview = { calls: [], settled: {} };
+    // A later change of the same text would hold the earlier one, and make it even if the user declined that.
+    const rewritten = new Set<unknown>();
     staging.open();
     try {
       for (const call of calls) {
@@ -194,7 +200,22 @@ export function createStudyAgent(
           review.settled[call.id!] = `Tool error: ${refusal}`;
           continue;
         }
-        const plan = await operationPlan(staged, context, call.name, call.args);
+        let plan: OperationPlan;
+        try {
+          plan = await operationPlan(staged, context, call.name, call.args);
+        } catch (error) {
+          // A note can be edited as its change is worked out.
+          review.settled[call.id!] = `Tool error: Nothing was put to the user: ${messageOf(error)}`;
+          continue;
+        }
+        const { id, content } = plan.actions[0]?.payload ?? {};
+        const rewrites = call.name === 'update_note' && content !== undefined;
+        const wrong = losesUnread(messages, plan) ?? (rewrites && rewritten.has(id) ? SECOND_REWRITE : undefined);
+        if (wrong !== undefined) {
+          review.settled[call.id!] = `Tool error: ${wrong}`;
+          continue;
+        }
+        if (rewrites) rewritten.add(id);
         const args = argsShown(call.name, call.args, plan);
         const before = staging.size();
         // The user is shown that it changes nothing, so it must not come to change something by the time they approve it.
@@ -217,13 +238,13 @@ export function createStudyAgent(
   }
 
   async function reviewNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
-    return { pendingReview: await reviewOf(lastMessage(state).tool_calls ?? []) };
+    return { pendingReview: await reviewOf(lastMessage(state).tool_calls ?? [], state.messages) };
   }
 
   /** The reviews of a thread an earlier release left waiting, which kept none, or none when they can't be told apart now. */
   async function reviewLeft(state: AgentStateType): Promise<PendingReview> {
     const calls = lastMessage(state).tool_calls ?? [];
-    const review = await reviewOf(calls);
+    const review = await reviewOf(calls, state.messages);
     const writes = calls.filter((call) => WRITE_TOOLS.has(call.name));
     if (review.calls.length === writes.length) return review;
     const outdated = 'Tool error: Nothing was changed, as this was proposed before an update. Propose it again.';
@@ -311,6 +332,8 @@ export function createStudyAgent(
         const reviewed = shown.get(call.id!);
         const edits = overrides[call.id!];
         const args = { ...(reviewed?.args ?? call.args), ...edits };
+        const outdated = reviewed && (await editedSince(context, reviewed.plan));
+        if (outdated) throw new Error(outdated);
         const result: unknown = await tool.run.invoke({ id: call.id, name: call.name, args, type: 'tool_call' }, config);
         if (staging.size() > before) changed.add(call.id!);
         const answer =
@@ -532,7 +555,7 @@ export function createStudyAgent(
     const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
     const messages = (state.values?.messages ?? []) as BaseMessage[];
     const reply = [...messages].reverse().find((m) => m instanceof AIMessage && !m.tool_calls?.length);
-    return (reply?.content as string | undefined) || undefined;
+    return reply?.content as string | undefined;
   }
 
   type Outcome = { text: string; interrupted: boolean; stopped: boolean };
@@ -787,6 +810,12 @@ function draftIds(messages: BaseMessage[]): Set<string> {
     }
   }
   return ids;
+}
+
+function draftedSinceAsked(messages: BaseMessage[]): boolean {
+  let from = messages.length;
+  while (from > 0 && !(messages[from - 1] instanceof HumanMessage && messages[from - 1]!.content)) from--;
+  return draftIds(messages.slice(from)).size > 0;
 }
 
 function history(messages: BaseMessage[]): Message[] {

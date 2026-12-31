@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { AppState, Dimensions, Platform, StyleSheet, type AppStateStatus } from 'react-native';
 import { act, fireEvent, renderRouter, screen, within } from './test/router';
 
@@ -17,6 +18,7 @@ let db: Database;
 beforeEach(async () => {
   jest.useFakeTimers({ now: new Date('2026-03-01T09:00:00.000Z'), advanceTimers: true });
   db = await openAppDatabase();
+  db.run(sql`drop trigger if exists full_disk`);
   db.delete(content).run();
   await signedIn();
   setWindowSize(390, 844);
@@ -538,7 +540,7 @@ test('moving a deck to no topic lists it under Ungrouped', async () => {
   expect(within(section('Ungrouped')).getByText('Genetics')).toBeVisible();
 });
 
-test('deleting a deck removes it from the list and leaves its notes with no deck', async () => {
+test('deleting a deck removes it from the list and, unless asked otherwise, leaves its notes with no deck', async () => {
   seedLibrary();
   note('n-archived', 'Archived cell note', { topicId: 'd-cell', isArchived: true });
   note('n-other', 'Someone else’s note', { topicId: 'd-cell' }, other);
@@ -547,7 +549,8 @@ test('deleting a deck removes it from the list and leaves its notes with no deck
   await fireEvent.press(screen.getByRole('button', { name: 'Options for Cell Biology' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Delete deck…' }));
   expect(screen.getByRole('header', { name: 'Delete “Cell Biology”?' })).toBeVisible();
-  expect(screen.getByText(/Its 2 notes and their cards move to Ungrouped/)).toBeVisible();
+  expect(screen.getByText('What happens to its 2 notes?')).toBeVisible();
+  expect(screen.getByRole('radio', { name: 'Keep them' })).toBeChecked();
   await fireEvent.press(screen.getByRole('button', { name: 'Delete deck' }));
 
   expect(screen.queryByText('Cell Biology')).toBeNull();
@@ -557,6 +560,112 @@ test('deleting a deck removes it from the list and leaves its notes with no deck
   expect(getDocument(db, user.id, 'n-archived')?.topicId).toBeNull();
   expect(getDocument(db, user.id, 'n-ser')?.topicId).toBe('d-verbs');
   expect(getDocument(db, other, 'n-other')?.topicId).toBe('d-cell');
+});
+
+async function askToDelete(name: string) {
+  await fireEvent.press(screen.getByRole('button', { name: `Options for ${name}` }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck…' }));
+}
+
+test('a deck can be deleted with its notes, but for the archived ones', async () => {
+  seedLibrary();
+  note('n-archived', 'Archived cell note', { topicId: 'd-cell', isArchived: true });
+  note('n-other', 'Someone else’s note', { topicId: 'd-cell' }, other);
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await askToDelete('Cell Biology');
+
+  await fireEvent.press(screen.getByRole('radio', { name: 'Delete them too' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck and notes' }));
+
+  expect(screen.queryByText('Cell Biology')).toBeNull();
+  expect(getDocument(db, user.id, 'd-cell')).toBeUndefined();
+  expect(getDocument(db, user.id, 'n-mito')).toBeUndefined();
+  expect(getDocument(db, user.id, 'n-ribo')).toBeUndefined();
+  expect(getDocument(db, user.id, 'n-archived')).toMatchObject({ topicId: null, isArchived: true });
+  expect(getDocument(db, user.id, 'n-ser')?.topicId).toBe('d-verbs');
+  expect(getDocument(db, other, 'n-other')?.topicId).toBe('d-cell');
+});
+
+test('asking to delete a deck again has its notes kept again', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await askToDelete('Cell Biology');
+  await fireEvent.press(screen.getByRole('radio', { name: 'Delete them too' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck…' }));
+
+  expect(screen.getByRole('radio', { name: 'Keep them' })).toBeChecked();
+  expect(screen.getByRole('button', { name: 'Delete deck' })).toBeVisible();
+});
+
+test('the question of deleting a deck offers archiving it instead', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await askToDelete('Cell Biology');
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Archive instead' }));
+
+  expect(screen.queryByRole('header', { name: 'Delete “Cell Biology”?' })).toBeNull();
+  expect(getDocument(db, user.id, 'd-cell')).toMatchObject({ isArchived: true });
+  expect(getDocument(db, user.id, 'n-mito')?.topicId).toBe('d-cell');
+});
+
+test('archiving instead that fails says so and keeps the question open, and works on the next press', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await askToDelete('Cell Biology');
+  db.run(sql`create trigger full_disk before update on content when new.id = 'd-cell' begin select raise(fail, 'database or disk is full'); end`);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Archive instead' }));
+
+  expect(screen.getByText('Memory Lab couldn’t archive this deck. Nothing was changed. Try again.')).toBeVisible();
+  expect(screen.getByRole('header', { name: 'Delete “Cell Biology”?' })).toBeVisible();
+  expect(getDocument(db, user.id, 'd-cell')?.isArchived).not.toBe(true);
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press(screen.getByRole('button', { name: 'Archive instead' }));
+  expect(getDocument(db, user.id, 'd-cell')).toMatchObject({ isArchived: true });
+  expect(screen.queryByRole('header', { name: 'Delete “Cell Biology”?' })).toBeNull();
+});
+
+test('an archived deck is deleted without an offer to archive it', async () => {
+  seedLibrary();
+  updateDocument(db, user.id, 'd-cell', { isArchived: true });
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }));
+  await askToDelete('Cell Biology');
+
+  expect(screen.getByRole('radio', { name: 'Keep them' })).toBeChecked();
+  expect(screen.queryByRole('button', { name: 'Archive instead' })).toBeNull();
+});
+
+test('a deck with no notes is deleted without asking about them', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await askToDelete('Genetics');
+
+  expect(screen.getByText('It has no notes.')).toBeVisible();
+  expect(screen.queryByRole('radio')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck' }));
+
+  expect(getDocument(db, user.id, 'd-gen')).toBeUndefined();
+});
+
+test('a deletion that fails part-way says so and changes nothing, and works on the next press', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await askToDelete('Cell Biology');
+  await fireEvent.press(screen.getByRole('radio', { name: 'Delete them too' }));
+  db.run(sql`create trigger full_disk before update on content when new.id = 'n-ribo' begin select raise(fail, 'database or disk is full'); end`);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck and notes' }));
+
+  expect(screen.getByText('Memory Lab couldn’t delete this deck. Nothing was changed. Try again.')).toBeVisible();
+  expect(getDocument(db, user.id, 'd-cell')).toBeDefined();
+  expect(getDocument(db, user.id, 'n-mito')?.topicId).toBe('d-cell');
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete deck and notes' }));
+  expect(getDocument(db, user.id, 'd-cell')).toBeUndefined();
 });
 
 test('cancelling a deck’s deletion keeps it', async () => {
@@ -762,7 +871,7 @@ test('unarchiving a deck from the Archived list puts it back on Active', async (
   await fireEvent.press(screen.getByRole('button', { name: /^Unarchive deck/ }));
 
   expect(screen.queryByText('Genetics')).toBeNull();
-  expect(screen.getByText('Decks you archive will show here.')).toBeVisible();
+  expect(screen.getByText('Decks and notes you archive will show here.')).toBeVisible();
   expect(getDocument(db, user.id, 'd-gen')?.isArchived).toBe(false);
   await fireEvent.press(screen.getByRole('tab', { name: 'Active' }));
   expect(within(section('Biology')).getByText('Genetics')).toBeVisible();

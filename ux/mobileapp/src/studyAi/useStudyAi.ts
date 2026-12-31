@@ -1,4 +1,6 @@
 import type { Draft, DraftMark, Message } from '@memorylab/agent';
+import type { OpenDocument } from '@memorylab/agent/screenContext';
+import { followRun, starting, type Working } from '@memorylab/agent/steps';
 import { getDocument, type NoteFields } from '@memorylab/storage';
 import { useEffect, useRef, useState } from 'react';
 
@@ -6,16 +8,17 @@ import { useAuth } from '@/auth/AuthProvider';
 import { noteFields } from '@/capture/draft';
 import { appDatabase } from '@/storage/appDatabase';
 import { noteDraftOf, withMarks } from './draftNotes';
+import { readOpenDocument } from './openDocument';
 import type { StudyAiSession } from './session';
 
-/** A message on its way, and the reply streamed for it so far. */
-export type Sending = { message: string; reply: string };
+/** A message on its way, and how far its answer has got. */
+export type Sending = { message: string; working: Working };
 
 /**
  * Study AI's conversation on the screen: one thread, started by the first message, or `goOnIn` if the user still has
- * that one.
+ * that one. Each message is sent with the document it is `over`, if any, as that is then.
  */
-export function useStudyAi(goOnIn?: string | null) {
+export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument | null) {
   const auth = useAuth();
   const userId = auth.user?.id ?? null;
   const send = useRef(auth.authorizedFetch);
@@ -70,7 +73,7 @@ export function useStudyAi(goOnIn?: string | null) {
     inFlight.current = true;
     shown.current++;
     setFailed(null);
-    setSending({ message, reply: '' });
+    setSending({ message, working: starting });
     void run(session, message).finally(() => {
       inFlight.current = false;
     });
@@ -81,6 +84,9 @@ export function useStudyAi(goOnIn?: string | null) {
     let id = threadId;
     let ok = true;
     try {
+      const context = over && (await readOpenDocument(userId!, over).catch(() => null));
+      // Closed while the note settled: the message is in the field when Study AI opens there again.
+      if (!open.current) return;
       if (!id) {
         id = await session.agent.createThread('New thread');
         if (!open.current) {
@@ -91,9 +97,8 @@ export function useStudyAi(goOnIn?: string | null) {
         setThreadId(id);
         session.nameThread(id, message).catch(() => {});
       }
-      await session.agent.sendMessage(message, id, {
-        onToken: (token) => setSending((current) => current && { ...current, reply: current.reply + token }),
-      });
+      const { onToken, onStatus, onToolEnd } = followRun((working) => setSending({ message, working }));
+      await session.agent.sendMessage(message, id, { onToken, onStatus, onToolEnd, attachments: context?.attachments });
     } catch (error) {
       console.error('Study AI couldn’t answer.', error);
       ok = false;

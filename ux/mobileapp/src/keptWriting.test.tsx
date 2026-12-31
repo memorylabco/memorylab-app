@@ -623,7 +623,7 @@ describe('what is typed to Study AI', () => {
     await openStudyAi();
 
     expect(message()).toHaveDisplayValue('');
-    expect(screen.getByText('What do you want to remember?')).toBeVisible();
+    expect(screen.getByText('What do you want to ask or remember?')).toBeVisible();
   });
 });
 
@@ -656,7 +656,7 @@ describe('a Study AI draft being edited', () => {
 
     await killApp(db);
     await openStudyAi();
-    expect(screen.getByText('What do you want to remember?')).toBeVisible();
+    expect(screen.getByText('What do you want to ask or remember?')).toBeVisible();
     expect(formOpen()).toBeNull();
   });
 

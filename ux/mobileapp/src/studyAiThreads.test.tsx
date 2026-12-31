@@ -7,7 +7,7 @@ import { acceptIdToken, contentServer, network, speech, user, type AgentRequest,
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
-const QUESTION = 'What do you want to remember?';
+const QUESTION = 'What do you want to ask or remember?';
 const DAY = 24 * 60 * 60 * 1000;
 
 let db: Database;

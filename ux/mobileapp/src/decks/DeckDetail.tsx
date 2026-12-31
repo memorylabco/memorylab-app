@@ -10,8 +10,10 @@ import { BackIcon, MoreIcon, PlusIcon, ReviseIcon } from '@/components/icons';
 import { stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { cardKinds, textOf, titleOf } from '@/notes/notes';
+import { QuizMe } from '@/quiz/QuizMe';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
+import { StudyAiButton } from '@/studyAi/StudyAiButton';
 import { fonts, useColors } from '@/theme';
 import { DeckOptions } from './DeckOptions';
 import { readDeck, type DeckDetail as DeckContent } from './library';
@@ -196,22 +198,24 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
                   {title}
                 </Text>
               </View>
-              {wide && (
-                <>
-                  {optionsButton}
-                  <Button
-                    label="Note"
-                    variant="outline"
-                    icon={<PlusIcon color={colors.ink} size={16} />}
-                    onPress={addNote}
-                    style={styles.wideButton}
-                  />
-                  {!archived && (
-                    <Button label={reviseLabel} variant="accent" onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })} style={styles.wideButton} />
-                  )}
-                </>
-              )}
+              {wide && optionsButton}
             </View>
+
+            {wide && (
+              <View style={[styles.actions, styles.wideActions]}>
+                {!archived && (
+                  <Button label={reviseLabel} variant="accent" onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })} style={styles.wideButton} />
+                )}
+                <Button
+                  label="Note"
+                  variant="outline"
+                  icon={<PlusIcon color={colors.ink} size={16} />}
+                  onPress={addNote}
+                  style={styles.wideButton}
+                />
+                <QuizMe scope={{ kind: 'deck', deckId }} style={styles.wideButton} />
+              </View>
+            )}
 
             <View
               style={[
@@ -257,6 +261,8 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
                 />
               </View>
             )}
+            {!wide && <QuizMe scope={{ kind: 'deck', deckId }} />}
+            <StudyAiButton over={{ deck: deckId }} />
 
             {notes.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters} contentContainerStyle={styles.chips}>
@@ -401,6 +407,10 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     gap: 10,
+  },
+  // Beside the deck list, the title and these don't fit in one row.
+  wideActions: {
+    flexWrap: 'wrap',
   },
   stackedActions: {
     flexDirection: 'column',

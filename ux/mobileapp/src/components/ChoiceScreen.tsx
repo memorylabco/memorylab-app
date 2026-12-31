@@ -1,16 +1,17 @@
 import { useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Choices, type Choice } from '@/components/Choices';
 import { goBack } from '@/components/goBack';
-import { BackIcon, CheckIcon } from '@/components/icons';
+import { BackIcon } from '@/components/icons';
 import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 
 type Props<T> = {
   title: string;
   text: string;
-  choices: readonly { value: T; label: string; description?: string }[];
+  choices: readonly Choice<T>[];
   chosen: T | undefined;
   onChoose: (value: T) => void;
   message?: string;
@@ -35,36 +36,7 @@ export function ChoiceScreen<T>({ title, text, choices, chosen, onChoose, messag
             {message}
           </Text>
         )}
-        <View
-          accessibilityRole="radiogroup"
-          accessibilityLabel={title}
-          style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
-        >
-          {choices.map(({ value, label, description }, index) => {
-            const checked = value === chosen;
-            return (
-              <Pressable
-                key={label}
-                accessibilityRole="radio"
-                accessibilityLabel={label}
-                accessibilityHint={description}
-                accessibilityState={{ checked }}
-                onPress={() => onChoose(value)}
-                style={[
-                  styles.row,
-                  { backgroundColor: checked ? colors.picked : colors.card },
-                  index > 0 && { borderTopWidth: 1, borderTopColor: colors.divider },
-                ]}
-              >
-                <View style={styles.rowText}>
-                  <Text style={[styles.rowLabel, { color: colors.ink }]}>{label}</Text>
-                  {description && <Text style={[styles.description, { color: colors.secondary }]}>{description}</Text>}
-                </View>
-                {checked && <CheckIcon color={colors.ink} />}
-              </Pressable>
-            );
-          })}
-        </View>
+        <Choices label={title} choices={choices} chosen={chosen} onChoose={onChoose} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -77,9 +49,4 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
   text: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
   message: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 12 },
-  card: { borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
-  row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8 },
-  rowText: { flex: 1, gap: 2 },
-  rowLabel: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
-  description: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
 });

@@ -1,0 +1,343 @@
+import { QUIZ_MODES, quizProgress, type QuizAnswer, type QuizMaterial, type QuizMode, type QuizScope } from '@memorylab/agent/quiz';
+import { quizMaterial } from '@memorylab/agent/quizMaterial';
+import type { Database } from '@memorylab/storage';
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
+import { useState, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import type { NoteDraft } from '@/capture/draft';
+import { useConnectivity } from '@/capture/useConnectivity';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { goBack } from '@/components/goBack';
+import { CloseIcon } from '@/components/icons';
+import { useKeyboardLift } from '@/components/keyboardLift';
+import { barText } from '@/components/largeText';
+import { Notices } from '@/components/Notices';
+import { Text } from '@/components/Text';
+import { Button } from '@/decks/ui';
+import { appDatabase } from '@/storage/appDatabase';
+import { useUserId } from '@/storage/useContent';
+import { fonts, useColors } from '@/theme';
+import { notePlace, writingLeft } from '@/writing/keptWriting';
+import { outcomeColor } from './outcomeColor';
+import { QuestionBody } from './QuestionBody';
+import { QuizResults } from './QuizResults';
+import { scopeOf } from './quizOn';
+import { useQuiz } from './useQuiz';
+
+/** What the scope covers, with a note as its form holds it, saved or not. */
+function covered(db: Database, userId: string, scope: QuizScope | undefined) {
+  if (!scope) return null;
+  const left = scope.kind === 'note' ? writingLeft<{ draft: NoteDraft }>(db, userId, notePlace(scope.noteId)) : undefined;
+  const shown = left && scope.kind === 'note' ? { id: scope.noteId, title: left.draft.title, content: left.draft.content } : undefined;
+  return quizMaterial(db, userId, scope, shown) ?? null;
+}
+
+/** A quiz over the screen it was opened from. */
+export function QuizScreen() {
+  const params = useLocalSearchParams<{ scope?: string }>();
+  const [scope] = useState(() => scopeOf(params.scope));
+  const [round, setRound] = useState(0);
+  return <Round key={round} scope={scope} onAgain={() => setRound(round + 1)} />;
+}
+
+function Round({ scope, onAgain }: { scope: QuizScope | undefined; onAgain(): void }) {
+  const userId = useUserId();
+  const [material] = useState(() => covered(appDatabase(), userId, scope));
+  return scope && material ? <Quiz scope={scope} material={material} onAgain={onAgain} /> : <NothingToQuizOn />;
+}
+
+function useClose() {
+  const router = useRouter();
+  return () => goBack(router, '/');
+}
+
+function NothingToQuizOn() {
+  const colors = useColors();
+  const close = useClose();
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={styles.nothing}>
+        <Text accessibilityRole="header" style={[styles.nothingTitle, { color: colors.ink }]}>
+          Nothing to quiz on
+        </Text>
+        <Text style={[styles.text, { color: colors.body }]}>
+          There’s nothing here to quiz you on yet. Write some notes, then try again.
+        </Text>
+        <Button label="Close" variant="accent" onPress={close} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function Quiz({ scope, material, onAgain }: { scope: QuizScope; material: QuizMaterial; onAgain(): void }) {
+  const colors = useColors();
+  const close = useClose();
+  const aboveKeyboard = useKeyboardLift();
+  const offline = useConnectivity() === 'offline';
+  const quiz = useQuiz(scope, material);
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const [ending, setEnding] = useState(false);
+  const { questions, answers, index, finished, losing } = quiz;
+  const askThen = (leave: () => void) => (losing ? setLeaving(() => leave) : leave());
+
+  usePreventRemove(losing !== undefined && !ending, ({ repeat }) => setLeaving(() => repeat));
+
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
+      <View style={[styles.screen, { paddingBottom: aboveKeyboard.lift }]} onLayout={aboveKeyboard.onLayout}>
+        <View style={[styles.header, { borderColor: colors.border }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="End quiz"
+            onPress={() => askThen(close)}
+            style={[styles.close, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <CloseIcon color={colors.ink} />
+          </Pressable>
+          <Text {...barText} accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
+            {`${material.title} · ${material.from}`}
+          </Text>
+        </View>
+        {offline && (
+          <Notice>The quiz needs a connection. It carries on when you’re back online.</Notice>
+        )}
+        {quiz.failed ? (
+          <View style={styles.state}>
+            <Text accessibilityRole="alert" style={[styles.text, { color: colors.ink }]}>
+              Study AI couldn’t write a quiz from these notes. Try again in a moment.
+            </Text>
+            <Button label="Try again" variant="accent" disabled={offline} onPress={quiz.askAgain} />
+          </View>
+        ) : !questions ? (
+          <View accessible accessibilityRole="progressbar" accessibilityLabel="Writing questions from your notes…" style={styles.writing}>
+            <ActivityIndicator color={colors.secondary} />
+            <Text style={[styles.text, styles.writingText, { color: colors.secondary }]}>Writing questions from your notes…</Text>
+          </View>
+        ) : (
+          <>
+            {finished ? (
+              <QuizResults quiz={quiz} questions={questions} offline={offline} onAgain={() => askThen(onAgain)} onDone={() => askThen(close)}>
+                <Progress answers={answers} index={index} label="Quiz complete" tally={quizProgress(answers, index).tally} />
+              </QuizResults>
+            ) : (
+              // Each question starts at its top, with a dictation of its own.
+              <QuestionBody
+                key={index}
+                quiz={quiz}
+                question={questions[index]}
+                answer={answers[index]}
+                last={index === questions.length - 1}
+                offline={offline}
+                paused={leaving !== null && losing !== undefined}
+              >
+                <Modes mode={quiz.mode} onChange={quiz.setMode} />
+                <Progress
+                  answers={answers}
+                  index={index}
+                  label={`Question ${index + 1} of ${questions.length}`}
+                  tally={quizProgress(answers, index).tally ?? QUIZ_MODES.find(({ mode }) => mode === quiz.mode)!.formats}
+                />
+              </QuestionBody>
+            )}
+          </>
+        )}
+      </View>
+      {leaving && losing && (
+        <ConfirmDialog
+          icon={<CloseIcon color={colors.danger} size={24} />}
+          title="End this quiz?"
+          message={losing}
+          confirm="End quiz"
+          cancel="Keep going"
+          onConfirm={() => {
+            setEnding(true);
+            leaving();
+          }}
+          onCancel={() => setLeaving(null)}
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  const colors = useColors();
+  return (
+    <Notices>
+      <Text {...barText} accessibilityRole="alert" style={[styles.notice, { color: colors.ink, backgroundColor: colors.chip }]}>
+        {children}
+      </Text>
+    </Notices>
+  );
+}
+
+function Modes({ mode, onChange }: { mode: QuizMode; onChange(mode: QuizMode): void }) {
+  const colors = useColors();
+  return (
+    <View style={styles.modes}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Questions" style={[styles.switch, { backgroundColor: colors.sunken }]}>
+        {QUIZ_MODES.map((choice) => {
+          const checked = choice.mode === mode;
+          return (
+            <Pressable
+              key={choice.mode}
+              accessibilityRole="radio"
+              accessibilityLabel={choice.label}
+              accessibilityHint={choice.hint}
+              accessibilityState={{ checked }}
+              onPress={() => onChange(choice.mode)}
+              style={[styles.mode, checked && { backgroundColor: colors.card }]}
+            >
+              <Text {...barText} style={[styles.modeText, checked && styles.modeChosen, { color: checked ? colors.ink : colors.body }]}>{choice.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={[styles.hint, { color: colors.secondary }]}>{QUIZ_MODES.find((choice) => choice.mode === mode)!.hint}</Text>
+    </View>
+  );
+}
+
+function Progress({ answers, index, label, tally }: { answers: QuizAnswer[]; index: number; label: string; tally?: string }) {
+  const colors = useColors();
+  return (
+    <View style={styles.progress}>
+      <View style={styles.progressText}>
+        <Text style={[styles.progressLabel, { color: colors.secondary }]}>{label}</Text>
+        <Text style={[styles.progressLabel, { color: colors.secondary }]}>{tally}</Text>
+      </View>
+      <View accessible accessibilityRole="image" accessibilityLabel={quizProgress(answers, index).said} style={styles.segments}>
+        {answers.map(({ outcome }, i) => (
+          <View
+            key={i}
+            style={[
+              styles.segment,
+              { backgroundColor: outcome ? outcomeColor(colors, outcome) : i === index ? colors.ink : colors.border },
+            ]}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  close: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    flex: 1,
+    fontFamily: fonts.bodyBold,
+    fontSize: 15,
+  },
+  notice: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+  },
+  nothing: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 14,
+    padding: 24,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+  },
+  nothingTitle: {
+    fontFamily: fonts.display,
+    fontSize: 24,
+    lineHeight: 30,
+  },
+  text: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  state: {
+    gap: 14,
+    padding: 20,
+  },
+  writing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 20,
+  },
+  writingText: {
+    flex: 1,
+  },
+  modes: {
+    gap: 6,
+  },
+  switch: {
+    flexDirection: 'row',
+    gap: 3,
+    padding: 3,
+    borderRadius: 14,
+  },
+  mode: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  modeChosen: {
+    fontFamily: fonts.bodyBold,
+  },
+  hint: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  progress: {
+    gap: 8,
+  },
+  progressText: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: 12,
+  },
+  progressLabel: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+  },
+  segments: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  segment: {
+    flex: 1,
+    height: 8,
+    borderRadius: 4,
+  },
+});

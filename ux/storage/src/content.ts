@@ -5,9 +5,6 @@ import {
   mergedNote,
   mergedNotes,
   sameWriting,
-  searchRank,
-  searchTerms,
-  searchText,
   tagsText,
   withoutEscapes,
   lastEditAfter,
@@ -23,13 +20,12 @@ import {
   type SavedReview,
   type SchedulingSettings,
 } from '@memorylab/core';
-import { and, asc, count, desc, eq, inArray, isNull, lt, lte, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull, lt, lte, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 
 import { markUncleared } from './clearing';
 import type { Database } from './database';
 import { agentCheckpoints, agentCheckpointWrites, content, syncCheckpoints } from './schema';
-import { bestFirst, columnsHoldWords } from './search';
 
 export type NewDocument = Pick<ContentDocument, 'id' | 'userId' | 'contentType'> & Record<string, unknown>;
 
@@ -147,12 +143,25 @@ export function deleteDocument(db: Database, userId: string, id: string): void {
   updateDocument(db, userId, id, { _deleted: true });
 }
 
-// The deck's notes stay, with no deck, as on the web.
-export function deleteDeck(db: Database, userId: string, deckId: string): void {
-  deleteDocument(db, userId, deckId);
-  for (const doc of documents(db, userId, eq(content.topicId, deckId))) {
-    updateDocument(db, userId, doc.id, { topicId: null });
-  }
+/** What happens to a deck's notes as it is deleted. */
+export type DeckNotes = 'keep' | 'delete';
+
+/**
+ * Deletes the deck in one transaction. Its notes are kept, in no deck, or deleted, except archived ones, which are
+ * always kept, as the deck counts only the rest. It returns how many notes it kept or deleted, not counting archived ones.
+ */
+export function removeDeck(db: Database, userId: string, deckId: string, notes: DeckNotes): number {
+  return db.transaction((tx) => {
+    if (getDocument(tx, userId, deckId)?.contentType !== 'deck') throw new Error('This deck isn’t here any more.');
+    deleteDocument(tx, userId, deckId);
+    let counted = 0;
+    for (const note of documents(tx, userId, eq(content.contentType, 'note'), eq(content.topicId, deckId))) {
+      const archived = note.isArchived === true;
+      if (!archived) counted++;
+      updateDocument(tx, userId, note.id, notes === 'delete' && !archived ? { _deleted: true } : { topicId: null });
+    }
+    return counted;
+  });
 }
 
 function documents(db: Database, userId: string, ...conditions: SQL[]) {
@@ -340,70 +349,6 @@ export function noteCountsByDeck(db: Database, userId: string): DeckCount[] {
   return countByDeck(db, userId, isNote);
 }
 
-// Among equal matches, the latest edited comes first.
-const latestEdited = [desc(sql`json_extract(${content.document}, '$.updatedAt')`), asc(content.id)];
-
-const noteText = [content.titleLower, content.contentLower, content.tagsLower];
-const flashcardText = [content.frontLower, content.backLower];
-const clozeText = [content.clozeLower];
-
-/**
- * The notes that hold every word of the query, best matches first. A note is matched on its tags and its markdown, without the
- * editor's escapes, as the web's search does, and on its cards for the words the rest of it lacks: searchCards lists a card that holds every word.
- */
-export function searchNotes(db: Database, userId: string, query: string): ContentDocument[] {
-  const terms = searchTerms(query);
-  if (!terms.phrase) return allNotes(db, userId);
-  const withCards =
-    terms.words.length > 1
-      ? and(
-          columnsHoldWords([...noteText, ...flashcardText, ...clozeText], terms),
-          sql`${columnsHoldWords(flashcardText, terms)} is not true`,
-          sql`${columnsHoldWords(clozeText, terms)} is not true`,
-        )
-      : undefined;
-  return matching(db, userId, [...isNote, or(columnsHoldWords(noteText, terms), withCards)!], bestFirst(content.titleLower, noteText, terms));
-}
-
-function matching(db: Database, userId: string, conditions: SQL[], best: SQL[]) {
-  return db
-    .select({ document: content.document })
-    .from(content)
-    .where(and(eq(content.userId, userId), eq(content.deleted, false), ...conditions))
-    .orderBy(...best, ...latestEdited)
-    .all()
-    .map((row) => row.document);
-}
-
-export type CardMatch = { note: ContentDocument; card: 'flashcard' | 'cloze' };
-
-/** The flashcards and clozes that hold every word of the query, best matches first, each ranked by its own text. */
-export function searchCards(db: Database, userId: string, query: string): CardMatch[] {
-  const terms = searchTerms(query);
-  if (!terms.phrase) return [];
-  const text = (value: string | null) => searchText(value ?? '');
-  return db
-    .select({ note: content.document, front: content.frontLower, back: content.backLower, cloze: content.clozeLower })
-    .from(content)
-    .where(
-      and(
-        eq(content.userId, userId),
-        eq(content.deleted, false),
-        ...isNote,
-        or(columnsHoldWords(flashcardText, terms), columnsHoldWords(clozeText, terms)),
-      ),
-    )
-    .orderBy(...latestEdited)
-    .all()
-    .flatMap(({ note, front, back, cloze }) => [
-      { note, card: 'flashcard' as const, rank: searchRank(text(front), text(back), terms) },
-      { note, card: 'cloze' as const, rank: searchRank(text(cloze), '', terms) },
-    ])
-    .flatMap(({ rank, ...match }) => (rank === undefined ? [] : [{ match, rank }]))
-    .sort((a, b) => b.rank - a.rank)
-    .map(({ match }) => match);
-}
-
 /** Counts each deck's notes, as allNotes lists them. */
 export function noteCounts(db: Database, userId: string, deckIds: string[]): Map<string, number> {
   if (deckIds.length === 0) return new Map();
@@ -417,13 +362,6 @@ export function noteCounts(db: Database, userId: string, deckIds: string[]): Map
 }
 
 const isActiveDeck = [eq(content.contentType, 'deck'), eq(content.archived, false)];
-
-export function searchDecks(db: Database, userId: string, query: string): ContentDocument[] {
-  const terms = searchTerms(query);
-  if (!terms.phrase) return [];
-  const title = [content.titleLower];
-  return matching(db, userId, [...isActiveDeck, columnsHoldWords(title, terms)], bestFirst(content.titleLower, title, terms));
-}
 
 export function decks(db: Database, userId: string): ContentDocument[] {
   return documents(db, userId, ...isActiveDeck);
@@ -571,6 +509,10 @@ export function editNote(db: Database, userId: string, id: string, fields: NoteF
 
 export function archiveNote(db: Database, userId: string, id: string): ContentDocument {
   return updateDocument(db, userId, id, { isArchived: true });
+}
+
+export function restoreNote(db: Database, userId: string, id: string): ContentDocument {
+  return updateDocument(db, userId, id, { isArchived: false });
 }
 
 function withoutDueDate(reviewData: { nextReviewDate?: unknown } | null | undefined) {

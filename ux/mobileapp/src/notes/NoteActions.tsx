@@ -10,8 +10,13 @@ import { fonts, useColors } from '@/theme';
 type Props = {
   title: string;
   revising: boolean;
+  /** When the note next comes up, or why it doesn't. */
+  review?: string;
   onRevising(revising: boolean): void;
-  onArchive(): void;
+  archived: boolean;
+  /** Where the note went, once it was restored here. */
+  restored: string | null;
+  onArchived(archived: boolean): void;
   onDelete(): void;
 };
 
@@ -19,16 +24,20 @@ const couldNot = {
   stop: 'stop revising',
   resume: 'resume revising',
   archive: 'archive',
+  restore: 'restore',
   delete: 'delete',
 };
 
 type Action = keyof typeof couldNot;
 
-export function NoteActions({ title, revising, onRevising, onArchive, onDelete }: Props) {
+export function NoteActions({ title, revising, review, onRevising, archived, restored, onArchived, onDelete }: Props) {
   const colors = useColors();
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState<Action | null>(null);
+  const detail = review ?? (revising ? undefined : 'Not in revision');
   const toggle = revising ? 'stop' : 'resume';
+  const file = archived ? 'restore' : 'archive';
+  const fileLabel = archived ? 'Restore note' : 'Archive note';
   const attempt = (action: Action, change: () => void) => {
     try {
       change();
@@ -39,7 +48,7 @@ export function NoteActions({ title, revising, onRevising, onArchive, onDelete }
   };
   const failure = (action: Action) =>
     failed === action && (
-      <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+      <Text accessibilityRole="alert" style={[styles.said, { color: colors.ink, backgroundColor: colors.accentTint }]}>
         {`Memory Lab couldn’t ${couldNot[action]} this note. Try again.`}
       </Text>
     );
@@ -49,28 +58,32 @@ export function NoteActions({ title, revising, onRevising, onArchive, onDelete }
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={revising ? 'Stop revising' : 'Resume revising'}
+        accessibilityValue={{ text: detail }}
         onPress={() => attempt(toggle, () => onRevising(!revising))}
         style={[styles.item, { backgroundColor: colors.card, borderColor: colors.border }]}
       >
         <ReviseIcon color={colors.ink} size={20} />
         <View style={styles.text}>
           <Text style={[styles.label, { color: colors.ink }]}>{revising ? 'Stop revising' : 'Resume revising'}</Text>
-          {!revising && (
-            <Text style={[styles.detail, { color: colors.secondary }]}>Not in revision</Text>
-          )}
+          {detail && <Text style={[styles.detail, { color: colors.secondary }]}>{detail}</Text>}
         </View>
       </Pressable>
       {failure(toggle)}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Archive note"
-        onPress={() => attempt('archive', onArchive)}
+        accessibilityLabel={fileLabel}
+        onPress={() => attempt(file, () => onArchived(!archived))}
         style={[styles.item, { backgroundColor: colors.card, borderColor: colors.border }]}
       >
         <ArchiveIcon color={colors.ink} />
-        <Text style={[styles.label, { color: colors.ink }]}>Archive note</Text>
+        <Text style={[styles.label, { color: colors.ink }]}>{fileLabel}</Text>
       </Pressable>
-      {failure('archive')}
+      {failure(file)}
+      {restored && (
+        <Text accessibilityRole="alert" style={[styles.said, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+          {restored}
+        </Text>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Delete note…"
@@ -142,7 +155,7 @@ const styles = StyleSheet.create({
   danger: {
     fontFamily: fonts.bodyBold,
   },
-  saveFailed: {
+  said: {
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 18,

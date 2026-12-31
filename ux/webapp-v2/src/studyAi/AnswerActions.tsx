@@ -1,4 +1,5 @@
 import type { Message, ReadSource } from '@memorylab/agent';
+import { FIRST_SOURCES, readNotice } from '@memorylab/agent/sources';
 import { deckColor, type ContentDocument } from '@memorylab/core';
 import { formulasForNote } from '@memorylab/core/formulas';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -80,31 +81,16 @@ function Source({ userId, source, decks }: { userId: string; source: ReadSource;
   );
 }
 
-const FIRST_SOURCES = 6;
-
-/**
- * What the answer was given to read, each as it is now. Only the model knows what it drew on, so this says only
- * what it had.
- */
+/** What the answer was given to read, each as it is now. */
 function Sources({ userId, message, decks }: { userId: string; message: AnswerMessage; decks: ContentDocument[] }) {
   const [all, setAll] = useState(false);
-  const { read = [], looked, seenEarlier } = message;
-  const canUse = `It can also use ${seenEarlier ? 'what it saw earlier in this thread, and ' : ''}general knowledge.`;
-  if (!read.length) {
-    return (
-      <p className="study-ai-hint study-ai-read">
-        {looked
-          ? `Study AI looked through your notes for this answer, but read the text of none. ${canUse}`
-          : seenEarlier
-            ? 'Study AI read nothing new for this answer. It can use what it saw earlier in this thread, and general knowledge.'
-            : 'Study AI read none of your notes for this answer. It can use general knowledge.'}
-      </p>
-    );
-  }
+  const { read = [] } = message;
+  const notice = <p className="study-ai-hint study-ai-read">{readNotice(message)}</p>;
+  if (!read.length) return notice;
   const shown = all ? read : read.slice(0, FIRST_SOURCES);
   return (
     <div className="study-ai-read">
-      <p className="study-ai-hint study-ai-read">Study AI read the text of these for this answer. {canUse}</p>
+      {notice}
       <div className="study-ai-sources">
         {shown.map((source) => (
           <Source key={source.id} userId={userId} source={source} decks={decks} />

@@ -1,4 +1,5 @@
-import { StyleSheet, Text as NativeText, useWindowDimensions, type StyleProp, type TextProps, type TextStyle } from 'react-native';
+import type { ComponentProps } from 'react';
+import { StyleSheet, Text as NativeText, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
 
 const largestSize = 48;
 
@@ -14,6 +15,6 @@ export function useTextScale(style: StyleProp<TextStyle>): number {
 }
 
 /** Text that grows with the phone's text size, titles less than the rest, as iOS's own do. */
-export function Text(props: TextProps) {
+export function Text(props: ComponentProps<typeof NativeText>) {
   return <NativeText maxFontSizeMultiplier={largestScale(props.style)} {...props} />;
 }

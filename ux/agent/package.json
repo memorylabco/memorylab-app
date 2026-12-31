@@ -14,9 +14,13 @@
     "./changes": "./src/changes.ts",
     "./quiz": "./src/quiz/index.ts",
     "./quizMaterial": "./src/quiz/quizMaterial.ts",
+    "./screenContext": "./src/screenContext.ts",
+    "./sources": "./src/sources.ts",
+    "./steps": "./src/steps.ts",
     "./textEdits": "./src/textEdits.ts",
     "./test/extensionThread.json": "./src/test/extensionThread.json",
-    "./test/fakeAiEndpoint": "./src/test/fakeAiEndpoint.ts"
+    "./test/fakeAiEndpoint": "./src/test/fakeAiEndpoint.ts",
+    "./test/phoneThread.json": "./src/test/phoneThread.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",

@@ -1,4 +1,5 @@
 import type { OperationAction } from './types';
+import { wordsRemoved } from './textEdits';
 
 export type ChangeIcon = 'add' | 'edit' | 'move' | 'tag' | 'archive' | 'delete';
 
@@ -11,6 +12,8 @@ const hashtags = (value: unknown) => list(value).map((tag) => `#${tag}`).join(',
 const notes = (count: unknown, label: string) =>
   typeof count === 'number' ? `${count} note${count === 1 ? '' : 's'}` : label;
 
+const removing = (count: number) => (count > 0 ? `, removing ${count} word${count === 1 ? '' : 's'}` : '');
+
 /** How the review card shows each write tool's change; the agent is offered only the write tools named here. */
 export const changeLines: Record<string, (action: OperationAction) => ChangeLine> = {
   create_note: ({ payload = {} }) => ({
@@ -20,10 +23,10 @@ export const changeLines: Record<string, (action: OperationAction) => ChangeLine
     tail: payload.deckTitle ? ` in ${text(payload.deckTitle)}` : ', not in a deck',
     detail: hashtags(payload.tags) || undefined,
   }),
-  update_note: ({ label, payload = {} }) => {
+  update_note: ({ label, payload = {}, before = {} }) => {
     const parts = [
       payload.title !== undefined ? `Rename to “${text(payload.title)}”` : '',
-      payload.content !== undefined ? 'Change its text' : '',
+      payload.content !== undefined ? `Change its text${removing(wordsRemoved(text(before.content), text(payload.content)))}` : '',
       list(payload.addTags).length ? `Add ${hashtags(payload.addTags)}` : '',
       list(payload.removeTags).length ? `Remove ${hashtags(payload.removeTags)}` : '',
     ];

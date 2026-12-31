@@ -202,7 +202,7 @@ test('an archived note is kept but leaves its deck', async () => {
   expect(documentsToPush(db, user.id).map((doc) => doc.id)).toContain('n-mito');
 });
 
-test('an archived note leaves search', async () => {
+test('a note archived from search is still found there, marked as archived', async () => {
   seed();
   await renderRouter('./src/app', { initialUrl: '/search' });
   await fireEvent.changeText(screen.getByLabelText('Search notes'), 'mito');
@@ -212,6 +212,7 @@ test('an archived note leaves search', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Archive note' }));
 
   await waitFor(() => expect(screen).toHavePathname('/search'));
+  expect(await screen.findByRole('link', { name: 'Mitochondria, archived' })).toHaveTextContent(/Cell Biology · Archived$/);
   expect(screen.queryByRole('link', { name: 'Mitochondria' })).toBeNull();
 });
 
@@ -256,6 +257,53 @@ test('a stopped note revised again is due the next local day', async () => {
 
   await waitFor(() => expect(storedNote()?.reviewData).toEqual({ ...stoppedReviewData, nextReviewDate: startOfTomorrow() }));
   expect(screen.getByRole('button', { name: 'Stop revising' })).toBeVisible();
+});
+
+/** A local time `days` days from today. */
+const inDays = (days: number, hour = 9) => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour).toISOString();
+};
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const in60Days = new Date(inDays(60));
+
+test.each([
+  ['overdue', inDays(-3), 'Next review today'],
+  ['due this evening', inDays(0, 23), 'Next review today'],
+  ['due tomorrow', inDays(1), 'Next review tomorrow'],
+  ['due in 12 days', inDays(12), 'Next review in 12 days'],
+  ['due in 60 days', in60Days.toISOString(), new RegExp(`^Next review ${in60Days.getDate()} ${months[in60Days.getMonth()]}`)],
+])('a note %s says when its next review is, to a screen reader too', async (_, nextReviewDate, said) => {
+  createDocument(db, { id: 'd-cell', userId: user.id, contentType: 'deck', title: 'Cell Biology' });
+  pulled({ ...mitochondria, reviewData: { ...reviewData, nextReviewDate } });
+  await openNote();
+
+  expect(screen.getByText(said)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Stop revising', value: { text: said } })).toBeVisible();
+});
+
+test('a note says it is out of revision once stopped, and when it comes back once resumed', async () => {
+  seed();
+  await openNote();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
+  expect(screen.getByRole('button', { name: 'Resume revising', value: { text: 'Not in revision' } })).toBeVisible();
+  expect(screen.queryByText(/^Next review/)).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Resume revising' }));
+  expect(screen.getByText('Next review tomorrow')).toBeVisible();
+});
+
+test.each([
+  ['an archived note', { note: { isArchived: true }, deck: {} }, 'Not in revision while archived'],
+  ['a note in an archived deck', { note: {}, deck: { isArchived: true } }, 'Not in revision while its deck is archived'],
+])('%s says it is not in revision', async (_, fields, said) => {
+  createDocument(db, { id: 'd-cell', userId: user.id, contentType: 'deck', title: 'Cell Biology', ...fields.deck });
+  pulled({ ...mitochondria, ...fields.note });
+  await openNote();
+
+  expect(screen.getByText(said)).toBeVisible();
+  expect(screen.queryByText(/^Next review/)).toBeNull();
 });
 
 const fullDisk = sql`create trigger full_disk before update on content begin select raise(fail, 'database or disk is full'); end`;

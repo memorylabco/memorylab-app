@@ -20,7 +20,6 @@ import {
   decks,
   decksByTopic,
   deleteAgentThread,
-  deleteDeck,
   deleteDocument,
   documentsToPush,
   dueNotes,
@@ -47,6 +46,7 @@ import {
   readingConnections,
   recordReviewDay,
   removeConnection,
+  removeDeck,
   restoreConnection,
   removeUserData,
   resumeRevising,
@@ -57,8 +57,8 @@ import {
   saveConnection,
   saveRating,
   saveThreadCheckpoint,
+  search,
   searchCards,
-  searchDecks,
   searchNotes,
   settings,
   skipOnboarding,
@@ -76,14 +76,13 @@ import {
 import { archiveContent } from '../archive/archiveContent';
 import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
 import { deckContent, deckSearch } from '../decks/deckContent';
-import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck } from '../decks/deckWrites';
+import { archiveDeck, colourDeck, createDeck, moveDeck, renameDeck } from '../decks/deckWrites';
 import { frameContent } from '../frame/frameContent';
 import { noteState } from '../notes/noteState';
 import { saveNoteText } from '../notes/noteText';
 import { saveExtractedNotes } from '../pages/extract/extractStore';
 import { archivePage, deletePage, movePage, pageFamily, restorePages, savePageText, unarchivePage } from '../pages/pageStore';
 import { saveCardFields } from '../revision/cardFields';
-import { search } from '../search/searchContent';
 import { studyAiThreads } from '../studyAi/threads';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
@@ -136,7 +135,6 @@ export const reads = {
   reviews,
   search,
   searchCards,
-  searchDecks,
   searchNotes,
   settings,
   signedOutAccounts,
@@ -169,7 +167,6 @@ export const writes = {
   createNote,
   createOnboardingDecks,
   deleteAgentThread,
-  deleteDeck,
   deleteDocument,
   deleteNotes,
   deletePage,

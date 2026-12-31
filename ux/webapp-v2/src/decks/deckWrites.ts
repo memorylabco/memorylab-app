@@ -1,9 +1,5 @@
-import { withDeckColor, type ContentDocument } from '@memorylab/core';
+import { topicPaths, withDeckColor, type ContentDocument, type TopicLike } from '@memorylab/core';
 import { createDocument, getDocument, topics, updateDocument, type Database } from '@memorylab/storage';
-import { content } from '@memorylab/storage/schema';
-import { and, eq } from 'drizzle-orm';
-
-import { topicPaths, type TopicLike } from '../frame/topicPaths';
 
 /** A topic you have by its id, a new one to make, or none. */
 export type TopicPick = string | null | { newId: string; title: string };
@@ -74,29 +70,4 @@ export function moveDeck(db: Database, userId: string, deckId: string, topic: To
 export function archiveDeck(db: Database, userId: string, deckId: string, archived: boolean): ContentDocument {
   storedDeck(db, userId, deckId);
   return updateDocument(db, userId, deckId, { isArchived: archived });
-}
-
-export type DeckNotes = 'keep' | 'delete';
-
-/**
- * Deletes the deck. Its notes are kept, in no deck, or deleted, except archived ones, which are always kept, as the
- * deck counts only the rest. It returns how many notes it kept or deleted, not counting archived ones.
- */
-export function removeDeck(db: Database, userId: string, deckId: string, notes: DeckNotes): number {
-  storedDeck(db, userId, deckId);
-  updateDocument(db, userId, deckId, { _deleted: true });
-  const inDeck = db
-    .select({ document: content.document })
-    .from(content)
-    .where(
-      and(eq(content.userId, userId), eq(content.deleted, false), eq(content.contentType, 'note'), eq(content.topicId, deckId)),
-    )
-    .all();
-  let counted = 0;
-  for (const { document: note } of inDeck) {
-    const archived = note.isArchived === true;
-    if (!archived) counted++;
-    updateDocument(db, userId, note.id, notes === 'delete' && !archived ? { _deleted: true } : { topicId: null });
-  }
-  return counted;
 }

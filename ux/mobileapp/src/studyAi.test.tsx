@@ -1,4 +1,4 @@
-import { type Database } from '@memorylab/storage';
+import { createDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
 
@@ -7,7 +7,7 @@ import { acceptIdToken, contentServer, network, setOffline, speech, user, type A
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
-const QUESTION = 'What do you want to remember?';
+const QUESTION = 'What do you want to ask or remember?';
 
 let db: Database;
 
@@ -116,20 +116,99 @@ test('a formula or a table’s row being written shows once it is whole', async 
   await act(async () => reply.release());
 });
 
-test('Study AI only drafts notes: it asks under the capture-agent preset, offering only decks, tags and draft_note', async () => {
-  model(() => ({ tokens: ['For now I can add notes.'] }));
+const call = (name: string, args: Record<string, unknown>) => [{ id: 'call_1', name, arguments: JSON.stringify(args) }];
+
+test('it asks under the phone-agent preset, offering the tools that read notes and draft_note, and none that changes a note', async () => {
+  model(() => ({ tokens: ['Plants make sugar from light.'] }));
   await openStudyAi();
 
   await send('What is photosynthesis?');
 
-  expect(await screen.findByText('For now I can add notes.')).toBeVisible();
+  expect(await screen.findByText('Plants make sugar from light.')).toBeVisible();
   expect(asked).toEqual([
     expect.objectContaining({
-      preset: 'capture-agent',
-      tools: ['get_decks', 'get_tags', 'draft_note'],
+      preset: 'phone-agent',
+      tools: [
+        'search_notes',
+        'get_topics',
+        'get_decks',
+        'get_pages',
+        'get_notes_by_topic',
+        'get_notes_by_deck',
+        'get_notes_by_id',
+        'get_tags',
+        'find_related_notes',
+        'draft_note',
+      ],
       messages: [expect.objectContaining({ role: 'user', content: 'What is photosynthesis?' })],
     }),
   ]);
+});
+
+test('while it works, it says what it has done and is doing', async () => {
+  createDocument(db, { id: 'n-osmosis', userId: user.id, contentType: 'note', title: 'Osmosis', content: 'Water crosses a membrane.', tags: [] });
+  const answer = held();
+  network.agent = ({ messages }) => {
+    const last = messages.at(-1)!;
+    if (last.role !== 'tool') return { toolCalls: call('search_notes', { query: 'osmosis' }) };
+    return { tokens: [], until: answer.until };
+  };
+  await openStudyAi();
+
+  await send('What do my notes say about osmosis?');
+
+  expect(await screen.findByText('Searched your notes')).toBeVisible();
+  expect(screen.getByText('Thinking…')).toBeVisible();
+  await act(async () => answer.release());
+});
+
+test('a question is answered from the notes on the phone, and the steps to it go', async () => {
+  createDocument(db, { id: 'n-osmosis', userId: user.id, contentType: 'note', title: 'Osmosis', content: 'Water crosses a membrane.', tags: [] });
+  network.agent = ({ messages }) => {
+    const last = messages.at(-1)!;
+    if (last.role !== 'tool') return { toolCalls: call('search_notes', { query: 'osmosis' }) };
+    return { tokens: [last.content!.includes('Water crosses a membrane.') ? 'Your note says water crosses a membrane.' : 'Nothing.'] };
+  };
+  await openStudyAi();
+
+  await send('What do my notes say about osmosis?');
+
+  expect(await screen.findByText('Your note says water crosses a membrane.')).toBeVisible();
+  await waitFor(() => expect(screen.queryByText('Searched your notes')).toBeNull());
+});
+
+test('asked which notes relate to one, it finds them by meaning and says so while it does', async () => {
+  createDocument(db, { id: 'n-osmosis', userId: user.id, contentType: 'note', title: 'Osmosis', content: 'Water crosses a membrane.', tags: [] });
+  createDocument(db, { id: 'n-diffusion', userId: user.id, contentType: 'note', title: 'Diffusion', content: 'Particles spread out.', tags: [] });
+  network.nearest = () => ['n-diffusion'];
+  const search = held();
+  network.heldPath = { path: '/notes/related', until: search.until };
+  network.agent = ({ messages }) => {
+    const last = messages.at(-1)!;
+    if (last.role !== 'tool') return { toolCalls: call('find_related_notes', { anchorIds: ['n-osmosis'] }) };
+    return { tokens: [last.content!.includes('Diffusion') ? 'Diffusion is close in meaning.' : 'None.'] };
+  };
+  await openStudyAi();
+
+  await send('Which notes relate to Osmosis?');
+
+  expect(await screen.findByText('Finding related notes…')).toBeVisible();
+  await act(async () => search.release());
+  expect(await screen.findByText('Diffusion is close in meaning.')).toBeVisible();
+});
+
+test('the welcome says it answers questions as well as drafts notes, and gives an example of each', async () => {
+  createDocument(db, { id: 'n-osmosis', userId: user.id, contentType: 'note', title: 'Osmosis', content: 'Water crosses a membrane.', tags: [] });
+  model((message) => ({ tokens: [`Heard: ${message}`] }));
+
+  await openStudyAi();
+
+  expect(screen.getByText(/Ask about your notes, or anything you’re studying\./)).toBeVisible();
+  expect(screen.getByText(/nothing is added to your notes until you save it/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add the word ubiquitous' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'How do vaccines train the immune system?' })).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'What do my notes say about Osmosis?' }));
+  expect(await screen.findByText('Heard: What do my notes say about Osmosis?')).toBeVisible();
 });
 
 test('a later message continues the same thread', async () => {

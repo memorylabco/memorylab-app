@@ -1,3 +1,4 @@
+import type { SearchGroup, SearchHit, SearchResults } from '@memorylab/storage';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -8,7 +9,6 @@ import { PageIcon, StudyAIIcon } from '../components/icons';
 import { shortcutKeyLabel } from '../frame/shortcuts';
 import { useQuery } from '../storage/StorageProvider';
 import { Marked } from './Marked';
-import type { SearchGroup, SearchHit, SearchResults } from './searchContent';
 import '../components/dialog.css';
 import './Search.css';
 

@@ -1,5 +1,8 @@
-import type { Message } from '@memorylab/agent';
-import { getDocument, type Database } from '@memorylab/storage';
+import type { Message, ReadSource } from '@memorylab/agent';
+import { linkedToo, type OpenDocument } from '@memorylab/agent/screenContext';
+import type { Working } from '@memorylab/agent/steps';
+import { editedAtOf } from '@memorylab/core';
+import { allNotes, getDocument, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
@@ -10,23 +13,38 @@ import { DictateButton, DictationBar, PillButton } from '@/capture/parts';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { useDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
-import { ChevronDownIcon, CloseIcon } from '@/components/icons';
+import { CheckIcon, ChevronDownIcon, CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, useLargeText } from '@/components/largeText';
 import { Notices } from '@/components/Notices';
 import { largestScale, Text } from '@/components/Text';
 import { QuizResult } from '@/quiz/QuizResult';
-import { useContent } from '@/storage/useContent';
+import { appDatabase } from '@/storage/appDatabase';
+import { useContent, useUserId } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
-import { messagePlace, newNotePlace, threadsWithDraftsLeft, writingLeft } from '@/writing/keptWriting';
+import { newNotePlace, threadsWithDraftsLeft, writingLeft } from '@/writing/keptWriting';
 import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
 import { Drafts } from './Drafts';
 import { replacedDrafts } from './draftNotes';
+import { messagePlaceOver, useOpenDocument } from './openDocument';
+import { Sources } from './Sources';
 import { ThreadList } from './ThreadList';
 import { useStudyAi, type StudyAi } from './useStudyAi';
 
-const EXAMPLES = ['Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine', 'How vaccines train the immune system'];
+const EXAMPLES = ['How do vaccines train the immune system?', 'Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine'];
+
+// A longer title makes a button too long to read at a glance.
+const LONGEST_TITLE = 32;
+
+/** A question about the note edited last, whose answer is the user's own, or none until they have one to ask about. */
+function ownExample(db: Database, userId: string): string[] {
+  const titles = allNotes(db, userId)
+    .sort((a, b) => editedAtOf(b) - editedAtOf(a))
+    .map((note) => String(note.title ?? '').trim());
+  const title = titles.find((title) => title && title.length <= LONGEST_TITLE);
+  return title ? [`What do my notes say about ${title}?`] : [];
+}
 
 type MessageWriting = { threadId: string | null; text: string };
 
@@ -35,15 +53,17 @@ const noteLeft = (db: Database, userId: string) => writingLeft(db, userId, newNo
 const threadWithDraftLeft = (db: Database, userId: string) =>
   threadsWithDraftsLeft(db, userId).find((id) => getDocument(db, userId, id));
 
-/** Study AI opened from +, which drafts notes from what the user tells it. */
-export function StudyAiScreen() {
+/** Study AI, which answers questions from the user's notes, and drafts notes from what they tell it. Opened over a note, a deck or a page, it reads that too. */
+export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const colors = useColors();
   const large = useLargeText();
   const router = useRouter();
-  const left = useWritingLeft<MessageWriting>(messagePlace);
+  const place = messagePlaceOver(over);
+  const left = useWritingLeft<MessageWriting>(place);
   const draftLeftIn = useContent(threadWithDraftLeft);
-  const [goOnIn] = useState(draftLeftIn ?? left?.threadId);
-  const ai = useStudyAi(goOnIn);
+  const [goOnIn] = useState((over ? undefined : draftLeftIn) ?? left?.threadId);
+  const ai = useStudyAi(goOnIn, over);
+  const reading = useOpenDocument(over);
   const unfinishedNote = useContent(noteLeft);
   const offline = useConnectivity() === 'offline';
   const aboveKeyboard = useKeyboardLift();
@@ -54,7 +74,7 @@ export function StudyAiScreen() {
   // A message on its way is kept too, as its reply can fail to come.
   const writing = text.trim() ? text : (ai.sending?.message ?? '');
   const threadId = ai.ready ? ai.threadId : (goOnIn ?? null);
-  useKeepWriting(messagePlace, writing ? { threadId, text: writing } : null);
+  useKeepWriting(place, writing ? { threadId, text: writing } : null);
   const started = ai.history.length > 0 || ai.sending !== null;
   // A draft saved or removed changes the conversation's height too, but only new messages, or another thread, scroll it.
   const shownMessages = useRef('');
@@ -73,6 +93,13 @@ export function StudyAiScreen() {
 
   const sendField = () => {
     if (canSend && ai.send(text)) setText('');
+  };
+
+  const openSource = ({ id, page }: ReadSource) => {
+    dictation.stop();
+    // The note underneath may hold writing, and opening it again would leave nothing to go back to.
+    if (over?.id === id) goBack(router, '/');
+    else router.push({ pathname: page ? '/page/[id]' : '/note/[id]', params: { id } });
   };
 
   // A message whose reply failed goes back in the field to send again, unless the user has started another.
@@ -107,10 +134,17 @@ export function StudyAiScreen() {
         {offline && (
           <Notices>
             <Text {...barText} accessibilityRole="alert" style={[styles.offline, { color: colors.ink, backgroundColor: colors.chip }]}>
-              <Text style={styles.bold}>Offline.</Text> AI drafting is off. Write the note yourself, and it syncs when you’re
+              <Text style={styles.bold}>Offline.</Text> Study AI needs a connection. Write a note yourself, and it syncs when you’re
               back online.
             </Text>
           </Notices>
+        )}
+
+        {reading && !offline && !listing && (
+          <Text {...barText} numberOfLines={2} style={[styles.reading, { color: colors.secondary, borderColor: colors.border }]}>
+            Reading <Text style={[styles.bold, { color: colors.ink }]}>{reading.title}</Text>
+            {linkedToo(reading)}
+          </Text>
         )}
 
         <ScrollView
@@ -132,26 +166,9 @@ export function StudyAiScreen() {
               }}
             />
           ) : started ? (
-            <Conversation ai={ai} beforeEdit={dictation.stop} />
+            <Conversation ai={ai} beforeEdit={dictation.stop} onOpenSource={openSource} />
           ) : (
-            <View style={styles.welcome}>
-              <Text style={[styles.question, { color: colors.ink }]}>What do you want to remember?</Text>
-              <Text style={[styles.lead, { color: colors.secondary }]}>
-                Tell me a word, a fact or an idea. I’ll draft the note and its card, and nothing is added to your notes until you save it.
-              </Text>
-              <View style={styles.examples}>
-                {EXAMPLES.map((example) => (
-                  <PillButton
-                    key={example}
-                    label={example}
-                    variant="outline"
-                    disabled={!canSend}
-                    onPress={() => canSend && ai.send(example)}
-                    style={styles.example}
-                  />
-                ))}
-              </View>
-            </View>
+            <Welcome over={over} disabled={!canSend} onChoose={(example) => canSend && ai.send(example)} />
           )}
         </ScrollView>
 
@@ -168,7 +185,7 @@ export function StudyAiScreen() {
             <View style={[styles.composer, { borderColor: colors.border }]}>
               <TextInput
                 accessibilityLabel="Message"
-                placeholder="Tell Study AI what to remember"
+                placeholder="Ask, or say what to remember"
                 placeholderTextColor={colors.secondary}
                 multiline
                 maxFontSizeMultiplier={largestScale(styles.field)}
@@ -178,15 +195,17 @@ export function StudyAiScreen() {
               />
               <View style={styles.actions}>
                 <DictateButton dictation={dictation} />
-                <PillButton
-                  {...barText}
-                  label={unfinishedNote ? 'Continue your note' : 'Write it myself'}
-                  variant="plain"
-                  onPress={() => {
-                    if (dictation.listening) dictation.stop();
-                    router.replace('/capture');
-                  }}
-                />
+                {!over && (
+                  <PillButton
+                    {...barText}
+                    label={unfinishedNote ? 'Continue your note' : 'Write it myself'}
+                    variant="plain"
+                    onPress={() => {
+                      dictation.stop();
+                      router.replace('/capture');
+                    }}
+                  />
+                )}
                 <PillButton {...barText} label="Send" disabled={!canSend || !text.trim()} onPress={sendField} style={styles.send} />
               </View>
             </View>
@@ -194,6 +213,55 @@ export function StudyAiScreen() {
         )}
       </View>
     </SafeAreaView>
+  );
+}
+
+// What the welcome says over what is open, and offers to ask.
+const OVER = {
+  note: {
+    question: 'What do you want to know about this note?',
+    lead: 'I read it with each message, with the changes you haven’t saved and the notes it links to.',
+    examples: ['Explain this note', 'Which of my notes relate to this one?'],
+  },
+  deck: {
+    question: 'What do you want to know about this deck?',
+    lead: 'I know which deck you’re in, and read its notes when your question needs them.',
+    examples: ['What are the main ideas in this deck?', 'What is this deck missing?'],
+  },
+  page: {
+    question: 'What do you want to know about this page?',
+    lead: 'I read it with each message.',
+    examples: ['Explain this page', 'Which of my notes relate to this page?'],
+  },
+};
+
+function Welcome({ over, disabled, onChoose }: { over: OpenDocument | null; disabled: boolean; onChoose: (example: string) => void }) {
+  const colors = useColors();
+  const userId = useUserId();
+  // Read once, as finding it reads every note.
+  const [own] = useState(() => (over ? [] : ownExample(appDatabase(), userId)));
+  const about = over ? OVER[over.contentType] : undefined;
+  return (
+    <View style={styles.welcome}>
+      <Text style={[styles.question, { color: colors.ink }]}>{about?.question ?? 'What do you want to ask or remember?'}</Text>
+      <Text style={[styles.lead, { color: colors.secondary }]}>
+        {about?.lead ??
+          'Ask about your notes, or anything you’re studying. Or tell me a word, a fact or an idea to remember: I’ll draft ' +
+            'the note and its card, and nothing is added to your notes until you save it.'}
+      </Text>
+      <View style={styles.examples}>
+        {(about?.examples ?? [...own, ...EXAMPLES]).map((example) => (
+          <PillButton
+            key={example}
+            label={example}
+            variant="outline"
+            disabled={disabled}
+            onPress={() => onChoose(example)}
+            style={styles.example}
+          />
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -235,33 +303,46 @@ function ThreadTitle({
   );
 }
 
-function Conversation({ ai, beforeEdit }: { ai: StudyAi; beforeEdit(): void }) {
+function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdit(): void; onOpenSource(source: ReadSource): void }) {
   const colors = useColors();
   const replaced = replacedDrafts(ai.history);
   return (
     <View accessibilityLabel="Conversation" style={styles.conversation}>
-      {ai.history.map((message, index) =>
-        message.role === 'assistant' && message.drafts ? (
-          <View key={index} style={styles.drafted}>
+      {ai.history.map((message, index) => {
+        if (message.role !== 'assistant') return <Said key={index} message={message} />;
+        const { drafts } = message;
+        return (
+          <View key={index} style={styles.answer}>
             <Said message={message} />
-            <Drafts threadId={ai.threadId!} drafts={message.drafts} replaced={replaced} ai={ai} beforeEdit={beforeEdit} />
+            {(!drafts || message.read) && <Sources answer={message} onOpen={onOpenSource} />}
+            {drafts && <Drafts threadId={ai.threadId!} drafts={drafts} replaced={replaced} ai={ai} beforeEdit={beforeEdit} />}
           </View>
-        ) : (
-          <Said key={index} message={message} />
-        ),
-      )}
+        );
+      })}
       {ai.sending && (
         <>
           <Said message={{ role: 'user', content: ai.sending.message }} />
-          {ai.sending.reply ? (
-            <Said message={{ role: 'assistant', content: ai.sending.reply }} writing />
-          ) : (
-            <Text accessibilityRole="progressbar" style={[styles.thinking, { color: colors.secondary }]}>
-              Thinking…
-            </Text>
-          )}
+          <Steps working={ai.sending.working} />
+          {ai.sending.working.text !== '' && <Said message={{ role: 'assistant', content: ai.sending.working.text }} writing />}
         </>
       )}
+    </View>
+  );
+}
+
+function Steps({ working }: { working: Working }) {
+  const colors = useColors();
+  return (
+    <View accessibilityLiveRegion="polite" style={styles.steps}>
+      {working.steps.map((step, index) => (
+        <View key={index} style={styles.step}>
+          <CheckIcon color={colors.secondary} size={14} />
+          <Text style={[styles.stepText, { color: colors.secondary }]}>{step}</Text>
+        </View>
+      ))}
+      <Text accessibilityRole="progressbar" style={[styles.stepText, { color: colors.secondary }]}>
+        {working.current}…
+      </Text>
     </View>
   );
 }
@@ -319,6 +400,14 @@ const styles = StyleSheet.create({
   flipped: {
     transform: [{ rotate: '180deg' }],
   },
+  reading: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    paddingVertical: 8,
+    paddingHorizontal: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   offline: {
     fontFamily: fonts.body,
     fontSize: 13,
@@ -359,7 +448,7 @@ const styles = StyleSheet.create({
   conversation: {
     gap: 14,
   },
-  drafted: {
+  answer: {
     gap: 10,
   },
   user: {
@@ -375,7 +464,16 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
   },
-  thinking: {
+  steps: {
+    gap: 6,
+  },
+  step: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stepText: {
+    flexShrink: 1,
     fontFamily: fonts.body,
     fontSize: 14,
   },

@@ -1,19 +1,20 @@
-import { withDeckColor, type ContentDocument } from '@memorylab/core';
+import { topicPaths as titlePaths, withDeckColor, type ContentDocument } from '@memorylab/core';
 import {
   archivedDecks,
   createDocument,
   decks,
-  deleteDeck as deleteStoredDeck,
   getDocument,
   noteCountsByDeck,
   notesByDeck,
   notesDueToday,
   notesDueTodayByDeck,
   pageOutlines,
+  removeDeck,
   topics,
   updateDocument,
   type Database,
   type DeckCount,
+  type DeckNotes,
 } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 import { cardKinds } from '@/notes/notes';
@@ -27,19 +28,7 @@ const byTitle = (a: ContentDocument, b: ContentDocument) =>
   String(a.title ?? '').localeCompare(String(b.title ?? ''));
 
 export function topicPaths(all: ContentDocument[]) {
-  const byId = new Map(all.map((topic) => [topic.id, topic]));
-  const path = (topic: ContentDocument) => {
-    const titles = [String(topic.title ?? '')];
-    const seen = new Set([topic.id]);
-    let parent = byId.get(topic.parentId);
-    while (parent && !seen.has(parent.id)) {
-      titles.unshift(String(parent.title ?? ''));
-      seen.add(parent.id);
-      parent = byId.get(parent.parentId);
-    }
-    return titles.join(' › ');
-  };
-  return new Map(all.map((topic) => [topic.id, path(topic)]));
+  return new Map([...titlePaths(all)].map(([id, titles]) => [id, titles.join(' › ')]));
 }
 
 export type DeckSummary = { deck: ContentDocument; notes: number; due: number };
@@ -194,6 +183,6 @@ export const archiveDeck =
     updateDocument(db, userId, deckId, { isArchived });
 
 export const deleteDeck =
-  (deckId: string): Change<void> =>
+  (deckId: string, notes: DeckNotes): Change<number> =>
   (db, userId) =>
-    deleteStoredDeck(db, userId, deckId);
+    removeDeck(db, userId, deckId, notes);

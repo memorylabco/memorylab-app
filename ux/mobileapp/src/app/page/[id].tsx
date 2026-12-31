@@ -11,11 +11,12 @@ import { BackIcon } from '@/components/icons';
 import { NoteRow, type NoteRowData } from '@/components/NoteRow';
 import { Text } from '@/components/Text';
 import { Blocks } from '@/markdown/Markdown';
-import { cardsLabel, deckTitle, deckTitles, editedLabel, snippet, textOf, titleOf, ungrouped } from '@/notes/notes';
+import { cardsLabel, deckTitle, deckTitles, dayLabel, snippet, textOf, titleOf, ungrouped } from '@/notes/notes';
 import { PageRow } from '@/pages/PageRow';
 import { ReadOnly } from '@/pages/ReadOnly';
 import { readPage } from '@/pages/readPage';
 import { useContent } from '@/storage/useContent';
+import { StudyAiButton } from '@/studyAi/StudyAiButton';
 import { fonts, useColors } from '@/theme';
 
 function savedNotes(db: Database, userId: string, pageId: string): NoteRowData[] {
@@ -31,7 +32,7 @@ function savedNotes(db: Database, userId: string, pageId: string): NoteRowData[]
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
-const editedWhen = (at: number) => `Edited ${editedLabel(at, Date.now()).replace(/^(Today|Yesterday)$/, (day) => day.toLowerCase())}`;
+const editedWhen = (at: number) => `Edited ${dayLabel(at, Date.now())}`;
 
 function pageShown(db: Database, userId: string, id: string) {
   const page = getDocument(db, userId, id);
@@ -84,6 +85,7 @@ export default function PageScreen() {
             {meta !== '' && <Text style={[styles.meta, { color: colors.secondary }]}>{meta}</Text>}
           </View>
           <ReadOnly>You can edit this page in the web app.</ReadOnly>
+          <StudyAiButton over={{ page: id }} />
           {page.blocks.length ? (
             <Blocks blocks={page.blocks} style={[styles.text, { color: colors.ink }]} />
           ) : (

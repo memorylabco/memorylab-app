@@ -18,12 +18,15 @@ export { stripNoteLinks, type NoteRef } from './noteLinks';
 export * from './deckColors';
 export { pickExercise, type Exercise, type ExerciseKind } from './exercises';
 export { byDueDate } from './reviewOrder';
+export { localDays, months, shortDate } from './days';
+export { nextReview } from './nextReview';
 export { isRevising } from './revising';
 export * from './reviewDays';
 export * from './reviewLog';
 export { noSessionLimit, sessionLimitOf, sessionSize } from './sessionLimit';
 export type { ReviewRating } from './reviewRating';
 export { laterWrite, sameRevision, type PushRow } from './syncConflicts';
+export { topicPaths, type TopicLike } from './topicPaths';
 export { pageTrail, pageTree, type PageNode } from './pageTree';
 export { pageContentOf, pageContentText, pagePlainText } from './pageContent';
 export {
