@@ -21,4 +21,6 @@ test('a long new tag leaves the + beside Create tag at its size, and its text in
   const option = (await create.boundingBox())!;
   const box = (await picker.boundingBox())!;
   expect(option.x + option.width).toBeLessThanOrEqual(box.x + box.width);
+  // None of its text runs past the option's edge.
+  expect(await create.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
 });

@@ -167,6 +167,35 @@ describe('Manage tags and the keyboard', () => {
   });
 });
 
+describe('Manage tags and the keyboard, away from the open row', () => {
+  it('cancels a rename on Escape with focus on another tag, keeping the window open', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    app.note({ tags: ['exam', 'verbs'] });
+    app.open('/notes');
+    const dialog = await openTags(user);
+    await user.click(within(await row(dialog, 'exam')).getByRole('button', { name: 'Rename tag exam' }));
+    within(await row(dialog, 'verbs')).getByRole('button', { name: 'Rename tag verbs' }).focus();
+
+    await user.keyboard('{Escape}');
+
+    expect(within(dialog).queryByRole('textbox', { name: 'Rename #exam' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Tags' })).toBeInTheDocument();
+  });
+
+  it('puts focus on Cancel when it asks to remove a tag, so Enter takes nothing away', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    app.note({ tags: ['exam', 'verbs'] });
+    app.open('/notes');
+    const dialog = await openTags(user);
+
+    await askToRemove(user, dialog, 'exam');
+
+    expect(within(await row(dialog, 'exam')).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+  });
+});
+
 describe('Renaming a tag', () => {
   it('renames it on every note that has it, archived ones too, writing no other note and no deleted one', async () => {
     const user = userEvent.setup();
