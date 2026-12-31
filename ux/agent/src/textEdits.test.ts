@@ -37,3 +37,14 @@ describe('the words an edit changes', () => {
     expect(unchanged(before, after)).toContain('[[red|x]]');
   });
 });
+
+it('marks the words changed in a short note whose link takes up most of it', () => {
+  const link = '[[f7a3b2c1-4a5b-4c6d-8e9f-123456789abc|My Note]]';
+
+  expect(textEdits(`See ${link}. The tidal current stops.`, `See ${link}. The tidal current pauses.`)).toEqual([
+    { kind: 'same', text: 'See [[My Note]]. The tidal current ' },
+    { kind: 'removed', text: 'stops' },
+    { kind: 'added', text: 'pauses' },
+    { kind: 'same', text: '.' },
+  ]);
+});
