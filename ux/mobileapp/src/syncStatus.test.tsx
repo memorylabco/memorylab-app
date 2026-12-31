@@ -4,7 +4,7 @@ import { AppState, Dimensions, type AppStateStatus } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { forgetFirstSync } from './sync/firstSync';
-import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
+import { acceptIdToken, contentServer, network, reportConnectivity, setOffline, user, type ContentServer } from './test/fakes';
 import { act, fireEvent, renderRouter, screen, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -112,6 +112,35 @@ test('offline says nothing about failing, nor does the first minute back online'
   expect(cannotSync()).toBeNull();
 
   await act(async () => setOffline(false));
+  await wait(50 * second);
+  expect(cannotSync()).toBeNull();
+  await wait(10 * second);
+  expect(cannotSync()).toBeVisible();
+});
+
+test('a report that the network is as it was neither hides the message nor puts it off', async () => {
+  network.contentApiDown = true;
+  await open();
+  for (let reports = 0; reports < 2; reports++) {
+    await wait(25 * second);
+    await act(async () => reportConnectivity());
+  }
+  await wait(10 * second);
+  expect(cannotSync()).toBeVisible();
+
+  await act(async () => reportConnectivity());
+  await wait(second);
+
+  expect(cannotSync()).toBeVisible();
+});
+
+test('a move from Wi-Fi to mobile data starts the minute again', async () => {
+  network.contentApiDown = true;
+  await open();
+  await wait(30 * second);
+  network.transport = 'CELLULAR';
+  await act(async () => reportConnectivity());
+
   await wait(50 * second);
   expect(cannotSync()).toBeNull();
   await wait(10 * second);
