@@ -5,7 +5,7 @@ import { DeviceEventEmitter } from 'react-native';
 import { openAppDatabase } from './storage/appDatabase';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { user } from './test/fakes';
-import { reachesThePhone } from './test/onThePhone';
+import { onThePhone, reachesThePhone } from './test/onThePhone';
 import { act, configure, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -160,15 +160,17 @@ test('a note archived with changes asks about them, and Keep editing can still s
   expect(stored()).toMatchObject({ title: 'Mitochondria, the powerhouse', isArchived: true });
 });
 
-test('a note deleted with changes closes without asking about them', async () => {
+test('a note deleted with changes closes without asking about them, and leaves none of them on the phone', async () => {
   await openNote();
   await type('Title', 'Mitochondria, the powerhouse');
 
+  expect(onThePhone(db)).toContain('the powerhouse');
   await press('Delete note…');
   await press('Delete note');
 
   await waitFor(() => expect(screen).toHavePathname('/deck/d-cell'));
   expect(asking()).toBeNull();
+  expect(onThePhone(db)).not.toContain('the powerhouse');
   expect(stored()).toBeUndefined();
 });
 

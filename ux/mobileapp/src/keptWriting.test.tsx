@@ -185,6 +185,9 @@ const storedNote = () => getDocument(db, user.id, 'n-mito');
 const changedElsewhere =
   'This note was changed somewhere else while you were editing it. Your changes aren’t saved yet. Save to keep your version, or close and discard it to use the other.';
 
+const cardChangedElsewhere =
+  'This note was changed somewhere else while you were editing it. Your changes aren’t saved yet. Keep your version with the button below, or discard it to use the other.';
+
 describe('changes to a note, once the app is closed half-way', () => {
   test('come back when the note is opened again, and can be saved', async () => {
     seedNote();
@@ -275,6 +278,44 @@ describe('changes to a note, once the app is closed half-way', () => {
     expect(screen.getByLabelText('Title')).toHaveDisplayValue('Renamed on the web');
   });
 
+  test('come back without a card only opened, which another device has changed since', async () => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await type('Title', 'Mitochondria, the powerhouse');
+    await press('Edit flashcard');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { flashcard: { ...flashcard, back: 'Rewritten on the web' } });
+
+    await openForm('/note/n-mito');
+
+    expect(screen.queryByText(changedElsewhere)).toBeNull();
+    await save();
+    await waitFor(() => expect(storedNote()?.title).toBe('Mitochondria, the powerhouse'));
+    expect(storedNote()?.flashcard).toEqual({ ...flashcard, back: 'Rewritten on the web' });
+  });
+
+  test('come back with a new card’s editor holding all that was written for either kind, though another device added one since', async () => {
+    seedNote({ flashcard: undefined });
+    await openForm('/note/n-mito');
+    await press('Add flashcard');
+    await type('Front', 'Why folds?');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Cloze' }));
+    await type('Cloze text', 'The {{matrix}} holds');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { flashcard });
+
+    await openForm('/note/n-mito');
+
+    expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The {{matrix}} holds');
+    expect(screen.getByText(cardChangedElsewhere)).toBeVisible();
+    await press('Add card');
+    expect(screen.getByLabelText('Front')).toHaveDisplayValue('Why folds?');
+    await press('Discard');
+    await save();
+    await waitFor(() => expect(storedNote()?.cloze?.text).toBe('The {{matrix}} holds'));
+    expect(storedNote()?.flashcard).toEqual(flashcard);
+  });
+
   test('stay with their own note', async () => {
     seedNote();
     createDocument(db, { id: 'n-ribo', userId: user.id, contentType: 'note', title: 'Ribosomes', content: 'Make proteins.' });
@@ -342,6 +383,34 @@ describe('an edit made during a revision session, once the app is closed half-wa
     await press('Discard');
     await press('Edit flashcard');
     expect(screen.getByLabelText('Back')).toHaveDisplayValue('The inner membrane');
+  });
+
+  test('to a card says so when another device changed that card since, and leaves the note’s other card alone', async () => {
+    const cloze = { title: '', text: 'The {{matrix}} holds', answers: ['matrix'] };
+    seedNote({ reviewData, cloze });
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { cloze: { ...cloze, title: 'Matrix' } });
+
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+    expect(screen.queryByText(cardChangedElsewhere)).toBeNull();
+    await type('Back', flashcard.back);
+    await killApp(db);
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { flashcard: { ...flashcard, back: 'Rewritten on the web' } });
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+
+    expect(screen.getByLabelText('Back')).toHaveDisplayValue('The inner one');
+    expect(screen.getByText(cardChangedElsewhere)).toBeVisible();
+    await press('Discard');
+    expect(storedNote()?.flashcard?.back).toBe('Rewritten on the web');
   });
 
   test('to a card doesn’t come back once saved', async () => {
