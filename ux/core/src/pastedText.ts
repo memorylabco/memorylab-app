@@ -54,13 +54,13 @@ function textNodes(node: PastedNode): PastedNode[] {
 
 const BLOCKS = new Set(['P', 'DIV', 'LI', 'UL', 'OL', 'TD', 'TH', 'TR', 'TABLE', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BR']);
 
-// The character beside an element on the same line, or none.
-function beside(element: PastedNode, side: 'previousSibling' | 'nextSibling'): string {
+// The character beside an element on the same line, past any spaces if asked, or none.
+function beside(element: PastedNode, side: 'previousSibling' | 'nextSibling', pastSpaces = false): string {
   for (let node: PastedNode | null = element; node && !BLOCKS.has(node.nodeName); node = node.parentNode) {
     for (let sibling = node[side]; sibling; sibling = sibling[side]) {
       if (BLOCKS.has(sibling.nodeName)) return '';
       const text = sibling.nodeType === TEXT || isElement(sibling) ? (sibling.textContent ?? '') : '';
-      const characters = [...text];
+      const characters = [...(pastSpaces ? text.trim() : text)];
       if (characters.length) return characters[side === 'nextSibling' ? 0 : characters.length - 1]!;
     }
   }
@@ -97,16 +97,21 @@ function shiftOf(element: PastedElement): Shift | null {
 // Spaces around an operator, which a power has no room for.
 const withoutLooseSpaces = (text: string) => text.replace(/\s*([+\-−–=()])\s*/g, '$1');
 
+// Such as [1] or [note 2], which points to a source.
+const isCitation = (element: PastedElement, text: string) =>
+  /^\[[^\]]*\]$/.test(text) &&
+  (/^\[\d[\d\s,–-]*\]$/.test(text) || /reference|template/i.test(element.getAttribute('class') ?? '') || !!element.querySelector('a') || !!element.closest('a'));
+
 function writeShifted(element: PastedElement, shift: Shift, nested: boolean) {
   const text = withoutLooseSpaces((element.textContent ?? '').trim());
-  if (!text || /^\[[^\]]*\]$/.test(text)) return;
+  if (!text || isCitation(element, text)) return;
   const characters = shift === 'raised' ? RAISED : LOWERED;
   if (!nested && [...text].every((character) => characters.has(character))) {
     setTexts(element, (part) => [...part.replace(/\s/g, '')].map((character) => characters.get(character)).join(''));
     return;
   }
   // A line of small print, not a power of anything.
-  if (!beside(element, 'previousSibling').trim()) return;
+  if (!beside(element, 'previousSibling', true)) return;
   const mark = shift === 'raised' ? '^' : '_';
   const bare = [...text].length === 1 && !/[\p{L}\p{N}]/u.test(beside(element, 'nextSibling'));
   wrap(element, bare ? mark : `${mark}(`, bare ? '' : ')');
@@ -120,10 +125,14 @@ function shiftsAsText(root: Pasted) {
     // Word and Google Docs can mark the same text twice.
     if (shift && !(isElement(parent) && shifted.get(parent) === shift && parent.textContent === element.textContent)) shifted.set(element, shift);
   }
-  // A charge above its number is drawn on two lines.
-  for (const element of shifted.keys()) {
-    const { nextSibling } = element;
-    if (nextSibling?.nodeName === 'BR' && isElement(nextSibling.nextSibling) && shifted.has(nextSibling.nextSibling)) (nextSibling as PastedElement).remove();
+  // A charge above its number is drawn on two lines, in an element of their own.
+  for (const [element, shift] of shifted) {
+    const { nextSibling, parentNode } = element;
+    const below = nextSibling?.nodeName === 'BR' ? nextSibling.nextSibling : null;
+    const stacked = isElement(below) && shifted.has(below) && shifted.get(below) !== shift;
+    if (stacked && parentNode && !BLOCKS.has(parentNode.nodeName) && parentNode.textContent?.trim() === `${element.textContent}${below.textContent}`.trim()) {
+      (nextSibling as PastedElement).remove();
+    }
   }
   const within = (element: PastedElement) => {
     for (let parent = element.parentNode; isElement(parent); parent = parent.parentNode) if (shifted.has(parent)) return true;
@@ -149,11 +158,20 @@ const ACCENTS: Record<string, string> = { '¯': 'overline', '‾': 'overline', '
 const FUNCTIONS = new Set(['log', 'ln', 'lg', 'exp', 'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'lim', 'max', 'min', 'sup', 'inf', 'det', 'gcd', 'dim', 'ker', 'deg']);
 const texText = (text: string) => text.replace(/[{}%&#$_]/g, (character) => `\\${TEX_WORDS[character]} `).replace(/−/g, '-');
 
+function fenced(node: PastedElement, parts: string[]): string {
+  const separators = (node.getAttribute('separators') ?? ',').replace(/\s/g, '');
+  const inside = parts.map((part, at) => (at === 0 ? part : (separators[at - 1] ?? separators.slice(-1)) + part)).join('');
+  return texText(node.getAttribute('open') ?? '(') + inside + texText(node.getAttribute('close') ?? ')');
+}
+
 /** MathML as TeX. */
 function texOf(node: PastedNode): string {
   const children = Array.from(node.childNodes).filter(isElement);
   const text = (node.textContent ?? '').replace(/[\u2061-\u2064]/g, '').trim();
-  const [first = '', second = '', third = ''] = children.map(texOf);
+  const parts = children.map(texOf);
+  const [, second = '', third = ''] = parts;
+  // TeX takes one power or index of each thing, so one that has its own is grouped.
+  const first = /[\^_]/.test(parts[0] ?? '') ? `{${parts[0]}}` : (parts[0] ?? '');
   switch (node.nodeName.toLowerCase()) {
     case 'annotation':
     case 'annotation-xml':
@@ -178,35 +196,37 @@ function texOf(node: PastedNode): string {
     case 'mfrac':
       return `\\frac{${first}}{${second}}`;
     case 'msqrt':
-      return `\\sqrt{${children.map(texOf).join('')}}`;
+      return `\\sqrt{${parts.join('')}}`;
     case 'mroot':
       return `\\sqrt[${second}]{${first}}`;
     case 'mfenced':
-      return `(${children.map(texOf).join(',')})`;
+      return fenced(node as PastedElement, parts);
     case 'mtable':
-      return `\\begin{matrix}${children.map(texOf).join('\\cr ')}\\end{matrix}`;
+      return `\\begin{matrix}${parts.join('\\cr ')}\\end{matrix}`;
     case 'mtr':
-      return children.map(texOf).join('&');
+      return parts.join('&');
     default:
-      return children.length ? children.map(texOf).join('') : texText(text);
+      return parts.length ? parts.join('') : texText(text);
   }
 }
 
-// A letter or a number alone reads the same as text.
 function formula(math: PastedElement): string {
   const written = math.querySelector('annotation[encoding="application/x-tex"]')?.textContent;
-  const tex = texForMarkdown(written ?? '') || texOf(math).replace(/\s+/g, ' ').trim();
-  return written || /[\\^_]/.test(tex) ? tex : '';
+  return texForMarkdown(written ?? '') || texOf(math).replace(/\s+/g, ' ').trim();
 }
 
-function writeFormula(drawn: PastedElement, tex: string, text: string, display: boolean) {
-  if (!tex) return drawn.replaceWith(text);
+function writeFormula(drawn: PastedElement, tex: string, display: boolean) {
+  // A letter or a number alone reads the same as text.
+  if (!/[\\^_]/.test(tex)) return drawn.replaceWith(tex);
   const dollars = display ? '$$' : '$';
   // A dollar sign beside a letter or a number is money.
   const before = /[\p{L}\p{N}]/u.test(beside(drawn, 'previousSibling')) ? ' ' : '';
   const after = /[\p{L}\p{N}]/u.test(beside(drawn, 'nextSibling')) ? ' ' : '';
   drawn.replaceWith(`${before}${dollars}${tex}${dollars}${after}`);
 }
+
+/** An image of a formula that says which. */
+export const FORMULA_IMAGE = 'img[class*="math" i][alt]:not([alt=""])';
 
 function formulasAsText(root: Pasted) {
   for (const drawing of all(root, 'mjx-container')) {
@@ -217,14 +237,13 @@ function formulasAsText(root: Pasted) {
     else drawing.replaceWith('[formula]');
   }
   for (const math of all(root, 'math')) {
-    const drawn = math.closest('.katex-display') ?? math.closest('.katex, mjx-container') ?? math;
+    const drawn = math.closest('.katex-display') ?? math.closest('.katex, mjx-container, .mwe-math-element') ?? math;
     const hidden = drawn.parentNode;
-    const text = (math.textContent ?? '').replace(/\s+/g, ' ').trim();
     const display = math.getAttribute('display') === 'block' || math.closest('.katex-display') !== null;
     const whole = isElement(hidden) && /display:\s*none/i.test(styleOf(hidden)) && hidden.textContent === drawn.textContent ? hidden : drawn;
-    writeFormula(whole, formula(math), text, display);
+    writeFormula(whole, formula(math), display);
   }
-  for (const image of all(root, 'img[class*="math"][alt]')) writeFormula(image, texForMarkdown(image.getAttribute('alt') ?? ''), '', false);
+  for (const image of all(root, FORMULA_IMAGE)) writeFormula(image, texForMarkdown(image.getAttribute('alt') ?? ''), false);
 }
 
 const isOneTerm = (text: string) => /^(?:[\d.,]+|[\p{L}])$/u.test(text.trim());
@@ -252,7 +271,7 @@ function symbolsAsText(root: Pasted) {
   }
 }
 
-const HOLDS_MEANING = /<su[bp]\b|vertical-align:\s*su|mso-text-raise|<math\b|mjx-|class="[^"]*math|overline|√|\bs?frac\b|font-family:\s*["']?(?:symbol|wingdings)|display:\s*none/i;
+const HOLDS_MEANING = /<su[bp]\b|vertical-align:\s*su|mso-text-raise|<math\b|mjx-|class=(?:"[^"]*|'[^']*|[^\s>]*)math|overline|√|&radic;|\bs?frac\b|font-family:\s*["']?(?:symbol|wingdings)|display:\s*none/i;
 
 /** Whether pasted HTML shows anything by where or how it is drawn that its text alone doesn't say. */
 export const isDrawn = (html: string) => HOLDS_MEANING.test(html);
