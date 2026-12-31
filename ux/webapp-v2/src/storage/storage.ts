@@ -34,9 +34,9 @@ export type Storage = {
   onState(listener: () => void): () => void;
   /**
    * Syncs the account's content with the content API from whichever tab holds the database, or stops given null.
-   * Signing an account in lets a halted one sync and write again.
+   * Signing an account in lets one halted before `since`, when it signed in, sync and write again.
    */
-  setAccount(account: Account | null): void;
+  setAccount(account: Account | null, since?: number): void;
   /** Asks the tab holding the database to sync now. */
   sync(): void;
   /**
@@ -210,11 +210,10 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
     onChange: listen(changeListeners),
     state: () => state,
     onState: listen(stateListeners),
-    setAccount(next) {
+    setAccount(next, since = Date.now()) {
       account = next;
       forgetUnsent((userId) => userId === next?.id);
       if (next) {
-        const since = Date.now();
         const prefix = deletionLocks(next.id);
         navigator.locks
           .query()

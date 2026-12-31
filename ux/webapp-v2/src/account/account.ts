@@ -1,9 +1,10 @@
 import { accountDeleted } from '../auth/remembered';
 import type { FirebaseAuth, SignedInUser } from '../auth/services';
-import { clearDrafts } from '../notes/drafts';
-import { clearForms } from '../notes/unsavedForms';
+import { attempt, clearDrafts, draftPrefix } from '../notes/drafts';
+import { clearForms, clearUnstored, formPrefix } from '../notes/unsavedForms';
 import type { Storage } from '../storage/storage';
-import { clearDeckSuggestions } from '../suggestions/cache';
+import { clearDeckSuggestions, suggestionPrefix } from '../suggestions/cache';
+import { accountsLeft, markLeft } from './left';
 
 /** What signing out needs: this browser's storage, the signed-in user and Firebase. */
 export type Session = {
@@ -13,16 +14,62 @@ export type Session = {
   contentApiUrl: string;
 };
 
-/** What the browser keeps of a user outside storage, each cleared by user id; another such store joins this list. */
+/** What the browser keeps of a user outside storage, each cleared by user id; another such store joins these lists. */
 const keptOutsideStorage: ((userId: string) => void)[] = [clearDrafts, clearForms, clearDeckSuggestions];
+const keptUnder = [draftPrefix, formPrefix, suggestionPrefix];
+
+type Entry = { key: string; value: string | null };
+
+/** Every user's entries, whose keys each hold their user's id after the prefix. */
+function keptNow(): Entry[] {
+  const keys = attempt(() => Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? '')) ?? [];
+  return keys
+    .filter((key) => keptUnder.some((prefix) => key.startsWith(prefix)))
+    .map((key) => ({ key, value: attempt(() => localStorage.getItem(key)) ?? null }));
+}
+
+const isOf = (key: string, userId: string) =>
+  keptUnder.some((prefix) => key.startsWith(prefix) && key.slice(prefix.length).split('/')[0] === encodeURIComponent(userId));
+
+/** The account that has left this browser, as far as this page knows, and that the entry with this key is of. */
+export const leftOwnerOf = (key: string) => accountsLeft().find((userId) => isOf(key, userId));
+
+/**
+ * Clears what the accounts signed out of this browser still have in it outside storage, as the page one signed out
+ * from can close before it sees all that other tabs wrote. Returns those accounts, or undefined where storage can't say.
+ *
+ * An account can be back, and writing in another tab, by the time a suspended page gets storage's answer, so only what
+ * was there before it asked is cleared. One signing in again must have this done before storage has it back, and is
+ * named by `signedIn`, as what it writes from then on is kept.
+ */
+export async function clearLeftBehind(storage: Storage, signedIn?: string): Promise<string[] | undefined> {
+  const before = keptNow();
+  const gone = await storage.read('signedOutAccounts').catch(() => undefined);
+  for (const userId of gone ?? []) {
+    if (userId !== signedIn) markLeft(userId);
+    clearUnstored(userId);
+    for (const { key, value } of before) {
+      if (isOf(key, userId)) attempt(() => localStorage.getItem(key) === value && localStorage.removeItem(key));
+    }
+  }
+  return gone;
+}
 
 /** Clears what the browser keeps of a user outside storage, such as the editor's unsaved drafts. */
 export function clearKeptOutsideStorage(userId: string) {
   for (const clear of keptOutsideStorage) clear(userId);
 }
 
-async function leave({ user, firebase }: Session) {
-  clearKeptOutsideStorage(user.id);
+/** Clears what the browser keeps outside storage of a user who has just left it, and keeps nothing more of theirs. */
+export async function clearLeaving(storage: Storage, userId: string): Promise<{ isBack: boolean }> {
+  markLeft(userId);
+  const gone = await clearLeftBehind(storage);
+  if (!gone) clearKeptOutsideStorage(userId);
+  return { isBack: gone !== undefined && !gone.includes(userId) };
+}
+
+async function leave({ storage, user, firebase }: Session) {
+  await clearLeaving(storage, user.id);
   await firebase.signOut();
 }
 

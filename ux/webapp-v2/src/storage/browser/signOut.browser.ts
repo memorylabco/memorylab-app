@@ -129,7 +129,7 @@ test('"Sign out anyway" deletes unsent edits, and leaves nothing of the account 
   expect(await a.read('agentCheckpoint', 'alice', 't1', 'quiz:1')).toBeUndefined();
   expect(await a.read('agentCheckpointWrites', 'alice', 't1', 'cp-1')).toEqual([]);
   expect(await a.read('syncStatus', 'alice')).toEqual({ received: 0, finished: false, unsent: 0, failing: false });
-  expect(await a.drafts()).toEqual([]);
+  await expect.poll(() => a.drafts()).toEqual([]);
 });
 
 test('signing out in one tab signs out every tab, and a write another tab sends afterwards brings nothing back', async ({
@@ -147,7 +147,7 @@ test('signing out in one tab signs out every tab, and a write another tab sends 
   await expect.poll(() => a.path()).toBe('/login');
   await wait(1000);
   expect(await a.read('allNotes', 'alice')).toEqual([]);
-  expect(await b.drafts()).toEqual([]);
+  await expect.poll(() => b.drafts()).toEqual([]);
 });
 
 test('a sign-in another tab sent before the sign-out, answered only after it, lets no write in', async ({ tabs }) => {
@@ -285,7 +285,7 @@ test('after one account signs out, the next to sign in on the browser sees none 
   await expect(bob.page.getByText('Verbs')).toHaveCount(0);
   await expect(bob.page.getByText('Hola')).toHaveCount(0);
   expect(await bob.read('allNotes', 'alice')).toEqual([]);
-  expect(await bob.drafts()).toEqual([]);
+  await expect.poll(() => bob.drafts()).toEqual([]);
 });
 
 test('signing in again after signing out syncs the account back and takes its edits', async ({ api, tabs }) => {
@@ -326,3 +326,20 @@ for (const offline of [true, false]) {
     expect(new Set(tops).size).toBe(1);
   });
 }
+
+test('a tab left open since signing out leaves alone what the account writes once it is back in another tab', async ({ tabs }) => {
+  const a = await signedIn(tabs);
+  await a.fire('out', 'signOut');
+  expect(await a.settled('out')).toMatchObject({ ok: true });
+  await expect.poll(() => a.path()).toBe('/login');
+
+  // In view, so it takes the database over and syncs the account back before it opens.
+  const b = await signedIn(tabs, '/notes/new');
+  await expect(b.editor).toBeVisible();
+  await b.test('freeze');
+  await typeAtEnd(b, 'Hola');
+  await wait(1000);
+
+  expect(await b.drafts()).toHaveLength(1);
+  expect(await a.drafts()).toHaveLength(1);
+});
