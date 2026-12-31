@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
+import { Gone } from '../components/Gone';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
@@ -104,7 +105,7 @@ function SavedNote({
   readOnly?: boolean;
 }) {
   const { data: note, error } = useQuery('getDocument', userId, id);
-  const { data: mergedInto } = useQuery('noteMergedInto', userId, id);
+  const { data: stored } = useQuery('noteState', userId, id);
   // The form opens with the note as first read, or with a draft it takes up, and then follows the note itself.
   const [initial, setInitial] = useState<NoteText | null>(null);
   if (!initial && note) {
@@ -112,7 +113,8 @@ function SavedNote({
   }
   if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} adopted={adopted} flush={flush} readOnly={readOnly} />;
   // A link can still name a note merged since into another.
-  if (!flush && mergedInto) return <Navigate to={`/notes/${mergedInto}`} replace />;
+  if (!flush && stored?.state === 'merged') return <Navigate to={`/notes/${stored.into}`} replace />;
+  if (!flush && (stored?.state === 'deleted' || stored?.state === 'missing')) return <Gone what="note" deleted={stored.state === 'deleted'} />;
   if (error) return <p className="note-missing">This note couldn’t be opened.</p>;
   return null;
 }
