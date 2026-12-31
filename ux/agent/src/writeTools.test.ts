@@ -610,22 +610,20 @@ describe('archive_note through the approval step', () => {
 });
 
 describe('a model turn that mixes changes with a question', () => {
-  it('applies an approved change once, however many times the turn stops to ask', async () => {
+  it('applies an approved change once, though the turn stops to ask as well', async () => {
     const threadId = await startThread();
     reply('/ai/completion/stream', streamReply({
       toolCalls: [
         { id: 'call_1', name: 'create_note', arguments: '{"title":"VMs","content":"Compute.","deckId":null,"deckTitle":null}' },
         { id: 'call_2', name: 'ask_user', arguments: '{"question":"Which deck?"}' },
-        { id: 'call_3', name: 'ask_user', arguments: '{"question":"Any tags?"}' },
       ],
     }));
     let review: InterruptPayload | undefined;
     await agent.sendMessage('Save this', threadId, { onInterrupt: (payload) => (review = payload) });
 
     await agent.resume(threadId, { approvedActions: actionsOf(review!) });
-    await agent.resume(threadId, ['Azure']);
     reply('/ai/completion/stream', streamReply({ content: 'Saved.' }));
-    await agent.resume(threadId, ['none']);
+    await agent.resume(threadId, ['Azure']);
 
     expect(notesOfUser().map((note) => note.title)).toEqual(['VMs']);
   });

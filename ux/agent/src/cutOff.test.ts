@@ -270,3 +270,16 @@ describe('a thread cut off as it saved changes on another device', () => {
     expect(getDocument(db, userId!, id)).toBeDefined();
   });
 });
+
+describe('a turn with approved changes and a question, opened on another device', () => {
+  it('is not asked there again, as its changes may have been made', async () => {
+    const page = closing('after', savesChanges);
+    const threadId = await approve(page, [spindles, ['ask_user', { question: 'Which deck?' }]]);
+    await createStudyAgent({ ...context, storage: page }).resume(threadId, ['Sleep']).catch(() => {});
+    await storage.write('deleteAgentThread', userId!, threadId);
+
+    expect(await agent.pendingQuestion(threadId)).toBeUndefined();
+    expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: false });
+    expect(await made()).toHaveLength(1);
+  });
+});
