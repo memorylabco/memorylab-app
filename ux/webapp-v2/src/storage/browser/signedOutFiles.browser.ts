@@ -1,6 +1,9 @@
 import type { BrowserContext } from '@playwright/test';
 
-import { expect, test, type AppTab, type Status, type Tabs } from './fixtures';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { expect, profileDir, test, type AppTab, type Status, type Tabs } from './fixtures';
 
 // Each stands in one kind of text a person can leave, and no two share a word.
 const kept = {
@@ -109,6 +112,23 @@ for (const action of ['signOut', 'deleteAccount'] as const) {
     expect(await left({ context, baseURL, tabs })).toEqual([]);
   });
 }
+
+test("Firefox's cache keeps no answer from the content API, which the next person could read there", async ({ api, browserName, tabs }, testInfo) => {
+  test.skip(browserName !== 'firefox', "Only Firefox keeps a POST's answer in its cache");
+  const cached = (text: string) => {
+    const directory = join(profileDir(testInfo), 'cache2', 'entries');
+    return readdirSync(directory).filter((entry) => readFileSync(join(directory, entry), 'latin1').includes(text)).length;
+  };
+  api.server.save({ id: 'n1', title: kept.note, content: kept.note });
+  const a = await signedIn(tabs);
+  await expect.poll(async () => (await a.read('getDocument', 'alice', 'n1'))?.title).toBe(kept.note);
+
+  // Firefox writes its cache to disk some time after an answer, so one sent later shows that it has.
+  await a.page.evaluate((url) => fetch(url, { method: 'POST' }).then((answer) => answer.text()), `${api.url}/sent-later`);
+  await expect.poll(() => cached('sent-later'), { timeout: 30_000 }).toBeGreaterThan(0);
+
+  expect(cached(kept.note)).toBe(0);
+});
 
 test('signing out leaves another account on the browser its notes and its unsent edits', async ({ baseURL, context, tabs }) => {
   const a = await signedIn(tabs);
