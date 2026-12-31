@@ -3,7 +3,7 @@ import { content } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { editorPage } from './test/editorPage';
-import { user } from './test/fakes';
+import { speech, user } from './test/fakes';
 import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -78,6 +78,36 @@ test.each([
   expect(screen).toHavePathname('/note/ser');
   await fireEvent.press(screen.getByRole('button', { name: 'Dismiss' }));
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('opening a link stops dictation into the note left behind', async () => {
+  note('ser', 'Ser', 'Not the same as [[estar|Estar]].');
+  note('estar', 'Estar');
+  await openNote('ser');
+  await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+  await waitFor(() => expect(speech.listening).toBe(true));
+
+  await tapLink('Estar');
+
+  await waitFor(() => expect(screen).toHavePathname('/note/estar'));
+  await waitFor(() => expect(speech.listening).toBe(false));
+});
+
+test('opening a link cancels dictation still waiting to start', async () => {
+  note('ser', 'Ser', 'Not the same as [[estar|Estar]].');
+  note('estar', 'Estar');
+  let allow = () => {};
+  speech.permissionHeld = new Promise((resolve) => (allow = resolve));
+  await openNote('ser');
+  await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+  await waitFor(() => expect(speech.permissionRequests).toBe(1));
+
+  await tapLink('Estar');
+  await waitFor(() => expect(screen).toHavePathname('/note/estar'));
+  await act(async () => allow());
+
+  expect(speech.startedWith).toEqual([]);
+  expect(speech.listening).toBe(false);
 });
 
 test('a link to a note merged into another opens the one that was kept', async () => {
