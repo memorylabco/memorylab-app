@@ -9,6 +9,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '../auth/AuthProvider';
+import { ToastProvider } from '../components/Toast';
 import { routes } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { putCaretAtEnd } from '../test/caret';
@@ -42,9 +43,11 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ()
   const view = render(
     <StrictMode>
       <StorageProvider storage={storage}>
-        <AuthProvider services={testAuthServices(firebase)}>
-          <RouterProvider router={router} />
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider services={testAuthServices(firebase)}>
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </ToastProvider>
       </StorageProvider>
     </StrictMode>,
   );
@@ -399,6 +402,19 @@ describe('a new note', () => {
     expect(body).toHaveFocus();
   });
 
+  it('offers Quiz me and its options once created, keeping the caret and the text typed', async () => {
+    const app = openApp('/notes/new');
+    const user = await typeInNote('Hola');
+    await waitFor(() => expect(app.router.state.location.pathname).not.toBe('/notes/new'));
+    const id = app.router.state.location.pathname.replace('/notes/', '');
+
+    expect(await screen.findByRole('button', { name: 'Note options' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Quiz me' })).toBeEnabled();
+    expect(await editor()).toHaveFocus();
+    await user.keyboard(' y adiós');
+    await waitFor(() => expect(app.note(id)?.content).toBe('Hola y adiós'), saved);
+  });
+
   it('is not created by formatting before any text', async () => {
     const app = openApp('/notes/new');
     const user = userEvent.setup();
@@ -721,6 +737,83 @@ describe('a note’s options', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t stop revising the note. Try again.');
     expect(app.note('n1')?.reviewData.nextReviewDate).toEqual(expect.any(String));
     expect(screen.queryByText('Not in revision')).not.toBeInTheDocument();
+  });
+
+  it('archive the note, going to All notes, and bring it back with Undo', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive note' }));
+
+    await waitFor(() => expect(app.note('n1')?.isArchived).toBe(true));
+    expect(app.router.state.location.pathname).toBe('/notes');
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(app.note('n1')?.isArchived).toBe(false));
+    expect(app.note('n1')).toMatchObject({ title: 'Verbs', content: 'ser' });
+  });
+
+  it('archive the note with the edit typed just before', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = await typeInNote('!');
+
+    await user.click(screen.getByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive note' }));
+
+    await waitFor(() => expect(app.note('n1')).toMatchObject({ isArchived: true, content: 'ser!' }));
+  });
+
+  it('say so when storage refuses to archive the note, which stays open', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+    app.refuseNext('archiveNote');
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive note' }));
+
+    expect(await screen.findByText('Couldn’t archive the note. Try again.')).toBeInTheDocument();
+    expect(app.router.state.location.pathname).toBe('/notes/n1');
+    expect(app.note('n1')?.isArchived).toBe(false);
+  });
+
+  it('restore an archived note, which stays open', async () => {
+    const app = openApp('/notes/n1', (db, userId) =>
+      createDocument(db, { id: 'n1', userId, contentType: 'note', title: 'Verbs', content: 'ser', isArchived: true }),
+    );
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    expect(screen.queryByRole('menuitem', { name: 'Archive note' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('menuitem', { name: 'Restore note' }));
+
+    await waitFor(() => expect(app.note('n1')?.isArchived).toBe(false));
+    expect(app.router.state.location.pathname).toBe('/notes/n1');
+  });
+
+  it('delete the note once you confirm, going to All notes', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete note…' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Verbs?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete note' }));
+
+    await waitFor(() => expect(app.note('n1')).toBeUndefined());
+    expect(app.router.state.location.pathname).toBe('/notes');
+  });
+
+  it('keep the note when deleting it is cancelled', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete note…' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(app.note('n1')).toMatchObject({ title: 'Verbs', content: 'ser' });
+    expect(app.router.state.location.pathname).toBe('/notes/n1');
   });
 
   it('are not offered for a note not created yet', async () => {
