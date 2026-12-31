@@ -1,5 +1,5 @@
 import { connectionId } from '@memorylab/core';
-import { mergeNotes, saveConnection, updateDocument } from '@memorylab/storage';
+import { deleteDocument, mergeNotes, saveConnection, updateDocument } from '@memorylab/storage';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -312,5 +312,15 @@ describe('a note merged into another', () => {
 
     await waitFor(() => expect(path()).toBe('/notes/older'));
     await waitFor(async () => expect(await noteTitle()).toHaveValue('Spaced repetition'));
+  });
+
+  it('says it was deleted once the note it was merged into is deleted too', async () => {
+    const app = mergeApp();
+    mergeNotes(app.db, app.userId, offerId);
+    deleteDocument(app.db, app.userId, 'older');
+    const { path } = app.open('/notes/newer');
+
+    expect(await screen.findByRole('heading', { name: 'This note was deleted' })).toBeInTheDocument();
+    expect(path()).toBe('/notes/newer');
   });
 });
