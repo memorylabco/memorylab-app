@@ -170,7 +170,8 @@ function NoteForm({
   const titleRef = useRef(title);
   const editorRef = useRef<Editor | null>(null);
   const { data: note } = useQuery('getDocument', userId, id);
-  useScreenTitle(flush ? undefined : title.trim() || (note ? 'Untitled note' : 'New note'));
+  const named = title.trim() || (note ? 'Untitled note' : 'New note');
+  useScreenTitle(flush ? undefined : named);
   const [read] = useState(
     () => () => ({ title: titleRef.current, content: editorRef.current ? writeNoteMarkdown(editorRef.current) : initial.content }),
   );
@@ -240,7 +241,7 @@ function NoteForm({
   return (
     <div className={flush ? 'note-embedded' : 'note-screen'}>
       <div className="note-column">
-        {!flush && <h1 className="ml-visually-hidden">{title.trim() || (isNew ? 'New note' : 'Untitled note')}</h1>}
+        {!flush && <h1 className="ml-visually-hidden">{named}</h1>}
         <div className="note-tools">
           <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} disabled={mergedAway !== undefined} />
           <span className="note-tools-gap" />
