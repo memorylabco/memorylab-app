@@ -395,22 +395,19 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
       {active.table ? (
         <TableTool editor={editor} disabled={disabled} />
       ) : (
-        // A page has no tables of its own.
-        editor.schema.nodes.table && (
-          <button
-            type="button"
-            className="note-tool"
-            aria-label="Insert table"
-            title="Insert table"
-            disabled={disabled}
-            onClick={() => {
-              focusNow(editor).run();
-              insertTable(editor);
-            }}
-          >
-            <TableIcon />
-          </button>
-        )
+        <button
+          type="button"
+          className="note-tool"
+          aria-label="Insert table"
+          title="Insert table"
+          disabled={disabled}
+          onClick={() => {
+            focusNow(editor).run();
+            insertTable(editor);
+          }}
+        >
+          <TableIcon />
+        </button>
       )}
       {onLinkNote && (
         <>

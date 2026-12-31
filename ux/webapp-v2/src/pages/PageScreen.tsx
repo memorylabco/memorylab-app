@@ -8,7 +8,7 @@ import {
   type ContentDocument,
   type PageNode,
 } from '@memorylab/core';
-import { generateJSON, getSchema, type Content, type JSONContent } from '@tiptap/core';
+import { generateJSON, getSchema, type JSONContent } from '@tiptap/core';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -42,11 +42,12 @@ import { ExtractPanel } from './extract/ExtractPanel';
 import { wholeText } from './extract/pageText';
 import { SelectionTools } from './extract/SelectionTools';
 import { useExtraction } from './extract/useExtraction';
-import { pageExtensions } from './pageExtensions';
+import { pageExtensions, storedPageExtensions } from './pageExtensions';
+import { withTablesAsCode, withTablesDrawn } from './pageTables';
 import '../notes/NoteScreen.css';
 import './PageScreen.css';
 
-const pageSchema = getSchema(pageExtensions);
+const pageSchema = getSchema(storedPageExtensions);
 
 // Content outside the schema would open as an empty page, and the first save would write that over it.
 function readable(text: string) {
@@ -62,7 +63,7 @@ function readable(text: string) {
 
 const asDocument = (text: string): JSONContent => {
   const content = pageContentOf(text);
-  return typeof content === 'string' ? generateJSON(content, pageExtensions) : (content as JSONContent);
+  return withTablesDrawn(typeof content === 'string' ? generateJSON(content, storedPageExtensions) : (content as JSONContent));
 };
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -222,7 +223,7 @@ function PageForm({
 
   const [read] = useState(() => () => ({
     title: titleRef.current,
-    content: editorRef.current ? JSON.stringify(editorRef.current.getJSON()) : initial.content,
+    content: editorRef.current ? JSON.stringify(withTablesAsCode(editorRef.current.getJSON())) : initial.content,
   }));
   useTextOnScreen(id, read);
 
@@ -246,6 +247,7 @@ function PageForm({
     textOf: pageTextOf,
   });
 
+  const [initialDocument] = useState(() => asDocument(initial.content));
   const editor = useEditor({
     extensions: [
       ...pageExtensions,
@@ -253,7 +255,7 @@ function PageForm({
       ImagesLeftOut.configure({ place: 'Pages', onLeftOut: (message) => toast.show({ title: message }) }),
       Placeholder.configure({ placeholder: 'Start writing' }),
     ],
-    content: pageContentOf(initial.content) as Content,
+    content: initialDocument,
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     editorProps: {

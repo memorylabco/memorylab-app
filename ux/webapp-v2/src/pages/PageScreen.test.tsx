@@ -115,6 +115,20 @@ const wars = `<p>Rome fought <strong>three</strong> wars.</p>
 <ul><li>Carthage</li></ul>`;
 const warsTable = '| War | Years |\n| --- | --- |\n| First | 264-241 BC |\n| Second | 218-201 BC |';
 
+const withTable = doc(paragraph('Rome.'), { type: 'codeBlock', attrs: { language: 'markdown' }, content: [{ type: 'text', text: '|War|Years|\n|:-|-:|\n|First|264|' }] }, paragraph('End'));
+
+describe('a page that holds a table', () => {
+  it('opens it drawn, and saves an edit beside it without changing it', async () => {
+    const app = openApp('/pages/p1', { p1: { content: withTable } });
+    const body = await editor();
+    expect(within(body).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['War', 'Years']);
+
+    await typeInPage('!');
+
+    await waitFor(() => expect(app.page('p1')?.content).toEqual({ ...withTable, content: [...withTable.content.slice(0, 2), paragraph('End!')] }), saved);
+  });
+});
+
 describe('something pasted into a page’s text', () => {
   it('that holds a table keeps its rows and cells apart, in a block v1 can open, and what is around it as it was', async () => {
     const app = await pasteInPage(clipboard({ html: wars }));
@@ -651,6 +665,15 @@ describe('a page changed elsewhere while it is open', () => {
       // A held reply doesn't hold the write, nor the reads it makes the screen do.
       await (answered ? written : new Promise((resolve) => setTimeout(resolve, 10)));
     });
+
+  it('shows a table’s cell changed elsewhere', async () => {
+    const app = openApp('/pages/p1', { p1: { content: withTable } });
+    await editor();
+
+    await changeElsewhere(app, { content: JSON.parse(JSON.stringify(withTable).replace('264', '241')) as unknown });
+
+    expect(await main().findByRole('cell', { name: '241' })).toBeInTheDocument();
+  });
 
   it('shows the change when it has no edits of its own', async () => {
     const app = openApp('/pages/p1', { p1: { content: doc(paragraph('ser')) } });

@@ -27,10 +27,14 @@ function lineOf(content: Fragment): Fragment {
 
 function pastedRows(table: HTMLElement, schema: Schema): Fragment {
   const { tableRow, tableHeader, tableCell, paragraph } = schema.nodes;
-  const rows = tableGrid(table as unknown as PastedTable).map((row, at) =>
+  const grid = tableGrid(table as unknown as PastedTable);
+  // A web page or a document sets it on cells nobody aligned.
+  const ours = table.parentElement?.className === 'note-table';
+  const aligns = grid[0]?.map((cell) => (ours && (cell as unknown as HTMLElement | undefined)?.style.textAlign) || null) ?? [];
+  const rows = grid.map((row, at) =>
     tableRow!.create(
       null,
-      row.map((cell) => (at === 0 ? tableHeader! : tableCell!).create(null, paragraph!.create(null, cell && lineOf(DOMParser.fromSchema(schema).parseSlice(cell as unknown as HTMLElement).content)))),
+      row.map((cell, column) => (at === 0 ? tableHeader! : tableCell!).create({ align: aligns[column] ?? null }, paragraph!.create(null, cell && lineOf(DOMParser.fromSchema(schema).parseSlice(cell as unknown as HTMLElement).content)))),
     ),
   );
   return Fragment.from(rows);
@@ -287,6 +291,8 @@ const withoutSource = (content: Fragment): Fragment =>
     }),
   );
 
+const holdsCells = (node: ProseMirrorNode | null) => node?.type.name === 'table' && (node.childCount > 1 || node.firstChild!.childCount > 1);
+
 // Several lines pasted into a cell go in as one. ProseMirror would read each as a cell of its own.
 const linesIntoCells = () => {
   let cellsPasted = false;
@@ -294,6 +300,9 @@ const linesIntoCells = () => {
     props: {
       // The clipboard also carries what the copied text was in, and a table's markdown is all of the table.
       transformCopied: (slice) => new Slice(withoutSource(slice.content), slice.openStart, slice.openEnd),
+      // Cells copied go in as a table of their own, not joined to the text around them.
+      transformPasted: ({ content, openStart, openEnd }) =>
+        new Slice(content, holdsCells(content.firstChild) ? 0 : openStart, holdsCells(content.lastChild) ? 0 : openEnd),
       transformPastedHTML: (html) => {
         cellsPasted = /<(?:table|t[dhr])\b/i.test(html);
         return html;

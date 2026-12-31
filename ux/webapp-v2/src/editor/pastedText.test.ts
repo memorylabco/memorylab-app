@@ -78,8 +78,8 @@ describe.each([
   });
 
   it('the whole table stays a block of its own', () => {
-    const blocks = (copiedInto(/page/.test(_place) ? '| War' : 'War', /page/.test(_place) ? '264 |' : '264').getJSON().content ?? []).map((block) => block.type);
+    const blocks = (copiedInto('War', '264').getJSON().content ?? []).map((block) => block.type);
 
-    expect(blocks).toEqual(['paragraph', /page/.test(_place) ? 'codeBlock' : 'table', 'paragraph']);
+    expect(blocks).toEqual(['paragraph', 'table', 'paragraph']);
   });
 });

@@ -2,10 +2,10 @@ import { clozeParts, stripNoteLinks } from '@memorylab/core';
 import { withBarsInFormulas } from '@memorylab/core/formulas';
 import { Extension, type JSONContent, type MarkdownToken } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
-import { Lexer, Marked, type marked } from 'marked';
 import { Fragment, useMemo, type ReactNode } from 'react';
 
 import { noteExtensions } from '../editor/noteMarkdown';
+import { ownMarked } from '../editor/ownMarked';
 import { Formula } from './Formula';
 import { formulaExtensions } from './formulas';
 import { Scroller } from './Scroller';
@@ -36,17 +36,6 @@ const DefinitionAsText = Extension.create({
   markdownTokenName: 'def',
   parseMarkdown: (token, helpers) => ({ type: 'paragraph', content: [helpers.createTextNode((token.raw ?? '').trim())] }),
 });
-
-// TipTap adds its extensions to one marked for the whole page, where these would change how the note editor reads.
-function ownMarked() {
-  const own = new Marked();
-  class OwnLexer extends Lexer {
-    constructor(options = own.defaults) {
-      super(options);
-    }
-  }
-  return Object.assign(own, { Lexer: OwnLexer }) as unknown as typeof marked;
-}
 
 // Listed first, so they read their markdown rather than the note editor's own extensions.
 const readerOf = (inNote: boolean) =>
