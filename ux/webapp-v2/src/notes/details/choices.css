@@ -10,11 +10,23 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
+  flex-grow: 1;
   min-width: 0;
 }
 
+.note-deck-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Takes only the room the deck's name leaves. */
 .note-deck-path {
-  margin-left: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--text-12);
   color: var(--color-secondary);
 }

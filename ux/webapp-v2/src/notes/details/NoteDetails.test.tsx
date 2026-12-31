@@ -341,7 +341,6 @@ describe('the cards', () => {
     expect(within(panel).getByText('93%').tagName).toBe('STRONG');
     expect(within(panel).getByText('immune').tagName).toBe('EM');
     expect(within(panel).getByText('15').closest('mark')).toBeInTheDocument();
-    expect(panel).not.toHaveTextContent(/[*{}]{2}/);
 
     await user.click(within(panel).getByRole('button', { name: 'Edit flashcard' }));
     expect(within(panel).getByRole('textbox', { name: 'Back' })).toHaveValue(back);

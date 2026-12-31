@@ -51,8 +51,12 @@ export function DeckChoices({ choices, onChoose }: { choices: DeckChoice[]; onCh
       renderItem={(choice) => (
         <span className="note-deck-choice">
           <Swatch color={choice.color} />
-          <span>{choice.title}</span>
-          {choice.path && <span className="note-deck-path">{choice.path}</span>}
+          <span className="note-deck-name">{choice.title}</span>
+          {choice.path && (
+            <span className="note-deck-path" title={choice.path}>
+              {choice.path}
+            </span>
+          )}
         </span>
       )}
       empty="No decks match"

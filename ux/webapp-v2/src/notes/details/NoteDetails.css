@@ -199,6 +199,10 @@
   text-transform: uppercase;
 }
 
+.note-card-top > .note-card-kind {
+  align-self: center;
+}
+
 .note-card-front {
   font-size: var(--text-14);
   line-height: 20px;
