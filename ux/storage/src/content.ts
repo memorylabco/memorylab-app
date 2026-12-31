@@ -4,6 +4,7 @@ import {
   laterWrite,
   mergedNote,
   mergedNotes,
+  sameWriting,
   rateNote,
   reviewDay,
   reviewDayType,
@@ -28,7 +29,6 @@ function lowered(value: unknown) {
   return typeof value === 'string' ? value.toLowerCase() : '';
 }
 
-const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
 // SQLite's lower() and LIKE fold only ASCII, so search matches on copies lowered here.
 function loweredColumns(doc: ContentDocument) {
@@ -197,12 +197,6 @@ function storeServerCopy(db: Database, userId: string, copy: ContentDocument) {
     .run();
 }
 
-// What the person wrote in a note, which a merge must never delete.
-const written = (doc: ContentDocument) =>
-  JSON.stringify(
-    [doc.title, doc.content, doc.flashcard?.front, doc.flashcard?.back, doc.flashcard?.hint, doc.cloze?.title, doc.cloze?.text].map(text),
-  );
-
 const isLiveNote = (doc: ContentDocument) => doc.contentType === 'note' && doc._deleted !== true;
 
 const mergedAway = (doc: ContentDocument) => doc.contentType === 'note' && doc._deleted === true && typeof doc.mergedInto === 'string';
@@ -211,7 +205,7 @@ const mergedAway = (doc: ContentDocument) => doc.contentType === 'note' && doc._
 function mergeAgainstEdit(local: ContentDocument, server: ContentDocument): ContentDocument | undefined {
   const [away, live] = mergedAway(server) && isLiveNote(local) ? [server, local] : mergedAway(local) && isLiveNote(server) ? [local, server] : [];
   if (!away || !live) return undefined;
-  return written(away) === written(live) ? away : live;
+  return sameWriting(away, live) ? away : live;
 }
 
 /**
@@ -222,7 +216,9 @@ function resolvedConflict(local: ContentDocument, server: ContentDocument): Cont
   const localCopy = { ...local, serverEtag: server.serverEtag };
   const winner = mergeAgainstEdit(local, server) ?? laterWrite(local, server);
   const [later, earlier] = winner === local ? [localCopy, server] : [server, localCopy];
-  const unseen = mergedNotes(earlier).filter((merged) => !mergedNotes(later).some((each) => each.id === merged.id));
+  const unseen = mergedNotes(earlier).filter(
+    (merged) => !mergedNotes(later).some((each) => each.id === merged.id && sameWriting(each, merged)),
+  );
   if (unseen.length === 0 || later.contentType !== 'note') return later;
   if (later._deleted === true) return earlier._deleted === true ? later : earlier;
   return { ...unseen.reduce((note, merged) => mergedNote(note, merged), later), updatedAt: Date.now() };

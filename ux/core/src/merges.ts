@@ -17,6 +17,17 @@ export type MergedNote = Pick<ContentDocument, 'id'> & {
 export const mergedNotes = (note: ContentDocument): MergedNote[] =>
   Array.isArray(note.mergedNotes) ? note.mergedNotes.filter((each): each is MergedNote => typeof each?.id === 'string') : [];
 
+/** Whether two notes hold the same writing: title, text and cards, which a merge must never lose. */
+export function sameWriting(a: MergedNote, b: MergedNote): boolean {
+  const writing = (note: MergedNote) =>
+    JSON.stringify(
+      [note.title, note.content, note.flashcard?.front, note.flashcard?.back, note.flashcard?.hint, note.cloze?.title, note.cloze?.text].map(
+        text,
+      ),
+    );
+  return writing(a) === writing(b);
+}
+
 function mergedTags(kept: ContentDocument, merged: MergedNote): string[] {
   const tags = new Map<string, string>();
   for (const note of [kept, merged]) {
@@ -30,7 +41,7 @@ function mergedTags(kept: ContentDocument, merged: MergedNote): string[] {
 const unlinked = (content: string, id: string) =>
   content.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, (link, target: string, shown: string) => (target === id ? shown : link));
 
-const titleKey = (title: unknown) => text(title).toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const titleKey = (title: unknown) => text(title).normalize('NFC').toLocaleLowerCase().replace(/[\p{P}\p{Z}\s]/gu, '');
 
 // As every app reads them, a flashcard with only a hint is none.
 const hasFlashcard = (note: MergedNote) => hasText(text(note.flashcard?.front)) || hasText(text(note.flashcard?.back));
