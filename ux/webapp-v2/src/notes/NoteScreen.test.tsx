@@ -282,6 +282,15 @@ describe('a note that is gone', () => {
     expect(app.router.state.location.pathname).toBe('/');
   });
 
+  it('does not say a note was deleted at the address of a deleted deck', async () => {
+    openApp('/notes/spanish', (db, userId) => {
+      createDocument(db, { id: 'spanish', userId, contentType: 'deck', title: 'Spanish' });
+      deleteDocument(db, userId, 'spanish');
+    });
+
+    expect(await screen.findByRole('heading', { name: 'This note isn’t here' })).toBeInTheDocument();
+  });
+
   it('says this browser has no note at an address it does not know, until the note syncs', async () => {
     const app = openApp('/notes/n1');
     expect(await screen.findByRole('heading', { name: 'This note isn’t here' })).toBeInTheDocument();
