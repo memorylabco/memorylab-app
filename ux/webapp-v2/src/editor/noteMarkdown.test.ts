@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Editor, type JSONContent } from '@tiptap/core';
+import { Marked } from 'marked';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { noteExtensions, writeNoteMarkdown } from './noteMarkdown';
@@ -11,6 +12,24 @@ const fixtures = resolve(__dirname, '../../../core/fixtures/note-markdown');
 const notes = readdirSync(fixtures)
   .filter((file) => file.endsWith('.md'))
   .map((file) => ({ name: file.slice(0, -'.md'.length), markdown: readFileSync(join(fixtures, file), 'utf8') }));
+
+// Markdown of every kind, which v2 and the phone are both tested against.
+const syntaxFixtures = resolve(__dirname, '../../../core/fixtures/markdown-syntax');
+const syntax = readdirSync(syntaxFixtures)
+  .filter((file) => file.endsWith('.md'))
+  .map((file) => ({ name: file.slice(0, -'.md'.length), markdown: readFileSync(join(syntaxFixtures, file), 'utf8') }));
+
+// What a markdown reader that knows all of markdown shows for it. TipTap adds its own rules to marked's shared copy.
+const reader = new Marked({
+  async: false,
+  gfm: true,
+  // The editor doesn't keep whether a list has blank lines between its items.
+  walkTokens: (token) => {
+    if (token.type !== 'list_item') return;
+    for (const child of token.tokens ?? []) if (child.type === 'text') child.type = 'paragraph';
+  },
+});
+const html = (markdown: string) => reader.parse(markdown) as string;
 
 const editors: Editor[] = [];
 
@@ -44,6 +63,17 @@ function shownText(markdown: string) {
 describe('a note v2 opens and saves without an edit', () => {
   it.each(notes)('is saved byte for byte for $name', ({ markdown }) => {
     expect(saved(markdown)).toBe(markdown);
+  });
+});
+
+describe('a note v2 opens and saves after an edit elsewhere', () => {
+  it.each(syntax)('says what it said, and saves the same again, for $name', ({ markdown }) => {
+    const note = opened(markdown);
+    const once = note.getMarkdown();
+
+    expect(() => note.state.doc.check()).not.toThrow();
+    expect(html(once)).toBe(html(markdown));
+    expect(saved(once)).toBe(once);
   });
 });
 

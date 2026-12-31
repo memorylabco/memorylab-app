@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Editor, type Extensions, type JSONContent } from '@tiptap/core';
 import { JSDOM } from 'jsdom';
+import { Marked } from 'marked';
 import { noteContentExtensions, toNoteEditorContent } from './noteContent';
 import { wrapWithBrackets } from './NoteLink';
 
@@ -10,6 +11,25 @@ import { wrapWithBrackets } from './NoteLink';
 const typedTexts: string[] = JSON.parse(
   fs.readFileSync(path.join(__dirname, '../../../core/fixtures/typed-note-text/texts.json'), 'utf8'),
 );
+
+// Markdown of every kind, which v2 and the phone are both tested against.
+const syntaxFixtures = path.join(__dirname, '../../../core/fixtures/markdown-syntax');
+const syntax = fs
+  .readdirSync(syntaxFixtures)
+  .filter((file) => file.endsWith('.md'))
+  .map((file) => ({ name: file.slice(0, -'.md'.length), markdown: fs.readFileSync(path.join(syntaxFixtures, file), 'utf8') }));
+
+// What a markdown reader that knows all of markdown shows for it. TipTap adds its own rules to marked's shared copy.
+const reader = new Marked({
+  async: false,
+  gfm: true,
+  // The editor doesn't keep whether a list has blank lines between its items.
+  walkTokens: (token) => {
+    if (token.type !== 'list_item') return;
+    for (const child of token.tokens) if (child.type === 'text') child.type = 'paragraph';
+  },
+});
+const html = (markdown: string) => reader.parse(markdown) as string;
 
 // The editor reads note links in as HTML, and React Native's test environment has no DOMParser.
 Object.assign(globalThis, { DOMParser: new JSDOM().window.DOMParser });
@@ -27,6 +47,18 @@ function editor(content: string | JSONContent, contentType?: 'markdown') {
 }
 
 const opened = (markdown: string) => editor(toNoteEditorContent(markdown), 'markdown');
+const saved = (markdown: string) => opened(markdown).getMarkdown();
+
+describe('a note the phone opens and saves after an edit elsewhere', () => {
+  test.each(syntax)('says what it said, and saves the same again, for $name', ({ markdown }) => {
+    const note = opened(markdown);
+    const once = note.getMarkdown();
+
+    expect(() => note.state.doc.check()).not.toThrow();
+    expect(html(once)).toBe(html(markdown));
+    expect(saved(once)).toBe(once);
+  });
+});
 
 const text = (value: string, marks?: JSONContent['marks']): JSONContent => ({ type: 'text', text: value, ...(marks && { marks }) });
 const paragraph = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
