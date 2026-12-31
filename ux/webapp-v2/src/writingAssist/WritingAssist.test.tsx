@@ -936,6 +936,30 @@ describe('a table in a rewritten selection', () => {
   it.each([
     ['repeats it', (text: string) => text, null, (text: string) => text],
     ['renames a column', (text: string) => text.replace('Source', 'From'), null, (text: string) => text.replace('Source', 'From')],
+    [
+      'drops the first row',
+      (text: string) => text.replace('\n| First | here |', ''),
+      'Leaves out the link to here.',
+      (text: string) => text.replace('\n| First | [here](https://x.org) |', ''),
+    ],
+    [
+      'swaps its rows',
+      (text: string) => text.replace('First', 'Third').replace('Second', 'First').replace('Third', 'Second'),
+      null,
+      (text: string) => text.replace(/(\n\| First .*)(\n\| Second .*)/, '$2$1'),
+    ],
+    [
+      'swaps its columns',
+      (text: string) => text.replace(/\| (War|First|Second) \| (\S+) \|/g, '| $2 | $1 |'),
+      null,
+      () => '| Source | War |\n| ---: | --- |\n| [here](https://x.org) | First |\n| [here](https://y.org) | Second |',
+    ],
+    [
+      'rewrites a row beside its link',
+      (text: string) => text.replace('| First |', '| The first |'),
+      null,
+      (text: string) => text.replace('| First |', '| The first |'),
+    ],
     ['drops a row', (text: string) => text.replace('\n| Second | here |', ''), 'Leaves out the link to here.', (text: string) => text.replace('\n| Second | [here](https://y.org) |', '')],
   ])('keeps its own links and how its columns are aligned when the answer %s, and says which links it leaves out', async (_, answered, says, kept) => {
     const linked = '| War | Source |\n| --- | ---: |\n| First | [here](https://x.org) |\n| Second | [here](https://y.org) |';
