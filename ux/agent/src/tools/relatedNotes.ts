@@ -22,20 +22,18 @@ type RelateResult = {
 };
 
 // The agent preset, which v1 shares, still asks for the word kinds the relate presets found.
-const WORD_KINDS: Record<string, ConnectionRelation | null> = {
-  synonym: 'sameIdea',
-  translation: 'sameIdea',
-  antonym: 'contrastsWith',
-  shared_root: null,
-  cognate: null,
-  same_domain: null,
-  collocation: null,
-  false_friend: null,
-};
+const WORD_KINDS = new Map<string, ConnectionRelation | null>([
+  ['synonym', 'sameIdea'],
+  ['translation', 'sameIdea'],
+  ['antonym', 'contrastsWith'],
+  ['shared_root', null],
+  ['cognate', null],
+  ['same_domain', null],
+  ['collocation', null],
+  ['false_friend', null],
+]);
 
-type RelationType = ConnectionRelation | keyof typeof WORD_KINDS;
-
-const asRelation = (type: RelationType) => (Object.hasOwn(WORD_KINDS, type) ? WORD_KINDS[type] : (type as ConnectionRelation));
+const asRelation = (type: string) => (WORD_KINDS.has(type) ? (WORD_KINDS.get(type) ?? null) : (type as ConnectionRelation));
 
 const titled = (doc: ContentDocument) => (typeof doc.title === 'string' && doc.title.trim() ? doc.title : 'Untitled note');
 
@@ -61,7 +59,7 @@ function explained(anchor: ContentDocument, connection: ListedConnection): Relat
 export async function findRelatedNotes(
   context: AgentContext,
   anchorIds: string[],
-  relationTypes?: RelationType[],
+  relationTypes?: string[],
   signal?: AbortSignal,
 ): Promise<RelateResult> {
   const none = { matches: [], filteredOut: 0 };
@@ -124,7 +122,7 @@ export async function findRelatedNotes(
 }
 
 export function relatedNotesTool(context: AgentContext) {
-  return defineTool<{ anchorIds: string[]; relationTypes?: RelationType[] }>(
+  return defineTool<{ anchorIds: string[]; relationTypes?: string[] }>(
     'find_related_notes',
     'Find existing notes related to one or more anchor notes. Each match has an explanation of how it relates: ' +
       "a note the anchor's saved connections list comes with the connection's type (prerequisite, exampleOf, " +
@@ -145,7 +143,7 @@ export function relatedNotesTool(context: AgentContext) {
         },
         relationTypes: {
           type: 'array',
-          items: { type: 'string', enum: [...CONNECTION_RELATIONS, ...Object.keys(WORD_KINDS)] },
+          items: { type: 'string', enum: [...CONNECTION_RELATIONS, ...WORD_KINDS.keys()] },
           description:
             'Restrict results to connections of these types when the user names a kind. A synonym or translation ' +
             'is sameIdea and an antonym contrastsWith; no connection has the other word kinds. Leaves out every ' +
