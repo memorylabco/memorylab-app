@@ -47,7 +47,16 @@ test('a note in a wide window stays in view while its details are scrolled to wr
   await tab.page.setViewportSize({ width: 1280, height: 800 });
   await expect(tab.editor).toHaveText('The powerhouse of the cell.');
 
-  await tab.page.getByRole('button', { name: 'Add cloze' }).click();
+  const details = tab.page.getByRole('complementary', { name: 'Note details' });
+  await expect(details.getByRole('heading', { name: 'Connections · 6' })).toBeVisible();
+  const box = (await details.boundingBox())!;
+  await tab.page.mouse.move(box.x + box.width / 2, 400);
+  for (let i = 0; i < 4; i++) await tab.page.mouse.wheel(0, 3000);
+
+  const addCloze = tab.page.getByRole('button', { name: 'Add cloze' });
+  await expect(addCloze).toBeInViewport({ ratio: 1 });
+  await expect(tab.page.locator('.note-title')).toBeInViewport();
+  await addCloze.click();
 
   const field = tab.page.getByRole('textbox', { name: 'Cloze text' });
   await expect(field).toBeInViewport();
@@ -62,8 +71,11 @@ test('a note in a narrow window has its details below it', async ({ tabs }) => {
   await expect(tab.editor).toHaveText('The powerhouse of the cell.');
 
   const sheet = (await tab.page.locator('article.note-sheet').boundingBox())!;
-  const details = (await tab.page.getByRole('complementary', { name: 'Note details' }).boundingBox())!;
-  expect(details.y).toBeGreaterThanOrEqual(sheet.y + sheet.height);
+  const details = tab.page.getByRole('complementary', { name: 'Note details' });
+  await expect(details.getByRole('heading', { name: 'Connections · 6' })).toBeVisible();
+  expect((await details.boundingBox())!.y).toBeGreaterThanOrEqual(sheet.y + sheet.height);
+  // All of them laid out on the page, none hidden inside a box of their own.
+  expect(await details.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
 });
 
 test('a long tag grows its chip, with the space above and below a one-line tag has', async ({ tabs }) => {
