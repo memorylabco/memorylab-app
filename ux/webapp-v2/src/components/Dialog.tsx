@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
-import type { FormEvent, ReactElement, ReactNode } from 'react';
+import { useRef, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { Button, type ButtonProps } from './Button';
 import { CloseIcon } from './icons';
 import './dialog.css';
@@ -18,6 +18,7 @@ export type DialogProps = {
 };
 
 export function Dialog({ title, description, children, footer, trigger, open, onOpenChange, size = 'md', onSubmit }: DialogProps) {
+  const popup = useRef<HTMLDivElement>(null);
   const content = (
     <>
       {children && <div className="ml-dialog-body">{children}</div>}
@@ -30,7 +31,8 @@ export function Dialog({ title, description, children, footer, trigger, open, on
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className="ml-dialog-backdrop" />
         <BaseDialog.Viewport className="ml-dialog-viewport">
-          <BaseDialog.Popup className="ml-dialog" data-size={size}>
+          {/* The first button is Close, so with the focus there Enter would close it. */}
+          <BaseDialog.Popup ref={popup} initialFocus={popup} className="ml-dialog" data-size={size}>
             <div className="ml-dialog-header">
               <div className="ml-dialog-heading">
                 <BaseDialog.Title className="ml-dialog-title">{title}</BaseDialog.Title>

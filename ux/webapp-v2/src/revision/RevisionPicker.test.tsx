@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -148,6 +148,20 @@ describe('the deck picker', () => {
     await user.keyboard('{Enter}');
 
     expect(await progress()).toHaveTextContent('1 of 2');
+    expect(path()).toMatch(/^\/revision\/session/);
+  });
+
+  it('starts on Enter pressed as soon as it opens', async () => {
+    const user = userEvent.setup();
+    const { app } = library();
+    const { router, path } = app.open('/notes');
+    await router.navigate('/revision');
+    const dialog = await picker();
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+
+    await user.keyboard('{Enter}');
+
+    expect(await progress()).toHaveTextContent('1 of 3');
     expect(path()).toMatch(/^\/revision\/session/);
   });
 

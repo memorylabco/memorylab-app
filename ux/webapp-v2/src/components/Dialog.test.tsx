@@ -34,6 +34,18 @@ describe('Dialog', () => {
     await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
   });
 
+  it('stays open on Enter pressed as soon as it opens', async () => {
+    const user = userEvent.setup();
+    render(<NewDeck />);
+    await user.click(screen.getByRole('button', { name: 'New deck' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New deck' });
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+
+    await user.keyboard('{Enter}');
+
+    expect(screen.getByRole('dialog', { name: 'New deck' })).toBeInTheDocument();
+  });
+
   it.each([
     ['Escape', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
     ['its close button', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Close' }))],
