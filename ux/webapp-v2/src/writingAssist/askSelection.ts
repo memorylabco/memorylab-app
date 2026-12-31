@@ -224,7 +224,7 @@ function keepWritten(pieces: Piece[]) {
  * The answer's lines, with the selection's note links, web links and formatting put back on the text of theirs the
  * answer keeps: the AI reads the selection as plain text and answers in it. Also the links it leaves out.
  */
-function carriedOver(state: EditorState, range: Range, lines: string[], base: readonly Mark[]) {
+function carriedOver(state: EditorState, range: Range, lines: string[], base: readonly Mark[], firstIntoCode = false) {
   const pieces = lines.map((line) => [{ text: line, marks: base }] as Piece[]);
   const runs = runsIn(state.doc, range, base);
   const made = ({ parts, brackets }: Run): Part[] =>
@@ -239,23 +239,22 @@ function carriedOver(state: EditorState, range: Range, lines: string[], base: re
   pieces.forEach(keepWritten);
   // The longest first, so a link's text inside a longer one's isn't taken from it.
   for (const run of [...runs].sort((a, b) => b.text.length - a.text.length)) if (!kept.has(run)) keep(run, run.text);
-  // The answer's first line goes into a code block the range starts in, which holds no links.
-  const intoCode = !!state.doc.resolve(range.from).parent.type.spec.code;
-  const lost = (run: Run) => !kept.has(run) || (intoCode && kept.get(run) === 0);
+  const lost = (run: Run) => !kept.has(run) || (firstIntoCode && kept.get(run) === 0);
   const nodes = pieces.map((line) => line.filter((piece) => piece.text).map((piece) => state.schema.text(piece.text, piece.marks)));
   return { nodes, leftOut: runs.filter((run) => lost(run) && isLink(run)).map((run) => run.text) };
 }
 
+// The answer's first line goes into a code block the range starts in, which holds no links.
+const startsInCode = (doc: ProseMirrorNode, range: Range) => !!doc.resolve(range.from).parent.type.spec.code;
+
 // A range inside one code block takes the answer as the block's text.
-const inCode = (doc: ProseMirrorNode, range: Range) => {
-  const $from = doc.resolve(range.from);
-  return !!$from.parent.type.spec.code && $from.sameParent(doc.resolve(range.to));
-};
+const inCode = (doc: ProseMirrorNode, range: Range) => startsInCode(doc, range) && doc.resolve(range.from).sameParent(doc.resolve(range.to));
 
 /** The text of each link in the range that the answer leaves out, as `applyAnswer` would put the answer in. */
-export function linksLeftOut(state: EditorState, range: Range, answer: string): string[] {
+export function linksLeftOut(state: EditorState, range: Range, answer: string, shape: Shape = 'text'): string[] {
+  if (shape === 'list') return carriedOver(state, range, listItems(answer), []).leftOut;
   if (inCode(state.doc, range)) return [];
-  return carriedOver(state, range, linesOf(answer), sharedMarks(state.doc, range)).leftOut;
+  return carriedOver(state, range, linesOf(answer), sharedMarks(state.doc, range), startsInCode(state.doc, range)).leftOut;
 }
 
 const paragraphs = (schema: Schema, lines: ProseMirrorNode[][]) =>
@@ -282,7 +281,7 @@ const bulletList = (state: EditorState, range: Range, answer: string) =>
 function answerSlice(state: EditorState, range: Range, answer: string): Slice {
   const { schema, doc } = state;
   if (inCode(doc, range)) return new Slice(Fragment.from(schema.text(answer.replace(/\r\n?/g, '\n'))), 0, 0);
-  const { nodes } = carriedOver(state, range, linesOf(answer), sharedMarks(doc, range));
+  const { nodes } = carriedOver(state, range, linesOf(answer), sharedMarks(doc, range), startsInCode(doc, range));
   if (nodes.length === 1) return new Slice(Fragment.from(nodes[0]), 0, 0);
   return new Slice(paragraphs(schema, nodes), 1, 1);
 }

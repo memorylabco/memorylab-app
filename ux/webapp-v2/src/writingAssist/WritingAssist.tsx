@@ -164,7 +164,7 @@ function Prompt({
   const answer = reply.status === 'answered' ? reply.text : null;
   const asList = request?.label === MAKE_A_LIST;
   const canApply = answer !== null && intact && current !== null && !readOnly;
-  const leftOut = answer !== null && current ? linksLeftOut(editor.state, current, answer) : [];
+  const leftOut = answer !== null && current ? linksLeftOut(editor.state, current, answer, asList ? 'list' : 'text') : [];
 
   function apply(placement: Placement) {
     if (!canApply || !editor.isEditable) return;
