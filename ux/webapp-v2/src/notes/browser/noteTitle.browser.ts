@@ -24,6 +24,48 @@ for (const [name, open] of opening) {
   });
 }
 
+// The link is pressed from the page, as a click of Playwright's waits for the screen it opens.
+const press = (link: Locator) => link.evaluate((element: HTMLElement) => element.click());
+
+const openers: [string, string, (tab: AppTab) => Promise<void>][] = [
+  ['N', '/', (tab) => tab.page.keyboard.press('n')],
+  ['the New note button', '/', (tab) => press(newNote(tab))],
+  ['the New note button on a deck', '/decks/cells', (tab) => press(tab.page.getByRole('main').getByRole('link', { name: 'Note', exact: true }))],
+];
+
+for (const [name, path, open] of openers) {
+  test(`a new note opened with ${name} takes letters typed before it is drawn`, async ({ tabs }) => {
+    const tab = await tabs.openApp(path);
+    await tab.holds();
+    await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology' });
+    await expect(newNote(tab)).toBeVisible({ timeout: 15_000 });
+    await expect(tab.page.getByRole('main')).toContainText(path === '/' ? /\w/ : 'Cell Biology');
+    // As on a slow computer, so the letters come before the screen would be drawn.
+    const cdp = tab.page.context().browser()?.browserType().name() === 'chromium' ? await tab.page.context().newCDPSession(tab.page) : undefined;
+    await cdp?.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+
+    await open(tab);
+    await tab.page.keyboard.type('Krebs cycle');
+
+    await expect(tab.title).toHaveValue('Krebs cycle');
+  });
+}
+
+test('a new note opened from the sidebar shown over a narrow window takes letters typed at once', async ({ tabs }) => {
+  const tab = await tabs.openApp('/connections');
+  await tab.holds();
+  await tab.page.setViewportSize({ width: 900, height: 800 });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click({ timeout: 15_000 });
+  await tab.page.getByRole('button', { name: 'Show sidebar' }).click();
+  const sidebar = tab.page.getByRole('dialog', { name: 'Sidebar' });
+
+  await press(sidebar.getByRole('link', { name: 'New note' }));
+  await tab.page.keyboard.type('Krebs cycle');
+
+  await expect(tab.title).toHaveValue('Krebs cycle');
+  await expect(sidebar).toHaveCount(0);
+});
+
 test('Enter in the title of a saved note goes to the start of its text', async ({ tabs }) => {
   const tab = await tabs.openApp('/notes/n1');
   await tab.write('createNote', 'alice', 'n1', { title: 'Verbs', content: '- ser\n- estar', tags: [], topicId: null });
