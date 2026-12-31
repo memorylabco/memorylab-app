@@ -1110,6 +1110,8 @@ describe('the AI client', () => {
     ['a pair of tags, the second cut off in its name', 'Add a note on osmosis', '<title>Osmosis</tit', 'Osmosis'],
     ['a pair of tags, the second cut off before its name', 'Add a note on osmosis', '<title>Osmosis</', 'Osmosis'],
     ['a type before the start of a closing tag', 'Explain generics', 'How List<String> works</', 'How List<String> works'],
+    ['a type asked about, before the start of a closing tag', 'What is <T> in Java?', 'Using <T> in Java</', 'Using <T> in Java'],
+    ['a tag asked about, before one the model closed', 'What does <div> do?', 'Using <div> in HTML</div>', 'Using <div> in HTML'],
     ['a comparison', 'What does a < b mean?', 'What does a < b mean', 'What does a < b mean'],
     ['a type', 'Explain generics in Java', 'How List<String> works in Java', 'How List<String> works in Java'],
     ['a tag asked about', 'What does </div> do in HTML?', 'What </div> does in HTML', 'What </div> does in HTML'],
