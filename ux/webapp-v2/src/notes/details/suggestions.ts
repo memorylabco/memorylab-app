@@ -1,7 +1,6 @@
 import type { NoteRef } from '@memorylab/core';
+import type { Decided } from '@memorylab/storage';
 import type { RefObject } from 'react';
-
-import type { Decided } from '../../suggestions/fileLeftNote';
 
 /** What the AI suggests for a note. Only a new note's deck and tags are ever saved without the user picking them. */
 export type PanelSuggestions = {

@@ -1,47 +1,66 @@
+import { changedSubstantially, MIN_WORDS, noteWords, type NoteText } from '@memorylab/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { changedSubstantially, MIN_WORDS, noteWords } from './linkSuggestions';
 import { useConnectivity } from './useConnectivity';
 
 export const PAUSE_MS = 2000;
 
 /**
  * Whether capture may send the note to the AI: online, and never offline since capture opened.
- * Once a note has been offline, it is never sent.
+ * Once a note has been offline, it is never sent, nor when capture opens again with it: `writtenOffline` says it was.
  */
-export function useAiGate(enabled: boolean) {
+export function useAiGate(enabled: boolean, writtenOffline = false) {
   const connectivity = useConnectivity();
-  const [wasOffline, setWasOffline] = useState(false);
+  const [wasOffline, setWasOffline] = useState(writtenOffline);
 
   useEffect(() => {
     if (enabled && connectivity === 'offline') setWasOffline(true);
   }, [enabled, connectivity]);
 
-  return { offline: enabled && connectivity === 'offline', allowed: enabled && !wasOffline && connectivity === 'online' };
+  return {
+    offline: enabled && connectivity === 'offline',
+    wasOffline,
+    allowed: enabled && !wasOffline && connectivity === 'online',
+  };
 }
 
-export type Ask<T> = (note: { title: string; content: string }, signal: AbortSignal) => Promise<T>;
+export type Ask<T> = (note: NoteText, signal: AbortSignal) => Promise<T>;
 
-type Asked = { words: string[]; controller: AbortController };
+type Asked<T> = { note: NoteText; words: string[]; controller: AbortController; reply: Promise<T>; answered: boolean; left: boolean };
+
+/** The text of a note its writer is done with, and the reply about it if it was asked about. */
+export type Left<T> = { note: NoteText; reply?: Promise<T> };
 
 /**
  * Asks once typing pauses, and again only when the note changes substantially. A failed ask answers nothing, and the
- * last answer stays until the next. `current` is whether that answer is for the note as it is.
+ * last answer stays until the next. `current` is whether that answer is for the note as it is. An ask still to be
+ * answered as the screen closes is dropped, unless `leave` took it.
  */
-export function useAskOnPause<T>(allowed: boolean, title: string, content: string, ask: Ask<T>): { answer?: T; current: boolean } {
+export function useAskOnPause<T>(
+  allowed: boolean,
+  title: string,
+  content: string,
+  ask: Ask<T>,
+): { answer?: T; current: boolean; leave(note: NoteText): Left<T> | undefined } {
   const [answered, setAnswered] = useState<{ answer: T; words: string[] }>();
-  const words = useMemo(() => noteWords(title, content), [title, content]);
-  const asked = useRef<Asked | null>(null);
+  const words = useMemo(() => noteWords({ title, content }), [title, content]);
+  const asked = useRef<Asked<T> | null>(null);
   const latest = useRef(ask);
 
   useEffect(() => {
     latest.current = ask;
   });
 
-  useEffect(() => () => asked.current?.controller.abort(), []);
+  useEffect(
+    () => () => {
+      if (asked.current && !asked.current.left) asked.current.controller.abort();
+    },
+    [],
+  );
 
   useEffect(() => {
-    if (!allowed || (asked.current && changedSubstantially(asked.current.words, words))) asked.current?.controller.abort();
+    const last = asked.current;
+    if (last && !last.answered && (!allowed || changedSubstantially(last.words, words))) last.controller.abort();
   }, [allowed, words]);
 
   useEffect(() => {
@@ -49,16 +68,36 @@ export function useAskOnPause<T>(allowed: boolean, title: string, content: strin
     if (asked.current && !changedSubstantially(asked.current.words, words)) return;
     const timer = setTimeout(() => {
       asked.current?.controller.abort();
-      const { signal } = (asked.current = { words, controller: new AbortController() }).controller;
-      latest.current({ title, content }, signal).then(
+      const controller = new AbortController();
+      const { signal } = controller;
+      const note = { title, content };
+      const reply = latest.current(note, signal);
+      const current: Asked<T> = { note, words, controller, reply, answered: false, left: false };
+      asked.current = current;
+      reply.then(
         (found) => {
+          current.answered = true;
           if (!signal.aborted) setAnswered({ answer: found, words });
         },
-        () => {},
+        () => {
+          current.answered = true;
+        },
       );
     }, PAUSE_MS);
     return () => clearTimeout(timer);
   }, [allowed, words, title, content]);
 
-  return { answer: answered?.answer, current: !!answered && !changedSubstantially(answered.words, words) };
+  const leave = (note: NoteText): Left<T> | undefined => {
+    if (!allowed) return undefined;
+    const last = asked.current;
+    const leaving = noteWords(note);
+    if (last && !last.controller.signal.aborted && !changedSubstantially(last.words, leaving)) {
+      last.left = true;
+      return { note: last.note, reply: last.reply };
+    }
+    // An ask dropped for a change since undone never answered for this text.
+    return leaving.length >= MIN_WORDS ? { note } : undefined;
+  };
+
+  return { answer: answered?.answer, current: !!answered && !changedSubstantially(answered.words, words), leave };
 }

@@ -25,6 +25,7 @@ import {
   documentsToPush,
   dueNotes,
   editNote,
+  fileLeftNote,
   getDocument,
   graphContent,
   keepBothNotes,
@@ -83,7 +84,6 @@ import { archivePage, deletePage, movePage, pageFamily, restorePages, savePageTe
 import { saveCardFields } from '../revision/cardFields';
 import { search } from '../search/searchContent';
 import { studyAiThreads } from '../studyAi/threads';
-import { fileLeftNote } from '../suggestions/fileLeftNote';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
 import { removeTag, renameTag, tagList } from '../tags/tagList';
