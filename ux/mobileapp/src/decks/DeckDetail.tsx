@@ -115,6 +115,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
   const color = deckColor(deck);
   const now = new Date();
   const reviseLabel = due > 0 ? `Revise ${due} due` : 'Revise';
+  const addNote = () => router.push({ pathname: '/capture', params: { deck: deckId } });
   const optionsButton = (
     <IconButton
       label="Deck options"
@@ -174,7 +175,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
                     label="Note"
                     variant="outline"
                     icon={<PlusIcon color={colors.ink} size={16} />}
-                    onPress={() => router.push('/capture')}
+                    onPress={addNote}
                     style={styles.wideButton}
                   />
                   {!archived && (
@@ -222,7 +223,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
                   label="Note"
                   variant="outline"
                   icon={<PlusIcon color={colors.ink} size={16} />}
-                  onPress={() => router.push('/capture')}
+                  onPress={addNote}
                   style={archived && styles.flex}
                 />
               </View>

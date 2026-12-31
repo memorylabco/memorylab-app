@@ -230,6 +230,30 @@ test('a deck’s Note button opens capture, and its Revise button opens Revise',
   expect(screen).toHavePathname('/revise');
 });
 
+test.each([
+  ['a phone', 390, 844],
+  ['a tablet', 1194, 834],
+])('on %s, a deck’s Note button opens a new note in that deck, which can still be changed', async (_device, width, height) => {
+  setWindowSize(width, height);
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: width < 1000 ? '/deck/d-cell' : '/decks?deck=d-cell' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Note' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Deck: Cell Biology' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Genetics' }));
+
+  expect(screen.getByRole('button', { name: 'Deck: Genetics' })).toBeVisible();
+});
+
+test('an archived deck’s Note button opens a new note in that deck', async () => {
+  deck('d-old', 'Old deck', { isArchived: true });
+  await renderRouter('./src/app', { initialUrl: '/deck/d-old' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Note' }));
+
+  expect(screen.getByRole('button', { name: 'Deck: Old deck' })).toBeVisible();
+});
+
 test('a link to a deck that is not the user’s shows no notes', async () => {
   deck('d-other', 'Someone else’s deck', {}, other);
   note('n-other', 'Someone else’s note', { topicId: 'd-other' }, other);
