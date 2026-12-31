@@ -248,7 +248,8 @@ function NoteForm({
               suggestions.changed();
             }}
             onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+              // Safari has already ended the composition when it sends the Enter that picks a word, with this key code.
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
               event.preventDefault();
               editor.commands.setTextSelection(0);
               // TipTap's own focus command waits a frame, and a key typed in that time would go to the title.
