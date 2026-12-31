@@ -100,6 +100,29 @@ describe('graphScene', () => {
     expect(settle(scene, 100)).toBeLessThan(80);
   });
 
+  it('settles in seconds where each frame takes long to draw and each step of the layout long to work out', () => {
+    const [step, drawing] = [15, 120];
+    const graph = library(200);
+    let time = 0;
+    // The scene looks at the clock between steps.
+    const scene = graphScene({ now: () => (time += step) });
+    scene.resize(size.width, size.height);
+    scene.show(graph);
+    let slowest = 0;
+
+    for (let before = time; scene.frame(time); before = time) {
+      time += drawing;
+      slowest = Math.max(slowest, time - before);
+      if (time > 60_000) throw new Error('The graph never settled');
+    }
+
+    expect(time).toBeLessThan(6000);
+    expect(slowest).toBeLessThan(drawing * 2.5);
+    const steady = settled(graph);
+    expect(scene.view.k).toBeGreaterThan(steady.view.k * 0.98);
+    expect(scene.view.k).toBeLessThan(steady.view.k * 1.02);
+  });
+
   it('comes to rest in about two seconds at sixty frames a second', () => {
     const scene = graphScene({ now: () => clock });
     scene.resize(size.width, size.height);
