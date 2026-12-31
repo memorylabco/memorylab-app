@@ -296,7 +296,7 @@ describe('what the model is told once a change is applied', () => {
   it.each(['archive_note', 'delete_note'])('names the note %s changed, not the one the model named', async (name) => {
     const id = seedNote({ title: 'Actual note' });
 
-    expect(await applied(name, { id, title: 'Some other note' })).toMatchObject({ title: 'Actual note' });
+    expect(await applied(name, { id, title: 'The actual note on cells' })).toMatchObject({ title: 'Actual note' });
   });
 });
 
