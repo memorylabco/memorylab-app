@@ -38,6 +38,8 @@ const NoteMarkdown = Markdown.extend({
         serialize: (doc) => editor.markdown.serialize(doc),
         // The schema fills in the attributes a parse leaves at their defaults, such as a link's target.
         read: (markdown) => editor.schema.nodeFromJSON(editor.markdown.parse(toNoteEditorContent(markdown))).toJSON(),
+        // A linked note's title is read in as HTML, so a backslash in it stays.
+        readsAsWritten: (text) => text.marks?.some((mark) => mark.type === 'noteLink' && mark.attrs?.noteId) ?? false,
       });
   },
 });

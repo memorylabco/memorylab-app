@@ -161,3 +161,24 @@ describe.each([
     },
   );
 });
+
+describe('text the user pastes', () => {
+  it.each(['*not italic*', '**not bold** and __not bold__ and _not italic_', '~~not struck~~', '2 \\* 3'])(
+    'shows and reads back as pasted, as plain text: %s',
+    (pasted) => {
+      const note = editor('');
+      note.view.pasteText(pasted, new Event('paste') as ClipboardEvent);
+      const asTyped = shown(typed(pasted).getJSON());
+
+      expect(shown(note.getJSON())).toEqual(asTyped);
+      expect(shown(opened(writeNoteMarkdown(note)).getJSON())).toEqual(asTyped);
+    },
+  );
+
+  it('keeps the formatting of rich text', () => {
+    const note = editor('');
+    note.view.pasteHTML('<p><em>italic</em> and <strong>bold</strong></p>', new Event('paste') as ClipboardEvent);
+
+    expect(writeNoteMarkdown(note)).toBe('*italic* and **bold**');
+  });
+});

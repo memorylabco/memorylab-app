@@ -7,10 +7,14 @@ export type NoteNode = {
   content?: NoteNode[];
 };
 
-/** The editor's own markdown writer, and the document it reads back from markdown with its schema's defaults filled in. */
+/**
+ * The editor's own markdown writer, the document it reads back from markdown with its schema's defaults filled in,
+ * and the text it reads back as written, which is never escaped.
+ */
 export type NoteMarkdownCodec = {
   serialize: (doc: NoteNode) => string;
   read: (markdown: string) => NoteNode;
+  readsAsWritten?: (text: NoteNode) => boolean;
 };
 
 const ALL_PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]/g;
@@ -22,9 +26,9 @@ type Escaping = 0 | 1 | 2;
 
 const hasMark = (node: NoteNode, type: string) => node.marks?.some((mark) => mark.type === type) ?? false;
 
-function escapeText(node: NoteNode, escaping: Escaping, atLineStart: boolean): NoteNode {
+function escapeText(node: NoteNode, escaping: Escaping, atLineStart: boolean, codec: NoteMarkdownCodec): NoteNode {
   const text = node.text ?? '';
-  if (hasMark(node, 'noteLinkBracket')) return node;
+  if (hasMark(node, 'noteLinkBracket') || codec.readsAsWritten?.(node)) return node;
   if (hasMark(node, 'escapedCharacter')) {
     return { ...node, text: text.replace(ALL_PUNCTUATION, '\\$&'), marks: node.marks?.filter((mark) => mark.type !== 'escapedCharacter') };
   }
@@ -36,12 +40,15 @@ function escapeText(node: NoteNode, escaping: Escaping, atLineStart: boolean): N
 
 const isTextblock = (node: NoteNode) => node.type === 'paragraph' || node.type === 'heading';
 
-function escapeBlocks(node: NoteNode, escaping: Map<NoteNode, Escaping>): NoteNode {
+function escapeBlocks(node: NoteNode, escaping: Map<NoteNode, Escaping>, codec: NoteMarkdownCodec): NoteNode {
   if (isTextblock(node)) {
     const level = escaping.get(node) ?? 0;
-    return { ...node, content: node.content?.map((child, index) => (child.type === 'text' ? escapeText(child, level, index === 0) : child)) };
+    return {
+      ...node,
+      content: node.content?.map((child, index) => (child.type === 'text' ? escapeText(child, level, index === 0, codec) : child)),
+    };
   }
-  return node.content ? { ...node, content: node.content.map((child) => escapeBlocks(child, escaping)) } : node;
+  return node.content ? { ...node, content: node.content.map((child) => escapeBlocks(child, escaping, codec)) } : node;
 }
 
 type Block = { node: NoteNode; key: string };
@@ -94,7 +101,7 @@ export function writeNoteMarkdown(shown: NoteNode, codec: NoteMarkdownCodec): st
   const escaping = new Map<NoteNode, Escaping>();
 
   for (;;) {
-    const markdown = codec.serialize(escapeBlocks(doc, escaping));
+    const markdown = codec.serialize(escapeBlocks(doc, escaping, codec));
     const read = blocks(codec.read(markdown));
     const splitLast = read.length > wanted.length;
     const misread = wanted
