@@ -1,0 +1,236 @@
+import { createStudyAgent, databaseStorage } from '@memorylab/agent';
+import { createDocument, getDocument, updateDocument, type Database } from '@memorylab/storage';
+import { content } from '@memorylab/storage/schema';
+import { sql } from 'drizzle-orm';
+
+import { openAppDatabase } from './storage/appDatabase';
+import { acceptIdToken, network, user, type AgentRequest } from './test/fakes';
+import { configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
+import { signedIn } from './test/signedIn';
+
+// Storage and the agent do their real work here, which a busy machine slows.
+configure({ asyncUtilTimeout: 10_000 });
+jest.setTimeout(30_000);
+
+let db: Database;
+
+const seed = (contentType: string, id: string, title: string, fields: Record<string, unknown> = {}) =>
+  createDocument(db, { id, userId: user.id, contentType, title, ...(contentType === 'note' ? { content: '', tags: [], topicId: null } : {}), ...fields });
+const doc = (id: string) => getDocument(db, user.id, id);
+
+beforeEach(async () => {
+  acceptIdToken('stored-id-token');
+  db = await openAppDatabase();
+  db.run(sql`drop trigger if exists full_disk`);
+  db.delete(content).run();
+  await signedIn();
+  seed('deck', 'd-rest', 'Rest');
+  seed('note', 'n-sleep', 'Sleep', { content: 'Sleep has four stages, and each night runs through them in turn.', tags: ['brain'] });
+  seed('note', 'n-naps', 'Naps', { content: 'Short sleep.' });
+});
+
+type Call = [name: string, args: Record<string, unknown>];
+const toolCalls = (calls: Call[]) => calls.map(([name, args], i) => ({ id: `call_${i}`, name, arguments: JSON.stringify(args) }));
+const asked: AgentRequest[] = [];
+
+/** The model proposes the changes when told to tidy, and otherwise answers "Done.". */
+function model(...calls: Call[]) {
+  asked.length = 0;
+  network.model = (preset) => (preset === 'thread-title' ? 'Tidying up' : '');
+  network.agent = (request) => {
+    asked.push(request);
+    return request.messages.at(-1)!.content === 'Tidy up' ? { toolCalls: toolCalls(calls) } : { tokens: ['Done.'] };
+  };
+}
+
+const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+const card = async (name: string) => within(await screen.findByLabelText(name));
+const told = () => asked.at(-1)!.messages.filter((message) => message.role === 'tool').map((message) => message.content!);
+
+async function openStudyAi() {
+  await renderRouter('./src/app', { initialUrl: '/' });
+  jest.useRealTimers();
+  await press('New note');
+  await screen.findByLabelText('Message');
+}
+
+async function send(message: string) {
+  await fireEvent.changeText(screen.getByLabelText('Message'), message);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+  await press('Send');
+}
+
+const tag: Call = ['update_note', { id: 'n-naps', addTags: ['rest'] }];
+const move: Call = ['move_note', { noteIds: ['n-sleep', 'n-naps'], deckId: 'd-rest' }];
+
+test('changes show in one card before any is made, and Apply makes them all', async () => {
+  model(move, tag);
+  await openStudyAi();
+  await send('Tidy up');
+  const review = await card('2 changes to review');
+  expect(review.getByText('Move 2 notes to Rest')).toBeVisible();
+  expect(review.getByText('Edit Naps')).toBeVisible();
+  expect(review.getByText('Add #rest')).toBeVisible();
+  expect(screen.getByText('Here’s what I’ll change. Nothing happens until you apply it.')).toBeVisible();
+  expect(doc('n-sleep')).toMatchObject({ topicId: null });
+
+  await press('Apply 2 changes');
+
+  expect(await screen.findByText('Done.')).toBeVisible();
+  expect((await card('2 changes applied')).getByText('Move 2 notes to Rest')).toBeVisible();
+  expect(doc('n-sleep')).toMatchObject({ topicId: 'd-rest' });
+  expect(doc('n-naps')).toMatchObject({ topicId: 'd-rest', tags: ['rest'] });
+});
+
+test('it is offered every tool that changes notes but create_note, as new notes are drafts', async () => {
+  model();
+  await openStudyAi();
+  await send('Hello');
+  await screen.findByText('Done.');
+
+  const changing = ['create_note', 'update_note', 'move_note', 'bulk_update_notes', 'archive_note', 'delete_note', 'create_topic', 'create_deck'];
+  expect(asked[0].tools.filter((name) => changing.includes(name))).toEqual(changing.slice(1));
+});
+
+test('Cancel makes none, and Study AI is told', async () => {
+  model(move, tag);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('2 changes to review');
+
+  await press('Cancel');
+
+  expect(await screen.findByText('Done.')).toBeVisible();
+  expect(await screen.findByLabelText('Changes cancelled')).toBeVisible();
+  expect(told()).toEqual(['User declined.', 'User declined.']);
+  expect(doc('n-sleep')).toMatchObject({ topicId: null });
+});
+
+test('the card shows the words an edit changes, the text a delete removes, and every note a move reaches', async () => {
+  seed('note', 'n-kept', 'Dreams', { topicId: 'd-rest' });
+  model(
+    ['update_note', { id: 'n-sleep', content: 'Sleep has five stages, and each night runs through them in turn.' }],
+    ['delete_note', { id: 'n-naps' }],
+    ['move_note', { noteIds: ['n-sleep', 'n-kept'], deckId: 'd-rest' }],
+  );
+  await openStudyAi();
+
+  await send('Tidy up');
+
+  const review = await card('3 changes to review');
+  const edits = within(review.getByLabelText('Changes to its text'));
+  expect(edits.getByLabelText('Removed: four')).toBeVisible();
+  expect(edits.getByLabelText('Added: five')).toBeVisible();
+  expect(within(review.getByLabelText('Text it deletes')).getByText('Short sleep.')).toBeVisible();
+  const moved = within(review.getByLabelText('Notes to move'));
+  expect(moved.getByText('Sleep')).toBeVisible();
+  expect(moved.getByText('Dreams already in Rest')).toBeVisible();
+});
+
+test('Undo takes back the whole turn, and says when it left a note edited since', async () => {
+  model(move, tag);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('2 changes to review');
+  await press('Apply 2 changes');
+  await card('2 changes applied');
+  updateDocument(db, user.id, 'n-naps', { tags: ['rest', 'mine'] });
+
+  await press('Undo');
+
+  expect((await card('Changes undone')).getByText('1 item changed since, so Undo left that change as it is.')).toBeVisible();
+  expect(doc('n-sleep')).toMatchObject({ topicId: null });
+  expect(doc('n-naps')).toMatchObject({ topicId: null, tags: ['rest', 'mine'] });
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+});
+
+test('Undo is still there when the conversation is opened again', async () => {
+  model(tag);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('1 change to review');
+  await press('Apply 1 change');
+  await card('1 change applied');
+  await press('Close');
+  await press('New note');
+  await screen.findByLabelText('Message');
+  await press('Study AI');
+  await fireEvent.press(await screen.findByRole('button', { name: /Tidying up/ }));
+
+  await fireEvent.press((await card('1 change applied')).getByRole('button', { name: 'Undo' }));
+
+  expect(await screen.findByLabelText('Changes undone')).toBeVisible();
+  expect(doc('n-naps')).toMatchObject({ tags: [] });
+});
+
+test('changes that could not be saved say nothing was changed', async () => {
+  model(move, tag);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('2 changes to review');
+  db.run(sql`create trigger full_disk before update on content when new.id = 'n-naps' begin select raise(fail, 'database or disk is full'); end`);
+
+  await press('Apply 2 changes');
+
+  expect((await card('Changes not applied')).getByText('Study AI couldn’t save these changes. Nothing was changed.')).toBeVisible();
+  expect(doc('n-sleep')).toMatchObject({ topicId: null });
+});
+
+/** A conversation on the web, over the same notes, that waits on the changes given. */
+async function onTheWeb(...calls: Call[]) {
+  let proposed = false;
+  const web = createStudyAgent({
+    storage: databaseStorage(db),
+    userId: () => user.id,
+    ai: {
+      complete: async () => '',
+      stream: async () => (proposed ? { content: 'Done on the web.', toolCalls: null } : ((proposed = true), { content: '', toolCalls: toolCalls(calls) })),
+    },
+    api: async () => new Response(null, { status: 404 }),
+  });
+  const id = await web.createThread('From the web');
+  await web.sendMessage('Tidy up', id);
+  const applyThere = async () => {
+    const review = await web.pendingQuestion(id);
+    if (review?.type !== 'operation-review') throw new Error('Expected a review');
+    await web.resume(id, { approvedActions: review.value.actions });
+  };
+  return { applyThere };
+}
+
+async function openFromTheWeb() {
+  await press('Study AI');
+  await fireEvent.press(await screen.findByRole('button', { name: /From the web/ }));
+}
+
+test('a review left waiting on the web is shown, and a new note in it is made', async () => {
+  await onTheWeb(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: 'd-rest', deckTitle: null }]);
+  model();
+  await openStudyAi();
+  await openFromTheWeb();
+  const review = await card('1 change to review');
+  expect(review.getByText('Create note Spindles in Rest')).toBeVisible();
+  expect(within(review.getByLabelText('Text')).getByText('Bursts in N2.')).toBeVisible();
+
+  await press('Apply 1 change');
+
+  expect(await screen.findByLabelText('1 change applied')).toBeVisible();
+  const made = db.select().from(content).all().filter((row) => row.document.title === 'Spindles');
+  expect(made.map((row) => row.document.topicId)).toEqual(['d-rest']);
+});
+
+test('a review answered on the web meanwhile is not applied again, and shows what became of it', async () => {
+  seed('topic', 't-health', 'Health');
+  const { applyThere } = await onTheWeb(['create_deck', { title: 'Dreams', topicId: 't-health' }]);
+  model();
+  await openStudyAi();
+  await openFromTheWeb();
+  await card('1 change to review');
+  await applyThere();
+
+  await press('Apply 1 change');
+
+  expect(await screen.findByText('Done on the web.')).toBeVisible();
+  expect(await screen.findByLabelText('1 change applied')).toBeVisible();
+  expect(db.select().from(content).all().filter((row) => row.document.title === 'Dreams')).toHaveLength(1);
+});
