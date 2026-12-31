@@ -370,6 +370,8 @@ test('a version of a note in conflict stops Sign out, which leads back to it, an
   await b.page.screenshot({ path: testInfo.outputPath('sign-out-unsaved.png') });
   await warning.getByRole('button', { name: 'Go to the note' }).click();
   await expect(b.editor).toHaveText('ser o estar');
+  // Its arrival moves the buttons below it, and a press under way would miss.
+  await expect(b.page.getByRole('button', { name: 'Note options' })).toBeVisible();
   await b.page.getByRole('button', { name: 'Keep my version' }).click();
   await expect.poll(() => api.server.get('n1')?.content).toBe('ser o estar');
   await expect.poll(() => b.unsent()).toBe(0);
