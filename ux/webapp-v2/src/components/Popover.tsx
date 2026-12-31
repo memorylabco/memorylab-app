@@ -18,7 +18,8 @@ export function Popover({ trigger, title, children, open, onOpenChange, side = '
     <BasePopover.Root open={open} onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}>
       <BasePopover.Trigger render={trigger} />
       <BasePopover.Portal>
-        <BasePopover.Positioner side={side} align={align} sideOffset={8}>
+        {/* A popover may move from below its button to above it, but not beside it, where it would cover the buttons there. */}
+        <BasePopover.Positioner side={side} align={align} sideOffset={8} collisionAvoidance={{ fallbackAxisSide: 'none' }}>
           <BasePopover.Popup className="ml-popup ml-popover">
             <BasePopover.Title className="ml-popover-title">{title}</BasePopover.Title>
             {children}
