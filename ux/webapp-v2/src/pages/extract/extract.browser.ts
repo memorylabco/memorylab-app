@@ -1,3 +1,5 @@
+import type { BrowserContext } from '@playwright/test';
+
 import { expect, test } from '../../storage/browser/fixtures';
 
 const TOKEN = 'browser-token';
@@ -18,12 +20,8 @@ const page = {
   ],
 };
 
-test('extracts notes from text selected in a page, and saves both from the page, in this browser', async ({
-  api,
-  context,
-  tabs,
-}) => {
-  api.accept(TOKEN);
+/** The content API's AI, drafting two notes from any text. Returns the texts it was sent. */
+async function insightExtraction(context: BrowserContext) {
   const sent: string[] = [];
   await context.route(`${API}/ai/completion`, async (route) => {
     const request = route.request();
@@ -40,6 +38,16 @@ test('extracts notes from text selected in a page, and saves both from the page,
     ];
     return route.fulfill({ status: 200, headers: cors, json: { text: JSON.stringify({ insights }) } });
   });
+  return sent;
+}
+
+test('extracts notes from text selected in a page, and saves both from the page, in this browser', async ({
+  api,
+  context,
+  tabs,
+}) => {
+  api.accept(TOKEN);
+  const sent = await insightExtraction(context);
   const tab = await tabs.openApp('/pages/week-3', { token: TOKEN });
   await tab.holds();
   await tab.write('createDocument', {
@@ -63,6 +71,23 @@ test('extracts notes from text selected in a page, and saves both from the page,
 
   await aside.getByRole('link', { name: /Proton gradient/ }).click();
   await expect(tab.editor).toHaveText('Built across the *inner* membrane.');
+});
+
+test('drafts not yet saved are there, with their edits, after a reload', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  await insightExtraction(context);
+  const tab = await tabs.openApp('/pages/week-3', { token: TOKEN });
+  await tab.holds();
+  await tab.write('createDocument', { id: 'week-3', userId: 'alice', contentType: 'page', title: 'Week 3', content: page });
+  const draft = (title: string) => tab.page.getByRole('article', { name: title });
+  await tab.page.getByRole('button', { name: 'Extract from the whole page' }).click();
+  await draft('Proton gradient').getByRole('button', { name: 'Edit' }).click();
+  await draft('Proton gradient').getByRole('textbox', { name: 'Note' }).fill('Built across the membrane.');
+
+  await tab.page.reload();
+
+  await expect(draft('Proton gradient')).toContainText('Built across the membrane.', { timeout: 15_000 });
+  await expect(draft('Chemiosmotic theory')).toBeVisible();
 });
 
 test('keeps the selection toolbar over the selected text as the page scrolls', async ({ tabs }) => {
