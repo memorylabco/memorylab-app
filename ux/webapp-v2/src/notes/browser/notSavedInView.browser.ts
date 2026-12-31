@@ -273,7 +273,7 @@ test('Shift+Tab from the text shows the title it goes to, clear of the tools hel
 
 for (const stopped of [false, true]) {
   test(`Shift+Tab up a note's details shows each control clear of the tools${stopped ? ' and of what says it is not saved' : ''}`, async ({ tabs }) => {
-    const { b, stop } = await openTwo(tabs, kinds[0]!, 80, { width: 860, height: 600 });
+    const { b, stop } = await openTwo(tabs, kinds[0]!, 80, { width: 860, height: stopped ? 600 : 400 });
     await b.editor.getByText('Line 80').click();
     if (stopped) {
       await stop();
