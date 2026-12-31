@@ -1,9 +1,12 @@
 import { writeNoteMarkdown as writeMarkdown } from '@memorylab/core';
 import { renderNestedMarkdownContent, type Editor, type Extensions, type JSONContent } from '@tiptap/core';
+import Bold from '@tiptap/extension-bold';
 import CodeBlock from '@tiptap/extension-code-block';
+import Italic from '@tiptap/extension-italic';
 import Link from '@tiptap/extension-link';
 import { ListItem } from '@tiptap/extension-list';
 import { Markdown, type MarkdownManager } from '@tiptap/markdown';
+import Strike from '@tiptap/extension-strike';
 import StarterKit from '@tiptap/starter-kit';
 
 import { NoteLink, NoteLinkBracket } from './noteLink';
@@ -29,12 +32,18 @@ const NoteListItem = ListItem.extend({
   },
 });
 
+// Markdown pasted as plain text stays text, as it does when typed. Typing it still formats it.
+const withoutPasteRules = { addPasteRules: () => [] };
+
 // Ranked after the other marks, so they are written around a link rather than inside it.
 const NoteLinkMark = Link.extend({ priority: 100 });
 
 /** The extensions that decide how v2 reads and writes a note's markdown, in the dialect v1 and the phone use. */
 export const noteExtensions = ({ editing = [] }: { editing?: Extensions } = {}): Extensions => [
-  StarterKit.configure({ code: false, codeBlock: false, listItem: false, link: false }),
+  StarterKit.configure({ bold: false, italic: false, strike: false, code: false, codeBlock: false, listItem: false, link: false }),
+  Bold.extend(withoutPasteRules),
+  Italic.extend(withoutPasteRules),
+  Strike.extend(withoutPasteRules),
   FencedCodeBlock,
   NoteListItem,
   NoteLinkMark,

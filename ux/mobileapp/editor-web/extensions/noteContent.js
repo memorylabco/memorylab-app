@@ -1,7 +1,10 @@
 import { writeNoteMarkdown } from '@memorylab/core';
 import StarterKit from '@tiptap/starter-kit';
+import { Bold } from '@tiptap/extension-bold';
 import { CodeBlock } from '@tiptap/extension-code-block';
+import { Italic } from '@tiptap/extension-italic';
 import { OrderedList } from '@tiptap/extension-list';
+import { Strike } from '@tiptap/extension-strike';
 import { Markdown } from '@tiptap/markdown';
 import { NoteLink, NoteLinkBracket } from './NoteLink';
 import { MarkupAsText } from './MarkupAsText';
@@ -28,6 +31,9 @@ const NumberedFromItsStart = OrderedList.extend({
       .join('\n');
   },
 });
+
+// Markdown pasted as plain text stays text, as it does when typed. Typing it still formats it.
+const withoutPasteRules = { addPasteRules: () => [] };
 
 const NoteMarkdown = Markdown.extend({
   onBeforeCreate(event) {
@@ -56,7 +62,10 @@ const NoteMarkdown = Markdown.extend({
  * @param {object[]} [options.editing]  - Extensions with no schema, such as a placeholder
  */
 export const noteContentExtensions = ({ noteLink = NoteLink, editing = [] } = {}) => [
-  StarterKit.configure({ code: false, codeBlock: false, orderedList: false }),
+  StarterKit.configure({ bold: false, italic: false, strike: false, code: false, codeBlock: false, orderedList: false }),
+  Bold.extend(withoutPasteRules),
+  Italic.extend(withoutPasteRules),
+  Strike.extend(withoutPasteRules),
   FencedCodeBlock,
   NumberedFromItsStart,
   NoteMarkdown,

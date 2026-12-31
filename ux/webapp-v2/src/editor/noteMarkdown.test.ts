@@ -153,7 +153,7 @@ describe.each([
   it.each(['x_y', 'C-3PO', 'a *b* c', 'Topic: A (2) & more!', 'x\\_y'])(
     'shows its text %s as before once text typed beside it is escaped',
     (title) => {
-      const loaded = opened(`${link(title)} and`).getJSON();
+      const loaded: JSONContent = opened(`${link(title)} and`).getJSON();
       loaded.content![0]!.content!.push(text(' *typed*'));
       const note = editor(loaded);
 
