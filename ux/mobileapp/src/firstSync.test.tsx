@@ -126,7 +126,7 @@ test('"Sign out" on the first sync screen with a change not uploaded warns first
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent(/1 change on this phone hasn't been uploaded yet. Signing out deletes it./);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/1 change on this phone hasn’t been uploaded yet. Signing out deletes it./);
   await fireEvent.press(screen.getByRole('button', { name: 'Stay signed in' }));
   expect(gettingYourNotes()).toBeVisible();
   expect(getDocument(db, user.id, 'unsent')).toBeDefined();
@@ -134,6 +134,22 @@ test('"Sign out" on the first sync screen with a change not uploaded warns first
   await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Sign out anyway' }));
   expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  expect(getDocument(db, user.id, 'unsent')).toBeUndefined();
+});
+
+test('a change sent as the first sync finishes signs out as promised, rather than opening Home', async () => {
+  await signedInUnsynced();
+  setOffline(true);
+  note('unsent');
+  await renderRouter('./src/app');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Wait for a connection' }));
+
+  await act(async () => setOffline(false));
+
+  expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  expect(server.get('unsent')).toMatchObject({ title: 'unsent' });
+  expect(secureStoreHolds('firebase-refresh-1')).toBe(false);
   expect(getDocument(db, user.id, 'unsent')).toBeUndefined();
 });
 

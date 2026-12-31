@@ -573,6 +573,10 @@ export function archiveNote(db: Database, userId: string, id: string): ContentDo
   return updateDocument(db, userId, id, { isArchived: true });
 }
 
+export function restoreNote(db: Database, userId: string, id: string): ContentDocument {
+  return updateDocument(db, userId, id, { isArchived: false });
+}
+
 function withoutDueDate(reviewData: { nextReviewDate?: unknown } | null | undefined) {
   const { nextReviewDate: _, ...rest } = reviewData ?? {};
   return rest;

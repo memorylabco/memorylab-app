@@ -762,7 +762,7 @@ test('unarchiving a deck from the Archived list puts it back on Active', async (
   await fireEvent.press(screen.getByRole('button', { name: /^Unarchive deck/ }));
 
   expect(screen.queryByText('Genetics')).toBeNull();
-  expect(screen.getByText('Decks you archive will show here.')).toBeVisible();
+  expect(screen.getByText('Decks and notes you archive will show here.')).toBeVisible();
   expect(getDocument(db, user.id, 'd-gen')?.isArchived).toBe(false);
   await fireEvent.press(screen.getByRole('tab', { name: 'Active' }));
   expect(within(section('Biology')).getByText('Genetics')).toBeVisible();

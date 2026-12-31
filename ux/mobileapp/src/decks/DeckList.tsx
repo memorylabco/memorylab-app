@@ -10,6 +10,7 @@ import { Text } from '@/components/Text';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
+import { ArchivedNotes } from './ArchivedNotes';
 import { DeckOptions } from './DeckOptions';
 import { plural, readLibrary, type DeckSection, type DeckSummary } from './library';
 import { IconButton, Swatch } from './ui';
@@ -112,10 +113,8 @@ export function DeckList({ compact, selected, onOpen }: Props) {
         </View>
       )}
 
-      {sections.length === 0 && (
-        <Text style={[styles.empty, { color: colors.secondary }]}>
-          {showArchived ? 'Decks you archive will show here.' : 'Your decks will show here.'}
-        </Text>
+      {sections.length === 0 && !showArchived && (
+        <Text style={[styles.empty, { color: colors.secondary }]}>Your decks will show here.</Text>
       )}
 
       {sections.map((section) => (
@@ -143,6 +142,14 @@ export function DeckList({ compact, selected, onOpen }: Props) {
           </View>
         </View>
       ))}
+
+      {showArchived && (
+        <ArchivedNotes>
+          {sections.length === 0 && (
+            <Text style={[styles.empty, { color: colors.secondary }]}>Decks and notes you archive will show here.</Text>
+          )}
+        </ArchivedNotes>
+      )}
 
       {options && optionsFor && (
         <DeckOptions
