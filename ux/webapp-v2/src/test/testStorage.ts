@@ -17,10 +17,11 @@ export type SentWrite = { name: WriteName; args: unknown[] };
  * `releaseNewestReply()` the newest.
  * `sent` keeps every write in the order it was sent.
  *
- * Each user's first sync has already finished in this browser, unless `firstSyncFinished` is false. With `lasting`
- * false the browser keeps no lasting storage, and with `persisted` false it declined to keep this site's.
+ * Each user's first sync has already finished in this browser, unless `firstSyncFinished` is false. Each user reads as
+ * having completed onboarding, with no settings saved, unless `onboardingCompleted` is false. With `lasting` false the browser keeps no lasting
+ * storage, and with `persisted` false it declined to keep this site's.
  */
-export function testStorage({ firstSyncFinished = true, lasting = true, persisted = true } = {}) {
+export function testStorage({ firstSyncFinished = true, onboardingCompleted = true, lasting = true, persisted = true } = {}) {
   const { db, storage: calls } = nodeStorage();
   createSyncTables(db);
   createAccountTables(db);
@@ -57,7 +58,9 @@ export function testStorage({ firstSyncFinished = true, lasting = true, persiste
         refused() ??
         (readRefusal || refusedNextRead.delete(name)
           ? Promise.reject(new Error(readRefusal ?? `${name} failed`))
-          : (hold?.until ?? Promise.resolve()).then(() => calls.read(name, ...args)))
+          : (hold?.until ?? Promise.resolve()).then(() =>
+              onboardingCompleted && name === 'onboardingCompleted' ? (true as never) : calls.read(name, ...args),
+            ))
       );
     },
     async write(name, ...args) {

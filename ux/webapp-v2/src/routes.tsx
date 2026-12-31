@@ -10,6 +10,7 @@ import { DeckScreen } from './decks/DeckScreen';
 import { Home } from './home/Home';
 import type { PlaceHandle, PlainScreen } from './frame/place';
 import { NoteScreen } from './notes/NoteScreen';
+import { Onboarding } from './onboarding/Onboarding';
 import { PageScreen } from './pages/PageScreen';
 import { RevisionPicker } from './revision/RevisionPicker';
 import { RevisionSession } from './revision/RevisionSession';
@@ -78,8 +79,13 @@ export const routes: RouteObject[] = [
               {
                 element: <V1Leftovers />,
                 children: [
-                  { path: '/', element: <AppLayout />, children: screens },
-                  { path: '/revision/session', element: <RevisionSession /> },
+                  {
+                    element: <Onboarding />,
+                    children: [
+                      { path: '/', element: <AppLayout />, children: screens },
+                      { path: '/revision/session', element: <RevisionSession /> },
+                    ],
+                  },
                 ],
               },
             ],
