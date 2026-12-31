@@ -215,3 +215,22 @@ test('the Deck menu gives a deck its name on one line, and cuts a long topic sho
   const [row, end] = [await box(deck), await box(path)];
   expect(end.x + end.width).toBeLessThanOrEqual(row.x + row.width);
 });
+
+test('the Deck menu tells two long decks of one name apart by their topics', async ({ tabs }) => {
+  const title = 'Final examination practice questions and model answers';
+  const seed = await tabs.openApp('/');
+  await seed.holds();
+  for (const topic of ['Biology', 'Chemistry']) {
+    await seed.write('createDocument', { id: topic, userId: 'alice', contentType: 'topic', title: topic });
+    await seed.write('createDocument', { id: `${topic} deck`, userId: 'alice', contentType: 'deck', title, topicId: topic });
+  }
+  await seed.write('createNote', 'alice', 'n1', { title: 'Mitochondria', content: 'The powerhouse of the cell.', tags: [], topicId: null });
+  const { page } = await tabs.openApp('/notes/n1');
+  await page.getByRole('button', { name: /^Deck/ }).click();
+
+  for (const topic of ['Biology', 'Chemistry']) {
+    const path = page.getByRole('option').getByText(topic, { exact: true });
+    await expect(path).toBeVisible();
+    expect(await path.evaluate((element) => element.clientWidth > 0 && element.scrollWidth <= element.clientWidth), `${topic} in full`).toBe(true);
+  }
+});
