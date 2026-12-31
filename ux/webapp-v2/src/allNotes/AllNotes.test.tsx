@@ -117,6 +117,65 @@ describe('All notes', () => {
 
     await waitFor(async () => expect(await rowTitles()).toEqual(['Sleep', 'Mitochondria']));
   });
+
+  it('keeps the notes that hold every word typed in Filter notes, in any order, with either apostrophe', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    noteAt(app, at(1), { title: 'Working memory', content: 'A few seconds.' });
+    noteAt(app, at(2), { title: 'Memory', content: 'Baddeley’s working model.' });
+    noteAt(app, at(3), { title: 'Working hours', content: 'Nine to five.' });
+    app.open('/notes');
+    await table();
+    const filter = screen.getByRole('searchbox', { name: 'Filter notes' });
+
+    await user.type(filter, 'memory working');
+    await waitFor(async () => expect(await rowTitles()).toEqual(['Memory', 'Working memory']));
+
+    await user.clear(filter);
+    await user.type(filter, "baddeley's");
+    await waitFor(async () => expect(await rowTitles()).toEqual(['Memory']));
+  });
+});
+
+describe('All notes with nothing to list', () => {
+  const message = async () => within(await table()).getAllByRole('row').slice(1).map((row) => row.textContent);
+
+  it.each([
+    ['/notes', 'All 0'],
+    ['/notes?filter=ungrouped', 'Ungrouped 0'],
+    ['/notes?filter=due', 'Due 0'],
+    ['/notes?filter=no-cards', 'No cards 0'],
+  ])('names the text typed in Filter notes when no note at %s holds it', async (url, none) => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    noteAt(app, at(1), { title: 'Sleep', reviewData: { nextReviewDate: at(25).toISOString() } });
+    app.open(url);
+    expect(await rowTitles()).toEqual(['Sleep']);
+
+    await user.type(screen.getByRole('searchbox', { name: 'Filter notes' }), ' #exam ');
+
+    await tab(none);
+    expect(await message()).toEqual(['Nothing matches “#exam”']);
+    expect(await table()).toHaveAttribute('aria-rowcount', String(within(await table()).getAllByRole('row').length));
+  });
+
+  it.each([
+    ['/notes?filter=ungrouped', 'Every note is in a deck.'],
+    ['/notes?filter=due', 'No notes are due today.'],
+    ['/notes?filter=no-cards', 'Every note has a card.'],
+  ])("says at %s, once the text is cleared, that %s", async (url, says) => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    noteAt(app, at(1), { title: 'Sleep', topicId: app.deck('Cell Biology'), flashcard: { front: 'a', back: 'b' } });
+    app.open(url);
+    const typed = await screen.findByRole('searchbox', { name: 'Filter notes' });
+    await user.type(typed, 'power');
+    await waitFor(async () => expect(await message()).toEqual(['Nothing matches “power”']));
+
+    await user.clear(typed);
+
+    await waitFor(async () => expect(await message()).toEqual([says]));
+  });
 });
 
 describe("All notes' filters", () => {

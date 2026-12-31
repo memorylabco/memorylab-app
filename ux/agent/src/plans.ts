@@ -24,6 +24,21 @@ export async function operationPlan(
     return { previews, label };
   }
 
+  // Every note, as the user can only approve what the review shows.
+  async function listed(noteIds: string[], movingTo?: string) {
+    return Promise.all(
+      noteIds.map(async (id) => {
+        const note = await own(id);
+        const deckTitle = movingTo ? await currentDeckTitle(note) : undefined;
+        return {
+          title: (note?.title as string | undefined) ?? `Note ${id} (not found)`,
+          ...(deckTitle ? { deckTitle } : {}),
+          ...(movingTo && note?.topicId === movingTo ? { stays: true } : {}),
+        };
+      }),
+    );
+  }
+
   async function currentDeckTitle(note: ContentDocument | undefined) {
     if (!note?.topicId) return undefined;
     const deck = await own(note.topicId);
@@ -63,7 +78,10 @@ export async function operationPlan(
       const note = await ownDocument(context, String(args.id), 'note');
       const label = (note?.title as string | undefined) ?? `Note ${args.id} (not found)`;
       const verb = name === 'delete_note' ? 'Delete' : 'Archive';
-      return { description: `${verb} note: "${label}"`, actions: [{ type: name, label, payload: { title: label } }] };
+      return {
+        description: `${verb} note: "${label}"`,
+        actions: [{ type: name, label, payload: { id: args.id, title: label }, ...withBefore(name === 'delete_note' && note?.content ? { content: note.content } : {}) }],
+      };
     }
     case 'update_note': {
       const note = await own(args.id);
@@ -96,13 +114,13 @@ export async function operationPlan(
       const count = noteIds.length;
       return {
         description: `Move ${count} note${count !== 1 ? 's' : ''} to deck "${deckTitle}"`,
-        actions: [{ type: 'move_note', label, payload: { notes: label, deckTitle, count }, ...withBefore(before) }],
+        actions: [{ type: 'move_note', label, payload: { notes: label, list: await listed(noteIds, String(args.deckId)), deckTitle, count }, ...withBefore(before) }],
       };
     }
     case 'bulk_update_notes': {
       const noteIds = args.noteIds as string[];
       const { label } = await notesLabel(noteIds);
-      const payload: Record<string, unknown> = { count: noteIds.length };
+      const payload: Record<string, unknown> = { count: noteIds.length, list: await listed(noteIds) };
       if (label) payload.notes = label;
       const changes: string[] = [];
       if (args.addTags) {

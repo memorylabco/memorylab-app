@@ -78,6 +78,20 @@ describe('the deck', () => {
     expect(options[1]!.querySelector('.note-deck-swatch')).toHaveStyle({ backgroundColor: '#9CC3A3' });
   });
 
+  it('is shown as archived for a note in an archived deck, which is not offered to move to', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    const old = app.deck('Old deck', { isArchived: true });
+    app.deck('Spanish');
+    app.mitochondria({ topicId: old });
+    app.open('/notes/n1');
+
+    await user.click(await within(await details()).findByRole('button', { name: 'Deck: Old deck (archived)' }));
+
+    const picker = await screen.findByRole('dialog', { name: 'Deck' });
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Ungrouped', 'Spanish']);
+  });
+
   it('moves the note to the deck chosen', async () => {
     const user = userEvent.setup();
     const app = noteApp();
@@ -503,6 +517,90 @@ describe('the cards', () => {
 
     const card = await screen.findByRole('article', { name: 'Flashcard' });
     expect(within(card).getByText('What folds into cristae?')).toBeInTheDocument();
+  });
+});
+
+describe('the next review', () => {
+  /** A local time `days` days from today. */
+  const inDays = (days: number, hours = 9) => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hours).toISOString();
+  };
+  const cards = async () => {
+    const panel = await details();
+    return within(panel).getByRole('heading', { name: /^Cards/ }).closest('section')!;
+  };
+
+  it.each([
+    ['today, for a note overdue', inDays(-3), 'Next review today'],
+    ['today, for a note due later today', inDays(0, 23), 'Next review today'],
+    ['tomorrow', inDays(1), 'Next review tomorrow'],
+    ['in days, within a month', inDays(12), 'Next review in 12 days'],
+  ])('is shown beside the cards heading: %s', async (_, nextReviewDate, said) => {
+    const app = noteApp();
+    app.mitochondria({ reviewData: { repetitions: 2, nextReviewDate } });
+    app.open('/notes/n1');
+
+    expect(await within(await cards()).findByText(said)).toBeInTheDocument();
+  });
+
+  it('is shown as a date beyond a month', async () => {
+    const app = noteApp();
+    const later = new Date(inDays(60));
+    app.mitochondria({ reviewData: { repetitions: 6, nextReviewDate: later.toISOString() } });
+    app.open('/notes/n1');
+
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    expect(await within(await cards()).findByText(new RegExp(`^Next review ${later.getDate()} ${months[later.getMonth()]}`))).toBeInTheDocument();
+  });
+
+  it('is not shown for a note out of revision', async () => {
+    const app = noteApp();
+    app.mitochondria({ reviewData: { repetitions: 2 } });
+    app.open('/notes/n1');
+
+    expect(within(await cards()).queryByText(/Next review/)).not.toBeInTheDocument();
+  });
+
+  it('says a note in an archived deck is not revised', async () => {
+    const app = noteApp();
+    const old = app.deck('Old deck', { isArchived: true });
+    app.mitochondria({ topicId: old, reviewData: { repetitions: 2, nextReviewDate: inDays(-1) } });
+    app.open('/notes/n1');
+
+    expect(await within(await cards()).findByText('Not in revision while its deck is archived')).toBeInTheDocument();
+    expect(within(await cards()).queryByText(/Next review/)).not.toBeInTheDocument();
+  });
+
+  it('says an archived note is not revised', async () => {
+    const app = noteApp();
+    app.mitochondria({ isArchived: true, reviewData: { repetitions: 2, nextReviewDate: inDays(-1) } });
+    app.open('/notes/n1');
+
+    expect(await within(await cards()).findByText('Not in revision while archived')).toBeInTheDocument();
+    expect(within(await cards()).queryByText(/Next review/)).not.toBeInTheDocument();
+  });
+
+  it('follows the note when it is reviewed elsewhere', async () => {
+    const app = noteApp();
+    app.mitochondria({ reviewData: { repetitions: 2, nextReviewDate: inDays(-1) } });
+    app.open('/notes/n1');
+    expect(await within(await cards()).findByText('Next review today')).toBeInTheDocument();
+
+    await act(() => app.storage.write('updateDocument', app.userId, 'n1', { reviewData: { repetitions: 3, nextReviewDate: inDays(4) } }));
+
+    expect(await within(await cards()).findByText('Next review in 4 days')).toBeInTheDocument();
+  });
+
+  it('is shown for a new note once it is created', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.open('/notes/new');
+    expect(within(await cards()).queryByText(/Next review/)).not.toBeInTheDocument();
+
+    await typeInNote(user, 'Krebs');
+
+    expect(await within(await cards()).findByText(/^Next review/, {}, saved)).toBeInTheDocument();
   });
 });
 

@@ -8,15 +8,13 @@ import { Tabs } from '../components/Tabs';
 import { QuizMe } from '../notes/details/QuizMe';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
-import type { DeckContent, DeckNoteRow } from './deckContent';
+import type { DeckContent, DeckNoteRow, DeckSearch } from './deckContent';
 import { DeckOptions } from './DeckOptions';
 import { cardCount, dueThisWeek, filterCounts, noteRow, shownRows, type Filter, type NoteRow } from './deckRows';
 import './Deck.css';
 
 // A row's height before one is drawn and measured; every row is one line of title and one of text.
 const rowHeight = 65;
-
-const noMatches: string[] = [];
 
 const deckTitle = (title: unknown) => (typeof title === 'string' && title.trim() ? title : 'Untitled deck');
 
@@ -53,7 +51,7 @@ function Deck({ userId, deckId }: { userId: string; deckId: string }) {
         archived={deck.state === 'archived'}
         search={search}
         onSearch={setSearch}
-        matches={search.trim() ? (searched.error ? noMatches : (searched.data ?? noMatches)) : null}
+        searched={search.trim() ? (searched.data ?? null) : null}
         searchFailed={search.trim() ? searched.error : undefined}
       />
     </div>
@@ -109,7 +107,7 @@ function Header({ deckId, deck, onDeleting }: { deckId: string; deck: OpenDeck; 
         </div>
         <div className="deck-actions">
           <DeckOptions deckId={deckId} deck={summary} onDeleting={onDeleting} />
-          <Link to="/notes/new" className="deck-button">
+          <Link to={`/notes/new?deck=${encodeURIComponent(deckId)}`} className="deck-button">
             <PlusIcon size={16} />
             Note
           </Link>
@@ -156,26 +154,39 @@ const filterLabels: [Filter, string][] = [
   ['bare', 'No cards'],
 ];
 
+const emptyMessages: Record<Exclude<Filter, 'all'>, string> = {
+  due: 'No notes are due today.',
+  cards: 'No notes have a card yet.',
+  bare: 'Every note has a card.',
+};
+
+const noMatches: string[] = [];
+
 function Notes({
   rows,
   archived,
   search,
   onSearch,
-  matches,
+  searched,
   searchFailed,
 }: {
   rows: DeckNoteRow[];
   archived: boolean;
   search: string;
   onSearch: (search: string) => void;
-  matches: string[] | null;
+  /** The answer to the last search answered, or null with no search or before the first answer. */
+  searched: DeckSearch | null;
   searchFailed: Error | undefined;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   // "Edited 2 h ago" counts from when the rows were read.
   const now = useMemo(() => new Date(), [rows]);
   const counts = useMemo(() => filterCounts(rows), [rows]);
+  const matches = searchFailed ? noMatches : (searched?.ids ?? null);
   const shown = useMemo(() => shownRows(rows, filter, matches), [rows, filter, matches]);
+  let empty = filter === 'all' ? undefined : emptyMessages[filter];
+  if (searched) empty = `Nothing matches “${searched.search}”`;
+  if (searchFailed) empty = undefined;
 
   const tabs = filterLabels.map(([value, label]) => ({ value, label, count: counts[value] }));
   const searchBox = (
@@ -197,7 +208,7 @@ function Notes({
         <p className="deck-empty">No notes in this deck yet.</p>
       ) : (
         <>
-          <NotesTable rows={shown} now={now} archived={archived} />
+          <NotesTable rows={shown} empty={empty} now={now} archived={archived} />
           <p className="deck-footer">
             {shown.length === rows.length
               ? `${rows.length} ${rows.length === 1 ? 'note' : 'notes'}`
@@ -209,11 +220,12 @@ function Notes({
   );
 }
 
-function NotesTable({ rows, now, archived }: { rows: DeckNoteRow[]; now: Date; archived: boolean }) {
+function NotesTable({ rows, empty, now, archived }: { rows: DeckNoteRow[]; empty?: string; now: Date; archived: boolean }) {
   const [body, { start, end, rowHeight: drawnHeight }] = useWindowedRows(rows.length, rowHeight);
+  const message = rows.length === 0 ? empty : undefined;
   return (
     <div className="deck-table-frame">
-      <table className="deck-table" aria-label="Notes" aria-rowcount={rows.length + 1}>
+      <table className="deck-table" aria-label="Notes" aria-rowcount={rows.length + (message ? 2 : 1)}>
         <thead>
           <tr aria-rowindex={1}>
             <th scope="col">Note</th>
@@ -224,6 +236,13 @@ function NotesTable({ rows, now, archived }: { rows: DeckNoteRow[]; now: Date; a
           </tr>
         </thead>
         <tbody ref={body}>
+          {message && (
+            <tr aria-rowindex={2}>
+              <td colSpan={5} className="deck-none">
+                {message}
+              </td>
+            </tr>
+          )}
           {start > 0 && <Spacer height={start * drawnHeight} />}
           {rows.slice(start, end).map((row, at) => (
             <Row key={row.id} note={noteRow(row, now, archived)} index={start + at} />

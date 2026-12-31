@@ -14,7 +14,7 @@ const named = (node: GraphNode) => (node.unwritten ? `${node.title} (not written
  * The graph, drawn on a canvas. The notes and lines are listed for the keyboard and screen readers too, out of sight:
  * focusing a note marks it on the graph, and choosing a line selects it.
  */
-export function ConnectionsGraph({ graph, onOpen }: { graph: Graph; onOpen: (node: GraphNode) => void }) {
+export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty: string; onOpen: (node: GraphNode) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawn = useRef<GraphCanvas | null>(null);
   const opened = useRef(onOpen);
@@ -100,7 +100,7 @@ export function ConnectionsGraph({ graph, onOpen }: { graph: Graph; onOpen: (nod
         ))}
       </ul>
       {selected && <ConnectionDetails ref={details} link={selected} nodes={nodes} onClose={close} />}
-      {graph.nodes.length === 0 && <p className="connections-empty">No connections to display</p>}
+      {graph.nodes.length === 0 && <p className="connections-empty">{empty}</p>}
       <div className="connections-zoom">
         <Button iconOnly aria-label="Zoom in" onClick={() => drawn.current?.zoom(zoomStep)}>
           <PlusIcon size={16} />

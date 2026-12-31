@@ -46,6 +46,14 @@ describe('the top bar', () => {
     expect(opacity(studyAI)).toBeLessThan(1);
   });
 
+  it('says it can’t sync, with edits saved on this device, and Study AI ready', () => {
+    showTopBar({ sync: 'failing' });
+
+    expect(screen.getByText('Can’t sync · saved on this device')).toBeInTheDocument();
+    expect(screen.queryByText('Synced')).not.toBeInTheDocument();
+    expect(opacity(screen.getByRole('button', { name: 'Open Study AI' }))).toBe(1);
+  });
+
   it('shows where you are as breadcrumbs, the last one current', () => {
     showTopBar({ crumbs: [{ label: 'Pages' }, { label: 'Thesis reading', to: '/pages/thesis' }, { label: 'Week 3' }] });
 

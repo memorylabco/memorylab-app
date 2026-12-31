@@ -1,4 +1,4 @@
-import { connectionSentence, fold, RELATION_NAMES } from '@memorylab/core';
+import { connectionSentence, fold, holdsWords, RELATION_NAMES, searchTerms } from '@memorylab/core';
 import { findRelatedNotes, type ConnectionCandidate, type ListedConnection } from '@memorylab/storage';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -152,14 +152,18 @@ function Candidates({
   );
   const { data: notes } = useQuery('allNotes', userId);
   const { data: byMeaning } = useQuery('connectionCandidates', userId, id, related);
-  const wanted = fold(query.trim());
-  const meaning = (byMeaning ?? []).filter((note) => fold(note.title).includes(wanted));
+  const terms = searchTerms(query, fold);
+  const meaning = (byMeaning ?? []).filter((note) => holdsWords(fold(note.title), terms));
   const shown = new Set(meaning.map((note) => note.id));
   const matches = notes ? titleMatches(notes, query, BY_TITLE + (listed?.length ?? 0) + 1 + shown.size).map((note) => note.id) : [];
   const { data: byTitle } = useQuery('connectionCandidates', userId, id, matches);
   // Until the matches are read, the last read is of what was typed before.
   const current = new Set(matches);
   const titled = (byTitle ?? []).filter((note) => current.has(note.id) && !shown.has(note.id)).slice(0, BY_TITLE);
+
+  const linked = new Set([id, ...(listed ?? []).map((connection) => connection.noteId)]);
+  // The matches are read before the notes they name, so a match still to show isn't none.
+  const none = notes !== undefined && listed !== undefined && matches.every((match) => linked.has(match));
 
   return (
     <Combobox
@@ -176,7 +180,7 @@ function Candidates({
       filter={null}
       query={query}
       onQueryChange={setQuery}
-      empty="No notes match"
+      empty={none && (query.trim() ? 'No notes match' : 'No other notes to connect.')}
       onChoose={onChoose}
     />
   );

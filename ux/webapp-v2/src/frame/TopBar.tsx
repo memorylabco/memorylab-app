@@ -96,10 +96,10 @@ export function TopBar({
       </nav>
 
       <div className="top-bar-actions">
-        {offline ? (
-          <span className="top-bar-offline">
+        {offline || sync === 'failing' ? (
+          <span className="top-bar-unsynced">
             <OfflineIcon />
-            <span>Offline · saved on this device</span>
+            <span>{offline ? 'Offline' : 'Can’t sync'} · saved on this device</span>
           </span>
         ) : sync === 'syncing' ? (
           <span className="top-bar-synced">

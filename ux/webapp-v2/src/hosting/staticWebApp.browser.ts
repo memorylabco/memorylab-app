@@ -1,6 +1,6 @@
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer as createHttpServer, type IncomingMessage, type OutgoingHttpHeaders, type Server } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
@@ -378,6 +378,31 @@ test('blocks a script and a connection its content security policy does not name
 });
 
 for (const [name, environment] of Object.entries({ production, staging })) {
+  test.describe(`the component gallery on ${name}`, () => {
+    test.use({ environment });
+
+    test('is an unknown address: sign-in when signed out, Not found when signed in', async ({ site }) => {
+      const { origin, page } = site;
+
+      await page.goto(`${origin}/gallery`);
+      await expect(page).toHaveURL(`${origin}/login`, { timeout: 15_000 });
+
+      await signInWithGoogle(site);
+      await page.goto(`${origin}/gallery`);
+      await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible({ timeout: 15_000 });
+    });
+
+    test('is in none of the files deployed', async ({ built }) => {
+      const dist = await built(environment.mode);
+      const files = readdirSync(dist, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+
+      const holding = files.filter((file) => /gallery/i.test(file.name + readFileSync(join(file.parentPath, file.name), 'latin1')));
+
+      expect(files.length).toBeGreaterThan(0);
+      expect(holding.map((file) => file.name)).toEqual([]);
+    });
+  });
+
   test.describe(`a connector email link on ${name}`, () => {
     test.use({ environment });
 

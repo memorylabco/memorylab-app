@@ -110,10 +110,8 @@
 }
 
 .note-title {
-  width: 100%;
-  padding: 0;
-  border: none;
-  background: transparent;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   color: var(--color-ink);
   font-family: var(--font-heading);
   font-weight: var(--weight-extrabold);
@@ -122,11 +120,32 @@
   letter-spacing: var(--tracking-display);
 }
 
-.note-title:focus {
-  outline: none;
+/* A textarea doesn't grow with its text, so this hidden copy of the text gives it its height. */
+.note-title::after {
+  content: attr(data-title) ' ';
+  visibility: hidden;
 }
 
-.note-title::placeholder,
+.note-title::after,
+.note-title textarea {
+  grid-area: 1 / 1;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.note-title textarea {
+  padding: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.note-title textarea::placeholder,
 .note-body p.is-editor-empty:first-child::before {
   color: var(--color-secondary);
 }
@@ -235,4 +254,15 @@
 .note-missing {
   padding: var(--space-28) 40px;
   color: var(--color-secondary);
+}
+
+/* Below this width Study AI is at its narrowest, so the text beside it takes the room of the margins. */
+@media (max-width: 963px) {
+  .frame-main:has(+ .frame-study-ai) .note-screen {
+    padding-inline: var(--space-24);
+  }
+
+  .frame-main:has(+ .frame-study-ai) .note-sheet {
+    padding-inline: var(--space-28);
+  }
 }

@@ -117,3 +117,42 @@ test("offers an explanation's key terms as flashcards to draft, in this browser"
   await expect(terms.getByRole('button', { name: '✓ Proton gradient' })).toBeDisabled();
   await bothSchemes(tab.page, testInfo, 'explanation-key-terms');
 });
+
+test('chips for notes with long titles hold their whole title, inside the panel and clear of the text around them', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.holds();
+  const titles = ['Introduction to the electron transport chain and regulation of oxidative phosphorylation in the inner membrane', 'x'.repeat(120)];
+  for (const [i, title] of titles.entries()) {
+    await tab.write('createNote', 'alice', `long${i}`, { title, content: 'Text.', tags: [], topicId: null, isArchived: false });
+  }
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  const box = panel(tab.page).getByRole('textbox', { name: 'Ask Study AI' });
+  await expect(box).toBeEnabled({ timeout: 15_000 });
+  ai.callTools([{ id: 'call_1', name: 'search_notes', arguments: '{}' }]);
+  ai.reply('It pumps protons.');
+  await box.fill('What do my notes say?');
+  await panel(tab.page).getByRole('button', { name: 'Send' }).click();
+  const answer = panel(tab.page).getByRole('group', { name: 'Answer' });
+  await expect(answer.getByRole('link')).toHaveCount(2, { timeout: 15_000 });
+
+  const layout = await answer.evaluate((element) => {
+    const box = (target: Element | Range) => target.getBoundingClientRect();
+    const chips = [...element.querySelectorAll('a')].map((chip) => {
+      const text = document.createRange();
+      text.selectNodeContents(chip);
+      return { chip: box(chip), text: box(text) };
+    });
+    return { panel: box(element.closest('aside')!), hint: box(element.querySelector('p.study-ai-hint')!), actions: box(element.querySelector('.study-ai-actions')!), chips };
+  });
+  for (const { chip, text } of layout.chips) {
+    expect(text.top).toBeGreaterThanOrEqual(chip.top);
+    expect(text.bottom).toBeLessThanOrEqual(chip.bottom);
+    expect(text.right).toBeLessThanOrEqual(chip.right);
+    expect(chip.right).toBeLessThanOrEqual(layout.panel.right);
+    expect(chip.top).toBeGreaterThanOrEqual(layout.hint.bottom);
+    expect(chip.bottom).toBeLessThanOrEqual(layout.actions.top);
+  }
+  expect(layout.chips[1]!.chip.top).toBeGreaterThanOrEqual(layout.chips[0]!.chip.bottom);
+});

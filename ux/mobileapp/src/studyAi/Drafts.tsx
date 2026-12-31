@@ -110,15 +110,16 @@ function DraftCard({ draft, replaced, deck, disabled, failed, onSave, onEdit, on
       <Text style={[styles.title, { color: colors.ink }]}>{draft.title}</Text>
       {!setAside && (
         <>
-          <Text numberOfLines={4} style={[styles.content, { color: colors.body }]}>
-            {plainText(draft.content)}
-          </Text>
+          <Text style={[styles.content, { color: colors.body }]}>{plainText(draft.content)}</Text>
           <View style={[styles.flashcard, { backgroundColor: colors.sunken }]}>
             <Text style={[styles.kind, { color: colors.secondary }]}>{draft.flashcard ? 'Flashcard' : 'Cloze'}</Text>
             {draft.flashcard ? (
               <>
                 <Text style={[styles.front, { color: colors.ink }]}>{draft.flashcard.front}</Text>
                 <Text style={[styles.back, { color: colors.secondary }]}>{draft.flashcard.back}</Text>
+                {draft.flashcard.hint.trim() !== '' && (
+                  <Text style={[styles.back, { color: colors.secondary }]}>Hint: {draft.flashcard.hint}</Text>
+                )}
               </>
             ) : (
               <Text style={[styles.front, { color: colors.ink }]}>{clozePreview(draft.cloze.text)}</Text>

@@ -106,7 +106,7 @@ export function AllNotes({ deckSuggestion, suggestionHint, headerActions }: Prop
             )}
             <NotesTable
               notes={shown}
-              filter={filter}
+              empty={matching.data?.query && typed ? `Nothing matches “${matching.data.query}”` : emptyMessages[filter]}
               picked={picked}
               selectedCount={selected.length}
               toggle={toggle}
@@ -141,7 +141,7 @@ const emptyMessages: Record<Filter, string> = {
 
 function NotesTable({
   notes,
-  filter,
+  empty,
   picked,
   selectedCount,
   toggle,
@@ -149,7 +149,7 @@ function NotesTable({
   deckSuggestion,
 }: {
   notes: ListedNote[];
-  filter: Filter;
+  empty: string;
   picked: ReadonlySet<string>;
   selectedCount: number;
   toggle: (id: string) => void;
@@ -165,7 +165,7 @@ function NotesTable({
 
   return (
     <div className="all-notes-table-frame">
-      <table className="all-notes-table" aria-label="Notes" aria-rowcount={notes.length + 1}>
+      <table className="all-notes-table" aria-label="Notes" aria-rowcount={Math.max(notes.length, 1) + 1}>
         <thead>
           <tr aria-rowindex={1}>
             <th scope="col" className="all-notes-check">
@@ -188,9 +188,9 @@ function NotesTable({
         </thead>
         <tbody ref={body}>
           {notes.length === 0 && (
-            <tr>
+            <tr aria-rowindex={2}>
               <td colSpan={5} className="all-notes-empty">
-                {emptyMessages[filter]}
+                {empty}
               </td>
             </tr>
           )}

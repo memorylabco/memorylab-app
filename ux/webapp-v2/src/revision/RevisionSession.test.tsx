@@ -60,7 +60,6 @@ describe('a card', () => {
     expect(within(flashcard).getByText('Why is the inner membrane folded?')).toBeInTheDocument();
     expect(within(flashcard).getByText('Think about what happens on it.')).toBeInTheDocument();
     expect(within(flashcard).getByText('Cell Biology')).toBeInTheDocument();
-    expect(within(flashcard).getByText(/From note: Mitochondria/)).toBeInTheDocument();
     expect(within(flashcard).queryByText('For more surface area.')).not.toBeInTheDocument();
     await reveal(user);
     expect(within(flashcard).getByText('For more surface area.')).toBeInTheDocument();
@@ -80,6 +79,21 @@ describe('a card', () => {
     expect(within(note).queryByText('Packages proteins.')).not.toBeInTheDocument();
     await reveal(user);
     expect(within(note).getByText('Packages proteins.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Flashcard', { flashcard: { front: 'Which general crossed the Alps with elephants?', back: 'Hannibal' } }],
+    ['Cloze', { cloze: { text: '{{Hannibal}} crossed the Alps with elephants.' } }],
+  ])('keeps the note’s title, which can be the answer, off a %s until its answer shows', async (name, fields) => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Hannibal', ...fields });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name });
+    expect(card).not.toHaveTextContent('Hannibal');
+    await reveal(user);
+    expect(within(card).getByRole('button', { name: 'From note: Hannibal' })).toBeInTheDocument();
   });
 
   it('runs full screen, without the sidebar or top bar', async () => {

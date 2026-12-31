@@ -491,8 +491,8 @@ function CardView({
         )}
       </div>
 
-      {/* A note asked through a connection is the answer, so its title waits for the answer. */}
-      {(exercise !== 'relate' || revealed) && (
+      {/* The title can be the answer, unless the card asks with it. */}
+      {(revealed || exercise === 'recall' || exercise === 'explain') && (
         <button type="button" className="session-source" onClick={onEdit}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6 3h9l4 4v14H6z" />

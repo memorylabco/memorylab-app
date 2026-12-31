@@ -1,7 +1,7 @@
-import type { ContentDocument } from '@memorylab/core';
-import { updateDocument, type Database } from '@memorylab/storage';
+import { searchTerms, type ContentDocument } from '@memorylab/core';
+import { columnsHoldWords, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
-import { and, desc, eq, inArray, ne, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { tagsOf, withTag } from '../notes/details/fields';
 
@@ -25,9 +25,6 @@ const openingLength = 240;
 
 const field = (path: string) => sql`json_extract(${content.document}, ${path})`;
 const filled = (path: string) => sql<number>`coalesce(${field(path)}, '') <> ''`;
-
-// instr, unlike LIKE, gives % and _ no meaning.
-const contains = (column: SQLWrapper, text: string) => ne(sql`instr(${column}, ${text})`, 0);
 
 const isListed = (userId: string) => [
   eq(content.userId, userId),
@@ -70,16 +67,16 @@ export function notesList(db: Database, userId: string): NotesList {
 export type Matching = { query: string; ids: string[] };
 
 /**
- * The ids of the listed notes whose title or markdown holds the text, in any case, as the web's search matches, with
- * the query they answer, as a screen can still hold an earlier query's answer.
+ * The ids of the listed notes whose title and markdown hold every word of the query, as the web's search matches,
+ * with the query they answer, as a screen can still hold an earlier query's answer.
  */
 export function noteIdsMatching(db: Database, userId: string, query: string): Matching {
-  const text = query.trim().toLowerCase();
-  if (!text) return { query, ids: [] };
+  const terms = searchTerms(query);
+  if (!terms.phrase) return { query, ids: [] };
   const ids = db
     .select({ id: content.id })
     .from(content)
-    .where(and(...isListed(userId), or(contains(content.titleLower, text), contains(content.contentLower, text))))
+    .where(and(...isListed(userId), columnsHoldWords([content.titleLower, content.contentLower], terms)))
     .all()
     .map((row) => row.id);
   return { query, ids };

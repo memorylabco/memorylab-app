@@ -7,13 +7,15 @@ import { ChevronDownIcon, OfflineIcon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
 import { useOnline } from '../../frame/frameData';
 import { noteTitle } from '../../linkPicker/notes';
+import { useToday } from '../../revision/useToday';
 import { useQuery } from '../../storage/StorageProvider';
 import { NoteLinkIcon } from '../toolbarIcons';
 import { CardForm } from './CardForm';
-import { DeckChoices, deckChoices, Swatch, TagChoices, ungrouped, type DeckChoice } from './choices';
+import { archivedChoice, DeckChoices, deckChoices, Swatch, TagChoices, ungrouped, type DeckChoice } from './choices';
 import { CardText } from './CardText';
 import { clozeOf, flashcardOf, sameTag, storedCard, tagsOf, withTag, type CardKind } from './fields';
 import type { PanelSuggestions } from './suggestions';
+import { nextReview } from './nextReview';
 import { NoteConnections } from './NoteConnections';
 import { useNoteDetails } from './useNoteDetails';
 import './NoteDetails.css';
@@ -25,19 +27,23 @@ type Props = {
   id: string;
   /** A new note takes details only once the editor has created it. */
   isNew: boolean;
+  /** The deck a new note is created in, shown until it is. */
+  deckId?: string;
   /** The AI's suggestions, applied, asked about or shown only while there is a connection. */
   suggestions?: PanelSuggestions;
 };
 
 /** The note's deck, tags and cards, each saved on its own as it changes. */
-export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
+export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
   const online = useOnline();
   const { note, change, failed } = useNoteDetails(userId, id);
   const [connectionFailed, setConnectionFailed] = useState(false);
   const { data: decks } = useQuery('decks', userId);
+  const { data: archivedDecks } = useQuery('archivedDecks', userId);
+  const { today } = useToday();
   const { data: topics } = useQuery('topics', userId);
   const { data: knownTags } = useQuery('tags', userId);
-  const ready = decks && topics && knownTags && (note || isNew);
+  const ready = decks && archivedDecks && topics && knownTags && (note || isNew);
   const disabled = !note;
   const shown = online ? suggestions : undefined;
   const choices = decks && topics ? deckChoices(decks, topics) : [];
@@ -69,7 +75,7 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
             </h2>
             <div className="note-panel-field">
               <span className="note-panel-label">Deck</span>
-              <DeckPicker note={note} choices={choices} disabled={disabled} change={change} onChosen={filing.chooseDeck} />
+              <DeckPicker note={note} newDeckId={deckId} choices={choices} archivedDecks={archivedDecks} disabled={disabled} change={change} onChosen={filing.chooseDeck} />
               {askedDeck && (
                 <Ask
                   question={`Add to ${askedDeck.title}?`}
@@ -130,7 +136,12 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
           {note && (
             <NoteConnections userId={userId} id={id} title={noteTitle(note)} onFailed={setConnectionFailed} />
           )}
-          <Cards note={note} disabled={disabled} change={change} />
+          <Cards
+            note={note}
+            review={note && nextReview(note, today, archivedDecks?.some((deck) => deck.id === note.topicId) ?? false)}
+            disabled={disabled}
+            change={change}
+          />
           {(failed || connectionFailed) && (
             <p className="note-panel-failed" role="alert">
               Memory Lab couldn’t save that change. Try again.
@@ -234,19 +245,28 @@ function Ask({
 
 function DeckPicker({
   note,
+  newDeckId,
   choices,
+  archivedDecks,
   disabled,
   change,
   onChosen,
 }: {
   note: ContentDocument | undefined;
+  newDeckId: string | undefined;
   choices: DeckChoice[];
+  /** Not offered to move to, but shown as the note's deck while it is in one. */
+  archivedDecks: ContentDocument[];
   disabled: boolean;
   change: Change;
   onChosen: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const current = choices.find((choice) => choice.id !== null && choice.id === note?.topicId) ?? ungrouped;
+  const deckId = note ? note.topicId : newDeckId;
+  const archived = archivedDecks.find((deck) => deck.id === deckId);
+  const current =
+    choices.find((choice) => choice.id !== null && choice.id === deckId) ??
+    (archived ? archivedChoice(archived) : ungrouped);
 
   return (
     <div className="note-deck-row">
@@ -336,7 +356,17 @@ function Tags({
 
 type Editing = { kind: CardKind; adding: boolean } | null;
 
-function Cards({ note, disabled, change }: { note: ContentDocument | undefined; disabled: boolean; change: Change }) {
+function Cards({
+  note,
+  review,
+  disabled,
+  change,
+}: {
+  note: ContentDocument | undefined;
+  review: string | undefined;
+  disabled: boolean;
+  change: Change;
+}) {
   const [editing, setEditing] = useState<Editing>(null);
   const cards = { flashcard: flashcardOf(note), cloze: clozeOf(note) };
   const count = Number(Boolean(cards.flashcard)) + Number(Boolean(cards.cloze));
@@ -392,9 +422,12 @@ function Cards({ note, disabled, change }: { note: ContentDocument | undefined; 
 
   return (
     <section className="note-panel" aria-labelledby={`${note?.id ?? 'new'}-cards`}>
-      <h2 id={`${note?.id ?? 'new'}-cards`} className="note-panel-heading">
-        Cards · {count}
-      </h2>
+      <div className="note-panel-heading-row">
+        <h2 id={`${note?.id ?? 'new'}-cards`} className="note-panel-heading">
+          Cards · {count}
+        </h2>
+        {review && <span className="note-next-review">{review}</span>}
+      </div>
       {shown('flashcard')}
       {shown('cloze')}
       {addable.length > 0 && (

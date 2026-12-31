@@ -71,6 +71,7 @@ export function useNoteSaver({
   load,
   adopted,
   page,
+  deckId,
   textOf = noteTextOf,
 }: {
   storage: Storage;
@@ -87,6 +88,8 @@ export function useNoteSaver({
   adopted?: AdoptedDraft;
   /** Set when the text is a page's, which saves as a page. */
   page?: Page;
+  /** The deck a new note is created in. */
+  deckId?: string;
   /** The title and text the editor holds of a stored document. */
   textOf?: (doc: ContentDocument) => NoteText;
 }) {
@@ -125,6 +128,7 @@ export function useNoteSaver({
       bases: basesOf(state),
       mayCreate: state.created !== 'yes',
       ...(page ? { page } : {}),
+      ...(deckId ? { deckId } : {}),
     });
   };
 
@@ -147,7 +151,7 @@ export function useNoteSaver({
     const bases = basesOf(state);
     const picks = state.picks;
     state.inFlight.set(revision, text);
-    const reply = saveText(storage, userId, id, text, { bases, mayCreate: state.created !== 'yes', page }).then(
+    const reply = saveText(storage, userId, id, text, { bases, mayCreate: state.created !== 'yes', page, deckId }).then(
       (saved) => {
         if (creating) state.created = 'yes';
         state.inFlight.delete(revision);
@@ -208,6 +212,16 @@ export function useNoteSaver({
     save();
     while (state.replies.size > 0) await Promise.allSettled([...state.replies]);
     return statusOf(state);
+  };
+
+  /** Drops the edits not saved yet, and their drafts, as when the note is deleted. */
+  const discard = () => {
+    const state = saver.current;
+    window.clearTimeout(state.timer);
+    state.sent = state.saved = state.edited;
+    state.failed = false;
+    clearDrafts();
+    setOther(null);
   };
 
   /** Saves this editor's version over the other one. */
@@ -291,5 +305,5 @@ export function useNoteSaver({
     };
   }, []);
 
-  return { status, changed, conflict, dropped, keepMine, takeOther, flush };
+  return { status, changed, conflict, dropped, keepMine, takeOther, flush, discard };
 }

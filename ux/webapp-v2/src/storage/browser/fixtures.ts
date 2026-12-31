@@ -154,6 +154,8 @@ type Fixtures = {
         token?: string;
         syncEveryMs?: number;
         lastRequestWaitMs?: number;
+        /** How long syncing fails before the top bar says so. */
+        failingAfterMs?: number;
       },
     ): Promise<AppTab>;
     name: string;
@@ -200,7 +202,7 @@ export const test = base.extend<Fixtures>({
         await page.waitForFunction(() => 'harness' in window);
         return tabOf(page);
       },
-      async openApp(path, { hidden = false, onboarding = false, user, draftsFull = false, token, syncEveryMs, lastRequestWaitMs } = {}) {
+      async openApp(path, { hidden = false, onboarding = false, user, draftsFull = false, token, syncEveryMs, lastRequestWaitMs, failingAfterMs } = {}) {
         const page = await context.newPage();
         if (draftsFull) await page.addInitScript(fillDrafts);
         const query = new URLSearchParams({ db: name, path, ...(user ? { user } : {}) });
@@ -212,6 +214,7 @@ export const test = base.extend<Fixtures>({
         }
         if (syncEveryMs) query.set('syncEveryMs', String(syncEveryMs));
         if (lastRequestWaitMs) query.set('lastRequestWaitMs', String(lastRequestWaitMs));
+        if (failingAfterMs) query.set('failingAfterMs', String(failingAfterMs));
         await page.goto(`/src/storage/harness/app.html?${query}`);
         await page.waitForFunction(() => 'app' in window);
         return appOf(page);

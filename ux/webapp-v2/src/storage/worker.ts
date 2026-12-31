@@ -510,6 +510,8 @@ scope.onmessage = ({ data }) => {
         return sync?.setUser(data.userId ?? undefined);
       case 'token':
         return fromToken(data);
+      case 'connection':
+        return void sync?.connectionChanged().finally(scheduleIdle);
       case 'sync':
         return syncSoon();
       case 'call':

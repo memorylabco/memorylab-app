@@ -12,6 +12,7 @@ import { useToast } from '../components/Toast';
 import { linkQuery, linkTo, type LinkQuery } from '../editor/noteLinkTrigger';
 import { writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
+import { Marked } from '../search/Marked';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { nearestNotes } from '../suggestions/relatedNotes';
 import { noteTitle, saysEnough, titleMatches } from './notes';
@@ -95,21 +96,6 @@ function useRelated({
   if (!online) return 'offline';
   if (!allowed) return [];
   return found?.key === key ? found.matches : 'asking';
-}
-
-function Highlighted({ title, query }: { title: string; query: string }) {
-  const wanted = fold(query.trim());
-  const folded = fold(title);
-  const at = wanted ? folded.indexOf(wanted) : -1;
-  // Folding can change a title's length, and then the match can't be shown in place.
-  if (at < 0 || folded.length !== title.length) return <>{title}</>;
-  return (
-    <>
-      {title.slice(0, at)}
-      <mark>{title.slice(at, at + wanted.length)}</mark>
-      {title.slice(at + wanted.length)}
-    </>
-  );
 }
 
 function Picker(props: LinkPickerProps & { query: LinkQuery; asked: Map<string, Related> }) {
@@ -282,7 +268,7 @@ function Picker(props: LinkPickerProps & { query: LinkQuery; asked: Map<string, 
         <span className="link-picker-swatch" style={entry.color ? { backgroundColor: entry.color } : undefined} aria-hidden="true" />
         <span className="link-picker-text">
           <span className="link-picker-title">
-            <Highlighted title={title} query={query.query} />
+            <Marked text={title} query={query.query} compared={fold} />
           </span>
           <span className="link-picker-detail">{entry.detail}</span>
         </span>

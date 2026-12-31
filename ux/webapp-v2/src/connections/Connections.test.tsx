@@ -233,10 +233,32 @@ describe('Connections', () => {
     expect(listed()).toHaveLength(2);
   });
 
-  it('says so when there is nothing to show', async () => {
+  it('says what it will show, and how, on an account with no notes', async () => {
     await openConnections();
 
+    expect(
+      await screen.findByText('Your notes and their connections show here. Write a note, and AI links it to related ones.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says there is nothing to show when every note is an orphan, and orphans are off', async () => {
+    app.note({ title: 'Krebs cycle' });
+    await openConnections();
+    await waitFor(() => expect(listed()).toHaveLength(1));
+
+    await userEvent.setup().click(screen.getByRole('switch', { name: 'Show orphans' }));
+
     expect(await screen.findByText('No connections to display')).toBeInTheDocument();
+  });
+
+  it('names the text typed in Find a note when no note has it in its title', async () => {
+    app.note({ title: 'Krebs cycle' });
+    await openConnections();
+    await waitFor(() => expect(listed()).toHaveLength(1));
+
+    await userEvent.setup().type(screen.getByRole('searchbox', { name: 'Find a note' }), ' osmosis ');
+
+    expect(await screen.findByText('Nothing matches “osmosis”')).toBeInTheDocument();
   });
 
   it('opens a note when it is selected', async () => {

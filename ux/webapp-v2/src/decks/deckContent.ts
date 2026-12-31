@@ -1,6 +1,7 @@
-import { notesDueTodayByDeck, noteCountsByDeck, topics, type Database } from '@memorylab/storage';
+import { searchTerms } from '@memorylab/core';
+import { columnsHoldWords, notesDueTodayByDeck, noteCountsByDeck, topics, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
-import { and, eq, ne, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { topicPaths } from '../frame/topicPaths';
 import { plainText } from './plainText';
@@ -79,8 +80,6 @@ function openingOf(noteId: string, markdown: string): Opening {
 // The day's end as storage's due queries compute it, so the rows and the counts agree.
 const endOfDay = (now: Date, days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).toISOString();
 
-const contains = (column: SQLWrapper, text: string) => ne(sql`instr(${column}, ${text})`, 0);
-
 const ofDeck = (userId: string, deckId: string) =>
   and(
     eq(content.userId, userId),
@@ -114,16 +113,19 @@ function deckRows(db: Database, userId: string, deckId: string, now: Date, archi
     }));
 }
 
-/** The ids of the deck's notes whose title or markdown holds `search`, or null with no search. */
-export function deckSearch(db: Database, userId: string, deckId: string, search: string): string[] | null {
-  const text = search.trim().toLowerCase();
-  if (!text) return null;
-  return db
+export type DeckSearch = { search: string; ids: string[] };
+
+/** The ids of the deck's notes whose title and markdown hold every word of `search`, and `search` trimmed, or null with no search. */
+export function deckSearch(db: Database, userId: string, deckId: string, search: string): DeckSearch | null {
+  const terms = searchTerms(search);
+  if (!terms.phrase) return null;
+  const ids = db
     .select({ id: content.id })
     .from(content)
-    .where(and(ofDeck(userId, deckId), or(contains(content.titleLower, text), contains(content.contentLower, text))))
+    .where(and(ofDeck(userId, deckId), columnsHoldWords([content.titleLower, content.contentLower], terms)))
     .all()
     .map((row) => row.id);
+  return { search: search.trim(), ids };
 }
 
 const countOf = (counts: { deckId: string | null; count: number }[], deckId: string) =>
