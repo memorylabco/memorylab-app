@@ -116,6 +116,26 @@ describe('going back to All notes', () => {
     expect(view.path()).toBe('/notes');
     expect(await field()).toHaveValue('');
   });
+
+  it('keeps nothing for another account signed in over this one', async () => {
+    const { user, view } = await openFiltered();
+    await user.click(screen.getByRole('link', { name: /^Spaced repetition/ }));
+    await noteOpen();
+
+    await act(() => app.firebase.signInWithCustomToken(app.firebase.issueCustomToken('grace@example.com')));
+    await back(view);
+
+    expect(view.path()).toBe('/notes');
+    expect(await field()).toHaveValue('');
+  });
+
+  it('forgets the text on screen when another account is signed in over this one', async () => {
+    await openFiltered();
+
+    await act(() => app.firebase.signInWithCustomToken(app.firebase.issueCustomToken('grace@example.com')));
+
+    await waitFor(async () => expect(await field()).toHaveValue(''));
+  });
 });
 
 describe('going back to a deck', () => {
