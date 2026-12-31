@@ -1,6 +1,7 @@
-import type { ContentDocument, SavedConnection } from '@memorylab/core';
+import { connectionId, connectionType, mergedNote, type ContentDocument, type SavedConnection } from '@memorylab/core';
 
-import { getDocument } from './content';
+import { noteConnections, saveConnection } from './connections';
+import { allNotes, archivedNotes, deleteDocument, getDocument, reviews, updateDocument } from './content';
 import type { Database } from './database';
 
 export type MergeOffer = {
@@ -13,15 +14,81 @@ export type MergeOffer = {
   result: ContentDocument;
 };
 
-export function mergeOffer(_db: Database, _userId: string, _noteId: string): MergeOffer | undefined {
-  return undefined;
+const isLiveNote = (doc: ContentDocument | undefined): doc is ContentDocument =>
+  doc?.contentType === 'note' && doc.isArchived !== true;
+
+function offer(db: Database, userId: string, id: string): MergeOffer | undefined {
+  const connection = getDocument(db, userId, id) as SavedConnection | undefined;
+  if (connection?.contentType !== connectionType || connection.state !== 'toMerge') return undefined;
+  const merged = getDocument(db, userId, connection.fromNoteId);
+  const kept = getDocument(db, userId, connection.toNoteId);
+  if (!isLiveNote(merged) || !isLiveNote(kept)) return undefined;
+  return { connection, kept, merged, result: mergedNote(kept, merged) };
 }
 
+function standingOffer(db: Database, userId: string, id: string): MergeOffer {
+  const found = offer(db, userId, id);
+  if (!found) throw new Error(`No merge offer ${id} for this user`);
+  return found;
+}
+
+/** The merge the note offers into an older note it repeats, while both notes are live and unarchived. */
+export function mergeOffer(db: Database, userId: string, noteId: string): MergeOffer | undefined {
+  const connection = noteConnections(db, userId, noteId).find((each) => each.state === 'toMerge' && each.fromNoteId === noteId);
+  return connection && offer(db, userId, connection.id);
+}
+
+// The kept note's own connection with a note stays, unless it is the AI's and the moved one a person's.
+function moveConnections(db: Database, userId: string, { connection, kept, merged }: MergeOffer) {
+  for (const each of noteConnections(db, userId, merged.id)) {
+    deleteDocument(db, userId, each.id);
+    if (each.id === connection.id) continue;
+    const moved = {
+      ...each,
+      fromNoteId: each.fromNoteId === merged.id ? kept.id : each.fromNoteId,
+      toNoteId: each.toNoteId === merged.id ? kept.id : each.toNoteId,
+    };
+    const other = moved.fromNoteId === kept.id ? moved.toNoteId : moved.fromNoteId;
+    const existing = getDocument(db, userId, connectionId(kept.id, other)) as SavedConnection | undefined;
+    if (existing && !(each.madeBy === 'person' && existing.madeBy === 'ai')) continue;
+    saveConnection(db, userId, moved);
+  }
+}
+
+function pointLinks(db: Database, userId: string, from: string, to: string) {
+  const link = `[[${from}|`;
+  for (const note of [...allNotes(db, userId), ...archivedNotes(db, userId)]) {
+    if (typeof note.content === 'string' && note.content.includes(link)) {
+      updateDocument(db, userId, note.id, { content: note.content.split(link).join(`[[${to}|`) });
+    }
+  }
+}
+
+/**
+ * Merges the offer's newer note into the older note it repeats, in one write: the older note takes the newer note's
+ * text, tags, connections and the links to it, and the newer note is deleted with its reviews.
+ */
 export function mergeNotes(db: Database, userId: string, connectionId: string): ContentDocument {
-  const offer = getDocument(db, userId, connectionId) as SavedConnection;
-  return getDocument(db, userId, offer.toNoteId)!;
+  return db.transaction((tx) => {
+    const found = standingOffer(tx, userId, connectionId);
+    const { kept, merged, result } = found;
+    const updated = updateDocument(tx, userId, kept.id, {
+      content: result.content,
+      tags: result.tags,
+      mergedNoteIds: result.mergedNoteIds,
+    });
+    moveConnections(tx, userId, found);
+    pointLinks(tx, userId, merged.id, kept.id);
+    for (const review of reviews(tx, userId)) if (review.noteId === merged.id) deleteDocument(tx, userId, review.id);
+    updateDocument(tx, userId, merged.id, { _deleted: true, mergedInto: kept.id });
+    return updated;
+  });
 }
 
+/** Declines the offer, which leaves the two notes connected as the same idea. */
 export function keepBothNotes(db: Database, userId: string, connectionId: string): SavedConnection {
-  return getDocument(db, userId, connectionId) as SavedConnection;
+  return db.transaction((tx) => {
+    standingOffer(tx, userId, connectionId);
+    return updateDocument(tx, userId, connectionId, { state: 'applied' }) as SavedConnection;
+  });
 }

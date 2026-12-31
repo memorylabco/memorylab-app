@@ -2,6 +2,8 @@ import {
   initializeReviewData,
   isRevising,
   laterWrite,
+  mergedNote,
+  mergedNoteIds,
   rateNote,
   reviewDay,
   reviewDayType,
@@ -25,6 +27,8 @@ export type NewDocument = Pick<ContentDocument, 'id' | 'userId' | 'contentType'>
 function lowered(value: unknown) {
   return typeof value === 'string' ? value.toLowerCase() : '';
 }
+
+const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
 // SQLite's lower() and LIKE fold only ASCII, so search matches on copies lowered here.
 function loweredColumns(doc: ContentDocument) {
@@ -164,12 +168,51 @@ function storeServerCopy(db: Database, userId: string, copy: ContentDocument) {
     .from(content)
     .where(and(eq(content.userId, userId), eq(content.id, copy.id)))
     .get();
-  const keepLocal = local?.pendingPush === true && laterWrite(local.document, copy) === local.document;
-  const doc = keepLocal ? { ...local.document, serverEtag: copy.serverEtag } : { ...copy, userId };
+  const server = { ...copy, userId };
+  const doc = local?.pendingPush === true ? resolvedConflict(db, userId, local.document, server) : server;
+  const keepLocal = doc !== server;
   db.insert(content)
     .values(columnsOf(doc, keepLocal))
     .onConflictDoUpdate({ target: [content.userId, content.id], set: columnsOf(doc, keepLocal) })
     .run();
+}
+
+const sameText = (a: ContentDocument, b: ContentDocument) =>
+  text(a.title) === text(b.title) && text(a.content) === text(b.content);
+
+const isLiveNote = (doc: ContentDocument) => doc.contentType === 'note' && doc._deleted !== true;
+
+const mergedAway = (doc: ContentDocument) => doc.contentType === 'note' && doc._deleted === true && typeof doc.mergedInto === 'string';
+
+// A merge never deletes text another device wrote into the merged note since: that note comes back.
+function editAgainstMerge(local: ContentDocument, server: ContentDocument): ContentDocument | undefined {
+  if (sameText(local, server)) return undefined;
+  if (mergedAway(server) && isLiveNote(local)) return local;
+  if (mergedAway(local) && isLiveNote(server)) return server;
+  return undefined;
+}
+
+/** The note with the text of the notes merged into `other` that it lacks, or undefined if one isn't held here. */
+function withMergesOf(db: Database, userId: string, note: ContentDocument, other: ContentDocument) {
+  const missing = mergedNoteIds(other).filter((id) => !mergedNoteIds(note).includes(id));
+  if (missing.length === 0) return note;
+  const merged = missing.map((id) => stored(db, userId, id));
+  if (!merged.every((each) => each !== undefined)) return undefined;
+  return { ...merged.reduce(mergedNote, note), updatedAt: Date.now() };
+}
+
+/**
+ * The copy a conflict keeps: the later write, which keeps the text of the notes merged into either copy. When the later
+ * one can't, because a merged note isn't held here, the copy with that merge is kept instead.
+ */
+function resolvedConflict(db: Database, userId: string, local: ContentDocument, server: ContentDocument): ContentDocument {
+  const localCopy = { ...local, serverEtag: server.serverEtag };
+  const winner = editAgainstMerge(local, server) ?? laterWrite(local, server);
+  const [later, earlier] = winner === local ? [localCopy, server] : [server, localCopy];
+  if (!isLiveNote(later)) return later;
+  return (
+    withMergesOf(db, userId, later, earlier) ?? (isLiveNote(earlier) ? withMergesOf(db, userId, earlier, later) : undefined) ?? later
+  );
 }
 
 export function storePull(db: Database, userId: string, documents: ContentDocument[], checkpoint: Checkpoint): void {
