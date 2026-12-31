@@ -128,7 +128,7 @@ test('"Sign out anyway" deletes unsent edits, and leaves nothing of the account 
   expect(await a.read('syncCheckpoint', 'alice')).toBeUndefined();
   expect(await a.read('agentCheckpoint', 'alice', 't1', 'quiz:1')).toBeUndefined();
   expect(await a.read('agentCheckpointWrites', 'alice', 't1', 'cp-1')).toEqual([]);
-  expect(await a.read('syncStatus', 'alice')).toEqual({ received: 0, finished: false, unsent: 0 });
+  expect(await a.read('syncStatus', 'alice')).toEqual({ received: 0, finished: false, unsent: 0, failing: false });
   expect(await a.drafts()).toEqual([]);
 });
 
