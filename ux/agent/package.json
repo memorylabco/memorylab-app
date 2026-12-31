@@ -14,11 +14,8 @@
     "./changes": "./src/changes.ts",
     "./quiz": "./src/quiz/index.ts",
     "./quizMaterial": "./src/quiz/quizMaterial.ts",
-<<<<<<< HEAD
     "./steps": "./src/steps.ts",
-=======
     "./textEdits": "./src/textEdits.ts",
->>>>>>> origin/main
     "./test/extensionThread.json": "./src/test/extensionThread.json",
     "./test/fakeAiEndpoint": "./src/test/fakeAiEndpoint.ts",
     "./test/phoneThread.json": "./src/test/phoneThread.json"
