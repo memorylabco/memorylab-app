@@ -4,12 +4,18 @@ import { Plugin } from '@tiptap/pm/state';
 
 type ImagesLeftOutOptions = { onLeftOut: ((message: string) => void) | null };
 
-const IMAGE = /<img\b/i;
-
 const hasText = (slice: Slice) => slice.content.textBetween(0, slice.content.size, ' ', ' ').trim() !== '';
 
 const holdsImageFile = (data: DataTransfer | null) =>
   Array.from(data?.items ?? []).some((item) => item.kind === 'file' && item.type.startsWith('image/'));
+
+// An image the HTML would show, read in an inert template, so one in a comment or an attribute isn't counted.
+function holdsImage(document: Document, html: string) {
+  if (!/<img\b/i.test(html)) return false;
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template.content.querySelector('img') !== null;
+}
 
 /** Says what a note left out of something pasted or dropped into it that held images, which a note can't hold. */
 export const ImagesLeftOut = Extension.create<ImagesLeftOutOptions>({
@@ -21,29 +27,34 @@ export const ImagesLeftOut = Extension.create<ImagesLeftOutOptions>({
     const { options } = this;
     const say = (text: boolean) =>
       options.onLeftOut?.(text ? 'Notes can’t hold images, so only the text was pasted.' : 'Notes can’t hold images.');
-    // The clipboard's HTML is read before the paste is handled, and a drop's too.
-    let imageInHtml = false;
+    // HTML put in by the editor's `pasteHTML` comes with no clipboard, so it is seen on its way in.
+    let pastedHtml = '';
+    // A drop's images are seen before the editor reads it, and said once it knows what went in.
+    let droppedImages = false;
     return [
       new Plugin({
         props: {
           transformPastedHTML: (html) => {
-            imageInHtml = IMAGE.test(html);
+            pastedHtml = html;
             return html;
           },
-          handlePaste: (_view, event, slice) => {
-            if (imageInHtml || holdsImageFile(event.clipboardData)) say(hasText(slice));
-            imageInHtml = false;
-            return false;
+          handlePaste: (view, event, slice) => {
+            const html = event.clipboardData?.getData('text/html') || pastedHtml;
+            pastedHtml = '';
+            const images = holdsImage(view.dom.ownerDocument, html) || holdsImageFile(event.clipboardData);
+            if (images) say(hasText(slice));
+            // Images alone leave the editor nothing to put in, and it would try the paste again.
+            return images && !html && !event.clipboardData?.getData('text/plain');
           },
-          handleDrop: () => {
-            imageInHtml = false;
+          handleDrop: (_view, _event, slice) => {
+            if (droppedImages) say(hasText(slice));
+            droppedImages = false;
             return false;
           },
           handleDOMEvents: {
-            // Told before the editor works out where the drop lands, which it may not.
-            drop: (_view, event) => {
+            drop: (view, event) => {
               const data = event.dataTransfer;
-              if (holdsImageFile(data) || IMAGE.test(data?.getData('text/html') ?? '')) say(!!data?.getData('text/plain').trim());
+              droppedImages = holdsImageFile(data) || holdsImage(view.dom.ownerDocument, data?.getData('text/html') ?? '');
               return false;
             },
           },
