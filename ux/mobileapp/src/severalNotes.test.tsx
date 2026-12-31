@@ -64,14 +64,34 @@ test('Select turns each note into one to tick, saying whether it is, and Cancel 
   expect(screen).toHavePathname('/note/krebs');
 });
 
-test('a long press on a note starts selecting with that note', async () => {
+// Held until what a long press does has been drawn, then let go, as a finger does. A row keeps its press as it changes.
+async function hold(name: string) {
+  const touch = { persist: () => {}, currentTarget: { measure: () => {} }, nativeEvent: {} };
+  const held = () => screen.getByLabelText(name);
+  jest.useFakeTimers();
+  await fireEvent(held(), 'responderGrant', touch);
+  await act(() => jest.advanceTimersByTimeAsync(800));
+  await fireEvent(held(), 'responderRelease', touch);
+  await act(() => jest.advanceTimersByTimeAsync(800));
+  jest.useRealTimers();
+}
+
+test('a long press on a note starts selecting with that note, which stays selected as the finger lifts', async () => {
   await open();
 
-  await fireEvent(screen.getByRole('link', { name: 'golgi' }), 'longPress');
+  await hold('golgi');
 
   expect(screen).toHavePathname('/all-notes');
   expect(row('golgi')).toBeChecked();
   expect(row('krebs')).not.toBeChecked();
+});
+
+test('while selecting, a note held is ticked once, as one tapped is', async () => {
+  await select();
+
+  await hold('krebs');
+
+  expect(row('krebs')).toBeChecked();
 });
 
 test('Android’s back stops selecting before it leaves All notes', async () => {
@@ -184,6 +204,44 @@ test('deleting the notes selected asks first, with how many', async () => {
   expect(stored('golgi')).toBeUndefined();
   expect(stored('moles')).toBeDefined();
   expect(screen.getByText('2 notes deleted.')).toBeVisible();
+});
+
+// A deck's note leaves what Ungrouped shows, and another selected before comes into it.
+async function swapUnder(question: string) {
+  note('atoms');
+  updateDocument(db, user.id, 'atoms', { topicId: 'bio' });
+  await select('moles', 'atoms');
+  await press('Ungrouped · 1');
+  expect(screen.getByText('1 selected')).toBeVisible();
+  await press(question);
+  updateDocument(db, user.id, 'moles', { topicId: 'bio' });
+  updateDocument(db, user.id, 'atoms', { topicId: null });
+  await act(async () => contentChanged());
+}
+
+test.each([
+  ['Delete', () => screen.queryByRole('header', { name: 'Delete 1 note?' })],
+  ['Tag', () => screen.queryByRole('header', { name: 'Tag 1 note' })],
+  ['Move', () => screen.queryByRole('header', { name: 'Move 1 note' })],
+])('%s asked of notes that a sync then changes for others closes, says so and does nothing', async (question, asked) => {
+  await swapUnder(question);
+
+  expect(asked()).toBeNull();
+  expect(screen.getByText('The notes selected have changed, so nothing was done.')).toBeVisible();
+  expect(stored('moles')).toMatchObject({ topicId: 'bio', tags: [] });
+  expect(stored('atoms')).toMatchObject({ topicId: null, tags: [] });
+});
+
+test('a question stays open while the notes it asks about are edited elsewhere', async () => {
+  await select('krebs', 'golgi');
+  await press('Delete');
+
+  updateDocument(db, user.id, 'golgi', { content: 'Edited elsewhere, so now first in the list' });
+  await act(async () => contentChanged());
+
+  await press('Delete 2 notes');
+  expect(stored('krebs')).toBeUndefined();
+  expect(stored('golgi')).toBeUndefined();
 });
 
 test.each([
