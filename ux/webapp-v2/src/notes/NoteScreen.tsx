@@ -234,10 +234,10 @@ function NoteForm({
           <span className="note-status" role="status">
             {copyOnly ? 'Not saved' : statusLabel(status, online)}
           </span>
-          {!flush && !mergedAway && <QuizMe scope={isNew ? undefined : { kind: 'note', noteId: id }} />}
-          {!flush && !mergedAway && !isNew && note && <NoteOptions userId={userId} note={note} onFailed={setRevisionFailed} />}
+          {!flush && !mergedAway && <QuizMe scope={note ? { kind: 'note', noteId: id } : undefined} />}
+          {!flush && !mergedAway && note && <NoteOptions userId={userId} note={note} onFailed={setRevisionFailed} />}
         </div>
-        {!flush && !isNew && note && <RevisionState note={note} failed={revisionFailed} />}
+        {!flush && note && <RevisionState note={note} failed={revisionFailed} />}
         {conflict && !copyOnly && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
         {mergedAway && <MergedAway userId={userId} into={mergedAway} unsaved={copyOnly} />}
         {!flush && !mergedAway && <MergeOffer userId={userId} id={id} save={save} />}

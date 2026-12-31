@@ -7,6 +7,7 @@ import { ChevronDownIcon, OfflineIcon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
 import { useOnline } from '../../frame/frameData';
 import { noteTitle } from '../../linkPicker/notes';
+import { useToday } from '../../revision/useToday';
 import { useQuery } from '../../storage/StorageProvider';
 import { NoteLinkIcon } from '../toolbarIcons';
 import { CardForm } from './CardForm';
@@ -14,6 +15,7 @@ import { archivedChoice, DeckChoices, deckChoices, Swatch, TagChoices, ungrouped
 import { CardText } from './CardText';
 import { clozeOf, flashcardOf, sameTag, storedCard, tagsOf, withTag, type CardKind } from './fields';
 import type { PanelSuggestions } from './suggestions';
+import { nextReview } from './nextReview';
 import { NoteConnections } from './NoteConnections';
 import { useNoteDetails } from './useNoteDetails';
 import './NoteDetails.css';
@@ -38,6 +40,7 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
   const [connectionFailed, setConnectionFailed] = useState(false);
   const { data: decks } = useQuery('decks', userId);
   const { data: archivedDecks } = useQuery('archivedDecks', userId);
+  const { today } = useToday();
   const { data: topics } = useQuery('topics', userId);
   const { data: knownTags } = useQuery('tags', userId);
   const ready = decks && archivedDecks && topics && knownTags && (note || isNew);
@@ -133,7 +136,12 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
           {note && (
             <NoteConnections userId={userId} id={id} title={noteTitle(note)} onFailed={setConnectionFailed} />
           )}
-          <Cards note={note} disabled={disabled} change={change} />
+          <Cards
+            note={note}
+            review={note && nextReview(note, today, archivedDecks?.some((deck) => deck.id === note.topicId) ?? false)}
+            disabled={disabled}
+            change={change}
+          />
           {(failed || connectionFailed) && (
             <p className="note-panel-failed" role="alert">
               Memory Lab couldn’t save that change. Try again.
@@ -348,7 +356,17 @@ function Tags({
 
 type Editing = { kind: CardKind; adding: boolean } | null;
 
-function Cards({ note, disabled, change }: { note: ContentDocument | undefined; disabled: boolean; change: Change }) {
+function Cards({
+  note,
+  review,
+  disabled,
+  change,
+}: {
+  note: ContentDocument | undefined;
+  review: string | undefined;
+  disabled: boolean;
+  change: Change;
+}) {
   const [editing, setEditing] = useState<Editing>(null);
   const cards = { flashcard: flashcardOf(note), cloze: clozeOf(note) };
   const count = Number(Boolean(cards.flashcard)) + Number(Boolean(cards.cloze));
@@ -404,9 +422,12 @@ function Cards({ note, disabled, change }: { note: ContentDocument | undefined; 
 
   return (
     <section className="note-panel" aria-labelledby={`${note?.id ?? 'new'}-cards`}>
-      <h2 id={`${note?.id ?? 'new'}-cards`} className="note-panel-heading">
-        Cards · {count}
-      </h2>
+      <div className="note-panel-heading-row">
+        <h2 id={`${note?.id ?? 'new'}-cards`} className="note-panel-heading">
+          Cards · {count}
+        </h2>
+        {review && <span className="note-next-review">{review}</span>}
+      </div>
       {shown('flashcard')}
       {shown('cloze')}
       {addable.length > 0 && (

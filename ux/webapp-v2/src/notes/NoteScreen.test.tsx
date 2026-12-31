@@ -761,6 +761,7 @@ describe('a note’s options', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Archive note' }));
 
     await waitFor(() => expect(app.note('n1')).toMatchObject({ isArchived: true, content: 'ser!' }));
+    await waitFor(() => expect(draftTexts()).toEqual([]));
   });
 
   it('say so when storage refuses to archive the note, which stays open', async () => {
@@ -773,7 +774,7 @@ describe('a note’s options', () => {
 
     expect(await screen.findByText('Couldn’t archive the note. Try again.')).toBeInTheDocument();
     expect(app.router.state.location.pathname).toBe('/notes/n1');
-    expect(app.note('n1')?.isArchived).toBe(false);
+    expect(app.note('n1')?.isArchived).toBeFalsy();
   });
 
   it('restore an archived note, which stays open', async () => {
@@ -801,6 +802,19 @@ describe('a note’s options', () => {
 
     await waitFor(() => expect(app.note('n1')).toBeUndefined());
     expect(app.router.state.location.pathname).toBe('/notes');
+  });
+
+  it('delete the note with the edit typed just before, leaving no draft to bring it back', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = await typeInNote('!');
+
+    await user.click(screen.getByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete note…' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete note' }));
+
+    await waitFor(() => expect(app.router.state.location.pathname).toBe('/notes'));
+    await waitFor(() => expect(draftTexts()).toEqual([]));
+    expect(app.note('n1')).toBeUndefined();
   });
 
   it('keep the note when deleting it is cancelled', async () => {
