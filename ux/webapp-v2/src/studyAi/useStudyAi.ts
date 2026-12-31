@@ -177,21 +177,27 @@ export function useStudyAi({
   }, [thread]);
 
   // A question waits for the agent to load and the run it stopped to end; whatever moves the panel on meanwhile drops it.
-  const waiting = useRef<{ text: string; ticket: number; thread: string | null } | null>(null);
+  const waiting = useRef<{ text: string; ticket: number; thread: string | null; screen: ReturnType<typeof attachments> } | null>(null);
 
   function askWaiting() {
     const question = waiting.current;
     if (!question || !session) return;
     waiting.current = null;
     void runEnded.current.then(() => {
-      if (generation.current === question.ticket) sendIn(question.thread, question.text);
+      if (generation.current !== question.ticket) return;
+      const ask = () => latest.current.sendIn(question.thread, question.text, question.screen);
+      if (ask()) return;
+      // The connection dropped while it waited.
+      setSentText(null);
+      setWorking(null);
+      setUnanswered({ text: question.text, again: ask });
     });
   }
 
   useEffect(() => {
     if (!newQuestion) return;
     leave(null);
-    waiting.current = { text: newQuestion.text, ticket: generation.current, thread: null };
+    waiting.current = { text: newQuestion.text, ticket: generation.current, thread: null, screen: attachments() };
     askWaiting();
   }, [newQuestion]);
 
@@ -422,19 +428,22 @@ export function useStudyAi({
     if (session) return sendIn(threadId, message);
     const text = message.trim();
     if (!text || !online || loadFailed || waiting.current) return false;
-    waiting.current = { text, ticket: generation.current, thread: threadId };
+    waiting.current = { text, ticket: generation.current, thread: threadId, screen: attachments() };
     setSentText(text);
     setWorking(starting);
     return true;
   }
 
-  /** Sends `message` in thread `inThread`, or in a new thread when it's null. */
-  function sendIn(inThread: string | null, message: string) {
+  /**
+   * Sends `message` in thread `inThread`, or in a new thread when it's null, with what the screen shows now, or
+   * `screen`, read when it was asked.
+   */
+  function sendIn(inThread: string | null, message: string, screen?: ReturnType<typeof attachments>) {
     const text = message.trim();
     if (!text) return false;
     return exclusive(text, async (current) => {
       // The screen is read before any new thread is made, so a run cancelled meanwhile leaves none behind.
-      const { attachments: sent } = await attachments();
+      const { attachments: sent } = await (screen ??= attachments());
       let id = inThread;
       if (!id) {
         id = await startThread('New thread', current);
@@ -447,7 +456,7 @@ export function useStudyAi({
       }
       const thread = id;
       await run(thread, current, (callbacks) => whileRunning(thread, turn.current.signal, () => session!.agent.sendMessage(text, thread, { ...callbacks, attachments: sent })));
-    }, () => latest.current.sendIn(shown.current, text));
+    }, () => latest.current.sendIn(shown.current, text, screen));
   }
 
   function explain(quote: string) {

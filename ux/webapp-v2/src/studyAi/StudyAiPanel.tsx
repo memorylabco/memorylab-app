@@ -249,8 +249,9 @@ function NoAnswer({ unanswered, online }: { unanswered: Unanswered; online: bool
 function Conversation({ answering }: { answering: Answering }) {
   const { ai, online } = answering;
   const keptAfter = (count: number) => ai.kept.filter((entry) => entry.after === count);
-  // While a selection is explained, its latest explanation is the thread's last answer.
-  const explanationAt = ai.explaining ? ai.history.findLastIndex((message) => message.role === 'assistant') : -1;
+  // While a selection is explained, its latest explanation is the thread's last answer that isn't a reply to changes.
+  const settles = (at: number) => ai.history[at - 1]?.role === 'operation-result';
+  const explanationAt = ai.explaining ? ai.history.findLastIndex((message, at) => message.role === 'assistant' && !settles(at)) : -1;
   return (
     <div role="log" aria-label="Conversation" className="study-ai-log">
       {keptAfter(0).map((entry, i) => (
@@ -268,7 +269,7 @@ function Conversation({ answering }: { answering: Answering }) {
                 <Bubble
                   message={entry.message}
                   explanation={entry.last === explanationAt}
-                  settles={ai.history[entry.last - 1]?.role === 'operation-result'}
+                  settles={settles(entry.last)}
                   answering={answering}
                 />
               )}
