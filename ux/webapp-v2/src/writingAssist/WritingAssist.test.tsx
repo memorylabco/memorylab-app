@@ -361,6 +361,17 @@ describe('Make a list', () => {
     await waitFor(() => expect(app.document('n1')?.content).toBe('- Cristae fold\n- The matrix holds enzymes'), saved);
   }, 15000);
 
+  it('puts the paragraph back with the toast’s Undo', async () => {
+    const { app, user } = await makeAList('Cristae fold. The matrix holds the enzymes.', 'Cristae fold. The matrix holds the enzymes.', '- Cristae\n- Matrix');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- Cristae\n- Matrix'), saved);
+
+    const toast = (await screen.findByText('Replaced with the AI version')).closest('.ml-toast') as HTMLElement;
+    await user.click(within(toast).getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae fold. The matrix holds the enzymes.'), saved);
+  }, 15000);
+
   it('inserts its answer below the selection’s paragraph as a bulleted list', async () => {
     const { app, user } = await makeAList('Cristae fold.\n\nThe end.', 'Cristae fold.', '- Cristae\n- Folds');
 

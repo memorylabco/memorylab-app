@@ -102,6 +102,20 @@
   outline-offset: 1px;
 }
 
+.note-tool-ask {
+  width: auto;
+  gap: var(--space-4);
+  padding: 0 var(--space-6);
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+}
+
+.note-tool-key {
+  font-family: inherit;
+  font-size: var(--text-12);
+  color: var(--color-secondary);
+}
+
 .note-tool-letter {
   font-size: var(--text-14);
   font-weight: var(--weight-extrabold);

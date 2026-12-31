@@ -8,13 +8,14 @@ import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
+import { shortcutKeyLabel } from '../frame/shortcuts';
 import { LinkPicker } from '../linkPicker/LinkPicker';
 import { noteTitle } from '../linkPicker/notes';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useTextOnScreen } from '../studyAi/onScreen';
 import { insertNoteLink } from '../suggestions/relatedNotes';
 import { useNoteSuggestions } from '../suggestions/useNoteSuggestions';
-import { AskSelection } from '../writingAssist/askSelection';
+import { askable, askAboutSelection, AskSelection } from '../writingAssist/askSelection';
 import { WritingAssist } from '../writingAssist/WritingAssist';
 import { ArchivedNotice } from './ArchivedNotice';
 import { ConflictNotice } from './ConflictNotice';
@@ -24,7 +25,7 @@ import { NoteOptions, RevisionState } from './NoteOptions';
 import { QuizMe } from './details/QuizMe';
 import { AfterDrafts, type AdoptedDraft } from './drafts';
 import { TitleField } from './TitleField';
-import { BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
+import { AskAiIcon, BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
 import { useNoteSaver, type NoteText, type SaveStatus } from './useNoteSaver';
 import './NoteScreen.css';
 
@@ -351,6 +352,31 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
       <button type="button" className="note-tool" aria-label="Link a note" title="Link a note" disabled={disabled || !onLinkNote} onClick={onLinkNote}>
         <NoteLinkIcon />
       </button>
+      {editor.storage.askSelection && <AskAiTool editor={editor} disabled={disabled} />}
     </div>
+  );
+}
+
+/** Opens the prompt ⌘J opens, on the selected text. */
+function AskAiTool({ editor, disabled }: { editor: Editor; disabled: boolean }) {
+  const online = useOnline();
+  const selected = useEditorState({ editor, selector: ({ editor: current }) => askable(current.state) !== null });
+  const key = shortcutKeyLabel();
+  const shortcut = key === '⌘' ? '⌘J' : `${key} J`;
+  const why = !online ? 'Ask AI needs a connection' : !selected ? 'Select some text first' : `Ask AI (${shortcut})`;
+  return (
+    <button
+      type="button"
+      className="note-tool note-tool-ask"
+      title={why}
+      disabled={disabled || !online || !selected}
+      onClick={() => askAboutSelection(editor)}
+    >
+      <AskAiIcon />
+      Ask AI
+      <kbd className="note-tool-key" aria-hidden="true">
+        {shortcut}
+      </kbd>
+    </button>
   );
 }

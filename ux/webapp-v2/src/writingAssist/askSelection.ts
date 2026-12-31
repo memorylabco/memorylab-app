@@ -58,12 +58,9 @@ export const AskSelection = Extension.create<Record<string, never>, AskStorage>(
             if (event.isComposing || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'j' || !withShortcutKey(event)) return false;
             // The browser tells the editor of a new selection in a task of its own, which this key can come before.
             view.dom.ownerDocument.dispatchEvent(new Event('selectionchange'));
-            const { selection, doc } = view.state;
-            if (!storage.onAsk || selection.empty || selection instanceof NodeSelection) return false;
-            const { from, to } = TextSelection.between(doc.resolve(selection.from), doc.resolve(selection.to));
-            const text = doc.textBetween(from, to, '\n');
-            if (!text.trim()) return false;
-            storage.onAsk({ from, to, text });
+            const asked = askable(view.state);
+            if (!storage.onAsk || !asked) return false;
+            storage.onAsk(asked);
             return true;
           },
         },
@@ -71,6 +68,23 @@ export const AskSelection = Extension.create<Record<string, never>, AskStorage>(
     ];
   },
 });
+
+/** The selected text ⌘J would ask about, or null where there is none. */
+export function askable({ selection, doc }: EditorState): Asked | null {
+  if (selection.empty || selection instanceof NodeSelection) return null;
+  const { from, to } = TextSelection.between(doc.resolve(selection.from), doc.resolve(selection.to));
+  const text = doc.textBetween(from, to, '\n');
+  return text.trim() ? { from, to, text } : null;
+}
+
+/** Asks about the selected text as ⌘J does, where the editor has `AskSelection` and text is selected. */
+export function askAboutSelection(editor: Editor): boolean {
+  const asked = askable(editor.state);
+  const onAsk = editor.storage.askSelection?.onAsk;
+  if (!asked || !onAsk) return false;
+  onAsk(asked);
+  return true;
+}
 
 /** Where the asked text now is, after any edits since. */
 export const askedRange = (state: EditorState): Range | null => key.getState(state) ?? null;
@@ -95,6 +109,21 @@ function marksAt($from: ResolvedPos, $to: ResolvedPos): readonly Mark[] {
 const paragraphs = (schema: Schema, lines: string[], marks: readonly Mark[] = []) =>
   Fragment.from(lines.map((line) => schema.nodes.paragraph!.create(null, schema.text(line, marks))));
 
+// A marker the AI may start each line of a list with.
+const LIST_MARKER = /^\s*(?:[-*+•]|\d{1,9}[.)])\s+/;
+
+/** The answer's lines as list items, without the markers the AI wrote. */
+export const listItems = (answer: string) =>
+  linesOf(answer)
+    .map((line) => line.replace(LIST_MARKER, '').trim())
+    .filter(Boolean);
+
+const bulletList = (schema: Schema, answer: string) =>
+  schema.nodes.bulletList!.create(
+    null,
+    listItems(answer).map((item) => schema.nodes.listItem!.create(null, schema.nodes.paragraph!.create(null, schema.text(item)))),
+  );
+
 /** The answer as content typed over the range would be: one line as text, several as paragraphs. */
 function answerSlice(state: EditorState, range: Range, answer: string): Slice {
   const { schema, doc } = state;
@@ -106,25 +135,45 @@ function answerSlice(state: EditorState, range: Range, answer: string): Slice {
   return new Slice(paragraphs(schema, lines, marks), 1, 1);
 }
 
+// A list put in over a block's text from its start or to its end takes that end of the block too, leaving no empty one.
+function wholeBlocksAtEnds({ doc }: EditorState, range: Range): Range {
+  const $from = doc.resolve(range.from);
+  const $to = doc.resolve(range.to);
+  return {
+    from: $from.parent.isTextblock && $from.parentOffset === 0 ? $from.before() : range.from,
+    to: $to.parent.isTextblock && $to.parentOffset === $to.parent.content.size ? $to.after() : range.to,
+  };
+}
+
 export type Placement = 'replace' | 'below';
+
+/** How the answer goes in: as text, or as a bulleted list of its lines. */
+export type Shape = 'text' | 'list';
 
 /**
  * Puts the answer over the range, or in paragraphs after the block it ends in, as one edit of its own: it saves and
  * undoes as typing does. `undo` takes the edit back while what it wrote is unchanged, until `forget` is called.
  */
-export function applyAnswer(editor: Editor, range: Range, answer: string, placement: Placement): { undo: () => void; forget: () => void } {
+export function applyAnswer(
+  editor: Editor,
+  range: Range,
+  answer: string,
+  placement: Placement,
+  shape: Shape = 'text',
+): { undo: () => void; forget: () => void } {
   const { state } = editor;
   const before = placement === 'replace' ? state.doc.slice(range.from, range.to) : Slice.empty;
   let tr: Transaction;
   let at: Range;
   if (placement === 'replace') {
-    const slice = answerSlice(state, range, answer);
-    tr = state.tr.replace(range.from, range.to, slice);
+    const slice = shape === 'list' ? new Slice(Fragment.from(bulletList(state.schema, answer)), 0, 0) : answerSlice(state, range, answer);
+    const { from, to } = shape === 'list' ? wholeBlocksAtEnds(state, range) : range;
+    tr = state.tr.replace(from, to, slice);
     at = { from: tr.mapping.map(range.from, -1), to: tr.mapping.map(range.to, 1) };
   } else {
     const $to = state.doc.resolve(range.to);
     const after = $to.after($to.depth);
-    const added = paragraphs(state.schema, linesOf(answer));
+    const added = shape === 'list' ? Fragment.from(bulletList(state.schema, answer)) : paragraphs(state.schema, linesOf(answer));
     tr = state.tr.insert(after, added);
     at = { from: after, to: after + added.size };
   }

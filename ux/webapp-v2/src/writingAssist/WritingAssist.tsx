@@ -10,8 +10,8 @@ import { Button } from '../components/Button';
 import { useToast } from '../components/Toast';
 import { useOnline } from '../frame/frameData';
 import { shortcutKeyLabel, withShortcutKey } from '../frame/shortcuts';
-import { askWritingAssistant, quickActions } from './askAi';
-import { applyAnswer, askedRange, followRange, stopFollowing, type Asked, type Placement, type Range } from './askSelection';
+import { askWritingAssistant, MAKE_A_LIST, quickActions } from './askAi';
+import { applyAnswer, askedRange, followRange, listItems, stopFollowing, type Asked, type Placement, type Range } from './askSelection';
 import './WritingAssist.css';
 
 const GAP = 8;
@@ -152,11 +152,12 @@ function Prompt({
   }
 
   const answer = reply.status === 'answered' ? reply.text : null;
+  const asList = request?.label === MAKE_A_LIST;
   const canApply = answer !== null && intact && current !== null && !readOnly;
 
   function apply(placement: Placement) {
     if (!canApply || !editor.isEditable) return;
-    const { undo, forget } = applyAnswer(editor, current, answer, placement);
+    const { undo, forget } = applyAnswer(editor, current, answer, placement, asList ? 'list' : 'text');
     onApplied();
     toast.show({
       title: placement === 'replace' ? 'Replaced with the AI version' : 'Added the AI version below',
@@ -254,7 +255,14 @@ function Prompt({
         {(reply.status === 'asking' || answer !== null) && (
           <div className="writing-assist-preview" aria-busy={reply.status === 'asking'}>
             <span className="writing-assist-preview-label">{label}</span>
-            {answer !== null && <span className="writing-assist-preview-text">{answer}</span>}
+            {answer !== null && asList && (
+              <ul className="writing-assist-preview-list">
+                {listItems(answer).map((item, at) => (
+                  <li key={at}>{item}</li>
+                ))}
+              </ul>
+            )}
+            {answer !== null && !asList && <span className="writing-assist-preview-text">{answer}</span>}
           </div>
         )}
         <div className="writing-assist-buttons">
