@@ -11,11 +11,11 @@ import { fonts, useColors } from '@/theme';
 
 type Props = {
   answer: Extract<Message, { role: 'assistant' }>;
-  /** Called as a note opens over the conversation. */
+  /** Called as a note or page opens over the conversation. */
   beforeOpen(): void;
 };
 
-/** A source as it is now, with `opens` false once it is deleted, and for a page, which has no screen here. */
+/** A source as it is now, which nothing opens once it is deleted. */
 function sourceNow(db: Database, userId: string, { id, title, page }: ReadSource) {
   const doc = getDocument(db, userId, id);
   const there = doc?.contentType === (page ? 'page' : 'note');
@@ -23,12 +23,13 @@ function sourceNow(db: Database, userId: string, { id, title, page }: ReadSource
   return {
     id,
     title: String((there ? doc?.title : title) ?? '').trim() || 'Untitled',
-    opens: there && !page,
+    page: !!page,
+    there,
     color: deck?.contentType === 'deck' ? deckColor(deck) : undefined,
   };
 }
 
-/** The notes and pages the answer was given to read, each of which opens its note, or that it read none. */
+/** The notes and pages the answer was given to read, each of which opens it, or that it read none. */
 export function Sources({ answer, beforeOpen }: Props) {
   const colors = useColors();
   const router = useRouter();
@@ -44,19 +45,19 @@ export function Sources({ answer, beforeOpen }: Props) {
       <Text style={[styles.notice, { color: colors.secondary }]}>{readNotice(answer)}</Text>
       {sources.length > 0 && (
         <View style={styles.chips}>
-          {shown.map(({ id, title, opens, color }) =>
-            opens ? (
+          {shown.map(({ id, title, page, there, color }) =>
+            there ? (
               <Pressable
                 key={id}
                 accessibilityRole="link"
                 accessibilityLabel={title}
                 onPress={() => {
                   beforeOpen();
-                  router.push({ pathname: '/note/[id]', params: { id } });
+                  router.push({ pathname: page ? '/page/[id]' : '/note/[id]', params: { id } });
                 }}
                 style={chip}
               >
-                <View style={[styles.swatch, { backgroundColor: color ?? colors.border }]} />
+                {!page && <View style={[styles.swatch, { backgroundColor: color ?? colors.border }]} />}
                 <Text style={label}>{title}</Text>
               </Pressable>
             ) : (
