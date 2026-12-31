@@ -119,6 +119,22 @@ async function selectBlock(block: Element) {
   return user;
 }
 
+// Selects from the start of one text node to the end of another, as a drag across them would.
+async function selectAcross(body: HTMLElement, first: string, last: string) {
+  const user = userEvent.setup();
+  await user.click(body);
+  const range = document.createRange();
+  range.setStart(textNodeWith(body, first), 0);
+  const end = textNodeWith(body, last);
+  range.setEnd(end, end.textContent!.length);
+  act(() => {
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  return user;
+}
+
 const pressAsk = (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Control>}j{/Control}');
 
 async function askToSimplify(body: HTMLElement, text: string) {
@@ -396,6 +412,44 @@ describe('Make a list', () => {
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
 
     await waitFor(() => expect(app.document('n1')?.content).toBe('- [[n2|ATP]] is made\n- Now'), saved);
+  }, 15000);
+
+  it.each([
+    ['a heading', '## Foo bar baz', 'Foo bar baz'],
+    ['a code block', '```js\nlet a = 1\n```', 'let a = 1'],
+  ])('puts in a list over the text of %s, and the toast’s Undo puts it back as it was', async (_, markdown, selected) => {
+    const { app, user } = await makeAList(markdown, selected, '- One\n- Two');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- One\n- Two'), saved);
+
+    const toast = (await screen.findByText('Replaced with the AI version')).closest('.ml-toast') as HTMLElement;
+    await user.click(within(toast).getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(markdown), saved);
+  }, 15000);
+
+  it.each([
+    ['a numbered list', '1. Foo\n2. Bar'],
+    ['a bulleted list', '- Foo\n- Bar'],
+  ])('puts in a list over all the items of %s', async (_, markdown) => {
+    const app = open('/notes/n1', aNote(markdown), () => '- One\n- Two');
+    const body = await noteEditor();
+    const user = await selectAcross(body, 'Foo', 'Bar');
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- One\n- Two'), saved);
+  }, 15000);
+
+  it('puts in the items of a list over one item of a numbered list', async () => {
+    const { app, user } = await makeAList('1. Foo\n2. Bar', 'Foo', '- One\n- Two');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('1. One\n2. Two\n3. Bar'), saved);
   }, 15000);
 
   it('inserts its answer below the selection’s paragraph as a bulleted list', async () => {
