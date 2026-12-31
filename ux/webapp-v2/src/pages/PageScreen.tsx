@@ -29,6 +29,7 @@ import { useScreenTitle } from '../frame/screenTitle';
 import { ArchivedNotice } from '../notes/ArchivedNotice';
 import { ConflictNotice } from '../notes/ConflictNotice';
 import { AfterDrafts, type AdoptedDraft } from '../notes/drafts';
+import { belowHeldTop, HeldTop } from '../notes/HeldTop';
 import { statusLabel, Toolbar } from '../notes/NoteScreen';
 import { TitleField } from '../notes/TitleField';
 import { useNoteSaver, type NoteText } from '../notes/useNoteSaver';
@@ -255,7 +256,11 @@ function PageForm({
     content: pageContentOf(initial.content) as Content,
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
-    editorProps: { attributes: { role: 'textbox', 'aria-label': 'Page', 'aria-multiline': 'true', class: 'note-body' } },
+    editorProps: {
+      attributes: { role: 'textbox', 'aria-label': 'Page', 'aria-multiline': 'true', class: 'note-body' },
+      scrollThreshold: belowHeldTop,
+      scrollMargin: belowHeldTop,
+    },
     // TipTap adds a paragraph after a last list or block on any transaction, even one that only places the caret.
     onUpdate: ({ transaction }) => transaction.docChanged && changed(),
   });
@@ -400,16 +405,17 @@ function PageForm({
           </p>
         )}
 
-        <div className="note-tools">
-          <Toolbar editor={editor} />
-          <span className="note-tools-gap" />
-          <span className="note-status" role="status">
-            {statusLabel(status, online)}
-          </span>
-        </div>
-        {conflict && (
-          <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} what="page" plainText={pagePlainText} />
-        )}
+        <HeldTop
+          editor={editor}
+          notice={conflict && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} what="page" plainText={pagePlainText} />}
+        >
+          <div className="note-tools">
+            <Toolbar editor={editor} />
+            <span className="note-status" role="status">
+              {statusLabel(status, online)}
+            </span>
+          </div>
+        </HeldTop>
         <article className="note-sheet page-sheet">
           <EditorContent editor={editor} data-kept-text />
           {page && <SelectionTools editor={editor} extraction={extraction} />}

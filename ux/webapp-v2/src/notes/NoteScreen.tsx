@@ -27,6 +27,7 @@ import { askable, askAboutSelection, AskSelection } from '../writingAssist/askSe
 import { WritingAssist } from '../writingAssist/WritingAssist';
 import { ArchivedNotice } from './ArchivedNotice';
 import { ConflictNotice } from './ConflictNotice';
+import { belowHeldTop, HeldTop } from './HeldTop';
 import { MergeOffer } from './MergeOffer';
 import { NoteDetails } from './details/NoteDetails';
 import { NoteOptions, RevisionState } from './NoteOptions';
@@ -236,7 +237,11 @@ function NoteForm({
     contentType: 'markdown',
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
-    editorProps: { attributes: { role: 'textbox', 'aria-label': 'Note', 'aria-multiline': 'true', class: 'note-body' } },
+    editorProps: {
+      attributes: { role: 'textbox', 'aria-label': 'Note', 'aria-multiline': 'true', class: 'note-body' },
+      scrollThreshold: belowHeldTop,
+      scrollMargin: belowHeldTop,
+    },
     onUpdate: ({ transaction }) => {
       // TipTap adds a paragraph after a last list or block on any transaction, even one that only places the caret.
       if (!transaction.docChanged) return;
@@ -261,27 +266,38 @@ function NoteForm({
     <div className={flush ? 'note-embedded' : 'note-screen'}>
       <div className="note-column">
         {!flush && <h1 className="ml-visually-hidden">{named}</h1>}
-        <div className="note-tools">
-          <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} disabled={mergedAway !== undefined} />
-          <div className="note-tools-end">
-            <span className="note-status" role="status">
-              {copyOnly ? 'Not saved' : statusLabel(status, online)}
-            </span>
-            <div className="note-actions">
-              {!flush && !mergedAway && <QuizMe scope={note ? { kind: 'note', noteId: id } : undefined} />}
-              {!flush && !mergedAway && note?.contentType === 'note' && (
-                <NoteOptions
-                  userId={userId}
-                  note={note}
-                  title={() => titleRef.current}
-                  save={save}
-                  discard={discard}
-                  onFailed={setRevisionFailed}
-                />
-              )}
+        <HeldTop
+          editor={editor}
+          notice={
+            mergedAway ? (
+              <MergedAway userId={userId} into={mergedAway} unsaved={copyOnly} />
+            ) : (
+              conflict && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />
+            )
+          }
+        >
+          <div className="note-tools">
+            <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} disabled={mergedAway !== undefined} />
+            <div className="note-tools-end">
+              <span className="note-status" role="status">
+                {copyOnly ? 'Not saved' : statusLabel(status, online)}
+              </span>
+              <div className="note-actions">
+                {!flush && !mergedAway && <QuizMe scope={note ? { kind: 'note', noteId: id } : undefined} />}
+                {!flush && !mergedAway && note?.contentType === 'note' && (
+                  <NoteOptions
+                    userId={userId}
+                    note={note}
+                    title={() => titleRef.current}
+                    save={save}
+                    discard={discard}
+                    onFailed={setRevisionFailed}
+                  />
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        </HeldTop>
         {!flush && note && <RevisionState note={note} failed={revisionFailed} />}
         {archived && (
           <ArchivedNotice
@@ -298,8 +314,6 @@ function NoteForm({
             Couldn’t restore the note. Try again.
           </p>
         )}
-        {conflict && !copyOnly && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
-        {mergedAway && <MergedAway userId={userId} into={mergedAway} unsaved={copyOnly} />}
         {!flush && !mergedAway && <MergeOffer userId={userId} id={id} save={save} />}
         <article className="note-sheet">
           <TitleField
