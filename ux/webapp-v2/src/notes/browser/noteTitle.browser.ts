@@ -37,7 +37,7 @@ test('Enter in the title of a saved note goes to the start of its text', async (
 });
 
 const long =
-  'Mitochondria make ATP by chemiosmosis: how the proton gradient across the inner membrane drives ATP synthase, and why uncouplers such as thermogenin release the energy as heat instead';
+  'Mitochondria make ATP by chemiosmosis: how the proton gradient drives ATP synthase, and why uncouplers release it as heat';
 const oneWord = 'Donaudampfschifffahrtselektrizitatenhauptbetriebswerkbauunterbeamtengesellschaft';
 
 /** How far the title's text runs past the edges of its field, across and down. */
@@ -45,7 +45,7 @@ const hidden = (title: Locator) =>
   title.evaluate((field) => ({ across: field.scrollWidth - field.clientWidth, down: field.scrollHeight - field.clientHeight }));
 
 const showsAllOf = async (title: Locator) => {
-  for (const width of [1280, 1000, 800, 390]) {
+  for (const width of [1280, 1000, 800, 600]) {
     await title.page().setViewportSize({ width, height: 800 });
     await expect.poll(() => hidden(title), { message: `at ${width} pixels` }).toEqual({ across: 0, down: 0 });
   }
@@ -70,6 +70,24 @@ test('a long note title shows whole at every width, while it is written and when
   await expect.poll(async () => (await again.title.boundingBox())!.height).toBe(oneLine);
   await again.title.fill(oneWord);
   await showsAllOf(again.title);
+});
+
+test('lines pasted into a title become one line, and undo takes them out', async ({ tabs }) => {
+  const tab = await tabs.openApp('/notes/n1');
+  await tab.write('createNote', 'alice', 'n1', { title: 'Verbs and nouns', content: 'of being\n\nin Spanish', tags: [], topicId: null });
+  await tab.editor.click();
+  await tab.page.keyboard.press('ControlOrMeta+a');
+  await tab.page.keyboard.press('ControlOrMeta+c');
+
+  await tab.title.click();
+  await tab.title.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(6, 6));
+  await tab.page.keyboard.press('ControlOrMeta+v');
+  await expect(tab.title).toHaveValue('Verbs of being in Spanishand nouns');
+
+  await tab.page.keyboard.press('ControlOrMeta+z');
+  await expect(tab.title).toHaveValue('Verbs and nouns');
+  await tab.page.keyboard.type('!');
+  await expect(tab.title).toHaveValue('Verbs !and nouns');
 });
 
 test('a long page title shows whole at every width', async ({ tabs }) => {

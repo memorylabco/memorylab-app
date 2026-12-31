@@ -22,6 +22,7 @@ import { NoteDetails } from './details/NoteDetails';
 import { NoteOptions, RevisionState } from './NoteOptions';
 import { QuizMe } from './details/QuizMe';
 import { AfterDrafts, type AdoptedDraft } from './drafts';
+import { TitleField } from './TitleField';
 import { BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
 import { useNoteSaver, type NoteText, type SaveStatus } from './useNoteSaver';
 import './NoteScreen.css';
@@ -242,28 +243,19 @@ function NoteForm({
         {mergedAway && <MergedAway userId={userId} into={mergedAway} unsaved={copyOnly} />}
         {!flush && !mergedAway && <MergeOffer userId={userId} id={id} save={save} />}
         <article className="note-sheet">
-          <input
-            className="note-title"
-            type="text"
-            aria-label="Title"
+          <TitleField
+            label="Title"
             placeholder="Title"
-            autoFocus={isNew}
             value={title}
-            readOnly={mergedAway !== undefined}
-            onChange={(event) => {
-              titleRef.current = event.target.value;
-              setTitle(event.target.value);
+            onChange={(next) => {
+              titleRef.current = next;
+              setTitle(next);
               changed();
               suggestions.changed();
             }}
-            onKeyDown={(event) => {
-              // Safari has already ended the composition when it sends the Enter that picks a word, with this key code.
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
-              event.preventDefault();
-              editor.commands.setTextSelection(0);
-              // TipTap's own focus command waits a frame, and a key typed in that time would go to the title.
-              editor.view.focus();
-            }}
+            editor={editor}
+            autoFocus={isNew}
+            readOnly={mergedAway !== undefined}
           />
           <EditorContent editor={editor} />
           <LinkPicker editor={editor} userId={userId} noteId={id} title={() => titleRef.current} />

@@ -17,6 +17,7 @@ import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameDat
 import { ConflictNotice } from '../notes/ConflictNotice';
 import { AfterDrafts, type AdoptedDraft } from '../notes/drafts';
 import { statusLabel, Toolbar } from '../notes/NoteScreen';
+import { TitleField } from '../notes/TitleField';
 import { useNoteSaver, type NoteText } from '../notes/useNoteSaver';
 import type { CallResult } from '../storage/calls';
 import { useQuery, useStorage } from '../storage/StorageProvider';
@@ -277,17 +278,16 @@ function PageForm({
               )}
               {meta}
             </span>
-            <input
-              className="note-title page-title"
-              type="text"
-              aria-label="Page title"
+            <TitleField
+              label="Page title"
               placeholder="Untitled"
               value={title}
-              onChange={(event) => {
-                titleRef.current = event.target.value;
-                setTitle(event.target.value);
+              onChange={(next) => {
+                titleRef.current = next;
+                setTitle(next);
                 changed();
               }}
+              editor={editor}
             />
           </div>
           {page ? (
