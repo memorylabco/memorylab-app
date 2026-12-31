@@ -13,7 +13,7 @@ import {
   type ReviewRating,
   type SchedulingSettings,
 } from '@memorylab/core';
-import { decks, dueNotes, getDocument, noteCountsByDeck, reviewDates, saveRating, settings, topics, type Database } from '@memorylab/storage';
+import { decks, getDocument, noteCountsByDeck, notesDueToday, notesDueWithin, reviewDates, saveRating, settings, topics, type Database } from '@memorylab/storage';
 
 import { topicPaths } from '@/decks/library';
 import { deckTitle, deckTitles, ungrouped } from '@/notes/notes';
@@ -58,7 +58,7 @@ export function dueDecks(db: Database, userId: string): DueDeck[] {
   const titles = deckTitles(db, userId);
   const paths = topicPaths(topics(db, userId));
   const counts = new Map<string, number>();
-  for (const note of dueNotes(db, userId)) {
+  for (const note of notesDueToday(db, userId)) {
     const key = deckKey(note, titles);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
@@ -79,7 +79,7 @@ export function dueDecks(db: Database, userId: string): DueDeck[] {
 
 export function sessionNotes(db: Database, userId: string, deckKeys: Set<string>, sessionLimit: number) {
   const titles = deckTitles(db, userId);
-  const picked = dueNotes(db, userId)
+  const picked = notesDueToday(db, userId)
     .filter((note) => deckKeys.has(deckKey(note, titles)))
     .sort(byDueDate);
   return picked.slice(0, sessionSize(picked.length, sessionLimit));
@@ -125,22 +125,12 @@ export function streak(db: Database, userId: string) {
   return reviewStreak(reviewDates(db, userId), new Date());
 }
 
-const day = 24 * 60 * 60 * 1000;
-
-function dueBefore(db: Database, userId: string, time: Date) {
-  return dueNotes(db, userId, new Date(time.getTime() - 1)).length;
-}
-
+/** Counts the notes due today, tomorrow, and in the 7 days after today. */
 export function comingUp(db: Database, userId: string) {
   const now = new Date();
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const dayAfter = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2);
-  const due = dueNotes(db, userId, now).length;
-  return {
-    due,
-    tomorrow: dueBefore(db, userId, dayAfter) - dueBefore(db, userId, tomorrow),
-    week: dueNotes(db, userId, new Date(now.getTime() + 7 * day)).length - due,
-  };
+  const dueWithin = (days: number) => notesDueWithin(db, userId, days, now).length;
+  const due = dueWithin(1);
+  return { due, tomorrow: dueWithin(2) - due, week: dueWithin(8) - due };
 }
 
 export function hasNotes(db: Database, userId: string) {
