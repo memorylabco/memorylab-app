@@ -220,3 +220,18 @@ test('the tools stay where they are as the note saves and stops saving', async (
   await expect(b.status).toHaveText('Not saved');
   expect(await row()).toEqual(saved);
 });
+
+test('going back up a note\'s details by the keyboard shows each control clear of the tools held at the top', async ({ tabs }) => {
+  const tab = await tabs.openApp('/notes/long');
+  await tab.holds();
+  await kinds[0]!.seed(tab, 80);
+  await tab.page.setViewportSize({ width: 860, height: 400 });
+  const addTag = tab.page.getByRole('button', { name: 'Add tag' });
+  await tab.page.getByRole('button', { name: 'Add cloze' }).focus();
+  await tab.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+  await addTag.focus();
+
+  const tools = (await tab.page.getByRole('toolbar', { name: 'Formatting' }).boundingBox())!;
+  expect((await addTag.boundingBox())!.y).toBeGreaterThanOrEqual(tools.y + tools.height);
+});

@@ -9,6 +9,7 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-28);
+  overflow-y: clip;
 }
 
 /* Side by side, a note's details scroll on their own, and the note stays in view beside them. */
@@ -29,6 +30,20 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
+}
+
+/* It reaches past its end, taking no more room, so what is held at the top stays there down to the end of the details. */
+.note-screen > .note-column {
+  margin-bottom: -100000px;
+}
+
+.note-screen > .note-column::after {
+  content: '';
+  flex-shrink: 0;
+  height: 100000px;
+  /* The column's gap comes before it too. */
+  margin-top: calc(-1 * var(--space-16));
+  pointer-events: none;
 }
 
 /* Its padding hides the text passing under it, and its margins take the padding back from the layout. */

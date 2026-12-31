@@ -38,7 +38,8 @@ export class HeldTop extends Component<Props> {
     const target = this.scroller().scrollTop + moved;
     this.makeRoom(target);
     this.scroller().scrollTop = target;
-    const covered = this.bar.current!.getBoundingClientRect().bottom + gap - this.lineTop();
+    const { bottom, height } = this.bar.current!.getBoundingClientRect();
+    const covered = Math.max(bottom, this.scrollerTop() + height) + gap - this.lineTop();
     if (covered > 0) this.scroller().scrollTop -= covered;
   }
 
@@ -56,6 +57,11 @@ export class HeldTop extends Component<Props> {
     return this.bar.current!.closest('.session-edit-body') ?? document.documentElement;
   }
 
+  private scrollerTop() {
+    const scroller = this.scroller();
+    return scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top;
+  }
+
   private textTop() {
     return this.props.editor.view.dom.getBoundingClientRect().top;
   }
@@ -70,12 +76,11 @@ export class HeldTop extends Component<Props> {
 
   /** Lengthens a note that ends too soon for the page to scroll that far. */
   private makeRoom(target: number) {
-    const column = this.bar.current!.parentElement!;
-    column.style.paddingBottom = '';
+    const note = this.bar.current!.closest<HTMLElement>('.note-screen, .note-embedded')!;
+    note.style.marginBottom = '';
     const scroller = this.scroller();
     if (target <= scroller.scrollHeight - scroller.clientHeight) return;
-    const top = scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top;
-    const end = column.getBoundingClientRect().bottom - top + scroller.scrollTop + parseFloat(getComputedStyle(column.parentElement!).paddingBottom);
-    column.style.paddingBottom = `${Math.max(0, target + scroller.clientHeight - end)}px`;
+    const end = note.getBoundingClientRect().bottom - this.scrollerTop() + scroller.scrollTop;
+    note.style.marginBottom = `${Math.max(0, target + scroller.clientHeight - end)}px`;
   }
 }
