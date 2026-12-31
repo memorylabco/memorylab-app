@@ -36,7 +36,7 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
   const { today } = useToday();
   const [params, setParams] = useSearchParams();
   const filter = filterFrom(params.get('filter'));
-  const tag = params.get('tag')?.trim() || undefined;
+  const tag = params.get('tag') || undefined;
   const [text, setText] = useVisitState('all-notes-text', '');
   const list = useQuery('notesList', userId);
   const typed = text.trim();
