@@ -44,6 +44,7 @@ async function openNote() {
   await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
   await fireEvent.press(screen.getByRole('link', { name: 'Mitochondria' }));
   await editorPage();
+  jest.useRealTimers();
 }
 
 const pressClose = () => press('Close');

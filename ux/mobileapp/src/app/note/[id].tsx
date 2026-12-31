@@ -25,6 +25,7 @@ import {
 } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
+import { forgetWriting, notePlace } from '@/writing/keptWriting';
 
 export default function NoteScreen() {
   const router = useRouter();
@@ -57,13 +58,20 @@ export default function NoteScreen() {
     <NoteForm
       key={last.note.id}
       heading="Edit note"
+      place={notePlace(id)}
+      discards="changes"
       noteId={id}
       initial={draftOf(last.note)}
       decks={last.decks}
       knownTags={last.tags}
       onClose={close}
       onSave={(fields) => {
-        write((db, userId) => editNote(db, userId, id, fields));
+        write((db, userId) =>
+          db.transaction((tx) => {
+            editNote(tx, userId, id, fields);
+            forgetWriting(tx, userId, notePlace(id));
+          }),
+        );
         close();
       }}
       saveDisabled={!!mergedInto}
@@ -74,7 +82,7 @@ export default function NoteScreen() {
           <MergeOffer noteId={id} form={form} onMerged={open} />
         )
       }
-      footer={
+      footer={(form) =>
         !mergedInto && (
           <>
             <NoteConnections noteId={id} title={titleOf(last.note)} />
@@ -89,7 +97,13 @@ export default function NoteScreen() {
                 close();
               }}
               onDelete={() => {
-                write((db, userId) => deleteDocument(db, userId, id));
+                write((db, userId) =>
+                  db.transaction((tx) => {
+                    deleteDocument(tx, userId, id);
+                    forgetWriting(tx, userId, notePlace(id));
+                  }),
+                );
+                form.finish();
                 close();
               }}
             />

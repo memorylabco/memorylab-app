@@ -1,5 +1,5 @@
 import type { Message } from '@memorylab/agent';
-import { getDocument } from '@memorylab/storage';
+import { getDocument, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
@@ -15,6 +15,8 @@ import { useKeyboardLift } from '@/components/keyboardLift';
 import { useContent } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
+import { messagePlace, newNotePlace, threadsWithDraftsLeft, writingLeft } from '@/writing/keptWriting';
+import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
 import { Drafts } from './Drafts';
 import { replacedDrafts } from './draftNotes';
 import { ThreadList } from './ThreadList';
@@ -22,17 +24,32 @@ import { useStudyAi, type StudyAi } from './useStudyAi';
 
 const EXAMPLES = ['Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine', 'How vaccines train the immune system'];
 
+type MessageWriting = { threadId: string | null; text: string };
+
+const noteLeft = (db: Database, userId: string) => writingLeft(db, userId, newNotePlace) !== undefined;
+
+const threadWithDraftLeft = (db: Database, userId: string) =>
+  threadsWithDraftsLeft(db, userId).find((id) => getDocument(db, userId, id));
+
 /** Study AI opened from +, which drafts notes from what the user tells it. */
 export function StudyAiScreen() {
   const colors = useColors();
   const router = useRouter();
-  const ai = useStudyAi();
+  const left = useWritingLeft<MessageWriting>(messagePlace);
+  const draftLeftIn = useContent(threadWithDraftLeft);
+  const [goOnIn] = useState(draftLeftIn ?? left?.threadId);
+  const ai = useStudyAi(goOnIn);
+  const unfinishedNote = useContent(noteLeft);
   const offline = useConnectivity() === 'offline';
   const aboveKeyboard = useKeyboardLift();
   const scroll = useRef<ScrollViewInstance>(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(left?.text ?? '');
   const [listing, setListing] = useState(false);
   const dictation = useDictation((heard) => setText((current) => appendWords(current, heard)));
+  // A message on its way is kept too, as its reply can fail to come.
+  const writing = text.trim() ? text : (ai.sending?.message ?? '');
+  const threadId = ai.ready ? ai.threadId : (goOnIn ?? null);
+  useKeepWriting(messagePlace, writing ? { threadId, text: writing } : null);
   const started = ai.history.length > 0 || ai.sending !== null;
   // A draft saved or removed changes the conversation's height too, but only new messages, or another thread, scroll it.
   const shownMessages = useRef('');
@@ -151,7 +168,7 @@ export function StudyAiScreen() {
               <View style={styles.actions}>
                 <DictateButton dictation={dictation} />
                 <PillButton
-                  label="Write it myself"
+                  label={unfinishedNote ? 'Continue your note' : 'Write it myself'}
                   variant="plain"
                   onPress={() => {
                     if (dictation.listening) dictation.stop();
@@ -216,7 +233,7 @@ function Conversation({ ai, beforeEdit }: { ai: StudyAi; beforeEdit(): void }) {
         message.role === 'assistant' && message.drafts ? (
           <View key={index} style={styles.drafted}>
             <Said message={message} />
-            <Drafts drafts={message.drafts} replaced={replaced} ai={ai} beforeEdit={beforeEdit} />
+            <Drafts threadId={ai.threadId!} drafts={message.drafts} replaced={replaced} ai={ai} beforeEdit={beforeEdit} />
           </View>
         ) : (
           <Said key={index} message={message} />

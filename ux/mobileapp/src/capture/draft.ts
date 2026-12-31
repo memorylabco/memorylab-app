@@ -53,8 +53,32 @@ export const canSave = (draft: NoteDraft) => draft.content.trim() !== '';
 export const hasWriting = (draft: NoteDraft) =>
   draft.title.trim() !== '' || draft.content.trim() !== '' || !!draft.flashcard || !!draft.cloze;
 
-export const cardHasWriting = (flashcard: Flashcard, cloze: Cloze) =>
-  [flashcard.front, flashcard.back, flashcard.hint, cloze.title, cloze.text].some((field) => field.trim() !== '');
+/** A card's editor, open on one kind with what is written for each. */
+export type CardWriting = { kind: 'flashcard' | 'cloze'; flashcard: Flashcard; cloze: Cloze };
+
+const differs = (one: unknown, other: unknown) => JSON.stringify(one) !== JSON.stringify(other);
+
+/** Whether a card's editor holds anything its note's cards don't. */
+export const cardChanged = ({ flashcard, cloze }: CardWriting, on: Pick<NoteDraft, 'flashcard' | 'cloze'>) =>
+  differs(flashcard, on.flashcard ?? emptyFlashcard) || differs(cloze, on.cloze ?? emptyCloze);
+
+export const draftChanged = (draft: NoteDraft, from: NoteDraft) => differs(noteFields(draft), noteFields(from));
+
+const changedFields = (draft: NoteDraft, from: NoteDraft) =>
+  (['title', 'content', 'deckId', 'tags', 'flashcard', 'cloze'] as const).filter((field) =>
+    draftChanged({ ...from, [field]: draft[field] }, from),
+  );
+
+/**
+ * Puts the changes a draft made to a note onto the note as it is now, and says whether one is to a field also changed
+ * in the note since.
+ */
+export function ontoNote(draft: NoteDraft, from: NoteDraft, now: NoteDraft): { draft: NoteDraft; clashes: boolean } {
+  const changed = changedFields(draft, from);
+  const changes = Object.fromEntries(changed.map((field) => [field, draft[field]]));
+  const since = changedFields(now, from).filter((field) => draftChanged({ ...now, [field]: draft[field] }, now));
+  return { draft: { ...now, ...changes }, clashes: changed.some((field) => since.includes(field)) };
+}
 
 export function noteFields(draft: NoteDraft): NoteFields {
   return {

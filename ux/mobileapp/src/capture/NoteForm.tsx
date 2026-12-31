@@ -1,22 +1,33 @@
-import { usePreventRemove } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { CloseIcon, TrashIcon } from '@/components/icons';
+import { CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
-import { fileNewNote, nothingSettled, type NewNoteFiling } from '@memorylab/core';
+import { fileNewNote, nothingSettled, type NewNoteFiling, type SettledFiling } from '@memorylab/core';
 import { aiMode, type NoteFields } from '@memorylab/storage';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
+import { useWritingLeft } from '@/writing/useKeptWriting';
+import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
 import { CardEditor, type CardKind } from './CardEditor';
 import { suggestForCapture } from './captureSuggest';
-import { canSave, hasWriting, noteFields, withTag, type NoteDraft } from './draft';
+import { ChangedElsewhere } from './ChangedElsewhere';
+import {
+  canSave,
+  cardChanged,
+  draftChanged,
+  hasWriting,
+  noteFields,
+  ontoNote,
+  withTag,
+  type CardWriting,
+  type NoteDraft,
+} from './draft';
 import { linkedNotes } from './linkSuggestions';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
@@ -34,10 +45,46 @@ export type NoteFormState = {
   fields(): Promise<NoteFields | undefined>;
   /** Tells the form the fields it last gave were saved, so changes count from them. */
   saved(): void;
+  /** Tells the form its note is gone, so it closes without asking about its changes. */
+  finish(): void;
+};
+
+/** What a form left on the phone held. */
+type FormWriting = {
+  /** The note as the form opened with it. */
+  opened: NoteDraft;
+  saved: NoteDraft;
+  draft: NoteDraft;
+  card: CardWriting | null;
+  deckChosen: boolean;
+  settled: SettledFiling;
+  /** Whether the note was changed somewhere else in a field the draft changes too. */
+  clashes: boolean;
+};
+
+/** Puts what a form left onto the note as it is now. */
+function restored(left: FormWriting, note: NoteDraft, decks: DeckOption[]): Pick<FormWriting, 'saved' | 'draft' | 'clashes'> {
+  const { card, saved } = left;
+  const inDeck = (draft: NoteDraft) =>
+    decks.some((deck) => deck.id === draft.deckId) ? draft : { ...draft, deckId: note.deckId };
+  if (!draftChanged(note, left.opened)) return { saved, draft: inDeck(left.draft), clashes: left.clashes };
+  const { draft, clashes } = ontoNote(left.draft, saved, note);
+  const cardClashes = card !== null && draftChanged({ ...saved, [card.kind]: note[card.kind] }, saved);
+  return { saved: note, draft: inDeck(draft), clashes: left.clashes || clashes || cardClashes };
+}
+
+export type NoteFormHandle = {
+  /** Closes the form as its Close button does. */
+  close(): void;
 };
 
 type Props = {
+  ref?: Ref<NoteFormHandle>;
   heading: string;
+  /** Where its writing is kept on the phone until it is saved or discarded. */
+  place: string;
+  /** What closing it without saving discards: a new note, once it has text or a card, or changes to one. */
+  discards: 'note' | 'changes';
   /** The note's id, once it has one. */
   noteId?: string;
   initial: NoteDraft;
@@ -51,16 +98,17 @@ type Props = {
   /** Keeps Save disabled, as for a note deleted while it was open. */
   saveDisabled?: boolean;
   /** Shown below the cards, such as an existing note's archive and delete. */
-  footer?: ReactNode;
+  footer?: (form: NoteFormState) => ReactNode;
   /** Files a new note in a deck and tags it as the AI suggests while online, asking first under Copilot, suggests links, and says when AI is off. */
   suggestions?: boolean;
-  /** Asks Discard or Keep editing before the screen closes with text or a card written, except by saving. */
-  askToDiscard?: boolean;
 };
 
 /** The note form capture opens, and an opened note is edited in. */
 export function NoteForm({
+  ref,
   heading,
+  place,
+  discards,
   noteId,
   initial,
   decks,
@@ -71,46 +119,50 @@ export function NoteForm({
   saveDisabled = false,
   footer,
   suggestions = false,
-  askToDiscard = false,
 }: Props) {
   const colors = useColors();
   const auth = useAuth();
   const editor = useRef<NoteEditorHandle>(null);
   const aboveKeyboard = useKeyboardLift();
-  const [draft, setDraft] = useState(initial);
+  const left = useWritingLeft<FormWriting>(place);
+  const [opened] = useState(() => ({ note: initial, ...(left ? restored(left, initial, decks) : { saved: initial, draft: initial, clashes: false }) }));
+  const [draft, setDraft] = useState(opened.draft);
   // What the form last saved or opened with: a note synced while open changes `initial`, not what the form holds.
-  const [saved, setSaved] = useState(initial);
+  const [saved, setSaved] = useState(opened.saved);
   const given = useRef<NoteDraft | null>(null);
   const gate = useAiGate(suggestions);
   const links = useLinkSuggestions(suggestions && gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
   const unlinked = links.filter((note) => !linked.some((link) => link.id === note.id));
   const [pickingDeck, setPickingDeck] = useState(false);
-  const [deckChosen, setDeckChosen] = useState(false);
-  const [settled, setSettled] = useState(nothingSettled);
+  const [deckChosen, setDeckChosen] = useState(left?.deckChosen ?? false);
+  const [settled, setSettled] = useState(left?.settled ?? nothingSettled);
   const mode = useContent(aiMode);
   const [typingTag, setTypingTag] = useState<string | null>(null);
-  const [card, setCard] = useState<CardKind | null>(null);
+  const [card, setCard] = useState<CardKind | null>(left?.card?.kind ?? null);
+  const [cardWriting, setCardWriting] = useState<CardWriting | null>(left?.card ?? null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [cardWritten, setCardWritten] = useState(false);
-  const [discard, setDiscard] = useState<(() => void) | null>(null);
-  const [closing, setClosing] = useState(false);
-  const leavingOnSave = useRef(false);
 
   const { dictation, onDictationTarget } = useCardDictation((text) => editor.current?.insertDictation(text));
 
-  const written = hasWriting(draft) || cardWritten || dictation.heard.trim() !== '';
-  usePreventRemove(askToDiscard && written && !closing, ({ repeat }) => {
-    const close = () => {
-      setClosing(true);
-      repeat();
-    };
-    if (leavingOnSave.current) return close();
-    // Stopping settles the words heard so far into the note.
-    if (dictation.listening) dictation.stop();
-    setDiscard(() => close);
+  const changed = draftChanged(draft, saved);
+  const alsoWritten = (cardWriting !== null && cardChanged(cardWriting, draft)) || dictation.heard.trim() !== '';
+  const written = (discards === 'note' ? hasWriting(draft) : changed) || alsoWritten;
+  const writing: FormWriting = { opened: opened.note, saved, draft, card: cardWriting, deckChosen, settled, clashes: opened.clashes };
+  const unsaved = useUnsavedWriting(place, written ? writing : null, {
+    discards,
+    onAsk: () => {
+      // Stopping settles the words heard so far into the note.
+      if (dictation.listening) dictation.stop();
+    },
   });
+  const close = () => unsaved.close(onClose);
+  useImperativeHandle(ref, () => ({ close }));
+  const closeCard = () => {
+    setCard(null);
+    setCardWriting(null);
+  };
 
   const update = (changes: Partial<NoteDraft>) => setDraft((current) => ({ ...current, ...changes }));
   const deck = decks.find((option) => option.id === draft.deckId);
@@ -144,16 +196,15 @@ export function NoteForm({
       newTags: filing?.newTags ?? current.newTags,
     }));
   const file = (filed: NewNoteFiling['apply']) => {
-    setDraft((current) => ({
-      ...current,
-      ...(filed.deckId !== undefined && { deckId: filed.deckId }),
-      tags: filed.tags.reduce(withTag, current.tags),
-    }));
+    setDraft((current) => filedAs(current, filed));
     settle(filed);
   };
   // Autopilot files a reply as it arrives, and again whenever Autopilot is chosen or the note is put back as it was for.
   useEffect(() => {
-    if (current && filing && (filing.apply.deckId !== undefined || filing.apply.tags.length > 0)) file(filing.apply);
+    if (!current || !filing || (filing.apply.deckId === undefined && filing.apply.tags.length === 0)) return;
+    file(filing.apply);
+    // What Autopilot files isn't a change the person made, to be asked about.
+    setSaved((note) => filedAs(note, filing.apply));
   }, [suggested, mode, current]);
   const addTag = (tag: string) => {
     update({ tags: withTag(draft.tags, tag) });
@@ -172,24 +223,20 @@ export function NoteForm({
       const content = await editor.current.getMarkdown();
       const ready = { ...draft, content };
       if (canSave(ready)) {
-        leavingOnSave.current = true;
+        unsaved.finish();
         await onSave(noteFields(ready));
         return;
       }
     } catch {
       setSaveFailed(true);
     }
-    leavingOnSave.current = false;
+    unsaved.resume();
     setSaving(false);
   };
 
   const missing = (['flashcard', 'cloze'] as const).filter((kind) => !draft[kind]);
   const form: NoteFormState = {
-    edited:
-      JSON.stringify(noteFields(draft)) !== JSON.stringify(noteFields(saved)) ||
-      cardWritten ||
-      dictation.listening ||
-      dictation.heard.trim() !== '',
+    edited: changed || alsoWritten || dictation.listening,
     fields: async () => {
       if (!editor.current || dictation.listening) return undefined;
       given.current = { ...draft, content: await editor.current.getMarkdown() };
@@ -198,6 +245,7 @@ export function NoteForm({
     saved: () => {
       if (given.current) setSaved(given.current);
     },
+    finish: unsaved.finish,
   };
 
   return (
@@ -212,7 +260,7 @@ export function NoteForm({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Close"
-              onPress={onClose}
+              onPress={close}
               style={[styles.close, { backgroundColor: colors.card, borderColor: colors.border }]}
             >
               <CloseIcon color={colors.ink} />
@@ -244,6 +292,7 @@ export function NoteForm({
                 Memory Lab couldn’t save this note. Try again.
               </Text>
             )}
+            {opened.clashes && written && <ChangedElsewhere />}
             {banner?.(form)}
             <View style={styles.deckRow}>
               <Text style={[styles.label, styles.deckLabel, { color: colors.secondary }]}>Deck</Text>
@@ -297,7 +346,7 @@ export function NoteForm({
             />
 
             <View style={styles.editor}>
-              <NoteEditor ref={editor} markdown={initial.content} onChange={(content) => update({ content })} />
+              <NoteEditor ref={editor} markdown={opened.draft.content} onChange={(content) => update({ content })} />
             </View>
 
             <View style={[styles.section, { borderColor: colors.border }]}>
@@ -411,7 +460,7 @@ export function NoteForm({
                 ))}
               </View>
             </View>
-            {footer}
+            {footer?.(form)}
           </ScrollView>
 
           <DictationBar dictation={card === null ? dictation : { ...dictation, problem: null, listening: false }} />
@@ -428,37 +477,34 @@ export function NoteForm({
               kinds={draft[card] ? [card] : missing}
               flashcard={draft.flashcard}
               cloze={draft.cloze}
+              left={cardWriting}
               dictation={dictation}
               onDictationTarget={onDictationTarget}
-              onWritten={setCardWritten}
+              onWriting={setCardWriting}
               onAdd={(added) => {
                 update(added);
-                setCard(null);
+                closeCard();
               }}
-              onDiscard={() => setCard(null)}
+              onDiscard={closeCard}
               onRemove={() => {
                 update({ [card]: undefined });
-                setCard(null);
+                closeCard();
               }}
             />
           </View>
         )}
 
-        {discard && (
-          <ConfirmDialog
-            icon={<TrashIcon color={colors.danger} size={24} />}
-            title="Discard this note?"
-            message="It hasn’t been saved, so what you’ve written will be lost."
-            confirm="Discard"
-            cancel="Keep editing"
-            onConfirm={discard}
-            onCancel={() => setDiscard(null)}
-          />
-        )}
+        {unsaved.question}
       </View>
     </SafeAreaView>
   );
 }
+
+const filedAs = (draft: NoteDraft, filed: NewNoteFiling['apply']): NoteDraft => ({
+  ...draft,
+  ...(filed.deckId !== undefined && { deckId: filed.deckId }),
+  tags: filed.tags.reduce(withTag, draft.tags),
+});
 
 function AskToFile({
   question,

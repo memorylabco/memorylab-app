@@ -1,5 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
-import { allNotes, archiveNote, createDocument, getDocument, updateDocument, type Database } from '@memorylab/storage';
+import { allNotes, createDocument, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { and, eq, sql } from 'drizzle-orm';
 
@@ -178,7 +177,7 @@ function seedNote(fields: Record<string, unknown> = {}) {
     topicId: 'd-cell',
     flashcard,
     ...fields,
-  } as ContentDocument);
+  });
 }
 
 const storedNote = () => getDocument(db, user.id, 'n-mito');
@@ -369,6 +368,23 @@ describe('an edit made during a revision session, once the app is closed half-wa
     await press('Cancel');
     expect(screen.queryByText('Discard your changes?')).toBeNull();
   });
+});
+
+test('an edit left in a revision session keeps what another device changed in the note since', async () => {
+  seedNote({ flashcard: undefined });
+  await open('/revision?note=n-mito&card=recall');
+  await press('Edit note');
+  await editorPage();
+  await type('Title', 'Mitochondria, the powerhouse');
+  await killApp(db);
+  updateDocument(db, user.id, 'n-mito', { content: 'Rewritten on the web.' });
+
+  await open('/revision?note=n-mito&card=recall');
+  await press('Edit note');
+  await editorPage();
+
+  expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria, the powerhouse');
+  expect(editorText()).toBe('Rewritten on the web.');
 });
 
 const ubiquitous = {

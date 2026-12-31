@@ -7,19 +7,19 @@ import {
   appendWords,
   canAddCloze,
   canAddFlashcard,
-  cardHasWriting,
   clozeAnswers,
   clozePreview,
   emptyCloze,
   emptyFlashcard,
   makeBlank,
+  type CardWriting,
   type Cloze,
   type Flashcard,
 } from './draft';
 import { DictateButton, DictationBar, PillButton } from './parts';
 import type { Dictation } from './useDictation';
 
-export type CardKind = 'flashcard' | 'cloze';
+export type CardKind = CardWriting['kind'];
 
 type Props = {
   kind: CardKind;
@@ -27,11 +27,13 @@ type Props = {
   kinds: CardKind[];
   flashcard?: Flashcard;
   cloze?: Cloze;
+  /** What the editor held when it was left, which it opens with. */
+  left?: CardWriting | null;
   dictation: Dictation;
   /** Where dictated words go while this editor is open. */
   onDictationTarget(target: ((text: string) => void) | null): void;
-  /** Says whether either card has text while this editor is open. */
-  onWritten?(written: boolean): void;
+  /** Called with what the editor holds as it opens and each time that changes. */
+  onWriting(writing: CardWriting): void;
   onAdd(card: { flashcard: Flashcard } | { cloze: Cloze }): void;
   /** Closes the editor, leaving the card as it was when the editor opened. */
   onDiscard(): void;
@@ -43,10 +45,11 @@ type Field = 'front' | 'back' | 'hint' | 'title' | 'text';
 
 export function CardEditor(props: Props) {
   const colors = useColors();
-  const [kind, setKind] = useState(props.kind);
-  const [flashcard, setFlashcard] = useState(props.flashcard ?? emptyFlashcard);
-  const [cloze, setCloze] = useState(props.cloze ?? emptyCloze);
-  const [field, setField] = useState<Field>(props.kind === 'flashcard' ? 'front' : 'text');
+  const { left } = props;
+  const [kind, setKind] = useState(left?.kind ?? props.kind);
+  const [flashcard, setFlashcard] = useState(left?.flashcard ?? props.flashcard ?? emptyFlashcard);
+  const [cloze, setCloze] = useState(left?.cloze ?? props.cloze ?? emptyCloze);
+  const [field, setField] = useState<Field>(kind === 'flashcard' ? 'front' : 'text');
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const { onDictationTarget } = props;
   const written = (props.kind === 'flashcard' ? props.flashcard : props.cloze) !== undefined;
@@ -59,10 +62,8 @@ export function CardEditor(props: Props) {
   }, [field, onDictationTarget]);
   useEffect(() => () => onDictationTarget(null), [onDictationTarget]);
 
-  const { onWritten } = props;
-  const hasWriting = cardHasWriting(flashcard, cloze);
-  useEffect(() => onWritten?.(hasWriting), [onWritten, hasWriting]);
-  useEffect(() => () => onWritten?.(false), [onWritten]);
+  const { onWriting } = props;
+  useEffect(() => onWriting({ kind, flashcard, cloze }), [onWriting, kind, flashcard, cloze]);
 
   const switchTo = (next: CardKind) => {
     setKind(next);
