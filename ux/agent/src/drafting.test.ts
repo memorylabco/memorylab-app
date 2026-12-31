@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { getDocument, openDatabase, storePull, syncContent, type Database } from '@memorylab/storage';
+import { createDocument, getDocument, openDatabase, saveAgentCheckpointWrites, storePull, syncContent, type Database } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest } from '@memorylab/storage/test/contentServer';
 import Sqlite from 'better-sqlite3';
@@ -7,12 +7,15 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
 import { createStudyAgent } from './agent';
+import type { AgentContext } from './context';
 import { databaseStorage } from './storage';
 import { streamReply } from './test/fakeAiEndpoint';
 import phoneThread from './test/phoneThread.json';
+import unreviewedChangeThread from './test/unreviewedChangeThread.json';
 import { ai, context, db, reply, seedDeck, seedDeckOfAnotherUser, seedNote, signIn, startThread, useAgentHarness, userId } from './test/harness';
 import type { QuizRecord } from './quizRecord';
-import type { Message } from './types';
+import { WRITE_TOOLS } from './tools';
+import type { InterruptPayload, Message } from './types';
 
 useAgentHarness();
 
@@ -61,6 +64,93 @@ describe('an agent made for drafting', () => {
       'draft_note',
       'start_quiz',
     ]);
+  });
+
+  it('is offered the tools that change notes it is given, and makes a change only once it is approved', async () => {
+    const id = seedNote({ title: 'Osmosis', tags: [] });
+    const agent = createStudyAgent(context, { drafting: true, writes: ['update_note'] });
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_tag', name: 'update_note', arguments: JSON.stringify({ id, addTags: ['cells'] }) }] }));
+    let review: InterruptPayload | undefined;
+    await agent.sendMessage('Tag osmosis', threadId, { onInterrupt: (stop) => (review = stop) });
+    expect(ai.sent[0]!.body.tools!.map((tool) => tool.name).filter((name) => WRITE_TOOLS.has(name))).toEqual(['update_note']);
+    expect(getDocument(db, userId!, id)!.tags).toEqual([]);
+    reply(STREAM, streamReply({ content: 'Tagged.' }));
+
+    await agent.resume(threadId, { approvedActions: review!.type === 'operation-review' ? review!.value.actions : [] });
+
+    expect(getDocument(db, userId!, id)!.tags).toEqual(['cells']);
+  });
+
+  it('makes a new note proposed on the web once it is approved, though it is not offered create_note', async () => {
+    const web = createStudyAgent(context);
+    const threadId = await startThread();
+    const args = { title: 'Spindles', content: 'Bursts.', deckId: null, deckTitle: null };
+    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_make', name: 'create_note', arguments: JSON.stringify(args) }] }));
+    await web.sendMessage('Add spindles', threadId);
+    const phone = createStudyAgent(context, { drafting: true, writes: ['update_note'] });
+    const review = await phone.pendingQuestion(threadId);
+    reply(STREAM, streamReply({ content: 'Added.' }));
+
+    await phone.resume(threadId, { approvedActions: review!.type === 'operation-review' ? review!.value.actions : [] }, { question: review });
+
+    expect(notes().map((row) => row.document.title)).toEqual(['Spindles']);
+  });
+
+  /** A model that asks for these tools whatever it is offered, as the API passes on, then answers "Done.". */
+  function heedless(...toolCalls: { id: string; name: string; args: Record<string, unknown> }[]) {
+    const answers: Record<string, string> = {};
+    const stream: AgentContext['ai']['stream'] = async ({ messages }) => {
+      for (const message of messages) if (message.role === 'tool') answers[message.toolCallId!] = message.content!;
+      if (messages.at(-1)!.role !== 'user' || Object.keys(answers).length > 0) return { content: 'Done.', toolCalls: null };
+      return { content: '', toolCalls: toolCalls.map(({ id, name, args }) => ({ id, name, arguments: JSON.stringify(args) })) };
+    };
+    return { answers, context: { ...context, ai: { ...context.ai, stream } } };
+  }
+
+  it.each<[string, Parameters<typeof createStudyAgent>[1]]>([
+    ['a drafting agent', { drafting: true, writes: ['update_note'] }],
+    ['an agent that changes nothing', { writes: false }],
+  ])('neither proposes nor makes a change with a tool the model was not offered, in %s', async (_, options) => {
+    const model = heedless({ id: 'call_make', name: 'create_note', args: { title: 'Spindles', content: 'Bursts.', deckId: null, deckTitle: null } });
+    const agent = createStudyAgent(model.context, options);
+    const threadId = await startThread();
+
+    expect(await agent.sendMessage('Add spindles', threadId)).toBe('Done.');
+
+    expect(notes()).toEqual([]);
+    expect(model.answers.call_make).toMatch(/^Tool error: Nothing was changed: create_note isn’t offered here\./);
+  });
+
+  it('proposes only the changes it offers, of those in one turn', async () => {
+    const id = seedNote({ title: 'Osmosis', tags: [] });
+    const model = heedless({ id: 'call_delete', name: 'delete_note', args: { id } }, { id: 'call_tag', name: 'update_note', args: { id, addTags: ['cells'] } });
+    const agent = createStudyAgent(model.context, { drafting: true, writes: ['update_note'] });
+    const threadId = await startThread();
+    await agent.sendMessage('Tidy osmosis', threadId);
+    const review = await agent.pendingQuestion(threadId);
+    expect(review).toMatchObject({ type: 'operation-review', total: 1, value: { actions: [{ type: 'update_note' }] } });
+
+    await agent.resume(threadId, { approvedActions: review!.type === 'operation-review' ? review!.value.actions : [] });
+
+    expect(getDocument(db, userId!, id)).toMatchObject({ tags: ['cells'], _deleted: false });
+    expect(model.answers.call_delete).toMatch(/^Tool error: Nothing was changed: delete_note isn’t offered here\./);
+  });
+
+  it('makes no change that an earlier release left unreviewed beside a question, once that is answered', async () => {
+    const { thread, writes } = unreviewedChangeThread;
+    createDocument(db, { id: 'n-osmosis', userId: userId!, contentType: 'note', title: 'Osmosis', content: 'Water.' });
+    storePull(db, userId!, [{ ...thread, userId: userId!, serverEtag: '"1"' } as never], { token: 'save-1' });
+    saveAgentCheckpointWrites(db, userId!, writes);
+    const agent = createStudyAgent(context, { drafting: true, writes: ['update_note', 'delete_note'] });
+    const question = await agent.pendingQuestion(thread.id);
+    expect(question).toMatchObject({ type: 'clarification', value: [{ question: 'Which deck?' }] });
+    reply(STREAM, streamReply({ content: 'Filed.' }));
+
+    expect(await agent.resume(thread.id, ['Biology'], { question })).toBe('Filed.');
+
+    expect(getDocument(db, userId!, 'n-osmosis')).toMatchObject({ _deleted: false });
+    expect(answerTo('call_delete')).toMatch(/^Tool error: Nothing was changed: the user wasn’t shown this/);
   });
 
   it("answers a question from the user's notes, and says which it read", async () => {

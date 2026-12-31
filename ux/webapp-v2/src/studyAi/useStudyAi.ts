@@ -1,4 +1,5 @@
 import type { InterruptPayload, Message } from '@memorylab/agent';
+import type { UndoState } from '@memorylab/agent/changeParts';
 import type { AppliedChange } from '@memorylab/agent/changes';
 import { askedScope, onQuizSaved } from '@memorylab/agent/quiz';
 import { followRun, starting, type Working } from '@memorylab/agent/steps';
@@ -60,8 +61,6 @@ const questionsIn = (messages: Message[]) => messages.filter((message) => messag
 /** The note or page a selection on `place` was made in. */
 export const selectedIn = (place: Place): { sourceId?: string } =>
   place.screen === 'note' ? { sourceId: place.noteId } : place.screen === 'page' ? { sourceId: place.pageId } : {};
-
-export type UndoState = { status: 'ready' } | { status: 'undoing' } | { status: 'undone'; kept: number } | { status: 'failed' };
 
 // What each batch applied in this page replaced, so Undo works until the page closes, whether or not the panel stays open.
 const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo: UndoState }>();

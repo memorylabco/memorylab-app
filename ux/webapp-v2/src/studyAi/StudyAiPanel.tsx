@@ -1,4 +1,5 @@
 import type { InterruptPayload, Message } from '@memorylab/agent';
+import { turnsOf } from '@memorylab/agent/changeParts';
 import { linkedToo } from '@memorylab/agent/screenContext';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
@@ -132,22 +133,6 @@ function Bubble({
   }
 }
 
-type Result = Extract<Message, { role: 'operation-result' }>;
-
-/** The history, with each turn's reviewed changes gathered into one entry that ends at `last`, the index of its last message. */
-function entries(history: Message[]) {
-  const shown: ({ message: Message; last: number } | { results: Result[]; last: number })[] = [];
-  history.forEach((message, index) => {
-    const previous = shown.at(-1);
-    if (message.role !== 'operation-result') shown.push({ message, last: index });
-    else if (previous && 'results' in previous && previous.last === index - 1 && message.index > 0) {
-      previous.results.push(message);
-      previous.last = index;
-    } else shown.push({ results: [message], last: index });
-  });
-  return shown;
-}
-
 const answersIn = (history: Message[]) => history.filter((message) => message.role === 'assistant').length;
 
 function Steps({ working }: { working: NonNullable<StudyAi['working']> }) {
@@ -244,7 +229,7 @@ function Conversation({ answering }: { answering: Answering }) {
         <Reply key={`k0-${i}`} markdown={entry.text} />
       ))}
       {[
-        ...entries(ai.history).map((entry) => {
+        ...turnsOf(ai.history).map((entry) => {
           const batch = 'results' in entry ? entry.results.find((result) => result.batch)?.batch : undefined;
           const answer = 'message' in entry && entry.message.role === 'assistant';
           return (

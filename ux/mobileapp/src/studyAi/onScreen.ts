@@ -20,5 +20,8 @@ export function useShownOnScreen(noteId: string | undefined, read: Reader) {
   }, [noteId]);
 }
 
+/** Waits for every open form to hold and keep the last words dictated into it, before a change opens it again. */
+export const formsSettled = () => Promise.allSettled([...readers.values()].map((read) => read()));
+
 /** The note's title and text in its open form, once they have settled, or undefined if no form is open on it. */
 export const shownOnScreen = async (noteId: string): Promise<ShownText | undefined> => readers.get(noteId)?.();

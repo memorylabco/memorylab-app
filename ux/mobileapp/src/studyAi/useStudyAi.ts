@@ -1,9 +1,11 @@
-import type { Draft, DraftMark, InterruptPayload, Message, RunCallbacks } from '@memorylab/agent';
+import type { Draft, DraftMark, InterruptPayload, Message, OperationDecision, RunCallbacks } from '@memorylab/agent';
+import type { UndoState } from '@memorylab/agent/changeParts';
+import type { AppliedChange } from '@memorylab/agent/changes';
 import { askedScope, onQuizSaved, type QuizScope } from '@memorylab/agent/quiz';
 import type { OpenDocument } from '@memorylab/agent/screenContext';
 import { followRun, starting, type Working } from '@memorylab/agent/steps';
 import { getDocument, type NoteFields } from '@memorylab/storage';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { noteFields } from '@/capture/draft';
@@ -11,34 +13,40 @@ import { covered } from '@/quiz/covered';
 import { appDatabase } from '@/storage/appDatabase';
 import { noteDraftOf, withMarks } from './draftNotes';
 import { readOpenDocument } from './openDocument';
+import { formsSettled } from './onScreen';
 import { followEnd } from './runs';
 import type { StudyAiSession } from './session';
 
 /** A message on its way, or an answer to a question when it is null, and how far its reply has got. */
 export type Sending = { message: string | null; working: Working };
 
-/** A question Study AI stopped to ask. */
-export type Asked = Extract<InterruptPayload, { type: 'clarification' }>;
+/** What Study AI stopped for: a question, or changes to approve. */
+export type Stop = Extract<InterruptPayload, { type: 'clarification' | 'operation-review' }>;
+export type Asked = Extract<Stop, { type: 'clarification' }>;
 
 /** Tells a question from every other, as two asked in one turn share the id of their stop. */
 export const questionKey = ({ id, call }: Asked) => `${id}/${call ?? ''}`;
 
-const askedIn = (stop: InterruptPayload | undefined) => (stop?.type === 'clarification' ? stop : null);
+// A quiz from an older conversation asks its questions this way too, which the phone doesn't show.
+const stopIn = (stop: InterruptPayload | undefined): Stop | null => (stop && stop.type !== 'quiz-question' ? stop : null);
 
-/** A thread's messages, and the question it waits on. An answer half-written to any other of its questions is forgotten. */
+// What each turn of changes applied since the app opened replaced, so Undo works until it closes.
+const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo: UndoState }>();
+
+/** A thread's messages, and what it waits on. An answer half-written to any question but that is forgotten. */
 async function readThread({ agent, forgetOldAnswers }: StudyAiSession, id: string) {
-  const [messages, asked] = await Promise.all([
+  const [messages, stop] = await Promise.all([
     agent.threadHistory(id),
     agent.pendingQuestion(id).then(
-      (stop) => {
-        const question = askedIn(stop);
-        forgetOldAnswers(id, question ? questionKey(question) : undefined);
-        return question;
+      (waiting) => {
+        const stop = stopIn(waiting);
+        forgetOldAnswers(id, stop?.type === 'clarification' ? questionKey(stop) : undefined);
+        return stop;
       },
       () => null,
     ),
   ]);
-  return { messages, asked };
+  return { messages, stop };
 }
 
 /**
@@ -59,7 +67,8 @@ export function useStudyAi(
   const [history, setHistory] = useState<Message[]>([]);
   const [opened, setOpened] = useState(!goOnIn);
   const [sending, setSending] = useState<Sending | null>(null);
-  const [question, setQuestion] = useState<Asked | null>(null);
+  const [stop, setStop] = useState<Stop | null>(null);
+  const [, batchesChanged] = useReducer((count: number) => count + 1, 0);
   // The message, or answer, whose reply failed.
   const [failed, setFailed] = useState<string | null>(null);
   // A draft being saved, removed or put back.
@@ -93,11 +102,11 @@ export function useStudyAi(
     setSession(started);
     if (goOnIn && getDocument(appDatabase(), userId, goOnIn)) {
       void readThread(started, goOnIn)
-        .then(({ messages, asked }) => {
+        .then(({ messages, stop }) => {
           if (!open.current || !messages.length) return;
           goTo(goOnIn);
           setHistory(messages);
-          setQuestion(asked);
+          setStop(stop);
         })
         .finally(() => setOpened(true));
     } else setOpened(true);
@@ -160,11 +169,42 @@ export function useStudyAi(
   /** Answers the question Study AI waits on, unless a message is on its way, and says whether the answer was taken. */
   function answer(text: string) {
     const given = text.trim();
-    if (!given || !session || !threadId || !question || inFlight.current) return false;
-    start(null, given, async (callbacks) => {
-      await session.agent.resume(threadId, question.value.map(() => given), { ...callbacks, question });
+    if (!given || stop?.type !== 'clarification') return false;
+    return resume(stop, stop.value.map(() => given), given);
+  }
+
+  /** Applies or cancels the changes Study AI waits on, unless a message is on its way. */
+  function decide(decision: OperationDecision) {
+    if (stop?.type === 'operation-review') resume(stop, decision, '');
+  }
+
+  function resume(waiting: Stop, value: unknown, text: string) {
+    if (!session || !threadId || inFlight.current) return false;
+    start(null, text, async (callbacks) => {
+      await formsSettled();
+      if (!open.current) return;
+      await session.agent.resume(threadId, value, { ...callbacks, question: waiting });
     });
     return true;
+  }
+
+  const undoState = (batch: string | undefined) => {
+    const applied = batch ? batches.get(batch) : undefined;
+    return applied?.userId === userId ? applied.undo : undefined;
+  };
+
+  async function undo(batch: string) {
+    const applied = batches.get(batch);
+    if (!session || !applied || applied.userId !== userId || applied.undo.status === 'undoing' || applied.undo.status === 'undone') return;
+    applied.undo = { status: 'undoing' };
+    batchesChanged();
+    await formsSettled();
+    try {
+      applied.undo = { status: 'undone', ...session.undoChanges(applied.changes) };
+    } catch {
+      applied.undo = { status: 'failed' };
+    }
+    batchesChanged();
   }
 
   /** Shows `message` on its way as `run` sends it, then the thread as that left it. `text` is written again if it fails. */
@@ -172,15 +212,18 @@ export function useStudyAi(
     inFlight.current = true;
     shown.current++;
     setFailed(null);
-    setQuestion(null);
+    setStop(null);
     setSending({ message, working: starting });
     const { onToken, onStatus, onToolEnd } = followRun((working) => setSending({ message, working }));
+    const onApplied: RunCallbacks['onApplied'] = ({ id, changes }) => {
+      if (userId) batches.set(id, { userId, changes, undo: { status: 'ready' } });
+    };
     // The run made or found its thread before the model could ask for a quiz.
     const onQuiz: RunCallbacks['onQuiz'] = (request) => startQuiz(request, current.current!);
     runEnded.current = (async () => {
       let ok = true;
       try {
-        await run({ onToken, onStatus, onToolEnd, onQuiz });
+        await run({ onToken, onStatus, onToolEnd, onApplied, onQuiz });
       } catch (error) {
         console.error('Study AI couldn’t answer.', error);
         ok = false;
@@ -191,7 +234,7 @@ export function useStudyAi(
       if (!open.current) return;
       // The thread holds at least the message sent, unless it couldn't be read.
       if (thread?.messages.length) setHistory(thread.messages);
-      setQuestion(thread?.asked ?? null);
+      setStop(thread?.stop ?? null);
       if (!ok) setFailed(text);
       setSending(null);
     })();
@@ -204,11 +247,11 @@ export function useStudyAi(
   async function openThread(id: string) {
     if (!session || inFlight.current) return false;
     const opening = ++shown.current;
-    const { messages, asked } = await readThread(session, id);
+    const { messages, stop } = await readThread(session, id);
     if (!open.current || opening !== shown.current) return false;
     goTo(id);
     setHistory(messages);
-    setQuestion(asked);
+    setStop(stop);
     setFailed(null);
     return true;
   }
@@ -265,10 +308,13 @@ export function useStudyAi(
     threadId,
     history,
     sending,
-    question,
+    stop,
     failed,
     send: sendMessage,
     answer,
+    decide,
+    undoState,
+    undo,
     openThread,
     /** A message or a change to a draft is on its way. */
     busy: sending !== null || marking,
