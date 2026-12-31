@@ -18,8 +18,8 @@ export type SentWrite = { name: WriteName; args: unknown[] };
  * `sent` keeps every write in the order it was sent.
  *
  * Each user's first sync has already finished in this browser, unless `firstSyncFinished` is false. Each user reads as
- * having completed onboarding, with no settings saved, unless `onboardingCompleted` is false. With `lasting` false the browser keeps no lasting
- * storage, and with `persisted` false it declined to keep this site's.
+ * having completed onboarding, with no settings saved, unless `onboardingCompleted` is false. With `lasting` false the
+ * browser keeps no lasting storage, and with `persisted` false it declined to keep this site's.
  */
 export function testStorage({ firstSyncFinished = true, onboardingCompleted = true, lasting = true, persisted = true } = {}) {
   const { db, storage: calls } = nodeStorage();
