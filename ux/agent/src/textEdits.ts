@@ -54,3 +54,65 @@ export function textEdits(before: string, after: string): Edit[] | null {
   flush();
   return edits;
 }
+
+// Written without spaces between words, so each character counts as one.
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+
+const listed = (text: string) => [
+  ...(text.match(UNSPACED) ?? []),
+  ...text.replace(UNSPACED, ' ').split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)),
+];
+const wordsIn = (text: string) => listed(text).length;
+
+// Lines are said again at each letter typed in a card, so a larger edit is counted without lining the words up.
+const MOST_COUNTED = 200;
+
+/** How many of the words in one text the other doesn't have, or has fewer times. */
+function wordsMissing(before: string, after: string): number {
+  const has = new Map<string, number>();
+  for (const word of listed(after)) has.set(word, (has.get(word) ?? 0) + 1);
+  return listed(before).filter((word) => {
+    const count = has.get(word) ?? 0;
+    if (count > 0) has.set(word, count - 1);
+    return count === 0;
+  }).length;
+}
+
+/** How many words an edit takes out without putting as many in their place, or for a large edit, how many it takes out. */
+export function wordsRemoved(before: string, after: string): number {
+  if (after.startsWith(before)) return 0;
+  const parts = diffWordsWithSpace(before, after, { maxEditLength: MOST_COUNTED });
+  if (!parts) return wordsMissing(before, after);
+  let count = 0;
+  let removed = '';
+  let added = '';
+  const flush = () => {
+    count += Math.max(0, wordsIn(removed) - wordsIn(added));
+    removed = added = '';
+  };
+  for (const part of parts) {
+    if (part.removed) removed += part.value;
+    else if (part.added) added += part.value;
+    // A space between two changed words belongs to the change.
+    else if (part.value.trim()) flush();
+    else {
+      removed += part.value;
+      added += part.value;
+    }
+  }
+  flush();
+  return count;
+}
+
+const MARKS = /[\p{L}\p{N}\p{M}]+|\S/gu;
+
+/** Whether an edit takes out, replaces or moves any of the text, spaces aside. */
+export function losesText(before: string, after: string): boolean {
+  const kept = after.match(MARKS) ?? [];
+  let at = 0;
+  for (const mark of before.match(MARKS) ?? []) {
+    while (at < kept.length && kept[at] !== mark) at++;
+    if (at++ >= kept.length) return true;
+  }
+  return false;
+}
