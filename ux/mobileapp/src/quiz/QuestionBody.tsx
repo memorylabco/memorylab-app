@@ -16,17 +16,19 @@ type Props = {
   answer: QuizAnswer;
   last: boolean;
   offline: boolean;
+  /** Stops listening, while the user is asked something. */
+  paused: boolean;
   /** Shown above the question, and scrolls with it. */
   children: ReactNode;
 };
 
 /** One question, answered by a choice or in the user's own words, then what Study AI makes of the answer. */
-export function QuestionBody({ quiz, question, answer, last, offline, children }: Props) {
+export function QuestionBody({ quiz, question, answer, last, offline, paused, children }: Props) {
   const colors = useColors();
   const format = formatOf(question, quiz.mode, answer);
   const marked = answer.outcome !== undefined;
   const typing = !marked && format === 'typed';
-  const takesWords = typing && !offline && !answer.marking;
+  const takesWords = typing && !offline && !answer.marking && !paused;
   const dictation = useDictation((heard) => quiz.type((typed) => appendWords(typed, heard)));
   const readerAt = useReaderFocus(marked ? 'verdict' : 'question', quiz.index > 0);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -37,6 +39,12 @@ export function QuestionBody({ quiz, question, answer, last, offline, children }
   useEffect(() => {
     if (!takesWords) dictation.stop();
   }, [takesWords]);
+
+  const { hear } = quiz;
+  useEffect(() => {
+    hear(dictation.heard);
+    return () => hear('');
+  }, [dictation.heard]);
 
   // The mark comes below the answer, often out of view: it is shown whole, or from its verdict down.
   const showMark = () => {

@@ -120,7 +120,15 @@ function Quiz({ scope, material, onAgain }: { scope: QuizScope; material: QuizMa
               </QuizResults>
             ) : (
               // Each question starts at its top, with a dictation of its own.
-              <QuestionBody key={index} quiz={quiz} question={questions[index]} answer={answers[index]} last={index === questions.length - 1} offline={offline}>
+              <QuestionBody
+                key={index}
+                quiz={quiz}
+                question={questions[index]}
+                answer={answers[index]}
+                last={index === questions.length - 1}
+                offline={offline}
+                paused={leaving !== null && losing !== undefined}
+              >
                 <Modes mode={quiz.mode} onChange={quiz.setMode} />
                 <Progress
                   answers={answers}

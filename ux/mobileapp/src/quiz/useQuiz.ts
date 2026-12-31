@@ -33,6 +33,8 @@ export function useQuiz(scope: QuizScope, material: QuizMaterial) {
   const [mode, setMode] = useState<QuizMode>('mixed');
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<QuizAnswer[]>([]);
+  // The words dictated to this question and not settled yet.
+  const [heard, setHeard] = useState('');
   const [finished, setFinished] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   // Stops a marking still on its way when the quiz closes.
@@ -66,6 +68,8 @@ export function useQuiz(scope: QuizScope, material: QuizMaterial) {
   const change = (at: number, to: (answer: QuizAnswer) => QuizAnswer) =>
     setAnswers((current) => current.map((each, i) => (i === at ? to(each) : each)));
 
+  const withHeard = answers.map((each, i) => (i === index && !each.outcome ? { ...each, typed: each.typed + heard } : each));
+
   const save = (questions: QuizQuestion[]) => {
     const thread = quizThread({
       agent: async () => {
@@ -90,7 +94,7 @@ export function useQuiz(scope: QuizScope, material: QuizMaterial) {
     finished,
     saveFailed,
     /** What closing the quiz now would lose, in words, or undefined when nothing. */
-    losing: finished && !saveFailed ? undefined : answersToLose(answers),
+    losing: finished && !saveFailed ? undefined : answersToLose(withHeard),
     askAgain: () => {
       setFailed(false);
       setAsks((count) => count + 1);
@@ -99,6 +103,7 @@ export function useQuiz(scope: QuizScope, material: QuizMaterial) {
     /** Changes what is typed, unless the question has been answered since, as words dictated can settle late. */
     type: (to: (typed: string) => string) =>
       change(index, (current) => (current.outcome ? current : { ...current, typed: to(current.typed) })),
+    hear: setHeard,
     skip: () => question && change(index, (current) => skipped(current, formatOf(question, mode, current))),
     showChoices: () => change(index, (current) => ({ ...current, choicesShown: true })),
     countAsRight: () => change(index, countedRight),
