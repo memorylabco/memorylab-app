@@ -153,7 +153,6 @@ jobs:
       - name: Test storage
         run: npm test --workspace=ux/storage
 
-      # The Hermes check, test:hermes, needs the macOS build of Hermes, so CI doesn't run it.
       - name: Type-check the agent
         run: npm run typecheck --workspace=ux/agent
 
@@ -169,6 +168,27 @@ jobs:
 
       - name: Bundle mobile app for iOS and Android
         run: npm run export --workspace=ux/mobileapp
+
+  study_ai_hermes:
+    name: Study AI on the phone's Hermes
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    # React Native publishes Hermes for macOS, not Linux. GitHub was out of Apple silicon runners when this was added.
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Study AI on Hermes with the phone's globals
+        run: npm run test:hermes --workspace=ux/agent
 
   website:
     name: Core and website
