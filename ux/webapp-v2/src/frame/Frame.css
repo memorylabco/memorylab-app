@@ -94,21 +94,3 @@
   background: var(--color-card);
 }
 
-.frame-study-ai-failed {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-12) var(--space-12) var(--space-12) var(--space-20);
-  color: var(--color-body);
-  font-size: var(--text-14);
-}
-
-.frame-study-ai-failed-header {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.frame-study-ai-failed p {
-  margin: 0;
-}
-

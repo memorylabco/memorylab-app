@@ -70,6 +70,130 @@ test("a question sent before Study AI's panel has loaded shows at once, and is a
   expect(ai.stream()).toHaveLength(1);
 });
 
+test("Send pressed as Study AI's panel arrives, and let go once it has, asks the question", async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const load = await holdAgent(context, 'StudyAiPanel');
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await tab.page.keyboard.type('Why do cristae matter?');
+  ai.reply('More room.');
+  await panel(tab.page).getByRole('button', { name: 'Send' }).hover();
+  await tab.page.mouse.down();
+
+  load();
+  await expect(panel(tab.page).getByRole('button', { name: 'Start a new thread' })).toBeVisible({ timeout: 15_000 });
+  await tab.page.mouse.up();
+
+  await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('More room.', { timeout: 15_000 });
+});
+
+for (const [where, move, expected] of [
+  ['before the text', ['Home'], 'The Moon phases'],
+  ['over the words selected', ['Home', 'Shift+End'], 'The '],
+] as const) {
+  test(`letters typed ${where} go there though Study AI's panel loads meanwhile`, async ({ context, tabs }) => {
+    const load = await holdAgent(context, 'StudyAiPanel');
+    const tab = await tabs.openApp('/');
+    await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+    await tab.page.keyboard.type('Moon phases');
+    for (const key of move) await tab.page.keyboard.press(key);
+
+    load();
+    await expect(panel(tab.page).getByRole('button', { name: 'Start a new thread' })).toBeVisible({ timeout: 15_000 });
+    await tab.page.keyboard.type('The ');
+
+    await expect(box(tab.page)).toHaveValue(expected);
+  });
+}
+
+test("a question sent before Study AI's panel has loaded is about the note open then, not one opened since", async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const seed = await tabs.openApp('/', { token: TOKEN });
+  await seed.holds();
+  await seed.write('createNote', 'alice', 'one', { title: 'Cristae', content: 'Folds inside.', tags: [], topicId: null, isArchived: false });
+  await seed.write('createNote', 'alice', 'two', { title: 'Ribosomes', content: 'They build proteins.', tags: [], topicId: null, isArchived: false });
+  const load = await holdAgent(context, 'StudyAiPanel');
+  const tab = await tabs.openApp('/notes/one', { token: TOKEN });
+  await expect(tab.title).toHaveValue('Cristae');
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await tab.page.keyboard.type('What is this?');
+  await tab.page.keyboard.press('Enter');
+  await expect(panel(tab.page).getByText('What is this?')).toBeVisible();
+
+  await tab.page.getByRole('link', { name: /^All notes/ }).first().click();
+  await tab.page.getByRole('link', { name: 'Ribosomes' }).click();
+  await expect(tab.title).toHaveValue('Ribosomes');
+  ai.reply('Folds.');
+  load();
+
+  await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('Folds.');
+  const sent = ai.stream()[0]!.body.messages.at(-1)!.content;
+  expect(sent).toContain('[Cristae] (note, id: one)');
+  expect(sent).not.toContain('Ribosomes');
+});
+
+test("a question sent and the next one typed are both in the box again when Study AI's panel could not load", async ({ context, tabs }) => {
+  let fetches = 0;
+  await context.route('**/assets/StudyAiPanel-*.js', async (route) => {
+    fetches += 1;
+    await sent;
+    await route.abort();
+  });
+  let fail!: () => void;
+  const sent = new Promise<void>((resolve) => (fail = resolve));
+  const tab = await tabs.openApp('/');
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await expect(box(tab.page)).toBeFocused();
+  await tab.page.keyboard.type('Why do cristae matter?');
+  await tab.page.keyboard.press('Enter');
+  await tab.page.keyboard.type('And then?');
+  await expect.poll(() => fetches).toBeGreaterThan(0);
+  fail();
+  await expect(panel(tab.page).getByRole('alert')).toContainText('Study AI couldn’t load.');
+
+  await context.unroute('**/assets/StudyAiPanel-*.js');
+  await panel(tab.page).getByRole('button', { name: 'Close Study AI' }).click();
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+
+  await expect(box(tab.page)).toHaveValue('Why do cristae matter?\n\nAnd then?');
+});
+
+for (const again of ['works', 'fails'] as const) {
+  test(`a question from the search is kept when Study AI's panel failed to load after it was closed, and the next try ${again}`, async ({ api, context, tabs }) => {
+    api.accept(TOKEN);
+    const ai = await fakeAiRoute(context, TOKEN);
+    let fail!: () => void;
+    const closed = new Promise<void>((resolve) => (fail = resolve));
+    let failed = 0;
+    await context.route('**/assets/StudyAiPanel-*.js', async (route) => {
+      await closed;
+      await route.abort();
+      failed += 1;
+    });
+    const tab = await tabs.openApp('/', { token: TOKEN });
+    await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+    await panel(tab.page).waitFor();
+    await tab.page.getByRole('button', { name: 'Close Study AI' }).click();
+    fail();
+    await expect.poll(() => failed).toBeGreaterThan(0);
+    await tab.page.waitForTimeout(200);
+    if (again === 'works') await context.unroute('**/assets/StudyAiPanel-*.js');
+    ai.reply('More room.');
+
+    await tab.page.getByRole('button', { name: /^Search/ }).first().click();
+    await tab.page.keyboard.type('Why cristae');
+    await tab.page.getByRole('option', { name: /^Ask Study AI about/ }).click();
+
+    if (again === 'works') await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('More room.', { timeout: 15_000 });
+    else {
+      await expect(panel(tab.page).getByRole('alert')).toContainText('Study AI couldn’t load.');
+      await expect(box(tab.page)).toHaveValue('Why cristae');
+    }
+  });
+}
+
 test('the offline panel opens at its top, however many threads it lists', async ({ api, context, tabs }) => {
   api.accept(TOKEN);
   const ai = await fakeAiRoute(context, TOKEN);
