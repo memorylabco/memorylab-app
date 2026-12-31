@@ -1,8 +1,8 @@
 import { editedAtOf, type ContentDocument } from '@memorylab/core';
-import { allNotes, tags, type Database } from '@memorylab/storage';
+import { allNotes, notesDueToday, tags, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { placeOf } from '@/components/cardRow';
@@ -11,18 +11,35 @@ import { goBack } from '@/components/goBack';
 import { BackIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/components/icons';
 import { NoteRow, type NoteRowData } from '@/components/NoteRow';
 import { Text } from '@/components/Text';
-import { cardsLabel, deckTitle, deckTitles, editedLabel, snippet, textOf, titleOf } from '@/notes/notes';
+import { cardKinds, cardsLabel, deckTitle, deckTitles, editedLabel, snippet, textOf, titleOf } from '@/notes/notes';
+import { useToday } from '@/revise/useToday';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
-type Row = { note: ContentDocument; ungrouped: boolean; tags: unknown[]; sortTitle: string; createdAt: number; editedAt: number };
+type Filter = 'all' | 'ungrouped' | 'due' | 'bare';
+
+type Row = { note: ContentDocument; in: Record<Filter, boolean>; tags: unknown[]; sortTitle: string; createdAt: number; editedAt: number };
+
+// v2's filters, in its order and its words.
+const filters: { value: Filter; label: string; empty: string }[] = [
+  { value: 'all', label: 'All', empty: 'No notes yet.' },
+  { value: 'ungrouped', label: 'Ungrouped', empty: 'Every note is in a deck.' },
+  { value: 'due', label: 'Due', empty: 'No notes are due today.' },
+  { value: 'bare', label: 'No cards', empty: 'Every note has a card.' },
+];
 
 function rows(db: Database, userId: string): { notes: Row[]; now: number } {
+  const due = new Set(notesDueToday(db, userId).map((note) => note.id));
   const titles = deckTitles(db, userId);
   return {
     notes: allNotes(db, userId).map((note) => ({
       note,
-      ungrouped: deckTitle(note, titles) === undefined,
+      in: {
+        all: true,
+        ungrouped: deckTitle(note, titles) === undefined,
+        due: due.has(note.id),
+        bare: cardKinds(note).length === 0,
+      },
       tags: Array.isArray(note.tags) ? note.tags : [],
       sortTitle: typeof note.title === 'string' ? note.title : '',
       createdAt: note.createdAt || 0,
@@ -86,20 +103,19 @@ type Menu = 'sort' | 'tags';
 export default function AllNotesScreen() {
   const colors = useColors();
   const router = useRouter();
-  const [onlyUngrouped, setOnlyUngrouped] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
   const [tag, setTag] = useState<string>();
   const [sort, setSort] = useState(sorts[0]);
   const [open, setOpen] = useState<Menu>();
-  const { notes, now } = useContent(rows);
+  const today = useToday();
+  const { notes, now } = useContent(useCallback((db: Database, userId: string) => ({ today, ...rows(db, userId) }), [today]));
   const allTags = useContent(tags);
-  const ungroupedNotes = notes.filter((note) => note.ungrouped);
-  const shown = (onlyUngrouped ? ungroupedNotes : notes)
-    .filter((note) => tag === undefined || note.tags.includes(tag))
+  const shown = notes
+    .filter((note) => note.in[filter] && (tag === undefined || note.tags.includes(tag)))
     .sort(sort.compare);
   const toggle = (menu: Menu) => setOpen((current) => (current === menu ? undefined : menu));
 
-  let empty = onlyUngrouped ? 'Every note is in a deck.' : 'No notes yet.';
-  if (tag !== undefined) empty = `No notes here have #${tag}.`;
+  const empty = tag === undefined ? filters.find(({ value }) => value === filter)!.empty : `No notes here have #${tag}.`;
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -142,14 +158,20 @@ export default function AllNotesScreen() {
                 }}
               />
             )}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-              <Chip label={`All · ${notes.length}`} selected={!onlyUngrouped} onPress={() => setOnlyUngrouped(false)} />
-              <Chip label={`Ungrouped · ${ungroupedNotes.length}`} selected={onlyUngrouped} onPress={() => setOnlyUngrouped(true)} />
+            <View style={styles.chips}>
+              {filters.map(({ value, label }) => (
+                <Chip
+                  key={value}
+                  label={`${label} · ${notes.filter((note) => note.in[value]).length}`}
+                  selected={value === filter}
+                  onPress={() => setFilter(value)}
+                />
+              ))}
               {tag !== undefined && <Chip label={`#${tag}`} selected onPress={() => setTag(undefined)} />}
               {allTags.length > 0 && <Chip label="Tags" selected={open === 'tags'} onPress={() => toggle('tags')} />}
-            </ScrollView>
+            </View>
             {open === 'tags' && (
-              <View style={styles.tagList}>
+              <View style={styles.chips}>
                 {allTags
                   .filter((each) => each !== tag)
                   .map((each) => (
@@ -165,7 +187,7 @@ export default function AllNotesScreen() {
                   ))}
               </View>
             )}
-            {onlyUngrouped && (
+            {filter === 'ungrouped' && (
               <View style={[styles.hint, { backgroundColor: colors.accentTint }]}>
                 <Text style={[styles.hintText, { color: colors.onAccentTint }]}>
                   Ungrouped notes still come up for revision. Move them into a deck to keep things tidy.
@@ -251,10 +273,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
   },
   chips: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  tagList: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,

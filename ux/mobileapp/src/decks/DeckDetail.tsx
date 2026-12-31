@@ -2,18 +2,19 @@ import { deckColor, type ContentDocument } from '@memorylab/core';
 import type { Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { cardRow, placeOf, type Place } from '@/components/cardRow';
+import { Chip } from '@/components/Chip';
 import { BackIcon, MoreIcon, PlusIcon, ReviseIcon } from '@/components/icons';
 import { stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
-import { textOf, titleOf } from '@/notes/notes';
+import { cardKinds, textOf, titleOf } from '@/notes/notes';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { DeckOptions } from './DeckOptions';
-import { readDeck } from './library';
+import { readDeck, type DeckDetail as DeckContent } from './library';
 import { Button, IconButton, Swatch } from './ui';
 
 type Props = {
@@ -35,7 +36,21 @@ function when(note: ContentDocument, now: Date) {
 
 const snippet = (note: ContentDocument) => textOf(note).split('\n')[0];
 
-const kinds = (note: ContentDocument) => [note.flashcard && 'Flashcard', note.cloze && 'Cloze'].filter(Boolean) as string[];
+type Filter = 'all' | 'due' | 'cards' | 'bare';
+
+// v2's filters, in its order and its words.
+const filters: { value: Filter; label: string; empty?: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'due', label: 'Due', empty: 'No notes are due today.' },
+  { value: 'cards', label: 'Has cards', empty: 'No notes have a card yet.' },
+  { value: 'bare', label: 'No cards', empty: 'Every note has a card.' },
+];
+
+const shownBy = (filter: Filter, { notes, due }: DeckContent) => {
+  if (filter === 'due') return notes.filter((note) => due.has(note.id));
+  if (filter === 'all') return notes;
+  return notes.filter((note) => cardKinds(note).length > 0 === (filter === 'cards'));
+};
 
 type NoteProps = { note: ContentDocument; place: Place; archived: boolean; wide: boolean; now: Date };
 
@@ -44,7 +59,7 @@ function DeckNote({ note, place, archived, wide, now }: NoteProps) {
   const router = useRouter();
   const large = useLargeText();
   const next = archived ? undefined : when(note, now);
-  const noteKinds = kinds(note);
+  const noteKinds = cardKinds(note);
   const whenText = next && (
     <Text
       style={
@@ -107,6 +122,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
   );
   const { now, detail } = useContent(read);
   const [options, setOptions] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
 
   if (!detail) {
     return (
@@ -125,7 +141,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
   const overline = [topic, archived && 'Archived'].filter(Boolean).join(' · ');
   const title = String(deck.title ?? '');
   const color = deckColor(deck);
-  const reviseLabel = due > 0 ? `Revise ${due} due` : 'Revise';
+  const reviseLabel = due.size > 0 ? `Revise ${due.size} due` : 'Revise';
   const addNote = () => router.push({ pathname: '/capture', params: { deck: deckId } });
   const optionsButton = (
     <IconButton
@@ -136,9 +152,10 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
       <MoreIcon color={colors.ink} />
     </IconButton>
   );
+  const shown = shownBy(filter, detail);
   const stats = [
     { label: 'Notes', value: notes.length },
-    { label: 'Due today', value: due },
+    { label: 'Due today', value: due.size },
     { label: wide ? 'Cards' : 'Exercises', value: cards },
   ];
 
@@ -146,10 +163,10 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
     <>
       <FlatList
         testID="deck-notes"
-        data={notes}
+        data={shown}
         keyExtractor={(note) => note.id}
         renderItem={({ item, index }) => (
-          <DeckNote note={item} place={placeOf(index, notes.length)} archived={archived} wide={wide} now={now} />
+          <DeckNote note={item} place={placeOf(index, shown.length)} archived={archived} wide={wide} now={now} />
         )}
         ListHeaderComponent={
           <View style={[styles.header, wide && styles.wideHeader]}>
@@ -240,9 +257,26 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
                 />
               </View>
             )}
+
+            {notes.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters} contentContainerStyle={styles.chips}>
+                {filters.map(({ value, label }) => (
+                  <Chip
+                    key={value}
+                    label={`${label} · ${shownBy(value, detail).length}`}
+                    selected={value === filter}
+                    onPress={() => setFilter(value)}
+                  />
+                ))}
+              </ScrollView>
+            )}
           </View>
         }
-        ListEmptyComponent={<Text style={[styles.meta, { color: colors.secondary }]}>No notes in this deck yet.</Text>}
+        ListEmptyComponent={
+          <Text style={[styles.meta, { color: colors.secondary }]}>
+            {(notes.length > 0 && filters.find(({ value }) => value === filter)?.empty) || 'No notes in this deck yet.'}
+          </Text>
+        }
         contentContainerStyle={[styles.screen, wide && styles.wideScreen]}
       />
 
@@ -371,6 +405,14 @@ const styles = StyleSheet.create({
   stackedActions: {
     flexDirection: 'column',
   },
+  filters: {
+    flexGrow: 0,
+    marginHorizontal: -20,
+  },
+  chips: {
+    gap: 8,
+    paddingHorizontal: 20,
+  },
   note: {
     gap: 6,
     paddingVertical: 14,
@@ -433,7 +475,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   wideWhen: {
-    width: 76,
+    width: 92,
     alignItems: 'center',
   },
 });

@@ -1,9 +1,8 @@
 import { useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
-import { TextField } from '@/components/TextField';
 import { useAndroidBack } from '@/components/useAndroidBack';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import { fonts, useColors } from '@/theme';
@@ -13,6 +12,7 @@ import { ChangedElsewhere } from './ChangedElsewhere';
 import { changedFields, draftChanged, ontoNote, type NoteDraft, type NoteField } from './draft';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
+import { TitleField } from './TitleField';
 import { useDictation } from './useDictation';
 
 type Fields = { title: string; content: string };
@@ -102,25 +102,25 @@ export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
         </Text>
         <PillButton {...barText} label="Save" disabled={content.trim() === '' || dictation.listening || saving} onPress={save} />
       </View>
-      <View style={styles.body}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        alwaysBounceVertical={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        onScrollBeginDrag={() => editor.current?.blur()}
+      >
         {changedFields(draft, initial).some((field) => opened.clashes.includes(field)) && <ChangedElsewhere />}
         {saveFailed && (
           <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
             Memory Lab couldn’t save this note. Try again.
           </Text>
         )}
-        <TextField
-          accessibilityLabel="Title"
-          placeholder="Title"
-          placeholderTextColor={colors.secondary}
-          value={title}
-          onChangeText={setTitle}
-          style={[styles.title, { color: colors.ink }]}
-        />
+        <TitleField value={title} onChangeText={setTitle} onNext={() => editor.current?.focus()} />
         <View style={styles.editor}>
           <NoteEditor ref={editor} markdown={opened.draft.content} onChange={setContent} onEdit={() => (edited.current = true)} />
         </View>
-      </View>
+      </ScrollView>
       <DictationBar dictation={dictation} />
       <NoteToolbar editor={editor} dictation={dictation} />
       {unsaved.question}
@@ -141,8 +141,11 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyBold,
     fontSize: 15,
   },
-  body: {
+  scroll: {
     flex: 1,
+  },
+  body: {
+    flexGrow: 1,
     padding: 20,
     gap: 14,
   },
@@ -153,12 +156,8 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
   },
-  title: {
-    fontFamily: fonts.display,
-    fontSize: 26,
-    padding: 0,
-  },
   editor: {
-    flex: 1,
+    flexGrow: 1,
+    minHeight: 160,
   },
 });

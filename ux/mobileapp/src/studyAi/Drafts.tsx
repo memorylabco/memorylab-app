@@ -74,6 +74,7 @@ export function Drafts({ threadId, drafts, replaced, ai, beforeEdit }: Props) {
             discards="changes"
             initial={noteDraftOf(editing)}
             suggestions
+            linksAsText
             decks={stored.named.filter((deck) => deck.id === editing.deckId || stored.decks.includes(deck))}
             knownTags={stored.tags}
             onClose={() => setEditing(null)}

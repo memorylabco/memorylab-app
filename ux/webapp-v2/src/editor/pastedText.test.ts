@@ -57,26 +57,29 @@ describe.each([
   const table = '<table><tr><td>War</td><td>Years</td></tr><tr><td>First</td><td>264</td></tr></table>';
 
   // As the editor puts its own selection on the clipboard, pasted in the middle of a sentence.
-  function copiedInto(from: number, to: number) {
+  function copiedInto(first: string, last: string) {
     const source = pastedInto(extensions(), table);
     const { view, state } = source;
-    const { dom } = view.serializeForClipboard(state.doc.slice(from, to, true));
+    const positions = [0, 0];
+    state.doc.descendants((node, pos) => {
+      if (node.text?.includes(first)) positions[0] = pos + node.text.indexOf(first);
+      if (node.text?.includes(last)) positions[1] = pos + node.text.indexOf(last) + last.length;
+    });
+    const { dom } = view.serializeForClipboard(state.doc.slice(positions[0]!, positions[1]!, true));
     const editor = new Editor({ element: document.createElement('div'), extensions: extensions(), content: '<p>startend</p>' });
     editors.push(editor);
     editor.commands.setTextSelection(6);
     editor.view.pasteHTML(dom.innerHTML, new Event('paste') as ClipboardEvent);
-    return editor.getText({ blockSeparator: '\n' });
+    return editor;
   }
 
-  const text = '| War | Years |\n| --- | --- |\n| First | 264 |';
-
   it('a word goes into the sentence', () => {
-    const at = text.indexOf('First') + 1;
-
-    expect(copiedInto(at, at + 'First'.length)).toBe('startFirstend');
+    expect(copiedInto('First', 'First').getText()).toBe('startFirstend');
   });
 
   it('the whole table stays a block of its own', () => {
-    expect(copiedInto(1, text.length + 1)).toBe(`start\n${text}\nend`);
+    const blocks = (copiedInto(/page/.test(_place) ? '| War' : 'War', /page/.test(_place) ? '264 |' : '264').getJSON().content ?? []).map((block) => block.type);
+
+    expect(blocks).toEqual(['paragraph', /page/.test(_place) ? 'codeBlock' : 'table', 'paragraph']);
   });
 });
