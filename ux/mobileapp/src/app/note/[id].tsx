@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -13,7 +13,16 @@ import { NoteActions } from '@/notes/NoteActions';
 import { NoteConnections } from '@/notes/NoteConnections';
 import { titleOf } from '@/notes/notes';
 import { isRevising } from '@memorylab/core';
-import { archiveNote, deleteDocument, editNote, getDocument, resumeRevising, stopRevising, type Database } from '@memorylab/storage';
+import {
+  archiveNote,
+  deleteDocument,
+  editNote,
+  getDocument,
+  noteMergedInto,
+  resumeRevising,
+  stopRevising,
+  type Database,
+} from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
@@ -25,50 +34,88 @@ export default function NoteScreen() {
     useCallback(
       (db: Database, userId: string) => {
         const note = getDocument(db, userId, id);
-        return note?.contentType === 'note' ? { note, ...noteChoices(db, userId, note.topicId) } : null;
+        if (note?.contentType === 'note') return { note, ...noteChoices(db, userId, note.topicId) };
+        const keptId = noteMergedInto(db, userId, id);
+        const kept = keptId ? getDocument(db, userId, keptId) : undefined;
+        return { mergedInto: kept ? { id: kept.id, title: titleOf(kept) } : undefined };
       },
       [id],
     ),
   );
+  // The note as last shown, so writing in it outlives a merge made elsewhere.
+  const shown = useRef<Extract<typeof stored, { note: unknown }> | null>(null);
+  if ('note' in stored) shown.current = stored;
   const close = () => goBack(router, '/');
+  const open = (noteId: string) => router.replace({ pathname: '/note/[id]', params: { id: noteId } });
 
-  if (!stored) return <NotOnThisPhone onBack={close} />;
+  const mergedInto = 'note' in stored ? undefined : stored.mergedInto;
+  const last = shown.current;
+  if (!last) return mergedInto ? <Redirect href={{ pathname: '/note/[id]', params: { id: mergedInto.id } }} /> : <NotOnThisPhone onBack={close} />;
+  if (!mergedInto && !('note' in stored)) return <NotOnThisPhone onBack={close} />;
 
   return (
     <NoteForm
-      key={stored.note.id}
+      key={last.note.id}
       heading="Edit note"
       noteId={id}
-      initial={draftOf(stored.note)}
-      decks={stored.decks}
-      knownTags={stored.tags}
+      initial={draftOf(last.note)}
+      decks={last.decks}
+      knownTags={last.tags}
       onClose={close}
       onSave={(fields) => {
         write((db, userId) => editNote(db, userId, id, fields));
         close();
       }}
-      banner={<MergeOffer noteId={id} onMerged={(keptId) => router.replace({ pathname: '/note/[id]', params: { id: keptId } })} />}
+      saveDisabled={!!mergedInto}
+      banner={(form) =>
+        mergedInto ? (
+          <MergedElsewhere edited={form.edited} into={mergedInto} onOpen={() => open(mergedInto.id)} />
+        ) : (
+          <MergeOffer noteId={id} form={form} onMerged={open} />
+        )
+      }
       footer={
-        <>
-          <NoteConnections noteId={id} title={titleOf(stored.note)} />
-          <NoteActions
-            title={typeof stored.note.title === 'string' ? stored.note.title : ''}
-            revising={isRevising(stored.note)}
-            onRevising={(revising) =>
-              write((db, userId) => (revising ? resumeRevising(db, userId, id) : stopRevising(db, userId, id)))
-            }
-            onArchive={() => {
-              write((db, userId) => archiveNote(db, userId, id));
-              close();
-            }}
-            onDelete={() => {
-              write((db, userId) => deleteDocument(db, userId, id));
-              close();
-            }}
-          />
-        </>
+        !mergedInto && (
+          <>
+            <NoteConnections noteId={id} title={titleOf(last.note)} />
+            <NoteActions
+              title={typeof last.note.title === 'string' ? last.note.title : ''}
+              revising={isRevising(last.note)}
+              onRevising={(revising) =>
+                write((db, userId) => (revising ? resumeRevising(db, userId, id) : stopRevising(db, userId, id)))
+              }
+              onArchive={() => {
+                write((db, userId) => archiveNote(db, userId, id));
+                close();
+              }}
+              onDelete={() => {
+                write((db, userId) => deleteDocument(db, userId, id));
+                close();
+              }}
+            />
+          </>
+        )
       }
     />
+  );
+}
+
+/** Opens the note this one was merged into, unless the form holds writing the merge didn't take. */
+function MergedElsewhere({ edited, into, onOpen }: { edited: boolean; into: { id: string; title: string }; onOpen(): void }) {
+  const colors = useColors();
+  useEffect(() => {
+    if (!edited) onOpen();
+  }, [edited]);
+  if (!edited) return null;
+  return (
+    <View accessibilityRole="alert" style={[styles.merged, { borderColor: colors.border, backgroundColor: colors.card }]}>
+      <Text style={[styles.mergedText, { color: colors.ink }]}>
+        {`This note was merged into “${into.title}”, without the changes you made here since. Copy what you need into it.`}
+      </Text>
+      <Pressable accessibilityRole="link" accessibilityLabel={`Open “${into.title}”`} onPress={onOpen} hitSlop={4}>
+        <Text style={[styles.mergedLink, { color: colors.link }]}>{`Open “${into.title}”`}</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -101,6 +148,21 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  merged: {
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
+  },
+  mergedText: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  mergedLink: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
   },
   body: {
     fontFamily: fonts.body,
