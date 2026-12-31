@@ -38,7 +38,7 @@ test('the kept note gains the other note’s title and text after a blank line a
     ...kept,
     content: 'Reviews spread out over time.\n\nSpacing effect\n\nSpreading reviews out beats cramming.',
     tags: ['memory', 'study', 'learning'],
-    mergedNoteIds: ['newer'],
+    mergedNotes: [{ id: 'newer', title: 'Spacing effect', content: 'Spreading reviews out beats cramming.', tags: ['study', 'learning'] }],
   });
 });
 
@@ -109,9 +109,13 @@ test('a link either note has to the other becomes its text, as the kept note can
   expect(merged.content).toBe('See Spacing effect.\n\nRepeats Spaced repetition, and [[other|Retrieval]].');
 });
 
-test('each merge into a note is recorded once, after the ones before it', () => {
-  const once = mergedNote({ ...kept, mergedNoteIds: ['first'] }, repeat);
+test('each merge into a note is recorded with what it merged, after the ones before it', () => {
+  const first = { id: 'first', title: 'First', content: 'Merged first.', tags: [] };
 
-  expect(once.mergedNoteIds).toEqual(['first', 'newer']);
-  expect(mergedNote(once, repeat).mergedNoteIds).toEqual(['first', 'newer']);
+  const merged = mergedNote({ ...kept, mergedNotes: [first] }, repeat);
+
+  expect(merged.mergedNotes).toEqual([
+    first,
+    { id: 'newer', title: repeat.title, content: repeat.content, tags: repeat.tags, cloze: repeat.cloze },
+  ]);
 });

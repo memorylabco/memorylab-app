@@ -350,17 +350,34 @@ describe('a merge on one device while another edits offline', () => {
     }
   });
 
-  test('an edit to only the newer note’s tags gives way to the merge', async () => {
+  test.each([
+    ['before', 1, 2],
+    ['after', 2, 1],
+  ])('an edit to only the newer note’s tags made %s the merge gives way to it', async (_, edited, merged) => {
     const { phone, laptop } = await bothHold();
-    vi.setSystemTime(at(1));
+    vi.setSystemTime(at(edited));
     updateDocument(laptop, alice, 'newer', { tags: ['study', 'learning', 'exam'] });
-    vi.setSystemTime(at(2));
+    vi.setSystemTime(at(merged));
     mergeNotes(phone, alice, offerId);
 
     await settle(phone, laptop, phone);
 
     expect(note(phone, 'newer')).toBeUndefined();
     expect(note(laptop, 'newer')).toBeUndefined();
+  });
+
+  test('an edit to only the newer note’s card made before the merge brings the note back', async () => {
+    const { phone, laptop } = await bothHold();
+    vi.setSystemTime(at(1));
+    updateDocument(laptop, alice, 'newer', { cloze: { title: '', text: 'Spreading reviews out beats {{cramming}}.' } });
+    vi.setSystemTime(at(2));
+    mergeNotes(phone, alice, offerId);
+
+    await settle(phone, laptop, phone);
+
+    for (const device of [phone, laptop]) {
+      expect(note(device, 'newer')).toMatchObject({ cloze: { text: 'Spreading reviews out beats {{cramming}}.' } });
+    }
   });
 
   test.each([
@@ -398,7 +415,55 @@ describe('a merge on one device while another edits offline', () => {
     expect(note(laptop, 'older')).toMatchObject({ content: mergedText });
   });
 
-  test('an edit to the older note on a device that never held the newer note gives way to the merge', async () => {
+  test('an edit to the older note made after the merge keeps the newer note’s text as it was merged', async () => {
+    const { phone, laptop } = await bothHold();
+    vi.setSystemTime(at(1));
+    updateDocument(phone, alice, 'newer', { content: 'Spreading reviews out beats cramming, by a lot.' });
+    mergeNotes(phone, alice, offerId);
+    vi.setSystemTime(at(2));
+    updateDocument(laptop, alice, 'older', { content: 'Reviews spread out.' });
+
+    await settle(phone, laptop, phone);
+
+    for (const device of [phone, laptop]) {
+      expect(note(device, 'older')).toMatchObject({
+        content: 'Reviews spread out.\n\nSpacing effect\n\nSpreading reviews out beats cramming, by a lot.',
+      });
+    }
+  });
+
+  test.each([
+    ['the merge reaches the server first', (phone: Database, laptop: Database) => [phone, laptop, phone]],
+    ['the deletion reaches the server first', (phone: Database, laptop: Database) => [laptop, phone, laptop]],
+  ])('deleting the older note on a device that hadn’t seen the merge keeps it, merged, when %s', async (_, order) => {
+    const { phone, laptop } = await bothHold();
+    vi.setSystemTime(at(1));
+    mergeNotes(phone, alice, offerId);
+    vi.setSystemTime(at(2));
+    deleteDocument(laptop, alice, 'older');
+
+    await settle(...order(phone, laptop));
+
+    expect(note(phone, 'older')).toMatchObject({ content: mergedText });
+    expect(note(laptop, 'older')).toMatchObject({ content: mergedText });
+  });
+
+  test('deleting the older note once the merge has reached the device deletes it', async () => {
+    const { phone, laptop } = await bothHold();
+    vi.setSystemTime(at(1));
+    mergeNotes(phone, alice, offerId);
+    await sync(phone);
+    await sync(laptop);
+    vi.setSystemTime(at(2));
+    deleteDocument(laptop, alice, 'older');
+
+    await settle(laptop, phone);
+
+    expect(note(phone, 'older')).toBeUndefined();
+    expect(note(laptop, 'older')).toBeUndefined();
+  });
+
+  test('an edit to the older note on a device that never held the newer note keeps the edit and the merged text', async () => {
     server = contentServer(alice);
     server.save({ id: 'older', ...older });
     const laptop = openDatabase(`merges-${++opened}.db`);
@@ -414,7 +479,8 @@ describe('a merge on one device while another edits offline', () => {
 
     await settle(phone, laptop, phone);
 
-    expect(note(phone, 'older')).toMatchObject({ content: mergedText });
-    expect(note(laptop, 'older')).toMatchObject({ content: mergedText });
+    const both = 'Reviews spread out.\n\nSpacing effect\n\nSpreading reviews out beats cramming.';
+    expect(note(phone, 'older')).toMatchObject({ content: both });
+    expect(note(laptop, 'older')).toMatchObject({ content: both });
   });
 });
