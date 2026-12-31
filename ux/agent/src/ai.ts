@@ -90,22 +90,35 @@ export function aiClient(send: ApiFetch): Ai {
   };
 }
 
+const CLOSING_TAG = /<\/([\w-]*)(?:\s*>)?/g;
+
+/**
+ * The title without the tags the model can leave in it, or part of one, unless the message has them. An opening tag
+ * goes only with its closing one, as `List<String>` and `a < b` are the title's own.
+ */
+function withoutTags(title: string, message: string): string {
+  const left = [...title.matchAll(CLOSING_TAG)].filter(([tag]) => !message.includes(tag)).map(([, name]) => name);
+  return title
+    .replace(CLOSING_TAG, (tag) => (message.includes(tag) ? tag : ''))
+    .replace(/<([\w-]+)(?:\s[^<>]*)?>/g, (tag, name: string) => (left.includes(name) ? '' : tag))
+    .trim();
+}
+
 /** A short title for a new thread, from its first message. */
 export async function threadTitle(ai: Ai, message: string): Promise<string> {
   const text = message.trim();
   if (!text) return 'New Thread';
   try {
-    const title = (
-      await ai.complete({
-        messages: [
-          {
-            role: 'user',
-            content: `Generate a concise title (max 50 characters) for the following message. Return ONLY the title, nothing else:\n\n${text}`,
-          },
-        ],
-        preset: 'thread-title',
-      })
-    ).trim();
+    const reply = await ai.complete({
+      messages: [
+        {
+          role: 'user',
+          content: `Generate a concise title (max 50 characters) for the following message. Return ONLY the title, nothing else:\n\n${text}`,
+        },
+      ],
+      preset: 'thread-title',
+    });
+    const title = withoutTags(reply, text);
     if (title && title.length <= 80) return title;
     return text.length > 77 ? `${text.slice(0, 77)}...` : text;
   } catch {
