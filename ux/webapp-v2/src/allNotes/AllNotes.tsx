@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { SearchIcon } from '../components/icons';
 import { Tabs } from '../components/Tabs';
-import { useVisitState } from '../frame/visits';
+import { useVisit, useVisitState } from '../frame/visits';
 import { plural } from '../home/homeData';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
@@ -24,7 +24,12 @@ type Props = {
   headerActions?: ReactNode;
 };
 
-export function AllNotes({ deckSuggestion, suggestionHint, headerActions }: Props) {
+export function AllNotes(props: Props) {
+  // A visit starts from its own answers, as the last one's are for another text.
+  return <NotesOf key={useVisit()?.id} {...props} />;
+}
+
+function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const { today } = useToday();
