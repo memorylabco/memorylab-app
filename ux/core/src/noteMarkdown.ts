@@ -112,3 +112,12 @@ export function writeNoteMarkdown(shown: NoteNode, codec: NoteMarkdownCodec): st
     for (const node of raised) escaping.set(node, ((escaping.get(node) ?? 0) + 1) as Escaping);
   }
 }
+
+/** A table's rows of cell text as a markdown table, with its first row as the header. */
+export function markdownTable(rows: string[][]): string {
+  const width = Math.max(...rows.map((row) => row.length));
+  const cell = (text: string) => text.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
+  const line = (row: string[]) => `| ${Array.from({ length: width }, (_, column) => cell(row[column] ?? '')).join(' | ')} |`;
+  const [header = [], ...body] = rows;
+  return [line(header), `| ${Array.from({ length: width }, () => '---').join(' | ')} |`, ...body.map(line)].join('\n');
+}

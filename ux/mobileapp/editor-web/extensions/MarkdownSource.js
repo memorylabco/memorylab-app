@@ -1,4 +1,6 @@
+import { markdownTable } from '@memorylab/core';
 import { Extension, Node } from '@tiptap/core';
+import { Fragment } from '@tiptap/pm/model';
 import { restoreNoteLinks } from './custom';
 
 const asText = (token, helpers) => helpers.createTextNode(restoreNoteLinks(token.raw));
@@ -13,6 +15,15 @@ export const ImageAsText = Extension.create({
 const asSource = (token, helpers) =>
   helpers.createNode('markdownSource', {}, [helpers.createTextNode(restoreNoteLinks(token.raw).replace(/\n+$/, ''))]);
 
+const tableContent = (table, schema) => {
+  const rows = Array.from(table.querySelectorAll('tr'), (row) =>
+    Array.from(row.children)
+      .filter((cell) => cell.tagName === 'TH' || cell.tagName === 'TD')
+      .map((cell) => cell.textContent ?? ''),
+  ).filter((row) => row.length > 0);
+  return rows.length ? Fragment.from(schema.text(markdownTable(rows))) : Fragment.empty;
+};
+
 /** A table or a link's definition, which the note editor shows and saves as the markdown it was written in. */
 export const MarkdownSource = Node.create({
   name: 'markdownSource',
@@ -21,7 +32,11 @@ export const MarkdownSource = Node.create({
   marks: '',
   code: true,
   defining: true,
-  parseHTML: () => [{ tag: 'p[data-markdown-source]', preserveWhitespace: 'full' }],
+  parseHTML: () => [
+    { tag: 'p[data-markdown-source]', preserveWhitespace: 'full' },
+    // A table pasted from a page or a document.
+    { tag: 'table', getContent: (table, schema) => tableContent(table, schema) },
+  ],
   renderHTML: () => ['p', { 'data-markdown-source': '' }, 0],
   markdownTokenName: 'table',
   parseMarkdown: asSource,

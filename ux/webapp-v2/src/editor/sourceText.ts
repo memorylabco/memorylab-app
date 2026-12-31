@@ -1,4 +1,6 @@
+import { markdownTable } from '@memorylab/core';
 import { Extension, Mark, Node, type MarkdownParseHelpers, type MarkdownToken } from '@tiptap/core';
+import { Fragment, type Schema } from '@tiptap/pm/model';
 
 // The note editor has no inline code or HTML, so a code span, a tag or an entity in a note is text, as v1 reads it.
 
@@ -63,6 +65,15 @@ export const ImageAsText = Extension.create({
 const asSource = (token: MarkdownToken, helpers: MarkdownParseHelpers) =>
   helpers.createNode('markdownSource', {}, [helpers.createTextNode((token.raw ?? '').replace(/\n+$/, ''))]);
 
+const tableContent = (table: HTMLElement, schema: Schema) => {
+  const rows = Array.from(table.querySelectorAll('tr'), (row) =>
+    Array.from(row.children)
+      .filter((cell) => cell.tagName === 'TH' || cell.tagName === 'TD')
+      .map((cell) => cell.textContent ?? ''),
+  ).filter((row) => row.length > 0);
+  return rows.length ? Fragment.from(schema.text(markdownTable(rows))) : Fragment.empty;
+};
+
 /** A table or a link's definition, which the note editor shows and saves as the markdown it was written in. */
 export const MarkdownSource = Node.create({
   name: 'markdownSource',
@@ -71,7 +82,11 @@ export const MarkdownSource = Node.create({
   marks: '',
   code: true,
   defining: true,
-  parseHTML: () => [{ tag: 'p[data-markdown-source]', preserveWhitespace: 'full' }],
+  parseHTML: () => [
+    { tag: 'p[data-markdown-source]', preserveWhitespace: 'full' },
+    // A table pasted from a page or a document.
+    { tag: 'table', getContent: (table, schema) => tableContent(table as HTMLElement, schema) },
+  ],
   renderHTML: () => ['p', { 'data-markdown-source': '' }, 0],
   markdownTokenName: 'table',
   parseMarkdown: asSource,
