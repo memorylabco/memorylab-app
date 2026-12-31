@@ -1,9 +1,14 @@
 import type { Database } from '@memorylab/storage';
-import { content } from '@memorylab/storage/schema';
+import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
 
 export function createFirstSyncTable(db: Database) {
-  db.run(sql`create table if not exists first_syncs (user_id text primary key)`);
+  if (db.get(sql`select 1 from sqlite_master where type = 'table' and name = 'first_syncs'`) !== undefined) return;
+  db.transaction((tx) => {
+    tx.run(sql`create table first_syncs (user_id text primary key)`);
+    // Builds before this one recorded no first syncs, so each account they had pulled counts as synced.
+    tx.run(sql`insert into first_syncs (user_id) select ${syncCheckpoints.userId} from ${syncCheckpoints}`);
+  });
 }
 
 /** Records that a sync caught up with the server, and returns whether that finished the account's first sync here. */
