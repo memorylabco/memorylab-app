@@ -248,6 +248,57 @@ describe('a note that repeats an older note', () => {
   });
 });
 
+describe('a note open here while it is merged elsewhere', () => {
+  it('opens the note it was merged into', async () => {
+    const app = mergeApp();
+    const { path } = app.open('/notes/newer');
+    expect(await noteTitle()).toHaveValue('Spacing effect');
+
+    await app.storage.write('mergeNotes', app.userId, offerId);
+
+    await waitFor(() => expect(path()).toBe('/notes/older'));
+    await waitFor(async () => expect(await noteTitle()).toHaveValue('Spaced repetition'));
+  });
+
+  it('opens the note it was merged into after being created here', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    const { path } = app.open('/notes/new');
+    await user.type(await noteTitle(), 'Spacing again');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'), { timeout: 4000 });
+    const created = path().slice('/notes/'.length);
+    await app.storage.write('saveConnection', app.userId, { fromNoteId: created, toNoteId: 'older', relation: 'sameIdea', madeBy: 'ai', state: 'toMerge' });
+
+    await app.storage.write('mergeNotes', app.userId, connectionId(created, 'older'));
+
+    await waitFor(() => expect(path()).toBe('/notes/older'));
+  });
+
+  it('stops taking edits and keeps on screen what it hadn’t saved, which the merge didn’t take', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    const { path } = app.open('/notes/newer');
+    const body = await screen.findByRole('textbox', { name: 'Note' });
+    await user.click(body);
+    putCaretAtEnd(body.lastElementChild ?? body);
+    await user.keyboard(' Unsaved words.');
+
+    await app.storage.write('mergeNotes', app.userId, offerId);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This note was merged into Spaced repetition, without the changes you made here since. Copy what you need into it.',
+    );
+    expect(body).toHaveAttribute('contenteditable', 'false');
+    expect(await noteTitle()).toHaveAttribute('readonly');
+    expect(body).toHaveTextContent('Unsaved words.');
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(path()).toBe('/notes/newer');
+
+    await user.click(screen.getByRole('link', { name: 'Open Spaced repetition' }));
+    await waitFor(() => expect(path()).toBe('/notes/older'));
+  });
+});
+
 describe('a note merged into another', () => {
   it('opens the note it was merged into', async () => {
     const app = mergeApp();
