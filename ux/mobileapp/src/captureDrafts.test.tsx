@@ -16,6 +16,8 @@ import { contentChanged } from './storage/useContent';
 import { content } from '@memorylab/storage/schema';
 import { editorPage, typeInEditor } from './test/editorPage';
 import { acceptIdToken, network, setOffline, user } from './test/fakes';
+import { killApp } from './test/killApp';
+import { reachesThePhone } from './test/onThePhone';
 import { signedIn } from './test/signedIn';
 
 const { openPages }: typeof import('../__mocks__/react-native-webview') = require('react-native-webview');
@@ -795,6 +797,30 @@ describe('a new note saved within a few seconds of its last word', () => {
     await settle();
 
     expect(suggestCalls()).toEqual([]);
+    expect(await saved()).toMatchObject({ topicId: null, tags: [] });
+  });
+
+  test.each([
+    ['saved at once', 0],
+    ['left open for a pause first', 5000],
+  ])('is not sent when it was written offline and the app closed, then opened again online and %s', async (_, ms) => {
+    setOffline(true);
+    await openCapture();
+    await writeNote();
+    await reachesThePhone(db, 'Mitochondria have two membranes.');
+    await killApp(db);
+    await act(async () => setOffline(false));
+    jest.useRealTimers();
+
+    await openCapture();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria');
+    await pause(ms);
+    await save();
+    await saved();
+    await settle();
+
+    expect(suggestCalls()).toHaveLength(0);
+    expect(linkCalls()).toHaveLength(0);
     expect(await saved()).toMatchObject({ topicId: null, tags: [] });
   });
 
