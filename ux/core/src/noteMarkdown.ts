@@ -167,10 +167,11 @@ function startsTable(header = '', delimiter = '') {
 const NUMBER = /^\d+\.\s+/;
 // Two spaces would put the number in a bullet above it.
 const NUMBER_BELOW = /^ ?\d+\.\s+/;
-const NUMBER_ALONE = /^\d+\.$/;
 const HEADING = /^#{1,6}\s/;
 const BLOCK_START = /^(?:[-+*]\s|>|#{1,6}\s|```|~~~)/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+const NUMBER_ALONE = /^\s*\d+\.$/;
 
 const indentOf = (line: string) => line.length - line.trimStart().length;
 
@@ -188,6 +189,22 @@ export function markdownSourceText(raw: string): string {
   return (indentOf(first) ? withoutSharedIndent([first, ...rest]) : [first, ...withoutSharedIndent(rest)]).join('\n');
 }
 
+// A number with nothing after it is an item where it holds what is below it, or counts on from the item above it, and
+// otherwise ends a sentence.
+function withNumbersAloneAsItems(lines: string[]): string[] {
+  const last = new Map<number, number>();
+  return lines.map((line, index) => {
+    const number = Number(/^\s*(\d+)\.(?:\s|$)/.exec(line)?.[1] ?? NaN);
+    if (Number.isNaN(number)) return line;
+    const indent = indentOf(line);
+    const next = lines[index + 1] ?? '';
+    const alone = NUMBER_ALONE.test(line);
+    if (alone && last.get(indent) !== number - 1 && !(next.trim() && indentOf(next) > indent)) return line;
+    last.set(indent, number);
+    return alone ? `${line} ` : line;
+  });
+}
+
 /**
  * The lines below an item's text, as markdown of their own: without the indent they share, whatever its width, and
  * with a blank line where markdown would run a line on into the text or the numbered list above it.
@@ -196,20 +213,23 @@ function blocksBelow(lines: string[]): string {
   const written: string[] = [];
   let fence: string | null = null;
   let inNumbers = false;
-  for (const line of withoutSharedIndent(lines)) {
+  const own = withoutSharedIndent(lines);
+  const items = withNumbersAloneAsItems(own);
+  for (const [index, line] of own.entries()) {
     const [, mark] = FENCE.exec(line) ?? [];
+    const numbered = !fence && NUMBER_BELOW.test(items[index]!);
     if (fence) {
       if (mark?.startsWith(fence) && line.trim() === mark) fence = null;
     } else {
-      const numbered = NUMBER_BELOW.test(line);
-      if ((numbered && !inNumbers) || (inNumbers && BLOCK_START.test(line))) written.push('');
-      if (numbered) inNumbers = true;
-      else if (BLOCK_START.test(line)) inNumbers = false;
+      const starts = BLOCK_START.test(line);
+      if (numbered ? !inNumbers : inNumbers && starts) written.push('');
+      inNumbers = numbered || (inNumbers && !starts);
       if (mark) fence = mark;
     }
-    written.push(line);
+    written.push(numbered ? items[index]! : line);
   }
-  return written.join('\n').trim();
+  // A space after the last number is all that makes it an item.
+  return written.join('\n').replace(/^\s+/, '').replace(/\n\s*$/, '');
 }
 
 const readsNothing: Lexer = { inlineTokens: () => [], blockTokens: () => [] };
@@ -226,18 +246,17 @@ export const numberedListTokenizer =
     if (!/^\d+\.(?:\s|$)/.test(src)) return undefined;
     const lines = src.split('\n');
     // TipTap reads a number with nothing after it as text.
-    const numbered = lines.map((line, index) => (NUMBER_ALONE.test(line) && /^\s+\S/.test(lines[index + 1] ?? '') ? `${line} ` : line));
+    const numbered = withNumbersAloneAsItems(lines);
     const list = tokenize(numbered.join('\n'), tokens, readsNothing);
     if (!list?.items) return undefined;
 
     const taken = (list.raw ?? '').split('\n').length;
     const starts = numbered.slice(0, taken).flatMap((line, index) => (NUMBER.test(line) ? [index] : []));
     const items = list.items.map((item, index) => {
-      const own = numbered.slice(starts[index], starts[index + 1] ?? taken);
-      const written = own.map((line, at) => (at === 0 ? line.replace(NUMBER, '') : line));
-      const content = written.slice(written.findIndex((line) => line.trim()));
+      const own = lines.slice(starts[index], starts[index + 1] ?? taken);
+      const content = own.map((line, at) => (at === 0 ? line.replace(/^\d+\.\s*/, '') : line));
       const [opening] = item.tokens ?? [];
-      const text = opening?.type === 'paragraph' ? (opening.raw ?? '').split('\n') : [];
+      const text = content[0] && opening?.type === 'paragraph' ? (opening.raw ?? '').split('\n') : [];
       // TipTap reads a heading or a table right below the text as more of it.
       const block = text.findIndex((_, at) => startsTable(content[at], content[at + 1]) || (at > 0 && HEADING.test(content[at]!.trimStart())));
       const textLines = block < 0 ? text.length : block;
