@@ -1,0 +1,56 @@
+import { Extension, Node } from '@tiptap/core';
+import { restoreNoteLinks } from './custom';
+
+const asText = (token, helpers) => helpers.createTextNode(restoreNoteLinks(token.raw));
+
+// The note editor shows no images, so an image in a note is the markdown that draws it.
+export const ImageAsText = Extension.create({
+  name: 'imageAsText',
+  markdownTokenName: 'image',
+  parseMarkdown: asText,
+});
+
+const asSource = (token, helpers) =>
+  helpers.createNode('markdownSource', {}, [helpers.createTextNode(restoreNoteLinks(token.raw).replace(/\n+$/, ''))]);
+
+/** A table or a link's definition, which the note editor shows and saves as the markdown it was written in. */
+export const MarkdownSource = Node.create({
+  name: 'markdownSource',
+  group: 'block',
+  content: 'text*',
+  marks: '',
+  code: true,
+  defining: true,
+  parseHTML: () => [{ tag: 'p[data-markdown-source]', preserveWhitespace: 'full' }],
+  renderHTML: () => ['p', { 'data-markdown-source': '' }, 0],
+  markdownTokenName: 'table',
+  parseMarkdown: asSource,
+  renderMarkdown: (node, helpers) => (node.content ? helpers.renderChildren(node.content) : ''),
+});
+
+const DEFINITION =
+  /^ {0,3}\[((?!\s*\])(?:\\[\s\S]|[^[\]\\])+)\]: *(?:\n[ \t]*)?([^<\s][^\s]*|<.*?>)(?:(?: +(?:\n[ \t]*)?| *\n[ \t]*)("(?:\\"?|[^"\\])*"|'[^'\n]*(?:\n[^'\n]+)*\n?'|\([^()]*\)))? *(?:\n+|$)/;
+const unescape = (text) => text.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+
+// TipTap 3.13's marked keeps a link's definition only for the links that use it, so the line is read here, as marked does.
+export const DefinitionAsSource = Extension.create({
+  name: 'definitionAsSource',
+  markdownTokenizer: {
+    name: 'definitionAsSource',
+    level: 'block',
+    // A definition can't break into a paragraph.
+    start: () => -1,
+    tokenize: (src, tokens) => {
+      const match = DEFINITION.exec(src);
+      if (!match) return undefined;
+      const [raw, label, href, title] = match;
+      const tag = label.toLowerCase().replace(/\s+/g, ' ');
+      // Only the note's own list of tokens holds the definitions its links look up.
+      if (tokens.links && !tokens.links[tag]) {
+        tokens.links[tag] = { href: unescape(href.replace(/^<(.*)>$/, '$1')), title: title && unescape(title.slice(1, -1)) };
+      }
+      return { type: 'definitionAsSource', raw };
+    },
+  },
+  parseMarkdown: asSource,
+});

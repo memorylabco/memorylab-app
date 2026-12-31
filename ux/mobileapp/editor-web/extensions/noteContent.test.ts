@@ -26,7 +26,7 @@ const reader = new Marked({
   // The editor doesn't keep whether a list has blank lines between its items.
   walkTokens: (token) => {
     if (token.type !== 'list_item') return;
-    for (const child of token.tokens) if (child.type === 'text') child.type = 'paragraph';
+    for (const child of token.tokens ?? []) if (child.type === 'text') child.type = 'paragraph';
   },
 });
 const html = (markdown: string) => reader.parse(markdown) as string;

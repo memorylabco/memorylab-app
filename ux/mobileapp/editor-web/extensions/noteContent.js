@@ -3,18 +3,23 @@ import StarterKit from '@tiptap/starter-kit';
 import { Bold } from '@tiptap/extension-bold';
 import { CodeBlock } from '@tiptap/extension-code-block';
 import { Italic } from '@tiptap/extension-italic';
-import { OrderedList } from '@tiptap/extension-list';
+import Link from '@tiptap/extension-link';
+import { ListItem, OrderedList } from '@tiptap/extension-list';
+import { Paragraph } from '@tiptap/extension-paragraph';
 import { Strike } from '@tiptap/extension-strike';
 import { Markdown } from '@tiptap/markdown';
 import { NoteLink, NoteLinkBracket } from './NoteLink';
 import { MarkupAsText } from './MarkupAsText';
 import { EscapedCharacter } from './EscapedCharacter';
+import { DefinitionAsSource, ImageAsText, MarkdownSource } from './MarkdownSource';
 import { preprocessNoteLinks } from './custom';
 
 const longestFence = (code) => Math.max(0, ...[...code.matchAll(/^ {0,3}(`+)/gm)].map((match) => match[1].length));
 
-// A fence longer than any fence in the code, so a fence inside it stays inside.
+// A fence longer than any fence in the code, so a fence inside it stays inside. TipTap's reads only backtick fences.
 const FencedCodeBlock = CodeBlock.extend({
+  parseMarkdown: (token, helpers) =>
+    helpers.createNode('codeBlock', { language: token.lang || null }, token.text ? [helpers.createTextNode(token.text)] : []),
   renderMarkdown: (node, helpers) => {
     const code = node.content ? helpers.renderChildren(node.content) : '';
     const fence = '`'.repeat(Math.max(3, longestFence(code) + 1));
@@ -27,13 +32,81 @@ const NumberedFromItsStart = OrderedList.extend({
   renderMarkdown: (node, helpers) => {
     const start = node.attrs?.start ?? 1;
     return (node.content ?? [])
-      .map((item, index) => helpers.renderChildren([item]).replace(/^\d+\. /, `${start + index}. `))
+      .map((item, index) => helpers.renderChildren([item]).replace(/^\d+\./, `${start + index}.`))
       .join('\n');
   },
 });
 
 // Markdown pasted as plain text stays text, as it does when typed. Typing it still formats it.
 const withoutPasteRules = { addPasteRules: () => [] };
+
+const TASK_BOX = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+(\[[ xX]\] )/;
+
+// The editor has no task lists, so a task's box is text at the start of its item.
+function withCheckboxAsText(token) {
+  const [first, ...rest] = token.tokens ?? [];
+  const [, box] = (token.task && TASK_BOX.exec(token.raw ?? '')) || [];
+  if (!box || !first) return token;
+  const text = { type: 'text', raw: box, text: box };
+  return { ...token, tokens: [{ ...first, tokens: [text, ...(first.tokens ?? [])] }, ...rest] };
+}
+
+// Marked 15 reads each paragraph of an item with blank lines in it as bare text, which TipTap 3.13 puts in the item as it is.
+const withTextAsParagraphs = (token) => ({
+  ...token,
+  tokens: token.tokens?.map((child) => (child.type === 'text' ? { ...child, type: 'paragraph' } : child)),
+});
+
+// A list item opens with a paragraph, so an item that opens with a code block or a table opens with an empty one.
+const withParagraphFirst = (parsed) =>
+  !parsed || Array.isArray(parsed) || parsed.content?.[0]?.type === 'paragraph'
+    ? parsed
+    : { ...parsed, content: [{ type: 'paragraph' }, ...(parsed.content ?? [])] };
+
+// TipTap lifts an image alone in its paragraph out of it, for an image node this editor doesn't have.
+const NoteParagraph = Paragraph.extend({
+  parseMarkdown: (token, helpers) =>
+    token.tokens?.length === 1 && token.tokens[0].type === 'image'
+      ? helpers.createNode('paragraph', undefined, helpers.parseInline(token.tokens))
+      : Paragraph.config.parseMarkdown(token, helpers),
+});
+
+const NoteListItem = ListItem.extend({
+  parseMarkdown: (token, helpers) =>
+    withParagraphFirst(ListItem.config.parseMarkdown(withCheckboxAsText(withTextAsParagraphs(token)), helpers)),
+  renderMarkdown: (node, helpers, context) => {
+    // Marked reads a marker with a space and nothing after it as text.
+    const marker = context.parentType === 'orderedList' ? `${context.index + 1}.` : '-';
+    const [first, ...rest] = node.content ?? [];
+    const opening = first ? helpers.renderChildren([first]) : '';
+    const output = [opening || rest.length === 0 ? `${marker} ${opening}` : marker];
+    for (const child of rest) {
+      const written = helpers.renderChildren([child]);
+      if (!written) continue;
+      // A paragraph after a blank line stays a paragraph of its own.
+      if (child.type === 'paragraph') output.push('');
+      output.push(...written.split('\n').map((line) => (line ? helpers.indent(line) : line)));
+    }
+    return output.join('\n');
+  },
+});
+
+// Where markdown would end a link's address early, it is written between angle brackets.
+const linkDestination = (href) => {
+  const opened = (href.match(/\(/g) ?? []).length;
+  const closed = (href.match(/\)/g) ?? []).length;
+  return /[\s<>]/.test(href) || opened !== closed ? `<${href.replace(/</g, '%3C').replace(/>/g, '%3E')}>` : href;
+};
+
+const NoteLinkMark = Link.extend({
+  addAttributes() {
+    return { ...this.parent?.(), title: { default: null } };
+  },
+  renderMarkdown: (node, helpers) => {
+    const title = node.attrs?.title ? ` "${String(node.attrs.title).replace(/["\\]/g, '\\$&')}"` : '';
+    return `[${helpers.renderChildren(node)}](${linkDestination(node.attrs?.href ?? '')}${title})`;
+  },
+});
 
 const NoteMarkdown = Markdown.extend({
   onBeforeCreate(event) {
@@ -62,14 +135,30 @@ const NoteMarkdown = Markdown.extend({
  * @param {object[]} [options.editing]  - Extensions with no schema, such as a placeholder
  */
 export const noteContentExtensions = ({ noteLink = NoteLink, editing = [] } = {}) => [
-  StarterKit.configure({ bold: false, italic: false, strike: false, code: false, codeBlock: false, orderedList: false }),
+  StarterKit.configure({
+    bold: false,
+    italic: false,
+    strike: false,
+    code: false,
+    codeBlock: false,
+    orderedList: false,
+    listItem: false,
+    link: false,
+    paragraph: false,
+  }),
+  NoteParagraph,
   Bold.extend(withoutPasteRules),
   Italic.extend(withoutPasteRules),
   Strike.extend(withoutPasteRules),
   FencedCodeBlock,
   NumberedFromItsStart,
+  NoteListItem,
+  NoteLinkMark,
   NoteMarkdown,
   ...MarkupAsText,
+  ImageAsText,
+  MarkdownSource,
+  DefinitionAsSource,
   EscapedCharacter,
   ...editing,
   noteLink,

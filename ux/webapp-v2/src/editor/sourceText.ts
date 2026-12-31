@@ -1,4 +1,4 @@
-import { Extension, Mark, type MarkdownParseHelpers, type MarkdownToken } from '@tiptap/core';
+import { Extension, Mark, Node, type MarkdownParseHelpers, type MarkdownToken } from '@tiptap/core';
 
 // The note editor has no inline code or HTML, so a code span, a tag or an entity in a note is text, as v1 reads it.
 
@@ -52,6 +52,37 @@ export const MarkupAsText = [
   inlineAsText('entityAsText', ENTITY, '&'),
   HtmlBlockAsParagraph,
 ];
+
+// The note editor shows no images, so an image in a note is the markdown that draws it.
+export const ImageAsText = Extension.create({
+  name: 'imageAsText',
+  markdownTokenName: 'image',
+  parseMarkdown: asText,
+});
+
+const asSource = (token: MarkdownToken, helpers: MarkdownParseHelpers) =>
+  helpers.createNode('markdownSource', {}, [helpers.createTextNode((token.raw ?? '').replace(/\n+$/, ''))]);
+
+/** A table or a link's definition, which the note editor shows and saves as the markdown it was written in. */
+export const MarkdownSource = Node.create({
+  name: 'markdownSource',
+  group: 'block',
+  content: 'text*',
+  marks: '',
+  code: true,
+  defining: true,
+  parseHTML: () => [{ tag: 'p[data-markdown-source]', preserveWhitespace: 'full' }],
+  renderHTML: () => ['p', { 'data-markdown-source': '' }, 0],
+  markdownTokenName: 'table',
+  parseMarkdown: asSource,
+  renderMarkdown: (node, helpers) => helpers.renderChildren(node.content ?? []),
+});
+
+export const DefinitionAsSource = Extension.create({
+  name: 'definitionAsSource',
+  markdownTokenName: 'def',
+  parseMarkdown: asSource,
+});
 
 let keys = 0;
 const nextKey = () => (keys += 1);

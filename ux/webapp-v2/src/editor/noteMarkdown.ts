@@ -1,16 +1,24 @@
 import { writeNoteMarkdown as writeMarkdown } from '@memorylab/core';
-import { renderNestedMarkdownContent, type Editor, type Extensions, type JSONContent } from '@tiptap/core';
+import {
+  renderNestedMarkdownContent,
+  type Editor,
+  type Extensions,
+  type JSONContent,
+  type MarkdownParseResult,
+  type MarkdownToken,
+} from '@tiptap/core';
 import Bold from '@tiptap/extension-bold';
 import CodeBlock from '@tiptap/extension-code-block';
 import Italic from '@tiptap/extension-italic';
 import Link from '@tiptap/extension-link';
 import { ListItem } from '@tiptap/extension-list';
 import { Markdown, type MarkdownManager } from '@tiptap/markdown';
+import Paragraph from '@tiptap/extension-paragraph';
 import Strike from '@tiptap/extension-strike';
 import StarterKit from '@tiptap/starter-kit';
 
 import { NoteLink, NoteLinkBracket } from './noteLink';
-import { CodeSpanAsText, EscapedCharacter, MarkupAsText } from './sourceText';
+import { CodeSpanAsText, DefinitionAsSource, EscapedCharacter, ImageAsText, MarkdownSource, MarkupAsText } from './sourceText';
 
 const longestFence = (code: string) => Math.max(0, ...[...code.matchAll(/^ {0,3}(`+)/gm)].map((match) => match[1]!.length));
 
@@ -23,24 +31,63 @@ const FencedCodeBlock = CodeBlock.extend({
   },
 });
 
+// The editor has no task lists, so a task's box is text at the start of its item.
+function withCheckboxAsText(token: MarkdownToken): MarkdownToken {
+  const [checkbox, next, ...rest] = token.tokens ?? [];
+  if (checkbox?.type !== 'checkbox' || !next) return token;
+  const box = { type: 'text', raw: checkbox.raw, text: checkbox.raw };
+  return { ...token, tokens: [{ ...next, tokens: [box, ...(next.tokens ?? [])] }, ...rest] };
+}
+
+// A list item opens with a paragraph, so an item that opens with a code block or a table opens with an empty one.
+function withParagraphFirst(parsed: MarkdownParseResult): MarkdownParseResult {
+  if (!parsed || Array.isArray(parsed) || parsed.content?.[0]?.type === 'paragraph') return parsed;
+  return { ...parsed, content: [{ type: 'paragraph' }, ...(parsed.content ?? [])] };
+}
+
+// TipTap lifts an image alone in its paragraph out of it, for an image node this editor doesn't have.
+const NoteParagraph = Paragraph.extend({
+  parseMarkdown: (token, helpers) =>
+    token.tokens?.length === 1 && token.tokens[0]?.type === 'image'
+      ? helpers.createNode('paragraph', undefined, helpers.parseInline(token.tokens))
+      : (Paragraph.config.parseMarkdown?.(token, helpers) ?? []),
+});
+
 // Nested items are indented two spaces under any marker, as v1 and the phone write them.
 const NoteListItem = ListItem.extend({
+  parseMarkdown: (token, helpers) => withParagraphFirst(ListItem.config.parseMarkdown?.(withCheckboxAsText(token), helpers) ?? []),
   renderMarkdown: (node, helpers, context) => {
     const start = Number(context.meta?.parentAttrs?.start ?? 1);
     const marker = context.parentType === 'orderedList' ? `${start + (context.index ?? 0)}. ` : '- ';
-    return renderNestedMarkdownContent(node, helpers, marker, context);
+    const written = renderNestedMarkdownContent(node, helpers, marker, context);
+    // Marked reads a marker with a space and nothing after it as text.
+    return written.startsWith(`${marker}\n`) ? `${marker.trimEnd()}${written.slice(marker.length)}` : written;
   },
 });
 
 // Markdown pasted as plain text stays text, as it does when typed. Typing it still formats it.
 const withoutPasteRules = { addPasteRules: () => [] };
 
+// Where markdown would end a link's address early, it is written between angle brackets.
+const linkDestination = (href: string) => {
+  const opened = (href.match(/\(/g) ?? []).length;
+  const closed = (href.match(/\)/g) ?? []).length;
+  return /[\s<>]/.test(href) || opened !== closed ? `<${href.replace(/</g, '%3C').replace(/>/g, '%3E')}>` : href;
+};
+
 // Ranked after the other marks, so they are written around a link rather than inside it.
-const NoteLinkMark = Link.extend({ priority: 100 });
+const NoteLinkMark = Link.extend({
+  priority: 100,
+  renderMarkdown: (node, helpers) => {
+    const title = node.attrs?.title ? ` "${String(node.attrs.title).replace(/["\\]/g, '\\$&')}"` : '';
+    return `[${helpers.renderChildren(node)}](${linkDestination(node.attrs?.href ?? '')}${title})`;
+  },
+});
 
 /**
  * The extensions that decide how v2 reads and writes a note's markdown, in the dialect v1 and the phone use. With
- * `inlineCode`, for showing a note rather than editing it, a code span reads as code instead of as its text.
+ * `inlineCode`, for showing a note rather than editing it, a code span reads as code instead of as its text, and an
+ * image as its description.
  */
 export const noteExtensions = ({
   editing = [],
@@ -54,7 +101,9 @@ export const noteExtensions = ({
     codeBlock: false,
     listItem: false,
     link: false,
+    paragraph: false,
   }),
+  NoteParagraph,
   Bold.extend(withoutPasteRules),
   Italic.extend(withoutPasteRules),
   Strike.extend(withoutPasteRules),
@@ -62,8 +111,10 @@ export const noteExtensions = ({
   NoteListItem,
   NoteLinkMark,
   NoteMarkdown,
-  ...(inlineCode ? [] : [CodeSpanAsText]),
+  ...(inlineCode ? [] : [CodeSpanAsText, ImageAsText]),
   ...MarkupAsText,
+  MarkdownSource,
+  DefinitionAsSource,
   EscapedCharacter,
   NoteLink,
   NoteLinkBracket,
