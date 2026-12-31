@@ -14,26 +14,41 @@ type Props = {
   onDelete(): void;
 };
 
+const couldNot = {
+  stop: 'stop revising',
+  resume: 'resume revising',
+  archive: 'archive',
+  delete: 'delete',
+};
+
+type Action = keyof typeof couldNot;
+
 export function NoteActions({ title, revising, onRevising, onArchive, onDelete }: Props) {
   const colors = useColors();
   const [confirming, setConfirming] = useState(false);
-  const [failed, setFailed] = useState<'stop' | 'resume' | null>(null);
+  const [failed, setFailed] = useState<Action | null>(null);
   const toggle = revising ? 'stop' : 'resume';
-  const toggleRevising = () => {
+  const attempt = (action: Action, change: () => void) => {
     try {
-      onRevising(!revising);
+      change();
       setFailed(null);
     } catch {
-      setFailed(toggle);
+      setFailed(action);
     }
   };
+  const failure = (action: Action) =>
+    failed === action && (
+      <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+        {`Memory Lab couldn’t ${couldNot[action]} this note. Try again.`}
+      </Text>
+    );
 
   return (
     <View style={[styles.actions, { borderColor: colors.border }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={revising ? 'Stop revising' : 'Resume revising'}
-        onPress={toggleRevising}
+        onPress={() => attempt(toggle, () => onRevising(!revising))}
         style={[styles.item, { backgroundColor: colors.card, borderColor: colors.border }]}
       >
         <ReviseIcon color={colors.ink} size={20} />
@@ -44,20 +59,17 @@ export function NoteActions({ title, revising, onRevising, onArchive, onDelete }
           )}
         </View>
       </Pressable>
-      {failed === toggle && (
-        <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-          {`Memory Lab couldn’t ${failed} revising this note. Try again.`}
-        </Text>
-      )}
+      {failure(toggle)}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Archive note"
-        onPress={onArchive}
+        onPress={() => attempt('archive', onArchive)}
         style={[styles.item, { backgroundColor: colors.card, borderColor: colors.border }]}
       >
         <ArchiveIcon color={colors.ink} />
         <Text style={[styles.label, { color: colors.ink }]}>Archive note</Text>
       </Pressable>
+      {failure('archive')}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Delete note…"
@@ -67,6 +79,7 @@ export function NoteActions({ title, revising, onRevising, onArchive, onDelete }
         <TrashIcon color={colors.danger} />
         <Text style={[styles.label, styles.danger, { color: colors.danger }]}>Delete note…</Text>
       </Pressable>
+      {failure('delete')}
 
       {confirming && (
         <ConfirmDialog
@@ -76,7 +89,10 @@ export function NoteActions({ title, revising, onRevising, onArchive, onDelete }
           confirm="Delete note"
           cancel="Cancel"
           backdropLabel="Keep note"
-          onConfirm={onDelete}
+          onConfirm={() => {
+            setConfirming(false);
+            attempt('delete', onDelete);
+          }}
           onCancel={() => setConfirming(false)}
         />
       )}
