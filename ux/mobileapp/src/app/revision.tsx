@@ -163,6 +163,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
   );
   const gone = useContent(goneIds);
   const opened = useRef<string | null>(null);
+  const [away, setAway] = useState(false);
   const ending = useRef(false);
 
   // A deck archived during a session, as by a sync, takes its cards not yet answered with it.
@@ -176,15 +177,15 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
   }, [paused]);
 
   // A note archived, deleted or taken out of revision, as by a sync or on its own screen, takes its card with it if it
-  // hasn't been answered, once any edit open on it is closed.
+  // hasn't been answered, once any edit open on it, or the note opened from it, is closed. It can be put back until then.
   useEffect(() => {
-    if (single || !gone || editing) return;
+    if (single || !gone || editing || away) return;
     const ids = new Set(gone.split(','));
     setCards((current) => {
       const kept = current.filter((card, at) => at < index || !ids.has(card.note.id));
       return kept.length === current.length ? current : kept;
     });
-  }, [gone, editing]);
+  }, [gone, editing, away]);
 
   // Only in view, as going back would otherwise close the note opened over it.
   useFocusEffect(
@@ -197,6 +198,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
     useCallback(() => {
       const id = opened.current;
       opened.current = null;
+      setAway(false);
       if (!id) return;
       const db = appDatabase();
       const [asked] = cardExercises(db, userId, [id]);
@@ -230,6 +232,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
   };
   const openNote = () => {
     opened.current = card.note.id;
+    setAway(true);
     router.push({ pathname: '/note/[id]', params: { id: card.note.id } });
   };
 
@@ -449,8 +452,12 @@ function CardView({
   const [failed, setFailed] = useState<'stop revising' | 'archive'>();
   // The kind picked for the card stays on offer once another is shown.
   const kinds: ExerciseKind[] = card.exercise === 'explain' || card.exercise === 'relate' ? [card.exercise, ...exercises] : exercises;
-  // The note can have lost the card shown while it was open.
   const exercise = kinds.includes(picked) ? picked : kinds[0];
+  // The note lost the card shown while it was open, and the answer seen was that card's.
+  if (exercise !== picked) {
+    setPicked(exercise);
+    setRevealed(false);
+  }
   const others = kinds.filter((e) => e !== exercise);
   const revising = isRevising(note);
   const title = titleOf(note);
