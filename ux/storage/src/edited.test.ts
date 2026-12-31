@@ -59,12 +59,34 @@ test.each([
 });
 
 test.each([
+  [
+    'flashcard without a hint, saved with an empty one',
+    { flashcard: { front: 'What makes ATP?', back: 'Mitochondria' } },
+    { flashcard: { hint: '', back: 'Mitochondria', front: 'What makes ATP?' } },
+  ],
+  [
+    'cloze without its answers listed, saved with them',
+    { cloze: { text: '{{Mitochondria}} make ATP.' } },
+    { cloze: { title: '', text: '{{Mitochondria}} make ATP.', answers: ['Mitochondria'] } },
+  ],
+])('saving again an imported %s leaves when the note was edited', (_name, imported, saved) => {
+  updateDocument(db, alice, 'n1', imported);
+  vi.advanceTimersByTime(60_000);
+
+  updateDocument(db, alice, 'n1', saved);
+
+  expect(edited()).toBe(later);
+});
+
+test.each([
   ['title', { title: 'Mitochondrion' }],
   ['text', { content: 'Makes most ATP.' }],
   ['deck', { topicId: 'cells' }],
   ['tags', { tags: ['cells', 'energy'] }],
   ['flashcard', { flashcard: { front: 'What makes ATP?', back: 'Mitochondria' } }],
   ['cloze', { cloze: { text: '{{Mitochondria}} make ATP.' } }],
+  ['flashcard’s hint', { flashcard: { hint: 'An organelle.' } }],
+  ['cloze’s title', { cloze: { title: 'Energy' } }],
 ])('changing its %s counts as an edit, before and after a rating', (_name, changes) => {
   rate();
   vi.advanceTimersByTime(60_000);
