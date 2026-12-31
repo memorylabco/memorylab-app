@@ -407,6 +407,9 @@ test('what another open tab holds unsaved is named as in that tab, where alone i
   await expect(warning.getByRole('button')).toHaveText(['Cancel', 'Sign out anyway']);
 
   await b.close();
+  // Until the browser lets go of the closed tab's lock, it still counts as open.
+  const openTabs = () => a.page.evaluate(async () => (await navigator.locks.query()).held!.filter((lock) => lock.name!.startsWith('memorylab-tab/')).length);
+  await expect.poll(openTabs).toBe(1);
   await warning.getByRole('button', { name: 'Cancel' }).click();
   await a.page.getByRole('button', { name: 'Sign out', exact: true }).click();
 
