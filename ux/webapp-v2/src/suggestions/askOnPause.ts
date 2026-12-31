@@ -25,7 +25,7 @@ export type Left<T> = { note: NoteText; reply?: Promise<T> };
 /**
  * Asks once typing pauses, and again only when the note changes substantially. A failed ask answers nothing, and nor
  * does one about text `read` shows has since changed substantially. As the screen goes, an ask still to be made, or its
- * reply, whether or not it has come, is handed to `onLeave`, or dropped without it.
+ * reply, whether or not it has come, is handed to `onLeave`, though asking wasn't `allowed` yet, or dropped without it.
  */
 export function useAskOnPause<T>(
   allowed: boolean,
@@ -37,17 +37,17 @@ export function useAskOnPause<T>(
   const [answer, setAnswer] = useState<T>();
   const words = useMemo(() => noteWords({ title, content }), [title, content]);
   const asked = useRef<Asked<T> | null>(null);
-  const latest = useRef({ ask, read, allowed, onLeave });
+  const latest = useRef({ ask, read, onLeave });
 
   useEffect(() => {
-    latest.current = { ask, read, allowed, onLeave };
+    latest.current = { ask, read, onLeave };
   });
 
   useEffect(
     () => () => {
-      const { read, allowed, onLeave } = latest.current;
+      const { read, onLeave } = latest.current;
       const last = asked.current;
-      if (allowed && onLeave) {
+      if (onLeave) {
         const note = read();
         const words = noteWords(note);
         // An ask dropped for a change since undone never answered for this text.
