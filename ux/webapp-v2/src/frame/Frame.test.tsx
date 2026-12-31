@@ -277,11 +277,11 @@ describe('Study AI in a window too narrow for the sidebar, the screen and the pa
     });
   const panel = () => screen.queryByRole('complementary', { name: 'Study AI' });
 
-  async function openStudyAi(width: number) {
+  async function openStudyAi(width: number, table = framed(screens)) {
     onPlatform('MacIntel');
     const user = userEvent.setup();
     resizeTo(width);
-    const view = await openApp('/', framed(screens));
+    const view = await openApp('/', table);
     await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
     return { user, ...view };
   }
@@ -337,6 +337,29 @@ describe('Study AI in a window too narrow for the sidebar, the screen and the pa
       expect(screen.getByRole('button', { name: 'Show sidebar' })).toHaveFocus();
     }
     expect(panel()).toBeInTheDocument();
+  });
+
+  it('gives focus back to the text you were typing in when ⌘\\ shows the sidebar and hides it again', async () => {
+    const { user } = await openStudyAi(1024, withFixtureScreen());
+    await user.click(screen.getByRole('textbox', { name: 'Title' }));
+
+    await user.keyboard('{Meta>}\\{/Meta}');
+    expect(await screen.findByRole('dialog', { name: 'Sidebar' })).toBeInTheDocument();
+    await user.keyboard('{Meta>}\\{/Meta}');
+    await waitFor(() => expect(sidebar()).not.toBeInTheDocument());
+
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus();
+  });
+
+  it('leaves the cursor where the screen its link opens puts it', async () => {
+    const opened = { path: 'archive', element: <input aria-label="First field" autoFocus /> };
+    const { user } = await openStudyAi(1024, framed([{ index: true, element: null }, opened]));
+    await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
+
+    await user.click(within(await screen.findByRole('dialog', { name: 'Sidebar' })).getByRole('link', { name: 'Archive' }));
+    await waitFor(() => expect(sidebar()).not.toBeInTheDocument());
+
+    expect(screen.getByRole('textbox', { name: 'First field' })).toHaveFocus();
   });
 
   it('opens search from the sidebar shown over the screen, with the cursor in it', async () => {

@@ -185,3 +185,9 @@
   line-height: 18px;
   color: var(--color-secondary);
 }
+
+@media (max-width: 963px) {
+  .frame-main:has(+ .frame-study-ai) .page-heading {
+    flex-basis: 100%;
+  }
+}

@@ -17,6 +17,26 @@
   background: var(--color-card);
 }
 
+/* Shown over the screen while Study AI has its place. */
+.frame-sidebar-over {
+  box-sizing: border-box;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 256px;
+  height: 100vh;
+  overflow-y: auto;
+  background: var(--color-card);
+  box-shadow: var(--shadow-dialog);
+  outline: none;
+  transition: transform 150ms ease-out;
+}
+
+.frame-sidebar-over[data-starting-style],
+.frame-sidebar-over[data-ending-style] {
+  transform: translateX(-100%);
+}
+
 .frame-content {
   flex-grow: 1;
   min-width: 0;
@@ -39,7 +59,8 @@
   box-sizing: border-box;
   position: sticky;
   top: 0;
-  width: 400px;
+  /* It narrows before the screen beside it goes below the 624 px it has in a 1280 px window. */
+  width: clamp(340px, 100vw - 624px, 400px);
   /* The top bar is above it. */
   height: calc(100vh - 64px);
   flex-shrink: 0;
