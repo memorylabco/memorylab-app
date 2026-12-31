@@ -207,6 +207,14 @@ describe('a table or a formula cut short', () => {
   });
 });
 
+it.each(['\\|', '|'])('a table cut anywhere in or after a note\u2019s link written with %s never shows its id', (bar) => {
+  const markdown = `| War | Note |\n| --- | --- |\n| First | [[f7a3b2c1-4a5b${bar}Rome]] |`;
+  for (let end = markdown.indexOf('[[') + 3; end <= markdown.length; end += 1) {
+    const text = plainText(markdown.slice(0, end), { cut: true });
+    expect(text, markdown.slice(0, end)).toMatch(/^War Note\nFirst(?: R(?:o(?:m(?:e)?)?)?)?$/);
+  }
+});
+
 test.each([
   ['prices', '- $5\n'],
   ['two dollar signs never closed', '- a $$ b\n'],
