@@ -115,3 +115,17 @@ test('a worker that has answered before is still there when it reports an error'
 
   expect(storage.state().unfetched).toBe(false);
 });
+
+test('a tab without the database code can be used once another tab answers it, until its own next try fails', () => {
+  const storage = startStorage();
+  const { latest: worker } = FakeWorker;
+  worker.say({ kind: 'databaseCode', fetched: false });
+  expect(storage.state().unfetched).toBe(true);
+  void storage.read('decks', 'ada').catch(() => {});
+
+  worker.say({ kind: 'reply', id: worker.calls[0]!.id, ok: true, result: [] });
+  expect(storage.state().unfetched).toBe(false);
+
+  worker.say({ kind: 'databaseCode', fetched: false });
+  expect(storage.state().unfetched).toBe(true);
+});

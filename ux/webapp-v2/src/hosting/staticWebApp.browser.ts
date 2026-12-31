@@ -249,9 +249,9 @@ type Site = {
   workerFetched: () => boolean;
   /**
    * Answers these paths as if a new release had taken their files away, until `lose()`. Given `then`, it runs as the
-   * first is lost, and they come back when the page next loads.
+   * first is lost, and they come back when the page next loads. `answerAfter` holds the answers back.
    */
-  lose: (paths?: RegExp, then?: () => void) => void;
+  lose: (paths?: RegExp, then?: () => void, answerAfter?: Promise<void>) => void;
   api: ContentApi;
   tokens: { first: string; refreshed: string };
   violations: unknown[];
@@ -328,6 +328,7 @@ const test = base.extend<
       let lost: RegExp | undefined;
       let onceLost: (() => void) | undefined;
       let ranOnce = false;
+      let answerLostAfter: Promise<void> | undefined;
       const violations: unknown[] = [];
       const unexpected: string[] = [];
       // Playwright's WebKit keeps the origin private file system across runs, so each test signs in a user new to it.
@@ -339,11 +340,12 @@ const test = base.extend<
       api.accept(auth.first);
       const internet = await fakeInternet(
         {
-          [environment.webHost]: (request) => {
+          [environment.webHost]: async (request) => {
             if (request.headers['sec-fetch-dest'] === 'document' && ranOnce) lost = undefined;
             if (lost?.test(request.url.pathname)) {
               if (!ranOnce) onceLost?.();
               ranOnce = !!onceLost;
+              await answerLostAfter;
               return { status: 404, headers: { 'Content-Type': 'text/html' }, body: 'Not found' };
             }
             workerFetched ||= /^\/assets\/worker-[^/]*\.js$/.test(request.url.pathname);
@@ -372,7 +374,7 @@ const test = base.extend<
         for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name);
         for (const name of names) await root.removeEntry(name, { recursive: true });
       });
-      const lose: Site['lose'] = (paths, then) => void ([lost, onceLost, ranOnce] = [paths, then, false]);
+      const lose: Site['lose'] = (paths, then, answerAfter) => void ([lost, onceLost, ranOnce, answerLostAfter] = [paths, then, false, answerAfter]);
       const deploy = (next: string, nextAsked = next) => void ([dist, asked, workerFetched] = [next, nextAsked, false]);
       await use({ origin: `https://${environment.webHost}`, page, context, deploy, workerFetched: () => workerFetched, lose, api, tokens: auth, violations, unexpected });
       await context.close();
@@ -861,6 +863,73 @@ test.describe('a release that takes away the files of the one before', () => {
     await expect(title(page)).toHaveValue(note.title, { timeout: 15_000 });
     return scriptOf(page);
   }
+
+  const couldNotOpen = (page: Page) => page.getByText('Memory Lab couldn’t open your notes', { exact: true });
+
+  /** Marks the page, and returns whether it is still the same one, not one a reload opened. */
+  async function mark(page: Page) {
+    await page.evaluate(() => void Object.assign(window, { marked: true }));
+    return () => page.evaluate(() => 'marked' in window);
+  }
+
+  test('leaves the sign-in page in use when the storage worker cannot be fetched, and offers a reload', async ({ site }) => {
+    const { origin, page } = site;
+    const google = page.getByRole('button', { name: 'Continue with Google' });
+    let shown!: () => void;
+    site.lose(/\/worker-[^/]*\.js$/, undefined, new Promise<void>((resolve) => (shown = resolve)));
+    await page.goto(`${origin}/login`, { waitUntil: 'commit' });
+    await expect(google).toBeVisible({ timeout: 15_000 });
+    const same = await mark(page);
+    shown();
+
+    await expect(couldNotOpen(page)).toBeVisible({ timeout: 15_000 });
+    await expect(google).toBeVisible();
+    expect(await same()).toBe(true);
+    site.lose();
+    await reload(page).click();
+
+    await expect(couldNotOpen(page)).toHaveCount(0, { timeout: 15_000 });
+    await expect(google).toBeVisible({ timeout: 15_000 });
+    expect(await same()).toBe(false);
+  });
+
+  test('leaves an open note in use when its tab takes over the database and cannot fetch its code', async ({ site }) => {
+    const { context, origin, page } = site;
+    await openNote(site);
+    // Opened in the background, so it reads through the first tab and hasn't needed the database's code.
+    const second = await context.newPage();
+    await second.addInitScript(() => {
+      let state = 'hidden';
+      Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => state });
+      Object.assign(window, { show: () => void ((state = 'visible'), document.dispatchEvent(new Event('visibilitychange'))) });
+    });
+    await second.goto(`${origin}/notes/${note.id}`);
+    await expect(title(second)).toHaveValue(note.title, { timeout: 15_000 });
+    const same = await mark(second);
+    site.lose(/\.wasm$/);
+    await second.evaluate(() => (window as unknown as { show(): void }).show());
+
+    await expect(couldNotOpen(second)).toBeVisible({ timeout: 30_000 });
+    await expect(title(second)).toHaveValue(note.title);
+    await expect(title(second)).toBeVisible();
+    expect(await same()).toBe(true);
+  });
+
+  test('stops saying the notes cannot be opened once the code of the database is fetched, after another tab held it', async ({ site }) => {
+    const { context, origin, page } = site;
+    site.lose(/\.wasm$/);
+    await page.goto(`${origin}/login`);
+    await expect(couldNotOpen(page)).toBeVisible({ timeout: 30_000 });
+    site.lose();
+    const second = await context.newPage();
+    await second.goto(`${origin}/login`);
+    await expect(second.getByRole('button', { name: 'Continue with Google' })).toBeVisible({ timeout: 15_000 });
+    await second.waitForTimeout(1000);
+    await second.close();
+
+    await expect(couldNotOpen(page)).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  });
 
   for (const [name, use] of [
     ['a quiz is started', (page: Page) => page.getByRole('button', { name: 'Quiz me' }).click()],
