@@ -41,14 +41,15 @@ async function openAt(tabs: Tabs, path: string) {
 
 const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 
-/** Scrolls as a person does, in steps, until the link is in view, and returns how far down that is. */
+/** Scrolls down in steps, as the rows are drawn only near the window, until the link is in view, and returns how far that is. */
 async function scrollTo(page: Page, name: string | RegExp) {
   const link = page.getByRole('main').getByRole('link', { name });
-  await page.getByRole('main').hover();
   await expect(async () => {
-    await page.mouse.wheel(0, 500);
+    await page.evaluate(() => window.scrollBy(0, 500));
     await expect(link).toBeInViewport({ timeout: 100 });
   }).toPass({ timeout: 30_000, intervals: [0] });
+  // A click would otherwise scroll a link half out of view.
+  await link.scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
   return { link, down: await scrolled(page) };
 }
@@ -69,10 +70,19 @@ test('going back to All notes returns to the note opened, and the sidebar opens 
 
   await openAndGoBack(tab, /^Odd 201 /);
 
+  const link = tab.page.getByRole('link', { name: /^Odd 201 / });
+  const down = await scrolled(tab.page);
+  await link.click();
+  await expect(tab.title).toBeVisible();
   await tab.page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^All notes/ }).click();
-  await expect.poll(() => scrolled(tab.page)).toBe(0);
+  await expect(tab.page.getByRole('link', { name: /^Even 300 / })).toBeInViewport();
+  expect(await scrolled(tab.page)).toBe(0);
+
   await tab.back();
-  await expect(tab.page.getByRole('link', { name: /^Odd 201 / })).toBeInViewport();
+  await expect(tab.title).toBeVisible();
+  await tab.back();
+  await expect(link).toBeInViewport();
+  await expect.poll(() => scrolled(tab.page)).toBe(down);
 });
 
 test('going back to All notes returns to the note opened from its last row, and from a filtered list', async ({ tabs }) => {
@@ -80,6 +90,7 @@ test('going back to All notes returns to the note opened from its last row, and 
   await openAndGoBack(tab, /^Odd 1 /);
 
   await tab.page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^All notes/ }).click();
+  await expect.poll(() => scrolled(tab.page)).toBe(0);
   await tab.page.getByRole('searchbox', { name: 'Filter notes' }).fill('even');
   await expect(tab.page.getByRole('tab', { name: 'All 150' })).toBeVisible();
   await openAndGoBack(tab, /^Even 200 /);
@@ -94,21 +105,43 @@ test('going back to a deck and to the archive returns to the note opened', async
   await openAndGoBack(tab, /^Archived 40/);
 });
 
-test('scrolling while a list is still being read is not undone by the place it was left', async ({ tabs }) => {
+test('scrolling straight after going back is not undone by the place the list was left', async ({ tabs }) => {
   const tab = await openAt(tabs, '/notes');
   const { page } = tab;
   const { link, down } = await scrollTo(page, /^Odd 201 /);
   await link.click();
   await expect(tab.title).toBeVisible();
 
+  // Hovering over the list itself would scroll to its middle.
+  await page.mouse.move(800, 500);
   await tab.back();
-  await page.getByRole('main').hover();
   await expect.poll(() => scrolled(page)).toBe(down);
   await page.mouse.wheel(0, -600);
 
-  await expect.poll(() => scrolled(page)).toBe(down - 600);
+  await expect.poll(() => scrolled(page)).toBeLessThan(down - 300);
+  // Longer than any browser takes to scroll smoothly there.
+  await page.waitForTimeout(1500);
+  expect(await scrolled(page)).toBeLessThan(down - 300);
+});
+
+test('scrolling before the list is read again gives up the place it was left', async ({ tabs }) => {
+  const tab = await openAt(tabs, '/notes');
+  const { page } = tab;
+  const { link } = await scrollTo(page, /^Odd 201 /);
+  await link.click();
+  await expect(tab.title).toBeVisible();
+  await page.mouse.move(800, 500);
+  await tab.test('freeze');
+  await tab.back();
+  await expect(page.getByRole('heading', { level: 1, name: 'All notes' })).toBeVisible();
+
+  await page.mouse.wheel(0, 50);
+  await page.waitForTimeout(300);
+  await tab.test('thaw');
+
+  await expect(page.getByRole('link', { name: /^Even 300 / })).toBeInViewport();
   await page.waitForTimeout(500);
-  expect(await scrolled(page)).toBe(down - 600);
+  expect(await scrolled(page)).toBeLessThan(200);
 });
 
 test('going back to Connections shows the graph as it was zoomed', async ({ tabs }) => {

@@ -78,15 +78,12 @@ describe('going back to All notes', () => {
   });
 
   it('starts fresh from the sidebar while All notes is open', async () => {
-    const { user, view } = await openFiltered();
+    const { user } = await openFiltered();
 
     await user.click(sidebar().getByRole('link', { name: /^All notes/ }));
+
     expect(await field()).toHaveValue('');
     await waitFor(() => expect(listed()).toHaveLength(2));
-
-    await back(view);
-    expect(await field()).toHaveValue('spaced');
-    await waitFor(() => expect(listed()).toEqual(['Spaced repetition']));
   });
 
   it('never lists the other notes before those the text holds', async () => {

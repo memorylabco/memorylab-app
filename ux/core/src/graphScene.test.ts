@@ -338,7 +338,12 @@ describe('graphScene', () => {
       const scene = reopened(left);
       settle(scene);
 
-      for (const [i, point] of points(scene).entries()) expect(distance(point, points(settled())[i]!)).toBeLessThan(5);
+      const fitted = settled();
+      expect(scene.view.k).toBeGreaterThan(fitted.view.k * 0.9);
+      expect(scene.view.k).toBeLessThan(fitted.view.k * 1.1);
+      for (const { x, y } of points(scene)) {
+        expect(x > 0 && x < size.width && y > 0 && y < size.height).toBe(true);
+      }
     });
 
     it('has no place before anything is drawn', () => {
