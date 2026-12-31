@@ -3,6 +3,7 @@ import { act, fireEvent, renderRouter, screen, within } from './test/router';
 
 import { createDocument, getDocument, stopRevising, topics, updateDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';
+import { contentChanged } from './storage/useContent';
 import { content } from '@memorylab/storage/schema';
 import { hideKeyboard, showKeyboard, user } from './test/fakes';
 import { scrollToEnd } from './test/scroll';
@@ -218,6 +219,76 @@ test('a deck shows its note, due and exercise counts', async () => {
   expect(within(screen.getByLabelText('Notes')).getByText('2')).toBeVisible();
   expect(within(screen.getByLabelText('Due today')).getByText('1')).toBeVisible();
   expect(within(screen.getByLabelText('Exercises')).getByText('2')).toBeVisible();
+});
+
+function seedMixedDeck(fields: Record<string, unknown> = {}) {
+  jest.setSystemTime(new Date(2026, 2, 3, 8));
+  const at = (day: number, hour: number) => ({ nextReviewDate: new Date(2026, 2, day, hour).toISOString() });
+  deck('d-mix', 'Mixed', fields);
+  note('n-never', 'A never revised', { topicId: 'd-mix', flashcard: { front: '', back: '' } });
+  note('n-stopped', 'B stopped', { topicId: 'd-mix', reviewData: {} });
+  note('n-later', 'C next week', { topicId: 'd-mix', reviewData: at(10, 9), cloze: { text: '{{ATP}}' } });
+  note('n-tonight', 'D tonight', { topicId: 'd-mix', reviewData: at(3, 23) });
+  note('n-overdue', 'E overdue', { topicId: 'd-mix', reviewData: at(1, 9), flashcard: { front: 'Q', back: '' } });
+}
+
+const deckNotes = () => screen.queryAllByRole('link').map((row) => row.props.accessibilityLabel);
+
+test('a deck lists its notes soonest review first, and those with none after them by title', async () => {
+  seedMixedDeck();
+  await signedIn();
+  await renderRouter('./src/app', { initialUrl: '/deck/d-mix' });
+
+  expect(deckNotes()).toEqual(['E overdue', 'D tonight', 'C next week', 'A never revised', 'B stopped']);
+});
+
+test('a deck’s filters show its notes due, with cards and without', async () => {
+  seedMixedDeck();
+  await signedIn();
+  await renderRouter('./src/app', { initialUrl: '/deck/d-mix' });
+  expect(screen.getByRole('button', { name: 'All · 5' })).toBeSelected();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Due · 2' }));
+  expect(screen.getByRole('button', { name: 'Due · 2' })).toBeSelected();
+  expect(deckNotes()).toEqual(['E overdue', 'D tonight']);
+  await fireEvent.press(screen.getByRole('button', { name: 'Has cards · 2' }));
+  expect(deckNotes()).toEqual(['E overdue', 'C next week']);
+  expect(within(screen.getByLabelText('Exercises')).getByText('2')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'No cards · 3' }));
+  expect(deckNotes()).toEqual(['D tonight', 'A never revised', 'B stopped']);
+  expect(screen.queryByText('Flashcard')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'All · 5' }));
+  expect(deckNotes()).toHaveLength(5);
+});
+
+test('a deck’s filter that shows nothing says why, and a deck with no notes has no filters', async () => {
+  deck('d-one', 'One note');
+  note('n-one', 'Only note', { topicId: 'd-one' });
+  deck('d-none', 'No notes');
+  await renderRouter('./src/app', { initialUrl: '/deck/d-one' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Due · 0' }));
+  expect(screen.getByText('No notes are due today.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Has cards · 0' }));
+  expect(screen.getByText('No notes have a card yet.')).toBeVisible();
+  updateDocument(db, user.id, 'n-one', { cloze: { text: '{{ATP}}' } });
+  await act(async () => contentChanged());
+  await fireEvent.press(screen.getByRole('button', { name: 'No cards · 0' }));
+  expect(screen.getByText('Every note has a card.')).toBeVisible();
+  await screen.unmount();
+
+  await renderRouter('./src/app', { initialUrl: '/deck/d-none' });
+  expect(screen.getByText('No notes in this deck yet.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^All ·/ })).toBeNull();
+});
+
+test('an archived deck has no notes due to filter', async () => {
+  seedMixedDeck({ isArchived: true });
+  await signedIn();
+  await renderRouter('./src/app', { initialUrl: '/deck/d-mix' });
+
+  expect(screen.getByRole('button', { name: 'Due · 0' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Has cards · 2' })).toBeVisible();
 });
 
 test('a deck’s Note button opens capture, and its Revise button opens Revise', async () => {

@@ -7,6 +7,7 @@ import {
   getDocument,
   noteCountsByDeck,
   notesByDeck,
+  notesDueToday,
   notesDueTodayByDeck,
   pageOutlines,
   topics,
@@ -15,6 +16,7 @@ import {
   type DeckCount,
 } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
+import { cardKinds } from '@/notes/notes';
 import type { Change } from '@/storage/useContent';
 
 export const ungrouped = 'Ungrouped';
@@ -84,26 +86,36 @@ export function readLibrary(db: Database, userId: string): Library {
   };
 }
 
+function byNextReview(a: ContentDocument, b: ContentDocument) {
+  const [first, second] = [a, b].map((note) => note.reviewData?.nextReviewDate);
+  if (first === second) return 0;
+  if (typeof first !== 'string') return typeof second === 'string' ? 1 : 0;
+  if (typeof second !== 'string') return -1;
+  return first < second ? -1 : 1;
+}
+
 export type DeckDetail = {
   deck: ContentDocument;
   topic?: string;
   archived: boolean;
+  /** Soonest review first, and those with none last. */
   notes: ContentDocument[];
-  due: number;
+  /** The ids of the notes due today. */
+  due: Set<string>;
   cards: number;
 };
 
 export function readDeck(db: Database, userId: string, deckId: string, now: Date): DeckDetail | undefined {
   const deck = getDocument(db, userId, deckId);
   if (deck?.contentType !== 'deck') return undefined;
-  const notes = notesByDeck(db, userId, deckId).sort(byTitle);
+  const notes = notesByDeck(db, userId, deckId).sort((a, b) => byNextReview(a, b) || byTitle(a, b));
   return {
     deck,
     topic: topicPaths(topics(db, userId)).get(deck.topicId),
     archived: deck.isArchived === true,
     notes,
-    due: notesDueTodayByDeck(db, userId, now).find((row) => row.deckId === deckId)?.count ?? 0,
-    cards: notes.reduce((sum, note) => sum + (note.flashcard ? 1 : 0) + (note.cloze ? 1 : 0), 0),
+    due: new Set(notesDueToday(db, userId, now).filter((note) => note.topicId === deckId).map((note) => note.id)),
+    cards: notes.reduce((sum, note) => sum + cardKinds(note).length, 0),
   };
 }
 
