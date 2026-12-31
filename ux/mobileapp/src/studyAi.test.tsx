@@ -214,6 +214,18 @@ test('a reply that fails says so, and its message is back in the field to send a
   expect(await screen.findByText('Heard: Add the word ubiquitous')).toBeVisible();
 });
 
+test('a reply that fails says so beside the message field, where the conversation can’t scroll it out of sight', async () => {
+  await openStudyAi();
+
+  await send('Add the word ubiquitous');
+
+  let around = (await screen.findByText('Study AI couldn’t answer. Try again.')).parent;
+  while (around) {
+    expect(around.type).not.toBe('RCTScrollView');
+    around = around.parent;
+  }
+});
+
 test('a thread that can’t be saved says Study AI couldn’t answer, and keeps the message to send again', async () => {
   model((message) => ({ tokens: [`Heard: ${message}`] }));
   await openStudyAi();
