@@ -12,9 +12,9 @@ import { signedIn } from './test/signedIn';
 let db: Database;
 
 beforeEach(async () => {
-  await signedIn();
   db = await openAppDatabase();
   db.delete(content).run();
+  await signedIn();
 });
 
 type Element = ReturnType<typeof screen.getByLabelText>;

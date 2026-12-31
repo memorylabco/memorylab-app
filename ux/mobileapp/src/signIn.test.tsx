@@ -1,6 +1,7 @@
 import { fireEvent, renderRouter, screen, waitFor } from './test/router';
 
-import { apple, contentServer, env, google, googleErrors, network, secureStoreHolds } from './test/fakes';
+import { apple, env, google, googleErrors, network, secureStoreHolds } from './test/fakes';
+import { onboardedServer } from './test/signedIn';
 
 const home = () => screen.findByRole('header', { name: 'Memory Lab' });
 
@@ -18,7 +19,7 @@ const refusals: Failure[] = [
 
 beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
-  network.server = contentServer();
+  network.server = onboardedServer();
 });
 
 afterEach(() => {

@@ -5,6 +5,7 @@ import { ratingGaps, schedulingSettings, type ContentDocument } from '@memorylab
 import { createDocument, getDocument, type Database } from '@memorylab/storage';
 import { againIn } from './revise/revision';
 import { openAppDatabase } from './storage/appDatabase';
+import { forgetFirstSync } from './sync/firstSync';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
 import { signedIn } from './test/signedIn';
@@ -26,11 +27,11 @@ let db: Database;
 let server: ContentServer;
 
 beforeEach(async () => {
-  await signedIn();
   acceptIdToken('stored-id-token');
   db = await openAppDatabase();
   db.delete(content).run();
   db.delete(syncCheckpoints).run();
+  await signedIn();
   server = network.server = contentServer();
 });
 
@@ -80,9 +81,20 @@ const settingsOnPhone = () =>
     .all()
     .map((doc) => doc.id);
 
+// Opened from Home, as a link opened during the first sync is lost.
 async function openProfile() {
-  await renderRouter('./src/app', { initialUrl: '/profile' });
+  await renderRouter('./src/app');
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Profile' }));
   await screen.findByRole('header', { name: 'Profile' });
+}
+
+// The phone's first sync of an account whose settings the web saved, where onboarding was completed.
+function firstSyncOf(...docs: (Record<string, unknown> & { id: string })[]) {
+  for (const doc of docs) server.save({ ...doc, contentType: 'settings', onboardingCompleted: true });
+  db.delete(content)
+    .where(and(eq(content.userId, user.id), eq(content.contentType, 'settings')))
+    .run();
+  forgetFirstSync(db, user.id);
 }
 
 type Picker = 'Notes per session' | 'Target recall' | 'Longest gap';
@@ -125,7 +137,7 @@ test('Profile shows ten notes per session, 90% target recall, a longest gap of 1
 });
 
 test('Profile shows the values saved on the web, even ones the phone does not offer', async () => {
-  server.save({ id: 'settings-web', contentType: 'settings', revisionNotesCount: 12, targetRecall: 0.8, longestGapDays: 1095, forgotButton: true });
+  firstSyncOf({ id: 'settings-web', revisionNotesCount: 12, targetRecall: 0.8, longestGapDays: 1095, forgotButton: true });
 
   await openProfile();
 
@@ -160,7 +172,7 @@ test('notes per session offers 5 to 30, and the next session holds the number pi
 });
 
 test('target recall offers 80% to 95%, and the next rating’s gaps follow the one picked, whatever the Hard interval', async () => {
-  server.save({ id: 'settings-web', contentType: 'settings', hardIntervalMultiplier: 0.5 });
+  firstSyncOf({ id: 'settings-web', hardIntervalMultiplier: 0.5 });
   const note = reviewedNote('n1', 10);
   await openProfile();
   await waitFor(() => expect(getDocument(db, user.id, 'settings-web')).toBeDefined());
@@ -244,7 +256,7 @@ test('turning the Forgot button on uploads it and offers Forgot in the next sess
 });
 
 test('a change on the phone updates the web’s settings document and keeps every setting it did not change', async () => {
-  server.save({ id: 'settings-web', contentType: 'settings', ...webSettings, revisionNotesCount: 10, hardIntervalMultiplier: 0.8 });
+  firstSyncOf({ id: 'settings-web', ...webSettings, revisionNotesCount: 10, hardIntervalMultiplier: 0.8 });
   await openProfile();
   await waitFor(() => expect(within(row('Notes per session')).getByText('10')).toBeVisible());
   await waitFor(() => expect(getDocument(db, user.id, 'settings-web')?.serverEtag).toBeDefined());
@@ -257,6 +269,7 @@ test('a change on the phone updates the web’s settings document and keeps ever
     userId: user.id,
     contentType: 'settings',
     ...webSettings,
+    onboardingCompleted: true,
     revisionNotesCount: 25,
     hardIntervalMultiplier: 0.8,
     createdAt: 1000,
@@ -269,29 +282,31 @@ test('a change on the phone updates the web’s settings document and keeps ever
   expect(settingsOnPhone()).toEqual(['settings-web']);
 });
 
-test('the first choice creates the settings document the web reads, and the next choice changes that one', async () => {
-  // An account the server holds notes of, which its first sync doesn't give settings.
+test('a choice saves in the account’s settings document, which the web reads, and the next choice changes that one', async () => {
+  // An account the server holds notes of, for which the phone saves no mode as it syncs.
   server.save({ id: 'n1', title: 'From v1' });
   await openProfile();
 
-  const createdAt = await choose('Notes per session', '15 notes');
+  const pickedAt = await choose('Notes per session', '15 notes');
   await waitFor(() => expect(server.get(settingsId)?.revisionNotesCount).toBe(15));
   expect(server.get(settingsId)).toEqual({
     id: settingsId,
     userId: user.id,
     contentType: 'settings',
+    onboardingCompleted: true,
     revisionNotesCount: 15,
-    createdAt,
-    updatedAt: createdAt,
+    createdAt: expect.any(Number),
+    updatedAt: pickedAt,
     _deleted: false,
     serverEtag: expect.any(String),
   });
+  const { createdAt } = server.get(settingsId)!;
 
   jest.setSystemTime(Date.now() + 60_000);
   const changedAt = await choose('Target recall', '85%');
 
   await waitFor(() => expect(server.get(settingsId)?.targetRecall).toBe(0.85));
-  expect(changedAt).toBeGreaterThan(createdAt);
+  expect(changedAt).toBeGreaterThan(pickedAt);
   expect(server.get(settingsId)).toMatchObject({ revisionNotesCount: 15, createdAt, updatedAt: changedAt });
   expect(settingsOnPhone()).toEqual([settingsId]);
 });
@@ -322,9 +337,10 @@ test.each([
     'settings-a',
   ],
 ])('with several settings documents, every screen reads and changes %s', async (_, docs, used) => {
-  for (const doc of docs) server.save({ ...doc, contentType: 'settings' });
+  firstSyncOf(...docs);
   for (let i = 0; i < 30; i++) dueNote(`n${String(i).padStart(2, '0')}`);
-  await renderRouter('./src/app', { initialUrl: '/revise' });
+  await renderRouter('./src/app');
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Revise' }));
   await waitFor(() => expect(settingsOnPhone()).toHaveLength(2));
 
   expect(await screen.findByText('Sessions hold up to 25 notes.')).toBeVisible();
