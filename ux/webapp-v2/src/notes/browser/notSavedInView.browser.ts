@@ -208,10 +208,16 @@ test('the tools stay where they are as the note saves and stops saving', async (
   await expect(options).toBeVisible();
   const row = async () => {
     const [tools, menu] = [await b.page.getByRole('toolbar', { name: 'Formatting' }).boundingBox(), await options.boundingBox()];
-    return { from: menu!.x - tools!.x, down: menu!.y - tools!.y };
+    const held = await b.page.locator('.note-held').boundingBox();
+    return { from: menu!.x - tools!.x, down: menu!.y - tools!.y, height: held!.height };
   };
   const saved = await row();
 
+  await b.page.context().setOffline(true);
+  await expect(b.status).toHaveText('Saved on this device');
+  expect(await row()).toEqual(saved);
+  await b.page.context().setOffline(false);
+  await expect(b.status).toHaveText('Saved');
   await b.test('freeze');
   await b.page.keyboard.type('!');
   await expect(b.status).toHaveText('Saving…');
@@ -220,7 +226,8 @@ test('the tools stay where they are as the note saves and stops saving', async (
   await expect(b.status).toHaveText('Saved');
   await stop();
   await expect(b.status).toHaveText('Not saved');
-  expect(await row()).toEqual(saved);
+  const { from, down } = await row();
+  expect({ from, down }).toEqual({ from: saved.from, down: saved.down });
 });
 
 const clearOfTools = async (tab: AppTab, control: Locator) => {
