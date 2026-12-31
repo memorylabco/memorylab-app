@@ -103,7 +103,7 @@ function nextDifficulty(difficulty: QuizDifficulty, correct: boolean): QuizDiffi
   return difficulty === 'hard' ? 'medium' : 'easy';
 }
 
-const lastMessage = (state: AgentStateType) => state.messages[state.messages.length - 1] as AIMessage;
+const lastMessage = (state: Pick<AgentStateType, 'messages'>) => state.messages[state.messages.length - 1] as AIMessage;
 
 const NOT_SAVED = 'Tool error: Nothing was changed: Study AI was cut off before this was saved.';
 const MAYBE_SAVED =
@@ -111,10 +111,13 @@ const MAYBE_SAVED =
 const CUT_OFF = 'Tool error: Study AI was cut off before this was answered.';
 
 /** The ids of the calls the tools node makes changes for: those the user approved. */
-const savesFor = (state: AgentStateType): string[] =>
-  (lastMessage(state).tool_calls ?? [])
-    .filter(({ id, name }) => WRITE_TOOLS.has(name) && !(state.pendingDeclinedIds ?? []).includes(id!) && state.pendingReview?.settled[id!] === undefined)
+const savesFor = ({ pendingReview, ...state }: AgentStateType): string[] => {
+  // A release that kept no reviews put every change to the user, and kept what they answered.
+  const put = (id: string) => (pendingReview ? pendingReview.calls.some((call) => call.id === id) : !!state.pendingOperationResults?.length);
+  return (lastMessage(state).tool_calls ?? [])
+    .filter(({ id, name }) => WRITE_TOOLS.has(name) && put(id!) && !(state.pendingDeclinedIds ?? []).includes(id!) && pendingReview?.settled[id!] === undefined)
     .map(({ id }) => id!);
+};
 
 type ToolsOutput = { messages: BaseMessage[]; pendingQuiz?: QuizSession };
 
@@ -358,7 +361,8 @@ export function createStudyAgent(
 
     const calls = lastMessage(state).tool_calls ?? [];
     const turn = { threadId: config.configurable!.thread_id as string, message: lastMessage(state).id! };
-    if (savesFor(state).length > 0) {
+    const saves = new Set(savesFor(state));
+    if (saves.size > 0) {
       const before = await context.storage.read('studyAiTurn', signedInUser(context), turn);
       if (before && before !== 'started') {
         emitApplied({ id: before.batch, changes: before.changes });
@@ -388,6 +392,12 @@ export function createStudyAgent(
       const settled = review?.settled[call.id!];
       if (settled !== undefined) {
         answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content: settled }));
+        continue;
+      }
+      if (WRITE_TOOLS.has(call.name) && !saves.has(call.id!)) {
+        // An earlier release could pass over a change it didn't offer.
+        const content = 'Tool error: Nothing was changed: the user wasn’t shown this. Propose it again if it is still wanted.';
+        answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content }));
         continue;
       }
       const tool = tools.find((candidate) => candidate.name === call.name);
