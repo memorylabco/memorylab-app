@@ -295,6 +295,49 @@ test('resuming revision that fails to save says so, keeps the note out of revisi
   expect(screen.getByRole('button', { name: 'Stop revising' })).toBeVisible();
 });
 
+async function openNoteFromDeck() {
+  await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
+  await fireEvent.press(screen.getByRole('link', { name: 'Mitochondria' }));
+  await editorPage();
+}
+
+test('archiving that fails to save says so, keeps the note open and unarchived, and archives it on the next tap', async () => {
+  seed();
+  await openNoteFromDeck();
+  db.run(fullDisk);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Archive note' }));
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Memory Lab couldn’t archive this note. Try again.');
+  expect(screen).toHavePathname('/note/n-mito');
+  expect(storedNote()).toEqual(mitochondria);
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press(screen.getByRole('button', { name: 'Archive note' }));
+
+  await waitFor(() => expect(screen).toHavePathname('/deck/d-cell'));
+  expect(storedNote()).toEqual({ ...mitochondria, isArchived: true, updatedAt: expect.any(Number) });
+});
+
+test('deleting that fails to save says so, keeps the note open and stored, and deletes it on the next confirmed delete', async () => {
+  seed();
+  await openNoteFromDeck();
+  db.run(fullDisk);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete note…' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete note' }));
+
+  expect(screen.queryByRole('header', { name: 'Delete “Mitochondria”?' })).toBeNull();
+  expect(screen.getByRole('alert')).toHaveTextContent('Memory Lab couldn’t delete this note. Try again.');
+  expect(screen).toHavePathname('/note/n-mito');
+  expect(storedNote()).toEqual(mitochondria);
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete note…' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete note' }));
+
+  await waitFor(() => expect(screen).toHavePathname('/deck/d-cell'));
+  expect(storedNote()).toEqual({ ...mitochondria, _deleted: true, updatedAt: expect.any(Number) });
+});
+
 test('a deleted note is marked _deleted, as the web deletes one, and leaves its deck', async () => {
   seed();
   await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
