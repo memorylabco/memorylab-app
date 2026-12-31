@@ -9,6 +9,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '../auth/AuthProvider';
+import { ToastProvider } from '../components/Toast';
 import { routes } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { putCaretAtEnd } from '../test/caret';
@@ -42,9 +43,11 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ()
   const view = render(
     <StrictMode>
       <StorageProvider storage={storage}>
-        <AuthProvider services={testAuthServices(firebase)}>
-          <RouterProvider router={router} />
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider services={testAuthServices(firebase)}>
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </ToastProvider>
       </StorageProvider>
     </StrictMode>,
   );
@@ -426,6 +429,19 @@ describe('a new note', () => {
     expect(body).toHaveFocus();
   });
 
+  it('offers Quiz me and its options once created, keeping the caret and the text typed', async () => {
+    const app = openApp('/notes/new');
+    const user = await typeInNote('Hola');
+    await waitFor(() => expect(app.router.state.location.pathname).not.toBe('/notes/new'));
+    const id = app.router.state.location.pathname.replace('/notes/', '');
+
+    expect(await screen.findByRole('button', { name: 'Note options' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Quiz me' })).toBeEnabled();
+    expect(await editor()).toHaveFocus();
+    await user.keyboard(' y adiós');
+    await waitFor(() => expect(app.note(id)?.content).toBe('Hola y adiós'), saved);
+  });
+
   it('is not created by formatting before any text', async () => {
     const app = openApp('/notes/new');
     const user = userEvent.setup();
@@ -748,6 +764,183 @@ describe('a note’s options', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t stop revising the note. Try again.');
     expect(app.note('n1')?.reviewData.nextReviewDate).toEqual(expect.any(String));
     expect(screen.queryByText('Not in revision')).not.toBeInTheDocument();
+  });
+
+  it('archive the note, going to All notes, and bring it back with Undo', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive note' }));
+
+    await waitFor(() => expect(app.note('n1')?.isArchived).toBe(true));
+    expect(app.router.state.location.pathname).toBe('/notes');
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(app.note('n1')?.isArchived).toBe(false));
+    expect(app.note('n1')).toMatchObject({ title: 'Verbs', content: 'ser' });
+  });
+
+  it('archive the note with the edit typed just before', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = await typeInNote('!');
+
+    await user.click(screen.getByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive note' }));
+
+    await waitFor(() => expect(app.note('n1')).toMatchObject({ isArchived: true, content: 'ser!' }));
+    await waitFor(() => expect(draftTexts()).toEqual([]));
+  });
+
+  it('say so when storage refuses to archive the note, which stays open', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+    app.refuseNext('archiveNote');
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive note' }));
+
+    expect(await screen.findByText('Couldn’t archive the note. Try again.')).toBeInTheDocument();
+    expect(app.router.state.location.pathname).toBe('/notes/n1');
+    expect(app.note('n1')?.isArchived).toBeFalsy();
+  });
+
+  it('restore an archived note, which stays open', async () => {
+    const app = openApp('/notes/n1', (db, userId) =>
+      createDocument(db, { id: 'n1', userId, contentType: 'note', title: 'Verbs', content: 'ser', isArchived: true }),
+    );
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    expect(screen.queryByRole('menuitem', { name: 'Archive note' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('menuitem', { name: 'Restore note' }));
+
+    await waitFor(() => expect(app.note('n1')?.isArchived).toBe(false));
+    expect(app.router.state.location.pathname).toBe('/notes/n1');
+  });
+
+  it('delete the note once you confirm, going to All notes', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete note…' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Verbs?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete note' }));
+
+    await waitFor(() => expect(app.note('n1')).toBeUndefined());
+    expect(app.router.state.location.pathname).toBe('/notes');
+  });
+
+  it('delete the note with the edit typed just before, leaving no draft to bring it back', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = await typeInNote('!');
+
+    await user.click(screen.getByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete note…' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete note' }));
+
+    await waitFor(() => expect(app.router.state.location.pathname).toBe('/notes'));
+    await waitFor(() => expect(draftTexts()).toEqual([]));
+    expect(app.note('n1')).toBeUndefined();
+  });
+
+  it('archive nothing while the edit typed just before could not be saved, and say so', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    app.refuseNext('saveNoteText');
+    const user = await typeInNote('!');
+
+    await user.click(screen.getByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive note' }));
+
+    expect(await screen.findByText('Couldn’t save your changes, so the note wasn’t archived. Try again.')).toBeInTheDocument();
+    expect(app.router.state.location.pathname).toBe('/notes/n1');
+    expect(app.note('n1')?.isArchived).toBeFalsy();
+  });
+
+  it('archive nothing while another version of the note waits to be chosen, and say so', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = await typeInNote('!');
+    await app.changeElsewhere('n1', { content: 'ser y estar' });
+    await screen.findByRole('button', { name: 'Use the other version' }, saved);
+
+    await user.click(screen.getByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive note' }));
+
+    expect(await screen.findByText('Choose a version of the note before archiving it.')).toBeInTheDocument();
+    expect(app.router.state.location.pathname).toBe('/notes/n1');
+    expect(app.note('n1')).toMatchObject({ content: 'ser y estar' });
+    expect(app.note('n1')?.isArchived).toBeFalsy();
+  });
+
+  it('delete the note while another version waits to be chosen, leaving no draft', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = await typeInNote('!');
+    await app.changeElsewhere('n1', { content: 'ser y estar' });
+    await screen.findByRole('button', { name: 'Use the other version' }, saved);
+
+    await user.click(screen.getByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete note…' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete note' }));
+
+    await waitFor(() => expect(app.router.state.location.pathname).toBe('/notes'));
+    expect(draftTexts()).toEqual([]);
+    expect(app.note('n1')).toBeUndefined();
+  });
+
+  it('delete the note when its last edit could not be saved, leaving no draft', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    app.refuseNext('saveNoteText');
+    const user = await typeInNote('!');
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    await waitFor(() => expect(status()).toHaveTextContent('Not saved yet'));
+    app.refuseNext('saveNoteText');
+
+    await user.click(screen.getByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete note…' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete note' }));
+
+    await waitFor(() => expect(app.router.state.location.pathname).toBe('/notes'));
+    await waitFor(() => expect(draftTexts()).toEqual([]));
+    expect(app.note('n1')).toBeUndefined();
+  });
+
+  it('ask to delete the note by the title as typed', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+    const field = await title();
+    app.refuseNext('saveNoteText');
+    await user.clear(field);
+    await user.type(field, 'Biology');
+    await waitFor(() => expect(status()).toHaveTextContent('Not saved yet'), saved);
+
+    await user.click(screen.getByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete note…' }));
+
+    expect(await screen.findByRole('alertdialog', { name: 'Delete Biology?' })).toBeInTheDocument();
+  });
+
+  it('are not offered for a page or a deck opened at a note address', async () => {
+    openApp('/notes/p1', (db, userId) => {
+      createDocument(db, { id: 'p1', userId, contentType: 'page', title: 'Week 3', content: null, parentId: null });
+    });
+    await title();
+
+    expect(screen.queryByRole('button', { name: 'Note options' })).not.toBeInTheDocument();
+  });
+
+  it('keep the note when deleting it is cancelled', async () => {
+    const app = openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete note…' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(app.note('n1')).toMatchObject({ title: 'Verbs', content: 'ser' });
+    expect(app.router.state.location.pathname).toBe('/notes/n1');
   });
 
   it('are not offered for a note not created yet', async () => {

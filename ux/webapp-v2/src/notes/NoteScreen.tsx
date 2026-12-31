@@ -178,7 +178,7 @@ function NoteForm({
   const { data: mergedInto } = useQuery('noteMergedInto', userId, id);
   // An embedding screen keeps its own place, and its panel shows what storage holds.
   const mergedAway = flush ? undefined : mergedInto;
-  const { status, changed, conflict, dropped, keepMine, takeOther, flush: save } = useNoteSaver({
+  const { status, changed, conflict, dropped, keepMine, takeOther, flush: save, discard } = useNoteSaver({
     storage,
     userId,
     id,
@@ -235,10 +235,19 @@ function NoteForm({
           <span className="note-status" role="status">
             {copyOnly ? 'Not saved' : statusLabel(status, online)}
           </span>
-          {!flush && !mergedAway && <QuizMe scope={isNew ? undefined : { kind: 'note', noteId: id }} />}
-          {!flush && !mergedAway && !isNew && note && <NoteOptions userId={userId} note={note} onFailed={setRevisionFailed} />}
+          {!flush && !mergedAway && <QuizMe scope={note ? { kind: 'note', noteId: id } : undefined} />}
+          {!flush && !mergedAway && note?.contentType === 'note' && (
+            <NoteOptions
+              userId={userId}
+              note={note}
+              title={() => titleRef.current}
+              save={save}
+              discard={discard}
+              onFailed={setRevisionFailed}
+            />
+          )}
         </div>
-        {!flush && !isNew && note && <RevisionState note={note} failed={revisionFailed} />}
+        {!flush && note && <RevisionState note={note} failed={revisionFailed} />}
         {conflict && !copyOnly && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
         {mergedAway && <MergedAway userId={userId} into={mergedAway} unsaved={copyOnly} />}
         {!flush && !mergedAway && <MergeOffer userId={userId} id={id} save={save} />}

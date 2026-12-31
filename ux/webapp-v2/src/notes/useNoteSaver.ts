@@ -214,6 +214,16 @@ export function useNoteSaver({
     return statusOf(state);
   };
 
+  /** Drops the edits not saved yet, and their drafts, as when the note is deleted. */
+  const discard = () => {
+    const state = saver.current;
+    window.clearTimeout(state.timer);
+    state.sent = state.saved = state.edited;
+    state.failed = false;
+    clearDrafts();
+    setOther(null);
+  };
+
   /** Saves this editor's version over the other one. */
   const keepMine = () => {
     const state = saver.current;
@@ -295,5 +305,5 @@ export function useNoteSaver({
     };
   }, []);
 
-  return { status, changed, conflict, dropped, keepMine, takeOther, flush };
+  return { status, changed, conflict, dropped, keepMine, takeOther, flush, discard };
 }
