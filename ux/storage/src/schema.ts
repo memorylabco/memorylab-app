@@ -74,3 +74,7 @@ export const agentCheckpointWrites = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.userId, table.threadId, table.checkpointId, table.taskId, table.idx] })],
 );
+
+// SQLite leaves a deleted row's text in the database's file. This holds a row from each removal of an account until the
+// file has been written afresh.
+export const unclearedRemovals = sqliteTable('uncleared_removals', { at: integer('at').notNull() });

@@ -1,26 +1,20 @@
 import { sql } from 'drizzle-orm';
 
 import type { Database } from './database';
+import { unclearedRemovals } from './schema';
 
-// SQLite leaves a deleted row's text in its file. The database's user_version is 0 from a removal until the file has
-// been written afresh, and in a database from a release that never did so, and 1 after.
-
-/** Whether the database's file can still hold text of an account removed from it. */
-export function needsClearing(db: Database): boolean {
-  return db.get<{ user_version: number }>(sql`pragma user_version`).user_version === 0;
-}
-
+/** Records that the database's file still holds the text of rows an account's removal deletes. */
 export function markUncleared(db: Database) {
-  db.run(sql`pragma user_version = 0`);
+  db.insert(unclearedRemovals).values({ at: Date.now() }).run();
 }
 
-export function markCleared(db: Database) {
-  db.run(sql`pragma user_version = 1`);
-}
-
-/** Writes the database's file afresh if it can still hold text of an account removed from it. */
+/**
+ * Writes the database's file afresh if it can still hold the text of an account removed from it. One cut short leaves
+ * the file as it was, to be tried again.
+ */
 export function clearRemoved(db: Database) {
-  if (!needsClearing(db)) return;
+  const [uncleared] = db.select().from(unclearedRemovals).limit(1).all();
+  if (!uncleared) return;
   db.run(sql`vacuum`);
-  markCleared(db);
+  db.delete(unclearedRemovals).run();
 }

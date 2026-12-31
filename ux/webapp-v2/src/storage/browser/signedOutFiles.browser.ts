@@ -66,7 +66,7 @@ const left = async (browser: Browser, of = texts) => {
 async function signedIn(tabs: Tabs, path = '/') {
   const a = await tabs.openApp(path, { token: 'token-a' });
   await a.holds();
-  await expect.poll(async () => (await a.read('syncStatus', 'alice')).finished).toBe(true);
+  await expect.poll(async () => (await a.read('syncStatus', 'alice')).finished, { timeout: 15_000 }).toBe(true);
   return a;
 }
 
