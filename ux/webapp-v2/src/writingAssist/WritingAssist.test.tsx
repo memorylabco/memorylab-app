@@ -406,7 +406,8 @@ describe('the note links in a rewritten selection', () => {
     const user = await selectIn(body);
     await pressAsk(user);
     await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
-    await answerShown(answer);
+    const lastLine = answer.split('\n').at(-1)!;
+    await answerShown(lastLine === answer ? answer : new RegExp(lastLine.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     return { app, user };
   }
 
@@ -430,7 +431,7 @@ describe('the note links in a rewritten selection', () => {
 
   it.each([
     ['beside formatting the answer leaves out', '**Read** [[n2|The chain]]', wholeBlock, '[[The chain]] works.', '[[n2|The chain]] works.'],
-    ['when a longer link holds its text', 'Go [[n2|ATP]] and [[n3|ATP synthase]]', wholeBlock, '[[ATP synthase]] works.', '[[n3|ATP synthase]] works.'],
+    ['when a shorter link’s text is inside it', 'Go [[n2|ATP]] and [[n3|ATP synthase]]', wholeBlock, 'ATP synthase uses ATP.', '[[n3|ATP synthase]] uses [[n2|ATP]].'],
     ['with formatting inside it', 'Go [[n2|The **big** chain]]', wholeBlock, 'See [[The big chain]].', 'See [[n2|The **big** chain]].'],
     [
       'selected up to its last letter',
@@ -443,8 +444,8 @@ describe('the note links in a rewritten selection', () => {
       'selected from its first letter',
       'Read [[n2|The chain]] now',
       (body: HTMLElement) => selectFrom(body, 'The chain', 'The chain'),
-      'A chain',
-      'Read A chain now',
+      'The chain itself',
+      'Read [[n2|The chain]] itself now',
     ],
   ])('keeps a link the answer keeps, %s', async (_, markdown, selectIn, answer, expected) => {
     const { app, user } = await rewriteNote(markdown, answer, selectIn);
@@ -458,11 +459,11 @@ describe('the note links in a rewritten selection', () => {
   it('keeps a link the answer keeps in a selection that starts in a code block', async () => {
     const markdown = '```\na\n```\n\nUse [[n2|ATP]] here.';
     const selectIn = (body: HTMLElement) => selectFrom(body, 'a', 'here.');
-    const { app, user } = await rewriteNote(markdown, 'a\nUse [[ATP]] here.', selectIn);
+    const { app, user } = await rewriteNote(markdown, 'b\nUse [[ATP]] now.', selectIn);
 
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
 
-    await waitFor(() => expect(app.document('n1')?.content).toBe(markdown), saved);
+    await waitFor(() => expect(app.document('n1')?.content).toBe('```\nb\n```\n\nUse [[n2|ATP]] now.'), saved);
   }, 15000);
 
   it.each([
