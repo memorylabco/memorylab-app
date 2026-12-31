@@ -432,7 +432,8 @@ test.each(['Forgot', 'Hard', 'Easy'] as const)(
 
     const rated = getDocument(db, user.id, 'n1')!;
     expect(daysBetween(ratedAt, new Date(rated.reviewData.nextReviewDate))).toBe(shown);
-    expect(rated).toEqual<ContentDocument>({
+    const { lastEdit: _, ...kept } = rated;
+    expect(kept).toEqual<Partial<ContentDocument>>({
       ...stored,
       reviewData: rateNote(stored.reviewData, rating, schedulingSettings(forgotOn), ratedAt),
       updatedAt: ratedAt.getTime(),

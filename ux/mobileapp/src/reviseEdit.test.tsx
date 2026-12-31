@@ -134,6 +134,7 @@ describe('a flashcard', () => {
       flashcard: { ...flashcard, front: 'Where are the cristae?' },
       reviewData: rateNote(reviewData, 'Easy', schedulingSettings(), new Date(later)),
       updatedAt: later,
+      lastEdit: expect.anything(),
     });
   });
 

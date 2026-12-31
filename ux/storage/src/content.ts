@@ -9,6 +9,7 @@ import {
   searchTerms,
   searchText,
   withoutEscapes,
+  lastEditAfter,
   rateNote,
   reviewDay,
   reviewDayType,
@@ -97,18 +98,16 @@ function writeChanges(
   db: Database,
   userId: string,
   id: string,
-  changes: Partial<ContentDocument>,
-  updatedAt: (current: ContentDocument) => number,
+  changesTo: (current: ContentDocument) => Partial<ContentDocument>,
 ): ContentDocument {
   const current = stored(db, userId, id);
   if (!current) throw new Error(`No document ${id} for this user`);
   const updated: ContentDocument = {
     ...current,
-    ...changes,
+    ...changesTo(current),
     id,
     userId,
     createdAt: current.createdAt,
-    updatedAt: updatedAt(current),
   };
   db.update(content)
     .set(columnsOf(updated))
@@ -123,7 +122,12 @@ export function updateDocument(
   id: string,
   changes: Partial<ContentDocument>,
 ): ContentDocument {
-  return writeChanges(db, userId, id, changes, () => Date.now());
+  const updatedAt = Date.now();
+  return writeChanges(db, userId, id, (current) => ({
+    ...changes,
+    ...(current.contentType === 'note' ? { lastEdit: lastEditAfter(current, changes, updatedAt) } : {}),
+    updatedAt,
+  }));
 }
 
 /** Changes a document without counting as an edit: it keeps its `updatedAt`, so any edit made elsewhere wins a conflict with it. */
@@ -133,7 +137,7 @@ export function amendDocument(
   id: string,
   changes: Partial<ContentDocument>,
 ): ContentDocument {
-  return writeChanges(db, userId, id, changes, (current) => current.updatedAt);
+  return writeChanges(db, userId, id, (current) => ({ ...changes, updatedAt: current.updatedAt }));
 }
 
 export function deleteDocument(db: Database, userId: string, id: string): void {

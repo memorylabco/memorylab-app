@@ -5,6 +5,7 @@ export * from './fsrs';
 export * from './connections';
 export * from './connectionGraph';
 export { mergedNote, mergedNotes, sameWriting, type MergedNote } from './merges';
+export { editedAtOf, lastEditAfter } from './edited';
 export { fold } from './fold';
 export { placeNames, type NoteToName, type PlacedName } from './graphNames';
 export * from './search';
