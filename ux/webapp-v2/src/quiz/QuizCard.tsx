@@ -1,11 +1,13 @@
 import { Dialog } from '@base-ui/react/dialog';
 import {
+  answersToLose,
   countedRight,
   formatOf,
   markAnswer,
   NO_ANSWER,
   pointsOf,
   QUIZ_MODES,
+  quizProgress,
   quizRecord,
   quizSummary,
   quizThread,
@@ -46,12 +48,10 @@ function Segments({
   index: number;
   asking: boolean;
 }) {
-  const done = answers.filter((answer) => answer.outcome);
-  const label = `Question ${Math.min(index + 1, questions.length)} of ${questions.length}. ${done.filter((a) => a.outcome === 'right').length} right so far.`;
   return (
     <div
       role="img"
-      aria-label={label}
+      aria-label={quizProgress(answers, index).said}
       className="quiz-segments"
       style={{ gridTemplateColumns: `repeat(${questions.length}, minmax(0, 1fr))` }}
     >
@@ -266,8 +266,8 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
     if (!leaving) keyboardPlace()?.focus();
   }, [questions, failed, index, format, summary, answer?.outcome, answer?.choicesShown, answer?.marking, off, leaving]);
 
-  const given = summary && !saveFailed ? 0 : answers.filter((each) => each.outcome || each.typed.trim()).length;
-  const leave = () => (given > 0 ? setLeaving(true) : onClose());
+  const losing = summary && !saveFailed ? undefined : answersToLose(answers);
+  const leave = () => (losing ? setLeaving(true) : onClose());
 
   const pick = (i: number) => {
     if (!question || !answer || !asking || off) return;
@@ -305,8 +305,6 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
     }
   };
 
-  const right = answers.filter((a) => a.outcome === 'right').length;
-  const done = answers.filter((a) => a.outcome).length;
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && leave()}>
@@ -389,7 +387,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                 <div className="quiz-progress">
                   <div className="quiz-progress-text">
                     <span>{summary ? 'Quiz complete' : `Question ${index + 1} of ${questions.length}`}</span>
-                    <span>{done === 0 ? QUIZ_MODES.find((choice) => choice.mode === mode)!.formats : `${right} right · ${done - right} to work on`}</span>
+                    <span>{quizProgress(answers, index).tally ?? QUIZ_MODES.find((choice) => choice.mode === mode)!.formats}</span>
                   </div>
                   <Segments questions={questions} answers={answers} index={index} asking={asking} />
                 </div>
@@ -580,7 +578,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
         // It would give the focus to the first choice, not to the choices as a group.
         finalFocus={() => ending.current}
         title="End this quiz?"
-        description={given === 1 ? 'Your answer won’t be saved.' : `Your ${given} answers won’t be saved.`}
+        description={losing}
         actions={
           <>
             <AlertDialogClose>Keep going</AlertDialogClose>

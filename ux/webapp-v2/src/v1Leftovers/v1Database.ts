@@ -44,10 +44,7 @@ const settled = <T>(request: IDBRequest<T>) =>
   });
 
 async function storedDocuments(): Promise<Record<string, unknown>[]> {
-  const open = indexedDB.open(contentDatabase);
-  // Opening a database that isn't there makes it.
-  open.onupgradeneeded = () => open.transaction?.abort();
-  const db = await settled(open);
+  const db = await opened(contentDatabase);
   try {
     return await settled(db.transaction('docs').objectStore('docs').getAll());
   } finally {
@@ -70,6 +67,92 @@ export async function v1Content(userId: string): Promise<ContentDocument[] | und
     if (_deleted === '1' || _deleted === true || !owners.has(fields.userId)) return [];
     return [{ ...fields, _deleted: false } as ContentDocument];
   });
+}
+
+// Reading v1's database waits behind a deletion still under way.
+const readWithinMs = 5_000;
+
+/** What a read of v1's database gives, or undefined if it takes too long. */
+export function within<T>(work: Promise<T>): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), readWithinMs)));
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+const finished = (transaction: IDBTransaction) =>
+  new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = transaction.onabort = () => reject(transaction.error);
+  });
+
+/** Deletes every row but those of someone not among `owners`, and returns whether any of those are left. */
+async function eraseRows(db: IDBDatabase, owners: Set<unknown>): Promise<boolean> {
+  let others = false;
+  const stores = [...db.objectStoreNames];
+  if (stores.length === 0) return false;
+  const transaction = db.transaction(stores, 'readwrite');
+  const done = finished(transaction);
+  for (const store of stores) {
+    const rows = transaction.objectStore(store).openCursor();
+    rows.onsuccess = () => {
+      const cursor = rows.result;
+      if (!cursor) return;
+      // Beside each document, RxDB keeps the copy it last synced as `docData`.
+      const row = cursor.value as { userId?: unknown; docData?: { userId?: unknown } };
+      const owner = row.userId ?? row.docData?.userId;
+      if (typeof owner === 'string' && !owners.has(owner)) others = true;
+      else cursor.delete();
+      cursor.continue();
+    };
+  }
+  await done;
+  return others;
+}
+
+async function opened(name: string): Promise<IDBDatabase> {
+  const open = indexedDB.open(name);
+  // Opening a database that isn't there makes it.
+  open.onupgradeneeded = () => open.transaction?.abort();
+  return settled(open);
+}
+
+const deleteDatabase = (name: string) =>
+  new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(name);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error(`${name} is still open`));
+  });
+
+/**
+ * Deletes what v1 kept in this browser for the account and for a guest its session names, even while a tab holds v1's
+ * database open. It returns whether anyone else's is left, and throws if any of theirs may be. With `unread`, a
+ * database that can't be opened is deleted whole, with anyone else's notes in it.
+ */
+export async function eraseV1Content(userId: string, { unread = false } = {}): Promise<boolean> {
+  const owners = v1Guests().add(userId);
+  let others = false;
+  // The notes go last, as they are what shows on another try that there is more to delete.
+  const names = (await v1Databases()).sort((a, b) => Number(a === contentDatabase) - Number(b === contentDatabase));
+  for (const name of names) {
+    // An open can wait behind a deletion that another tab holds off.
+    const opening = opened(name);
+    const db = await within(opening).catch((error: unknown) => {
+      if (!unread) throw error;
+    });
+    if (!db) {
+      opening.then((late) => late.close()).catch(() => {});
+      if (!unread) throw new Error(`${name} took too long to open`);
+      await deleteDatabase(name);
+      continue;
+    }
+    try {
+      others = (await eraseRows(db, owners)) || others;
+    } finally {
+      db.close();
+    }
+  }
+  return others;
 }
 
 /** Deletes v1's database. A tab still holding it open delays that until it closes. */

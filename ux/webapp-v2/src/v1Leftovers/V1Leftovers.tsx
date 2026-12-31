@@ -8,7 +8,7 @@ import { Button } from '../components/Button';
 import { useScreenTitle } from '../frame/screenTitle';
 import { useStorage } from '../storage/StorageProvider';
 import type { LeftoverNote } from './leftovers';
-import { announceV1Chosen, deleteV1Content, onV1Chosen, v1Content } from './v1Database';
+import { announceV1Chosen, deleteV1Content, onV1Chosen, v1Content, within } from './v1Database';
 import './V1Leftovers.css';
 
 type Step = { name: 'checking' } | { name: 'offering'; leftovers: ContentDocument[]; notes: LeftoverNote[] } | { name: 'done' };
@@ -24,15 +24,6 @@ export function V1Leftovers() {
   return <V1LeftoversOf key={user?.id ?? ''} userId={user?.id ?? ''} />;
 }
 
-// Reading v1's database waits behind a deletion still under way.
-const readWithinMs = 5_000;
-
-function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ms)));
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
-
 function V1LeftoversOf({ userId }: { userId: string }) {
   const storage = useStorage();
   const [step, setStep] = useState<Step>({ name: 'checking' });
@@ -45,7 +36,7 @@ function V1LeftoversOf({ userId }: { userId: string }) {
         void deleteV1Content();
         return { name: 'done' };
       }
-      const leftovers = await within(v1Content(userId), readWithinMs);
+      const leftovers = await within(v1Content(userId));
       if (!leftovers) return { name: 'done' };
       const offered = leftovers.length > 0 ? await storage.read('v1Offer', userId, leftovers) : [];
       if (offered.length > 0) return { name: 'offering', leftovers, notes: offered };
