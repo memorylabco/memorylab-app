@@ -19,8 +19,7 @@ function recordNames() {
   // The lines are stroked before any note is.
   CanvasRenderingContext2D.prototype.stroke = function (path?: Path2D) {
     lines.push(this.globalAlpha);
-    if (path) stroke.call(this, path);
-    else stroke.call(this);
+    Reflect.apply(stroke, this, path ? [path] : []);
   };
   CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
     const half = this.measureText(text).width / 2;
