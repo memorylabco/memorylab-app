@@ -9,13 +9,14 @@ import {
   type Draft,
   type DraftMark,
 } from '@memorylab/agent';
-import { undoStudyAiChanges, type AppliedChange } from '@memorylab/agent/changes';
+import { undoStudyAiChanges, type AppliedChange, type AppliedTurn } from '@memorylab/agent/changes';
 import { createNote, deleteDocument, getDocument, type Database, type NoteFields } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 
 import { appDatabase } from '@/storage/appDatabase';
 import { contentWritten } from '@/storage/useContent';
 import { forgetOldAnswers } from '@/writing/keptWriting';
+import { countChanges } from './changedNotes';
 
 function appStorage(): AgentStorage {
   const storage = databaseStorage(appDatabase());
@@ -23,6 +24,7 @@ function appStorage(): AgentStorage {
     read: storage.read,
     async write(name, ...args) {
       const result = await storage.write(name, ...args);
+      if (name === 'applyStudyAiTurn') countChanges((result as AppliedTurn).changes);
       contentWritten();
       return result;
     },
@@ -50,6 +52,7 @@ export function startStudyAi(userId: string, send: ApiFetch) {
     /** Puts back what an applied turn of changes replaced, and says how many notes it left, as they were edited since. */
     undoChanges(changes: AppliedChange[]) {
       const undone = appDatabase().transaction((tx) => undoStudyAiChanges(tx as unknown as Database, userId, changes));
+      countChanges(changes);
       contentWritten();
       return undone;
     },

@@ -31,6 +31,7 @@ import {
 import { QuizMe } from '@/quiz/QuizMe';
 import { useToday } from '@/revise/useToday';
 import { useContent, useWrite } from '@/storage/useContent';
+import { timesChanged } from '@/studyAi/changedNotes';
 import { StudyAiButton } from '@/studyAi/StudyAiButton';
 import { fonts, useColors } from '@/theme';
 import { forgetWriting, notePlace } from '@/writing/keptWriting';
@@ -46,7 +47,7 @@ export default function NoteScreen() {
     useCallback(
       (db: Database, userId: string) => {
         const note = getDocument(db, userId, id);
-        if (note?.contentType === 'note') return { note, deck: deckOf(db, userId, note), ...noteChoices(db, userId, note.topicId) };
+        if (note?.contentType === 'note') return { note, changed: timesChanged(id), deck: deckOf(db, userId, note), ...noteChoices(db, userId, note.topicId) };
         const keptId = noteMergedInto(db, userId, id);
         const kept = keptId ? getDocument(db, userId, keptId) : undefined;
         return { mergedInto: kept ? { id: kept.id, title: titleOf(kept) } : undefined };
@@ -78,7 +79,8 @@ export default function NoteScreen() {
 
   return (
     <NoteForm
-      key={last.note.id}
+      // Opened again once Study AI changes the note, it puts what is written in it onto the note as that is now.
+      key={`${last.note.id}/${last.changed}`}
       heading="Edit note"
       place={notePlace(id)}
       discards="changes"
