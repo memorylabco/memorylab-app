@@ -159,6 +159,30 @@ describe('N for a new note', () => {
     expect(screen.getByRole('textbox', { name: 'Body' })).toHaveTextContent('n');
   });
 
+  it('does nothing while a dialog covers the page', async () => {
+    const user = userEvent.setup();
+    const { router } = await openApp('/revision');
+    await screen.findByRole('dialog', { name: 'Start revision' });
+
+    await user.keyboard('n');
+
+    expect(router.state.location.pathname).toBe('/revision');
+  });
+
+  it('starts a new note from the sidebar shown over the screen, which says N does', async () => {
+    onPlatform('MacIntel');
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1024);
+    const user = userEvent.setup();
+    const { router } = await openApp('/connections');
+    await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
+    await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
+    await screen.findByRole('dialog', { name: 'Sidebar' });
+
+    await user.keyboard('n');
+
+    expect(router.state.location.pathname).toBe('/notes/new');
+  });
+
   it('leaves ⌘N and Ctrl+N to the browser', async () => {
     const user = userEvent.setup();
     const { router } = await openApp('/connections');
