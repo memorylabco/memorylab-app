@@ -1,0 +1,118 @@
+import { describe, expect, it, test } from 'vitest';
+
+import { plainText } from './plainText';
+
+test('drops headings, list markers and quotes, keeping one line per block', () => {
+  expect(plainText('# Cells\n\n> Quoted\n\n- one\n* two\n1. three\n- [x] done')).toBe(
+    'Cells\nQuoted\none\ntwo\nthree\ndone',
+  );
+});
+
+test('keeps the text of links and note links', () => {
+  expect(plainText('See [the docs](https://example.com), [[n1|Mitosis]] and [[Meiosis]].')).toBe(
+    'See the docs, Mitosis and Meiosis.',
+  );
+});
+
+test('drops emphasis, code and strikethrough but keeps underscores inside words', () => {
+  expect(plainText('**bold** _italic_ *also* `code` ~~gone~~ snake_case_name')).toBe(
+    'bold italic also code gone snake_case_name',
+  );
+});
+
+test('drops every mark the web editor writes', () => {
+  expect(plainText('**bold**, *italic*, ~~struck~~, ++underlined++ and ***bold italic***')).toBe(
+    'bold, italic, struck, underlined and bold italic',
+  );
+});
+
+test('keeps text that only looks like markdown or HTML', () => {
+  expect(plainText('2 * 3 = 6, snake_case_name, 50% off, a # b, [not a link], 1) one')).toBe(
+    '2 * 3 = 6, snake_case_name, 50% off, a # b, [not a link], 1) one',
+  );
+  expect(plainText('Use <br> for a break, and x < y.')).toBe('Use <br> for a break, and x < y.');
+});
+
+test('keeps code as written, dropping only its fences and backticks', () => {
+  expect(plainText('Run `a *b* c` now.\n\n```ts\nif (a < b && c > d) {\n  review_all();\n}\n```')).toBe(
+    'Run a *b* c now.\nif (a < b && c > d) {\n  review_all();\n}',
+  );
+});
+
+describe('what the editor escapes', () => {
+  it.each([
+    ['\\- bullet\\_b with snake\\_case', '- bullet_b with snake_case'],
+    ['\\# x is a hash', '# x is a hash'],
+    ['4 \\= 24', '4 = 24'],
+    ['\\<b>tags\\</b>', '<b>tags</b>'],
+    ['1\\. not a list', '1. not a list'],
+    ['2 \\\\\\* 3, a \\\\ alone', '2 \\* 3, a \\ alone'],
+    ['\\!\\"\\#\\$\\%\\&\\\'\\(\\)\\*\\+\\,\\-\\.\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~', '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~'],
+    ['\\*\\*not bold\\*\\*, \\[\\[not a link\\]\\] and \\`not code\\`', '**not bold**, [[not a link]] and `not code`'],
+  ])('%s reads as it was typed', (markdown, text) => {
+    expect(plainText(markdown)).toBe(text);
+  });
+
+  it('keeps a backslash that escapes nothing', () => {
+    expect(plainText('C:\\Users\\me')).toBe('C:\\Users\\me');
+  });
+});
+
+describe('emphasis', () => {
+  it.each([
+    ['form of *ir* plus *a* plus an infinitive. *Voy a estudiar*', 'form of ir plus a plus an infinitive. Voy a estudiar'],
+    ['*a* and _b_ and **c** and ~~d~~ and ++e++', 'a and b and c and d and e'],
+    ['**bold with *italic* inside** and *italic with **bold** inside*', 'bold with italic inside and italic with bold inside'],
+    ['**[a *b* c](https://example.com)**', 'a b c'],
+    ['**two lines\nof one paragraph**', 'two lines of one paragraph'],
+    ['[[n1|**bold** name]]', 'bold name'],
+    ['a*b, 5 * 3 * 2 and * alone', 'a*b, 5 * 3 * 2 and * alone'],
+  ])('%s loses its marks', (markdown, text) => {
+    expect(plainText(markdown)).toBe(text);
+  });
+});
+
+describe('links', () => {
+  it.each([
+    ['[wiki](https://example.com/a_(b)) then *x*', 'wiki then x'],
+    ['[titled](https://example.com "A title")', 'titled'],
+    ['<https://example.com/a_b_c>', 'https://example.com/a_b_c'],
+    ['https://example.com/_next_/a and _x_', 'https://example.com/_next_/a and x'],
+    ['![A *cell*](cell.png)', 'A cell'],
+  ])('%s keeps only what shows', (markdown, text) => {
+    expect(plainText(markdown)).toBe(text);
+  });
+});
+
+describe('blocks', () => {
+  it.each([
+    ['a quote in a quote, and a list in one', '> > deep\n>\n> - item', 'deep\nitem'],
+    ['a line broken by hand', 'one  \ntwo\\\nthree', 'one\ntwo\nthree'],
+    ['a heading with closing or underlining marks', '## Closed ##\n\nUnder\n===', 'Closed\nUnder'],
+    ['code whose fence is longer than one inside it', '````md\n```js\nnested\n```\n````\nafter', '```js\nnested\n```\nafter'],
+  ])('reads %s', (_, markdown, text) => {
+    expect(plainText(markdown)).toBe(text);
+  });
+});
+
+describe('markdown cut short', () => {
+  const cut = (markdown: string) => plainText(markdown, { cut: true });
+
+  it.each([
+    ['See [[f7a3b2c1-4a5b', 'See'],
+    ['See [[f7a3b2c1-4a5b-4c6d|Spanish Gra', 'See Spanish Gra'],
+    ['See [[f7a3b2c1-4a5b-4c6d|Spanish Grammar]', 'See Spanish Grammar'],
+    ['See [the guide](https://exam', 'See the guide'],
+    ['See [the gui', 'See the gui'],
+    ['A **bold phra', 'A bold phra'],
+    ['A **bold phrase*', 'A bold phrase'],
+    ['An ~~old and *new', 'An old and new'],
+    ['Escaped \\', 'Escaped'],
+  ])('%s shows no mark and no note id', (markdown, text) => {
+    expect(cut(markdown)).toBe(text);
+  });
+
+  it('keeps marks that open nothing', () => {
+    expect(cut('2 * 3 = 6, snake_case and a - b')).toBe('2 * 3 = 6, snake_case and a - b');
+  });
+});

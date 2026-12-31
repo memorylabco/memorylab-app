@@ -287,6 +287,17 @@ describe('a deck', () => {
     expect(snippet('Listed')).toBe('Listed text');
   });
 
+  it('shows the start of a note without the marks around one letter, or around words on two lines', async () => {
+    home.note('ir', { title: 'Verbs', content: 'a form of *ir* plus *a* plus an infinitive. *Voy a estudiar esta noche*', topicId: 'cells' });
+    home.note('two', { title: 'Wrapped', content: '**Two lines\nof one paragraph**\n\nMore.', topicId: 'cells' });
+    await openDeck('cells');
+    await waitFor(() => expect(rows()).toHaveLength(2));
+
+    const snippet = (title: string) => rows().find((cells) => cells[0]!.startsWith(title))![0]!.slice(title.length);
+    expect(snippet('Verbs')).toBe('a form of ir plus a plus an infinitive. Voy a estudiar esta noche');
+    expect(snippet('Wrapped')).toBe('Two lines of one paragraph');
+  });
+
   it('shows a first line cut short as plain text wherever the cut falls, with its code as written', async () => {
     const lines = {
       'In the closing mark': `**${'a'.repeat(397)}** and more`,
