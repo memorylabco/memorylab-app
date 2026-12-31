@@ -1,5 +1,4 @@
-import type { MessageAttachment } from '@memorylab/agent';
-import { pageContentText, pagePlainText, type ContentDocument } from '@memorylab/core';
+import { readScreenContext as readContext, type OpenDocument, type ScreenContext } from '@memorylab/agent/screenContext';
 import { useEffect, useState } from 'react';
 
 import type { Place } from '../frame/place';
@@ -7,55 +6,26 @@ import type { Storage } from '../storage/storage';
 import { textOnScreen } from './onScreen';
 import { useStorage } from '../storage/StorageProvider';
 
-/** What the screen shows, which Study AI reads with every message. */
-export type ScreenContext = { title: string; linked: number; attachments: MessageAttachment[] };
+export type { ScreenContext };
 
-const LINK = /\[\[([^\]|]+)\|[^\]]+\]\]/g;
-
-const titleOf = (doc: ContentDocument, fallback: string) =>
-  typeof doc.title === 'string' && doc.title.trim() ? doc.title : fallback;
-
-const text = (value: unknown) => (typeof value === 'string' ? value : '');
-
-function attachment(doc: ContentDocument, contentType: MessageAttachment['contentType'], title: string, content?: string): MessageAttachment {
-  return { type: 'mention', id: doc.id, title, contentType, ...(content ? { content } : {}) };
-}
-
-async function linkedNotes(storage: Storage, userId: string, note: ContentDocument) {
-  const ids = [...new Set([...text(note.content).matchAll(LINK)].map((match) => match[1]!))].filter((id) => id !== note.id);
-  const docs = await Promise.all(ids.map((id) => storage.read('getDocument', userId, id)));
-  return docs.filter((doc): doc is ContentDocument => doc?.contentType === 'note');
+function openIn(place: Place): OpenDocument | null {
+  switch (place.screen) {
+    case 'note':
+      return { contentType: 'note', id: place.noteId };
+    case 'deck':
+      return { contentType: 'deck', id: place.deckId };
+    case 'page':
+      return { contentType: 'page', id: place.pageId };
+    default:
+      return null;
+  }
 }
 
 /** The open note and the notes it links to, the open deck, or the open page; or null on any other screen. */
-export async function readScreenContext(storage: Storage, userId: string, place: Place): Promise<ScreenContext | null> {
-  const id = place.screen === 'note' ? place.noteId : place.screen === 'deck' ? place.deckId : place.screen === 'page' ? place.pageId : null;
-  if (!id) return null;
-  const doc = await storage.read('getDocument', userId, id);
-  if (!doc || doc.contentType !== place.screen) return null;
-
-  if (place.screen === 'note') {
-    const shown = { ...doc, ...textOnScreen(doc.id) };
-    const title = titleOf(shown, 'Untitled note');
-    const linked = await linkedNotes(storage, userId, shown);
-    return {
-      title,
-      linked: linked.length,
-      attachments: [
-        attachment(doc, 'note', title, text(shown.content)),
-        ...linked.map((note) => attachment(note, 'note', titleOf(note, 'Untitled note'), text(note.content))),
-      ],
-    };
-  }
-  if (place.screen === 'deck') {
-    // The model lists the deck's notes with its tools when it needs them.
-    const title = titleOf(doc, 'Untitled deck');
-    return { title, linked: 0, attachments: [attachment(doc, 'deck', title)] };
-  }
-  const page = textOnScreen(doc.id) ?? { title: doc.title, content: pageContentText(doc.content) };
-  const title = titleOf({ ...doc, title: page.title }, 'Untitled page');
-  const content = pagePlainText(page.content);
-  return { title, linked: 0, attachments: [attachment(doc, 'page', title, content)] };
+async function readScreenContext(storage: Storage, userId: string, place: Place): Promise<ScreenContext | null> {
+  const open = openIn(place);
+  if (!open) return null;
+  return readContext((id) => storage.read('getDocument', userId, id), open, textOnScreen(open.id));
 }
 
 /** The screen a question is asked on, and its context, as they are when this is called. */

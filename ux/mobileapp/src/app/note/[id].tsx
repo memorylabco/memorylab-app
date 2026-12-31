@@ -30,6 +30,7 @@ import {
 import { QuizMe } from '@/quiz/QuizMe';
 import { useToday } from '@/revise/useToday';
 import { useContent, useWrite } from '@/storage/useContent';
+import { StudyAiButton } from '@/studyAi/StudyAiButton';
 import { fonts, useColors } from '@/theme';
 import { forgetWriting, notePlace } from '@/writing/keptWriting';
 
@@ -111,6 +112,7 @@ export default function NoteScreen() {
                 }
               }}
             />
+            <StudyAiButton over={{ note: id }} beforeOpen={form.stopDictation} />
             <MergeOffer noteId={id} form={form} onMerged={open} />
           </>
         )

@@ -13,6 +13,7 @@ import { cardKinds, textOf, titleOf } from '@/notes/notes';
 import { QuizMe } from '@/quiz/QuizMe';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
+import { StudyAiButton } from '@/studyAi/StudyAiButton';
 import { fonts, useColors } from '@/theme';
 import { DeckOptions } from './DeckOptions';
 import { readDeck, type DeckDetail as DeckContent } from './library';
@@ -261,6 +262,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
               </View>
             )}
             {!wide && <QuizMe scope={{ kind: 'deck', deckId }} />}
+            <StudyAiButton over={{ deck: deckId }} />
 
             {notes.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters} contentContainerStyle={styles.chips}>

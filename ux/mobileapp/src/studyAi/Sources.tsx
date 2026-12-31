@@ -2,7 +2,6 @@ import type { Message, ReadSource } from '@memorylab/agent';
 import { FIRST_SOURCES, readNotice } from '@memorylab/agent/sources';
 import { deckColor } from '@memorylab/core';
 import { getDocument, type Database } from '@memorylab/storage';
-import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -12,8 +11,7 @@ import { fonts, useColors } from '@/theme';
 
 type Props = {
   answer: Extract<Message, { role: 'assistant' }>;
-  /** Called as a note or page opens over the conversation. */
-  beforeOpen(): void;
+  onOpen(source: ReadSource): void;
 };
 
 /** A source as it is now, which nothing opens once it is deleted. */
@@ -24,16 +22,15 @@ function sourceNow(db: Database, userId: string, { id, title, page }: ReadSource
   return {
     id,
     title: String((there ? doc?.title : title) ?? '').trim() || 'Untitled',
-    page: !!page,
+    page,
     there,
     color: deck?.contentType === 'deck' ? deckColor(deck) : undefined,
   };
 }
 
 /** The notes and pages the answer was given to read, each of which opens it, or that it read none. */
-export function Sources({ answer, beforeOpen }: Props) {
+export function Sources({ answer, onOpen }: Props) {
   const colors = useColors();
-  const router = useRouter();
   const [all, setAll] = useState(false);
   const { read } = answer;
   const sources = useContent(useCallback((db, userId) => (read ?? []).map((source) => sourceNow(db, userId, source)), [read]));
@@ -52,10 +49,7 @@ export function Sources({ answer, beforeOpen }: Props) {
                 key={id}
                 accessibilityRole="link"
                 accessibilityLabel={title}
-                onPress={() => {
-                  beforeOpen();
-                  router.push({ pathname: page ? '/page/[id]' : '/note/[id]', params: { id } });
-                }}
+                onPress={() => onOpen({ id, title, ...(page ? { page } : {}) })}
                 style={chip}
               >
                 {!page && <View style={[styles.swatch, { backgroundColor: color ?? colors.border }]} />}

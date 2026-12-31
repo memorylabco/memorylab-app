@@ -1,4 +1,5 @@
-import type { Message } from '@memorylab/agent';
+import type { Message, ReadSource } from '@memorylab/agent';
+import { linkedToo, type OpenDocument } from '@memorylab/agent/screenContext';
 import type { Working } from '@memorylab/agent/steps';
 import { editedAtOf } from '@memorylab/core';
 import { allNotes, getDocument, type Database } from '@memorylab/storage';
@@ -22,10 +23,11 @@ import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
-import { messagePlace, newNotePlace, threadsWithDraftsLeft, writingLeft } from '@/writing/keptWriting';
+import { newNotePlace, threadsWithDraftsLeft, writingLeft } from '@/writing/keptWriting';
 import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
 import { Drafts } from './Drafts';
 import { replacedDrafts } from './draftNotes';
+import { messagePlaceOver, useOpenDocument } from './openDocument';
 import { Sources } from './Sources';
 import { ThreadList } from './ThreadList';
 import { useStudyAi, type StudyAi } from './useStudyAi';
@@ -51,15 +53,17 @@ const noteLeft = (db: Database, userId: string) => writingLeft(db, userId, newNo
 const threadWithDraftLeft = (db: Database, userId: string) =>
   threadsWithDraftsLeft(db, userId).find((id) => getDocument(db, userId, id));
 
-/** Study AI opened from +, which answers questions from the user's notes, and drafts notes from what they tell it. */
-export function StudyAiScreen() {
+/** Study AI, which answers questions from the user's notes, and drafts notes from what they tell it. Opened over a note, a deck or a page, it reads that too. */
+export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const colors = useColors();
   const large = useLargeText();
   const router = useRouter();
-  const left = useWritingLeft<MessageWriting>(messagePlace);
+  const place = messagePlaceOver(over);
+  const left = useWritingLeft<MessageWriting>(place);
   const draftLeftIn = useContent(threadWithDraftLeft);
-  const [goOnIn] = useState(draftLeftIn ?? left?.threadId);
-  const ai = useStudyAi(goOnIn);
+  const [goOnIn] = useState((over ? undefined : draftLeftIn) ?? left?.threadId);
+  const ai = useStudyAi(goOnIn, over);
+  const reading = useOpenDocument(over);
   const unfinishedNote = useContent(noteLeft);
   const offline = useConnectivity() === 'offline';
   const aboveKeyboard = useKeyboardLift();
@@ -70,7 +74,7 @@ export function StudyAiScreen() {
   // A message on its way is kept too, as its reply can fail to come.
   const writing = text.trim() ? text : (ai.sending?.message ?? '');
   const threadId = ai.ready ? ai.threadId : (goOnIn ?? null);
-  useKeepWriting(messagePlace, writing ? { threadId, text: writing } : null);
+  useKeepWriting(place, writing ? { threadId, text: writing } : null);
   const started = ai.history.length > 0 || ai.sending !== null;
   // A draft saved or removed changes the conversation's height too, but only new messages, or another thread, scroll it.
   const shownMessages = useRef('');
@@ -89,6 +93,13 @@ export function StudyAiScreen() {
 
   const sendField = () => {
     if (canSend && ai.send(text)) setText('');
+  };
+
+  const openSource = ({ id, page }: ReadSource) => {
+    dictation.stop();
+    // The note underneath may hold writing, and opening it again would leave nothing to go back to.
+    if (over?.id === id) goBack(router, '/');
+    else router.push({ pathname: page ? '/page/[id]' : '/note/[id]', params: { id } });
   };
 
   // A message whose reply failed goes back in the field to send again, unless the user has started another.
@@ -129,6 +140,13 @@ export function StudyAiScreen() {
           </Notices>
         )}
 
+        {reading && !offline && !listing && (
+          <Text {...barText} numberOfLines={2} style={[styles.reading, { color: colors.secondary, borderColor: colors.border }]}>
+            Reading <Text style={[styles.bold, { color: colors.ink }]}>{reading.title}</Text>
+            {linkedToo(reading)}
+          </Text>
+        )}
+
         <ScrollView
           // Its own scroll view, so the list opens at its top however far the conversation was scrolled.
           key={listing ? 'list' : 'conversation'}
@@ -148,9 +166,9 @@ export function StudyAiScreen() {
               }}
             />
           ) : started ? (
-            <Conversation ai={ai} beforeLeave={dictation.stop} />
+            <Conversation ai={ai} beforeEdit={dictation.stop} onOpenSource={openSource} />
           ) : (
-            <Welcome disabled={!canSend} onChoose={(example) => canSend && ai.send(example)} />
+            <Welcome over={over} disabled={!canSend} onChoose={(example) => canSend && ai.send(example)} />
           )}
         </ScrollView>
 
@@ -177,15 +195,17 @@ export function StudyAiScreen() {
               />
               <View style={styles.actions}>
                 <DictateButton dictation={dictation} />
-                <PillButton
-                  {...barText}
-                  label={unfinishedNote ? 'Continue your note' : 'Write it myself'}
-                  variant="plain"
-                  onPress={() => {
-                    if (dictation.listening) dictation.stop();
-                    router.replace('/capture');
-                  }}
-                />
+                {!over && (
+                  <PillButton
+                    {...barText}
+                    label={unfinishedNote ? 'Continue your note' : 'Write it myself'}
+                    variant="plain"
+                    onPress={() => {
+                      dictation.stop();
+                      router.replace('/capture');
+                    }}
+                  />
+                )}
                 <PillButton {...barText} label="Send" disabled={!canSend || !text.trim()} onPress={sendField} style={styles.send} />
               </View>
             </View>
@@ -196,20 +216,41 @@ export function StudyAiScreen() {
   );
 }
 
-function Welcome({ disabled, onChoose }: { disabled: boolean; onChoose: (example: string) => void }) {
+// What the welcome says over what is open, and offers to ask.
+const OVER = {
+  note: {
+    question: 'What do you want to know about this note?',
+    lead: 'I read it with each message, with the changes you haven’t saved and the notes it links to.',
+    examples: ['Explain this note', 'Which of my notes relate to this one?'],
+  },
+  deck: {
+    question: 'What do you want to know about this deck?',
+    lead: 'I know which deck you’re in, and read its notes when your question needs them.',
+    examples: ['What are the main ideas in this deck?', 'What is this deck missing?'],
+  },
+  page: {
+    question: 'What do you want to know about this page?',
+    lead: 'I read it with each message.',
+    examples: ['Explain this page', 'Which of my notes relate to this page?'],
+  },
+};
+
+function Welcome({ over, disabled, onChoose }: { over: OpenDocument | null; disabled: boolean; onChoose: (example: string) => void }) {
   const colors = useColors();
   const userId = useUserId();
   // Read once, as finding it reads every note.
-  const [own] = useState(() => ownExample(appDatabase(), userId));
+  const [own] = useState(() => (over ? [] : ownExample(appDatabase(), userId)));
+  const about = over ? OVER[over.contentType] : undefined;
   return (
     <View style={styles.welcome}>
-      <Text style={[styles.question, { color: colors.ink }]}>What do you want to ask or remember?</Text>
+      <Text style={[styles.question, { color: colors.ink }]}>{about?.question ?? 'What do you want to ask or remember?'}</Text>
       <Text style={[styles.lead, { color: colors.secondary }]}>
-        Ask about your notes, or anything you’re studying. Or tell me a word, a fact or an idea to remember: I’ll draft
-        the note and its card, and nothing is added to your notes until you save it.
+        {about?.lead ??
+          'Ask about your notes, or anything you’re studying. Or tell me a word, a fact or an idea to remember: I’ll draft ' +
+            'the note and its card, and nothing is added to your notes until you save it.'}
       </Text>
       <View style={styles.examples}>
-        {[...own, ...EXAMPLES].map((example) => (
+        {(about?.examples ?? [...own, ...EXAMPLES]).map((example) => (
           <PillButton
             key={example}
             label={example}
@@ -262,8 +303,7 @@ function ThreadTitle({
   );
 }
 
-/** `beforeLeave` is called as a note, or a draft's form, opens over it. */
-function Conversation({ ai, beforeLeave }: { ai: StudyAi; beforeLeave(): void }) {
+function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdit(): void; onOpenSource(source: ReadSource): void }) {
   const colors = useColors();
   const replaced = replacedDrafts(ai.history);
   return (
@@ -274,8 +314,8 @@ function Conversation({ ai, beforeLeave }: { ai: StudyAi; beforeLeave(): void })
         return (
           <View key={index} style={styles.answer}>
             <Said message={message} />
-            {(!drafts || message.read) && <Sources answer={message} beforeOpen={beforeLeave} />}
-            {drafts && <Drafts threadId={ai.threadId!} drafts={drafts} replaced={replaced} ai={ai} beforeEdit={beforeLeave} />}
+            {(!drafts || message.read) && <Sources answer={message} onOpen={onOpenSource} />}
+            {drafts && <Drafts threadId={ai.threadId!} drafts={drafts} replaced={replaced} ai={ai} beforeEdit={beforeEdit} />}
           </View>
         );
       })}
@@ -359,6 +399,14 @@ const styles = StyleSheet.create({
   },
   flipped: {
     transform: [{ rotate: '180deg' }],
+  },
+  reading: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    paddingVertical: 8,
+    paddingHorizontal: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   offline: {
     fontFamily: fonts.body,
