@@ -18,11 +18,11 @@ async function askAll(tab: AppTab, ai: Awaited<ReturnType<typeof fakeAiRoute>>, 
   }
 }
 
-/** Keeps Study AI's agent from loading until the function returned is called. */
-async function holdAgent(context: BrowserContext) {
+/** Keeps Study AI's agent, or its panel, from loading until the function returned is called. */
+async function holdAgent(context: BrowserContext, code: 'session' | 'StudyAiPanel' = 'session') {
   let load!: () => void;
   const loading = new Promise<void>((resolve) => (load = resolve));
-  await context.route('**/assets/session-*.js', async (route) => {
+  await context.route(`**/assets/${code}-*.js`, async (route) => {
     const response = await route.fetch();
     await loading;
     await route.fulfill({ response });
@@ -47,6 +47,27 @@ test('what is typed as Study AI opens goes in its box, and is asked once Study A
   load();
   await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('More room.');
   expect(await tab.path()).toBe('/');
+});
+
+test("a question sent before Study AI's panel has loaded shows at once, and is asked once it has", async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const load = await holdAgent(context, 'StudyAiPanel');
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await expect(box(tab.page)).toBeFocused();
+  ai.reply('More room.');
+
+  await tab.page.keyboard.type('Now, why do cristae matter?');
+  await tab.page.keyboard.press('Enter');
+  await tab.page.keyboard.type('And then?');
+
+  await expect(panel(tab.page).getByText('Now, why do cristae matter?')).toBeVisible();
+  expect(ai.stream()).toHaveLength(0);
+  load();
+  await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('More room.');
+  await expect(box(tab.page)).toHaveValue('And then?');
+  expect(ai.stream()).toHaveLength(1);
 });
 
 test('the offline panel opens at its top, however many threads it lists', async ({ api, context, tabs }) => {
