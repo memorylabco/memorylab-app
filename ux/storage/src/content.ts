@@ -29,7 +29,6 @@ function lowered(value: unknown) {
   return typeof value === 'string' ? value.toLowerCase() : '';
 }
 
-
 // SQLite's lower() and LIKE fold only ASCII, so search matches on copies lowered here.
 function loweredColumns(doc: ContentDocument) {
   return {
