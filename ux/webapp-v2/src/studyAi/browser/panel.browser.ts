@@ -1,0 +1,91 @@
+import type { Page } from '@playwright/test';
+
+import { expect, test, type AppTab } from '../../storage/browser/fixtures';
+import { fakeAiRoute } from './fakeAiRoute';
+
+const TOKEN = 'browser-token';
+
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Study AI' });
+const box = (page: Page) => panel(page).getByRole('textbox', { name: 'Ask Study AI' });
+
+async function askAll(tab: AppTab, ai: Awaited<ReturnType<typeof fakeAiRoute>>, questions: string[]) {
+  for (const question of questions) {
+    ai.reply(`About ${question}`);
+    await panel(tab.page).getByRole('button', { name: 'Start a new thread' }).click();
+    await box(tab.page).fill(question);
+    await panel(tab.page).getByRole('button', { name: 'Send' }).click();
+    await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText(`About ${question}`);
+  }
+}
+
+test('what is typed as Study AI opens goes in its box, and is asked once Study AI has loaded', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  let load!: () => void;
+  const loading = new Promise<void>((resolve) => (load = resolve));
+  await context.route('**/assets/session-*.js', async (route) => {
+    await loading;
+    await route.continue();
+  });
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await expect(box(tab.page)).toBeFocused();
+  ai.reply('More room.');
+
+  await tab.page.keyboard.type('Now, why do cristae matter?');
+  await tab.page.keyboard.press('Enter');
+
+  await expect(panel(tab.page).getByRole('log')).toContainText('Now, why do cristae matter?');
+  expect(ai.stream()).toHaveLength(0);
+  load();
+  await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('More room.');
+  expect(await tab.path()).toBe('/');
+});
+
+test('the offline panel opens at its top, however many threads it lists', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.page.setViewportSize({ width: 1280, height: 600 });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await askAll(tab, ai, ['one', 'two', 'three', 'four', 'five']);
+  await panel(tab.page).getByRole('button', { name: 'Start a new thread' }).click();
+
+  await context.setOffline(true);
+
+  await expect(panel(tab.page).getByRole('heading', { name: 'Study AI needs a connection' })).toBeInViewport({ ratio: 1 });
+});
+
+test('a long thread title and a long word in the open note stay inside the panel', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'long', { title: 'x'.repeat(100), content: 'Text.', tags: [], topicId: null, isArchived: false });
+  const note = await tabs.openApp('/notes/long', { token: TOKEN });
+  await note.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await expect(panel(note.page).getByText(/^Reading/)).toBeVisible();
+  await askAll(note, ai, ['why the folds inside a mitochondrion matter to a cell']);
+
+  const plus = await panel(note.page).getByRole('button', { name: 'Start a new thread' }).boundingBox();
+  expect(plus!.width).toBe(plus!.height);
+  const [scroll, client] = await panel(note.page)
+    .locator('.study-ai-body')
+    .evaluate((element) => [element.scrollWidth, element.clientWidth]);
+  expect(scroll).toBe(client);
+});
+
+test('choosing an earlier thread leaves the page where it was', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.page.setViewportSize({ width: 1280, height: 640 });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await askAll(tab, ai, ['one', 'two']);
+
+  await panel(tab.page).getByRole('button', { name: 'two', exact: true }).click();
+  await tab.page.getByRole('menuitem', { name: /^one/ }).click();
+  await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('About one');
+
+  expect(await tab.page.evaluate(() => scrollY)).toBe(0);
+});
