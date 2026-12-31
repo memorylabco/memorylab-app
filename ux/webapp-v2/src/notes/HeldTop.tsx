@@ -39,7 +39,7 @@ export class HeldTop extends Component<Props> {
     this.makeRoom(target);
     this.scroller().scrollTop = target;
     const covered = this.bar.current!.getBoundingClientRect().bottom + gap - this.lineTop();
-    if (covered > 0) this.scroller().scrollBy(0, -covered);
+    if (covered > 0) this.scroller().scrollTop -= covered;
   }
 
   override render() {
@@ -53,7 +53,7 @@ export class HeldTop extends Component<Props> {
   }
 
   private scroller() {
-    return this.bar.current!.closest('.session-edit-body') ?? document.scrollingElement!;
+    return this.bar.current!.closest('.session-edit-body') ?? document.documentElement;
   }
 
   private textTop() {
@@ -74,7 +74,7 @@ export class HeldTop extends Component<Props> {
     column.style.paddingBottom = '';
     const scroller = this.scroller();
     if (target <= scroller.scrollHeight - scroller.clientHeight) return;
-    const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+    const top = scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top;
     const end = column.getBoundingClientRect().bottom - top + scroller.scrollTop + parseFloat(getComputedStyle(column.parentElement!).paddingBottom);
     column.style.paddingBottom = `${Math.max(0, target + scroller.clientHeight - end)}px`;
   }

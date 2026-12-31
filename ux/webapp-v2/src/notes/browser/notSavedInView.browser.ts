@@ -168,3 +168,25 @@ test('Keep my version stays where it first shows as the note opens, so a press o
 
   expect(await again.page.evaluate(() => [...new Set((window as unknown as { tops: number[] }).tops)])).toHaveLength(1);
 });
+
+test('the tools stay where they are as the note saves and stops saving', async ({ tabs }) => {
+  const { b, stop } = await openTwo(tabs, kinds[0]!, 80);
+  await b.editor.getByText('Line 80').click();
+  const options = b.page.getByRole('button', { name: 'Note options' });
+  await expect(options).toBeVisible();
+  const row = async () => {
+    const [tools, menu] = [await b.page.getByRole('toolbar', { name: 'Formatting' }).boundingBox(), await options.boundingBox()];
+    return { from: menu!.x - tools!.x, down: menu!.y - tools!.y };
+  };
+  const saved = await row();
+
+  await b.test('freeze');
+  await b.page.keyboard.type('!');
+  await expect(b.status).toHaveText('Saving…');
+  expect(await row()).toEqual(saved);
+  await b.test('thaw');
+  await expect(b.status).toHaveText('Saved');
+  await stop();
+  await expect(b.status).toHaveText('Not saved');
+  expect(await row()).toEqual(saved);
+});
