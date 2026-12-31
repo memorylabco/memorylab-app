@@ -866,6 +866,20 @@ describe('applying the answer to a page', () => {
     await waitFor(() => expect(app.document('p1')?.content).toEqual(expected), saved);
     expect(() => getSchema([StarterKit]).nodeFromJSON(app.document('p1')!.content).check()).not.toThrow();
   });
+
+  it('keeps a table, which a page holds as code', async () => {
+    const table = { type: 'codeBlock', attrs: { language: 'markdown' }, content: [{ type: 'text', text: '| War | Years |\n| --- | --- |\n| First | 264-241 BC |' }] };
+    const app = open('/pages/p1', aPage(doc(paragraph('Rome fought three wars.'), table, paragraph('Carthage lost.'))), ({ selected }) =>
+      selected.replace(' three wars', '').replace('Carthage', 'It'),
+    );
+    const user = await selectAcross(await pageEditor(), 'Rome', 'Carthage');
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    await waitFor(async () => expect(within(await prompt()).getByRole('button', { name: 'Replace' })).toBeEnabled());
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('p1')?.content).toEqual(doc(paragraph('Rome fought.'), table, paragraph('It lost.'))), saved);
+  }, 15000);
 });
 
 describe('dismissing the answer', () => {

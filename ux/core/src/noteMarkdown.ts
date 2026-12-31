@@ -178,6 +178,22 @@ export function tableLength(lines: string[], at: number): number {
   return end - at;
 }
 
+/** The text of each cell in a markdown table's rows, without the row under its header. */
+export const tableCells = (table: string): string[][] =>
+  table
+    .split('\n')
+    .filter((_, row) => row !== 1)
+    .map((row) =>
+      row
+        .trim()
+        // An escaped bar is part of a cell.
+        .replace(/\\\|/g, '\u0000')
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map((cell) => cell.replace(/\u0000/g, '|').trim()),
+    );
+
 const NUMBER = /^\d+\.\s+/;
 // Two spaces would put the number in a bullet above it.
 const NUMBER_BELOW = /^ ?\d+\.\s+/;
