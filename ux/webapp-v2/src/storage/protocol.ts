@@ -11,6 +11,8 @@ export type SyncSettings = {
   everyMs?: number;
   /** How long a sign-out or an account deletion waits for a request already sent before giving up on it. */
   lastRequestWaitMs?: number;
+  /** How long syncing fails, while the browser is online, before v2 says it can't sync. */
+  failingAfterMs?: number;
 };
 
 export type ToWorker =
@@ -19,8 +21,9 @@ export type ToWorker =
   | { kind: 'visibility'; visible: boolean }
   | { kind: 'account'; userId: string | null }
   | ({ kind: 'token'; id: string } & ({ token: string } | { error: string }))
-  // The page's connection came back.
   | { kind: 'sync' }
+  // The browser went offline or came back.
+  | { kind: 'connection' }
   | { kind: 'test'; id: string; action: TestAction };
 
 export type ToPage =

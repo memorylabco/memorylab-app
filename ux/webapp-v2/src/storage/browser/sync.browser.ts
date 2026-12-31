@@ -251,3 +251,54 @@ test("a write to the Study AI's checkpoints starts no sync, as sync never sends 
   await a.write('createNote', 'alice', 'n1', note('A note'));
   await expect.poll(() => !!api.server.get('n1')).toBe(true);
 });
+
+test('every tab says it cannot sync once the server has failed for a while, edits unsent or not, and Synced once it answers', async ({ api, tabs }) => {
+  const options = { token: 'token-a', syncEveryMs: 300, failingAfterMs: 1000 };
+  const a = await tabs.openApp('/notes', options);
+  await a.holds();
+  const b = await tabs.openApp('/notes', { ...options, hidden: true });
+  const state = (tab: typeof a) => tab.page.getByRole('banner');
+  await expect(state(a)).toContainText('Synced');
+  await expect(state(b)).toContainText('Synced');
+
+  api.fails = true;
+  for (const tab of [a, b]) await expect(state(tab)).toContainText('Can’t sync · saved on this device');
+  await b.write('createNote', 'alice', 'n1', note('Written while syncing fails'));
+  await wait(1000);
+  for (const tab of [a, b]) await expect(state(tab)).toContainText('Can’t sync · saved on this device');
+
+  api.fails = false;
+  for (const tab of [a, b]) await expect(state(tab)).toContainText('Synced');
+  expect(api.server.get('n1')?.title).toBe('Written while syncing fails');
+});
+
+test('losing the connection for a moment starts the wait before a tab says it cannot sync again', async ({ api, tabs }) => {
+  const a = await tabs.openApp('/notes', { token: 'token-a', syncEveryMs: 300, failingAfterMs: 4000 });
+  await a.holds();
+  const state = a.page.getByRole('banner');
+  await expect(state).toContainText('Synced');
+  api.fails = true;
+  await expect(state).toContainText('Can’t sync · saved on this device', { timeout: 15_000 });
+
+  await a.page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await a.online();
+
+  await expect(state).toContainText('Synced', { timeout: 3000 });
+  await expect(state).toContainText('Can’t sync · saved on this device', { timeout: 15_000 });
+});
+
+test('a tab out of view still lets the database file go after the browser goes offline', async ({ api, tabs }) => {
+  const a = await tabs.open({ token: 'token-a' });
+  await a.holds();
+  await expect(a.finished).toHaveText('true');
+  await a.setVisible(false);
+  const open = async () => (await a.test('status')).open;
+  await expect.poll(open).toBe(false);
+  const before = api.received.length;
+
+  await a.page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await wait(500);
+
+  await expect.poll(open).toBe(false);
+  expect(api.received.length).toBe(before);
+});

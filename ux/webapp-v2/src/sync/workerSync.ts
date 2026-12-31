@@ -2,12 +2,13 @@ import { syncContent, type Database, type Request } from '@memorylab/storage';
 
 import { isHalted } from '../storage/accounts';
 import type { SyncSettings } from '../storage/protocol';
-import { finishFirstSync } from './syncStatus';
+import { clearSyncFailures, finishFirstSync, syncFailed } from './syncStatus';
 
 // The most /sync/pull sends at once.
 const pullBatchSize = 500;
 const defaultEveryMs = 60_000;
 const defaultLastRequestWaitMs = 10_000;
+const defaultFailingAfterMs = 60_000;
 
 type Hold = { lost: boolean };
 
@@ -26,7 +27,12 @@ export type SyncHost = {
 /** Syncs the account's content from the tab holding the database, one run at a time. */
 export function workerSync(
   host: SyncHost,
-  { contentApiUrl, everyMs = defaultEveryMs, lastRequestWaitMs = defaultLastRequestWaitMs }: SyncSettings,
+  {
+    contentApiUrl,
+    everyMs = defaultEveryMs,
+    lastRequestWaitMs = defaultLastRequestWaitMs,
+    failingAfterMs = defaultFailingAfterMs,
+  }: SyncSettings,
 ) {
   let userId: string | undefined;
   // Moves on whenever the sync under way must stop writing.
@@ -34,7 +40,10 @@ export function workerSync(
   let running: Promise<void> | undefined;
   let again = false;
   let timer: ReturnType<typeof setInterval> | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
   let inFlight: AbortController | undefined;
+  // When the browser last went offline or came back.
+  let connectionChangedAt = 0;
   // How many sign-outs or account deletions are halting each account, until their writes record the halt or give it up.
   const halting = new Map<string, number>();
 
@@ -61,13 +70,39 @@ export function workerSync(
     if (!db || stopped() || halting.has(user) || isHalted(db, user)) return;
     const controller = (inFlight = new AbortController());
     host.busy(true);
+    // A request can wait minutes for an answer before it fails.
+    let gotNowhereSince = Date.now();
+    const stored = () => {
+      gotNowhereSince = Date.now();
+      host.stored();
+    };
     try {
-      await syncContent(db, user, request(controller.signal), { stopped, stored: host.stored, pullBatchSize });
-      if (!stopped() && finishFirstSync(db, user)) host.stored();
+      await syncContent(db, user, request(controller.signal), { stopped, stored, pullBatchSize });
+      if (stopped()) return;
+      const finished = finishFirstSync(db, user);
+      if (clearSyncFailures(db, user) || finished) host.stored();
     } catch {
       // A failed sync leaves its changes pending for the next one.
+      if (!stopped()) failed(db, user, gotNowhereSince);
     } finally {
       host.busy(false);
+    }
+  }
+
+  function failed(db: Database, user: string, gotNowhereSince: number) {
+    clearTimeout(retry);
+    try {
+      if (!navigator.onLine) {
+        if (clearSyncFailures(db, user)) host.stored();
+        return;
+      }
+      const { since, changed } = syncFailed(db, user, Math.max(gotNowhereSince, connectionChangedAt), failingAfterMs);
+      if (changed) host.stored();
+      const left = since + failingAfterMs - Date.now();
+      // The timer's own syncs can miss the moment by most of a minute.
+      if (left > 0) retry = setTimeout(() => host.whenAwake(sync), left);
+    } catch {
+      // A disk that is full or failing can refuse this record too.
     }
   }
 
@@ -87,6 +122,22 @@ export function workerSync(
     });
   }
 
+  /** Forgets the failures before the browser went offline or came back, which say nothing of the server. */
+  async function connectionChanged() {
+    connectionChangedAt = Date.now();
+    clearTimeout(retry);
+    const held = host.hold();
+    const user = userId;
+    if (!held || !user) return;
+    const db = await host.open(held).catch(() => undefined);
+    if (!db || held.lost) return;
+    try {
+      if (clearSyncFailures(db, user)) host.stored();
+    } catch {
+      // The next sync that works forgets them.
+    }
+  }
+
   function stop() {
     generation++;
     inFlight?.abort();
@@ -94,6 +145,7 @@ export function workerSync(
 
   return {
     sync,
+    connectionChanged,
     setUser(next: string | undefined) {
       if (next !== userId) stop();
       userId = next;
@@ -107,6 +159,7 @@ export function workerSync(
     released() {
       clearInterval(timer);
       timer = undefined;
+      clearTimeout(retry);
       stop();
     },
     /**

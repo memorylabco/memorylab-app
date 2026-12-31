@@ -60,6 +60,7 @@ export async function startContentApi({ userId, upstream }: { userId: string; up
       letThrough();
     });
     if (api.offline) return req.socket.destroy();
+    if (api.fails) return reply(res, 500);
     if (typeof token !== 'string' || !accepted.has(token)) return reply(res, 401);
 
     inFlight++;
@@ -110,6 +111,8 @@ export async function startContentApi({ userId, upstream }: { userId: string; up
     server,
     received,
     offline: false,
+    /** Makes every request fail, as when the server is down. */
+    fails: false,
     /** Makes `/account/delete` fail, as when the server can't delete the account. */
     deleteFails: false,
     accept(...tokens: string[]) {

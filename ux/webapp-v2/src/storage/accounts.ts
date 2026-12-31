@@ -1,7 +1,7 @@
 import { removeUserData, type Database } from '@memorylab/storage';
 import { sql } from 'drizzle-orm';
 
-import { forgetFirstSync, syncStatus } from '../sync/syncStatus';
+import { forgetSyncs, syncStatus } from '../sync/syncStatus';
 
 // A halted account neither syncs nor takes writes in this browser, whichever tab holds the database: a signed-out one
 // until a page signs it in again, and one being deleted until each deletion under way has ended.
@@ -51,7 +51,7 @@ export function isHalted(db: Database, userId: string): boolean {
 export function removeAccount(db: Database, userId: string, { ifSent = false }: { ifSent?: boolean } = {}): boolean {
   if (ifSent && syncStatus(db, userId).unsent > 0) return false;
   removeUserData(db, userId);
-  forgetFirstSync(db, userId);
+  forgetSyncs(db, userId);
   db.run(sql`insert into signed_out_accounts (user_id, at) values (${userId}, ${Date.now()})
     on conflict (user_id) do update set at = excluded.at`);
   return true;
