@@ -89,6 +89,9 @@ export const ArchiveIcon = (props: IconProps) => (
 );
 export const DashIcon = (props: IconProps) => <StrokeIcon paths={['M5 12h14']} {...props} />;
 export const NoteIcon = (props: IconProps) => <StrokeIcon size={18} paths={['M6 3h9l4 4v14H6z', 'M9 12h7M9 16h5']} {...props} />;
+export const MergeIcon = (props: IconProps) => (
+  <StrokeIcon paths={['M8 6l4-4 4 4', 'M12 2v10.3a4 4 0 0 1-1.2 2.9L4 22', 'M20 22l-5-5']} {...props} />
+);
 export const TrashIcon = (props: IconProps) => (
   <StrokeIcon paths={['M4 7h16', 'M10 11v6M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3']} {...props} />
 );

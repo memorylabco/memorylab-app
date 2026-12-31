@@ -26,6 +26,16 @@ import { useLinkSuggestions } from './useLinkSuggestions';
 
 export type DeckOption = { id: string; title: string; color?: string };
 
+/** What a banner can read of the form. */
+export type NoteFormState = {
+  /** Whether the form holds changes to the note it opened with, a card or dictation still being written included. */
+  edited: boolean;
+  /** The note's fields as written in the form, or none while it can't be saved. */
+  fields(): Promise<NoteFields | undefined>;
+  /** Tells the form the fields it last gave were saved, so changes count from them. */
+  saved(): void;
+};
+
 type Props = {
   heading: string;
   /** The note's id, once it has one. */
@@ -36,6 +46,10 @@ type Props = {
   knownTags: string[];
   onSave(fields: NoteFields): void | Promise<void>;
   onClose(): void;
+  /** Shown above the deck, such as an offer to merge the note into another. */
+  banner?: (form: NoteFormState) => ReactNode;
+  /** Keeps Save disabled, as for a note deleted while it was open. */
+  saveDisabled?: boolean;
   /** Shown below the cards, such as an existing note's archive and delete. */
   footer?: ReactNode;
   /** Files a new note in a deck and tags it as the AI suggests while online, asking first under Copilot, suggests links, and says when AI is off. */
@@ -53,6 +67,8 @@ export function NoteForm({
   knownTags,
   onSave,
   onClose,
+  banner,
+  saveDisabled = false,
   footer,
   suggestions = false,
   askToDiscard = false,
@@ -62,6 +78,9 @@ export function NoteForm({
   const editor = useRef<NoteEditorHandle>(null);
   const aboveKeyboard = useKeyboardLift();
   const [draft, setDraft] = useState(initial);
+  // What the form last saved or opened with: a note synced while open changes `initial`, not what the form holds.
+  const [saved, setSaved] = useState(initial);
+  const given = useRef<NoteDraft | null>(null);
   const gate = useAiGate(suggestions);
   const links = useLinkSuggestions(suggestions && gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
@@ -162,6 +181,21 @@ export function NoteForm({
   };
 
   const missing = (['flashcard', 'cloze'] as const).filter((kind) => !draft[kind]);
+  const form: NoteFormState = {
+    edited:
+      JSON.stringify(noteFields(draft)) !== JSON.stringify(noteFields(saved)) ||
+      cardWritten ||
+      dictation.listening ||
+      dictation.heard.trim() !== '',
+    fields: async () => {
+      if (!editor.current || dictation.listening) return undefined;
+      given.current = { ...draft, content: await editor.current.getMarkdown() };
+      return canSave(given.current) ? noteFields(given.current) : undefined;
+    },
+    saved: () => {
+      if (given.current) setSaved(given.current);
+    },
+  };
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
@@ -183,7 +217,7 @@ export function NoteForm({
             <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
               {heading}
             </Text>
-            <PillButton label="Save" disabled={!canSave(draft) || dictation.listening || saving} onPress={save} />
+            <PillButton label="Save" disabled={saveDisabled || !canSave(draft) || dictation.listening || saving} onPress={save} />
           </View>
           {gate.offline && (
             <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: colors.chip }]}>
@@ -207,6 +241,7 @@ export function NoteForm({
                 Memory Lab couldn’t save this note. Try again.
               </Text>
             )}
+            {banner?.(form)}
             <View style={styles.deckRow}>
               <Text style={[styles.label, styles.deckLabel, { color: colors.secondary }]}>Deck</Text>
               <PillButton
