@@ -32,7 +32,6 @@ import { shortcutKeyLabel } from '../frame/shortcuts';
 import { useStorage } from '../storage/StorageProvider';
 import { useUnsavedText } from '../update/typedText';
 import type { OpenQuiz } from './QuizProvider';
-import { quizSaved } from './record';
 import './Quiz.css';
 
 const ICONS: Record<AnswerPoint['kind'], string> = { got: '✓', missed: '!', wrong: '✕', so: '→', info: '→' };
@@ -232,8 +231,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
     );
     saved.current = saving;
     saving.then(
-      (threadId) => {
-        quizSaved(threadId);
+      () => {
         setSaveFailed(false);
         setKept(true);
       },

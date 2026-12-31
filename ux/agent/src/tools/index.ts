@@ -14,7 +14,7 @@ export function agentTools(context: AgentContext) {
 
 /** The tools the model is offered where a new note is only drafted, none of which change the user's content. */
 export function draftingTools(context: AgentContext, drafted: (id: string) => boolean) {
-  return [...readTools(context), relatedNotesTool(context), draftNote(context, drafted)];
+  return [...readTools(context), relatedNotesTool(context), draftNote(context, drafted), startQuiz];
 }
 
 /** The tools that change the user's content, which wait for the user to approve each call. */

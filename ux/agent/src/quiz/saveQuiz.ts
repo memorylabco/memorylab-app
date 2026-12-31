@@ -1,6 +1,18 @@
 import type { StudyAgent } from '../agent';
 import type { QuizRecord } from './types';
 
+type Listener = (threadId: string) => void;
+
+const listeners = new Set<Listener>();
+
+/** Tells an open Study AI that a quiz was saved in a thread, which it may be showing. */
+export function onQuizSaved(listener: Listener) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 type Saver = {
   /** Loads the agent, and LangChain with it. */
   agent(): Promise<Pick<StudyAgent, 'createThread' | 'recordQuiz'>>;
@@ -39,6 +51,7 @@ export function quizThread({ agent, threadId, after }: Saver) {
             throw error;
           });
           await study.recordQuiz(id, record, ask);
+          for (const listener of listeners) listener(id);
           return id;
         });
       return saving;

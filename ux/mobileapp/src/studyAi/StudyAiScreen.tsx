@@ -5,7 +5,7 @@ import { editedAtOf } from '@memorylab/core';
 import { allNotes, getDocument, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { appendWords } from '@/capture/draft';
@@ -19,6 +19,7 @@ import { barText, useLargeText } from '@/components/largeText';
 import { Notices } from '@/components/Notices';
 import { largestScale, Text } from '@/components/Text';
 import { QuizResult } from '@/quiz/QuizResult';
+import { quizOn } from '@/quiz/quizOn';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
@@ -62,7 +63,10 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const left = useWritingLeft<MessageWriting>(place);
   const draftLeftIn = useContent(threadWithDraftLeft);
   const [goOnIn] = useState((over ? undefined : draftLeftIn) ?? left?.threadId);
-  const ai = useStudyAi(goOnIn, over);
+  const ai = useStudyAi(goOnIn, over, (scope, thread) => {
+    Keyboard.dismiss();
+    router.push(quizOn(scope, thread));
+  });
   const reading = useOpenDocument(over);
   const unfinishedNote = useContent(noteLeft);
   const offline = useConnectivity() === 'offline';

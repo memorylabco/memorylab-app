@@ -32,12 +32,14 @@ function noteItem(doc: ContentDocument): MaterialItem {
 const isNote = (doc: ContentDocument | undefined): doc is ContentDocument =>
   doc?.contentType === 'note' && doc.isArchived !== true && doc._deleted !== true;
 
-function withShown(doc: ContentDocument, shown: Shown | undefined): ContentDocument {
-  return shown?.id === doc.id ? { ...doc, title: shown.title, content: shown.content } : doc;
+const shownOf = (doc: ContentDocument, shown: Shown[]) => shown.find((open) => open.id === doc.id);
+
+function withShown(doc: ContentDocument, shown: Shown[]): ContentDocument {
+  return { ...doc, ...shownOf(doc, shown) };
 }
 
-function pageText(doc: ContentDocument, shown: Shown | undefined) {
-  const content = shown?.id === doc.id ? shown.content : pageContentText(doc.content);
+function pageText(doc: ContentDocument, shown: Shown[]) {
+  const content = shownOf(doc, shown)?.content ?? pageContentText(doc.content);
   return pagePlainText(content);
 }
 
@@ -109,7 +111,7 @@ function named(db: Database, userId: string, wanted: { id?: string; title: strin
 }
 
 /** What a quiz on the scope covers, or null when it covers nothing to ask about. */
-export function quizMaterial(db: Database, userId: string, scope: QuizScope, shown?: Shown): QuizMaterial | null {
+export function quizMaterial(db: Database, userId: string, scope: QuizScope, shown: Shown[] = []): QuizMaterial | null {
   const asked = 'total' in scope && scope.total ? Math.min(Math.max(scope.total, 1), MAX_CHAT_QUESTIONS) : undefined;
   switch (scope.kind) {
     case 'note': {
@@ -125,14 +127,15 @@ export function quizMaterial(db: Database, userId: string, scope: QuizScope, sho
       return fromNotes(db, userId, titled(deck, 'Untitled deck'), sample(docs, MAX_ITEMS), asked);
     }
     case 'notes': {
-      return fromNotes(db, userId, scope.topic.trim() || 'Your notes', named(db, userId, scope.notes).slice(0, MAX_ITEMS), asked);
+      const docs = named(db, userId, scope.notes).slice(0, MAX_ITEMS);
+      return fromNotes(db, userId, scope.topic.trim() || 'Your notes', docs.map((doc) => withShown(doc, shown)), asked);
     }
     case 'page': {
       const page = getDocument(db, userId, scope.pageId);
       if (page?.contentType !== 'page' || page._deleted) return null;
       const content = pageText(page, shown).slice(0, ITEM_LENGTH);
       if (!content) return null;
-      const title = (shown?.id === page.id ? shown.title : text(page.title)).trim() || 'Untitled page';
+      const title = (shownOf(page, shown)?.title ?? text(page.title)).trim() || 'Untitled page';
       const items: MaterialItem[] = [{ id: page.id, kind: 'page', title, content }];
       return { title, from: 'from the page', count: asked ?? 4, items, others: otherNotes(db, userId, items, []) };
     }
