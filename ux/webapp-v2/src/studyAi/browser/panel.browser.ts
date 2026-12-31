@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
 import { expect, test, type AppTab } from '../../storage/browser/fixtures';
 import { fakeAiRoute } from './fakeAiRoute';
@@ -18,15 +18,22 @@ async function askAll(tab: AppTab, ai: Awaited<ReturnType<typeof fakeAiRoute>>, 
   }
 }
 
-test('what is typed as Study AI opens goes in its box, and is asked once Study AI has loaded', async ({ api, context, tabs }) => {
-  api.accept(TOKEN);
-  const ai = await fakeAiRoute(context, TOKEN);
+/** Keeps Study AI's agent from loading until the function returned is called. */
+async function holdAgent(context: BrowserContext) {
   let load!: () => void;
   const loading = new Promise<void>((resolve) => (load = resolve));
   await context.route('**/assets/session-*.js', async (route) => {
+    const response = await route.fetch();
     await loading;
-    await route.continue();
+    await route.fulfill({ response });
   });
+  return load;
+}
+
+test('what is typed as Study AI opens goes in its box, and is asked once Study AI has loaded', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const load = await holdAgent(context);
   const tab = await tabs.openApp('/', { token: TOKEN });
   await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
   await expect(box(tab.page)).toBeFocused();
@@ -88,4 +95,57 @@ test('text selected in a note before Study AI opens can still be explained, with
 
   await expect(box(note.page)).toBeFocused();
   await expect(panel(note.page).getByRole('button', { name: 'Explain the selection' })).toBeVisible();
+});
+
+test('a question asked before Study AI has loaded is about the note open then, not one opened since', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const seed = await tabs.openApp('/', { token: TOKEN });
+  await seed.holds();
+  await seed.write('createNote', 'alice', 'one', { title: 'Cristae', content: 'Folds inside. See [[two|Ribosomes]].', tags: [], topicId: null, isArchived: false });
+  await seed.write('createNote', 'alice', 'two', { title: 'Ribosomes', content: 'They build proteins.', tags: [], topicId: null, isArchived: false });
+  const load = await holdAgent(context);
+  const tab = await tabs.openApp('/notes/one', { token: TOKEN });
+  await expect(tab.title).toHaveValue('Cristae');
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await box(tab.page).fill('What is this?');
+  await box(tab.page).press('Enter');
+  await expect(panel(tab.page).getByRole('log')).toContainText('What is this?');
+
+  await tab.page.getByRole('link', { name: /^All notes/ }).first().click();
+  await expect(tab.title).toHaveCount(0);
+  ai.reply('Folds.');
+  load();
+
+  await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('Folds.');
+  expect(ai.stream()[0]!.body.messages.at(-1)!.content).toContain('[Cristae] (note, id: one)');
+});
+
+test('a question asked before Study AI loaded can be asked again when the connection had dropped by then', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const load = await holdAgent(context);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await box(tab.page).fill('Why do cristae matter?');
+  const requested = tab.page.waitForResponse('**/assets/session-*.js');
+  await box(tab.page).press('Enter');
+  await tab.page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    window.dispatchEvent(new Event('offline'));
+  });
+  await expect(panel(tab.page).getByRole('heading', { name: 'Study AI needs a connection' })).toBeVisible();
+  load();
+  await requested;
+  await tab.page.waitForTimeout(500);
+
+  await tab.page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+    window.dispatchEvent(new Event('online'));
+  });
+  ai.reply('More room.');
+  await panel(tab.page).getByRole('button', { name: 'Try again' }).click();
+
+  await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('More room.');
+  await expect(panel(tab.page).getByRole('log').getByText('Why do cristae matter?')).toHaveCount(1);
 });

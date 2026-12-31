@@ -1297,6 +1297,29 @@ describe('changes it proposes', () => {
     expect(within(panel()).getAllByRole('group', { name: 'Answer' })[1]).toHaveTextContent('Make a flashcard');
   });
 
+  it('offers only Copy under the reply to changes asked for after an explanation, which keeps its own actions', async () => {
+    openApp('/notes/naps', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const editor = await screen.findByRole('textbox', { name: 'Note' });
+    await within(editor).findByText('Short sleep.');
+    selectText(editor, 'Short sleep');
+    ai.reply(STREAM, streamReply({ content: 'A nap is brief.' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Explain the selection' }));
+    await within(panel()).findByRole('group', { name: 'Explanation' });
+    ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', addTags: ['rest'] }]));
+    await ask(user, 'Tag my sleep note');
+    ai.reply(STREAM, streamReply({ content: 'Tagged.' }));
+    await user.click(within(await card('1 change to review')).getByRole('button', { name: 'Apply 1 change' }));
+
+    const reply = await within(panel()).findByRole('group', { name: 'Answer' });
+    expect(reply).toHaveTextContent('Tagged.');
+    expect(within(reply).getAllByRole('button').map((action) => action.textContent || action.getAttribute('aria-label'))).toEqual(['Copy answer']);
+    const explanation = within(panel()).getByRole('group', { name: 'Explanation' });
+    expect(explanation).toHaveTextContent('A nap is brief.');
+    expect(within(explanation).getByRole('button', { name: 'Save as note' })).toBeInTheDocument();
+  });
+
   it('says nothing was changed when the changes could not be saved', async () => {
     const { db, userId, refuseNext } = openApp('/', seedSleep);
     const user = userEvent.setup();
