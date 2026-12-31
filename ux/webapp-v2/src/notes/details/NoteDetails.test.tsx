@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { revisionApp } from '../../revision/test/revisionApp';
+import { fakeAi } from '../../suggestions/test/fakeCaptureSuggest';
 import { putCaretAtEnd } from '../../test/caret';
 
 // What v1 stored for this input; the phone's capture test stores it too.
@@ -438,6 +439,54 @@ describe('the cards', () => {
     await waitFor(() => expect(app.stored('n1')).not.toHaveProperty('flashcard'));
     expect(app.stored('n1')?.cloze).toEqual(webStored.cloze);
     expect(within(panel).getByRole('heading', { name: 'Cards · 1' })).toBeInTheDocument();
+  });
+
+  it('open empty to be written by hand, the AI drafting none, on a note it could draft from', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria({ content: 'Mitochondria have two membranes, and the inner one folds into cristae.' });
+    const ai = fakeAi(app.firebase, {
+      flashcard: () => ({ front: 'What folds into cristae?', back: 'The inner membrane', hint: '' }),
+      cloze: () => ({ title: '', text: 'The inner membrane folds into {{cristae}}.', answers: ['cristae'] }),
+    });
+    app.open('/notes/n1');
+    const panel = await details();
+
+    await user.click(within(panel).getByRole('button', { name: 'Add flashcard' }));
+    let form = await within(panel).findByRole('form', { name: 'New flashcard' });
+    expect(within(form).getByRole('textbox', { name: 'Front' })).toHaveValue('');
+    expect(within(form).getByRole('textbox', { name: 'Back' })).toHaveValue('');
+    expect(within(form).queryByRole('button', { name: 'Redraft' })).toBeNull();
+    await user.click(within(form).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(panel).getByRole('button', { name: 'Add cloze' }));
+    form = await within(panel).findByRole('form', { name: 'New cloze' });
+    expect(within(form).getByRole('textbox', { name: 'Cloze text' })).toHaveValue('');
+    expect(within(form).queryByRole('button', { name: 'Redraft' })).toBeNull();
+
+    expect(ai.sent).toEqual([]);
+  });
+
+  it('offer no AI draft when edited', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria({
+      content: 'Mitochondria have two membranes, and the inner one folds into cristae.',
+      flashcard: webStored.flashcard,
+    });
+    const ai = fakeAi(app.firebase, {
+      flashcard: () => ({ front: 'What folds into cristae?', back: 'The inner membrane', hint: '' }),
+    });
+    app.open('/notes/n1');
+    const panel = await details();
+
+    await user.click(within(panel).getByRole('button', { name: 'Edit flashcard' }));
+    const form = await within(panel).findByRole('form', { name: 'Edit flashcard' });
+
+    expect(within(form).getByRole('textbox', { name: 'Front' })).toHaveValue(webStored.flashcard.front);
+    expect(within(form).queryByRole('button', { name: 'Redraft' })).toBeNull();
+    expect(ai.sent).toEqual([]);
   });
 
   it('come up in revision once added', async () => {
