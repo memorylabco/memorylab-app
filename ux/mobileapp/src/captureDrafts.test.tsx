@@ -749,14 +749,14 @@ describe('a new note saved within a few seconds of its last word', () => {
   });
 
   test.each([
-    ['deleted', (id: string) => void deleteDocument(db, user.id, id)],
-    ['archived', (id: string) => void archiveNote(db, user.id, id)],
+    ['it is deleted', (id: string) => void deleteDocument(db, user.id, id)],
+    ['it is archived', (id: string) => void archiveNote(db, user.id, id)],
     [
-      'rewritten',
+      'it is rewritten',
       (id: string) => void updateDocument(db, user.id, id, { content: 'The Peace of Westphalia ended the Thirty Years War in 1648.' }),
     ],
-    ['switched to Copilot for', () => setMode('copilot')],
-  ])('is left as it is when it is %s before the reply comes', async (_, change) => {
+    ['the person switches to Copilot', () => setMode('copilot')],
+  ])('is left as it is when %s before the reply comes', async (_, change) => {
     const reply = holdReply();
     await openCapture();
     await writeNote();
