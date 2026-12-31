@@ -4,19 +4,18 @@ import type { AgentContext } from '../context';
 import { NotADeckError, NotATopicError, NoteNotFoundError, ownDocument, signedInUser } from '../context';
 import { boolean, defineTool, idOrNull, string, stringOrNull, strings } from './define';
 import {
-  additionRefused,
   deckForModel,
   deckTaken,
   deckTitled,
   fieldsChanged,
   linksChecked,
-  newContent,
   tagsOf,
   titleOf,
   wrongDeck,
-  type Addition,
+  wrongNote,
   type NoteChange,
 } from './effects';
+import { newContent, textChanged, type NewText } from './noteText';
 
 const BULK_LIMIT = 500;
 
@@ -51,7 +50,8 @@ export function writeTools(context: AgentContext) {
 
   const createNote = defineTool<{ title: string; content: string; deckId: string | null; deckTitle: string | null; tags?: string[] }>(
     'create_note',
-    'Create a new note. Shows a review to the user before writing. ' +
+    'Create a new note, for when the user asks for a note. Shows a review to the user before writing. ' +
+      'To add a fact, a reminder, a list item or a table row to a note they name or have open, use update_note with add instead. ' +
       'When the user names a deck, call get_decks first and pass its id as deckId. ' +
       'The result says which deck the note is in, if any: tell the user that, not what they asked for.',
     {
@@ -89,57 +89,87 @@ export function writeTools(context: AgentContext) {
     ({ deckId, deckTitle }) => wrongDeck(context, deckId, deckTitle),
   );
 
-  const updateNote = defineTool<Omit<NoteChange, 'isArchived'> & { id: string; add?: Addition }>(
+  const updateNote = defineTool<Omit<NoteChange, 'isArchived' | 'content'> & NewText & { id: string }>(
     'update_note',
-    "Update an existing note's title, content, or tags. " +
-      "To add to a note's text, use add: it keeps the rest of the note, however long. " +
+    "Update an existing note's title, text, or tags. " +
+      'To change, correct, delete or move words the note has, use replace, which takes the old words out. ' +
+      'To put in something new and keep all the note has, use add. ' +
+      'Both leave the rest of the note as it is, however long. ' +
       'Use addTags/removeTags for tag changes — no need to know existing tags upfront. ' +
       'To move a note to a different deck, use move_note instead. ' +
-      'Shows a review to the user before writing.',
+      'Shows a review to the user before writing. ' +
+      'The result says which words were taken out and put in: tell the user that, not what they asked for.',
     {
       type: 'object',
       properties: {
         id: string('Note id'),
         title: string('New title, omit to leave unchanged'),
-        content: string(
-          "The note's whole new text, for changes that add can't make. It replaces all of the note, so read it with get_notes_by_id first. Omit to leave unchanged",
-        ),
+        replace: {
+          type: 'array',
+          minItems: 1,
+          description:
+            'Words in the note to change, correct or delete. For "change X to Y", old is X and new is Y. ' +
+            'To move words, take them out here with new "", and put them in with add',
+          items: {
+            type: 'object',
+            properties: {
+              old: string(
+                'The words to take out, copied exactly from the note, with enough around them to be in it only once. ' +
+                  'Take the whole phrase that changes: "twenty minutes", not "twenty", to say half an hour',
+              ),
+              new: string('What goes in their place, or "" to delete them. To put text in without taking any out, use add instead'),
+              all: boolean('true only to change every place the note has them'),
+            },
+            required: ['old', 'new'],
+            additionalProperties: false,
+          },
+        },
         add: {
           type: 'object',
-          description: 'Text to add to the note, which keeps all it has. Not with content',
+          description: 'New text for the note, which keeps all it has. Never a corrected copy of words it has: the old ones would stay',
           properties: {
             text: string('Only the new text, in markdown'),
-            after: string('Words copied exactly from the note, which the new text goes right after. Omit to add at the end'),
+            where: { type: 'string', enum: ['end', 'start', 'after', 'before'], description: 'The end or start of the note, or right after or before words it has, as for a line of a list or table' },
+            words: string('With after or before, the words the text goes beside, copied exactly from the note'),
           },
-          required: ['text'],
+          required: ['text', 'where'],
           additionalProperties: false,
         },
+        content: string(
+          "The note's whole new text, only to rewrite most of it. It replaces all of the note, so read it with get_notes_by_id first. Not with replace or add",
+        ),
         addTags: strings(`Tags to add — ${tagGuidance}`),
         removeTags: strings('Tags to remove'),
       },
       required: ['id'],
     },
-    async ({ id, content: whole, add, ...change }) => {
+    async ({ id, content, replace, add, ...change }) => {
       const doc = await ownDocument(context, id, 'note');
       if (!doc) throw new NoteNotFoundError(id);
-      const content = newContent(doc, { content: whole, add });
-      const links = content === undefined ? undefined : await linksChecked(context, content, doc.content);
+      const text = newContent(doc, { content, replace, add });
+      const links = text === undefined ? undefined : await linksChecked(context, text, doc.content);
       const changes = fieldsChanged(doc, { ...change, content: links?.content });
       if (Object.keys(changes).length > 0) await storage.write('updateDocument', doc.userId, id, changes);
       const note = { ...doc, ...changes } as typeof doc;
       return JSON.stringify({
         title: titleOf(note),
         changed: Object.keys(changes),
+        ...(changes.content === undefined ? {} : textChanged(String(doc.content ?? ''), String(changes.content))),
         deck: deckForModel(await deckTitled(context, note.topicId)),
         tags: tagsOf(note),
         ...linksToNoNote(links?.toNoNote ?? []),
       });
     },
-    async ({ id, content, add }) => {
-      if (!add) return undefined;
-      if (content !== undefined) return "Give add or content, not both: content already has the note's whole new text.";
+    async ({ id, ...text }) => {
+      if (!text.replace && !text.add) return undefined;
       const doc = await ownDocument(context, id, 'note');
-      return doc ? additionRefused(String(doc.content ?? ''), add) : new NoteNotFoundError(id).message;
+      if (!doc) return new NoteNotFoundError(id).message;
+      try {
+        newContent(doc, text);
+        return undefined;
+      } catch (error) {
+        return (error as Error).message;
+      }
     },
   );
 
@@ -194,9 +224,14 @@ export function writeTools(context: AgentContext) {
     required: ['id'],
   };
 
+  const misnamed = async ({ id, title }: { id: string; title?: string }) => {
+    const doc = await ownDocument(context, id, 'note');
+    return doc && wrongNote(doc, title);
+  };
+
   const archiveNote = defineTool<{ id: string; title?: string }>(
     'archive_note',
-    'Archive a note (soft delete, recoverable). Shows a review to the user before writing.',
+    'Archive a whole note (soft delete, recoverable), never part of one: update_note takes an entry or a section out of a note. Shows a review to the user before writing.',
     noteTitle,
     async ({ id }) => {
       const doc = await ownDocument(context, id, 'note');
@@ -205,11 +240,12 @@ export function writeTools(context: AgentContext) {
       await storage.write('archiveNote', doc.userId, id);
       return JSON.stringify({ title: titleOf(doc), archived: true });
     },
+    misnamed,
   );
 
   const deleteNote = defineTool<{ id: string; title?: string }>(
     'delete_note',
-    'Permanently delete a note. Shows a review to the user before writing.',
+    'Permanently delete a whole note, never part of one: update_note takes words, a section or an entry out of a note. Shows a review to the user before writing.',
     noteTitle,
     async ({ id }) => {
       const doc = await ownDocument(context, id, 'note');
@@ -217,6 +253,7 @@ export function writeTools(context: AgentContext) {
       await storage.write('deleteDocument', doc.userId, id);
       return JSON.stringify({ title: titleOf(doc), deleted: true });
     },
+    misnamed,
   );
 
   const createTopic = defineTool<{ title: string }>(
