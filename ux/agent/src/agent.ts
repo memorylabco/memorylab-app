@@ -82,6 +82,8 @@ const TOOL_STATUS: Record<string, string> = {
 
 const MAX_QUIZ_QUESTIONS = 20;
 
+const NO_REPLY = 'Agent failed to generate a response';
+
 const normalizeQuestion = (text: string) =>
   text.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -154,7 +156,11 @@ export function createStudyAgent(
       emitToken,
       config.signal,
     );
-    if (!toolCalls?.length) return { messages: [new AIMessage({ content })] };
+    if (!toolCalls?.length) {
+      // Kept, an empty reply would end the thread's turn. A drafting turn's drafts show with its reply, even an empty one.
+      if (!content.trim() && !drafting) throw new Error(NO_REPLY);
+      return { messages: [new AIMessage({ content })] };
+    }
     return {
       messages: [
         new AIMessage({
@@ -548,7 +554,7 @@ export function createStudyAgent(
       };
       const result = await run(input, threadId, options.tags ?? [], options);
       const reply = await finish(threadId, result, options.onToken);
-      if (reply === undefined) throw new Error('Agent failed to generate a response');
+      if (reply === undefined) throw new Error(NO_REPLY);
       return reply;
     },
 

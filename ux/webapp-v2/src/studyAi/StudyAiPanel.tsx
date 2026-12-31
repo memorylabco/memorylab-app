@@ -208,18 +208,20 @@ function NoAnswer({ unanswered, online }: { unanswered: Unanswered; online: bool
   return (
     <>
       {unanswered.text && <div className="study-ai-user">{unanswered.text}</div>}
-      <div role="alert" className="study-ai-unanswered">
-        <p className="study-ai-failed">
-          {unanswered.saving
-            ? 'Study AI was cut off as it saved your changes. Check your notes before you ask again.'
-            : 'Study AI couldn’t answer.'}
-        </p>
-        {unanswered.again && (
-          <Button size="sm" disabled={!online} onClick={unanswered.again}>
-            Try again
-          </Button>
-        )}
-      </div>
+      {online && (
+        <div role="alert" className="study-ai-unanswered">
+          <p className="study-ai-failed">
+            {unanswered.saving
+              ? 'Study AI was cut off as it saved your changes. Check your notes before you ask again.'
+              : 'Study AI couldn’t answer.'}
+          </p>
+          {unanswered.again && (
+            <Button size="sm" onClick={unanswered.again}>
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
     </>
   );
 }
