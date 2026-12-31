@@ -13,6 +13,7 @@ import { CheckIcon, PageIcon, PlusIcon } from '../components/icons';
 import { months } from '../decks/deckRows';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
 import { shortTitle, useToast } from '../components/Toast';
+import { ImagesLeftOut } from '../editor/imagesLeftOut';
 import { showDocument } from '../editor/noteMarkdown';
 import { drawAtOnce, DrawAtOnceLink } from '../frame/DrawAtOnceLink';
 import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameData';
@@ -237,7 +238,12 @@ function PageForm({
   });
 
   const editor = useEditor({
-    extensions: [...pageExtensions, AskSelection, Placeholder.configure({ placeholder: 'Start writing' })],
+    extensions: [
+      ...pageExtensions,
+      AskSelection,
+      ImagesLeftOut.configure({ place: 'Pages', onLeftOut: (message) => toast.show({ title: message }) }),
+      Placeholder.configure({ placeholder: 'Start writing' }),
+    ],
     content: pageContentOf(initial.content) as Content,
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
