@@ -621,6 +621,60 @@ describe('a new note you leave before it is filed', () => {
     expect(ai.sent).toHaveLength(1);
   });
 
+  /** Keeps every read of one kind from starting until released. */
+  const holdRead = (app: App, name: string) => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const read = app.storage.read as (asked: string, ...args: unknown[]) => Promise<unknown>;
+    vi.spyOn(app.storage, 'read').mockImplementation((async (asked: string, ...args: unknown[]) => {
+      if (asked === name) await held;
+      return read(asked, ...args);
+    }) as App['storage']['read']);
+    return release;
+  };
+  const leaveAtOnce = async (user: User) => {
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument());
+  };
+
+  it.each(['decks', 'topics', 'tags', 'aiMode'] as const)('is filed though you left before your %s had been read', async (name) => {
+    const user = setup();
+    const { app, ai, cells, newNote } = autopilot();
+    const release = holdRead(app, name);
+    const { id } = newNote();
+    await writeNote(user);
+    await waitFor(() => expect(id()).not.toBe('new'));
+    const noteId = id();
+
+    await leaveAtOnce(user);
+    release();
+
+    await waitFor(() => expect(app.stored(noteId)).toMatchObject({ topicId: cells, tags: ['membranes', 'energy'] }));
+    expect(ai.sent).toHaveLength(1);
+  });
+
+  it('is not filed or asked about when it was left under Copilot, though its mode was read late and has changed since', async () => {
+    const user = setup();
+    const { app, ai, newNote } = seed();
+    const releaseMode = holdRead(app, 'aiMode');
+    const releaseReply = ai.hold();
+    const { id } = newNote();
+    await writeNote(user);
+    await waitFor(() => expect(id()).not.toBe('new'));
+    const noteId = id();
+    await pause(aPause);
+
+    await leaveAtOnce(user);
+    releaseMode();
+    await pause(typingGap);
+    await act(async () => void (await app.storage.write('changeAiMode', app.userId, 'autopilot')));
+    releaseReply();
+    await pause(aPause);
+
+    expect(app.stored(noteId)).toMatchObject({ topicId: null, tags: [] });
+    expect(ai.sent).toEqual([]);
+  });
+
   /** Makes a substantial change to the note and takes it back, before a pause. */
   const changeAndUndo = () => {
     const title = screen.getByRole('textbox', { name: 'Title' });
