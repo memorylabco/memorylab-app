@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRef } from 'react';
+import type { Editor } from '@tiptap/core';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
 import { setPhoneAppearance } from '../test/fakes';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
@@ -151,6 +152,51 @@ test('reports the markdown of a note the user edits', async () => {
     timeout: 5000,
   });
 });
+
+test.each(['2 \\* 3, a \\ alone and *not italic*', '# not a heading, [[not a note link]] and 1. not a list'])(
+  'opens text dictated into a note again as it was dictated: %s',
+  async (dictated) => {
+    const editor = createRef<NoteEditorHandle>();
+    const onChange = jest.fn();
+    const view = await render(<NoteEditor ref={editor} markdown="" onChange={onChange} />);
+    await editor.current!.getMarkdown();
+    editor.current!.insertDictation(dictated);
+    await waitFor(() => expect(onChange).toHaveBeenCalled(), { timeout: 5000 });
+    const saved: string = onChange.mock.lastCall[0];
+    await view.unmount();
+
+    const { document } = await openNote(saved);
+
+    const blocks = Array.from(document.querySelector('.ProseMirror')!.children, (block) => [block.tagName, block.textContent]);
+    expect(blocks).toEqual([['P', dictated]]);
+    expect(document.querySelector('.ProseMirror :is(em, strong, s, a, code, [data-note-id])')).toBeNull();
+  },
+  15000,
+);
+
+test.each(['*not italic*', '**not bold** and ~~not struck~~'])(
+  'opens text pasted into a note again as it was pasted, as plain text: %s',
+  async (pasted) => {
+    const editor = createRef<NoteEditorHandle>();
+    const onChange = jest.fn();
+    const view = await render(<NoteEditor ref={editor} markdown="" onChange={onChange} />);
+    await editor.current!.getMarkdown();
+    const [page] = openPages;
+    // TipTap keeps its editor on the element it edits.
+    const { editor: pageEditor } = page.document.querySelector('.ProseMirror') as unknown as { editor: Editor };
+    await act(async () => pageEditor.view.pasteText(pasted, new page.Event('paste') as ClipboardEvent));
+    await waitFor(() => expect(onChange).toHaveBeenCalled(), { timeout: 5000 });
+    const saved: string = onChange.mock.lastCall[0];
+    await view.unmount();
+
+    const { document } = await openNote(saved);
+
+    const blocks = Array.from(document.querySelector('.ProseMirror')!.children, (block) => [block.tagName, block.textContent]);
+    expect(blocks).toEqual([['P', pasted]]);
+    expect(document.querySelector('.ProseMirror :is(em, strong, s, a, code, [data-note-id])')).toBeNull();
+  },
+  15000,
+);
 
 test.each([
   { last: 'a list', markdown: 'Verbs:\n\n- ser\n- estar' },

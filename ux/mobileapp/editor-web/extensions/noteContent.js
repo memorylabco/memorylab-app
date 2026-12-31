@@ -1,10 +1,14 @@
+import { writeNoteMarkdown } from '@memorylab/core';
 import StarterKit from '@tiptap/starter-kit';
+import { Bold } from '@tiptap/extension-bold';
 import { CodeBlock } from '@tiptap/extension-code-block';
+import { Italic } from '@tiptap/extension-italic';
 import { OrderedList } from '@tiptap/extension-list';
+import { Strike } from '@tiptap/extension-strike';
 import { Markdown } from '@tiptap/markdown';
 import { NoteLink, NoteLinkBracket } from './NoteLink';
 import { MarkupAsText } from './MarkupAsText';
-import { EscapedCharacter, withBackslashes } from './EscapedCharacter';
+import { EscapedCharacter } from './EscapedCharacter';
 import { preprocessNoteLinks } from './custom';
 
 const longestFence = (code) => Math.max(0, ...[...code.matchAll(/^ {0,3}(`+)/gm)].map((match) => match[1].length));
@@ -28,20 +32,21 @@ const NumberedFromItsStart = OrderedList.extend({
   },
 });
 
-const isEmptyParagraph = (node) => node?.type === 'paragraph' && !node.content?.length;
-
-// TipTap adds an empty paragraph after a last list or block, for the caret, and markdown can't hold one there.
-function withoutTrailingEmptyParagraphs(doc) {
-  const content = [...(doc.content ?? [])];
-  while (isEmptyParagraph(content[content.length - 1])) content.pop();
-  return { ...doc, content };
-}
+// Markdown pasted as plain text stays text, as it does when typed. Typing it still formats it.
+const withoutPasteRules = { addPasteRules: () => [] };
 
 const NoteMarkdown = Markdown.extend({
   onBeforeCreate(event) {
     this.parent?.(event);
     const { editor } = this;
-    editor.getMarkdown = () => editor.markdown.serialize(withBackslashes(withoutTrailingEmptyParagraphs(editor.getJSON())));
+    editor.getMarkdown = () =>
+      writeNoteMarkdown(editor.getJSON(), {
+        serialize: (doc) => editor.markdown.serialize(doc),
+        // The schema fills in the attributes a parse leaves at their defaults, such as a link's target.
+        read: (markdown) => editor.schema.nodeFromJSON(editor.markdown.parse(toNoteEditorContent(markdown))).toJSON(),
+        // A linked note's title is read in as HTML, so a backslash in it stays.
+        readsAsWritten: (text) => text.marks?.some((mark) => mark.type === 'noteLink' && mark.attrs?.noteId) ?? false,
+      });
   },
 });
 
@@ -49,14 +54,18 @@ const NoteMarkdown = Markdown.extend({
  * The extensions that decide how a note's markdown is read and written. The
  * phone's editor bundle builds from this list, and v1's InlineEditor from its
  * own copy, so a note saved on one reads the same on the other. Unlike v1's,
- * this writes no empty paragraphs at a note's end.
+ * this writes no empty paragraphs at a note's end, and escapes markdown
+ * characters typed as text, as v2 does.
  *
  * @param {object}   [options]
  * @param {object}   [options.noteLink] - NoteLink, configured by the caller
  * @param {object[]} [options.editing]  - Extensions with no schema, such as a placeholder
  */
 export const noteContentExtensions = ({ noteLink = NoteLink, editing = [] } = {}) => [
-  StarterKit.configure({ code: false, codeBlock: false, orderedList: false }),
+  StarterKit.configure({ bold: false, italic: false, strike: false, code: false, codeBlock: false, orderedList: false }),
+  Bold.extend(withoutPasteRules),
+  Italic.extend(withoutPasteRules),
+  Strike.extend(withoutPasteRules),
   FencedCodeBlock,
   NumberedFromItsStart,
   NoteMarkdown,

@@ -1,7 +1,6 @@
 import { Mark } from '@tiptap/core';
 
 const NAME = 'escapedCharacter';
-const ESCAPABLE = /[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]/g;
 
 let keys = 0;
 const nextKey = () => (keys += 1);
@@ -16,13 +15,3 @@ export const EscapedCharacter = Mark.create({
   parseHTML: () => [{ tag: 'span[data-escaped]' }],
   renderHTML: () => ['span', { 'data-escaped': '' }, 0],
 });
-
-const isEscaped = (mark) => mark.type === NAME;
-
-// The writer copies text as it is and opens a run of one mark once, so each backslash goes back into the text.
-export function withBackslashes(node) {
-  if (node.type === 'text' && node.marks?.some(isEscaped)) {
-    return { ...node, text: node.text.replace(ESCAPABLE, '\\$&'), marks: node.marks.filter((mark) => !isEscaped(mark)) };
-  }
-  return node.content ? { ...node, content: node.content.map(withBackslashes) } : node;
-}

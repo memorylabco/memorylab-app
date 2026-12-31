@@ -4,6 +4,7 @@ import { Editor, type JSONContent } from '@tiptap/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { noteExtensions, writeNoteMarkdown } from './noteMarkdown';
+import { wrapWithBrackets } from './noteLink';
 
 // The notes all three apps are tested against: v2, v1's web app and the phone.
 const fixtures = resolve(__dirname, '../../../core/fixtures/note-markdown');
@@ -59,23 +60,6 @@ describe('a note with backslash escapes', () => {
 });
 
 describe('text the user types', () => {
-  it.each([
-    ['a backslash before a star, a lone backslash and stars', '2 \\* 3, a \\ alone and *not italic*'],
-    ['stars and underscores around words', '**not bold** and __not bold__ and _not italic_'],
-    ['a hash at the start', '# not a heading'],
-    ['a dash at the start', '- not a list'],
-    ['a number and a dot at the start', '1. not a list'],
-    ['a greater-than sign at the start', '> not a quote'],
-    ['brackets and parentheses', '[not a link](see below) and [[not a note link]]'],
-    ['backticks', 'Type `npm test` to run them.'],
-    ['tags and comments', 'Use <br> or <!-- x --> and <span>'],
-    ['tildes', '~~not struck~~'],
-    ['an HTML entity', 'Fish &amp; chips'],
-  ])('reads back as typed: %s', (_case, text) => {
-    const markdown = writeNoteMarkdown(typed(text));
-    expect(shownText(markdown)).toEqual([text]);
-  });
-
   it('keeps characters that markdown would read as text unescaped', () => {
     const text = '2 * 3 = 6, snake_case_name, 50% off, a # b, 1) one';
     expect(writeNoteMarkdown(typed(text))).toBe(text);
@@ -83,6 +67,56 @@ describe('text the user types', () => {
 
   it('escapes only the paragraph that needs it', () => {
     expect(writeNoteMarkdown(typed('Plain, with a full stop.', '*typed stars*'))).toMatch(/^Plain, with a full stop\.\n\n/);
+  });
+});
+
+// Markdown characters typed as text, which v2 and the phone are both tested against.
+const typedTexts: string[] = JSON.parse(readFileSync(resolve(__dirname, '../../../core/fixtures/typed-note-text/texts.json'), 'utf8'));
+
+const text = (value: string, marks?: JSONContent['marks']): JSONContent => ({ type: 'text', text: value, ...(marks && { marks }) });
+const paragraph = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
+const item = (value: string): JSONContent => ({ type: 'listItem', content: [paragraph(text(value))] });
+
+const places: [string, (typed: string) => JSONContent[], string[]][] = [
+  ['a paragraph', (typed) => [paragraph(text(typed))], typedTexts],
+  ['a sentence', (typed) => [paragraph(text(`Before ${typed} after.`))], typedTexts],
+  ['a paragraph after another', (typed) => [paragraph(text('Before')), paragraph(text(typed))], typedTexts],
+  ['a heading', (typed) => [{ type: 'heading', attrs: { level: 2 }, content: [text(typed)] }], typedTexts],
+  ['a list item', (typed) => [{ type: 'bulletList', content: [item(typed)] }], typedTexts],
+  ['a numbered list item', (typed) => [{ type: 'orderedList', attrs: { start: 1 }, content: [item(typed)] }], typedTexts],
+  ['a quote', (typed) => [{ type: 'blockquote', content: [paragraph(text(typed))] }], typedTexts],
+  ['bold text', (typed) => [paragraph(text('Before '), text(typed, [{ type: 'bold' }]), text(' after.'))], typedTexts],
+  ['italic text', (typed) => [paragraph(text('Before '), text(typed, [{ type: 'italic' }]), text(' after.'))], typedTexts],
+  ['the line after a line break', (typed) => [paragraph(text('Before'), { type: 'hardBreak' }, text(typed))], typedTexts],
+  ['the text after a note link', (typed) => [paragraph(...wrapWithBrackets([text('Topic A')], 'id1'), text(` ${typed}`))], typedTexts],
+  [
+    "a link's text, without brackets",
+    (typed) => [paragraph(text(typed, [{ type: 'link', attrs: { href: 'https://example.com' } }]))],
+    typedTexts.filter((typed) => !/[[\]]/.test(typed)),
+  ],
+];
+
+// What the editor shows: each run of text with its formatting, but not which characters were loaded escaped.
+function shown(node: JSONContent): JSONContent {
+  const marks = node.marks?.filter((mark) => mark.type !== 'escapedCharacter');
+  const content: JSONContent[] = [];
+  for (const child of (node.content ?? []).map(shown)) {
+    const last = content.at(-1);
+    if (child.type === 'text' && last?.type === 'text' && JSON.stringify(last.marks) === JSON.stringify(child.marks)) {
+      last.text = `${last.text}${child.text}`;
+    } else content.push({ ...child });
+  }
+  return { ...node, marks: marks?.length ? marks : undefined, content: node.content && content };
+}
+
+describe.each(places)('text the user types in %s', (_place, place, texts) => {
+  it.each(texts)('reads back as typed and saves the same again: %s', (typedText) => {
+    const note = editor({ type: 'doc', content: place(typedText) });
+    const markdown = writeNoteMarkdown(note);
+    const reopened = opened(markdown);
+
+    expect({ markdown, shows: shown(reopened.getJSON()) }).toEqual({ markdown, shows: shown(note.getJSON()) });
+    expect(writeNoteMarkdown(reopened)).toBe(markdown);
   });
 });
 
@@ -109,5 +143,42 @@ describe('empty paragraphs after the last block', () => {
       ],
     });
     expect(writeNoteMarkdown(note)).toBe('Verbs:\n\n- ser');
+  });
+});
+
+describe.each([
+  ['a note link', (title: string) => `[[id1|${title}]]`],
+  ['a link to a note not made yet', (title: string) => `[[${title}]]`],
+])('%s the note already holds', (_link, link) => {
+  it.each(['x_y', 'C-3PO', 'a *b* c', 'Topic: A (2) & more!', 'x\\_y'])(
+    'shows its text %s as before once text typed beside it is escaped',
+    (title) => {
+      const loaded: JSONContent = opened(`${link(title)} and`).getJSON();
+      loaded.content![0]!.content!.push(text(' *typed*'));
+      const note = editor(loaded);
+
+      expect(shown(opened(writeNoteMarkdown(note)).getJSON())).toEqual(shown(note.getJSON()));
+    },
+  );
+});
+
+describe('text the user pastes', () => {
+  it.each(['*not italic*', '**not bold** and __not bold__ and _not italic_', '~~not struck~~', '2 \\* 3'])(
+    'shows and reads back as pasted, as plain text: %s',
+    (pasted) => {
+      const note = editor('');
+      note.view.pasteText(pasted, new Event('paste') as ClipboardEvent);
+      const asTyped = shown(typed(pasted).getJSON());
+
+      expect(shown(note.getJSON())).toEqual(asTyped);
+      expect(shown(opened(writeNoteMarkdown(note)).getJSON())).toEqual(asTyped);
+    },
+  );
+
+  it('keeps the formatting of rich text', () => {
+    const note = editor('');
+    note.view.pasteHTML('<p><em>italic</em> and <strong>bold</strong></p>', new Event('paste') as ClipboardEvent);
+
+    expect(writeNoteMarkdown(note)).toBe('*italic* and **bold**');
   });
 });
