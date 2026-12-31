@@ -1,6 +1,7 @@
 import { canDrawTable, markdownSourceText, tableGrid, writeTable, type PastedTable } from '@memorylab/core';
 import { Extension, Node, type Editor, type JSONContent, type MarkdownToken } from '@tiptap/core';
-import { DOMParser, Fragment, Slice, type Node as ProseMirrorNode, type ResolvedPos, type Schema } from '@tiptap/pm/model';
+import { closeHistory } from '@tiptap/pm/history';
+import { DOMParser, Fragment, Slice, type NodeType, type Node as ProseMirrorNode, type ResolvedPos, type Schema } from '@tiptap/pm/model';
 import { Plugin, TextSelection, type EditorState } from '@tiptap/pm/state';
 import type { CellSelection } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
@@ -197,6 +198,22 @@ export async function changeTable(editor: Editor, name: TableCommand) {
   } catch {
     // Offline with the tools never fetched: the table can still be read and typed in.
   }
+}
+
+/** Puts an empty table below what the caret is in, or in place of an empty paragraph, with the caret in its first cell. */
+export function insertTable(editor: Editor) {
+  const { state, view } = editor;
+  const { $from } = state.selection;
+  const { table, tableRow, tableHeader, tableCell, paragraph } = state.schema.nodes;
+  if (!table || !$from.parent.isTextblock || cellAt($from)) return;
+  const row = (cell: NodeType) => tableRow!.create(null, Array.from({ length: 3 }, () => cell.create(null, paragraph!.create())));
+  const empty = table.create(null, [row(tableHeader!), row(tableCell!), row(tableCell!)]);
+  const around = $from.node(-1);
+  const index = $from.index(-1);
+  const instead = $from.parent.type === paragraph && !$from.parent.childCount && around.canReplaceWith(index, index + 1, table);
+  const at = instead ? $from.before() : $from.after();
+  const tr = closeHistory(state.tr.replaceWith(at, $from.after(), empty));
+  view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(at + 1), 1)).scrollIntoView());
 }
 
 const holdsTable = ({ doc }: EditorState) => {
