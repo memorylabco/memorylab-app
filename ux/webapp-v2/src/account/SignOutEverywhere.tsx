@@ -20,24 +20,32 @@ export function SignOutEverywhere() {
     if (userId) markBack(userId);
   }, [userId]);
 
-  useEffect(
-    // Firebase can sign this tab out before it hears that the account's copy was removed.
-    () =>
-      storage.onRemoved((removed) => {
-        clearKeptOutsideStorage(removed);
-        if (removed === current.current) services.firebase.signOut().catch(() => undefined);
-      }),
-    [storage, services.firebase],
-  );
-
   useEffect(() => {
+    // An account can sign in again in another tab, and write there, before this one hears that it left. The app opens
+    // there only once storage has it back, so storage is asked before anything is cleared.
+    const signedOut = () => storage.read('signedOutAccounts');
+
+    const stopRemoved = storage.onRemoved(async (removed) => {
+      const gone = await signedOut().catch(() => [removed]);
+      if (!gone.includes(removed)) return;
+      clearKeptOutsideStorage(removed);
+      if (removed === current.current) services.firebase.signOut().catch(() => undefined);
+    });
+
     // Safari shows one tab's writes to another late, so some can appear here after they were cleared.
-    const onStorage = ({ newValue }: StorageEvent) => {
-      if (newValue !== null) for (const each of accountsLeft()) clearKeptOutsideStorage(each);
+    const onStorage = async ({ key, newValue }: StorageEvent) => {
+      const owner = newValue === null ? undefined : accountsLeft().find((each) => key?.split('/').includes(encodeURIComponent(each)));
+      if (!owner) return;
+      const gone = await signedOut().catch(() => undefined);
+      if (gone?.includes(owner)) clearKeptOutsideStorage(owner);
+      else if (gone) markBack(owner);
     };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+    return () => {
+      stopRemoved();
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [storage, services.firebase]);
 
   useEffect(() => {
     if (status === 'restoring') return;
