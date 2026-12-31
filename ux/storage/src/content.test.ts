@@ -526,6 +526,19 @@ test('search finds code by the backslashes it is written with', () => {
   expect(ids(searchNotes(db, alice, 'a_b'))).toEqual(['inline']);
 });
 
+test.each([
+  ['three backticks used within a line', '```foo``` starts it\n\nsnake\\_case', 'snake_case'],
+  ['a line in a code block that only starts like its end', '```\nfoo\n```abc\n\\[x\\]\n```\n\nsnake\\_case', '\\[x\\]'],
+  ['the end of a code block holding a line like it', '```\nfoo\n```abc\n\\[x\\]\n```\n\nsnake\\_case', 'snake_case'],
+  ['a code block made by indenting', 'Use:\n\n    \\[x\\]\n\nsnake\\_case', '\\[x\\]'],
+  ['a line indented in a list', '- one\n\n    snake\\_case', 'snake_case'],
+  ['a code block in a quote that ends with it', '> ```\n> \\[x\\]\nsnake\\_case', 'snake_case'],
+])('search finds a note by its text after or in %s', (_, content, query) => {
+  note(alice, 'n1', { content });
+
+  expect(ids(searchNotes(db, alice, query))).toEqual(['n1']);
+});
+
 test('a note stored before search left out backslashes is found by its text, and is not pushed again', async () => {
   const name = 'before-escapes.db';
   const before = openDriver(name);
