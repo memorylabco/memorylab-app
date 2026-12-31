@@ -399,6 +399,107 @@ describe('the links and formatting in a rewritten selection', () => {
   });
 });
 
+describe('the note links in a rewritten selection', () => {
+  async function rewriteNote(markdown: string, answer: string, selectIn: (body: HTMLElement) => Promise<ReturnType<typeof userEvent.setup>>) {
+    const app = open('/notes/n1', aNote(markdown), () => answer);
+    const body = await noteEditor();
+    const user = await selectIn(body);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    await answerShown(answer);
+    return { app, user };
+  }
+
+  const wholeBlock = (body: HTMLElement) => selectBlock(body.querySelector(':scope > p')!);
+
+  // Selects from the start of one text node to the end of another, as a drag across them would.
+  async function selectFrom(body: HTMLElement, first: string, last: string) {
+    const user = userEvent.setup();
+    await user.click(body);
+    const range = document.createRange();
+    range.setStart(textNodeWith(body, first), 0);
+    const end = textNodeWith(body, last);
+    range.setEnd(end, end.textContent!.length);
+    act(() => {
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    return user;
+  }
+
+  it.each([
+    ['beside formatting the answer leaves out', '**Read** [[n2|The chain]]', wholeBlock, '[[The chain]] works.', '[[n2|The chain]] works.'],
+    ['when a longer link holds its text', 'Go [[n2|ATP]] and [[n3|ATP synthase]]', wholeBlock, '[[ATP synthase]] works.', '[[n3|ATP synthase]] works.'],
+    ['with formatting inside it', 'Go [[n2|The **big** chain]]', wholeBlock, 'See [[The big chain]].', 'See [[n2|The **big** chain]].'],
+    [
+      'selected up to its last letter',
+      'Read [[n2|The chain]]',
+      (body: HTMLElement) => selectFrom(body, 'Read', 'The chain'),
+      'See [[The chain]].',
+      'See [[n2|The chain]].',
+    ],
+    [
+      'selected from its first letter',
+      'Read [[n2|The chain]] now',
+      (body: HTMLElement) => selectFrom(body, 'The chain', 'The chain'),
+      'A chain',
+      'Read A chain now',
+    ],
+  ])('keeps a link the answer keeps, %s', async (_, markdown, selectIn, answer, expected) => {
+    const { app, user } = await rewriteNote(markdown, answer, selectIn);
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(expected), saved);
+  }, 15000);
+
+  it('keeps a link the answer keeps in a selection that starts in a code block', async () => {
+    const markdown = '```\na\n```\n\nUse [[n2|ATP]] here.';
+    const selectIn = (body: HTMLElement) => selectFrom(body, 'a', 'here.');
+    const { app, user } = await rewriteNote(markdown, 'a\nUse [[ATP]] here.', selectIn);
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(markdown), saved);
+  }, 15000);
+
+  it.each([
+    ['a link whose text sits inside a longer link the answer keeps', 'Go [[n2|ATP]] and [[n3|ATP synthase]]', '[[ATP synthase]] works.', 'ATP'],
+    ['a link whose text sits only inside brackets the AI wrote', 'Read [[n2|ATP]]', 'See [[ATP synthase]].', 'ATP'],
+    ['a link selected up to its last letter', 'Read [[n2|The chain]]', 'See it.', 'The chain'],
+  ])('says before Replace that the answer leaves out %s', async (_, markdown, answer, left) => {
+    const selectIn = markdown.startsWith('Read [[n2|The chain]]') ? (body: HTMLElement) => selectFrom(body, 'Read', 'The chain') : wholeBlock;
+    await rewriteNote(markdown, answer, selectIn);
+
+    expect(within(await prompt()).getByText(`Leaves out the link to ${left}.`)).toBeInTheDocument();
+  });
+
+  it('asks about a link selected in part as the whole link', async () => {
+    const app = open('/notes/n1', aNote('Read [[n2|The chain]] now'));
+    const user = await (async () => {
+      const body = await noteEditor();
+      const u = userEvent.setup();
+      await u.click(body);
+      const node = textNodeWith(body, 'The chain');
+      const range = document.createRange();
+      range.setStart(node, 4);
+      range.setEnd(node, 9);
+      act(() => {
+        getSelection()!.removeAllRanges();
+        getSelection()!.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      return u;
+    })();
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+
+    await waitFor(() => expect(app.ai.sent[0]?.selected).toBe('[[The chain]]'));
+  });
+});
+
 describe('applying the answer to a page', () => {
   it('replaces the selection, keeping the page in v1’s schema', async () => {
     const original = doc({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Ser' }] }, paragraph('Ser is for traits. The matrix holds the enzymes.'));
