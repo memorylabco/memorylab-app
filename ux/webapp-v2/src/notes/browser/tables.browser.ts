@@ -57,6 +57,8 @@ test('undo gives a pasted table and an edited cell back as they were', async ({ 
   const { tab, page, note } = await openNote(tabs, 'Rome fought.');
   await note.getByText('Rome fought.').click();
   await page.keyboard.press('ControlOrMeta+ArrowRight');
+  // The browser tells the editor where the caret went in a task of its own.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
   await page.evaluate(() => {
     const data = new DataTransfer();
     data.setData('text/html', '<table><tr><th>War</th><th>Years</th></tr><tr><td><b>First</b></td><td>264</td></tr></table>');
