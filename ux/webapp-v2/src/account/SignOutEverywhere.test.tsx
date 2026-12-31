@@ -12,6 +12,7 @@ import { FakeFirebase } from '../test/fakeFirebase';
 import { testAuthServices } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
 import { deleteAccount, signOut } from './account';
+import { accountsLeft, markBack } from './left';
 import { SignOutEverywhere } from './SignOutEverywhere';
 
 type Browser = ReturnType<typeof testStorage>;
@@ -73,7 +74,11 @@ function holdRemoved(browser: Browser) {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
-beforeEach(() => localStorage.clear());
+// Each test is a page of its own, which knows of no account that left.
+beforeEach(() => {
+  localStorage.clear();
+  accountsLeft().forEach(markBack);
+});
 afterEach(() => localStorage.clear());
 
 describe('signing out', () => {
@@ -226,6 +231,18 @@ describe('opening v2 after an account signed out', () => {
 
     await waitFor(() => expect(left(id)).toEqual([]));
     expect(left(bea)).toHaveLength(kinds.length);
+  });
+
+  it('clears what it left when the same account signs in again, and keeps what it writes from then on', async () => {
+    const { id, browser, firebase } = await leftBehind();
+    await firebase.signInWithCustomToken(firebase.issueCustomToken('ada@example.com'));
+
+    open(browser, firebase);
+
+    await waitFor(() => expect(left(id)).toEqual([]));
+    await settle();
+    writeAll(id);
+    expect(left(id)).toHaveLength(kinds.length);
   });
 
   it('keeps what an account wrote whose sign-in was lost without signing out', async () => {

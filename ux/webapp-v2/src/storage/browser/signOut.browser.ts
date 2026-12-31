@@ -333,8 +333,11 @@ test('a tab left open since signing out leaves alone what the account writes onc
   expect(await a.settled('out')).toMatchObject({ ok: true });
   await expect.poll(() => a.path()).toBe('/login');
 
-  const b = await draftingTab(tabs);
-  await typeAtEnd(b, ' mundo');
+  // In view, so it takes the database over and syncs the account back before it opens.
+  const b = await signedIn(tabs, '/notes/new');
+  await expect(b.editor).toBeVisible();
+  await b.test('freeze');
+  await typeAtEnd(b, 'Hola');
   await wait(1000);
 
   expect(await b.drafts()).toHaveLength(1);
