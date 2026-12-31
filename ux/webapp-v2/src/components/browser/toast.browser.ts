@@ -34,12 +34,12 @@ const alpha = 'Alpha, the earlier of the two notes';
 const beta = 'Beta';
 
 /** Removes two connections one after the other. */
-async function removeTwo({ context, tabs }: { context: BrowserContext; tabs: Tabs }) {
+async function removeTwo({ context, tabs }: { context: BrowserContext; tabs: Tabs }, [first, second] = [alpha, beta]) {
   const seeder = await tabs.openApp('/');
   await seeder.holds();
   await seeder.write('createNote', 'alice', 'n1', { title: 'Mitochondria', content: 'One.', tags: [], topicId: null });
-  await seeder.write('createNote', 'alice', 'n2', { title: alpha, content: 'Two.', tags: [], topicId: null });
-  await seeder.write('createNote', 'alice', 'n3', { title: beta, content: 'Three.', tags: [], topicId: null });
+  await seeder.write('createNote', 'alice', 'n2', { title: first, content: 'Two.', tags: [], topicId: null });
+  await seeder.write('createNote', 'alice', 'n3', { title: second, content: 'Three.', tags: [], topicId: null });
   for (const toNoteId of ['n2', 'n3']) await seeder.write('saveConnection', 'alice', { fromNoteId: 'n1', toNoteId });
   await context.addInitScript(() => {
     const start = window.setTimeout;
@@ -48,12 +48,12 @@ async function removeTwo({ context, tabs }: { context: BrowserContext; tabs: Tab
   });
   const { page } = await tabs.openApp('/notes/n1');
   const message = (title: string) => page.getByRole('dialog', { name: `Removed the connection to ${title}`, exact: true });
-  for (const title of [alpha, beta]) {
+  for (const title of [first, second]) {
     await page.getByRole('button', { name: `Remove connection to ${title}` }).click();
     await expect(message(title)).toBeAttached();
   }
   const connected = (title: string) => expect(page.getByRole('button', { name: `Remove connection to ${title}` }));
-  return { page, newest: message(beta), earlier: message(alpha), connected };
+  return { page, newest: message(second), earlier: message(first), connected };
 }
 
 /** Whether a message's Undo can be seen, and pressed with nothing over it. */
@@ -94,14 +94,22 @@ test('only the newest of two messages shows until it is pointed at, and then bot
 });
 
 test('a double press on Undo undoes only the newest message', async ({ context, tabs }) => {
-  const { page, newest, connected } = await removeTwo({ context, tabs });
+  // As wide as each other, so the earlier message's Undo comes to where the newest one's was.
+  const [first, second] = ['Note A', 'Note B'];
+  const { page, newest, earlier, connected } = await removeTwo({ context, tabs }, [first, second]);
   await expect.poll(() => readable(newest)).toBe(true);
+  const spot = await undoSpot(newest);
 
-  await page.mouse.dblclick(...(await undoSpot(newest)), { delay: 40 });
+  await page.mouse.click(...spot);
+  await expect.poll(() => readable(earlier)).toBe(true);
+  await expect.poll(async () => Math.abs((await undoSpot(earlier))[1] - spot[1])).toBeLessThan(2);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
 
-  await connected(beta).toBeVisible();
+  await connected(second).toBeVisible();
   await expect(newest).toHaveCount(0);
-  await connected(alpha).toHaveCount(0);
+  await connected(first).toHaveCount(0);
+  await expect(earlier).toBeVisible();
 });
 
 test('the keyboard reaches each message in turn, newest first, and shows the one it is on', async ({ context, tabs }) => {

@@ -44,15 +44,18 @@ export function NoteOptions({
     storage.write(revising ? 'stopRevising' : 'resumeRevising', userId, note.id).catch(() => onFailed(true));
   };
 
+  const named = () => typedTitle().trim() || 'Untitled note';
+
   const archive = async () => {
     const saved = await save();
     if (saved === 'conflict') return toast.show({ title: 'Choose a version of the note before archiving it.' });
     if (saved !== 'saved') return toast.show({ title: 'Couldn’t save your changes, so the note wasn’t archived. Try again.' });
+    const name = named();
     await storage.write('archiveNote', userId, note.id).then(
       () => {
         navigate('/notes');
         toast.show({
-          title: 'Note archived.',
+          title: `${name} archived.`,
           action: {
             label: 'Undo',
             onClick: () =>
@@ -100,7 +103,7 @@ export function NoteOptions({
         <MenuItem
           danger
           onClick={() => {
-            setAsked(typedTitle().trim() || 'Untitled note');
+            setAsked(named());
             setDeleting(true);
           }}
         >

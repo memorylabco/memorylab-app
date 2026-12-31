@@ -46,7 +46,9 @@ export function useToast() {
           onClose,
           actionProps: action && {
             children: action.label,
-            onClick: () => {
+            onClick: (event) => {
+              // A double press's second click lands on the message that takes the closed one's place.
+              if (event.detail > 1) return;
               action.onClick();
               manager.close(id);
             },
