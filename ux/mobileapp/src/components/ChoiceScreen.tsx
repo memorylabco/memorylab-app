@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { goBack } from '@/components/goBack';
 import { BackIcon, CheckIcon } from '@/components/icons';
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 
 type Props<T> = {

@@ -1,8 +1,10 @@
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { fonts, light } from '@/theme';
 
@@ -19,10 +21,13 @@ export const colors = {
 };
 
 export function AuthScreen({ children }: { children: ReactNode }) {
+  const large = useLargeText();
   return (
     <SafeAreaView style={styles.screen}>
       <StatusBar style="light" />
-      {children}
+      <ScrollView contentContainerStyle={[styles.content, large && styles.largeContent]} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -81,7 +86,9 @@ export function ErrorMessage({ children }: { children: ReactNode }) {
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background, paddingHorizontal: 24, paddingBottom: 16 },
-  body: { flex: 1, justifyContent: 'center', gap: 28 },
+  content: { flexGrow: 1 },
+  largeContent: { gap: 28 },
+  body: { flexGrow: 1, justifyContent: 'center', gap: 28 },
   actions: { gap: 12 },
   title: { color: colors.text, fontFamily: fonts.display, fontSize: 38, lineHeight: 44, letterSpacing: -1 },
   heading: { color: colors.text, fontFamily: fonts.display, fontSize: 28, lineHeight: 34 },
@@ -89,7 +96,9 @@ export const styles = StyleSheet.create({
   small: { color: colors.faint, fontFamily: fonts.body, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 8 },
   link: { color: colors.text, textDecorationLine: 'underline' },
   button: {
-    height: 54,
+    minHeight: 54,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
     borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -100,9 +109,9 @@ export const styles = StyleSheet.create({
   filled: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   outline: { borderWidth: 1, borderColor: colors.border },
   pressed: { opacity: 0.8 },
-  buttonLabel: { color: colors.text, fontFamily: fonts.bodyBold, fontSize: 16 },
+  buttonLabel: { color: colors.text, fontFamily: fonts.bodyBold, fontSize: 16, flexShrink: 1, textAlign: 'center' },
   input: {
-    height: 54,
+    minHeight: 54,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,

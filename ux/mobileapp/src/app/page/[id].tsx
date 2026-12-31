@@ -2,13 +2,14 @@ import { pageTrail, pageTree } from '@memorylab/core';
 import { getDocument, notesFromPage, notesWithIds, pageOutlines, type Database } from '@memorylab/storage';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { placeOf } from '@/components/cardRow';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
 import { NoteRow, type NoteRowData } from '@/components/NoteRow';
+import { Text } from '@/components/Text';
 import { Blocks } from '@/markdown/Markdown';
 import { cardsLabel, deckTitle, deckTitles, editedLabel, snippet, textOf, titleOf, ungrouped } from '@/notes/notes';
 import { PageRow } from '@/pages/PageRow';

@@ -4,7 +4,7 @@ import { editedAtOf } from '@memorylab/core';
 import { allNotes, getDocument, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { appendWords } from '@/capture/draft';
@@ -14,6 +14,9 @@ import { useDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
 import { CheckIcon, ChevronDownIcon, CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
+import { barText, useLargeText } from '@/components/largeText';
+import { Notices } from '@/components/Notices';
+import { largestScale, Text } from '@/components/Text';
 import { QuizResult } from '@/quiz/QuizResult';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId } from '@/storage/useContent';
@@ -51,6 +54,7 @@ const threadWithDraftLeft = (db: Database, userId: string) =>
 /** Study AI opened from +, which answers questions from the user's notes, and drafts notes from what they tell it. */
 export function StudyAiScreen() {
   const colors = useColors();
+  const large = useLargeText();
   const router = useRouter();
   const left = useWritingLeft<MessageWriting>(messagePlace);
   const draftLeftIn = useContent(threadWithDraftLeft);
@@ -117,16 +121,19 @@ export function StudyAiScreen() {
           <View style={styles.close} />
         </View>
         {offline && (
-          <Text accessibilityRole="alert" style={[styles.offline, { color: colors.ink, backgroundColor: colors.chip }]}>
-            <Text style={styles.bold}>Offline.</Text> Study AI needs a connection. Write a note yourself, and it syncs when you’re
-            back online.
-          </Text>
+          <Notices>
+            <Text {...barText} accessibilityRole="alert" style={[styles.offline, { color: colors.ink, backgroundColor: colors.chip }]}>
+              <Text style={styles.bold}>Offline.</Text> Study AI needs a connection. Write a note yourself, and it syncs when you’re
+              back online.
+            </Text>
+          </Notices>
         )}
 
         <ScrollView
           // Its own scroll view, so the list opens at its top however far the conversation was scrolled.
           key={listing ? 'list' : 'conversation'}
           ref={scroll}
+          style={styles.screen}
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -150,9 +157,11 @@ export function StudyAiScreen() {
         {!listing && (
           <>
             {ai.failed && (
-              <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-                Study AI couldn’t answer. Try again.
-              </Text>
+              <Notices>
+                <Text {...barText} accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+                  Study AI couldn’t answer. Try again.
+                </Text>
+              </Notices>
             )}
             <DictationBar dictation={dictation} />
             <View style={[styles.composer, { borderColor: colors.border }]}>
@@ -161,13 +170,15 @@ export function StudyAiScreen() {
                 placeholder="Ask, or say what to remember"
                 placeholderTextColor={colors.secondary}
                 multiline
+                maxFontSizeMultiplier={largestScale(styles.field)}
                 value={text}
                 onChangeText={setText}
-                style={[styles.field, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
+                style={[styles.field, large && styles.shorterField, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
               />
               <View style={styles.actions}>
                 <DictateButton dictation={dictation} />
                 <PillButton
+                  {...barText}
                   label={unfinishedNote ? 'Continue your note' : 'Write it myself'}
                   variant="plain"
                   onPress={() => {
@@ -175,8 +186,7 @@ export function StudyAiScreen() {
                     router.replace('/capture');
                   }}
                 />
-                <View style={styles.spacer} />
-                <PillButton label="Send" disabled={!canSend || !text.trim()} onPress={sendField} />
+                <PillButton {...barText} label="Send" disabled={!canSend || !text.trim()} onPress={sendField} style={styles.send} />
               </View>
             </View>
           </>
@@ -242,7 +252,7 @@ function ThreadTitle({
       onPress={onPress}
       style={styles.titleButton}
     >
-      <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: colors.ink }]}>
+      <Text {...barText} accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: colors.ink }]}>
         {name}
       </Text>
       <View style={listing && styles.flipped}>
@@ -447,12 +457,16 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 15,
   },
+  shorterField: {
+    maxHeight: 100,
+  },
   actions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
   },
-  spacer: {
-    flex: 1,
+  send: {
+    marginLeft: 'auto',
   },
 });

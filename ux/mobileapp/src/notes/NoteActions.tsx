@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ReviseIcon, TrashIcon } from '@/components/icons';
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 
 type Props = {
@@ -130,6 +131,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   label: {
+    flexShrink: 1,
     fontFamily: fonts.bodySemiBold,
     fontSize: 15,
   },

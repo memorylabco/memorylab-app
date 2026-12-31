@@ -1,5 +1,6 @@
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 
 /** Says that changes left on the phone are to text the note has since had changed on another device. */
