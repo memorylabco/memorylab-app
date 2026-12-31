@@ -89,6 +89,22 @@ describe('two new decks with one name in the same turn', () => {
     expect(await offered(create('call_1'), create('call_2'))).toBe(1);
   });
 
+  it('give the model no id for the deck not made yet', async () => {
+    seed({ id: 'science', contentType: 'topic', title: 'Science' });
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [create('call_1'), create('call_2')] }));
+    let review: InterruptPayload | undefined;
+    await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (review = payload) });
+    reply(STREAM, streamReply({ content: 'Done.' }));
+
+    await agent.resume(threadId, { approvedActions: review!.type === 'operation-review' ? review!.value.actions : [] });
+
+    const [made, refused] = answers();
+    expect(await storage.read('decks', userId!)).toMatchObject([{ id: JSON.parse(made!).id }]);
+    expect(refused).toMatch(/^Tool error: .*"Tides"/);
+    expect(refused).not.toMatch(/id="/);
+  });
+
   it('are both offered when the user asked for a second', async () => {
     expect(await offered(create('call_1'), create('call_2', { second: true }))).toBe(2);
   });
@@ -113,7 +129,8 @@ describe('content that changes while a turn waits for the user', () => {
 
     expect(stored(kept)).toMatchObject({ _deleted: false });
     expect(answers()[1]).toBe('User declined.');
-    expect(await decks()).toEqual(['Tides', 'Tides']);
+    expect(await decks()).toEqual(['Tides']);
+    expect(answers()[0]).toMatch(/^Tool error: .*already has the deck/);
   });
 
   it('never makes a change that was refused, and so not put to the user', async () => {
@@ -143,6 +160,19 @@ describe('content that changes while a turn waits for the user', () => {
     await agent.resume(threadId, { approvedActions: [action!] });
 
     expect(noteIds.map((id) => stored(id)!.topicId)).toEqual([deckId, null]);
+  });
+
+  it('names every note a move did not make, with where each is now', async () => {
+    const deckId = seedDeck('Immunology');
+    const [a, b, c] = [seedNote({ title: 'A', topicId: deckId }), seedNote({ title: 'B' }), seedNote({ title: 'C' })];
+    const threadId = await startThread();
+    const action = await propose(threadId, 'move_note', { noteIds: [a, b, c], deckId });
+    updateDocument(db, userId!, a, { topicId: null });
+    updateDocument(db, userId!, b, { topicId: deckId });
+
+    await agent.resume(threadId, { approvedActions: [action!] });
+
+    expect(JSON.parse(answers()[0]!)).toEqual({ deck: 'Immunology', moved: 1, alreadyThere: ['B'], leftAsTheyWere: ['A'] });
   });
 
   it('makes no change its review said there was none of', async () => {
@@ -353,6 +383,45 @@ describe('changes in one turn to the same note', () => {
     reply(STREAM, streamReply({ content: 'Done.' }));
     await agent.resume(threadId, { approvedActions: review.plans![0]!.actions, later: [{ approvedActions: [] }] });
     expect(stored(id)!.tags).toEqual([]);
+  });
+});
+
+describe('a change that would do nothing after one the user declines', () => {
+  async function declineFirst(...calls: [string, Record<string, unknown>][]) {
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: calls.map(([name, args], i) => ({ id: `call_${i + 1}`, name, arguments: JSON.stringify(args) })) }));
+    let review: InterruptPayload | undefined;
+    await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (review = payload) });
+    if (review?.type !== 'operation-review') throw new Error('Expected a review');
+    reply(STREAM, streamReply({ content: 'Done.' }));
+    await agent.resume(threadId, { approvedActions: [], later: [{ approvedActions: review.plans![1]!.actions }] });
+    return answers()[1]!;
+  }
+
+  it("tells the model the note's deck as it is, not as it would have been", async () => {
+    const deckId = seedDeck('Immunology');
+    const id = seedNote({ title: 'Cells', tags: ['cells'] });
+
+    const told = await declineFirst(['move_note', { noteIds: [id], deckId }], ['update_note', { id, addTags: ['cells'] }]);
+
+    expect(JSON.parse(told)).toMatchObject({ changed: [], deck: expect.stringMatching(/no deck/) });
+  });
+
+  it('does not say a note is in a deck it was not moved to', async () => {
+    const deckId = seedDeck('Immunology');
+    const id = seedNote({ title: 'Cells' });
+
+    const told = await declineFirst(['move_note', { noteIds: [id], deckId }], ['move_note', { noteIds: [id], deckId }]);
+
+    expect(JSON.parse(told)).toEqual({ deck: 'Immunology', moved: 0, leftAsTheyWere: ['Cells'] });
+  });
+
+  it('does not say a note is archived, or gone, when it is not', async () => {
+    const id = seedNote({ title: 'Cells' });
+
+    expect(await declineFirst(['archive_note', { id }], ['archive_note', { id }])).toMatch(/^Nothing was changed/);
+    expect(await declineFirst(['delete_note', { id }], ['update_note', { id, title: 'New' }])).toMatch(/^Tool error: Nothing was changed\. When this was proposed/);
+    expect(stored(id)).toMatchObject({ title: 'Cells', _deleted: false, isArchived: false });
   });
 });
 
