@@ -11,7 +11,7 @@ import {
   type SavedConnection,
 } from '@memorylab/core';
 import type { ExerciseCard } from '@memorylab/storage';
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -252,7 +252,8 @@ function SessionRun({ cards: initialCards, asked: initialAsked, deckTitles, sett
   const keys = useRef({ revealed, offered, reveal, rate, done, edit });
   keys.current = { revealed, offered, reveal, rate, done, edit };
 
-  useEffect(() => {
+  // The card is on screen before useEffect runs, and a key pressed then would be lost.
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTyping(event.target) || somethingOpen()) return;
