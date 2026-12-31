@@ -1,3 +1,4 @@
+import { FORMULA_IMAGE } from '@memorylab/core';
 import { Extension } from '@tiptap/core';
 import type { Slice } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
@@ -14,7 +15,8 @@ function holdsImage(document: Document, html: string) {
   if (!/<img\b/i.test(html)) return false;
   const template = document.createElement('template');
   template.innerHTML = html;
-  return template.content.querySelector('img') !== null;
+  // A formula drawn as an image goes in as the formula it says it is.
+  return template.content.querySelector(`img:not(${FORMULA_IMAGE})`) !== null;
 }
 
 /** Says what a note left out of something pasted or dropped into it that held images, which a note can't hold. */

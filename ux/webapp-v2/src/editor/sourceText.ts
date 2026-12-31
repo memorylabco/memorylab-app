@@ -1,4 +1,4 @@
-import { markdownSourceText, markdownTable } from '@memorylab/core';
+import { markdownSourceText, markdownTable, tableRows, type PastedTable } from '@memorylab/core';
 import { Extension, Mark, Node, type MarkdownParseHelpers, type MarkdownToken } from '@tiptap/core';
 import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
@@ -67,11 +67,7 @@ const asSource = (token: MarkdownToken, helpers: MarkdownParseHelpers) =>
   helpers.createNode('markdownSource', {}, [helpers.createTextNode(markdownSourceText(token.raw ?? ''))]);
 
 const tableContent = (table: HTMLElement, schema: Schema) => {
-  const rows = Array.from(table.querySelectorAll('tr'), (row) =>
-    Array.from(row.children)
-      .filter((cell) => cell.tagName === 'TH' || cell.tagName === 'TD')
-      .map((cell) => cell.textContent ?? ''),
-  ).filter((row) => row.length > 0);
+  const rows = tableRows(table as unknown as PastedTable);
   return rows.length ? Fragment.from(schema.text(markdownTable(rows))) : Fragment.empty;
 };
 
