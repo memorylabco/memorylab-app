@@ -97,6 +97,115 @@ describe('an answer', () => {
     await waitFor(() => expect(chip.firstElementChild).toHaveStyle({ backgroundColor: 'rgb(251, 167, 59)' }));
   });
 
+  it('says it read none of the notes when it answers from general knowledge', async () => {
+    openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+
+    const answer = await askAndWait(user, 'Who won the 1998 World Cup?', 'France.');
+
+    expect(answer).toHaveTextContent('Not from your notes. Study AI read none of them for this answer.');
+    expect(within(answer).queryByRole('link')).not.toBeInTheDocument();
+    expect(panel()).not.toHaveTextContent('Answers come from your notes');
+    expect(panel()).toHaveTextContent('Uses your notes and general knowledge, so check what matters.');
+  });
+
+  it('names the open note and the notes it links to as read, once each', async () => {
+    openApp('/notes/mito', (db, userId) => {
+      cellBiology(db, userId);
+      updateDocument(db, userId, 'mito', { content: 'Cristae fold. See [[etc|the chain]].' });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    await within(panel()).findByText(/and 1 linked note/);
+    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'get_notes_by_id', arguments: '{"noteId":"etc"}' }] }));
+
+    const answer = await askAndWait(user, 'Why do cristae matter?', ANSWER);
+
+    expect(answer).toHaveTextContent('Study AI read these for this answer. Anything not in them is general knowledge.');
+    await waitFor(() =>
+      expect(within(answer).getAllByRole('link').map((link) => link.textContent)).toEqual(['Mitochondria — structure', 'Electron transport chain']),
+    );
+  });
+
+  it('links an open page it read to the page', async () => {
+    openApp('/pages/week3', (db, userId) => {
+      createDocument(db, {
+        id: 'week3',
+        userId,
+        contentType: 'page',
+        title: 'Week 3 — Energy',
+        content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ATP synthase spins.' }] }] },
+      });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    await within(panel()).findByText(/Reading/);
+
+    const answer = await askAndWait(user, 'How does it make ATP?', 'It turns like a rotor.');
+
+    expect(await within(answer).findByRole('link', { name: 'Week 3 — Energy' })).toHaveAttribute('href', '/pages/week3');
+  });
+
+  it("says it looked but read no note's text when it only listed them", async () => {
+    openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'get_notes_by_deck', arguments: '{"deckId":"bio"}' }] }));
+
+    const answer = await askAndWait(user, 'How many notes are in Cell Biology?', 'Two.');
+
+    expect(answer).toHaveTextContent('Study AI looked through your notes for this answer, but read the text of none.');
+  });
+
+  it('says a follow-up read nothing new, and can use what was read earlier in the thread', async () => {
+    openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'get_notes_by_id', arguments: '{"noteId":"etc"}' }] }));
+    await askAndWait(user, 'What does the chain do?', 'It pumps protons.');
+
+    ai.reply(STREAM, streamReply({ content: 'Across the inner membrane.' }));
+    await ask(user, 'Where to?');
+
+    await within(panel()).findByText('Across the inner membrane.');
+    await waitFor(() => expect(within(panel()).getAllByRole('group', { name: 'Answer' })).toHaveLength(2));
+    const [first, second] = within(panel()).getAllByRole('group', { name: 'Answer' });
+    expect(first).toHaveTextContent('Study AI read these for this answer.');
+    expect(second).toHaveTextContent('Study AI read nothing new for this answer. It can use what it read earlier in this thread, and general knowledge.');
+  });
+
+  it('still names a note it read that has been deleted since, without a link', async () => {
+    const { storage, userId } = openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'get_notes_by_id', arguments: '{"noteId":"etc"}' }] }));
+    const answer = await askAndWait(user, 'What does the chain do?', 'It pumps protons.');
+    await within(answer).findByRole('link', { name: 'Electron transport chain' });
+
+    await act(() => storage.write('deleteDocument', userId, 'etc'));
+
+    await waitFor(() => expect(within(answer).queryByRole('link')).not.toBeInTheDocument());
+    expect(within(answer).getByText('Electron transport chain')).toBeInTheDocument();
+  });
+
+  it('shows the first notes of a long list it read, and the rest on request', async () => {
+    const titles = Array.from({ length: 9 }, (_, i) => `Note ${i + 1}`);
+    openApp('/', (db, userId) => {
+      createDocument(db, { id: 'bio', userId, contentType: 'deck', title: 'Cell Biology' });
+      for (const title of titles) createNote(db, userId, title, { title, content: 'Text.', tags: [], topicId: 'bio' });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'get_notes_by_deck', arguments: '{"deckId":"bio","includeContent":true}' }] }));
+
+    const answer = await askAndWait(user, 'Summarise my deck', 'It covers cells.');
+
+    await waitFor(() => expect(within(answer).getAllByRole('link')).toHaveLength(6));
+    await user.click(within(answer).getByRole('button', { name: '3 more' }));
+    await waitFor(() => expect(within(answer).getAllByRole('link')).toHaveLength(9));
+  });
+
   it('copies its text, without web links', async () => {
     openApp('/', cellBiology);
     const user = userEvent.setup();
