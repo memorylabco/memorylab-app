@@ -115,6 +115,24 @@ test.each(['copilot', 'autopilot'] as const)(
   },
 );
 
+test('Merge shows the cards the merged note will have', async () => {
+  seedNote('older', 'Spaced repetition', { content: 'Reviews spread out over days beat cramming.', cloze: { text: 'Spread {{c1::reviews}} out.' } });
+  seedNote('newer', 'Spaced repetition', {
+    content: 'Spacing reviews out helps them stick.',
+    flashcard: { front: 'Why space reviews?', back: 'They stick longer.' },
+  });
+  connect({ ...sameIdea, fromNoteId: 'newer', toNoteId: 'older', state: 'toMerge' });
+  await openNote('newer');
+
+  await startMerge();
+
+  const note = merging()!;
+  expect(within(note).getByText('Flashcard')).toBeVisible();
+  expect(within(note).getByText('Why space reviews? → They stick longer.')).toBeVisible();
+  expect(within(note).getByText('Cloze')).toBeVisible();
+  expect(within(note).getByText('Spread {{c1::reviews}} out.')).toBeVisible();
+});
+
 test('cancelling the merge leaves both notes and the offer as they were', async () => {
   seedRepeat();
   await openNote('newer');
