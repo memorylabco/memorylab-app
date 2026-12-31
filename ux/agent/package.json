@@ -15,7 +15,6 @@
     "./quizMaterial": "./src/quiz/quizMaterial.ts",
     "./sources": "./src/sources.ts",
     "./steps": "./src/steps.ts",
-    "./steps": "./src/steps.ts",
     "./test/extensionThread.json": "./src/test/extensionThread.json",
     "./test/fakeAiEndpoint": "./src/test/fakeAiEndpoint.ts",
     "./test/phoneThread.json": "./src/test/phoneThread.json"
