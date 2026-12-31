@@ -18,6 +18,10 @@
   border-bottom: 1px solid var(--color-divider);
 }
 
+.study-ai-header > .ml-button {
+  flex-shrink: 0;
+}
+
 .study-ai-mark {
   width: 30px;
   height: 30px;
@@ -119,6 +123,8 @@
 }
 
 .study-ai-context {
+  box-sizing: border-box;
+  max-width: 100%;
   align-self: flex-start;
   display: flex;
   align-items: center;
@@ -129,6 +135,15 @@
   color: var(--color-body);
   font-size: var(--text-12);
   line-height: 18px;
+}
+
+.study-ai-context svg {
+  flex-shrink: 0;
+}
+
+.study-ai-context span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .study-ai-user {

@@ -75,17 +75,17 @@ test('a long thread title and a long word in the open note stay inside the panel
   expect(scroll).toBe(client);
 });
 
-test('choosing an earlier thread leaves the page where it was', async ({ api, context, tabs }) => {
+test('text selected in a note before Study AI opens can still be explained, with the cursor in the box', async ({ api, context, tabs }) => {
   api.accept(TOKEN);
-  const ai = await fakeAiRoute(context, TOKEN);
+  await fakeAiRoute(context, TOKEN);
   const tab = await tabs.openApp('/', { token: TOKEN });
-  await tab.page.setViewportSize({ width: 1280, height: 640 });
-  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
-  await askAll(tab, ai, ['one', 'two']);
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'atp', { title: 'ATP', content: 'ATP synthase spins.', tags: [], topicId: null, isArchived: false });
+  const note = await tabs.openApp('/notes/atp', { token: TOKEN });
+  await note.editor.getByText('ATP synthase spins.').click({ clickCount: 3 });
 
-  await panel(tab.page).getByRole('button', { name: 'two', exact: true }).click();
-  await tab.page.getByRole('menuitem', { name: /^one/ }).click();
-  await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('About one');
+  await note.page.getByRole('button', { name: 'Open Study AI' }).click();
 
-  expect(await tab.page.evaluate(() => scrollY)).toBe(0);
+  await expect(box(note.page)).toBeFocused();
+  await expect(panel(note.page).getByRole('button', { name: 'Explain the selection' })).toBeVisible();
 });

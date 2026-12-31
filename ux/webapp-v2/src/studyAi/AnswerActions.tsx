@@ -358,12 +358,18 @@ export function Answer({
   ai,
   title,
   online,
+  writing = false,
+  settles = false,
   explaining,
 }: {
   message: AnswerMessage;
   ai: StudyAi;
   title: string;
   online: boolean;
+  /** The answer is still being written, so there is nothing to make of it yet. */
+  writing?: boolean;
+  /** The reply only says what became of proposed changes, so there is nothing in it to make a note of. */
+  settles?: boolean;
   /** Given for an explanation of a selection, whose actions it holds. */
   explaining?: { quote: string; onQuiz?: () => void };
 }) {
@@ -376,10 +382,10 @@ export function Answer({
       () => toast.show({ title: 'Couldn’t copy the answer.' }),
     );
   return (
-    <div role="group" aria-label={explaining ? 'Explanation' : 'Answer'} className="study-ai-answer-block">
-      <Reply markdown={message.content} />
-      <Sources userId={userId} message={message} decks={chipDecks} />
-      {explaining ? (
+    <div role={writing ? undefined : 'group'} aria-label={writing ? undefined : explaining ? 'Explanation' : 'Answer'} className="study-ai-answer-block">
+      <Reply writing={writing} markdown={message.content} />
+      {!writing && <Sources userId={userId} message={message} decks={chipDecks} />}
+      {writing ? null : explaining ? (
         <>
           <KeyTerms
             text={text}
@@ -401,14 +407,18 @@ export function Answer({
         </>
       ) : (
         <div className="study-ai-actions">
-          <Button size="sm" disabled={!online || drafting || saving} onClick={() => draftFlashcard(title, text)}>
-            <CardsIcon />
-            Make a flashcard
-          </Button>
-          <Button size="sm" disabled={saving} onClick={() => check({ title, content: formulasForNote(text), deckId: null })}>
-            <NewNoteIcon />
-            Save as note
-          </Button>
+          {!settles && (
+            <>
+              <Button size="sm" disabled={!online || drafting || saving} onClick={() => draftFlashcard(title, text)}>
+                <CardsIcon />
+                Make a flashcard
+              </Button>
+              <Button size="sm" disabled={saving} onClick={() => check({ title, content: formulasForNote(text), deckId: null })}>
+                <NewNoteIcon />
+                Save as note
+              </Button>
+            </>
+          )}
           <Button size="sm" iconOnly aria-label="Copy answer" onClick={() => void copy()}>
             <CopyIcon />
           </Button>

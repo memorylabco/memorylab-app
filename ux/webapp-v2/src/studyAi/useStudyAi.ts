@@ -147,7 +147,9 @@ export function useStudyAi({
         if (!stopped) setSession(startSession({ storage, userId: user.id, baseUrl: contentApiUrl, idToken: user.idToken }));
       },
       () => {
-        if (!stopped) setLoadFailed(true);
+        if (stopped) return;
+        setLoadFailed(true);
+        setWorking(null);
       },
     );
     return () => {
@@ -175,21 +177,21 @@ export function useStudyAi({
   }, [thread]);
 
   // A question waits for the agent to load and the run it stopped to end; whatever moves the panel on meanwhile drops it.
-  const waiting = useRef<{ text: string; ticket: number } | null>(null);
+  const waiting = useRef<{ text: string; ticket: number; thread: string | null } | null>(null);
 
   function askWaiting() {
     const question = waiting.current;
     if (!question || !session) return;
     waiting.current = null;
     void runEnded.current.then(() => {
-      if (generation.current === question.ticket) sendIn(null, question.text);
+      if (generation.current === question.ticket) sendIn(question.thread, question.text);
     });
   }
 
   useEffect(() => {
     if (!newQuestion) return;
     leave(null);
-    waiting.current = { text: newQuestion.text, ticket: generation.current };
+    waiting.current = { text: newQuestion.text, ticket: generation.current, thread: null };
     askWaiting();
   }, [newQuestion]);
 
@@ -415,8 +417,15 @@ export function useStudyAi({
     return { context, attachments: context?.attachments ?? [] };
   }
 
+  /** Sends `message` in the open thread, once the agent has loaded, and says whether it was taken. */
   function send(message: string) {
-    return sendIn(threadId, message);
+    if (session) return sendIn(threadId, message);
+    const text = message.trim();
+    if (!text || !online || loadFailed || waiting.current) return false;
+    waiting.current = { text, ticket: generation.current, thread: threadId };
+    setSentText(text);
+    setWorking(starting);
+    return true;
   }
 
   /** Sends `message` in thread `inThread`, or in a new thread when it's null. */
@@ -512,6 +521,7 @@ export function useStudyAi({
   function leave(next: string | null) {
     if (busy) stop();
     generation.current++;
+    waiting.current = null;
     shown.current = next;
     setThreadId(next);
     setSentText(null);

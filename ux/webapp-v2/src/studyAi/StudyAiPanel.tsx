@@ -1,5 +1,5 @@
 import type { InterruptPayload, Message } from '@memorylab/agent';
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
@@ -86,9 +86,25 @@ function ContextChip({ context }: { context: ScreenContext }) {
   );
 }
 
+// The nth answer of a thread is one element from its first word, so what is scrolled or focused in it stays so.
+const answerKey = (n: number) => `answer-${n}`;
+
 type Answering = { ai: StudyAi; online: boolean; title: string; onQuiz?: (explaining: Explaining) => void };
 
-function Bubble({ message, explanation, answering }: { message: Message; explanation: boolean; answering: Answering }) {
+function Bubble({
+  message,
+  explanation = false,
+  settles = false,
+  writing = false,
+  answering,
+}: {
+  message: Message;
+  explanation?: boolean;
+  /** The reply to changes just applied or cancelled. */
+  settles?: boolean;
+  writing?: boolean;
+  answering: Answering;
+}) {
   const { ai, online, title, onQuiz } = answering;
   switch (message.role) {
     case 'user':
@@ -101,6 +117,8 @@ function Bubble({ message, explanation, answering }: { message: Message; explana
           ai={ai}
           title={title}
           online={online}
+          writing={writing}
+          settles={settles}
           explaining={explaining ? { quote: explaining.quote, onQuiz: onQuiz && (() => onQuiz(explaining)) } : undefined}
         />
       );
@@ -143,6 +161,8 @@ function entries(history: Message[]) {
   });
   return shown;
 }
+
+const answersIn = (history: Message[]) => history.filter((message) => message.role === 'assistant').length;
 
 function Steps({ working }: { working: NonNullable<StudyAi['working']> }) {
   return (
@@ -236,24 +256,40 @@ function Conversation({ answering }: { answering: Answering }) {
       {keptAfter(0).map((entry, i) => (
         <Reply key={`k0-${i}`} markdown={entry.text} />
       ))}
-      {entries(ai.history).map((entry) => {
-        const batch = 'results' in entry ? entry.results.find((result) => result.batch)?.batch : undefined;
-        return (
-          <Fragment key={entry.last}>
-            {'results' in entry ? (
-              <ReviewedChanges results={entry.results} undo={ai.undoState(batch)} onUndo={() => batch && void ai.undo(batch)} />
-            ) : (
-              <Bubble message={entry.message} explanation={entry.last === explanationAt} answering={answering} />
-            )}
-            {keptAfter(entry.last + 1).map((kept, i) => (
-              <Reply key={`k${entry.last}-${i}`} markdown={kept.text} />
-            ))}
+      {[
+        ...entries(ai.history).map((entry) => {
+          const batch = 'results' in entry ? entry.results.find((result) => result.batch)?.batch : undefined;
+          const answer = 'message' in entry && entry.message.role === 'assistant';
+          return (
+            <Fragment key={answer ? answerKey(answersIn(ai.history.slice(0, entry.last))) : entry.last}>
+              {'results' in entry ? (
+                <ReviewedChanges results={entry.results} undo={ai.undoState(batch)} onUndo={() => batch && void ai.undo(batch)} />
+              ) : (
+                <Bubble
+                  message={entry.message}
+                  explanation={entry.last === explanationAt}
+                  settles={ai.history[entry.last - 1]?.role === 'operation-result'}
+                  answering={answering}
+                />
+              )}
+              {keptAfter(entry.last + 1).map((kept, i) => (
+                <Reply key={`k${entry.last}-${i}`} markdown={kept.text} />
+              ))}
+            </Fragment>
+          );
+        }),
+        ai.sentText !== null && ai.history.at(-1)?.content !== ai.sentText && (
+          <div key="sent" className="study-ai-user">
+            {ai.sentText}
+          </div>
+        ),
+        ai.working && <Steps key="steps" working={ai.working} />,
+        ai.working?.text && (
+          <Fragment key={answerKey(answersIn(ai.history))}>
+            <Bubble message={{ role: 'assistant', content: ai.working.text }} writing answering={answering} />
           </Fragment>
-        );
-      })}
-      {ai.sentText !== null && ai.history.at(-1)?.content !== ai.sentText && <div className="study-ai-user">{ai.sentText}</div>}
-      {ai.working && <Steps working={ai.working} />}
-      {ai.working?.text && <Reply writing markdown={ai.working.text} />}
+        ),
+      ]}
       {ai.unanswered && !ai.busy && <NoAnswer unanswered={ai.unanswered} online={online} />}
     </div>
   );
@@ -335,10 +371,10 @@ function Offline({ threads, onOpen }: { threads: ThreadOutline[]; onOpen: (id: s
   );
 }
 
-function Composer({ ai, online, placeholder }: { ai: StudyAi; online: boolean; placeholder: string }) {
+function Composer({ ai, online, placeholder, boxRef }: { ai: StudyAi; online: boolean; placeholder: string; boxRef: RefObject<HTMLTextAreaElement | null> }) {
   const [text, setText] = useState('');
   const field = useId();
-  const off = !online || !ai.ready;
+  const off = !online || ai.loadFailed;
   const submit = () => {
     if (off || ai.busy || !text.trim()) return;
     if (ai.send(text)) setText('');
@@ -358,6 +394,7 @@ function Composer({ ai, online, placeholder }: { ai: StudyAi; online: boolean; p
           Ask Study AI
         </label>
         <textarea
+          ref={boxRef}
           id={field}
           rows={2}
           value={text}
@@ -408,6 +445,20 @@ export function StudyAiPanel({
   const title = current?.name ?? (ai.threadId ? 'New thread' : online ? 'New thread' : 'Study AI');
   const showOffline = !online && !ai.threadId;
 
+  const box = useRef<HTMLTextAreaElement>(null);
+  // Opening the panel, or one of its threads from elsewhere, puts the cursor in its box, unless the user is typing by then.
+  useEffect(() => {
+    const focus = () => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.matches('input, textarea, [contenteditable="true"]')) return;
+      box.current?.focus();
+    };
+    focus();
+    // A dialog it was opened from gives the focus back as it closes.
+    const later = setTimeout(focus);
+    return () => clearTimeout(later);
+  }, [thread, question]);
+
   // The conversation follows what is added to it while the reader is at its end, and from every new message.
   const body = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -418,11 +469,14 @@ export function StudyAiPanel({
   useEffect(() => {
     if (ai.busy) following.current = true;
   }, [ai.busy]);
+  useLayoutEffect(() => {
+    if (showOffline && body.current) body.current.scrollTop = 0;
+  }, [showOffline]);
   const asked = useRef<HTMLDivElement>(null);
   const placed = useRef<InterruptPayload | null>(null);
   useLayoutEffect(() => {
     const element = body.current;
-    if (!element) return;
+    if (!element || showOffline) return;
     if (!ai.question || !asked.current) {
       placed.current = null;
       if (following.current) element.scrollTop = element.scrollHeight;
@@ -466,7 +520,14 @@ export function StudyAiPanel({
         )}
         {!online && <span className="study-ai-badge">Offline</span>}
         {online && (
-          <Button iconOnly aria-label="Start a new thread" onClick={ai.newThread}>
+          <Button
+            iconOnly
+            aria-label="Start a new thread"
+            onClick={() => {
+              ai.newThread();
+              box.current?.focus();
+            }}
+          >
             <PlusIcon size={16} strokeWidth="2.4" />
           </Button>
         )}
@@ -524,7 +585,7 @@ export function StudyAiPanel({
           )}
         </div>
       )}
-      <Composer ai={ai} online={online} placeholder={ai.explaining ? 'Ask a follow-up' : 'Ask about your notes, or ask for a quiz'} />
+      <Composer ai={ai} online={online} placeholder={ai.explaining ? 'Ask a follow-up' : 'Ask about your notes, or ask for a quiz'} boxRef={box} />
     </aside>
   );
 }
