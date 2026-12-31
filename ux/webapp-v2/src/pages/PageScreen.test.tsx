@@ -9,6 +9,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AuthProvider } from '../auth/AuthProvider';
+import { ToastProvider } from '../components/Toast';
 import { routes } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { putCaretAtEnd } from '../test/caret';
@@ -47,9 +48,11 @@ function openApp(url: string, pages: Seed = {}) {
   const view = render(
     <StrictMode>
       <StorageProvider storage={storage}>
-        <AuthProvider services={testAuthServices(firebase)}>
-          <RouterProvider router={router} />
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider services={testAuthServices(firebase)}>
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </ToastProvider>
       </StorageProvider>
     </StrictMode>,
   );
