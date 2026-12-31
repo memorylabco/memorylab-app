@@ -39,13 +39,14 @@ export const leftOwnerOf = (key: string) => accountsLeft().find((userId) => isOf
  * from can close before it sees all that other tabs wrote. Returns those accounts, or undefined where storage can't say.
  *
  * An account can be back, and writing in another tab, by the time a suspended page gets storage's answer, so only what
- * was there before it asked is cleared. One signing in again must have this done before storage has it back.
+ * was there before it asked is cleared. One signing in again must have this done before storage has it back, and is
+ * named by `signedIn`, as what it writes from then on is kept.
  */
-export async function clearLeftBehind(storage: Storage): Promise<string[] | undefined> {
+export async function clearLeftBehind(storage: Storage, signedIn?: string): Promise<string[] | undefined> {
   const before = keptNow();
   const gone = await storage.read('signedOutAccounts').catch(() => undefined);
   for (const userId of gone ?? []) {
-    markLeft(userId);
+    if (userId !== signedIn) markLeft(userId);
     clearUnstored(userId);
     for (const { key, value } of before) {
       if (isOf(key, userId)) attempt(() => localStorage.getItem(key) === value && localStorage.removeItem(key));

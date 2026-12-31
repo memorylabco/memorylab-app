@@ -18,7 +18,7 @@ export function SignOutEverywhere() {
 
   const asked = useRef<Promise<unknown>>(undefined);
   useEffect(() => {
-    asked.current = clearLeftBehind(storage).then(() => {
+    asked.current = clearLeftBehind(storage, userId).then(() => {
       if (userId && userId === current.current) markBack(userId);
     });
   }, [storage, userId]);
@@ -38,7 +38,7 @@ export function SignOutEverywhere() {
       await asked.current;
       const owner = leftOwnerOf(key);
       if (!owner) return;
-      const gone = await clearLeftBehind(storage);
+      const gone = await clearLeftBehind(storage, current.current);
       if (gone && !gone.includes(owner)) markBack(owner);
     };
     window.addEventListener('storage', onStorage);

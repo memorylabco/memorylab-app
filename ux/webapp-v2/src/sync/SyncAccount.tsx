@@ -14,7 +14,7 @@ export function SyncAccount() {
     let current = true;
     // The answer can take until after a later sign-out, which this sign-in mustn't undo.
     const since = Date.now();
-    void clearLeftBehind(storage).then(() => {
+    void clearLeftBehind(storage, user.id).then(() => {
       if (current) storage.setAccount(user, since);
     });
     return () => {
