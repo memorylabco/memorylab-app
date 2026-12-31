@@ -38,6 +38,7 @@ describe('a formula in a note', () => {
     ['with such a line, before a list', '$$\nx\n+ y\n$$\n\n- a\n- b', ['x\n+ y']],
     ['with such a line, in a bulleted item', '- a\n\n  $$\n  x\n  + y\n  $$', ['x\n+ y']],
     ['with such a line, in a numbered item', '1. a\n\n   $$\n   x\n   + y\n   $$\n2. b', ['x\n+ y']],
+    ['with a line that is a number, in a numbered item', '1. a\n\n   $$\n   x =\n   1. 2\n   $$\n2. b', ['x =\n1. 2']],
     ['with such a line, in a quote', '> $$\n> x\n> + y\n> $$', ['x\n+ y']],
     ['with such a line, above a table', '$$\nx\n+ y\n$$\n\n| A |\n| --- |\n| $z$ |', ['x\n+ y', 'z']],
     ['with backticks in its text', '$\\text{Press `Enter`}$', ['\\text{Press `Enter`}']],
@@ -75,6 +76,19 @@ describe('a formula in a note', () => {
 
     await drawsAll(editor, ['y']);
     expect(editor.getMarkdown()).toBe(`${markdown}\n\n$y$`);
+  });
+
+  it.each([
+    ['a table', '| A |\n| --- |\n| $z$ |', 'table'],
+    ['a list', '- a\n- b', 'bulletList'],
+    ['a quote', '> a', 'blockquote'],
+    ['a heading', '# a', 'heading'],
+  ])('ends before %s right below it, whatever its lines start with', (_, below, type) => {
+    for (const formula of ['$$\nx\n+ y\n$$', '$$\nx\n$$']) {
+      const blocks = (opened(`${formula}\n${below}`).getJSON().content ?? []).map((block) => block.type);
+
+      expect(blocks.slice(0, 2)).toEqual(['paragraph', type]);
+    }
   });
 
   it('stays as its text when KaTeX can’t read it', async () => {
