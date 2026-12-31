@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 type NavigatorWithHints = Navigator & { userAgentData?: { platform?: string } };
 
@@ -33,7 +33,8 @@ export function useFrameShortcuts(shortcuts: FrameShortcuts) {
   const latest = useRef(shortcuts);
   latest.current = shortcuts;
 
-  useEffect(() => {
+  // The app is on screen before useEffect runs, and a key pressed then would be lost.
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.altKey) return;
       const key = event.key.toLowerCase();

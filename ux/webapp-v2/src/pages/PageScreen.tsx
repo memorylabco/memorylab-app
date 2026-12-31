@@ -15,6 +15,7 @@ import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { showDocument } from '../editor/noteMarkdown';
 import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameData';
+import { useScreenTitle } from '../frame/screenTitle';
 import { ArchivedNotice } from '../notes/ArchivedNotice';
 import { ConflictNotice } from '../notes/ConflictNotice';
 import { AfterDrafts, type AdoptedDraft } from '../notes/drafts';
@@ -56,6 +57,8 @@ const asDocument = (text: string): JSONContent => {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const parentOf = (value: unknown) => (typeof value === 'string' ? value : null);
+const pageName = (title: string) => title.trim() || 'Untitled page';
+
 const pageTextOf = (page: ContentDocument): NoteText => ({ title: text(page.title), content: pageContentText(page.content) });
 
 type Family = CallResult<'pageFamily'>;
@@ -121,7 +124,9 @@ function SavedPage({ userId, id, adopted }: { userId: string; id: string; adopte
   if (!initial && page?.contentType === 'page' && (family.data || family.error)) {
     setInitial(adopted?.draft.text ?? pageTextOf(page));
   }
-  if (initial && !readable(initial.content)) return <Unreadable />;
+  const unreadable = initial !== null && !readable(initial.content);
+  useScreenTitle(unreadable ? pageName(text(page?.title)) : undefined);
+  if (unreadable) return <Unreadable />;
   if (initial) {
     return (
       <PageForm
@@ -200,6 +205,8 @@ function PageForm({
   const parentId = page ? parentOf(page.parentId) : openedIn;
   const stored = page && pageTextOf(page);
   const storedReadable = useMemo(() => !stored || readable(stored.content), [stored?.content]);
+  const titleShown = stored && !storedReadable ? stored.title : title;
+  useScreenTitle(page ? pageName(titleShown) : titleShown.trim() || 'New page');
 
   const [read] = useState(() => () => ({
     title: titleRef.current,

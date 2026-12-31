@@ -13,7 +13,7 @@ import {
   type ReviewRating,
   type SchedulingSettings,
 } from '@memorylab/core';
-import { decks, dueNotes, getDocument, reviewDates, saveRating, settings, topics, type Database } from '@memorylab/storage';
+import { decks, dueNotes, getDocument, noteCountsByDeck, reviewDates, saveRating, settings, topics, type Database } from '@memorylab/storage';
 
 import { topicPaths } from '@/decks/library';
 import { deckTitle, deckTitles, ungrouped } from '@/notes/notes';
@@ -157,6 +157,10 @@ export function comingUp(db: Database, userId: string) {
     tomorrow: dueBefore(db, userId, dayAfter) - dueBefore(db, userId, tomorrow),
     week: dueNotes(db, userId, new Date(now.getTime() + 7 * day)).length - due,
   };
+}
+
+export function hasNotes(db: Database, userId: string) {
+  return noteCountsByDeck(db, userId).length > 0;
 }
 
 export function notes(count: number) {
