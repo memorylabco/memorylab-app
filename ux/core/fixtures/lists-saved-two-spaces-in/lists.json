@@ -52,5 +52,11 @@
     "saved": "- a\n  1. b\n  2. c\n- d",
     "shows": ["1: a", "2: b", "2: c", "1: d"],
     "savesAs": "- a\n  1. b\n  2. c\n- d"
+  },
+  {
+    "name": "a table and a paragraph in a numbered item",
+    "saved": "1. a\n\n   | A | B |\n   | - | - |\n   | X | Y |\n\n  more\n2. b",
+    "shows": ["1: a", "1: | A | B |\n| - | - |\n| X | Y |", "1: more", "1: b"],
+    "savesAs": "1. a\n\n   | A | B |\n   | - | - |\n   | X | Y |\n\n   more\n2. b"
   }
 ]
