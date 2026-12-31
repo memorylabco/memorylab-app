@@ -517,6 +517,22 @@ describe('find_related_notes', () => {
     expect(filteredOut).toBe(2);
   });
 
+  it('takes the word kinds the agent preset names, a synonym or translation being the same idea and an antonym a contrast', async () => {
+    const anchor = seedNote({ title: 'Caliente' });
+    const ardiente = seedNote({ title: 'Ardiente' });
+    const frio = seedNote({ title: 'Frío' });
+    connect({ fromNoteId: anchor, toNoteId: ardiente, relation: 'sameIdea' });
+    connect({ fromNoteId: anchor, toNoteId: frio, relation: 'contrastsWith' });
+    connect({ fromNoteId: anchor, toNoteId: seedNote({ title: 'Temperatura' }), relation: 'partOf' });
+
+    const ids = async (types: string[]) => JSON.parse(await related([anchor], types)).matches.map((match: { id: string }) => match.id);
+
+    expect(await ids(['synonym'])).toEqual([ardiente]);
+    expect(await ids(['translation'])).toEqual([ardiente]);
+    expect(await ids(['antonym'])).toEqual([frio]);
+    expect(await related([anchor], ['cognate'])).toContain('3 candidate(s) found but excluded by the type filter');
+  });
+
   it('mentions the filter when results were found but all filtered out', async () => {
     const anchor = seedNote({ title: 'Caliente' });
     connect({ fromNoteId: anchor, toNoteId: seedNote({ title: 'Frío' }), relation: 'contrastsWith' });
