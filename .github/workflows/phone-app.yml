@@ -1,0 +1,79 @@
+name: Phone app opens
+
+on:
+  schedule:
+    # 2 am in Melbourne, 3 am in summer.
+    - cron: '0 16 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two failed runs at once would each open an issue.
+concurrency:
+  group: phone-app-${{ github.ref }}
+
+jobs:
+  android:
+    name: Open the phone app on Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Restore Gradle's downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('package-lock.json') }}
+          restore-keys: gradle-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the Release app for the emulator
+        run: npm run test:device:build --workspace=ux/mobileapp
+
+      - name: Let the emulator use the machine's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start the emulator
+        run: bash ux/mobileapp/device-test/emulator.sh
+        timeout-minutes: 15
+
+      - name: Open the app, sign in and ask Study AI for a note
+        run: npm run test:device --workspace=ux/mobileapp
+        timeout-minutes: 15
+
+      - name: Upload each step's picture and the app's log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-app
+          path: |
+            ux/mobileapp/device-test/results
+            ${{ runner.temp }}/emulator.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Report the failure in memorylabco/mono
+        if: failure() && github.ref == 'refs/heads/main'
+        env:
+          # A workflow's own token can't write to another repository.
+          GH_TOKEN: ${{ secrets.MONO_ISSUES_TOKEN }}
+        run: bash .github/scripts/report-phone-app.sh "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$GITHUB_SHA"

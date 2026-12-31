@@ -37,3 +37,6 @@ npm-debug.*
 
 # note editor page, built by npm run editor:build
 /src/editor/editorHtml.*
+
+# what a device test leaves
+/device-test/results
