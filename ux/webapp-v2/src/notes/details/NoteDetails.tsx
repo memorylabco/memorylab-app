@@ -49,7 +49,7 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
   const shown = online ? suggestions : undefined;
   const choices = decks && topics ? deckChoices(decks, topics) : [];
   const tags = tagsOf(note);
-  const filing = useFiling(userId, note, change, choices, shown);
+  const filing = useFiling(userId, note, change, choices, shown, suggestions?.decided);
   const askedDeck = choices.find((choice) => choice.id !== null && choice.id === filing.ask.deckId);
   const links = shown?.links;
   const hasSuggestions = (links?.related.length ?? 0) > 0;
@@ -170,6 +170,7 @@ function useFiling(
   change: Change,
   choices: DeckChoice[],
   shown: PanelSuggestions | undefined,
+  decided: PanelSuggestions['decided'],
 ) {
   const { data: mode } = useQuery('aiMode', userId);
   const [deckChosen, setDeckChosen] = useState(false);
@@ -180,6 +181,7 @@ function useFiling(
     const { deckIds, tags } = settledNow.current;
     settledNow.current = { deckIds: [...deckIds, ...(more.deckIds ?? [])], tags: [...tags, ...(more.tags ?? [])] };
     setSettled(settledNow.current);
+    if (decided) decided.current.settled = settledNow.current;
   };
 
   const tags = tagsOf(note);
@@ -208,7 +210,10 @@ function useFiling(
   return {
     ask: filing.ask,
     settle,
-    chooseDeck: () => setDeckChosen(true),
+    chooseDeck: () => {
+      setDeckChosen(true);
+      if (decided) decided.current.deckChosen = true;
+    },
     // Not settled, so one that fails to save is asked about again.
     addDeck(deckId: string) {
       void change({ topicId: deckId });
