@@ -163,6 +163,17 @@ test('an account with notes sees What’s changed, then the mode, with two step 
   expect(onboardingCompleted(db, user.id)).toBe(true);
 });
 
+test('What’s changed points to a note for its connections, as the phone has no Connections screen', async () => {
+  holding(3, 1);
+  await open();
+
+  expect(
+    screen.getByText(
+      'AI connects each of your notes to related ones, so what you know grows into a graph. Open a note to see its connections. [[Links]] you made stay as they are.',
+    ),
+  ).toBeVisible();
+});
+
 test('an account with only a deck sees Welcome and the mode, and not What are you learning?', async () => {
   holding(0, 1);
   await open();
