@@ -155,7 +155,11 @@ test('a long note being edited from a revision session says so too when it stops
   await b.page.setViewportSize({ width: 1280, height: 720 });
   await b.page.getByRole('button', { name: 'Edit note' }).click({ timeout: 15_000 });
   const last = b.editor.getByText(/^Line 80/);
-  await last.click();
+  // Firefox can leave the caret at the note's start when the text is clicked as the panel opens.
+  await expect(async () => {
+    await last.click();
+    expect(await last.evaluate((line) => line.contains(getSelection()!.anchorNode))).toBe(true);
+  }).toPass();
   const tops = await watch(last);
   await b.test('freeze');
   await b.page.keyboard.type(' mine');
