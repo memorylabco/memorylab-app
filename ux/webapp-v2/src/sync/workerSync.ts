@@ -9,6 +9,9 @@ const pullBatchSize = 500;
 const defaultEveryMs = 60_000;
 const defaultLastRequestWaitMs = 10_000;
 const defaultFailingAfterMs = 60_000;
+const defaultRequestWaitMs = 60_000;
+// A slow connection still sends this much, so a request gets longer to send more.
+const slowestBytesPerMs = 10;
 
 type Hold = { lost: boolean };
 
@@ -16,7 +19,8 @@ type Hold = { lost: boolean };
 export type SyncHost = {
   hold(): Hold | undefined;
   open(held: Hold): Promise<Database | undefined>;
-  token(refresh: boolean): Promise<string>;
+  /** An ID token, which nothing waits for once the signal aborts. */
+  token(refresh: boolean, signal: AbortSignal): Promise<string>;
   /** Tells every tab that sync stored something. */
   stored(): void;
   /** Keeps the database file open while a sync runs. */
@@ -32,6 +36,7 @@ export function workerSync(
     everyMs = defaultEveryMs,
     lastRequestWaitMs = defaultLastRequestWaitMs,
     failingAfterMs = defaultFailingAfterMs,
+    requestWaitMs = defaultRequestWaitMs,
   }: SyncSettings,
 ) {
   let userId: string | undefined;
@@ -42,24 +47,56 @@ export function workerSync(
   let timer: ReturnType<typeof setInterval> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let inFlight: AbortController | undefined;
+  // When the request under way is given up on, unless more of its answer arrives first.
+  let giveUpAt = Infinity;
+  let givingUp: ReturnType<typeof setTimeout> | undefined;
+  // The longest the sync under way has let a request go unanswered.
+  let longestWaitMs = 0;
   // When the browser last went offline or came back.
   let connectionChangedAt = 0;
   // How many sign-outs or account deletions are halting each account, until their writes record the halt or give it up.
   const halting = new Map<string, number>();
 
+  function waitFor(ms: number) {
+    clearTimeout(givingUp);
+    giveUpAt = Date.now() + ms;
+    longestWaitMs = Math.max(longestWaitMs, ms);
+    givingUp = setTimeout(giveUp, ms);
+  }
+
+  /** Ends the sync under way as one that failed. A dead connection can leave its request unanswered for good. */
+  function giveUp() {
+    inFlight?.abort(new Error('No answer came'));
+  }
+
   const request =
     (signal: AbortSignal): Request =>
     async (path, init) => {
       const send = async (refresh: boolean) => {
+        waitFor(requestWaitMs);
         const headers = new Headers(init.headers);
-        headers.set('X-USER-AUTH', await host.token(refresh));
+        headers.set('X-USER-AUTH', await unlessAborted(host.token(refresh, signal), signal));
+        waitFor(requestWaitMs + new TextEncoder().encode(String(init.body ?? '')).length / slowestBytesPerMs);
         // Firefox otherwise keeps each answer, and the notes in it, on disk past signing out.
         return fetch(`${contentApiUrl}${path}`, { ...init, headers, signal, cache: 'no-store' });
       };
       const response = await send(false);
       // An ID token can expire or be revoked before Firebase's clock says so.
-      return response.status === 401 ? send(true) : response;
+      return heard(response.status === 401 ? await send(true) : response);
     };
+
+  /** The answer, waited for afresh as each piece of it arrives. */
+  function heard(response: Response): Response {
+    waitFor(requestWaitMs);
+    if (!response.body) return response;
+    const pieces = new TransformStream<Uint8Array, Uint8Array>({
+      transform(piece, controller) {
+        waitFor(requestWaitMs);
+        controller.enqueue(piece);
+      },
+    });
+    return new Response(response.body.pipeThrough(pieces), response);
+  }
 
   async function once() {
     const held = host.hold();
@@ -73,6 +110,7 @@ export function workerSync(
     host.busy(true);
     // A request can wait minutes for an answer before it fails.
     let gotNowhereSince = Date.now();
+    longestWaitMs = 0;
     const stored = () => {
       gotNowhereSince = Date.now();
       host.stored();
@@ -86,6 +124,8 @@ export function workerSync(
       // A failed sync leaves its changes pending for the next one.
       if (!stopped()) failed(db, user, gotNowhereSince);
     } finally {
+      clearTimeout(givingUp);
+      giveUpAt = Infinity;
       host.busy(false);
     }
   }
@@ -97,7 +137,7 @@ export function workerSync(
         if (clearSyncFailures(db, user)) host.stored();
         return;
       }
-      const { since, changed } = syncFailed(db, user, Math.max(gotNowhereSince, connectionChangedAt), failingAfterMs);
+      const { since, changed } = syncFailed(db, user, Math.max(gotNowhereSince, connectionChangedAt), longestWaitMs, failingAfterMs);
       if (changed) host.stored();
       const left = since + failingAfterMs - Date.now();
       // The timer's own syncs can miss the moment by most of a minute.
@@ -111,6 +151,8 @@ export function workerSync(
     if (!host.hold() || !userId || halting.has(userId)) return;
     if (running) {
       again = true;
+      // Timers stop while the computer sleeps, and the clock doesn't.
+      if (Date.now() > giveUpAt) giveUp();
       return;
     }
     running = (async () => {
@@ -126,9 +168,13 @@ export function workerSync(
     })();
   }
 
-  /** Forgets the failures before the browser went offline or came back, which say nothing of the server. */
+  /**
+   * Gives up on a request from before the browser went offline or came back, and forgets the failures before it, which
+   * say nothing of the server.
+   */
   async function connectionChanged() {
     connectionChangedAt = Date.now();
+    giveUp();
     clearTimeout(retry);
     const held = host.hold();
     const user = userId;
@@ -197,6 +243,14 @@ export function workerSync(
 }
 
 export type WorkerSync = ReturnType<typeof workerSync>;
+
+function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    work.then(resolve, reject);
+  });
+}
 
 function settlesWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
