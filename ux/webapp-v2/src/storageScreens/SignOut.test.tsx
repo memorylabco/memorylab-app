@@ -386,6 +386,50 @@ test('“Sign out anyway” leaves nothing of what wasn’t saved', async () => 
   expect(Object.keys(localStorage).filter((key) => key.includes(encodeURIComponent(app.userId)))).toEqual([]);
 });
 
+/** Moves what this page wrote so far to another tab's keys, as though that tab had written it. */
+function asAnotherTab() {
+  for (const key of Object.keys(localStorage).filter((key) => /^memorylab-(draft|form)\//.test(key))) {
+    const value = localStorage.getItem(key)!;
+    localStorage.removeItem(key);
+    localStorage.setItem(key.replace(/[^/]*$/, `other-${crypto.randomUUID()}`), value);
+  }
+}
+
+const half = { kind: 'flashcard', card: { front: 'Why?', back: '', hint: '' } };
+
+test.each([
+  ['an empty flashcard', { kind: 'flashcard', card: { front: '', back: '', hint: '' } }, ['krebsA flashcard']],
+  ['the same flashcard', half, ['krebsA flashcard']],
+  ['another flashcard', { kind: 'flashcard', card: { front: 'How?', back: '', hint: '' } }, ['krebs2 flashcards']],
+  ['a cloze', { kind: 'cloze', card: { title: '', text: 'It runs' } }, ['krebsA cloze card', 'krebsA flashcard']],
+])('a half-written flashcard in one tab is named though a newer tab has %s on the same note', async (_what, newer, expected) => {
+  const app = await allSent();
+  keepForm(app.userId, 'krebs', 'card', half);
+  asAnotherTab();
+  await wait(5);
+  keepForm(app.userId, 'krebs', 'card', newer);
+
+  await app.user.click(signOutButton());
+
+  await screen.findByRole('alertdialog');
+  expect(rows().sort()).toEqual(expected);
+});
+
+test.each(['before', 'after'])('a version in conflict in one tab is named though another tab, read %s it, has a draft that is stored', async (order) => {
+  const app = await allSent();
+  const conflict = () => writeDraft(app.userId, 'krebs', mine('krebs'));
+  const stored = () => writeDraft(app.userId, 'krebs', mine('krebs', { text: { title: 'krebs', content: 'ser' } }));
+  (order === 'after' ? conflict : stored)();
+  asAnotherTab();
+  (order === 'after' ? stored : conflict)();
+  asAnotherTab();
+
+  await app.user.click(signOutButton());
+
+  await warned('1 thing you wrote isn’t saved');
+  expect(rows()).toEqual(['krebsYour changes to the note']);
+});
+
 test('a draft whose text is stored and an empty card stop nothing', async () => {
   const app = await allSent();
   writeDraft(app.userId, 'krebs', mine('krebs', { text: { title: 'krebs', content: 'ser' } }));
