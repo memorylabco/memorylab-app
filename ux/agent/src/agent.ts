@@ -28,6 +28,7 @@ import type {
   ReadSource,
   SavedAs,
 } from './types';
+import { editedSince, losesUnread } from './wholeNote';
 
 export type RunCallbacks = {
   onToken?(token: string): void;
@@ -182,14 +183,14 @@ export function createStudyAgent(
   }
 
   /** Works out the turn's reviews, each on top of the changes before it, by making the changes in a batch it drops. */
-  async function reviewOf(calls: ToolCall[]): Promise<PendingReview> {
+  async function reviewOf(calls: ToolCall[], messages: BaseMessage[]): Promise<PendingReview> {
     const review: PendingReview = { calls: [], settled: {} };
     staging.open();
     try {
       for (const call of calls) {
         const tool = tools.find((candidate) => candidate.name === call.name);
         if (!WRITE_TOOLS.has(call.name) || !tool) continue;
-        const refusal = await tool.refusal(call.args);
+        const refusal = (await tool.refusal(call.args)) ?? (call.name === 'update_note' ? await losesUnread(staged, messages, call.args) : undefined);
         if (refusal !== undefined) {
           review.settled[call.id!] = `Tool error: ${refusal}`;
           continue;
@@ -217,13 +218,13 @@ export function createStudyAgent(
   }
 
   async function reviewNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
-    return { pendingReview: await reviewOf(lastMessage(state).tool_calls ?? []) };
+    return { pendingReview: await reviewOf(lastMessage(state).tool_calls ?? [], state.messages) };
   }
 
   /** The reviews of a thread an earlier release left waiting, which kept none, or none when they can't be told apart now. */
   async function reviewLeft(state: AgentStateType): Promise<PendingReview> {
     const calls = lastMessage(state).tool_calls ?? [];
-    const review = await reviewOf(calls);
+    const review = await reviewOf(calls, state.messages);
     const writes = calls.filter((call) => WRITE_TOOLS.has(call.name));
     if (review.calls.length === writes.length) return review;
     const outdated = 'Tool error: Nothing was changed, as this was proposed before an update. Propose it again.';
@@ -311,6 +312,8 @@ export function createStudyAgent(
         const reviewed = shown.get(call.id!);
         const edits = overrides[call.id!];
         const args = { ...(reviewed?.args ?? call.args), ...edits };
+        const outdated = reviewed && (await editedSince(context, reviewed.plan));
+        if (outdated) throw new Error(outdated);
         const result: unknown = await tool.run.invoke({ id: call.id, name: call.name, args, type: 'tool_call' }, config);
         if (staging.size() > before) changed.add(call.id!);
         const answer =

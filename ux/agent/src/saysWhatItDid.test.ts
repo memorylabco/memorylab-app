@@ -397,6 +397,7 @@ describe('a change to a note the same turn renames', () => {
     seedDeck('Immunology', { id: 'deck' });
     seedNote({ title: 'B' });
     const id = seedNote({ title: 'A' });
+    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_0', name: 'get_notes_by_id', arguments: JSON.stringify({ noteId: id }) }] }));
     reply(STREAM, streamReply({
       toolCalls: [
         { id: 'call_1', name: 'update_note', arguments: JSON.stringify({ id, title: 'B', content: 'Rewritten.' }) },

@@ -45,16 +45,21 @@ describe('a change in words', () => {
     expect(await worded(name, args)).toEqual({ line, detail });
   });
 
+  const sleep = 'Sleep has four stages, and each night goes through them about five times. Dreams come mostly in the last.';
   it.each([
-    ['adds to it', 'Sleep has four stages. The last is REM.', 'Change its text'],
-    ['leaves its end out', 'Sleep has', 'Change its text, removing 2 words'],
-    ['puts less in the place of its end', 'Sleep is good.', 'Change its text, removing 1 word'],
-    ['puts as much in the place of a word', 'Sleep has five stages.', 'Change its text'],
-    ['adds a sentence and leaves another out', 'Rest well tonight. Sleep has', 'Change its text, removing 2 words'],
-  ])('says how many words new text removes from a note, when it %s', async (_, content, detail) => {
-    seedNote({ id: 'sleep', title: 'Sleep', content: 'Sleep has four stages.' });
+    ['adds to it', sleep, `${sleep} It is called REM.`, ''],
+    ['leaves its end out', sleep, 'Sleep has four stages, and each night goes through them about five times.', ', removing 6 words'],
+    ['puts less in the place of its end', sleep, 'Sleep has four stages, and each night goes through them about five times. REM is last.', ', removing 3 words'],
+    ['puts as much in the place of a word', sleep, sleep.replace('four', 'three'), ''],
+    ['adds at its start and leaves its end out', sleep, 'Rest well. Sleep has four stages, and each night goes through them about five times.', ', removing 6 words'],
+    ['takes a mark out', '- Sleep has four stages', 'Sleep has four stages', ''],
+    ['leaves out one word', sleep, sleep.replace('mostly ', ''), ', removing 1 word'],
+    ['leaves out some of a text in Chinese', '睡眠有四个阶段。梦多在最后。', '睡眠有四个阶段。', ', removing 5 words'],
+    ['is another text altogether', sleep, 'Naps are short.', ', removing 16 words'],
+  ])('says how many words new text removes from a note, when it %s', async (_, before, after, removing) => {
+    seedNote({ id: 'sleep', title: 'Sleep', content: before });
 
-    expect((await worded('update_note', { id: 'sleep', content }, 'sleep')).detail).toBe(detail);
+    expect((await worded('update_note', { id: 'sleep', content: after }, 'sleep')).detail).toBe(`Change its text${removing}`);
   });
 
   it('has words for every tool that changes notes', () => {
