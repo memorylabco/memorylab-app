@@ -86,9 +86,9 @@ const noteTitle = (): string => screen.getByTestId('note-title').props.children;
 async function answerEveryCard() {
   const seen: string[] = [];
   while (screen.queryByRole('button', { name: 'End session' })) {
-    seen.push(noteTitle());
     const reveal = screen.queryByRole('button', { name: /^(Show answer|Reveal answers|Show note)$/ });
     if (reveal) await fireEvent.press(reveal);
+    seen.push(noteTitle());
     await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
   }
   return seen;
@@ -307,6 +307,33 @@ test('a flashcard shows its question and hint, then its answer', async () => {
   expect(screen.getByText('surface area')).toBeVisible();
   expect(screen.getByText('Why is the inner membrane folded into cristae?')).toBeVisible();
   expect(screen.getByText('How well did you remember it?')).toBeVisible();
+});
+
+test.each([
+  ['flashcard', 'Show answer', { flashcard: { front: 'Which general crossed the Alps with elephants?', back: 'He did.' } }],
+  ['cloze', 'Reveal answers', { cloze: { title: '', text: '{{He}} crossed the Alps with elephants.', answers: ['He'] } }],
+])('a %s keeps its note’s title, which can be the answer, until the answer shows', async (_kind, show, fields) => {
+  note('Hannibal', fields);
+
+  await openRevise();
+  await startSession();
+
+  expect(screen.queryByText(/Hannibal/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: show }));
+  expect(screen.getByText('From note: Hannibal')).toBeVisible();
+});
+
+test('a cloze whose own title names a blank’s answer keeps that title until the answers show', async () => {
+  note('Second Punic War', {
+    cloze: { title: 'Hannibal’s march', text: '{{hannibal}} crossed the {{Alps}} with elephants.', answers: ['hannibal', 'Alps'] },
+  });
+
+  await openRevise();
+  await startSession();
+
+  expect(screen.queryByText('Hannibal’s march')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Reveal answers' }));
+  expect(screen.getByText('Hannibal’s march')).toBeVisible();
 });
 
 const forgotOn = { forgotButton: true };
