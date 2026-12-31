@@ -51,7 +51,8 @@ export function useAskOnPause<T>(
       if (allowed && onLeave) {
         const note = read();
         const words = noteWords(note);
-        if (last && !changedSubstantially(last.words, words)) {
+        // An ask dropped for a change since undone never answered for this text.
+        if (last && !last.controller.signal.aborted && !changedSubstantially(last.words, words)) {
           if (!last.answered) {
             last.left = true;
             return onLeave({ note: last.note, reply: last.reply });
