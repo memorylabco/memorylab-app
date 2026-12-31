@@ -40,7 +40,7 @@ export function testStorage({ firstSyncFinished = true, onboardingCompleted = tr
   let readRefusal: string | undefined;
   const heldReads = new Map<ReadName, { waiting: number; until: Promise<void> }>();
   const refused = () => (refusal ? Promise.reject(new Error(refusal)) : undefined);
-  const state = { holder: true, lasting, persisted, outOfDate: false, answered: true, unsentKept: true, replayRefused: false };
+  const state = { holder: true, lasting, persisted, outOfDate: false, unfetched: false, answered: true, unsentKept: true, replayRefused: false };
   const seen = new Set<string>();
   // Marked once, so a removed account's first sync stays unfinished.
   const synced = (args: unknown[]) => {
@@ -110,6 +110,7 @@ export function testStorage({ firstSyncFinished = true, onboardingCompleted = tr
         removedListeners.delete(listener);
       };
     },
+    keepForReload: () => undefined,
     test: async () => undefined,
   };
 

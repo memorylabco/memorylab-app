@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '../auth/AuthProvider';
+import { ToastProvider } from '../components/Toast';
 import { routes } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { signedInServices } from '../test/renderApp';
@@ -26,7 +27,9 @@ it('counts a question typed before its code failed to load as text a reload woul
   render(
     <StorageProvider storage={testStorage().storage}>
       <AuthProvider services={signedInServices()}>
-        <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />
+        <ToastProvider>
+          <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />
+        </ToastProvider>
       </AuthProvider>
     </StorageProvider>,
   );
@@ -62,7 +65,9 @@ it("says Study AI couldn't load, and keeps the rest of the app, when its code ca
   render(
     <StorageProvider storage={testStorage().storage}>
       <AuthProvider services={signedInServices()}>
-        <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />
+        <ToastProvider>
+          <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />
+        </ToastProvider>
       </AuthProvider>
     </StorageProvider>,
   );

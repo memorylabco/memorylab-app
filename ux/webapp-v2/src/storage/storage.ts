@@ -14,6 +14,8 @@ export type StorageState = {
   persisted: boolean | undefined;
   /** Whether a later release has changed the database, so this tab can't open it. */
   outOfDate: boolean;
+  /** Whether the storage worker's or the database's own code couldn't be fetched, so nothing can be read. */
+  unfetched: boolean;
   /** Whether any call has been answered, so the screens have something to show. */
   answered: boolean;
   /** False once a write that a reload would lose couldn't be kept for the page after it. */
@@ -50,6 +52,8 @@ export type Storage = {
    * With `ifSent`, it deletes nothing while an edit hasn't reached the server, and returns false.
    */
   removeAccount(userId: string, options?: { ifSent?: boolean }): Promise<boolean>;
+  /** Keeps every write not yet answered for the page a reload is about to open. */
+  keepForReload(): void;
   /** Calls the listener with each account whose copy any tab removed. */
   onRemoved(listener: (userId: string) => void): () => void;
   /** For the storage harness only. */
@@ -77,7 +81,7 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
   const removedListeners = new Set<(userId: string) => void>();
   // Held by a page for each deletion it has under way, so a sign-in elsewhere can tell one left by a closed page.
   const deletionLocks = (userId: string) => `${name}-deleting/${encodeURIComponent(userId)}/`;
-  let state: StorageState = { holder: false, lasting: undefined, persisted: undefined, outOfDate: false, answered: false, unsentKept: true, replayRefused: false };
+  let state: StorageState = { holder: false, lasting: undefined, persisted: undefined, outOfDate: false, unfetched: false, answered: false, unsentKept: true, replayRefused: false };
   let account: Account | null = null;
 
   const setState = (changes: Partial<StorageState>) => {
@@ -89,9 +93,10 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
   const unsentKey = `${name}-unsent-writes`;
   const unsent = new Map<string, Call>();
   let carriesUnsent = false;
+  let leaving = false;
   const refused = new Set<string>();
   const keepUnsent = () => {
-    if (!state.outOfDate && !carriesUnsent) return;
+    if (!state.outOfDate && !leaving && !carriesUnsent) return;
     let kept = true;
     try {
       if (unsent.size > 0) sessionStorage.setItem(unsentKey, JSON.stringify([...unsent.values()]));
@@ -116,8 +121,15 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
     showRefused();
   };
 
+  let heard = false;
+  // Before the worker has said anything, its script couldn't be fetched.
+  worker.onerror = () => !heard && setState({ unfetched: true });
   worker.onmessage = ({ data }: MessageEvent<ToPage>) => {
+    heard = true;
     switch (data.kind) {
+      case 'databaseCode':
+        if (state.unfetched === data.fetched) setState({ unfetched: !data.fetched });
+        return;
       case 'reply': {
         const call = waiting.get(data.id);
         waiting.delete(data.id);
@@ -129,7 +141,8 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
           unsent.delete(data.id);
           keepUnsent();
         }
-        if (data.ok && !state.answered) setState({ answered: true });
+        // Another tab can answer though this one's worker lacks the database's code.
+        if (data.ok && (!state.answered || state.unfetched)) setState({ answered: true, unfetched: false });
         if (data.ok) call?.resolve(data.result as never);
         else call?.reject(new Error(data.error));
         return;
@@ -248,6 +261,10 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
       };
     },
     removeAccount: (userId, options = {}) => call('removeAccount', [userId, options]),
+    keepForReload() {
+      leaving = true;
+      keepUnsent();
+    },
     onRemoved: listen(removedListeners),
     test: (action) => {
       const id = crypto.randomUUID();

@@ -30,12 +30,17 @@ const { mapResultRow } = drizzle as unknown as {
 // The library's default, more than the database and its journal need.
 const capacity = 6;
 
+/** SQLite's code couldn't be fetched, as when a new release has taken it away. */
+export class SqliteUnfetched extends Error {}
+
 /**
  * Takes a file handle for every file in the database's pool, which only one worker in the origin can hold at once.
  * A pool another worker holds, or held until a moment ago, fails to install.
  */
 export async function installPool(name: string): Promise<SAHPoolUtil> {
-  const sqlite = await sqlite3InitModule();
+  const sqlite = await sqlite3InitModule().catch((error: unknown) => {
+    throw new SqliteUnfetched('SQLite couldn’t be loaded', { cause: error });
+  });
   // The library's types leave out forceReinitIfPreviouslyFailed.
   const options = {
     name: 'opfs-sahpool',
