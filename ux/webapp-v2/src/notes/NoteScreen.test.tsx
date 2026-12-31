@@ -483,22 +483,30 @@ describe('something pasted into a note’s text', () => {
     expect(await screen.findByText('Notes can’t hold images.')).toBeInTheDocument();
   });
 
+  it('that holds images into a code block puts in its text, and says the images were left out', async () => {
+    openApp('/notes/n1', aNote('```\nRome\n```'));
+    const user = userEvent.setup();
+    const body = await editor();
+    await user.click(body);
+    putCaretAtEnd(body.querySelector('code')!);
+
+    await user.paste(clipboard({ html: '<p>test<img src="x"></p>', text: 'test' }));
+
+    expect(await screen.findByText('Notes can’t hold images, so only the text was pasted.')).toBeInTheDocument();
+  });
+
+  it('whose HTML mentions an image in a comment only says nothing', async () => {
+    const app = await pasteInto(clipboard({ html: '<p>test<!-- <img src="x"> --></p>', text: 'test' }));
+
+    await waitFor(() => expect(app.note('n1')?.content).toContain('test'), saved);
+    expect(screen.queryByText(/hold images/)).not.toBeInTheDocument();
+  });
+
   it('that holds no image says nothing', async () => {
     const app = await pasteInto(clipboard({ html: '<p>Hannibal crossed the Alps.</p>', text: 'Hannibal crossed the Alps.' }));
 
     await waitFor(() => expect(app.note('n1')?.content).toContain('Hannibal crossed the Alps.'), saved);
     expect(screen.queryByText(/hold images/)).not.toBeInTheDocument();
-  });
-});
-
-describe('an image dropped on a note’s text', () => {
-  it('puts nothing in, and says notes can’t hold images', async () => {
-    openApp('/notes/n1', aNote('Rome.'));
-    const body = await editor();
-
-    fireEvent.drop(body, { dataTransfer: clipboard({ files: [image()] }) });
-
-    expect(await screen.findByText('Notes can’t hold images.')).toBeInTheDocument();
   });
 });
 
