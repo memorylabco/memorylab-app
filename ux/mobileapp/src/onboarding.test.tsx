@@ -5,8 +5,8 @@ import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { openAppDatabase } from './storage/appDatabase';
 import { contentChanged } from './storage/useContent';
 import { forgetFirstSync } from './sync/firstSync';
-import { acceptIdToken, contentServer, network, user, type ContentServer } from './test/fakes';
-import { signedIn } from './test/signedIn';
+import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
+import { onboarded, signedIn } from './test/signedIn';
 
 const settingsId = `settings-${user.id}`;
 const subjects = ['Languages', 'Biology', 'Medicine', 'History', 'Law', 'Programming', 'Maths', 'Psychology', 'Economics', 'Music'];
@@ -69,6 +69,23 @@ test('an account that completed onboarding on another device opens Home once its
 
   expect(await home()).toBeVisible();
   expect(welcome()).toBeNull();
+});
+
+test('a sync that drops the completed flag leaves the app open, and onboarding shows at the next launch', async () => {
+  onboarded(db);
+  await renderRouter('./src/app');
+  expect(await home()).toBeVisible();
+
+  server.save({ id: settingsId, contentType: 'settings', aiMode: 'copilot', updatedAt: Date.now() + 1000 });
+  // A reconnect makes the phone sync.
+  await act(async () => setOffline(false));
+  await waitFor(() => expect(onboardingCompleted(db, user.id)).toBe(false));
+
+  expect(screen.getByRole('header', { name: 'Memory Lab' })).toBeVisible();
+  expect(welcome()).toBeNull();
+  await screen.unmount();
+  await renderRouter('./src/app');
+  expect(await screen.findByRole('header', { name: 'Welcome to Memory Lab' })).toBeVisible();
 });
 
 test('opening a link before onboarding is completed shows onboarding', async () => {
