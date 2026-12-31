@@ -1,7 +1,7 @@
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
@@ -16,6 +16,7 @@ import { useNoteSuggestions } from '../suggestions/useNoteSuggestions';
 import { AskSelection } from '../writingAssist/askSelection';
 import { WritingAssist } from '../writingAssist/WritingAssist';
 import { ConflictNotice } from './ConflictNotice';
+import { MergeOffer } from './MergeOffer';
 import { NoteDetails } from './details/NoteDetails';
 import { NoteOptions, RevisionState } from './NoteOptions';
 import { QuizMe } from './details/QuizMe';
@@ -95,12 +96,15 @@ function SavedNote({
   readOnly?: boolean;
 }) {
   const { data: note, error } = useQuery('getDocument', userId, id);
+  const { data: mergedInto } = useQuery('noteMergedInto', userId, id);
   // The form opens with the note as first read, or with a draft it takes up, and then follows the note itself.
   const [initial, setInitial] = useState<NoteText | null>(null);
   if (!initial && note) {
     setInitial(adopted?.draft.text ?? { title: text(note.title), content: text(note.content) });
   }
   if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} adopted={adopted} flush={flush} readOnly={readOnly} />;
+  // A link can still name a note merged since into another.
+  if (!flush && mergedInto) return <Navigate to={`/notes/${mergedInto}`} replace />;
   if (error) return <p className="note-missing">This note couldn’t be opened.</p>;
   return null;
 }
@@ -220,6 +224,7 @@ function NoteForm({
         </div>
         {!flush && !isNew && note && <RevisionState note={note} failed={revisionFailed} />}
         {conflict && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
+        {!flush && !isNew && <MergeOffer userId={userId} id={id} save={save} />}
         <article className="note-sheet">
           <input
             className="note-title"
