@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/react';
 
-const oneLine = (text: string) => text.replace(/\s*[\r\n]\s*/g, ' ');
+const oneLine = (text: string) => text.replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? ' ' : space));
 
 /** A note's or page's title, wrapped onto as many lines as it needs but written as one; Enter goes to the text. */
 export function TitleField({
