@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { deckColor, type ContentDocument } from '@memorylab/core';
+import { deckColor, plainText, type ContentDocument } from '@memorylab/core';
 import { noteCounts, searchCards, searchDecks, searchNotes, type CardMatch, type Database } from '@memorylab/storage';
 import { plural } from '@/decks/library';
 import { Swatch } from '@/decks/ui';
@@ -14,7 +14,6 @@ import { SearchIcon } from '@/components/icons';
 import { Highlighted, NoteRow } from '@/components/NoteRow';
 import { TextField } from '@/components/TextField';
 import { deckTitle, deckTitles, snippet, textOf, titleOf, ungrouped } from '@/notes/notes';
-import { plainText } from '@/notes/plainText';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 

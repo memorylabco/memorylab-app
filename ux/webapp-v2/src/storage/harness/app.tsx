@@ -1,3 +1,9 @@
+// The app's own fonts, so what the tests measure is what the app draws.
+import '@fontsource/open-sans/400.css';
+import '@fontsource/open-sans/600.css';
+import '@fontsource/open-sans/700.css';
+import '@fontsource/plus-jakarta-sans/700.css';
+import '@fontsource/plus-jakarta-sans/800.css';
 import '../../theme/theme.css';
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';

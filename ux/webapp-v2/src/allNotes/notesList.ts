@@ -21,7 +21,7 @@ export type DeckRow = { id: string; title: unknown; color: unknown; archived: bo
 
 export type NotesList = { notes: NoteRow[]; decks: DeckRow[] };
 
-const openingLength = 240;
+export const openingLength = 240;
 
 const field = (path: string) => sql`json_extract(${content.document}, ${path})`;
 const filled = (path: string) => sql<number>`coalesce(${field(path)}, '') <> ''`;

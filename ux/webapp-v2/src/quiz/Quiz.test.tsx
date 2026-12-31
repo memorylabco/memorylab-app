@@ -1,7 +1,7 @@
 import { completionReply, fakeAiEndpoint, finishingReply, streamReply, type AiReply } from '@memorylab/agent/test/fakeAiEndpoint';
 import { initializeReviewData, type ContentDocument } from '@memorylab/core';
 import { documentsToPush, getDocument, reviews, storePull, type Database } from '@memorylab/storage';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -95,7 +95,7 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ce
   const userId = signedInId(firebase);
   ai = fakeAiEndpoint(contentApiUrl, (token) => firebase.verifyIdToken(token)?.id === userId);
   vi.stubGlobal('fetch', ai.fetch);
-  const { db, storage, refuseNextRead } = testStorage();
+  const { db, storage, refuseNext, refuseNextRead } = testStorage();
   seed(db, userId);
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
@@ -109,7 +109,7 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ce
       </StorageProvider>
     </StrictMode>,
   );
-  return { db, userId, router, refuseNextRead };
+  return { db, userId, router, refuseNext, refuseNextRead };
 }
 
 const option = (text: string, correct: boolean, noteId: string, why = '') => ({ text, correct, noteId, why });
@@ -430,6 +430,215 @@ describe('answering', () => {
 
     await user.click(mode('Mixed'));
     expect(choice('The matrix')).toBeInTheDocument();
+  });
+});
+
+const ATP = {
+  ...KREBS,
+  question: 'What carries energy round the cell?',
+  topic: 'what carries energy',
+  options: [option('ATP', true, 'mito'), option('Starch', false, 'etc'), option('DNA', false, 'krebs')],
+};
+
+const button = (name: string) => within(quiz()).getByRole('button', { name });
+const questionNumber = (text: string) => within(quiz()).findByText(text);
+
+describe('the keyboard', () => {
+  it('answers by number, and goes on with Enter to the next question and then the results', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS, ATP);
+    await questionNumber('Question 1 of 2');
+
+    await user.keyboard('1{Enter}');
+    expect(await questionNumber('Question 2 of 2')).toBeInTheDocument();
+    await user.keyboard('1{Enter}');
+
+    expect(await within(quiz()).findByRole('heading', { name: /of 2 right$/ })).toBeInTheDocument();
+  });
+
+  it('chooses nothing with Enter alone, while the questions are written, on a new question or on the results', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    const writing = heldCompletion(JSON.stringify({ questions: [KREBS] }));
+    ai.reply(COMPLETION, writing.reply);
+    await user.click(await screen.findByRole('button', { name: 'Quiz me' }));
+    await within(await screen.findByRole('dialog')).findByText(/^Writing questions/);
+    await waitFor(() => expect(quiz()).toContainElement(document.activeElement as HTMLElement));
+
+    await user.keyboard('{Enter}');
+    writing.release();
+    await questionNumber('Question 1 of 1');
+    await user.keyboard('{Enter}');
+    expect(within(quiz()).queryByRole('button', { name: 'See results' })).not.toBeInTheDocument();
+
+    await user.keyboard('1{Enter}{Enter}');
+    expect(await within(quiz()).findByRole('heading', { name: /of 1 right$/ })).toBeInTheDocument();
+  });
+
+  it('is in the answer field when a question asks for your own words, and on Next question once the answer is marked', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, CRISTAE, KREBS);
+    ai.reply(COMPLETION, marked('missed', [{ kind: 'missed', text: 'the membrane holds the machinery.' }]));
+    await questionNumber('Question 1 of 2');
+
+    await user.keyboard('More energy.{Meta>}{Enter}{/Meta}');
+    expect(await within(quiz()).findByText('Not quite')).toBeInTheDocument();
+    expect(button('Next question')).toHaveFocus();
+    await user.click(button('I was right'));
+    expect(button('Next question')).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    expect(await questionNumber('Question 2 of 2')).toBeInTheDocument();
+    await user.keyboard('1');
+    expect(button('See results')).toHaveFocus();
+  });
+
+  it('stays in the answer field, with what was typed, when Study AI couldn’t mark it', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, CRISTAE);
+    ai.reply(COMPLETION, { response: new Response('Overloaded', { status: 500 }), calls: [] });
+    const field = await within(quiz()).findByRole('textbox', { name: 'Your answer' });
+
+    await user.type(field, 'More energy.');
+    await user.click(button('Check answer'));
+    await within(quiz()).findByText(/couldn’t check your answer/);
+    await user.keyboard(' For muscles.');
+
+    expect(field).toHaveValue('More energy. For muscles.');
+  });
+
+  it('sends an answer once for a held key, though Study AI couldn’t mark it', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, CRISTAE);
+    ai.reply(COMPLETION, { response: new Response('Overloaded', { status: 500 }), calls: [] });
+    const field = await within(quiz()).findByRole('textbox', { name: 'Your answer' });
+    await user.type(field, 'More energy.');
+
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+    await within(quiz()).findByText(/couldn’t check your answer/);
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true, repeat: true });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(sentWith('quiz-marking')).toHaveLength(1);
+  });
+
+  it('tries again with Enter when the questions couldn’t be written', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    ai.reply(COMPLETION, { response: new Response('Overloaded', { status: 500 }), calls: [] });
+    await user.click(await screen.findByRole('button', { name: 'Quiz me' }));
+    await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Try again' });
+    await waitFor(() => expect(quiz()).toContainElement(document.activeElement as HTMLElement));
+
+    ai.reply(COMPLETION, questions(KREBS));
+    await user.keyboard('{Enter}');
+
+    expect(await within(quiz()).findByText('Where does the Krebs cycle run?')).toBeInTheDocument();
+  });
+});
+
+describe('leaving a quiz', () => {
+  const leavings = [
+    ['End quiz', (user: ReturnType<typeof userEvent.setup>) => user.click(button('End quiz'))],
+    ['Escape', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+  ] as const;
+  const asked = async () => {
+    const question = await screen.findByRole('alertdialog', { name: 'End this quiz?' });
+    await waitFor(() => expect(within(question).getByRole('button', { name: 'Keep going' })).toHaveFocus());
+    return question;
+  };
+
+  it.each(leavings)('asks first with %s once a question is answered, and Enter then keeps the quiz going', async (_, leave) => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS, ATP);
+    await questionNumber('Question 1 of 2');
+    await user.keyboard('1');
+
+    await leave(user);
+    expect(await asked()).toHaveTextContent('Your answer won’t be saved.');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+
+    expect(await questionNumber('Question 1 of 2')).toBeInTheDocument();
+    await waitFor(() => expect(button('Next question')).toHaveFocus());
+    await user.keyboard('{Enter}');
+    expect(await questionNumber('Question 2 of 2')).toBeInTheDocument();
+  });
+
+  it('ends, saving nothing, once you say so', async () => {
+    const { db, userId } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS, ATP);
+    await questionNumber('Question 1 of 2');
+    await user.keyboard('1{Enter}1{Escape}');
+
+    expect(await asked()).toHaveTextContent('Your 2 answers won’t be saved.');
+    await user.click(within(await asked()).getByRole('button', { name: 'End quiz' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(documentsToPush(db, userId)).toEqual([]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Quiz me' })).toHaveFocus());
+  });
+
+  it('asks first when an answer is typed but not checked yet', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, CRISTAE);
+    await user.type(await within(quiz()).findByRole('textbox', { name: 'Your answer' }), 'More energy.');
+
+    await user.keyboard('{Escape}');
+    await asked();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    const field = within(quiz()).getByRole('textbox', { name: 'Your answer' });
+    expect(field).toHaveValue('More energy.');
+    await waitFor(() => expect(field).toHaveFocus());
+  });
+
+  it('asks first from results that couldn’t be saved', async () => {
+    const { refuseNext } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    await questionNumber('Question 1 of 1');
+    refuseNext('createDocument');
+    await user.keyboard('1{Enter}');
+    await within(quiz()).findByText('The quiz couldn’t be saved to Study AI.');
+
+    await user.click(button('Done'));
+
+    expect(await asked()).toHaveTextContent('Your answer won’t be saved.');
+  });
+
+  it.each(leavings)('closes at once with %s before any answer', async (_, leave) => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    await questionNumber('Question 1 of 1');
+
+    await leave(user);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('closes at once from the results', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    await questionNumber('Question 1 of 1');
+    await user.keyboard('1{Enter}');
+    await within(quiz()).findByRole('heading', { name: /of 1 right$/ });
+
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 });
 

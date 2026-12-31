@@ -2,6 +2,7 @@
 const emailKey = 'emailForSignIn';
 const nonceKey = 'oauthNonce';
 const returnKey = 'memorylab-return-to';
+const deletedKey = 'memorylab-account-deleted';
 
 function read(storage: () => Storage, key: string) {
   try {
@@ -59,3 +60,10 @@ export function returnPath(path: unknown): string {
 export function forgetReturn() {
   write(local, returnKey, null);
 }
+
+/** Marks this tab's next sign-in page as following the account's deletion, which it says until it is forgotten. */
+export const accountDeleted = {
+  mark: () => write(session, deletedKey, 'true'),
+  get: () => read(session, deletedKey) === 'true',
+  forget: () => write(session, deletedKey, null),
+};

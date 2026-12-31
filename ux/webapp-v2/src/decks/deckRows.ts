@@ -1,5 +1,6 @@
+import { plainText } from '@memorylab/core';
+
 import type { DeckNoteRow } from './deckContent';
-import { plainText } from './plainText';
 
 export type Filter = 'all' | 'due' | 'cards' | 'bare';
 
@@ -14,7 +15,7 @@ export type NoteRow = {
   edited: string;
 };
 
-const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayMs = 86_400_000;
 const hourMs = 3_600_000;
 const minuteMs = 60_000;

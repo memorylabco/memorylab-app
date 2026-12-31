@@ -282,7 +282,7 @@ function DeleteAccount({ describedBy }: { describedBy: string }) {
             <>
               <AlertDialogClose disabled={deleting}>Keep my account</AlertDialogClose>
               <Button size="lg" variant="danger" disabled={!understood || deleting} onClick={remove}>
-                Delete my account
+                {deleting ? 'Deleting…' : 'Delete my account'}
               </Button>
             </>
           }
