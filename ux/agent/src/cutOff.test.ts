@@ -90,6 +90,17 @@ describe('a page closed once approved changes are saved, before the thread has t
     expect(stored(id)).toMatchObject({ _deleted: false });
   });
 
+  it('leaves them made once, and told as made, when a quiz is saved in the thread first', async () => {
+    const threadId = await cutOff('after');
+
+    await agent.recordQuiz(threadId, { id: 'quiz-1', title: 'Sleep', scope: { kind: 'deck', deckId: 'rest' }, mode: 'mixed', questions: [] });
+    reply(STREAM, streamReply({ content: 'Short.' }));
+    await agent.sendMessage('How long are they?', threadId);
+
+    expect(await made()).toHaveLength(1);
+    expect(JSON.parse(told()[0]!)).toMatchObject({ title: 'Spindles' });
+  });
+
   it('keeps the changes and the thread right when it closes again while going on', async () => {
     const threadId = await cutOff('after');
     const again = createStudyAgent({ ...context, storage: closing('before', (name) => name === 'saveThreadCheckpoint') });
