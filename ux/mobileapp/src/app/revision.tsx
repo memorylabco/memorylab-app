@@ -28,6 +28,7 @@ import { CloseIcon, PencilIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
+import { useAndroidBack } from '@/components/useAndroidBack';
 import { plural } from '@/decks/library';
 import { deckTitle, deckTitles, titleOf } from '@/notes/notes';
 import { clozeParts } from '@/markdown/cloze';
@@ -207,7 +208,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
                 place={editPlace}
                 initial={draftOf(editing.note)}
                 onSave={(fields) => saveEdit(editing.note.id, editPlace, fields)}
-                onCancel={() => setEditing(null)}
+                onClose={() => setEditing(null)}
               />
             ) : (
               <EditCard
@@ -215,7 +216,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
                 note={editing.note}
                 kind={editing.exercise}
                 onSave={(changes) => saveEdit(editing.note.id, editPlace, changes)}
-                onCancel={() => setEditing(null)}
+                onClose={() => setEditing(null)}
               />
             )}
           </View>
@@ -233,13 +234,13 @@ function EditCard({
   note,
   kind,
   onSave,
-  onCancel,
+  onClose,
 }: {
   place: string;
   note: ContentDocument;
   kind: CardKind;
   onSave(changes: Partial<ContentDocument>): void;
-  onCancel(): void;
+  onClose(): void;
 }) {
   const { dictation, onDictationTarget } = useCardDictation();
   const [saveFailed, setSaveFailed] = useState(false);
@@ -259,6 +260,7 @@ function EditCard({
       if (dictation.listening) dictation.stop();
     },
   });
+  useAndroidBack(dictation.listening ? dictation.stop : onClose);
   return (
     <>
       <CardEditor
@@ -281,7 +283,7 @@ function EditCard({
             setSaveFailed(true);
           }
         }}
-        onDiscard={() => unsaved.discard(onCancel)}
+        onDiscard={() => unsaved.discard(onClose)}
       />
       {unsaved.question}
     </>
