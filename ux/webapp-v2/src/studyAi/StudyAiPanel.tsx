@@ -374,12 +374,12 @@ function Offline({ threads, onOpen }: { threads: ThreadOutline[]; onOpen: (id: s
 }
 
 function Composer({ ai, online, placeholder, boxRef }: { ai: StudyAi; online: boolean; placeholder: string; boxRef: RefObject<HTMLTextAreaElement | null> }) {
-  const [text, setText] = useState('');
   const field = useId();
   const off = !online || ai.loadFailed;
   const submit = () => {
-    if (off || ai.busy || !text.trim()) return;
-    if (ai.send(text)) setText('');
+    const box = boxRef.current;
+    if (!box || off || ai.busy || !box.value.trim()) return;
+    if (ai.send(box.value)) box.value = '';
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -395,14 +395,13 @@ function Composer({ ai, online, placeholder, boxRef }: { ai: StudyAi; online: bo
         <label htmlFor={field} className="ml-visually-hidden">
           Ask Study AI
         </label>
+        {/* It keeps its own text: a render as Study AI loads, given the text before a key, would wipe that key in Safari. */}
         <textarea
           ref={boxRef}
           id={field}
           rows={2}
-          value={text}
           disabled={off}
           placeholder={!online ? 'Study AI is offline' : placeholder}
-          onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
         />
         {ai.busy ? (
