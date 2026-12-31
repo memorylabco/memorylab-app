@@ -90,8 +90,10 @@ export function formulasIn(text: string): FormulaPlace[] {
   return found;
 }
 
-// What markdown starts another block at, or makes a heading of the line above.
-const OTHER_BLOCK = /^ {0,3}(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#{1,6}(?:\s|$)|>|`{3}|~{3}|[=-]+\s*$|<)/;
+// What markdown starts another block at, draws as a rule, or makes a heading or a table of the line above with.
+const OTHER_BLOCK = /^ {0,3}(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#{1,6}(?:\s|$)|>|`{3}|~{3}|<|(?:[*_][ \t]*){3,}(?=\n|$)|[ \t]*[|:=-][ \t|:=-]*(?=\n|$))/;
+
+const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+(?=\n|$)/;
 
 /**
  * The paragraph `src` starts with, where a formula in it has a line markdown would read as another block, such as
@@ -100,7 +102,7 @@ const OTHER_BLOCK = /^ {0,3}(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#{1,6}(?:\s|$)|
 export function formulaParagraph(src: string): string | undefined {
   const [upToBlank] = /^[^\n]*(?:\n(?![ \t]*(?:\n|$))[^\n]*)*/.exec(src)!;
   if (OTHER_BLOCK.test(upToBlank)) return undefined;
-  const formulas = formulasIn(upToBlank).filter(({ tex }) => tex.includes('\n'));
+  const formulas = formulasIn(upToBlank).filter(({ from, to }) => upToBlank.slice(from, to).includes('\n'));
   if (!formulas.length) return undefined;
   let guarded = false;
   let end = upToBlank.length;
@@ -108,7 +110,10 @@ export function formulaParagraph(src: string): string | undefined {
     if (!OTHER_BLOCK.test(upToBlank.slice(index + 1))) continue;
     if (formulas.some(({ from, to }) => from <= index && index < to)) guarded = true;
     else {
-      end = index;
+      // A table's header is the line above its rule.
+      const above = upToBlank.lastIndexOf('\n', index - 1);
+      const headed = above > 0 && TABLE_RULE.test(upToBlank.slice(index + 1)) && !formulas.some(({ from, to }) => from <= above && above < to);
+      end = headed ? above : index;
       break;
     }
   }

@@ -361,7 +361,16 @@ function blocksBelow(lines: string[]): string {
   let inNumbers = false;
   const own = withoutSharedIndent(lines);
   const items = withNumbersAloneAsItems(own);
+  const formulas = formulasIn(own.join('\n'));
+  let start = 0;
   for (const [index, line] of own.entries()) {
+    const at = start;
+    start += line.length + 1;
+    // A line of a formula is no item, whatever it starts with.
+    if (!fence && formulas.some(({ from, to }) => from < at && at < to)) {
+      written.push(line);
+      continue;
+    }
     const [, mark] = FENCE.exec(line) ?? [];
     const numbered = !fence && NUMBER_BELOW.test(items[index]!);
     if (fence) {
