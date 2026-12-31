@@ -1,5 +1,6 @@
+import { plainText } from '@memorylab/core';
+
 import type { DeckNoteRow } from './deckContent';
-import { plainText } from './plainText';
 
 export type Filter = 'all' | 'due' | 'cards' | 'bare';
 
