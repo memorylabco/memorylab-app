@@ -247,6 +247,18 @@ describe('a draft_note call', () => {
     expect(answerTo(unblanked.id)).toMatch(/^Tool error: .*\{\{/);
     expect(drafts(await agent.threadHistory(threadId))).toEqual([[]]);
   });
+
+  it('drafts a cloze whose blank is a formula with braces in it', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+    const cloze = { text: 'Half is {{$\\frac{1}{2}$}}.' };
+    reply(STREAM, streamReply({ toolCalls: [draftCall({ title: 'Half', content: 'A fraction.', cloze })] }));
+    reply(STREAM, streamReply({ content: 'Drafted it.' }));
+
+    await agent.sendMessage('Add a cloze on a half', threadId);
+
+    expect(drafts(await agent.threadHistory(threadId))).toMatchObject([[{ cloze }]]);
+  });
 });
 
 describe("a drafting thread's history", () => {
