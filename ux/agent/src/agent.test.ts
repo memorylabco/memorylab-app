@@ -304,6 +304,20 @@ describe('the notes an answer read', () => {
     });
   });
 
+  it('are none for a follow-up to an answer that only listed notes, which says it has what was seen earlier', async () => {
+    const deck = seedDeck('Cell Biology');
+    seedNote({ title: 'Krebs cycle', content: 'In the matrix.', topicId: deck });
+    const threadId = await startThread();
+    reply('/ai/completion/stream', calls(['get_notes_by_deck', { deckId: deck }]));
+    reply('/ai/completion/stream', streamReply({ content: 'Krebs cycle.' }));
+    await agent.sendMessage('List my notes', threadId);
+    reply('/ai/completion/stream', streamReply({ content: 'Krebs cycle was first.' }));
+
+    await agent.sendMessage('What was the first title?', threadId);
+
+    expect((await agent.threadHistory(threadId)).at(-1)).toEqual({ role: 'assistant', content: 'Krebs cycle was first.', seenEarlier: true });
+  });
+
   it('include the notes and pages whose text was sent with the question, and not one sent by name alone', async () => {
     const etc = seedNote({ title: 'Electron transport chain', content: 'Pumps protons.' });
     const threadId = await startThread();
@@ -368,7 +382,7 @@ describe('the notes an answer read', () => {
     const answers = (await agent.threadHistory(threadId)).filter((message) => message.role === 'assistant');
     expect(answers).toEqual([
       { role: 'assistant', content: 'It pumps protons.', read: [{ id: etc, title: 'Electron transport chain' }] },
-      { role: 'assistant', content: 'Hello.', readEarlier: true },
+      { role: 'assistant', content: 'Hello.', seenEarlier: true },
     ]);
   });
 });

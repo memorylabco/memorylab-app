@@ -104,7 +104,7 @@ describe('an answer', () => {
 
     const answer = await askAndWait(user, 'Who won the 1998 World Cup?', 'France.');
 
-    expect(answer).toHaveTextContent('Not from your notes. Study AI read none of them for this answer.');
+    expect(answer).toHaveTextContent('Study AI read none of your notes for this answer. It can use general knowledge.');
     expect(within(answer).queryByRole('link')).not.toBeInTheDocument();
     expect(panel()).not.toHaveTextContent('Answers come from your notes');
     expect(panel()).toHaveTextContent('Uses your notes and general knowledge, so check what matters.');
@@ -122,7 +122,7 @@ describe('an answer', () => {
 
     const answer = await askAndWait(user, 'Why do cristae matter?', ANSWER);
 
-    expect(answer).toHaveTextContent('Study AI read these for this answer. Anything else in it isn’t from your notes.');
+    expect(answer).toHaveTextContent('Study AI read the text of these for this answer. It can also use general knowledge.');
     await waitFor(() =>
       expect(within(answer).getAllByRole('link').map((link) => link.textContent)).toEqual(['Mitochondria — structure', 'Electron transport chain']),
     );
@@ -155,7 +155,7 @@ describe('an answer', () => {
 
     const answer = await askAndWait(user, 'How many notes are in Cell Biology?', 'Two.');
 
-    expect(answer).toHaveTextContent('Study AI looked through your notes for this answer, but read the text of none.');
+    expect(answer).toHaveTextContent('Study AI looked through your notes for this answer, but read the text of none. It can also use general knowledge.');
   });
 
   it('says a follow-up read nothing new, and can use what was read earlier in the thread', async () => {
@@ -171,8 +171,41 @@ describe('an answer', () => {
     await within(panel()).findByText('Across the inner membrane.');
     await waitFor(() => expect(within(panel()).getAllByRole('group', { name: 'Answer' })).toHaveLength(2));
     const [first, second] = within(panel()).getAllByRole('group', { name: 'Answer' });
-    expect(first).toHaveTextContent('Study AI read these for this answer.');
-    expect(second).toHaveTextContent('Study AI read nothing new for this answer. It can use what it read earlier in this thread, and general knowledge.');
+    expect(first).toHaveTextContent('Study AI read the text of these for this answer.');
+    expect(second).toHaveTextContent('Study AI read nothing new for this answer. It can use what it saw earlier in this thread, and general knowledge.');
+  });
+
+  it('says a follow-up to a list of titles can use what was seen earlier, not that it has nothing from the notes', async () => {
+    openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'get_notes_by_deck', arguments: '{"deckId":"bio"}' }] }));
+    await askAndWait(user, 'List my notes', 'Two notes.');
+
+    ai.reply(STREAM, streamReply({ content: 'Mitochondria.' }));
+    await ask(user, 'What was the first title?');
+
+    await waitFor(() => expect(within(panel()).getAllByRole('group', { name: 'Answer' })).toHaveLength(2));
+    expect(within(panel()).getAllByRole('group', { name: 'Answer' })[1]).toHaveTextContent(
+      'Study AI read nothing new for this answer. It can use what it saw earlier in this thread, and general knowledge.',
+    );
+  });
+
+  it('says a look at titles after an earlier read looked again, and also has what was seen earlier', async () => {
+    openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'get_notes_by_id', arguments: '{"noteId":"etc"}' }] }));
+    await askAndWait(user, 'What does the chain do?', 'It pumps protons.');
+
+    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_2', name: 'get_notes_by_deck', arguments: '{"deckId":"bio"}' }] }));
+    ai.reply(STREAM, streamReply({ content: 'Two notes.' }));
+    await ask(user, 'How many notes are there?');
+
+    await waitFor(() => expect(within(panel()).getAllByRole('group', { name: 'Answer' })).toHaveLength(2));
+    expect(within(panel()).getAllByRole('group', { name: 'Answer' })[1]).toHaveTextContent(
+      'Study AI looked through your notes for this answer, but read the text of none. It can also use what it saw earlier in this thread, and general knowledge.',
+    );
   });
 
   it('says an answer that read more notes also has those read earlier in the thread', async () => {
@@ -188,7 +221,7 @@ describe('an answer', () => {
 
     await waitFor(() => expect(within(panel()).getAllByRole('group', { name: 'Answer' })).toHaveLength(2));
     const second = within(panel()).getAllByRole('group', { name: 'Answer' })[1]!;
-    expect(second).toHaveTextContent('Study AI read these for this answer, and has what it read earlier in this thread. Anything else in it isn’t from your notes.');
+    expect(second).toHaveTextContent('Study AI read the text of these for this answer. It can also use what it saw earlier in this thread, and general knowledge.');
     expect(within(second).getByText('Mitochondria — structure')).toBeInTheDocument();
     expect(within(second).queryByText('Electron transport chain')).not.toBeInTheDocument();
   });
