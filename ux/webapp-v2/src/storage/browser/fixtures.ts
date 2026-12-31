@@ -89,6 +89,8 @@ function appOf(page: Page) {
     editor: page.getByRole('textbox', { name: 'Note' }),
     status: page.getByRole('status'),
     path: () => page.evaluate(() => window.app.path()),
+    /** Goes back, as the browser's Back button does. */
+    back: () => page.evaluate(() => window.app.back()),
     read: <N extends ReadName>(name: N, ...args: CallArgs<N>) =>
       page.evaluate(([name, args]) => window.app.storage.read(name as never, ...(args as [never])), [name, args] as const) as Promise<
         CallResult<N>

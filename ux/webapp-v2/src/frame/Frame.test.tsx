@@ -6,6 +6,7 @@ import { AuthProvider } from '../auth/AuthProvider';
 import { ToastProvider } from '../components/Toast';
 import { routes, screens } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
+import { asDrawn } from '../test/asDrawn';
 import { signedInServices } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
 import { Frame } from './Frame';
@@ -153,6 +154,15 @@ describe('N for a new note', () => {
 });
 
 describe('⌘K for search', () => {
+  it('opens search when pressed the moment the app is drawn', async () => {
+    onPlatform('MacIntel');
+    asDrawn('header.top-bar', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true })));
+
+    await openApp();
+
+    expect(await screen.findByRole('dialog', { name: 'Search' })).toBeInTheDocument();
+  });
+
   it('opens search on a Mac, where typing n into it stays in the search', async () => {
     onPlatform('MacIntel');
     const user = userEvent.setup();

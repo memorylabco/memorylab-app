@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useScreenTitle } from '../frame/screenTitle';
 import { useAuth } from './AuthProvider';
 import { providerName, sendEmailLink, type Provider } from './contentApi';
 import { isUsedOrExpired, pageParams, providerReturn, signInWithEmailLink, startProvider } from './flows';
@@ -34,6 +35,7 @@ const askedProvider = (): Provider | null => {
 };
 
 export function ExtensionSignIn() {
+  useScreenTitle('Sign in to the extension');
   const { status, user, services } = useAuth();
   const [step, setStep] = useState<Step>({ name: 'working' });
   const [busy, setBusy] = useState(false);

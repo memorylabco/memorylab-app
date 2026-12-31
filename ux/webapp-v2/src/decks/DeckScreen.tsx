@@ -6,6 +6,8 @@ import { useAuth } from '../auth/AuthProvider';
 import { Gone } from '../components/Gone';
 import { PlusIcon, SearchIcon } from '../components/icons';
 import { Tabs } from '../components/Tabs';
+import { useScreenTitle } from '../frame/screenTitle';
+import { useVisitState } from '../frame/visits';
 import { QuizMe } from '../notes/details/QuizMe';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
@@ -29,7 +31,7 @@ export function DeckScreen() {
 
 function Deck({ userId, deckId }: { userId: string; deckId: string }) {
   const { today } = useToday();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useVisitState('deck-search', '');
   const [deleting, setDeleting] = useState(false);
   const query = useQuery('deckContent', userId, deckId, today);
   const searched = useQuery('deckSearch', userId, deckId, search);
@@ -38,6 +40,7 @@ function Deck({ userId, deckId }: { userId: string; deckId: string }) {
   if (read && read.state !== 'missing' && read.state !== 'deleted') lastOpen.current = read;
   // Deleted here, the deck and its delete dialog stay until the screen leaves for All notes.
   const deck = deleting && read?.state === 'deleted' && lastOpen.current ? lastOpen.current : read;
+  useScreenTitle(deck && ('title' in deck ? deckTitle(deck.title) : 'Deck'));
 
   if (!deck) return <div className="deck">{query.error && <ReadFailed error={query.error} stale={false} />}</div>;
   if (deck.state === 'missing' || deck.state === 'deleted') return <Gone what="deck" deleted={deck.state === 'deleted'} />;
@@ -163,7 +166,7 @@ function Notes({
   searched: DeckSearch | null;
   searchFailed: Error | undefined;
 }) {
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useVisitState<Filter>('deck-filter', 'all');
   // "Edited 2 h ago" counts from when the rows were read.
   const now = useMemo(() => new Date(), [rows]);
   const counts = useMemo(() => filterCounts(rows), [rows]);

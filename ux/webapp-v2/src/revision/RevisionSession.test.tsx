@@ -4,6 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { asDrawn } from '../test/asDrawn';
 import { revisionApp } from './test/revisionApp';
 
 const day = 86_400_000;
@@ -404,14 +405,14 @@ describe('a card’s formatting', () => {
     expect(within(card).getByText('1. Argentina')).toBeInTheDocument();
   });
 
-  it('keeps a cloze’s table and its blanks, as text', async () => {
+  it('shows a cloze’s table as a table, with its blanks', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
     const id = app.note({ title: 'Elements', cloze: { text: 'Name | Symbol\n--- | ---\nOxygen | {{O}}\n\nAnd {{H}} too.' } });
     app.open(`/revision/session?notes=${id}`);
 
     const card = await screen.findByRole('article', { name: 'Cloze' });
-    expect(card).toHaveTextContent(/Name \| Symbol\s*Oxygen \| \[1\]/);
+    expect(within(card).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['Oxygen', '[1]']);
     expect(within(card).getByText('[2]')).toBeInTheDocument();
     await reveal(user);
     expect(within(card).getByText('O')).toBeInTheDocument();
@@ -430,7 +431,7 @@ describe('a card’s formatting', () => {
     expect(within(card).getByText('matrix')).toBeInTheDocument();
   });
 
-  it('keeps a note’s table and the lines markdown reads as link definitions, as text', async () => {
+  it('shows a note’s table as a table, and keeps the lines markdown reads as link definitions as text', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
     const id = app.note({ title: 'Elements', content: 'Name | Symbol\n--- | ---\nOxygen | **O**\n\nSee note[^1].\n\n[^1]: https://example.com/oxygen' });
@@ -438,9 +439,34 @@ describe('a card’s formatting', () => {
 
     const card = await screen.findByRole('article', { name: 'Note' });
     await reveal(user);
-    expect(card).toHaveTextContent(/Name \| Symbol\s*Oxygen \| O/);
+    expect(within(card).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Name', 'Symbol']);
+    expect(within(card).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['Oxygen', 'O']);
     expect(within(card).getByRole('strong')).toHaveTextContent('O');
     expect(card).toHaveTextContent('[^1]: https://example.com/oxygen');
+  });
+
+  it('shows a note’s formulas as maths, and brackets its writer typed as text', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Roots', content: 'Take $x_1$ and \\(\\sqrt{2}\\).\n\n$$ F = ma $$\n\nThis is \\[not a link\\] and \\(not a formula\\), for $5 to $10.' });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Note' });
+    await reveal(user);
+    await waitFor(() => expect(within(card).getAllByRole('math')).toHaveLength(3));
+    expect(card).toHaveTextContent('This is [not a link] and (not a formula), for $5 to $10.');
+  });
+
+  it('shows a cloze with a blank inside a formula as written, with its blank', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Force', cloze: { text: 'Newton: $F = {{ma}}$.' } });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    expect(within(card).getByText('[1]')).toBeInTheDocument();
+    await reveal(user);
+    expect(within(card).getByText('ma')).toBeInTheDocument();
   });
 
   it.each([
@@ -783,6 +809,16 @@ describe('rating', () => {
 });
 
 describe('the keys', () => {
+  it('answer the first card when pressed the moment it is drawn', async () => {
+    const app = revisionApp();
+    const id = app.note();
+    asDrawn('.session', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })));
+
+    app.open(`/revision/session?notes=${id}`);
+
+    expect(await screen.findByRole('button', { name: /^Easy/ })).toBeInTheDocument();
+  });
+
   it('reveal with Space, then rate Hard with 1 and Easy with 2', async () => {
     const user = userEvent.setup();
     const app = revisionApp();

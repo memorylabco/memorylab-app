@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { SearchIcon } from '../components/icons';
 import { Tabs } from '../components/Tabs';
+import { useVisit, useVisitState } from '../frame/visits';
 import { plural } from '../home/homeData';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
@@ -23,13 +24,18 @@ type Props = {
   headerActions?: ReactNode;
 };
 
-export function AllNotes({ deckSuggestion, suggestionHint, headerActions }: Props) {
+export function AllNotes(props: Props) {
+  // A visit starts from its own answers, as the last one's are for another text.
+  return <NotesOf key={useVisit()?.id} {...props} />;
+}
+
+function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const { today } = useToday();
   const [params, setParams] = useSearchParams();
   const filter = filterFrom(params.get('filter'));
-  const [text, setText] = useState('');
+  const [text, setText] = useVisitState('all-notes-text', '');
   const list = useQuery('notesList', userId);
   const typed = text.trim();
   const matching = useQuery('noteIdsMatching', userId, typed);
@@ -39,7 +45,12 @@ export function AllNotes({ deckSuggestion, suggestionHint, headerActions }: Prop
   );
   // Until the typed text's own answer arrives, the list shows an earlier one, which no action may act on.
   const filtered = !typed || (matching.data?.query === typed && !matching.error);
-  const view = useMemo(() => list.data && notesView(list.data, today, matchingIds), [list.data, today, matchingIds]);
+  // Going back with text typed, the list waits for its first answer rather than showing every note.
+  const answered = !typed || matching.data !== undefined || matching.error !== undefined;
+  const view = useMemo(
+    () => (answered && list.data ? notesView(list.data, today, matchingIds) : undefined),
+    [answered, list.data, today, matchingIds],
+  );
   const shown = useMemo(() => view?.notes.filter((note) => note.in[filter]) ?? [], [view, filter]);
 
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
