@@ -12,6 +12,7 @@ import {
   type Database,
 } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
+import { sql } from 'drizzle-orm';
 import { openAppDatabase } from './storage/appDatabase';
 import { editorPage, editorText } from './test/editorPage';
 import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
@@ -25,6 +26,7 @@ beforeEach(async () => {
   db = await openAppDatabase();
   db.delete(content).run();
   db.delete(syncCheckpoints).run();
+  db.run(sql`drop trigger if exists full_disk`);
 });
 
 function seedNote(id: string, title: string, fields: Record<string, unknown> = {}) {
@@ -163,6 +165,52 @@ test('closing the note the merge opened goes back to where the merged note was o
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
 
   await waitFor(() => expect(screen).toHavePathname('/all-notes'));
+});
+
+// The disk fills as the merge writes the one note, whichever it writes first.
+const fullDiskOn = (id: string) =>
+  sql.raw(`create trigger full_disk before update on content when old.id = '${id}' begin select raise(fail, 'database or disk is full'); end`);
+
+test.each(['older', 'newer'])(
+  'a merge that fails as it writes the %s note says so, leaves both notes as they were, and merges on the next try',
+  async (id) => {
+    seedRepeat();
+    await openNote('newer');
+    db.run(fullDiskOn(id));
+
+    await startMerge();
+    await fireEvent.press(screen.getByRole('button', { name: 'Merge' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Memory Lab couldn’t merge these notes. Try again.');
+    expect(screen).toHavePathname('/note/newer');
+    expect(getDocument(db, user.id, 'older')).toMatchObject({ content: 'Reviews spread out over days beat cramming.', tags: ['memory'] });
+    expect(getDocument(db, user.id, 'newer')).toMatchObject({ content: 'Spacing reviews out helps them stick.' });
+    expect(noteConnections(db, user.id, 'newer')).toEqual([expect.objectContaining({ state: 'toMerge' })]);
+    db.run(sql`drop trigger full_disk`);
+    await startMerge();
+    await fireEvent.press(screen.getByRole('button', { name: 'Merge' }));
+
+    await waitFor(() => expect(screen).toHavePathname('/note/older'));
+    expect(getDocument(db, user.id, 'newer')).toBeUndefined();
+  },
+);
+
+test('keeping both that fails to save says so, keeps the offer, and keeps both on the next tap', async () => {
+  seedRepeat();
+  await openNote('newer');
+  const [offered] = noteConnections(db, user.id, 'newer');
+  db.run(fullDiskOn(offered!.id));
+
+  await fireEvent.press(within(offer()!).getByRole('button', { name: 'Keep both' }));
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Memory Lab couldn’t keep both notes. Try again.');
+  expect(noteConnections(db, user.id, 'newer')).toEqual([expect.objectContaining({ state: 'toMerge' })]);
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press(within(offer()!).getByRole('button', { name: 'Keep both' }));
+
+  await waitFor(() => expect(offer()).toBeNull());
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(listed()).toEqual(['Spaced repetition']);
 });
 
 test('keeping both connects the two notes as the same idea, stops offering the merge, and syncs', async () => {
