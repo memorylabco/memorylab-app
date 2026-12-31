@@ -511,7 +511,7 @@ scope.onmessage = ({ data }) => {
       case 'token':
         return fromToken(data);
       case 'connection':
-        return void sync?.connectionChanged();
+        return void sync?.connectionChanged().finally(scheduleIdle);
       case 'sync':
         return syncSoon();
       case 'call':
