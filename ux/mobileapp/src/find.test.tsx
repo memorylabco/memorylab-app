@@ -31,6 +31,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   restoreTimeZone();
+  jest.restoreAllMocks();
   jest.useRealTimers();
 });
 
@@ -825,7 +826,7 @@ describe('All notes filters', () => {
     await seed(note('late', 'Late', { reviewData: { nextReviewDate: '2026-03-03T23:00:00.000Z' } }));
     for (const id of ['overdue', 'tonight', 'tomorrow']) deleteDocument(await openAppDatabase(), user.id, id);
     let comeBack: ((state: AppStateStatus) => void)[] = [];
-    const listen = jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
       comeBack.push(listener);
       return { remove: () => (comeBack = comeBack.filter((each) => each !== listener)) };
     });
@@ -836,7 +837,6 @@ describe('All notes filters', () => {
     await act(async () => comeBack.forEach((listener) => listener('active')));
 
     expect(screen.getByRole('button', { name: 'Due · 0' })).toBeVisible();
-    listen.mockRestore();
   });
 });
 
