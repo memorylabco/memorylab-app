@@ -13,6 +13,11 @@ export const belowHeldTop = {
   right: 0,
 };
 
+// A browser leaves a text field where it is if it is in the window, though the bar covers it.
+function showField({ target }: FocusEvent) {
+  if (target instanceof Element && target.matches('input, textarea') && !target.closest('.note-held')) target.scrollIntoView?.({ block: 'nearest' });
+}
+
 type Props = {
   editor: Editor;
   /** What says it isn't being saved, or null while it is. */
@@ -26,6 +31,28 @@ type Props = {
  */
 export class HeldTop extends Component<Props> {
   private readonly bar = createRef<HTMLDivElement>();
+  // Its tools wrap in a narrow window, so only the page knows its height.
+  private readonly resized =
+    typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver(() => this.note().style.setProperty('--note-held-height', `${this.bar.current!.offsetHeight}px`));
+
+  // Set as it mounts, as the bar has gone by the time it unmounts.
+  private stop = () => {};
+
+  override componentDidMount() {
+    const note = this.note();
+    this.resized?.observe(this.bar.current!);
+    note.addEventListener('focusin', showField);
+    this.stop = () => {
+      this.resized?.disconnect();
+      note.removeEventListener('focusin', showField);
+    };
+  }
+
+  override componentWillUnmount() {
+    this.stop();
+  }
 
   override getSnapshotBeforeUpdate() {
     return this.textTop();
@@ -53,6 +80,10 @@ export class HeldTop extends Component<Props> {
     );
   }
 
+  private note() {
+    return this.bar.current!.closest<HTMLElement>('.note-screen, .note-embedded')!;
+  }
+
   private scroller() {
     return this.bar.current!.closest('.session-edit-body') ?? document.documentElement;
   }
@@ -76,7 +107,7 @@ export class HeldTop extends Component<Props> {
 
   /** Lengthens a note that ends too soon for the page to scroll that far. */
   private makeRoom(target: number) {
-    const note = this.bar.current!.closest<HTMLElement>('.note-screen, .note-embedded')!;
+    const note = this.note();
     note.style.marginBottom = '';
     const scroller = this.scroller();
     if (target <= scroller.scrollHeight - scroller.clientHeight) return;

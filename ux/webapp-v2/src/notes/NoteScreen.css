@@ -60,12 +60,8 @@
 }
 
 /* What the keyboard moves to stops clear of the bar held at the top. */
-.note-screen :is(.note-details, .page-sub-pages) :is(a, button, input, textarea) {
-  scroll-margin-top: 72px;
-}
-
-.note-screen:has(.note-conflict) :is(.note-details, .page-sub-pages) :is(a, button, input, textarea) {
-  scroll-margin-top: 240px;
+:is(.note-screen, .note-embedded) :is(a, button, input, textarea, summary):not(.note-held *) {
+  scroll-margin-top: calc(var(--note-held-height, 0px) + var(--space-8));
 }
 
 .note-tools {
@@ -101,6 +97,8 @@
   width: 52px;
   text-align: right;
   font-size: var(--text-13);
+  /* Three lines, the most it takes, are no taller than the toolbar. */
+  line-height: 15px;
   color: var(--color-secondary);
 }
 
