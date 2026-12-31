@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 
-import { readReminder } from './dailyReminder';
+import { reminderSet } from './dailyReminder';
 
 // The reminder is a notification on this phone, so the phone offers it once, whichever account is signed in.
 const key = 'reminderOffered';
@@ -10,11 +10,11 @@ export async function markReminderOffered(): Promise<void> {
   await SecureStore.setItemAsync(key, 'true');
 }
 
-// A reminder turned on in Profile before the phone offered it counts as offered. A phone that can't read either
-// counts as having offered it, so the offer never stands between someone and the app.
+// A reminder set in Profile before the phone offered it, on or off, counts as an answer. A phone that can't read
+// either counts as having offered it, so the offer never stands between someone and the app.
 async function readReminderOffered(): Promise<boolean> {
   try {
-    return (await SecureStore.getItemAsync(key)) === 'true' || (await readReminder()).on;
+    return (await SecureStore.getItemAsync(key)) === 'true' || (await reminderSet());
   } catch {
     return true;
   }

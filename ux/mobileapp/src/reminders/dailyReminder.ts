@@ -21,9 +21,14 @@ const comingDays = 7;
 const channelId = 'daily-reminder';
 const revise = '/revise';
 
-export async function readReminder(): Promise<DailyReminder> {
+async function readReminder(): Promise<DailyReminder> {
   const stored = await SecureStore.getItemAsync(key);
   return stored ? { ...defaultReminder, ...JSON.parse(stored) } : defaultReminder;
+}
+
+/** Whether someone has set the reminder on this phone, on or off, rather than it holding the default. */
+export async function reminderSet(): Promise<boolean> {
+  return (await SecureStore.getItemAsync(key)) !== null;
 }
 
 const allows = (settings: Notifications.NotificationPermissionsStatus) =>
