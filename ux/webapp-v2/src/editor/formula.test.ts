@@ -1,0 +1,93 @@
+import { Editor, type JSONContent } from '@tiptap/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { noteExtensions } from './noteMarkdown';
+
+const editors: Editor[] = [];
+
+afterEach(() => {
+  editors.splice(0).forEach((editor) => editor.destroy());
+});
+
+function opened(content: string | JSONContent) {
+  const element = document.body.appendChild(document.createElement('div'));
+  const editor = new Editor({ element, extensions: noteExtensions(), content, ...(typeof content === 'string' && { contentType: 'markdown' as const }) });
+  editors.push(editor);
+  return editor;
+}
+
+const typed = (text: string) => opened({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+
+const drawn = (editor: Editor) => Array.from(editor.view.dom.querySelectorAll('.note-formula'), (formula) => formula.querySelector('annotation')?.textContent);
+
+// KaTeX loads with the first formula.
+const drawsAll = (editor: Editor, formulas: string[]) => vi.waitFor(() => expect(drawn(editor)).toEqual(formulas), { timeout: 10_000 });
+const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+describe('a formula in a note', () => {
+  it.each([
+    ['between dollar signs', 'Take $x^2$ first.', ['x^2']],
+    ['between two dollar signs', '$$F = ma$$', ['F = ma']],
+    ['on lines of its own', '$$\nF = ma\n$$', ['F = ma']],
+    ['between brackets, with a command', 'So \\(\\alpha_1\\) and \\[\\frac{1}{2}\\]', ['\\alpha_1', '\\frac{1}{2}']],
+    ['with braces and stars markdown would read', '$\\{a_1 * b_2 * c_3\\}$', ['\\{a_1 * b_2 * c_3\\}']],
+    ['in a table', '| A |\n| --- |\n| $x^2$ |', ['x^2']],
+    ['in bold text', '**Area $\\pi r^2$ here**', ['\\pi r^2']],
+  ])('is drawn %s, and saved as it was written', async (_, markdown, formulas) => {
+    const editor = opened(markdown);
+
+    await drawsAll(editor, formulas);
+    expect(editor.getMarkdown()).toBe(markdown);
+  });
+
+  it.each([
+    ['amounts of money', 'From $5 to $10, or US$5 and $6'],
+    ['an escaped dollar sign', 'Not \\$x$ here'],
+    ['code', 'Run `echo $HOME$` now'],
+    ['a code block', '```\n$x^2$\n```'],
+    ['brackets a person typed', 'See \\[1\\] and \\(this\\)'],
+  ])('is not drawn for %s', async (_, markdown) => {
+    const editor = opened(`${markdown}\n\n$y$`);
+
+    await drawsAll(editor, ['y']);
+    expect(editor.getMarkdown()).toBe(`${markdown}\n\n$y$`);
+  });
+
+  it('stays as its text when KaTeX can’t read it', async () => {
+    const editor = opened('$y$ and $\\frac{1$');
+
+    await drawsAll(editor, ['y']);
+    expect(editor.view.dom.textContent).toContain('$\\frac{1$');
+  });
+
+  it('shows its source while the caret is in it, and is drawn again after', async () => {
+    const editor = opened('Take $x^2$ first.');
+    await drawsAll(editor, ['x^2']);
+    editor.view.dom.focus();
+    editor.commands.setTextSelection(8);
+    await vi.waitFor(() => expect(drawn(editor)).toEqual([]));
+
+    editor.commands.setTextSelection(1);
+    await drawsAll(editor, ['x^2']);
+  });
+
+  it('is saved as typed, though the text around it is escaped', async () => {
+    const editor = typed('*Not italic* but $\\{x\\} \\, y$ is maths');
+    const markdown = editor.getMarkdown();
+
+    expect(markdown).toContain('$\\{x\\} \\, y$');
+    expect(opened(markdown).getText()).toBe('*Not italic* but $\\{x\\} \\, y$ is maths');
+    expect(opened(markdown).getMarkdown()).toBe(markdown);
+  });
+
+  it('typed in a note is drawn once the caret leaves it', async () => {
+    const editor = opened('');
+    editor.view.dom.focus();
+    editor.view.dispatch(editor.state.tr.insertText('$x^2$'));
+    await settled();
+    expect(drawn(editor)).toEqual([]);
+
+    editor.view.dispatch(editor.state.tr.insertText(' is'));
+    await drawsAll(editor, ['x^2']);
+  });
+});
