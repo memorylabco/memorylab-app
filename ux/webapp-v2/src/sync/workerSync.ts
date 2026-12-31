@@ -42,6 +42,8 @@ export function workerSync(
   let timer: ReturnType<typeof setInterval> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let inFlight: AbortController | undefined;
+  // When the browser last went offline or came back.
+  let connectionChangedAt = 0;
   // How many sign-outs or account deletions are halting each account, until their writes record the halt or give it up.
   const halting = new Map<string, number>();
 
@@ -94,8 +96,8 @@ export function workerSync(
         if (clearSyncFailures(db, user)) host.stored();
         return;
       }
-      const { since, nowFailing } = syncFailed(db, user, gotNowhereSince, failingAfterMs);
-      if (nowFailing) host.stored();
+      const { since, changed } = syncFailed(db, user, Math.max(gotNowhereSince, connectionChangedAt), failingAfterMs);
+      if (changed) host.stored();
       const left = since + failingAfterMs - Date.now();
       // The timer's own syncs can miss the moment by most of a minute.
       if (left > 0) retry = setTimeout(() => host.whenAwake(sync), left);
@@ -120,6 +122,22 @@ export function workerSync(
     });
   }
 
+  /** Forgets the failures before the browser went offline or came back, which say nothing of the server. */
+  async function connectionChanged() {
+    connectionChangedAt = Date.now();
+    clearTimeout(retry);
+    const held = host.hold();
+    const user = userId;
+    if (!held || !user) return;
+    const db = await host.open(held).catch(() => undefined);
+    if (!db || held.lost) return;
+    try {
+      if (clearSyncFailures(db, user)) host.stored();
+    } catch {
+      // The next sync that works forgets them.
+    }
+  }
+
   function stop() {
     generation++;
     inFlight?.abort();
@@ -127,6 +145,7 @@ export function workerSync(
 
   return {
     sync,
+    connectionChanged,
     setUser(next: string | undefined) {
       if (next !== userId) stop();
       userId = next;

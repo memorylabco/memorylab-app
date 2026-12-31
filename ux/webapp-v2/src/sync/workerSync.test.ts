@@ -67,7 +67,7 @@ const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 /** As the page reports the browser going offline or coming back. */
 function connection(online: boolean) {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
-  (sync as { connectionChanged?: () => void }).connectionChanged?.();
+  void sync.connectionChanged();
 }
 
 async function open() {
@@ -215,6 +215,18 @@ describe('a sync that fails', () => {
     expect(failing()).toBe(true);
   });
 
+  it('does not count a sleep that cut a request short', async () => {
+    await open();
+    status = 'hung';
+    sync.sync();
+    await pass(1000);
+    vi.setSystemTime(Date.now() + 60 * minute);
+
+    await pass(2 * minute);
+
+    expect(failing()).toBe(false);
+  });
+
   it('tells the tabs of each change, over a sleep between tries or during one', async () => {
     await open();
     let shown = failing();
@@ -246,6 +258,7 @@ describe('a sync that fails', () => {
     // Any write has a tab read again.
     shown = failing();
     status = 'failing';
+    await agrees(2 * minute);
     await agrees(2 * minute);
 
     expect(shown).toBe(true);
