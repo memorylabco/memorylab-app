@@ -995,6 +995,7 @@ describe('changes it proposes', () => {
     const { db, userId } = openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['get_notes_by_id', { noteId: 'sleep' }]));
     ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'Every night you pass through **four** phases.\n\n- N1\n- REM' }]));
     await ask(user, 'Rewrite my note on sleep');
 
@@ -1011,6 +1012,7 @@ describe('changes it proposes', () => {
     openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['get_notes_by_id', { noteId: 'sleep' }]));
     ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'Compare [[naps|Naps]] with [[Dreams]] each night.' }]));
     await ask(user, 'Rewrite my note on sleep');
 
@@ -1025,6 +1027,7 @@ describe('changes it proposes', () => {
     });
     const user = userEvent.setup();
     await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['get_notes_by_id', { noteId: 'sleep' }]));
     ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'A night has four stages, and each lasts about ninety minutes.' }]));
     await ask(user, 'Fix the number of stages');
 
@@ -1039,6 +1042,7 @@ describe('changes it proposes', () => {
     const { storage, userId } = openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['get_notes_by_id', { noteId: 'sleep' }]));
     ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'Every night you pass through four phases.' }]));
     await ask(user, 'Rewrite my note on sleep');
     const review = await card('1 change to review');
@@ -1052,6 +1056,7 @@ describe('changes it proposes', () => {
     openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['get_notes_by_id', { noteId: 'sleep' }]));
     ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'Every night you pass through four phases.' }]));
     await ask(user, 'Rewrite my note on sleep');
     const review = await card('1 change to review');
@@ -1073,6 +1078,7 @@ describe('changes it proposes', () => {
     const { db, userId } = openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['get_notes_by_id', { noteId: 'sleep' }]));
     ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'Every night you pass through four phases.' }]));
     await ask(user, 'Rewrite my note on sleep');
     const review = await card('1 change to review');
