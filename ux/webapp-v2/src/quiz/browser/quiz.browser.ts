@@ -245,3 +245,37 @@ test("a question sent about a quiz before Study AI's panel has loaded goes in th
   await expect(panel.getByText(/\d of 2 right/)).toBeVisible();
   expect(await tab.read('studyAiThreads', 'alice')).toHaveLength(1);
 });
+
+test("a quiz on this page, asked for before Study AI's panel has loaded, is on the page open then", async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  await quizPresets(context);
+  let load!: () => void;
+  const loading = new Promise<void>((resolve) => (load = resolve));
+  await context.route('**/assets/StudyAiPanel-*.js', async (route) => {
+    await loading;
+    await route.continue();
+  });
+  const tab = await tabs.openApp('/pages/week', { token: TOKEN });
+  await tab.holds();
+  await tab.write('createDocument', {
+    id: 'week',
+    userId: 'alice',
+    contentType: 'page',
+    title: 'Week 3',
+    content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Uncoupling makes heat.' }] }] },
+  });
+  await expect(tab.page.getByRole('textbox', { name: 'Page title' })).toHaveValue('Week 3');
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await tab.page.keyboard.type('Quiz me on this page');
+  await tab.page.keyboard.press('Enter');
+  await expect(tab.page.getByText('Quiz me on this page')).toBeVisible();
+  await tab.page.getByRole('link', { name: /^All notes/ }).first().click();
+  await expect.poll(() => tab.path()).toBe('/notes');
+  ai.callTools([{ id: 'call_1', name: 'start_quiz', arguments: JSON.stringify({ topic: 'Week 3', total: 2 }) }]);
+  ai.reply('Your quiz is open.');
+
+  load();
+
+  await expect(tab.page.getByRole('dialog', { name: 'Week 3 · from the page' })).toBeVisible({ timeout: 15_000 });
+});
