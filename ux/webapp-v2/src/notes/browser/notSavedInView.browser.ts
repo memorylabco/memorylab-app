@@ -118,6 +118,36 @@ for (const kind of kinds) {
   });
 }
 
+for (const beside of [false, true]) {
+  test(`what says a note isn't saved is in view down to its details below it${beside ? ', beside Study AI' : ''}, and clear of the last line`, async ({ tabs }) => {
+    const { b, stop } = await openTwo(tabs, kinds[0]!, 80, { width: beside ? 1024 : 860, height: 720 });
+    if (beside) await b.page.getByRole('button', { name: 'Open Study AI' }).click();
+    const last = b.editor.getByText(/^Line 80/);
+    await last.click();
+    await b.page.keyboard.press('End');
+
+    await stop();
+
+    const keep = b.page.getByRole('button', { name: 'Keep my version' });
+    await expect(keep).toBeInViewport({ ratio: 1 });
+    const tools = b.page.getByRole('toolbar', { name: 'Formatting' });
+    const below = async () => (await last.boundingBox())!.y - (await tools.boundingBox())!.y - (await tools.boundingBox())!.height;
+    await expect.poll(below).toBeGreaterThan(0);
+
+    const addCloze = b.page.getByRole('button', { name: 'Add cloze' });
+    await addCloze.scrollIntoViewIfNeeded();
+    await b.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(addCloze).toBeInViewport({ ratio: 1 });
+    await expect(keep).toBeInViewport({ ratio: 1 });
+    await addCloze.click();
+    await expect(b.page.getByRole('textbox', { name: 'Cloze text' })).toBeFocused();
+    // The note's own padding is all that is left under its details.
+    const under = () =>
+      b.page.evaluate(() => document.documentElement.scrollHeight - window.scrollY - document.querySelector('.note-details')!.getBoundingClientRect().bottom);
+    expect(await under()).toBeLessThan(120);
+  });
+}
+
 test('a long note being edited from a revision session says so too when it stops saving', async ({ tabs }) => {
   const [note] = kinds;
   const a = await tabs.openApp('/notes/long');
