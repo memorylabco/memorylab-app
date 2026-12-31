@@ -5,11 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DecksIcon, HomeIcon, PlusIcon, ProfileIcon, ReviseIcon } from '@/components/icons';
 import { phoneTabBarHeight, TabBar } from '@/components/TabBar';
 import { useNewNote } from '@/studyAi/newNote';
+import { CannotSync } from '@/sync/CannotSync';
 import { useColors, useIsTablet } from '@/theme';
 
 export default function TabsLayout() {
   const colors = useColors();
   const isTablet = useIsTablet();
+  const insets = useSafeAreaInsets();
 
   return (
     <View style={styles.root}>
@@ -37,6 +39,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ProfileIcon }} />
       </Tabs>
       {!isTablet && <PlusButton />}
+      {!isTablet && <CannotSync style={[styles.cannotSync, { bottom: phoneTabBarHeight(insets.bottom) + 16 }]} />}
     </View>
   );
 }
@@ -68,6 +71,12 @@ function PlusButton() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  // It stops short of the plus button.
+  cannotSync: {
+    position: 'absolute',
+    left: 20,
+    right: 92,
   },
   plus: {
     position: 'absolute',

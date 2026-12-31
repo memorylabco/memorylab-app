@@ -8,7 +8,7 @@ import { fonts, useColors } from '@/theme';
 
 import { useAccount } from './useAccount';
 
-const unsyncedCount = (db: Database, userId: string) => documentsToPush(db, userId).length;
+export const unsyncedCount = (db: Database, userId: string) => documentsToPush(db, userId).length;
 
 export type SignOut = ReturnType<typeof useSignOut>;
 
