@@ -1,4 +1,4 @@
-import { applyStudyAiChanges, undoStudyAiChanges } from '@memorylab/agent/changes';
+import { applyStudyAiChanges, applyStudyAiTurn, startStudyAiTurn, studyAiTurn, undoStudyAiChanges } from '@memorylab/agent/changes';
 import { quizMaterial } from '@memorylab/agent/quizMaterial';
 import {
   agentCheckpoint,
@@ -148,6 +148,7 @@ export const reads = {
   topics,
   ungroupedNotes,
   v1LeftoversChosen,
+  studyAiTurn,
   v1Offer,
 };
 
@@ -155,6 +156,7 @@ export const reads = {
 export const writes = {
   acceptDeckSuggestion,
   applyStudyAiChanges,
+  applyStudyAiTurn,
   archiveDeck,
   archiveNote,
   archiveNotes,
@@ -205,6 +207,7 @@ export const writes = {
   unarchiveNotes,
   unarchivePage,
   restorePages,
+  startStudyAiTurn,
   undoStudyAiChanges,
   updateDocument,
   writeLinkedNote,
@@ -214,6 +217,7 @@ export const writes = {
 export const unseenWrites: ReadonlySet<string> = new Set<keyof typeof writes>([
   'saveAgentCheckpoint',
   'saveAgentCheckpointWrites',
+  'startStudyAiTurn',
   'deleteAgentThread',
 ]);
 
