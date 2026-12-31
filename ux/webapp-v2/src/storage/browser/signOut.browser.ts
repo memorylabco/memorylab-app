@@ -129,7 +129,6 @@ test('"Sign out anyway" deletes unsent edits, and leaves nothing of the account 
   expect(await a.read('agentCheckpoint', 'alice', 't1', 'quiz:1')).toBeUndefined();
   expect(await a.read('agentCheckpointWrites', 'alice', 't1', 'cp-1')).toEqual([]);
   expect(await a.read('syncStatus', 'alice')).toEqual({ received: 0, finished: false, unsent: 0, failing: false });
-  // Safari shows a tab another's writes late, and takes them out then.
   await expect.poll(() => a.drafts()).toEqual([]);
 });
 
@@ -327,3 +326,17 @@ for (const offline of [true, false]) {
     expect(new Set(tops).size).toBe(1);
   });
 }
+
+test('a tab left open since signing out leaves alone what the account writes once it is back in another tab', async ({ tabs }) => {
+  const a = await signedIn(tabs);
+  await a.fire('out', 'signOut');
+  expect(await a.settled('out')).toMatchObject({ ok: true });
+  await expect.poll(() => a.path()).toBe('/login');
+
+  const b = await draftingTab(tabs);
+  await typeAtEnd(b, ' mundo');
+  await wait(1000);
+
+  expect(await b.drafts()).toHaveLength(1);
+  expect(await a.drafts()).toHaveLength(1);
+});

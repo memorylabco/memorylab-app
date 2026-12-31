@@ -1,10 +1,11 @@
 import { act, render, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '../auth/AuthProvider';
 import type { SignedInUser } from '../auth/services';
 import { writeDraft } from '../notes/drafts';
 import { keepForm } from '../notes/unsavedForms';
+import { signInAccount } from '../storage/accounts';
 import { StorageProvider } from '../storage/StorageProvider';
 import { saveSuggestion } from '../suggestions/cache';
 import { FakeFirebase } from '../test/fakeFirebase';
@@ -12,6 +13,8 @@ import { testAuthServices } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
 import { deleteAccount, signOut } from './account';
 import { SignOutEverywhere } from './SignOutEverywhere';
+
+type Browser = ReturnType<typeof testStorage>;
 
 const text = (title: string) => ({ editor: 'e', revision: 1, text: { title, content: 'Written just before.' }, bases: [], mayCreate: true });
 
@@ -43,7 +46,7 @@ function hide(userId: string) {
   return entries;
 }
 
-function open(browser = testStorage(), firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true })) {
+function open(browser: Browser = testStorage(), firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true })) {
   let user: SignedInUser | null = null;
   firebase.onUserChanged((next) => (user = next));
   const view = render(
@@ -56,6 +59,16 @@ function open(browser = testStorage(), firebase = new FakeFirebase({ signedInAs:
   const session = () => ({ storage: browser.storage, user: user!, firebase, contentApiUrl: 'https://content.example' });
   const signIn = (email: string) => act(() => firebase.signInWithCustomToken(firebase.issueCustomToken(email)));
   return { browser, firebase, session, signIn, close: () => view.unmount(), user: () => user };
+}
+
+/** Signs an account back in from another tab, whose storage worker lifts its halt. */
+const signInElsewhere = (browser: Browser, userId: string) => void signInAccount(browser.db, userId, Date.now(), []);
+
+/** The same browser as a tab sees it that hears of removed accounts only once told, as one the browser froze does. */
+function holdRemoved(browser: Browser) {
+  const heard: (() => void)[] = [];
+  const onRemoved: Browser['storage']['onRemoved'] = (listener) => browser.storage.onRemoved((userId) => heard.push(() => listener(userId)));
+  return { browser: { ...browser, storage: { ...browser.storage, onRemoved } }, tell: () => heard.splice(0).forEach((each) => each()) };
 }
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -115,6 +128,38 @@ describe('signing out', () => {
     expect(left(id)).toEqual([]);
   });
 
+  it('keeps what the account writes in another tab once it signs in again there, before this tab hears of it', async () => {
+    const app = open();
+    const { id } = app.user()!;
+    writeAll(id);
+    const elsewhere = hide(id);
+    await act(() => signOut(app.session()));
+    signInElsewhere(app.browser, id);
+
+    arriveLate(id, elsewhere);
+    await settle();
+
+    expect(left(id)).toHaveLength(kinds.length);
+  });
+
+  it('elsewhere, heard of only once the account is back and writing in another tab, takes nothing and leaves it signed in', async () => {
+    const app = open();
+    const { id } = app.user()!;
+    const news = holdRemoved(app.browser);
+    const late = open(news.browser, app.firebase);
+    await act(() => app.browser.storage.removeAccount(id));
+    app.close();
+    await act(() => app.firebase.signInWithCustomToken(app.firebase.issueCustomToken('ada@example.com')));
+    signInElsewhere(app.browser, id);
+    writeAll(id);
+
+    act(() => news.tell());
+    await settle();
+
+    expect(late.user()?.id).toBe(id);
+    expect(left(id)).toHaveLength(kinds.length);
+  });
+
   it('keeps what the same account writes once it signs in again', async () => {
     const app = open();
     const { id } = app.user()!;
@@ -134,12 +179,17 @@ it('deleting the account leaves nothing written while it is deleted, or heard of
   const { id } = app.user()!;
   writeAll(id);
   const elsewhere = hide(id);
-  globalThis.fetch = (async () => {
-    writeAll(id);
-    return new Response(null, { status: 204 });
-  }) as typeof fetch;
+  const session = app.session();
+  const asked: string[] = [];
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    asked.push(url);
+    const known = url === 'https://content.example/account/delete' && init.method === 'POST' && app.firebase.verifyIdToken(new Headers(init.headers).get('X-USER-AUTH') ?? '')?.id === id;
+    if (known) writeAll(id);
+    return new Response(null, { status: known ? 204 : 404 });
+  });
 
-  await act(() => deleteAccount(app.session()));
+  await act(() => deleteAccount(session));
+  expect(asked).toHaveLength(1);
   expect(left(id)).toEqual([]);
   arriveLate(id, elsewhere);
 
