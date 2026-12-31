@@ -1,9 +1,8 @@
 import { and, eq } from 'drizzle-orm';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 
-import { ratingGaps, schedulingSettings, type ContentDocument } from '@memorylab/core';
+import { gapNames, ratingGaps, schedulingSettings, type ContentDocument } from '@memorylab/core';
 import { createDocument, getDocument, type Database } from '@memorylab/storage';
-import { againIn } from './revise/revision';
 import { openAppDatabase } from './storage/appDatabase';
 import { forgetFirstSync } from './sync/firstSync';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
@@ -69,8 +68,10 @@ function reviewedNote(id: string, interval: number) {
   });
 }
 
-const gapShown = (note: ContentDocument, rating: 'Hard' | 'Easy', settings: Record<string, unknown>) =>
-  againIn(ratingGaps(note.reviewData, schedulingSettings(settings))[rating]).toLowerCase();
+const gapShown = (note: ContentDocument, rating: 'Hard' | 'Easy', settings: Record<string, unknown>) => {
+  const { Hard, Easy } = ratingGaps(note.reviewData, schedulingSettings(settings));
+  return `again in ${gapNames({ Hard, Easy })[rating]}`;
+};
 
 const row = (setting: string) => screen.getByRole('button', { name: new RegExp(`^${setting}`) });
 
@@ -168,7 +169,7 @@ test('notes per session offers 5 to 30 and All due, and the next session holds t
 
   expect(within(row('Notes per session')).getByText('20')).toBeVisible();
   await openRevise();
-  expect(screen.getByText('Sessions hold up to 20 notes.')).toBeVisible();
+  expect(screen.getByText(/^Sessions hold up to 20 notes\./)).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: /^Start · 20 notes/ }));
   expect(screen.getByText('Card 1 of 20')).toBeVisible();
 });
@@ -372,13 +373,13 @@ test.each([
   await fireEvent.press(await screen.findByRole('tab', { name: 'Revise' }));
   await waitFor(() => expect(settingsOnPhone()).toHaveLength(2));
 
-  expect(await screen.findByText('Sessions hold up to 25 notes.')).toBeVisible();
+  expect(await screen.findByText(/^Sessions hold up to 25 notes\./)).toBeVisible();
   await fireEvent.press(screen.getByRole('tab', { name: 'Profile' }));
   expect(within(row('Notes per session')).getByText('25')).toBeVisible();
   await choose('Notes per session', '5 notes');
 
   await openRevise();
-  expect(screen.getByText('Sessions hold up to 5 notes.')).toBeVisible();
+  expect(screen.getByText(/^Sessions hold up to 5 notes\./)).toBeVisible();
   await waitFor(() => expect(server.get(used)?.revisionNotesCount).toBe(5));
   const other = docs.find((doc) => doc.id !== used)!;
   expect(server.get(other.id)?.revisionNotesCount).toBe(15);
@@ -395,7 +396,7 @@ test('a choice made offline is kept, and uploads once the phone is back online',
   expect(within(row('Notes per session')).getByText('30')).toBeVisible();
   expect(server.get(settingsId)).toBeUndefined();
   await openRevise();
-  expect(screen.getByText('Sessions hold up to 30 notes.')).toBeVisible();
+  expect(screen.getByText(/^Sessions hold up to 30 notes\./)).toBeVisible();
   await act(async () => setOffline(false));
 
   await waitFor(() => expect(server.get(settingsId)?.revisionNotesCount).toBe(30));

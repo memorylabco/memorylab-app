@@ -223,10 +223,12 @@ type Site = {
 };
 
 const test = base.extend<
-  { environment: Environment; site: Site },
+  { environment: Environment; onboarded: boolean; site: Site },
   { built: (mode: string) => Promise<string>; certificate: { key: string; cert: string } }
 >({
   environment: [production, { option: true }],
+  // Completed, so the app opens without onboarding.
+  onboarded: [true, { option: true }],
   // Each worker builds v2 once for each mode its tests ask for.
   built: [
     async ({}, use) => {
@@ -262,15 +264,14 @@ const test = base.extend<
     { scope: 'worker' },
   ],
   site: [
-    async ({ browserName, playwright, environment, built, certificate }, use, testInfo) => {
+    async ({ browserName, playwright, environment, onboarded, built, certificate }, use, testInfo) => {
       const dist = await built(environment.mode);
       const violations: unknown[] = [];
       const unexpected: string[] = [];
       // Playwright's WebKit keeps the origin private file system across runs, so each test signs in a user new to it.
       const userId = `alice-${Date.now()}`;
       const api = await startContentApi({ userId });
-      // Completed, so the app opens without onboarding.
-      api.server.save({ id: `settings-${userId}`, contentType: 'settings', onboardingCompleted: true });
+      api.server.save({ id: `settings-${userId}`, contentType: 'settings', onboardingCompleted: onboarded });
       const customToken = `custom-token-${userId}`;
       const auth = firebase(customToken, userId);
       api.accept(auth.first);
@@ -375,6 +376,49 @@ test('blocks a script and a connection its content security policy does not name
 
   expect(ran).toBe(false);
   expect(connected).toBe(false);
+});
+
+test.describe('setup', () => {
+  test.use({ onboarded: false });
+
+  const welcome = { name: 'Welcome to Memory Lab' };
+  const mode = { name: 'How should AI file your new notes?' };
+  const decks = { name: 'What are you learning?' };
+
+  test("moves between its steps with the browser's buttons, starts again on a reload, and is left behind once finished", async ({ site }) => {
+    const { origin, page } = site;
+    const before = `https://${production.apiHost}${connectorPage}`;
+    await signInWithGoogle(site);
+    await page.goto(before);
+    await page.goto(`${origin}/notes`);
+    await expect(page.getByRole('heading', welcome)).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Get started' }).click();
+    await page.getByRole('radio', { name: 'Copilot' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Biology' }).click();
+
+    await page.goBack();
+    await expect(page.getByRole('radio', { name: 'Copilot' })).toBeChecked();
+    await page.goForward();
+    await expect(page.getByRole('button', { name: 'Biology' })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.reload();
+    await expect(page.getByRole('heading', welcome)).toBeVisible({ timeout: 15_000 });
+    await page.goBack();
+    await expect(page).toHaveURL(before);
+
+    await page.goForward();
+    await page.getByRole('button', { name: 'Get started' }).click({ timeout: 15_000 });
+    await expect(page.getByRole('heading', mode)).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', decks)).toBeVisible();
+    await page.getByRole('button', { name: /add decks later/ }).click();
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+    await expect(page).toHaveURL(`${origin}/`);
+    await page.goBack();
+    await expect(page).toHaveURL(before);
+    expectWithinPolicy(site);
+  });
 });
 
 for (const [name, environment] of Object.entries({ production, staging })) {

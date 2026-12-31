@@ -1,0 +1,1 @@
+![A diagram of a cell](https://example.com/cell.png)

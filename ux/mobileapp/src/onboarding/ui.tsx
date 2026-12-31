@@ -1,40 +1,58 @@
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { LogoMark } from '@/components/icons';
+import { BackIcon, LogoMark } from '@/components/icons';
 import { fonts, useColors } from '@/theme';
 
 type StepProps = {
   step?: number;
   of?: number;
+  /** Opens the step before, from "Back" and from Android's own back. */
+  onBack?: () => void;
   onSkip?: () => void;
   actions: ReactNode;
   children: ReactNode;
 };
 
-/** One screen of onboarding: its step dots, if any, and "Skip setup" at the top, and its buttons at the bottom. */
-export function Step({ step = 0, of, onSkip, actions, children }: StepProps) {
+/** One screen of onboarding: "Back", its step dots and "Skip setup", those it has, at the top, and its buttons at the bottom. */
+export function Step({ step = 0, of, onBack, onSkip, actions, children }: StepProps) {
   const colors = useColors();
+  useEffect(() => {
+    if (!onBack) return;
+    const pressed = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack();
+      return true;
+    });
+    return () => pressed.remove();
+  }, [onBack]);
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.column}>
         <View style={styles.top}>
-          {of ? (
+          <View style={styles.back}>
+            {onBack && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={12} onPress={onBack} style={styles.backButton}>
+                <BackIcon color={colors.secondary} size={18} />
+                <Text style={[styles.topLabel, { color: colors.secondary }]}>Back</Text>
+              </Pressable>
+            )}
+          </View>
+          {of && (
             <View accessible accessibilityLabel={`Step ${step} of ${of}`} style={styles.dots}>
               {Array.from({ length: of }, (_, index) => (
                 <View key={index} style={[styles.dot, { backgroundColor: index < step ? colors.accent : colors.sunken }]} />
               ))}
             </View>
-          ) : (
-            <View />
           )}
-          {onSkip && (
-            <Pressable accessibilityRole="button" hitSlop={12} onPress={onSkip}>
-              <Text style={[styles.skip, { color: colors.secondary }]}>Skip setup</Text>
-            </Pressable>
-          )}
+          <View style={styles.skip}>
+            {onSkip && (
+              <Pressable accessibilityRole="button" hitSlop={12} onPress={onSkip}>
+                <Text style={[styles.topLabel, { color: colors.secondary }]}>Skip setup</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
         <ScrollView
           automaticallyAdjustKeyboardInsets
@@ -150,10 +168,14 @@ export function Features({ items }: { items: readonly Feature[] }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
   column: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  top: { height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  top: { height: 44, flexDirection: 'row', alignItems: 'center' },
+  // As wide as each other, so the dots stay in the middle.
+  back: { flex: 1, alignItems: 'flex-start' },
+  skip: { flex: 1, alignItems: 'flex-end' },
+  backButton: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: -5 },
+  topLabel: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
   dots: { flexDirection: 'row', gap: 6 },
   dot: { width: 22, height: 6, borderRadius: 3 },
-  skip: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
   scroll: { flex: 1 },
   body: { gap: 20, paddingTop: 8, paddingBottom: 16 },
   actions: { gap: 10 },

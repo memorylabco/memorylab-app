@@ -75,7 +75,7 @@ function tabOf(page: Page) {
 function fillDrafts() {
   const setItem = Storage.prototype.setItem;
   Storage.prototype.setItem = function (key: string, value: string) {
-    if (key.startsWith('memorylab-draft/')) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    if (key.startsWith('memorylab-draft/') || key.startsWith('memorylab-form/')) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
     setItem.call(this, key, value);
   };
 }
@@ -141,7 +141,7 @@ type Fixtures = {
   tabs: {
     open(options?: OpenOptions): Promise<Tab>;
     /** Opens the app's screens at a path, signed in as `user`, on the same database. */
-    /** `draftsFull` makes every draft this page writes fail, as when localStorage is full. */
+    /** `draftsFull` makes every draft and unsaved form this page writes fail, as when localStorage is full. */
     /** `token` signs it in to the test's content API, as `open` does. */
     /** Without `onboarding`, every account reads as having completed onboarding. */
     openApp(
