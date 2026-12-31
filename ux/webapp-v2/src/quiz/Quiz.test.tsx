@@ -516,6 +516,7 @@ describe('the keyboard', () => {
     ai.reply(COMPLETION, { response: new Response('Overloaded', { status: 500 }), calls: [] });
     await user.click(await screen.findByRole('button', { name: 'Quiz me' }));
     await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Try again' });
+    await waitFor(() => expect(quiz()).toContainElement(document.activeElement as HTMLElement));
 
     ai.reply(COMPLETION, questions(KREBS));
     await user.keyboard('{Enter}');

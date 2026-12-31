@@ -140,7 +140,7 @@ test('runs a quiz on a deck in this browser, writes nothing to its notes, and ke
   expect(presets).toEqual(['quiz-questions', 'quiz-marking']);
 });
 
-test('an answer by number and a held Enter go on by one question, and Escape asks before the answers go', async ({ api, context, tabs }) => {
+test('a held Enter only answers, the next goes on, and Escape asks before the answers go', async ({ api, context, tabs }) => {
   api.accept(TOKEN);
   await fakeAiRoute(context, TOKEN);
   await quizPresets(context);
@@ -156,16 +156,19 @@ test('an answer by number and a held Enter go on by one question, and Escape ask
   await expect(quiz.getByRole('radiogroup', { name: 'Choices' })).toBeFocused();
   await quiz.getByRole('radiogroup', { name: 'Questions' }).getByRole('radio', { name: 'Quick check' }).click();
 
-  await page.keyboard.press('1');
-  await expect(quiz.getByRole('button', { name: 'Next question' })).toBeFocused();
+  await quiz.getByRole('radiogroup', { name: 'Choices' }).getByRole('radio').first().focus();
   // Down again without coming up, as a held key repeats.
   for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
+  await expect(quiz.getByRole('button', { name: 'Next question' })).toBeFocused();
+  await expect(quiz.getByText('Question 1 of 2')).toBeVisible();
+
+  await page.keyboard.press('Enter');
   await expect(quiz.getByText('Question 2 of 2')).toBeVisible();
   await expect(quiz.getByText('Press 1–3 to choose')).toBeVisible();
 
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('alertdialog', { name: 'End this quiz?' })).toBeVisible();
+  await expect(page.getByRole('alertdialog', { name: 'End this quiz?' }).getByRole('button', { name: 'Keep going' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await page.keyboard.press('2');
