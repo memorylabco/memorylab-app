@@ -271,3 +271,18 @@ test('every tab says it cannot sync once the server has failed for a while, edit
   for (const tab of [a, b]) await expect(state(tab)).toContainText('Synced');
   expect(api.server.get('n1')?.title).toBe('Written while syncing fails');
 });
+
+test('losing the connection for a moment starts the wait before a tab says it cannot sync again', async ({ api, tabs }) => {
+  const a = await tabs.openApp('/notes', { token: 'token-a', syncEveryMs: 300, failingAfterMs: 4000 });
+  await a.holds();
+  const state = a.page.getByRole('banner');
+  await expect(state).toContainText('Synced');
+  api.fails = true;
+  await expect(state).toContainText('Can’t sync · saved on this device', { timeout: 15_000 });
+
+  await a.page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await a.online();
+
+  await expect(state).toContainText('Synced', { timeout: 3000 });
+  await expect(state).toContainText('Can’t sync · saved on this device', { timeout: 15_000 });
+});

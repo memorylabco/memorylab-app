@@ -64,6 +64,12 @@ afterEach(() => {
 const failing = () => frameContent(db, 'ada').sync.failing === true;
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
+/** As the page reports the browser going offline or coming back. */
+function connection(online: boolean) {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
+  (sync as { connectionChanged?: () => void }).connectionChanged?.();
+}
+
 async function open() {
   sync.setUser('ada');
   sync.holding();
@@ -134,6 +140,51 @@ describe('a sync that fails', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
     sync.sync();
     await pass(50_000);
+
+    expect(failing()).toBe(false);
+  });
+
+  it('starts a new minute after a short time offline between two tries', async () => {
+    await open();
+    status = 'failing';
+    sync.sync();
+    await pass(5000);
+
+    connection(false);
+    await pass(50_000);
+    connection(true);
+    sync.sync();
+    await pass(50_000);
+    expect(failing()).toBe(false);
+    await pass(11_000);
+
+    expect(failing()).toBe(true);
+  });
+
+  it('stops counting as failing as soon as the browser goes offline', async () => {
+    await open();
+    status = 'failing';
+    await pass(2 * minute + 1000);
+    expect(failing()).toBe(true);
+    const before = told;
+
+    connection(false);
+    await pass(1000);
+
+    expect(failing()).toBe(false);
+    expect(told).toBeGreaterThan(before);
+  });
+
+  it('does not count the wait of a request sent before the browser went offline', async () => {
+    await open();
+    status = 'hung';
+    sync.sync();
+    await pass(minute);
+    connection(false);
+    await pass(30_000);
+    connection(true);
+
+    await pass(31_000);
 
     expect(failing()).toBe(false);
   });
