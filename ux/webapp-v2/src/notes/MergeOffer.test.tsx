@@ -291,8 +291,13 @@ describe('a note open here while it is merged elsewhere', () => {
     expect(body).toHaveAttribute('contenteditable', 'false');
     expect(await noteTitle()).toHaveAttribute('readonly');
     expect(body).toHaveTextContent('Unsaved words.');
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(path()).toBe('/notes/newer');
+    expect(screen.getByRole('status')).toHaveTextContent('Not saved');
+    const tools = screen.getByRole('toolbar', { name: 'Formatting' });
+    for (const tool of within(tools).getAllByRole('button')) expect(tool).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Note options' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Quiz me' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('link', { name: 'Open Spaced repetition' }));
     await waitFor(() => expect(path()).toBe('/notes/older'));
