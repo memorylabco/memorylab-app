@@ -502,6 +502,47 @@ test('a note stored before card text was kept for search is found by its card te
   expect(documentsToPush(db, alice)).toEqual([]);
 });
 
+test('search finds a note by its text as it reads, whether or not the editor stored it with backslashes', () => {
+  note(alice, 'escaped', { content: '\\- bullet\\_b with snake\\_case in C:\\\\Users' });
+  note(alice, 'plain', { content: 'snake_case' });
+  note(alice, 'card', { flashcard: { front: 'What is snake\\_case?', back: '' }, cloze: { text: '{{snake\\_case}} joins words' } });
+
+  expect(ids(searchNotes(db, alice, 'snake_case'))).toEqual(['escaped', 'plain']);
+  expect(ids(searchNotes(db, alice, '- bullet_b'))).toEqual(['escaped']);
+  expect(ids(searchNotes(db, alice, 'c:\\users'))).toEqual(['escaped']);
+  expect(searchCards(db, alice, 'snake_case').map(({ note, card }) => [note.id, card])).toEqual([
+    ['card', 'flashcard'],
+    ['card', 'cloze'],
+  ]);
+});
+
+test('search finds code by the backslashes it is written with', () => {
+  note(alice, 'fenced', { content: 'Use:\n\n```\n\\[a\\]\n```\n\nthen snake\\_case' });
+  note(alice, 'inline', { content: 'Type `\\[b\\]` for a\\_b' });
+
+  expect(ids(searchNotes(db, alice, '\\[a\\]'))).toEqual(['fenced']);
+  expect(ids(searchNotes(db, alice, 'snake_case'))).toEqual(['fenced']);
+  expect(ids(searchNotes(db, alice, '\\[b\\]'))).toEqual(['inline']);
+  expect(ids(searchNotes(db, alice, 'a_b'))).toEqual(['inline']);
+});
+
+test('a note stored before search left out backslashes is found by its text, and is not pushed again', async () => {
+  const name = 'before-escapes.db';
+  const before = openDriver(name);
+  migrate(before, { ...migrations, journal: { ...migrations.journal, entries: migrations.journal.entries.slice(0, 5) } });
+  const stored = { id: 'old', userId: alice, contentType: 'note', title: 'Names', content: 'snake\\_case', flashcard: { front: 'a\\_b', back: '' }, createdAt: 1, updatedAt: 1, _deleted: false };
+  before.run(sql`
+    insert into content (user_id, id, document, content_type, deleted, archived, topic_id, next_review_date, title_lower, content_lower, front_lower, back_lower, cloze_lower, pending_push)
+    values (${alice}, 'old', ${JSON.stringify(stored)}, 'note', 0, 0, null, null, 'names', ${'snake\\_case'}, ${'a\\_b'}, '', '', 0)
+  `);
+
+  const db = await openDatabase(name);
+
+  expect(searchNotes(db, alice, 'snake_case')).toEqual([stored]);
+  expect(searchCards(db, alice, 'a_b')).toEqual([{ note: stored, card: 'flashcard' }]);
+  expect(documentsToPush(db, alice)).toEqual([]);
+});
+
 test('a search for nothing returns all notes', () => {
   note(alice, 'a');
   note(alice, 'b');
