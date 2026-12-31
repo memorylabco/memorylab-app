@@ -2,7 +2,6 @@ import type { Message, ReadSource } from '@memorylab/agent';
 import { FIRST_SOURCES, readNotice } from '@memorylab/agent/sources';
 import { deckColor } from '@memorylab/core';
 import { getDocument, type Database } from '@memorylab/storage';
-import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -11,8 +10,7 @@ import { fonts, useColors } from '@/theme';
 
 type Props = {
   answer: Extract<Message, { role: 'assistant' }>;
-  /** Called as a note opens over the conversation. */
-  beforeOpen(): void;
+  onOpen(noteId: string): void;
 };
 
 /** A source as it is now, with `opens` false once it is deleted, and for a page, which has no screen here. */
@@ -29,9 +27,8 @@ function sourceNow(db: Database, userId: string, { id, title, page }: ReadSource
 }
 
 /** The notes and pages the answer was given to read, each of which opens its note, or that it read none. */
-export function Sources({ answer, beforeOpen }: Props) {
+export function Sources({ answer, onOpen }: Props) {
   const colors = useColors();
-  const router = useRouter();
   const [all, setAll] = useState(false);
   const { read } = answer;
   const sources = useContent(useCallback((db, userId) => (read ?? []).map((source) => sourceNow(db, userId, source)), [read]));
@@ -50,10 +47,7 @@ export function Sources({ answer, beforeOpen }: Props) {
                 key={id}
                 accessibilityRole="link"
                 accessibilityLabel={title}
-                onPress={() => {
-                  beforeOpen();
-                  router.push({ pathname: '/note/[id]', params: { id } });
-                }}
+                onPress={() => onOpen(id)}
                 style={chip}
               >
                 <View style={[styles.swatch, { backgroundColor: color ?? colors.border }]} />

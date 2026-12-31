@@ -9,6 +9,7 @@ import { BackIcon, MoreIcon, PlusIcon, ReviseIcon } from '@/components/icons';
 import { textOf, titleOf } from '@/notes/notes';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
+import { StudyAiButton } from '@/studyAi/StudyAiButton';
 import { fonts, useColors } from '@/theme';
 import { DeckOptions } from './DeckOptions';
 import { readDeck } from './library';
@@ -235,6 +236,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
                 />
               </View>
             )}
+            <StudyAiButton over={{ deck: deckId }} />
           </View>
         }
         ListEmptyComponent={<Text style={[styles.meta, { color: colors.secondary }]}>No notes in this deck yet.</Text>}

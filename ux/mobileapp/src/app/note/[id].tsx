@@ -24,6 +24,7 @@ import {
   type Database,
 } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
+import { StudyAiButton } from '@/studyAi/StudyAiButton';
 import { fonts, useColors } from '@/theme';
 import { forgetWriting, notePlace } from '@/writing/keptWriting';
 
@@ -79,7 +80,10 @@ export default function NoteScreen() {
         mergedInto ? (
           <MergedElsewhere edited={form.edited} into={mergedInto} onOpen={() => open(mergedInto.id)} />
         ) : (
-          <MergeOffer noteId={id} form={form} onMerged={open} />
+          <>
+            <StudyAiButton over={{ note: id }} beforeOpen={form.settle} />
+            <MergeOffer noteId={id} form={form} onMerged={open} />
+          </>
         )
       }
       footer={

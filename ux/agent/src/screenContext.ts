@@ -13,8 +13,7 @@ export type ShownText = { title: string; content: string };
 
 const LINK = /\[\[([^\]|]+)\|[^\]]+\]\]/g;
 
-const titleOf = (doc: Pick<ContentDocument, 'title'>, fallback: string) =>
-  typeof doc.title === 'string' && doc.title.trim() ? doc.title : fallback;
+const titled = (title: unknown, fallback: string) => (typeof title === 'string' && title.trim() ? title : fallback);
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
@@ -36,7 +35,7 @@ export async function readScreenContext(
 
   if (contentType === 'note') {
     const note = { ...doc, ...shown };
-    const title = titleOf(note, 'Untitled note');
+    const title = titled(note.title, 'Untitled note');
     const ids = [...new Set([...text(note.content).matchAll(LINK)].map((match) => match[1]!))].filter((linked) => linked !== id);
     const linked = (await Promise.all(ids.map(read))).filter((other): other is ContentDocument => other?.contentType === 'note');
     return {
@@ -44,17 +43,17 @@ export async function readScreenContext(
       linked: linked.length,
       attachments: [
         attachment(doc, 'note', title, text(note.content)),
-        ...linked.map((other) => attachment(other, 'note', titleOf(other, 'Untitled note'), text(other.content))),
+        ...linked.map((other) => attachment(other, 'note', titled(other.title, 'Untitled note'), text(other.content))),
       ],
     };
   }
   if (contentType === 'deck') {
     // The model lists the deck's notes with its tools when it needs them.
-    const title = titleOf(doc, 'Untitled deck');
+    const title = titled(doc.title, 'Untitled deck');
     return { title, linked: 0, attachments: [attachment(doc, 'deck', title)] };
   }
   const page = shown ?? { title: doc.title, content: pageContentText(doc.content) };
-  const title = titleOf(page, 'Untitled page');
+  const title = titled(page.title, 'Untitled page');
   return { title, linked: 0, attachments: [attachment(doc, 'page', title, pagePlainText(page.content))] };
 }
 

@@ -51,6 +51,8 @@ export type NoteFormState = {
   fields(): Promise<NoteFields | undefined>;
   /** Tells the form the fields it last gave were saved, so changes count from them. */
   saved(): void;
+  /** Puts what is being dictated in the note, as another screen opens over the form. */
+  settle(): void;
 };
 
 /** What a form left on the phone held. */
@@ -306,6 +308,9 @@ export function NoteForm({
     },
     saved: () => {
       if (given.current) setSaved(given.current);
+    },
+    settle: () => {
+      if (dictation.listening) dictation.stop();
     },
   };
 
