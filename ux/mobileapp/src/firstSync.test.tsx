@@ -126,7 +126,7 @@ test('"Sign out" on the first sync screen with a change not uploaded warns first
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent(/1 change on this phone hasn't been uploaded yet. Signing out deletes it./);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/1 change on this phone hasn’t been uploaded yet. Signing out deletes it./);
   await fireEvent.press(screen.getByRole('button', { name: 'Stay signed in' }));
   expect(gettingYourNotes()).toBeVisible();
   expect(getDocument(db, user.id, 'unsent')).toBeDefined();

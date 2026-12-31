@@ -120,7 +120,7 @@ test('signing out with unsynced changes warns first, and staying keeps them', as
 
   await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent(/1 change on this phone hasn't been uploaded/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/1 change on this phone hasn’t been uploaded/);
   await fireEvent.press(screen.getByRole('button', { name: 'Stay signed in' }));
 
   expect(screen.queryByRole('alert')).toBeNull();
@@ -136,7 +136,7 @@ test('signing out anyway after the warning deletes the unsynced changes', async 
   await renderRouter('./src/app', { initialUrl: '/profile' });
 
   await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/2 changes on this phone haven't been uploaded/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/2 changes on this phone haven’t been uploaded/);
   await fireEvent.press(screen.getByRole('button', { name: 'Sign out anyway' }));
 
   await signedOut();
