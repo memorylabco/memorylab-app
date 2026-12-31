@@ -53,7 +53,8 @@ export function workerSync(
       const send = async (refresh: boolean) => {
         const headers = new Headers(init.headers);
         headers.set('X-USER-AUTH', await host.token(refresh));
-        return fetch(`${contentApiUrl}${path}`, { ...init, headers, signal });
+        // Firefox otherwise keeps each answer, and the notes in it, on disk past signing out.
+        return fetch(`${contentApiUrl}${path}`, { ...init, headers, signal, cache: 'no-store' });
       };
       const response = await send(false);
       // An ID token can expire or be revoked before Firebase's clock says so.

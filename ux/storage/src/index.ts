@@ -1,5 +1,6 @@
 export * from './agentCheckpoints';
 export * from './aiMode';
+export { clearRemoved } from './clearing';
 export * from './connections';
 export * from './content';
 export * from './exercises';

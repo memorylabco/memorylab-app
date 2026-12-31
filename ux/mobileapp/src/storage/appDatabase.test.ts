@@ -1,4 +1,6 @@
 import { createDocument, documentsToPush, getDocument, openDatabase, storePull, type Database } from '@memorylab/storage';
+import { content } from '@memorylab/storage/schema';
+import { eq } from 'drizzle-orm';
 
 import { finishFirstSync, firstSyncFinished } from '../sync/firstSync';
 
@@ -110,4 +112,19 @@ test('an account whose first sync finished is still synced at the next launch', 
   const db = await launch(api);
 
   expect(firstSyncFinished(db, 'u-finished')).toBe(true);
+});
+
+test('opening the app clears the text of an account that signed out before the phone cleared its files', async () => {
+  const api = 'https://signed-out-before.example/api';
+  const before = await openDatabase(driver.openDriver(fileFor(api)));
+  note(before, 'u-stays', 'still here');
+  createDocument(before, { id: 'n1', userId: 'u-left', contentType: 'note', title: 'Old', content: 'Quokkas sleep by day. '.repeat(1500) });
+  before.delete(content).where(eq(content.userId, 'u-left')).run();
+  const holdsText = () => driver.databaseFiles(fileFor(api)).toLowerCase().includes('quokkas sleep by day');
+  expect(holdsText()).toBe(true);
+
+  const db = await launch(api);
+
+  expect(holdsText()).toBe(false);
+  expect(getDocument(db, 'u-stays', 'still here')?.title).toBe('still here');
 });
