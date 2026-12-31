@@ -73,6 +73,22 @@ test('moving the focus up the list keeps the row it is on clear of the actions',
   }
 });
 
+test('moving the focus from the first row up to Select all shows it clear of the actions', async ({ tabs }) => {
+  const page = await tickHalfWay(tabs, 1280);
+  const first = tick(page, 60);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  // The first row just under the actions, so Select all is behind them.
+  await first.evaluate((row) => window.scrollBy(0, row.getBoundingClientRect().top - 76));
+  await first.focus();
+  await first.evaluate((row) => window.scrollBy(0, row.getBoundingClientRect().top - 76));
+  const all = page.getByRole('checkbox', { name: 'Select all' });
+  expect(await uncovered(all)).toBe(false);
+
+  await all.focus();
+
+  expect(await uncovered(all)).toBe(true);
+});
+
 test('an action that fails far down All notes says so in view', async ({ tabs }) => {
   const page = await tickHalfWay(tabs, 1280);
   await page.evaluate(() => {
