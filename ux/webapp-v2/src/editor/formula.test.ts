@@ -42,6 +42,7 @@ describe('a formula in a note', () => {
 
   it.each([
     ['amounts of money', 'From $5 to $10, or US$5 and $6'],
+    ['an amount before a dollar sign on its own', 'Between $5 and US$ rates'],
     ['an escaped dollar sign', 'Not \\$x$ here'],
     ['code', 'Run `echo $HOME$` now'],
     ['a code block', '```\n$x^2$\n```'],
