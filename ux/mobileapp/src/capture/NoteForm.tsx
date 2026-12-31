@@ -128,6 +128,8 @@ type Props = {
   footer?: ReactNode;
   /** Files a new note in a deck and tags it as the AI suggests while online, asking first under Copilot, suggests links, and says when AI is off. */
   suggestions?: boolean;
+  /** Leaves links to other notes as text, as where the form covers the screen a note would open on. */
+  linksAsText?: boolean;
 };
 
 /** The note form capture opens, and an opened note is edited in. */
@@ -146,6 +148,7 @@ export function NoteForm({
   saveDisabled = false,
   footer,
   suggestions = false,
+  linksAsText = false,
 }: Props) {
   const colors = useColors();
   const large = useLargeText();
@@ -311,7 +314,8 @@ export function NoteForm({
       return;
     }
     setDeadLink(null);
-    if (dictation.listening) dictation.stop();
+    // Dictation still starting has to be stopped too, or it would write in this note from the one opened.
+    dictation.stop();
     editor.current?.blur();
     router.push({ pathname: '/note/[id]', params: { id: target.id } });
   };
@@ -445,7 +449,7 @@ export function NoteForm({
                 ref={editor}
                 markdown={opened.draft.content}
                 onChange={(content) => update({ content })}
-                onOpenLink={({ noteId: id, title }) => openLink({ id, title })}
+                onOpenLink={linksAsText ? undefined : ({ noteId: id, title }) => openLink({ id, title })}
               />
             </View>
 
@@ -517,7 +521,8 @@ export function NoteForm({
                   {linked.map((note) => (
                     <Pressable
                       key={note.id}
-                      accessibilityRole="link"
+                      accessibilityRole={linksAsText ? undefined : 'link'}
+                      disabled={linksAsText}
                       accessibilityLabel={`Linked to ${note.title}`}
                       onPress={() => openLink(note)}
                       style={[styles.linked, { backgroundColor: colors.chip }]}
