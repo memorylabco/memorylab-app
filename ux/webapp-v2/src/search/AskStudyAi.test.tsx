@@ -107,6 +107,24 @@ describe('asking Study AI from the search', () => {
     expect(asked()).toHaveLength(1);
   });
 
+  it('opens no new tab for the row with Cmd+Enter, which is no link', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    // jsdom opens no tabs.
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    openWithNotes();
+    const user = userEvent.setup();
+    await openSearch(user);
+    await user.keyboard('powerhouse');
+    await waitFor(() => expect(askRow('powerhouse')).toHaveAttribute('data-highlighted'));
+
+    await user.keyboard('{Meta>}{Enter}{/Meta}');
+
+    expect(askRow('powerhouse')).not.toHaveAttribute('href');
+    expect(opened).not.toHaveBeenCalled();
+    expect(search()).toBeInTheDocument();
+    expect(asked()).toEqual([]);
+  });
+
   it('says offline that Study AI needs a connection, and sends nothing when the row is chosen', async () => {
     openWithNotes();
     const user = userEvent.setup();
