@@ -38,14 +38,15 @@ describe('useKeyboardLift', () => {
       DeviceEventEmitter.emit(name, { duration: 250, easing: 'keyboard', endCoordinates });
     });
 
-  async function renderOnFullScreen() {
+  async function renderIn(container: { y: number; height: number }, view: { y: number; height: number }) {
     const { result } = await renderHook(useKeyboardLift);
     await act(() => {
-      result.current.onContainerLayout(layout(fullScreen));
-      result.current.onLayout(layout(belowStatusBar));
+      result.current.onContainerLayout(layout(container));
+      result.current.onLayout(layout(view));
     });
     return result;
   }
+  const renderOnFullScreen = () => renderIn(fullScreen, belowStatusBar);
 
   test('follows the keyboard as its suggestion bar appears', async () => {
     const result = await renderOnFullScreen();
@@ -80,12 +81,30 @@ describe('useKeyboardLift', () => {
     expect(result.current.lift).toBe(0);
   });
 
-  test('leaves the content in place on Android, which resizes the window for the keyboard', async () => {
-    jest.replaceProperty(Platform, 'OS', 'android');
-    const result = await renderOnFullScreen();
+  describe('on Android', () => {
+    // A Pixel 7, whose keyboard is reported without the 24 points of navigation bar below it.
+    const pixel = { y: 0, height: 914 };
+    const belowBars = { y: 54, height: 914 - 54 - 24 };
+    const open = { screenX: 0, screenY: 578, width: 411, height: 312 };
 
-    await emit('keyboardDidShow', withSuggestions);
+    beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
 
-    expect(result.current.lift).toBe(0);
+    test('lifts the content to the keyboard’s top, and puts it back once the keyboard closes', async () => {
+      const result = await renderIn(pixel, belowBars);
+
+      await emit('keyboardDidShow', open);
+      expect(result.current.lift).toBe(914 - 578 - 24);
+
+      await emit('keyboardDidHide', { ...open, screenY: 914, height: 0 });
+      expect(result.current.lift).toBe(0);
+    });
+
+    test('leaves the content in place where the window has been resized for the keyboard', async () => {
+      const result = await renderIn({ y: 0, height: 578 }, { y: 54, height: 578 - 54 });
+
+      await emit('keyboardDidShow', open);
+
+      expect(result.current.lift).toBe(0);
+    });
   });
 });

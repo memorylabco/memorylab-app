@@ -5,6 +5,7 @@ import { clearForms, clearUnstored, formPrefix } from '../notes/unsavedForms';
 import type { Storage } from '../storage/storage';
 import { clearDeckSuggestions, suggestionPrefix } from '../suggestions/cache';
 import { accountsLeft, markLeft } from './left';
+import { unsavedWork, type Unsaved } from './unsaved';
 
 /** What signing out needs: this browser's storage, the signed-in user and Firebase. */
 export type Session = {
@@ -82,19 +83,24 @@ export async function signOut(session: Session) {
   await leave(session);
 }
 
+/** What stopped a sign-out: how many edits haven't reached the server, and what isn't saved. */
+export type Held = { unsent: number; unsaved: Unsaved[] };
+
 /**
- * Signs out only if every edit has reached the server, deciding in the same transaction as the deletion. It returns
- * how many edits haven't, which is 0 once it has signed out.
+ * Signs out only if nothing of the user's would be lost. Whether every edit has reached the server is decided in the
+ * same transaction as the deletion. It returns what stopped it, or null once it has signed out.
  */
-export async function signOutIfSent(session: Session): Promise<number> {
+export async function signOutIfSent(session: Session): Promise<Held | null> {
   const { storage, user } = session;
   for (;;) {
+    const unsaved = keepsNothing(storage) ? [] : await unsavedWork(storage, user.id);
+    if (unsaved.length > 0) return { unsent: (await storage.read('syncStatus', user.id)).unsent, unsaved };
     if (keepsNothing(storage) || (await storage.removeAccount(user.id, { ifSent: true }))) {
       await leave(session);
-      return 0;
+      return null;
     }
     const { unsent } = await storage.read('syncStatus', user.id);
-    if (unsent > 0) return unsent;
+    if (unsent > 0) return { unsent, unsaved };
   }
 }
 
@@ -124,17 +130,21 @@ function allSent(storage: Storage, userId: string, signal?: AbortSignal) {
 
 /**
  * Signs out once every edit has reached the server, however long the connection takes to come back. Aborting the
- * signal stops waiting and leaves the account signed in.
+ * signal stops waiting and leaves the account signed in. It returns what isn't saved by then, which stops it, or null
+ * once it has signed out.
  */
-export async function sendThenSignOut(session: Session, signal?: AbortSignal) {
+export async function sendThenSignOut(session: Session, signal?: AbortSignal): Promise<Held | null> {
   const { storage, user } = session;
   storage.sync();
   for (;;) {
     await allSent(storage, user.id, signal);
+    const unsaved = await unsavedWork(storage, user.id);
     signal?.throwIfAborted();
+    if (unsaved.length > 0) return { unsent: 0, unsaved };
     if (await storage.removeAccount(user.id, { ifSent: true })) break;
   }
   await leave(session);
+  return null;
 }
 
 /** Deletes the account on the server once sync has stopped, then signs out. */

@@ -21,9 +21,9 @@ export function useKeepWriting(place: string, writing: object | null) {
   const latest = useRef(value);
   const finished = useRef(false);
 
-  const keep = () => {
-    if (latest.current === null) forgetWriting(appDatabase(), userId, place);
-    else keepWriting(appDatabase(), userId, place, latest.current);
+  const keep = (value = latest.current) => {
+    if (value === null) forgetWriting(appDatabase(), userId, place);
+    else keepWriting(appDatabase(), userId, place, value);
   };
 
   useEffect(() => {
@@ -32,6 +32,10 @@ export function useKeepWriting(place: string, writing: object | null) {
   }, [userId, place, value]);
 
   return {
+    /** Keeps writing the screen hasn't shown yet, as it closes. */
+    keepLast: (writing: object | null) => {
+      if (!finished.current) keep(writing === null ? null : JSON.stringify(writing));
+    },
     finished: () => finished.current,
     finish: () => {
       finished.current = true;

@@ -1,4 +1,4 @@
-import type { OperationAction } from '@memorylab/agent';
+import type { OperationAction } from './types';
 
 export type ChangeIcon = 'add' | 'edit' | 'move' | 'tag' | 'archive' | 'delete';
 

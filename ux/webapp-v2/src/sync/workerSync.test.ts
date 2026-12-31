@@ -1,5 +1,5 @@
 import type { Database } from '@memorylab/storage';
-import { createDocument } from '@memorylab/storage';
+import { createDocument, getDocument } from '@memorylab/storage';
 import { contentServer } from '@memorylab/storage/test/contentServer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +13,8 @@ const minute = 60_000;
 
 let db: Database;
 let server: ReturnType<typeof contentServer>;
-let status: 'up' | 'failing' | 'hung';
+let status: 'up' | 'failing' | 'hung' | 'silent' | 'slow';
+let signIn: 'ready' | 'silent';
 let requests: number;
 let told: number;
 let sync: ReturnType<typeof workerSync>;
@@ -26,6 +27,7 @@ beforeEach(() => {
   createAccountTables(db);
   server = contentServer('ada');
   status = 'up';
+  signIn = 'ready';
   requests = 0;
   told = 0;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -35,17 +37,20 @@ beforeEach(() => {
       await new Promise((resolve) => setTimeout(resolve, 2 * minute));
       throw new TypeError('Failed to fetch');
     }
+    if (answer === 'silent') await unanswered(init.signal);
     if (answer === 'failing') return new Response(null, { status: 500 });
     const body = JSON.parse(String(init.body));
     const reply = url.endsWith('/sync/pull') ? server.pull(body) : server.push(body);
-    return new Response(JSON.stringify(reply.body), { status: reply.status });
+    const text = JSON.stringify(reply.body);
+    if (answer === 'slow') return new Response(inPieces(text, init.signal), { status: reply.status });
+    return new Response(text, { status: reply.status });
   });
   const held = { lost: false };
   sync = workerSync(
     {
       hold: () => held,
       open: async () => db,
-      token: async () => 'token',
+      token: async () => (signIn === 'silent' ? new Promise<string>(() => {}) : 'token'),
       stored: () => told++,
       busy: () => {},
       whenAwake: (task) => task(),
@@ -60,6 +65,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+/** A request on a connection that went dead without a word: it ends only once the browser gives up on it. */
+const unanswered = (signal: AbortSignal | null | undefined) =>
+  new Promise<never>((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
+
+/** An answer that arrives over three minutes, a piece each half a minute. */
+function inPieces(text: string, signal: AbortSignal | null | undefined) {
+  const size = Math.ceil(text.length / 6);
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      signal?.addEventListener('abort', () => controller.error(signal.reason));
+      for (let at = 0; at < text.length && !signal?.aborted; at += size) {
+        await new Promise((resolve) => setTimeout(resolve, 30_000));
+        if (!signal?.aborted) controller.enqueue(new TextEncoder().encode(text.slice(at, at + size)));
+      }
+      if (!signal?.aborted) controller.close();
+    },
+  });
+}
+
+const write = (id: string, content = '') => createDocument(db, { id, userId: 'ada', contentType: 'note', title: id, content });
 
 const failing = () => frameContent(db, 'ada').sync.failing === true;
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -294,5 +320,205 @@ describe('a sync asked for as another ends', () => {
     sync.sync();
 
     await end;
+  });
+});
+
+describe('a request that is never answered', () => {
+  it('is given up on after a minute, which counts as failing, and the edit is sent once the server answers', async () => {
+    await open();
+    status = 'silent';
+    write('n1');
+    sync.sync();
+    await pass(minute + 1000);
+    expect(failing()).toBe(true);
+
+    status = 'up';
+    await pass(minute);
+
+    expect(server.get('n1')).toBeDefined();
+    expect(failing()).toBe(false);
+  });
+
+  it('is given up on when its answer stops half-way', async () => {
+    await open();
+    server.save({ id: 'n1', title: 'From the phone' });
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+      const half = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"documents":['));
+          init.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+        },
+      });
+      return new Response(half);
+    });
+    sync.sync();
+    await pass(1000);
+    vi.stubGlobal('fetch', real);
+
+    await pass(minute);
+
+    expect(getDocument(db, 'ada', 'n1')?.title).toBe('From the phone');
+  });
+
+  it('is given up on as soon as the browser comes back online', async () => {
+    await open();
+    status = 'silent';
+    write('n1');
+    sync.sync();
+    await pass(1000);
+    connection(false);
+    await pass(4000);
+
+    status = 'up';
+    connection(true);
+    sync.sync();
+    await pass(1000);
+
+    expect(server.get('n1')).toBeDefined();
+  });
+
+  it('is given up on by the first edit after the computer wakes', async () => {
+    await open();
+    status = 'silent';
+    write('n1');
+    sync.sync();
+    await pass(1000);
+    // The clock moves on in a sleep, and timers don't.
+    vi.setSystemTime(Date.now() + 60 * minute);
+
+    status = 'up';
+    write('n2');
+    sync.sync();
+    await pass(1000);
+
+    expect(server.get('n1')).toBeDefined();
+    expect(server.get('n2')).toBeDefined();
+  });
+
+  it('is given up on while it waits for an ID token that never comes', async () => {
+    await open();
+    signIn = 'silent';
+    write('n1');
+    sync.sync();
+    await pass(minute + 1000);
+    expect(failing()).toBe(true);
+
+    signIn = 'ready';
+    await pass(minute);
+
+    expect(server.get('n1')).toBeDefined();
+  });
+
+  it('leaves the next holder to send the edit, when it waited for an ID token as another tab took over', async () => {
+    await open();
+    signIn = 'silent';
+    write('n1');
+    sync.sync();
+    await pass(1000);
+    sync.released();
+
+    signIn = 'ready';
+    sync.holding();
+    await pass(1000);
+
+    expect(server.get('n1')).toBeDefined();
+  });
+});
+
+describe('a request that is slow', () => {
+  it('is not given up on while its answer keeps arriving', async () => {
+    await open();
+    server.save({ id: 'n1', title: 'From the phone', content: 'x'.repeat(6000) });
+    status = 'slow';
+    sync.sync();
+
+    await pass(3 * minute + 1000);
+
+    expect(getDocument(db, 'ada', 'n1')?.title).toBe('From the phone');
+  });
+
+  // Each sends at 11 kB a second. A character of Chinese is three bytes.
+  it.each([
+    ['English', 'x'.repeat(1_000_000), 91_000],
+    ['Chinese', '忆'.repeat(500_000), 137_000],
+  ])('gets longer to send more, in %s', async (_, text, takes) => {
+    await open();
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (String(init.body).length >= text.length) {
+        await Promise.race([new Promise((resolve) => setTimeout(resolve, takes)), unanswered(init.signal)]);
+      }
+      return real(url, init);
+    });
+    write('n1', text);
+    sync.sync();
+
+    await pass(takes + 1000);
+
+    expect(server.get('n1')).toBeDefined();
+  });
+});
+
+describe('a push so large that it may take over ten minutes', () => {
+  // Six megabytes, given eleven minutes.
+  const large = 'x'.repeat(6_000_000);
+
+  it('counts as failing once it is given up on, and still does after the next', async () => {
+    await open();
+    status = 'silent';
+    write('n1', large);
+    sync.sync();
+
+    await pass(11.5 * minute);
+    expect(failing()).toBe(true);
+    await pass(11.5 * minute);
+
+    expect(failing()).toBe(true);
+  });
+
+  it('does not count a sleep that cut it short', async () => {
+    await open();
+    status = 'silent';
+    write('n1', large);
+    sync.sync();
+    await pass(1000);
+    vi.setSystemTime(Date.now() + 60 * minute);
+    status = 'up';
+
+    sync.sync();
+    await pass(1000);
+
+    expect(failing()).toBe(false);
+    expect(server.get('n1')).toBeDefined();
+  });
+
+  it('is given up on after a minute while it waits for an ID token', async () => {
+    await open();
+    signIn = 'silent';
+    write('n1', large);
+    sync.sync();
+
+    await pass(minute + 1000);
+
+    expect(failing()).toBe(true);
+  });
+});
+
+describe('a sign-in that has expired', () => {
+  it('counts as failing, and the edit is sent once the token is good again', async () => {
+    await open();
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 401 }));
+    write('n1');
+    sync.sync();
+    await pass(minute + 1000);
+    expect(failing()).toBe(true);
+
+    vi.stubGlobal('fetch', real);
+    await pass(minute);
+
+    expect(server.get('n1')).toBeDefined();
+    expect(failing()).toBe(false);
   });
 });

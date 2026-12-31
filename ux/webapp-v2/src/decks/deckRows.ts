@@ -1,4 +1,4 @@
-import { plainText } from '@memorylab/core';
+import { localDays, plainText, shortDate } from '@memorylab/core';
 
 import type { DeckNoteRow } from './deckContent';
 
@@ -15,21 +15,10 @@ export type NoteRow = {
   edited: string;
 };
 
-export const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const dayMs = 86_400_000;
 const hourMs = 3_600_000;
 const minuteMs = 60_000;
 const daysAsDays = 30;
 const weeksAsWeeks = 5;
-
-const startOfDay = (time: Date) => new Date(time.getFullYear(), time.getMonth(), time.getDate()).getTime();
-/** How many local days `to` falls after `from`. */
-export const localDays = (from: Date, to: Date) => Math.round((startOfDay(to) - startOfDay(from)) / dayMs);
-
-export function shortDate(time: Date, now: Date) {
-  const day = `${time.getDate()} ${months[time.getMonth()]}`;
-  return time.getFullYear() === now.getFullYear() ? day : `${day} ${time.getFullYear()}`;
-}
 
 const noteTitle = (title: unknown) => (typeof title === 'string' && title.trim() ? title : 'Untitled note');
 

@@ -10,11 +10,13 @@
     ".": "./src/index.ts",
     "./ai": "./src/ai.ts",
     "./asyncLocalStorage": "./src/asyncLocalStorageShim.ts",
+    "./changeLines": "./src/changeLines.ts",
     "./changes": "./src/changes.ts",
     "./quiz": "./src/quiz/index.ts",
     "./quizMaterial": "./src/quiz/quizMaterial.ts",
     "./sources": "./src/sources.ts",
     "./steps": "./src/steps.ts",
+    "./textEdits": "./src/textEdits.ts",
     "./test/extensionThread.json": "./src/test/extensionThread.json",
     "./test/fakeAiEndpoint": "./src/test/fakeAiEndpoint.ts",
     "./test/phoneThread.json": "./src/test/phoneThread.json"
@@ -31,6 +33,7 @@
     "@langchain/langgraph-checkpoint": "^1.2.3",
     "@memorylab/core": "*",
     "@memorylab/storage": "*",
+    "diff": "^8.0.4",
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
