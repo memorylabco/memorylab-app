@@ -2,11 +2,13 @@ import { createStudyAgent, databaseStorage } from '@memorylab/agent';
 import { createDocument, getDocument, openDatabase, storePull, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
+import { Platform } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { openDriver } from './storage/nodeDriver';
-import { acceptIdToken, network, user, type AgentRequest } from './test/fakes';
-import { configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
+import { editorPage, editorText, typeInEditor } from './test/editorPage';
+import { acceptIdToken, network, speech, user, type AgentRequest } from './test/fakes';
+import { act, configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
 // Storage and the agent do their real work here, which a busy machine slows.
@@ -14,6 +16,8 @@ configure({ asyncUtilTimeout: 10_000 });
 jest.setTimeout(30_000);
 
 let db: Database;
+
+afterEach(() => jest.restoreAllMocks());
 
 const seed = (contentType: string, id: string, title: string, fields: Record<string, unknown> = {}) =>
   createDocument(db, { id, userId: user.id, contentType, title, ...(contentType === 'note' ? { content: '', tags: [], topicId: null } : {}), ...fields });
@@ -43,8 +47,10 @@ function model(...calls: Call[]) {
     const last = request.messages.at(-1)!;
     const rewritten = calls.find(([, args]) => args.content !== undefined);
     // A note's text is changed only once the whole of it has been read.
-    if (last.content === 'Tidy up' && rewritten) return { toolCalls: [{ id: 'read', name: 'get_notes_by_id', arguments: JSON.stringify({ noteId: rewritten[1].id }) }] };
-    return last.content === 'Tidy up' || last.toolCallId === 'read' ? { toolCalls: toolCalls(calls) } : { tokens: ['Done.'] };
+    // Over a note, the message goes with that note's text.
+    const tidy = last.role === 'user' && last.content!.startsWith('Tidy up');
+    if (tidy && rewritten) return { toolCalls: [{ id: 'read', name: 'get_notes_by_id', arguments: JSON.stringify({ noteId: rewritten[1].id }) }] };
+    return tidy || last.toolCallId === 'read' ? { toolCalls: toolCalls(calls) } : { tokens: ['Done.'] };
   };
 }
 
@@ -257,4 +263,123 @@ test('a review answered on the web meanwhile is not applied again, and shows wha
   expect(await screen.findByText('Done on the web.')).toBeVisible();
   expect(await screen.findByLabelText('1 change applied')).toBeVisible();
   expect(db.select().from(content).all().filter((row) => row.document.title === 'Dreams')).toHaveLength(1);
+});
+
+describe('changes to the note Study AI was opened from', () => {
+  const rewrite: Call = ['update_note', { id: 'n-naps', content: 'Short sleep, under an hour.', addTags: ['rest'] }];
+  const title = () => screen.getByLabelText('Title');
+
+  async function openNaps() {
+    await renderRouter('./src/app', { initialUrl: '/note/n-naps' });
+    await editorPage();
+    jest.useRealTimers();
+  }
+
+  async function applyOver(apply = 'Apply 1 change') {
+    await press('Study AI');
+    await screen.findByText(/^Reading /);
+    await send('Tidy up');
+    await card('1 change to review');
+    await press(apply);
+    await card('1 change applied');
+  }
+
+  async function closeAndSave() {
+    await press('Close');
+    await editorPage();
+    await press('Save');
+    await waitFor(() => expect(screen).not.toHavePathname('/note/n-naps'));
+  }
+
+  test('are in its form on the way back, and Save keeps them', async () => {
+    model(rewrite);
+    await openNaps();
+    await applyOver();
+
+    await press('Close');
+
+    expect(await screen.findByText('#rest')).toBeVisible();
+    await editorPage();
+    expect(editorText()).toBe('Short sleep, under an hour.');
+    await press('Save');
+    await waitFor(() => expect(screen).not.toHavePathname('/note/n-naps'));
+    expect(doc('n-naps')).toMatchObject({ title: 'Naps', content: 'Short sleep, under an hour.', tags: ['rest'] });
+  });
+
+  test('are saved along with what was written in it and not yet saved', async () => {
+    model(tag);
+    await openNaps();
+    await fireEvent.changeText(title(), 'Power naps');
+    await typeInEditor('Twenty minutes.');
+    await applyOver();
+    expect(doc('n-naps')).toMatchObject({ title: 'Naps', content: 'Short sleep.', tags: ['rest'] });
+
+    await closeAndSave();
+
+    expect(doc('n-naps')).toMatchObject({ title: 'Power naps', content: 'Twenty minutes.', tags: ['rest'] });
+  });
+
+  test('stay undone once Undo takes them back', async () => {
+    model(rewrite);
+    await openNaps();
+    await applyOver();
+    await press('Undo');
+    await card('Changes undone');
+
+    await closeAndSave();
+
+    expect(doc('n-naps')).toMatchObject({ content: 'Short sleep.', tags: [] });
+  });
+
+  test('are told of when they are to text also rewritten in it, which it keeps', async () => {
+    model(rewrite);
+    await openNaps();
+    await typeInEditor('Twenty minutes.');
+    await applyOver();
+
+    await press('Close');
+
+    expect(await screen.findByText(/^This note was changed somewhere else while you were editing it\./)).toBeVisible();
+    await editorPage();
+    expect(editorText()).toBe('Twenty minutes.');
+    expect(screen.getByText('#rest')).toBeVisible();
+    expect(doc('n-naps')).toMatchObject({ content: 'Short sleep, under an hour.' });
+  });
+
+  test('are read with the next message', async () => {
+    model(rewrite);
+    await openNaps();
+    await applyOver();
+
+    await send('And now?');
+
+    await waitFor(() => expect(asked.at(-1)!.messages.at(-1)!.content).toMatch(/^And now\?/));
+    expect(asked.at(-1)!.messages.at(-1)!.content).toContain('Short sleep, under an hour.');
+  });
+
+  test('wait for the last words dictated into it, when they were proposed on the web', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await onTheWeb(tag);
+    model();
+    let end = () => {};
+    speech.endHeld = new Promise((resolve) => (end = resolve));
+    await openNaps();
+    await press('Dictate');
+    await waitFor(() => expect(speech.listening).toBe(true));
+    await act(async () => speech.say('Twenty minutes.', false));
+    await press('Study AI');
+    await screen.findByLabelText('Message');
+    await openFromTheWeb();
+    await card('1 change to review');
+    await press('Apply 1 change');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    await act(async () => end());
+
+    await card('1 change applied');
+    await press('Close');
+    await editorPage();
+    await waitFor(() => expect(editorText()).toContain('Twenty minutes.'));
+    expect(screen.getByText('#rest')).toBeVisible();
+  });
 });
