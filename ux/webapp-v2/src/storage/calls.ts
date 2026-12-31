@@ -77,7 +77,7 @@ import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck }
 import { frameContent } from '../frame/frameContent';
 import { saveNoteText } from '../notes/noteText';
 import { notesFromPage, saveExtractedNotes } from '../pages/extract/extractStore';
-import { archivePage, deletePage, movePage, pageFamily, savePageText, unarchivePage } from '../pages/pageStore';
+import { archivePage, deletePage, movePage, pageFamily, restorePages, savePageText, unarchivePage } from '../pages/pageStore';
 import { quizMaterial } from '../quiz/quizMaterial';
 import { saveCardFields } from '../revision/cardFields';
 import { search } from '../search/searchContent';
@@ -198,6 +198,7 @@ export const writes = {
   tagNotes,
   unarchiveNotes,
   unarchivePage,
+  restorePages,
   undoStudyAiChanges,
   updateDocument,
   writeLinkedNote,
