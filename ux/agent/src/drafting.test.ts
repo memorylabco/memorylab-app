@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { getDocument, openDatabase, storePull, syncContent, type Database } from '@memorylab/storage';
+import { createDocument, getDocument, openDatabase, saveAgentCheckpointWrites, storePull, syncContent, type Database } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest } from '@memorylab/storage/test/contentServer';
 import Sqlite from 'better-sqlite3';
@@ -11,6 +11,7 @@ import type { AgentContext } from './context';
 import { databaseStorage } from './storage';
 import { streamReply } from './test/fakeAiEndpoint';
 import phoneThread from './test/phoneThread.json';
+import unreviewedChangeThread from './test/unreviewedChangeThread.json';
 import { ai, context, db, reply, seedDeck, seedDeckOfAnotherUser, seedNote, signIn, startThread, useAgentHarness, userId } from './test/harness';
 import type { QuizRecord } from './quizRecord';
 import { WRITE_TOOLS } from './tools';
@@ -134,6 +135,22 @@ describe('an agent made for drafting', () => {
 
     expect(getDocument(db, userId!, id)).toMatchObject({ tags: ['cells'], _deleted: false });
     expect(model.answers.call_delete).toMatch(/^Tool error: Nothing was changed: delete_note isn’t offered here\./);
+  });
+
+  it('makes no change that an earlier release left unreviewed beside a question, once that is answered', async () => {
+    const { thread, writes } = unreviewedChangeThread;
+    createDocument(db, { id: 'n-osmosis', userId: userId!, contentType: 'note', title: 'Osmosis', content: 'Water.' });
+    storePull(db, userId!, [{ ...thread, userId: userId!, serverEtag: '"1"' } as never], { token: 'save-1' });
+    saveAgentCheckpointWrites(db, userId!, writes);
+    const agent = createStudyAgent(context, { drafting: true, writes: ['update_note', 'delete_note'] });
+    const question = await agent.pendingQuestion(thread.id);
+    expect(question).toMatchObject({ type: 'clarification', value: [{ question: 'Which deck?' }] });
+    reply(STREAM, streamReply({ content: 'Filed.' }));
+
+    expect(await agent.resume(thread.id, ['Biology'], { question })).toBe('Filed.');
+
+    expect(getDocument(db, userId!, 'n-osmosis')).toMatchObject({ _deleted: false });
+    expect(answerTo('call_delete')).toMatch(/^Tool error: Nothing was changed: the user wasn’t shown this/);
   });
 
   it("answers a question from the user's notes, and says which it read", async () => {
