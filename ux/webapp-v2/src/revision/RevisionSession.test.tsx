@@ -517,6 +517,7 @@ describe('rating', () => {
   });
 
   it('labels Hard and Easy apart when their gaps round to the same months', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 10, 28, 9, 0), toFake: ['Date'] });
     const user = userEvent.setup();
     const app = revisionApp();
     const id = app.note();
