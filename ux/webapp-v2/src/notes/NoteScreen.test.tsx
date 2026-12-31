@@ -13,6 +13,7 @@ import { ToastProvider } from '../components/Toast';
 import { routes } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { putCaretAtEnd } from '../test/caret';
+import { clipboard } from '../test/clipboard';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { testAuthServices } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
@@ -444,13 +445,6 @@ describe('text pasted into a note’s title', () => {
     await waitFor(() => expect(app.note('n1')?.title).toBe('Verbs of being in Spanish and French! and nouns'), saved);
   });
 });
-
-// What the clipboard holds after copying part of a page, or an image alone.
-function clipboard({ html = '', text = '', files = [] as File[] }) {
-  const types = [...(html ? ['text/html'] : []), ...(text ? ['text/plain'] : []), ...(files.length ? ['Files'] : [])];
-  const items = files.map((file) => ({ kind: 'file', type: file.type, getAsFile: () => file }));
-  return { types, files, items, getData: (type: string) => (type === 'text/html' ? html : type === 'text/plain' ? text : '') } as unknown as DataTransfer;
-}
 
 const image = () => new File(['png'], 'map.png', { type: 'image/png' });
 
