@@ -15,6 +15,7 @@ import { askWritingAssistant, MAKE_A_LIST, quickActions } from './askAi';
 import {
   applyAnswer,
   askedRange,
+  askedText,
   followRange,
   leftOut,
   listItems,
@@ -124,7 +125,7 @@ function Prompt({
     editor,
     selector: ({ editor: { state } }) => {
       const range = askedRange(state);
-      return range && { from: range.from, to: range.to, text: state.doc.textBetween(range.from, range.to, '\n') };
+      return range && { from: range.from, to: range.to, text: askedText(state.doc, range) };
     },
     equalityFn: sameRange,
   });

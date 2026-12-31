@@ -3,7 +3,7 @@ import { Extension, type Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import { canJoin } from '@tiptap/pm/transform';
 import { Fragment, Mark, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
-import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 import { withShortcutKey } from '../frame/shortcuts';
@@ -76,7 +76,7 @@ export function askable({ selection, doc }: EditorState): Asked | null {
   if (selection.empty || selection instanceof NodeSelection) return null;
   const between = TextSelection.between(doc.resolve(selection.from), doc.resolve(selection.to));
   const { from, to } = wholeSources(doc, wholeLinks(doc, between));
-  const text = doc.textBetween(from, to, '\n');
+  const text = from < to ? textIn(doc, { from, to }) : '';
   return text.trim() ? { from, to, text } : null;
 }
 
@@ -106,19 +106,40 @@ function isSource({ type, attrs, textContent }: ProseMirrorNode) {
   return type.name === 'codeBlock' && attrs.language === 'markdown' && isTable(textContent);
 }
 
-/** The range grown to take in each table it holds part of along with text beside it. */
+/**
+ * The range grown to take in each table it holds part of along with text beside it, and drawn back from one it only
+ * reaches the edge of.
+ */
 function wholeSources(doc: ProseMirrorNode, { from, to }: Range): Range {
   const $from = doc.resolve(from);
   const $to = doc.resolve(to);
   if ($from.sameParent($to)) return { from, to };
-  return { from: isSource($from.parent) ? $from.start() : from, to: isSource($to.parent) ? $to.end() : to };
+  const start = !isSource($from.parent) ? from : from < $from.end() ? $from.start() : textFrom(doc, $from.after(), 1);
+  const end = !isSource($to.parent) ? to : to > $to.start() ? $to.end() : textFrom(doc, $to.before(), -1);
+  return { from: start, to: Math.max(start, end) };
 }
 
-const linesOf = (answer: string) =>
-  answer
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .filter((line) => line.trim() !== '');
+const textFrom = (doc: ProseMirrorNode, pos: number, direction: 1 | -1) => Selection.findFrom(doc.resolve(pos), direction, true)?.from ?? pos;
+
+// The text of the range, with a line for each block, and a blank line beside a table so that it reads as one.
+function textIn(doc: ProseMirrorNode, { from, to }: Range): string {
+  let text = '';
+  let above: ProseMirrorNode | null = null;
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isTextblock) return true;
+    if (above) text += isSource(above) || isSource(node) ? '\n\n' : '\n';
+    text += node.textBetween(Math.max(0, from - pos - 1), Math.min(node.content.size, to - pos - 1));
+    above = node;
+    return false;
+  });
+  return text;
+}
+
+/** What asking about the range would send now, which changes if a table at its edge has since grown past it. */
+export const askedText = (doc: ProseMirrorNode, range: Range) => textIn(doc, wholeSources(doc, range));
+
+const allLinesOf = (answer: string) => answer.replace(/\r\n?/g, '\n').split('\n');
+const linesOf = (answer: string) => allLinesOf(answer).filter((line) => line.trim() !== '');
 
 const withoutSourceMarks = (marks: readonly Mark[]) => marks.filter((mark) => !SOURCE_MARKS.has(mark.type.name));
 
@@ -282,6 +303,8 @@ function sourcesIn(doc: ProseMirrorNode, { from, to }: Range): ProseMirrorNode[]
   return sources;
 }
 
+// A link's address. Every other source is a table, in one of the ways markdown lets it be written.
+const isAddress = (source: string) => /^\[[^\]]+\]:/.test(source);
 const sameCells = (a: string[][], b: string[][]) => JSON.stringify(a) === JSON.stringify(b);
 
 type Block = { source: ProseMirrorNode } | { line: string };
@@ -292,7 +315,7 @@ type Block = { source: ProseMirrorNode } | { line: string };
  */
 function blocksOf(state: EditorState, range: Range, answer: string): { blocks: Block[]; leftOut: string[] } {
   const { nodes } = state.schema;
-  const lines = linesOf(answer);
+  const lines = allLinesOf(answer);
   const left = sourcesIn(state.doc, range);
   const take = (matches: (text: string) => boolean) => {
     const at = left.findIndex((source) => matches(source.textContent));
@@ -300,25 +323,34 @@ function blocksOf(state: EditorState, range: Range, answer: string): { blocks: B
   };
   const blocks: Block[] = [];
   const changed: string[][][] = [];
+  const repeats = (source: string, at: number) => source.split('\n').every((line, below) => line.trim() === lines[at + below]?.trim());
   for (let at = 0; at < lines.length; ) {
+    if (!lines[at]!.trim()) {
+      at += 1;
+      continue;
+    }
+    const repeated = take((source) => repeats(source, at));
+    if (repeated) {
+      blocks.push({ source: repeated });
+      at += repeated.textContent.split('\n').length;
+      continue;
+    }
     const length = tableLength(lines, at);
     if (length) {
       const text = lines.slice(at, at + length).map((line) => line.trim()).join('\n');
       const cells = tableCells(text);
-      const kept = take((source) => isTable(source) && sameCells(tableCells(source), cells));
+      const kept = take((source) => !isAddress(source) && sameCells(tableCells(source), cells));
       if (!kept) changed.push(cells);
       blocks.push({ source: kept ?? tableOf(nodes, state.schema.text(text)) });
       at += length;
       continue;
     }
-    const line = lines[at]!;
-    const kept = take((source) => !isTable(source) && source.trim() === line.trim());
-    blocks.push(kept ? { source: kept } : { line });
+    blocks.push({ line: lines[at]! });
     at += 1;
   }
   // The rest are the selection's own with something rewritten, first those with the same header.
-  const rewritten = changed.filter((cells) => !take((source) => isTable(source) && sameCells(tableCells(source).slice(0, 1), cells.slice(0, 1))));
-  for (const _ of rewritten) take(isTable);
+  const rewritten = changed.filter((cells) => !take((source) => !isAddress(source) && sameCells(tableCells(source).slice(0, 1), cells.slice(0, 1))));
+  for (const _ of rewritten) take((source) => !isAddress(source));
   return { blocks, leftOut: left.map((source) => source.textContent) };
 }
 
@@ -330,8 +362,8 @@ export type LeftOut = { links: string[]; tables: string[][]; addresses: string[]
 
 const leftOutOf = (links: string[], sources: string[]): LeftOut => ({
   links,
-  tables: sources.filter(isTable).map((table) => tableCells(table)[0]!.map((cell) => plainText(cell).trim()).filter(Boolean)),
-  addresses: sources.filter((source) => !isTable(source)),
+  tables: sources.filter((source) => !isAddress(source)).map((table) => tableCells(table)[0]!.map((cell) => plainText(cell).trim()).filter(Boolean)),
+  addresses: sources.filter(isAddress),
 });
 
 /** What the answer leaves out, as `applyAnswer` would put the answer in. */
