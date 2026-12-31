@@ -117,7 +117,12 @@ function DraftCard({ draft, replaced, deck, disabled, failed, onSave, onEdit, on
                 <Markdown text={draft.flashcard.front} style={[styles.front, { color: colors.ink }]} />
                 <Markdown text={draft.flashcard.back} style={[styles.back, { color: colors.secondary }]} />
                 {draft.flashcard.hint.trim() !== '' && (
-                  <Markdown text={`Hint: ${draft.flashcard.hint}`} style={[styles.back, { color: colors.secondary }]} />
+                  <View style={styles.hint}>
+                    <Text style={[styles.back, { color: colors.secondary }]}>Hint:</Text>
+                    <View style={styles.hintText}>
+                      <Markdown text={draft.flashcard.hint} style={[styles.back, { color: colors.secondary }]} />
+                    </View>
+                  </View>
                 )}
               </>
             ) : (
@@ -223,6 +228,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 14,
     lineHeight: 20,
+  },
+  hint: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  hintText: {
+    flex: 1,
   },
   failed: {
     fontFamily: fonts.body,
