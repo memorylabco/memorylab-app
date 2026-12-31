@@ -89,6 +89,9 @@ const MAX_QUIZ_QUESTIONS = 20;
 
 const NO_REPLY = 'Agent failed to generate a response';
 
+const SECOND_REWRITE =
+  "Nothing was put to the user: another call in this turn already changes this note's text. Put all of its text changes in one call, or make this one once the user has answered.";
+
 const normalizeQuestion = (text: string) =>
   text.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -185,6 +188,8 @@ export function createStudyAgent(
   /** Works out the turn's reviews, each on top of the changes before it, by making the changes in a batch it drops. */
   async function reviewOf(calls: ToolCall[], messages: BaseMessage[]): Promise<PendingReview> {
     const review: PendingReview = { calls: [], settled: {} };
+    // A later change of the same text would hold the earlier one, and make it even if the user declined that.
+    const rewritten = new Set<unknown>();
     staging.open();
     try {
       for (const call of calls) {
@@ -195,12 +200,22 @@ export function createStudyAgent(
           review.settled[call.id!] = `Tool error: ${refusal}`;
           continue;
         }
-        const plan = await operationPlan(staged, context, call.name, call.args);
-        const unread = losesUnread(messages, plan);
-        if (unread !== undefined) {
-          review.settled[call.id!] = `Tool error: ${unread}`;
+        let plan: OperationPlan;
+        try {
+          plan = await operationPlan(staged, context, call.name, call.args);
+        } catch (error) {
+          // A note can be edited as its change is worked out.
+          review.settled[call.id!] = `Tool error: Nothing was put to the user: ${messageOf(error)}`;
           continue;
         }
+        const { id, content } = plan.actions[0]?.payload ?? {};
+        const rewrites = call.name === 'update_note' && content !== undefined;
+        const wrong = losesUnread(messages, plan) ?? (rewrites && rewritten.has(id) ? SECOND_REWRITE : undefined);
+        if (wrong !== undefined) {
+          review.settled[call.id!] = `Tool error: ${wrong}`;
+          continue;
+        }
+        if (rewrites) rewritten.add(id);
         const args = argsShown(call.name, call.args, plan);
         const before = staging.size();
         // The user is shown that it changes nothing, so it must not come to change something by the time they approve it.

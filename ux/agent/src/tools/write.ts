@@ -139,7 +139,7 @@ export function writeTools(context: AgentContext) {
       if (!add) return undefined;
       if (content !== undefined) return "Give add or content, not both: content already has the note's whole new text.";
       const doc = await ownDocument(context, id, 'note');
-      return doc && additionRefused(String(doc.content ?? ''), add);
+      return doc ? additionRefused(String(doc.content ?? ''), add) : new NoteNotFoundError(id).message;
     },
   );
 
