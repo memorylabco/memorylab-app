@@ -1,6 +1,7 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { Platform } from 'react-native';
 
+import { deckSwatches } from '@memorylab/core';
 import { createDocument, decks, onboardingCompleted, storePull, type Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { saveSession } from './auth/session';
@@ -340,6 +341,29 @@ test('“Back” from the reminder shows the decks made as picked and fixed, and
 
   expect(await home()).toBeVisible();
   expect(decks(db, user.id).map((one) => one.title).sort()).toEqual(['Biology', 'Law']);
+});
+
+test('decks made after going back from the reminder take the colours after those already used', async () => {
+  await newPhone({ onboarded: false });
+  await renderRouter('./src/app');
+  expect(await screen.findByRole('header', { name: 'Welcome to Memory Lab' })).toBeVisible();
+  await press('Get started');
+  await press('Continue');
+  const pick = (name: string) => fireEvent.press(screen.getByRole('checkbox', { name }));
+  await pick('Biology');
+  await press('Create 1 deck');
+  await press('Back');
+
+  await pick('Languages');
+  await fireEvent.changeText(screen.getByPlaceholderText('Add your own, such as Organic chemistry'), 'Spanish');
+  await press('Create 2 decks');
+
+  const colours = Object.fromEntries(decks(db, user.id).map((one) => [one.title, one.customization]));
+  expect(colours).toMatchObject({
+    Biology: { color: deckSwatches[0].hex },
+    Spanish: { color: deckSwatches[1].hex },
+    Languages: { color: deckSwatches[2].hex },
+  });
 });
 
 test('“Back” tapped while “Remind me” is still saving the reminder changes nothing', async () => {
