@@ -31,6 +31,20 @@ test('formatting typed in a note comes back as typed on undo', async ({ tabs }) 
   await expect(note.locator('em')).toHaveCount(0);
 });
 
+test('text an input method finishes in the next paragraph leaves the one before alone', async ({ tabs, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can be driven to compose text');
+  const { page, note } = await openNote(tabs);
+  await page.keyboard.type('_word_');
+  await page.keyboard.press('Enter');
+
+  const client = await page.context().newCDPSession(page);
+  await client.send('Input.imeSetComposition', { text: '東京', selectionStart: 2, selectionEnd: 2 });
+  await client.send('Input.insertText', { text: '東京' });
+
+  await expect(note.locator('p')).toHaveText(['word', '東京']);
+  await expect(note.locator('em')).toHaveText('word');
+});
+
 test('a name an input method finishes after an underscore keeps its underscores', async ({ tabs, browserName }) => {
   test.skip(browserName !== 'chromium', 'Only Chromium can be driven to compose text');
   const { page, note, line } = await openNote(tabs);

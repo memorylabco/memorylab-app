@@ -42,6 +42,13 @@ function type(editor: Editor, text: string) {
   }
 }
 
+// As an input method puts text in: into the document, and past the text input handlers.
+async function compose(editor: Editor, text: string) {
+  editor.view.dispatch(editor.state.tr.insertText(text));
+  editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { data: text, bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve));
+}
+
 const undo = (editor: Editor) => press(editor, 'z', { ctrlKey: true });
 
 const typedInto = (extensions: Extensions, text: string) => {
@@ -91,6 +98,42 @@ describe.each([
     expect(editor.getText()).toBe('A word');
     undo(editor);
     expect(editor.getJSON()).toEqual(asText('A *word*'));
+  });
+});
+
+describe('text an input method finishes', () => {
+  it('puts the underscores back where it runs on from them', async () => {
+    const editor = typedInto(noteExtensions(), 'Call _snake_');
+    await compose(editor, 'case');
+
+    expect(editor.getJSON()).toEqual(asText('Call _snake_case'));
+  });
+
+  it.each([
+    ['in the next paragraph', '_word_\n', '<p><em>word</em></p><p>東京</p>'],
+    ['after text in the next paragraph', '_word_\nabc', '<p><em>word</em></p><p>abc東京</p>'],
+    ['after a space', '_word_ ', '<p><em>word</em> 東京</p>'],
+  ])('changes nothing before it %s', async (_where, typed, html) => {
+    const editor = typedInto(noteExtensions(), typed);
+    await compose(editor, '東京');
+
+    expect(editor.getHTML()).toBe(html);
+  });
+
+  it('changes nothing before it once the caret has moved', async () => {
+    const editor = typedInto(noteExtensions(), 'one _word_');
+    editor.commands.setTextSelection(4);
+    await compose(editor, '東京');
+
+    expect(editor.getHTML()).toBe('<p>one東京 <em>word</em></p>');
+  });
+
+  it('keeps the formatting of what it put in', async () => {
+    const editor = typedInto(noteExtensions(), 'Call _snake_');
+    editor.commands.setMark('bold');
+    await compose(editor, 'case');
+
+    expect(editor.getHTML()).toBe('<p>Call _snake_<strong>case</strong></p>');
   });
 });
 
