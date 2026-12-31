@@ -13,6 +13,7 @@ const { NativeModulesProxy } = jest.requireActual<{
 const anHourLater = () => jest.setSystemTime(Date.now() + 61 * 60 * 1000);
 
 async function signInWithGoogle() {
+  network.server = contentServer();
   await renderRouter('./src/app');
   await fireEvent.press(await screen.findByRole('button', { name: 'Continue with Google' }));
   await screen.findByRole('header', { name: 'Memory Lab' });

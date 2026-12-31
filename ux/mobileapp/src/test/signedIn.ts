@@ -9,6 +9,6 @@ export async function signedIn() {
   return saveSession({ user, idToken: 'stored-id-token', refreshToken: 'stored-refresh-token', expiresAt: Date.now() + 60 * 60 * 1000 });
 }
 
-export async function syncedBefore() {
-  finishFirstSync(await openAppDatabase(), user.id);
+export async function syncedBefore(userId = user.id) {
+  finishFirstSync(await openAppDatabase(), userId);
 }

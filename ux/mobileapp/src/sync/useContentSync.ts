@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { appDatabase } from '@/storage/appDatabase';
+import { finishFirstSync } from '@/sync/firstSync';
 import { contentChanged, onLocalWrite, useUserId } from '@/storage/useContent';
 
 const pollMs = 60_000;
@@ -50,11 +51,16 @@ export function useContentSync() {
       do {
         again = false;
         const halts = runner.halts;
-        // A failed sync leaves its changes pending for the next one.
-        await syncContent(appDatabase(), userId, (path, init) => request.current(path, init), {
-          stopped: () => stopped() || runner.halts !== halts,
-          stored: contentChanged,
-        }).catch(() => {});
+        const halted = () => stopped() || runner.halts !== halts;
+        try {
+          await syncContent(appDatabase(), userId, (path, init) => request.current(path, init), {
+            stopped: halted,
+            stored: contentChanged,
+          });
+          if (!halted() && finishFirstSync(appDatabase(), userId)) contentChanged();
+        } catch {
+          // A failed sync leaves its changes pending for the next one.
+        }
       } while (again && !stopped());
     };
     const sync = () => {

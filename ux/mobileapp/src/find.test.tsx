@@ -13,7 +13,7 @@ import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
 import { user } from './test/fakes';
 import { scrollToEnd } from './test/scroll';
-import { signedIn } from './test/signedIn';
+import { signedIn, syncedBefore } from './test/signedIn';
 
 const otherUser = 'uid-2';
 
@@ -497,6 +497,7 @@ describe('what search and All notes leave out', () => {
   });
 
   test('the other account sees its own note and not this one', async () => {
+    await syncedBefore(otherUser);
     await saveSession({
       user: { ...user, id: otherUser },
       idToken: 'other-id-token',
