@@ -75,6 +75,22 @@ export function pointsOf(question: QuizQuestion, answer: QuizAnswer): AnswerPoin
   return answer.points.map((point) => ({ kind: point.kind, lead: LEADS[point.kind], text: point.text }));
 }
 
+/** How far a quiz has got: for a screen reader, and as the tally shown once a question is answered. */
+export function quizProgress(answers: QuizAnswer[], index: number) {
+  const right = answers.filter((answer) => answer.outcome === 'right').length;
+  const done = answers.filter((answer) => answer.outcome).length;
+  return {
+    said: `Question ${Math.min(index + 1, answers.length)} of ${answers.length}. ${right} right so far.`,
+    tally: done === 0 ? undefined : `${right} right · ${done - right} to work on`,
+  };
+}
+
+/** What leaving a quiz unsaved loses: the answers given, those typed and not checked included. */
+export function answersToLose(answers: QuizAnswer[]) {
+  const count = answers.filter((answer) => answer.outcome || answer.typed.trim()).length;
+  return count === 0 ? undefined : count === 1 ? 'Your answer won’t be saved.' : `Your ${count} answers won’t be saved.`;
+}
+
 /** A finished quiz's score, what went well and how many gaps there are, and which questions they are. */
 export function quizSummary(questions: QuizQuestion[], answers: QuizAnswer[]) {
   const gaps = questions.map((_, i) => i).filter((i) => answers[i]?.outcome !== 'right');
