@@ -1,5 +1,5 @@
 import { streamReply } from '@memorylab/agent/test/fakeAiEndpoint';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
@@ -84,4 +84,28 @@ it('shows a question from the search while Study AI loads, as text a reload woul
   agent.arrive();
   expect(await within(panel()).findByText('Folds.')).toBeInTheDocument();
   expect(within(log()).getAllByText('cristae')).toHaveLength(1);
+});
+
+it('keeps a key pressed at the moment Study AI finishes loading', async () => {
+  const agent = slowAgent();
+  openApp('/');
+  const user = userEvent.setup();
+  await openStudyAi(user);
+  const box = within(panel()).getByRole<HTMLTextAreaElement>('textbox', { name: 'Ask Study AI' });
+  // Safari can render between putting a letter in the box and telling the page.
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'W');
+
+  await act(async () => {
+    agent.arrive();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+  fireEvent.input(box);
+  await user.type(box, 'hy?');
+
+  expect(box).toHaveValue('Why?');
+  ai.reply(STREAM, streamReply({ content: 'More room.' }));
+  await user.keyboard('{Enter}');
+  expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
+  expect(log()).toHaveTextContent('Why?');
+  expect(box).toHaveValue('');
 });
