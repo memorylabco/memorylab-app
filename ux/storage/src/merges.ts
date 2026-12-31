@@ -1,8 +1,10 @@
 import { connectionId, connectionType, mergedNote, type ContentDocument, type SavedConnection } from '@memorylab/core';
+import { and, eq } from 'drizzle-orm';
 
 import { noteConnections, saveConnection } from './connections';
 import { allNotes, amendDocument, archivedNotes, deleteDocument, getDocument, reviews, updateDocument } from './content';
 import type { Database } from './database';
+import { content } from './schema';
 
 export type MergeOffer = {
   connection: SavedConnection;
@@ -96,6 +98,21 @@ export function keepBothNotes(db: Database, userId: string, connectionId: string
   });
 }
 
-export function noteMergedInto(_db: Database, _userId: string, _noteId: string): string | undefined {
+/** The live note a deleted note was merged into, through any later merges, so a link to it still leads somewhere. */
+export function noteMergedInto(db: Database, userId: string, noteId: string): string | undefined {
+  const seen = new Set<string>();
+  let id = noteId;
+  while (!seen.has(id)) {
+    seen.add(id);
+    const row = db
+      .select({ document: content.document })
+      .from(content)
+      .where(and(eq(content.userId, userId), eq(content.id, id)))
+      .get();
+    if (!row) return undefined;
+    if (row.document._deleted !== true) return id === noteId ? undefined : id;
+    if (typeof row.document.mergedInto !== 'string') return undefined;
+    id = row.document.mergedInto;
+  }
   return undefined;
 }
