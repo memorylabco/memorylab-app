@@ -223,6 +223,42 @@ describe('during a revision session', () => {
     expect(screen.queryByLabelText('Front')).toBeNull();
   });
 
+  test('Android’s back button keeps words dictated into a note that its editor’s page hasn’t reported yet', async () => {
+    await openSession('recall');
+    await press('Edit note');
+    const page = await editorPage();
+    await press('Dictate');
+    await waitFor(() => expect(speech.listening).toBe(true));
+    await act(async () => speech.say('and they burn fuel', false));
+    // A busy phone hears from the page late.
+    const report = page.ReactNativeWebView!.postMessage;
+    const late: string[] = [];
+    page.ReactNativeWebView!.postMessage = (data) => void late.push(data);
+
+    await pressBack();
+    await pressBack();
+    page.ReactNativeWebView!.postMessage = report;
+    await act(async () => late.forEach((data) => report(data)));
+
+    await waitFor(() => expect(screen.queryByLabelText('Title')).toBeNull());
+    expect(asking()).toBeNull();
+    expect(stored()?.content).toBe(mitochondria.content);
+    await press('Edit note');
+    await editorPage();
+    expect(editorText()).toContain('and they burn fuel');
+  });
+
+  test('Android’s back button closes a note’s editor whose page has stopped answering', async () => {
+    await openSession('recall');
+    await press('Edit note');
+    const page = await editorPage();
+    page.ReactNativeWebView!.postMessage = () => {};
+
+    await pressBack();
+
+    await waitFor(() => expect(screen.queryByLabelText('Title')).toBeNull());
+  });
+
   test('Android’s back button ends the session once the editor is closed', async () => {
     await openSession('flashcard');
     await press('Edit flashcard');
