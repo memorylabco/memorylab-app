@@ -113,23 +113,58 @@ export function cellAt($pos: ResolvedPos) {
   return null;
 }
 
+type CellPlace = NonNullable<ReturnType<typeof cellAt>>;
+
+// Where the cell in a row and a column of the same table starts, and the cell.
+function cellIn({ table, before }: CellPlace, row: number, column: number) {
+  let pos = before + 1;
+  for (let at = 0; at < row; at += 1) pos += table.child(at).nodeSize;
+  pos += 1;
+  for (let at = 0; at < column; at += 1) pos += table.child(row).child(at).nodeSize;
+  return { pos, cell: table.child(row).child(column) };
+}
+
+// The browser tells the editor where a click put the caret in a task of its own, which this key can come before.
+function placeNow(view: EditorView): CellPlace | null {
+  view.dom.ownerDocument.dispatchEvent(new Event('selectionchange'));
+  return cellAt(view.state.selection.$from);
+}
+
 // A cell holds one line, so Enter goes to the cell below, and from the last row to the text after the table.
 function goDown(view: EditorView): boolean {
-  const { state } = view;
-  const at = cellAt(state.selection.$from);
+  const at = placeNow(view);
   if (!at) return false;
-  const { tr } = state;
+  const { tr } = view.state;
   if (at.row + 1 < at.table.childCount) {
-    let below = at.before + 1;
-    for (let row = 0; row <= at.row; row += 1) below += at.table.child(row).nodeSize;
-    const next = at.table.child(at.row + 1);
-    const column = Math.min(at.column, next.childCount - 1);
-    below += 1;
-    for (let index = 0; index < column; index += 1) below += next.child(index).nodeSize;
-    tr.setSelection(TextSelection.near(tr.doc.resolve(below + next.child(column).nodeSize - 1), -1));
+    const { pos, cell } = cellIn(at, at.row + 1, Math.min(at.column, at.table.child(at.row + 1).childCount - 1));
+    tr.setSelection(TextSelection.near(tr.doc.resolve(pos + cell.nodeSize - 1), -1));
   } else {
-    if (!tr.doc.resolve(at.after).nodeAfter?.isTextblock) tr.insert(at.after, state.schema.nodes.paragraph!.create());
+    if (!tr.doc.resolve(at.after).nodeAfter?.isTextblock) tr.insert(at.after, view.state.schema.nodes.paragraph!.create());
     tr.setSelection(TextSelection.near(tr.doc.resolve(at.after), 1));
+  }
+  view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
+// Selects the text of the next cell or the one before, after the last one in a new row. Tab leaves the note from
+// anywhere but a table.
+function goAlong(view: EditorView, by: 1 | -1): boolean {
+  const at = placeNow(view);
+  if (!at) return false;
+  const { tr, schema } = view.state;
+  const columns = at.table.child(at.row).childCount;
+  let [row, column] = [at.row, at.column + by];
+  if (column < 0) [row, column] = [row - 1, row > 0 ? at.table.child(row - 1).childCount - 1 : 0];
+  else if (column === columns) [row, column] = [row + 1, 0];
+  if (row < 0) return true;
+  if (row === at.table.childCount) {
+    const { tableRow, tableCell, paragraph } = schema.nodes;
+    const cells = at.table.child(0).content.content.map(({ attrs }) => tableCell!.create({ align: attrs.align }, paragraph!.create()));
+    tr.insert(at.after - 1, tableRow!.create(null, cells));
+    tr.setSelection(TextSelection.near(tr.doc.resolve(at.after), 1));
+  } else {
+    const { pos, cell } = cellIn(at, row, column);
+    tr.setSelection(TextSelection.between(tr.doc.resolve(pos + 1), tr.doc.resolve(pos + cell.nodeSize - 1)));
   }
   view.dispatch(tr.scrollIntoView());
   return true;
@@ -176,14 +211,12 @@ const TableKeys = Extension.create({
   addKeyboardShortcuts() {
     const down = () => goDown(this.editor.view);
     const run = (name: TableCommand) => () => !!loaded && loaded.runTableCommand(this.editor, name);
-    // Tab leaves the note from anywhere but a table.
-    const inTable = (name: TableCommand) => () => cellAt(this.editor.state.selection.$from) !== null && (run(name)() || true);
     return {
       Enter: down,
       'Shift-Enter': down,
       'Mod-Enter': down,
-      Tab: inTable('nextCell'),
-      'Shift-Tab': inTable('previousCell'),
+      Tab: () => goAlong(this.editor.view, 1),
+      'Shift-Tab': () => goAlong(this.editor.view, -1),
       Backspace: run('clearCells'),
       Delete: run('clearCells'),
     };
