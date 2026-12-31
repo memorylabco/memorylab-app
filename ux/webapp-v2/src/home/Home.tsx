@@ -162,7 +162,11 @@ function TodaysRevision({ home }: { home: HomeData }) {
             <ArrowIcon />
           </NewNoteLink>
         ) : caughtUp ? (
-          <p className="home-next">Next: {plural(home.dueTomorrow, 'note')} due tomorrow</p>
+          home.nextDue && (
+            <p className="home-next">
+              Next: {plural(home.nextDue.count, 'note')} due {home.nextDue.when}
+            </p>
+          )
         ) : (
           <Link to="/revision" className="home-start">
             <span>Start revision</span>
