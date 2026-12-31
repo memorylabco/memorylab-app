@@ -121,6 +121,28 @@ test('Study AI opened from a deck knows which deck a question is about, and offe
   expect(screen).toHavePathname('/deck/d-bio');
 });
 
+test('Study AI opened from a page explains the page, as on the web', async () => {
+  createDocument(db, {
+    id: 'p-week',
+    userId: user.id,
+    contentType: 'page',
+    title: 'Week 3',
+    content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Cells take in water.' }] }] },
+  });
+  model();
+  await renderRouter('./src/app', { initialUrl: '/page/p-week' });
+  jest.useRealTimers();
+
+  await press('Study AI');
+
+  expect(await screen.findByText('Reading Week 3')).toBeVisible();
+  await press('Explain this page');
+  expect(await screen.findByText('Water moves.')).toBeVisible();
+  expect(said()).toContain('Cells take in water.');
+  await press('Close');
+  expect(screen).toHavePathname('/page/p-week');
+});
+
 test('the note it was opened from, among those an answer read, goes back to it', async () => {
   model();
   await openNote();
