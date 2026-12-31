@@ -137,6 +137,22 @@ test('"Sign out" on the first sync screen with a change not uploaded warns first
   expect(getDocument(db, user.id, 'unsent')).toBeUndefined();
 });
 
+test('a change sent as the first sync finishes signs out as promised, rather than opening Home', async () => {
+  await signedInUnsynced();
+  setOffline(true);
+  note('unsent');
+  await renderRouter('./src/app');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Wait for a connection' }));
+
+  await act(async () => setOffline(false));
+
+  expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  expect(server.get('unsent')).toMatchObject({ title: 'unsent' });
+  expect(secureStoreHolds('firebase-refresh-1')).toBe(false);
+  expect(getDocument(db, user.id, 'unsent')).toBeUndefined();
+});
+
 test('offline, the first sync screen waits for a connection, and opens Home once back online and caught up', async () => {
   await signedInUnsynced();
   setOffline(true);
