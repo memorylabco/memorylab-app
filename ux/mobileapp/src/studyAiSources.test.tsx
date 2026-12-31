@@ -4,7 +4,7 @@ import { content } from '@memorylab/storage/schema';
 import { openAppDatabase } from './storage/appDatabase';
 import { contentChanged } from './storage/useContent';
 import { acceptIdToken, network, user, type AgentRequest } from './test/fakes';
-import { act, fireEvent, renderRouter, screen, within } from './test/router';
+import { act, fireEvent, renderRouter, screen } from './test/router';
 import { signedIn } from './test/signedIn';
 
 const READ = 'Study AI read the text of these for this answer. It can also use general knowledge.';
@@ -20,6 +20,8 @@ beforeEach(async () => {
 
 const seed = (contentType: string, id: string, title: string, fields: Record<string, unknown> = {}) =>
   createDocument(db, { id, userId: user.id, contentType, title, content: `${title}, explained.`, tags: [], ...fields });
+
+const pageText = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Osmosis.' }] }] };
 
 type Call = [name: string, args: Record<string, unknown>];
 
@@ -95,9 +97,20 @@ test('an answer that read none says so, and whether it looked or had read some e
   ).toBeVisible();
 });
 
-test('a note deleted since shows its title and opens nothing, and so does a page, which the phone has no screen for', async () => {
+test('a page it read opens on a tap', async () => {
+  seed('page', 'p-week', 'Week 3', { content: pageText });
+  model(() => [['get_pages', { includeContent: true }]]);
+  await openStudyAi();
+  await ask('Summarise my page');
+
+  await fireEvent.press(await screen.findByRole('link', { name: 'Week 3' }));
+
+  expect(screen).toHavePathname('/page/p-week');
+});
+
+test('a note or a page deleted since shows its title and opens nothing', async () => {
   seed('note', 'n-osmosis', 'Osmosis');
-  seed('page', 'p-week', 'Week 3', { content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Osmosis.' }] }] } });
+  seed('page', 'p-week', 'Week 3', { content: pageText });
   model(() => [
     ['get_notes_by_id', { noteId: 'n-osmosis' }],
     ['get_pages', { includeContent: true }],
@@ -105,10 +118,11 @@ test('a note deleted since shows its title and opens nothing, and so does a page
   await openStudyAi();
   await ask('Summarise my week');
   await screen.findByText(READ);
-  expect(screen.getAllByRole('link').map((link) => within(link).getByText(/./).children.join(''))).toEqual(['Osmosis']);
+  expect(screen.getAllByRole('link')).toHaveLength(2);
 
   await act(async () => {
     deleteDocument(db, user.id, 'n-osmosis');
+    deleteDocument(db, user.id, 'p-week');
     contentChanged();
   });
 
