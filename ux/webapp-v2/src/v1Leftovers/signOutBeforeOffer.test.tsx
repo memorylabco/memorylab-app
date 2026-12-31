@@ -2,6 +2,7 @@ import type { ContentDocument } from '@memorylab/core';
 import { storePull } from '@memorylab/storage';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { IDBDatabase } from 'fake-indexeddb';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { finishFirstSync } from '../sync/syncStatus';
@@ -189,6 +190,56 @@ test('stays signed in when the notes can’t be deleted, and deletes them when a
   await v2.user.click(await screen.findByRole('button', { name: 'Delete it and sign out' }));
   await waitFor(() => expect(currentPath()).toBe('/login'));
   expect(await inIndexedDB()).not.toContain('hola');
+});
+
+test('asks again after deleting only some of what v1 kept, until all of it is gone', async () => {
+  const v2 = await gettingNotes(async (v1, ada) => v1.sync(ada, [serverCopy(ada, 'cells')]));
+  await v2.signOut();
+  const { open } = indexedDB;
+  // Beside the notes, RxDB keeps a copy of each one it synced.
+  const synced = (name: string) => name.includes('rx-replication-meta');
+  expect((await databaseNames()).some(synced)).toBe(true);
+  const refused = [
+    vi.spyOn(indexedDB, 'open').mockImplementation(function (this: IDBFactory, name, version) {
+      if (synced(name)) throw new DOMException('The disk is failing', 'UnknownError');
+      return open.call(indexedDB, name, version);
+    }),
+    vi.spyOn(indexedDB, 'deleteDatabase').mockImplementation(() => {
+      throw new DOMException('The disk is failing', 'UnknownError');
+    }),
+  ];
+  await v2.user.click(await screen.findByRole('button', { name: discard }));
+  await screen.findByText('Couldn’t sign out. Try again.');
+  refused.forEach((spy) => spy.mockRestore());
+  await v2.user.click(screen.getByRole('button', { name: stay }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+
+  await v2.signOut();
+  await v2.user.click(await screen.findByRole('button', { name: discard }));
+
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(await inIndexedDB()).not.toContain('cells');
+});
+
+test('leaves someone else’s notes when deleting this person’s fails part-way', async () => {
+  const v2 = await gettingNotes(async (v1) => {
+    v1GuestSession('guest-1');
+    await guestNote(v1, 'hola');
+    await v1.insert({ id: 'bobs', userId: 'bob', contentType: 'note', title: 'Bob’s, never sent', content: '' });
+  });
+  await v2.signOut();
+  const { transaction } = IDBDatabase.prototype;
+  const failing = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, stores, mode) {
+    if (mode === 'readwrite') throw new DOMException('The disk is full', 'QuotaExceededError');
+    return transaction.call(this, stores, mode);
+  });
+
+  await v2.user.click(await screen.findByRole('button', { name: 'Delete it and sign out' }));
+
+  await screen.findByText('Couldn’t sign out. Try again.');
+  failing.mockRestore();
+  expect(v2.firebase.signedIn).not.toBeNull();
+  expect(await inIndexedDB()).toMatch(/hola.*bobs|bobs.*hola/s);
 });
 
 test('asks without a number when v1’s notes can’t be read', async () => {

@@ -126,7 +126,7 @@ export function SignOutButton({ gettingNotes = false }: { gettingNotes?: boolean
   );
 }
 
-/** Asks about the notes from v1 that may be only in this browser, which can't be offered until the first sync is over. */
+/** Asks about the notes v1 left in this browser, which can't be offered until the first sync is over. */
 function OnlyHere({
   left: { sure, more },
   busy,
@@ -139,18 +139,23 @@ function OnlyHere({
   onDiscard: () => void;
 }) {
   const one = sure === 1 && !more;
+  const them = one ? 'it' : 'them';
   const notes = `${sure} ${sure === 1 ? 'note is' : 'notes are'} only in this browser`;
+  const [title, description] = more
+    ? [
+        sure === 0 ? 'Some notes may be only in this browser' : `At least ${notes}`,
+        `The old Memory Lab left ${sure === 0 ? 'notes here, and which ones your account lacks' : 'them here with others, and whether your account has the others'} isn’t known until all your notes have arrived. Stay to choose which to add then, or delete them all from this browser and sign out.`,
+      ]
+    : sure === 0
+      ? ['Your notes from the old Memory Lab are still in this browser', 'Your account has them all. Stay and finish, or delete them from this browser and sign out.']
+      : [notes, `The old Memory Lab left ${them} here, and your account doesn’t have ${them}. Stay to add ${them} once your notes have arrived, or delete ${them} and sign out.`];
   return (
     <AlertDialog
       open
       wide
       onOpenChange={onClose}
-      title={sure === 0 ? 'Some notes may be only in this browser' : more ? `At least ${notes}` : notes}
-      description={
-        more
-          ? `The old Memory Lab left ${sure === 0 ? 'notes here, and which ones your account lacks' : 'them here with others, and whether your account has the others'} isn’t known until all your notes have arrived. Stay to choose which to add then, or delete them all from this browser and sign out.`
-          : `The old Memory Lab left ${one ? 'it' : 'them'} here, and your account doesn’t have ${one ? 'it' : 'them'}. Stay to add ${one ? 'it' : 'them'} once your notes have arrived, or delete ${one ? 'it' : 'them'} and sign out.`
-      }
+      title={title}
+      description={description}
       actions={
         <>
           <Button size="lg" variant="danger-outline" disabled={busy} onClick={onDiscard}>

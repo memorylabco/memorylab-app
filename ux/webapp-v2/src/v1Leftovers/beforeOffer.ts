@@ -1,13 +1,13 @@
 import type { Storage } from '../storage/storage';
-import { announceV1Chosen, deleteV1Content, v1Content, within } from './v1Database';
+import { announceV1Chosen, deleteV1Content, eraseV1Content, v1Content, within } from './v1Database';
 
-/** What v1 left that only this browser may hold: `sure` notes the account lacks, and whether there may be more. */
+/** Of the notes v1 left, how many the account is sure to lack, and whether it may lack more. */
 export type V1Left = { sure: number; more: boolean };
 
 const unread: V1Left = { sure: 0, more: true };
 
 /**
- * The notes v1 left for a person whose first sync hasn't finished, or null if none may be lost. Until it has, the
+ * The notes v1 left for a person whose first sync hasn't finished, or null if it left none. Until it has, the
  * account's own notes that haven't arrived may be on the server or not. A guest's never are, as v1 sent none of them.
  */
 export async function v1LeftBeforeOffer(storage: Storage, userId: string): Promise<V1Left | null> {
@@ -16,9 +16,8 @@ export async function v1LeftBeforeOffer(storage: Storage, userId: string): Promi
     const found = await within(v1Content(userId).then((leftovers) => ({ leftovers })));
     if (!found) return unread;
     const { leftovers } = found;
-    if (!leftovers?.length) return null;
+    if (!leftovers?.some((doc) => doc.contentType === 'note')) return null;
     const lacking = await storage.read('v1Offer', userId, leftovers);
-    if (lacking.length === 0) return null;
     const guests = new Set(leftovers.flatMap((doc) => (doc.userId === userId ? [] : [doc.id])));
     const sure = lacking.filter((note) => guests.has(note.id)).length;
     return { sure, more: sure < lacking.length };
@@ -27,8 +26,10 @@ export async function v1LeftBeforeOffer(storage: Storage, userId: string): Promi
   }
 }
 
-/** Deletes what v1 left in this browser, as the person chose, and offers none of it again. */
+/** Deletes the notes v1 left for the person, as they chose, and throws if it can't. */
 export async function discardV1Left(storage: Storage, userId: string) {
+  // The choice is the whole browser's, and would delete someone else's notes before they are offered.
+  if (await eraseV1Content(userId)) return;
   await storage.write('chooseV1Leftovers', userId, [], []);
   announceV1Chosen();
   await deleteV1Content();
