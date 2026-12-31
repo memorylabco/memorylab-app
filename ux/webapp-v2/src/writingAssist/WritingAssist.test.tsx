@@ -1,5 +1,5 @@
 import { createDocument, createNote, getDocument, type Database } from '@memorylab/storage';
-import { getSchema } from '@tiptap/core';
+import { getSchema, type Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -807,11 +807,71 @@ describe('a table in a rewritten selection', () => {
       return user;
     };
     const { app, user } = await rewrite(wars, `${table}\n\nIt lost.`, partly);
-    expect(app.ai.sent.at(-1)?.selected).toBe(`${table}\nCarthage lost.`);
+    expect(app.ai.sent.at(-1)?.selected).toBe(`${table}\n\nCarthage lost.`);
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
 
     await waitFor(() => expect(app.document('n1')?.content).toBe(`Rome fought three wars.\n\n${table}\n\nIt lost.`), saved);
   }, 15000);
+
+  it.each([
+    ['another table', '| Side | Result |\n| --- | --- |\n| Rome | Won |'],
+    ['text with a bar in it', 'Rome | Carthage'],
+  ])('stays apart from %s right below it, which the AI is sent apart too', async (_, below) => {
+    const app = open('/notes/n1', aNote(`Rome fought.\n\n${table}\n\n${below}`), ({ selected }) => selected.replace('fought', 'won'));
+    const user = await selectAcross(await noteEditor(), 'Rome fought', below.split('\n')[0]!);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    await waitFor(async () => expect(within(await prompt()).getByRole('button', { name: 'Replace' })).toBeEnabled());
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(`Rome won.\n\n${table}\n\n${below}`), saved);
+  }, 15000);
+
+  it.each([
+    ['ends just before it', `Hello\n\n${table}`, 'Hello', (range: Range, tableText: Node) => range.setEnd(tableText, 0), `Hi\n\n${table}`],
+    ['starts just after it', `${table}\n\nHello`, 'Hello', (range: Range, tableText: Node) => range.setStart(tableText, tableText.textContent!.length), `${table}\n\nHi`],
+  ])('is neither sent nor replaced when the selection %s', async (_, markdown, text, reach, expected) => {
+    const selectIn = async (body: HTMLElement) => {
+      const user = await select(body, text);
+      act(() => {
+        reach(getSelection()!.getRangeAt(0), textNodeWith(body, 'War'));
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      return user;
+    };
+    const { app, user } = await rewrite(markdown, 'Hi', selectIn);
+    expect(app.ai.sent.at(-1)?.selected).toBe(text);
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(expected), saved);
+  }, 15000);
+
+  it.each([
+    ['whose rows have no bars', '|Name|\n|---|\nFirst\nSecond'],
+    ['whose header has no bar', 'Name\n|---|\n|First|'],
+  ])('goes back as it was written when the answer repeats it, for one %s', async (_, odd) => {
+    const app = open('/notes/n1', aNote(`Hello\n\n${odd}\n\nend`), ({ selected }) => selected.replace('Hello', 'Hi'));
+    const user = await selectAcross(await noteEditor(), 'Hello', 'end');
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    await waitFor(async () => expect(within(await prompt()).getByRole('button', { name: 'Replace' })).toBeEnabled());
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(`Hi\n\n${odd}\n\nend`), saved);
+  }, 15000);
+
+  it('is not replaced once a row is added to its end after it was asked about', async () => {
+    const { user } = await rewrite(`Hello\n\n${table}`, 'Hi', (body) => selectAcross(body, 'Hello', 'War'));
+    await user.click(within(await prompt()).getByRole('button', { name: 'Discard' }));
+    const { editor } = (await noteEditor()) as HTMLElement & { editor: Editor };
+    act(() => editor.view.dispatch(editor.state.tr.insertText('\n| Second | 218-201 BC |', editor.state.selection.to)));
+    await user.click(await screen.findByRole('button', { name: 'Show again' }));
+
+    expect(within(await prompt()).getByText(/This text changed after you asked/)).toBeInTheDocument();
+    expect(within(await prompt()).getByRole('button', { name: 'Replace' })).toBeDisabled();
+  });
 
   it('takes the answer as its text when the selection is inside it', async () => {
     const { app, user } = await rewrite(wars, '264 BC', (body) => select(body, '264-241 BC'));
