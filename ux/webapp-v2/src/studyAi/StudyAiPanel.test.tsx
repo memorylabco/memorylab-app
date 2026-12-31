@@ -303,6 +303,79 @@ describe('answers', () => {
   });
 });
 
+describe('tables, formulas and lists in an answer', () => {
+  async function answered(content: string, question = 'Compare them') {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ content }));
+    await ask(user, question);
+    return within(panel()).findByRole('group', { name: 'Answer' });
+  }
+
+  it('shows a table as a table, its cells formatted and their web addresses left out', async () => {
+    const answer = await answered(
+      'Compare:\n\n| War | Years |\n| --- | ---: |\n| **First** Punic | 264–241 BC<br>23 years |\n| Second | See [a map](https://example.com/map) https://example.com/x|\n\nRome won.',
+    );
+
+    const table = within(answer).getByRole('table');
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['War', 'Years']);
+    expect(within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent))).toEqual([
+      ['First Punic', '264–241 BC23 years'],
+      ['Second', 'See a map '],
+    ]);
+    expect(within(table).getByRole('strong')).toHaveTextContent('First');
+    expect(answer).not.toHaveTextContent('---');
+    expect(answer).not.toHaveTextContent('example.com');
+  });
+
+  it.each([
+    ['in brackets', 'So:\n\\[\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n\\]\nholds.', 1],
+    ['of one line in brackets', '\\[ F = ma \\]', 1],
+    ['in a sentence', 'Take \\(a_1\\) and $b_2$, and $$c_3$$.', 3],
+    ['in a list and a table', '- \\(E = mc^2\\)\n\n| Name | Formula |\n| --- | --- |\n| Force | $F = ma$ |', 2],
+  ])('shows formulas %s as maths', async (_, content, count) => {
+    const answer = await answered(content);
+
+    await waitFor(() => expect(within(answer).getAllByRole('math')).toHaveLength(count));
+    expect(answer.textContent).not.toMatch(/\\[[\]()]|\$/);
+  });
+
+  it('keeps amounts of money as text', async () => {
+    const answer = await answered('It rose from $5 to $10, or (US$) 7 against (A$) 11, and code like `$a$` stays.');
+
+    expect(answer).toHaveTextContent('It rose from $5 to $10, or (US$) 7 against (A$) 11, and code like $a$ stays.');
+    expect(within(answer).queryByRole('math')).not.toBeInTheDocument();
+  });
+
+  it("shows a formula it can't read as it was written", async () => {
+    const answer = await answered('Then \\(\\notacommand{x}\\) follows.');
+
+    expect(answer).toHaveTextContent('Then \\notacommand{x} follows.');
+  });
+
+  it('shows a divider as a line, and numbered steps with nested points and second lines as one list', async () => {
+    const answer = await answered('1. **Heat**\nWarm the pan.\n2. **Fry**\n   - Oil first\n   - Then eggs\n\n---\n\nServe.');
+
+    expect(within(answer).getByRole('separator')).toBeInTheDocument();
+    const [steps, points] = within(answer).getAllByRole('list');
+    expect([...steps!.children].map((item) => item.firstChild!.textContent)).toEqual(['Heat\nWarm the pan.', 'Fry']);
+    expect(within(points!).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Oil first', 'Then eggs']);
+  });
+
+  it('reads the same while it is being written, holding back a formula or a table not yet begun in full', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, generatingReply('Compare:\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nThe formula:\n\n\\[ x = \\frac{1}'));
+    await ask(user, 'Compare them');
+
+    expect(await within(panel()).findByRole('table')).toBeInTheDocument();
+    expect(panel()).toHaveTextContent('The formula:');
+    expect(panel()).not.toHaveTextContent('frac');
+  });
+});
+
 describe('code in an answer', () => {
   it('keeps its indentation', async () => {
     openApp('/');
@@ -313,7 +386,7 @@ describe('code in an answer', () => {
     await ask(user, 'Show me nested ifs');
 
     const code = await within(panel()).findByText(/if ready/);
-    expect(code.textContent).toBe('if ready:\n    if  done:\n        stop()\n');
+    expect(code.textContent!.trimEnd()).toBe('if ready:\n    if  done:\n        stop()');
   });
 });
 
