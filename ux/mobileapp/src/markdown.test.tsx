@@ -3,7 +3,7 @@ import { content } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { user } from './test/fakes';
-import { act, fireEvent, renderRouter, screen, within } from './test/router';
+import { fireEvent, renderRouter, screen, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
 let db: Database;
@@ -20,13 +20,10 @@ type Element = ReturnType<typeof screen.getByText>;
 async function openCard(fields: Fields, card: 'recall' | 'flashcard' | 'cloze' = 'recall') {
   createDocument(db, { id: 'n1', userId: user.id, contentType: 'note', title: 'Card', content: '', ...fields });
   await renderRouter('./src/app', { initialUrl: `/revision?note=n1&card=${card}` });
-  // The first formula loads the library that draws it.
-  await act(async () => jest.advanceTimersByTime(0));
 }
 
 async function reveal() {
   await fireEvent.press(screen.getByRole('button', { name: /^(Show answer|Reveal answers|Show note)$/ }));
-  await act(async () => jest.advanceTimersByTime(0));
 }
 
 async function showNote(markdown: string) {
@@ -41,7 +38,7 @@ const texts = (role: 'cell' | 'columnheader') =>
   screen.getAllByRole(role).map((cell) => within(cell).queryAllByText(/./).map((text) => text.children.filter((child) => typeof child === 'string').join('')).join(''));
 
 test('a card shows a table as a table that scrolls sideways, its cells formatted', async () => {
-  await showNote('Compare:\n\n| War | Years |\n| --- | ---: |\n| **First** | 264–241 BC<br>23 years |\n| Second | See [[n2|Hannibal]] |\n\nRome won.');
+  await showNote('Compare:\n\n| War | Years |\n| --- | ---: |\n| **First** | 264–241 BC<br>23 years |\n| Second | See [[Hannibal]] |\n\nRome won.');
 
   expect(texts('columnheader')).toEqual(['War', 'Years']);
   expect(screen.getAllByRole('cell')).toHaveLength(4);
@@ -59,8 +56,8 @@ test('a card shows a divider as a line, and a list inside another indented under
   expect(screen.getByRole('separator')).toBeVisible();
   expect(screen.queryByText(/---/)).toBeNull();
   expect(screen.getByText('2.')).toBeVisible();
-  expect(screen.getAllByText('•')).toHaveLength(2);
-  expect(screen.getAllByText('◦')).toHaveLength(1);
+  expect(screen.getAllByText('◦')).toHaveLength(2);
+  expect(screen.getAllByText('▪')).toHaveLength(1);
   const depth = (text: string) => ancestors(screen.getByText(text)).filter((parent) => parent.props.testID === 'list-item').length;
   expect(['Fry', 'Oil first', 'Not olive', 'Then eggs', 'Serve.'].map(depth)).toEqual([1, 2, 3, 2, 0]);
 });

@@ -114,8 +114,8 @@ test('a draft shows all of a long text and the hint of its card before it is sav
 
   const card = await draft('Ubiquitous');
   for (const line of lines) {
-    expect(card.getByText(new RegExp(`(^|\\n)${line}`))).toBeVisible();
-    expect(card.getByText(new RegExp(`(^|\\n)${line}`)).props.numberOfLines).toBeUndefined();
+    expect(card.getByText(line)).toBeVisible();
+    expect(card.getByText(line).props.numberOfLines).toBeUndefined();
   }
   expect(card.getByText('Hint: Think of air')).toBeVisible();
 });

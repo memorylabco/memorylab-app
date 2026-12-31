@@ -1,4 +1,5 @@
 import { stripNoteLinks } from '@memorylab/core';
+import { withBarsInFormulas } from '@memorylab/core/formulas';
 import { Extension, type JSONContent, type MarkdownToken } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import { Lexer, Marked, type marked } from 'marked';
@@ -6,7 +7,7 @@ import { Fragment, useMemo, type ReactNode } from 'react';
 
 import { noteExtensions } from '../editor/noteMarkdown';
 import { Formula } from './Formula';
-import { formulaExtensions, withBarsInFormulas } from './formulas';
+import { formulaExtensions } from './formulas';
 import { clozeParts } from './revision';
 import { Scroller } from './Scroller';
 import './Formatted.css';

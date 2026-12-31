@@ -1,6 +1,5 @@
+import { codeIn } from '@memorylab/core/formulas';
 import { diffWordsWithSpace } from 'diff';
-
-import { codeIn } from '../revision/code';
 
 export type Edit = { kind: 'same' | 'removed' | 'added'; text: string };
 
