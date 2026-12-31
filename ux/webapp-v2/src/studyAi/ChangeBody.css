@@ -54,7 +54,7 @@
 }
 
 .study-ai-part-text[data-tall] {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to bottom, var(--color-ink) calc(100% - 40px), transparent);
 }
 
 .study-ai-part > .ml-button {
