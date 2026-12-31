@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, View, type ColorValue } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View, type ColorValue } from 'react-native';
 import Svg, { Path, Text as SvgText } from 'react-native-svg';
 
 import { fonts } from '@/theme';
@@ -38,13 +38,13 @@ export function sizeOf({ width, height, depth }: Typeset, fontSize: number) {
   return { width: (width + 2 * MARGIN) * scale, above: (height + MARGIN) * scale, below: (depth + MARGIN) * scale };
 }
 
-type Props = { tex: string; drawing: Typeset; fontSize: number; color: ColorValue };
+type Props = { tex: string; drawing: Typeset; fontSize: number; color: ColorValue; background?: ColorValue };
 
-function Drawing({ tex, drawing, fontSize, color }: Props) {
+function Drawing({ tex, drawing, fontSize, color, background }: Props) {
   const { width, above, below } = sizeOf(drawing, fontSize);
   const viewBox = [-MARGIN, -drawing.height - MARGIN, drawing.width + 2 * MARGIN, drawing.height + drawing.depth + 2 * MARGIN].join(' ');
   return (
-    <View accessible role="img" accessibilityLabel={tex} style={{ width, height: above + below }}>
+    <View accessible role="img" accessibilityLabel={tex} style={{ width, height: above + below, backgroundColor: background }}>
       <Svg width={width} height={above + below} viewBox={viewBox}>
         {drawing.paths.map(({ d, fill }, i) => (
           <Path key={i} d={d} fill={fill ?? color} />
@@ -59,11 +59,27 @@ function Drawing({ tex, drawing, fontSize, color }: Props) {
   );
 }
 
-/** A formula within a line of text, moved down from where the phone puts a view in text to the text's baseline. */
-export function FormulaInLine({ background, ...props }: Props & { background?: ColorValue }) {
-  const { below } = sizeOf(props.drawing, props.fontSize);
+// How far the middle of a line is above its baseline, and how far its letters go below it, as a share of the text's
+// size, in both of the app's fonts.
+const MIDDLE = 0.4;
+const DESCENT = 0.29;
+
+/** The least line height with room for a drawing, as iOS and Android each place the baseline in a line. */
+export function lineHeightFor(drawing: Typeset, fontSize: number) {
+  const { above, below } = sizeOf(drawing, fontSize);
+  return Math.max(2 * (above - MIDDLE * fontSize), 2 * (below + MIDDLE * fontSize), above - DESCENT * fontSize + 2 * below);
+}
+
+// iOS puts a view in text above the bottom of its line by the descent of its default font, Helvetica at 12 points,
+// and not on the baseline of the text around it.
+const IOS_DESCENT = 2.76;
+
+/** A formula within a line of text. Its box ends at the baseline, and what goes below it is drawn past its box. */
+export function FormulaInLine({ lineHeight, ...props }: Props & { lineHeight: number }) {
+  const { width, above } = sizeOf(props.drawing, props.fontSize);
+  const raised = Platform.OS === 'ios' ? lineHeight / 2 - MIDDLE * props.fontSize - IOS_DESCENT : 0;
   return (
-    <View style={{ transform: [{ translateY: below }], backgroundColor: background }}>
+    <View style={{ width, height: above, transform: [{ translateY: -raised }] }}>
       <Drawing {...props} />
     </View>
   );

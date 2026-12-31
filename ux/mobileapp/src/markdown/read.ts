@@ -119,7 +119,8 @@ function runsOf(tokens: Token[] | undefined, fill: Fill, marks: Marks = {}): Run
   return joined(runs);
 }
 
-const BULLETS = ['•', '◦', '▪'];
+// Without U+FE0E, iOS draws the square as an emoji.
+const BULLETS = ['•', '◦', '▪\uFE0E'];
 
 // A cell holds one line of markdown, so a line break in it is written as a tag.
 const inCell =

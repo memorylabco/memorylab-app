@@ -3,12 +3,13 @@ import { ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type
 
 import { fonts, useColors } from '@/theme';
 import { drawingOf, sizeOf } from './Formula';
-import { Runs } from './Markdown';
 import type { Cell, FormulaRun, Run } from './read';
+import { Runs } from './Runs';
 
 const WIDEST = 15;
 const NARROWEST = 4;
 const PADDING = 10;
+const BORDER = 1;
 const SMALLER = 0.93;
 
 /** About how wide a character is in the app's fonts, as a share of its size. */
@@ -48,16 +49,15 @@ function measure(runs: Run[], fontSize: number, formulaWidth: (run: FormulaRun) 
 
 /** Each column's width: as wide as its text, narrowed to fit the space there is, and no narrower than its longest word. */
 function columnWidths(columns: { line: number; word: number }[], fontSize: number, available: number): number[] {
-  const least = columns.map(({ word }) => Math.max(word, NARROWEST * fontSize) + 2 * PADDING);
-  const most = columns.map(({ line }, at) => Math.max(Math.min(line, WIDEST * fontSize) + 2 * PADDING, least[at]));
+  const around = 2 * PADDING + 2 * BORDER;
+  const least = columns.map(({ word }) => Math.ceil(Math.max(word, NARROWEST * fontSize) + around));
+  const most = columns.map(({ line }, at) => Math.max(Math.ceil(Math.min(line, WIDEST * fontSize) + around), least[at]));
   const sum = (widths: number[]) => widths.reduce((total, width) => total + width, 0);
   const [narrow, wide] = [sum(least), sum(most)];
   if (!Number.isFinite(available) || narrow > available) return most;
   if (wide <= available) return most.map((width) => (width * available) / wide);
   return least.map((width, at) => width + ((most[at] - width) * (available - narrow)) / (wide - narrow));
 }
-
-const BORDER = 1;
 
 /** A table that fits the space there is, or scrolls sideways where its columns can't. */
 export function Table({ header, rows, style }: { header: Cell[]; rows: Cell[][]; style?: StyleProp<TextStyle> }) {
@@ -116,14 +116,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   ruled: {
-    borderTopWidth: 1,
+    borderTopWidth: BORDER,
   },
   cell: {
     paddingHorizontal: PADDING,
     paddingVertical: 7,
   },
   divided: {
-    borderLeftWidth: 1,
+    borderLeftWidth: BORDER,
   },
   header: {
     fontFamily: fonts.bodyBold,

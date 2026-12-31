@@ -57,7 +57,7 @@ test('a card shows a divider as a line, and a list inside another indented under
   expect(screen.queryByText(/---/)).toBeNull();
   expect(screen.getByText('2.')).toBeVisible();
   expect(screen.getAllByText('◦')).toHaveLength(2);
-  expect(screen.getAllByText('▪')).toHaveLength(1);
+  expect(screen.getAllByText(/^▪/)).toHaveLength(1);
   const depth = (text: string) => ancestors(screen.getByText(text)).filter((parent) => parent.props.testID === 'list-item').length;
   expect(['Fry', 'Oil first', 'Not olive', 'Then eggs', 'Serve.'].map(depth)).toEqual([1, 2, 3, 2, 0]);
 });
