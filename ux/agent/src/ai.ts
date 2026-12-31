@@ -98,7 +98,7 @@ function withoutTags(title: string, message: string): string {
   const opened = (name: string, before: string) =>
     closed.some(([, closing, end]) => closing === name || (!end && name.startsWith(closing!) && !/\w$/.test(before)));
   return title
-    .replace(/<([\w-]+)(?:\s[^<>]*)?>/g, (tag, name: string, at: number) => (opened(name, title.slice(0, at)) ? '' : tag))
+    .replace(/<([\w-]+)(?:\s[^<>]*)?>/g, (tag, name: string, at: number) => (!message.includes(tag) && opened(name, title.slice(0, at)) ? '' : tag))
     .replace(CLOSING_TAG, (tag) => (message.includes(tag) ? tag : ''))
     .trim();
 }
