@@ -1,6 +1,6 @@
 import { expect, test } from '../../storage/browser/fixtures';
 
-test('keeps the count of cards on one line when the session covers many decks', async ({ tabs }) => {
+test('keeps the count of cards and the time left on one line each, in one row, when the session covers many decks', async ({ tabs }) => {
   const tab = await tabs.openApp('/');
   await tab.holds();
   const ids = [];
@@ -20,5 +20,8 @@ test('keeps the count of cards on one line when the session covers many decks', 
       return new Set([...range.getClientRects()].map((line) => line.top)).size;
     });
     expect(lines, `at ${width} pixels wide`).toBe(1);
+    const end = (await session.page.getByRole('link', { name: 'End session' }).boundingBox())!;
+    const left = (await session.page.getByText('~3 min left').boundingBox())!;
+    expect(left.x, `at ${width} pixels wide`).toBeGreaterThan(end.x + end.width);
   }
 });
