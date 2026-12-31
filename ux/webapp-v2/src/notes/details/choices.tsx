@@ -1,9 +1,8 @@
-import { deckColor, type ContentDocument } from '@memorylab/core';
+import { deckColor, distinctTags, sameTag, type ContentDocument } from '@memorylab/core';
 import { useState } from 'react';
 
 import { Combobox } from '../../components/Combobox';
 import { topicPaths } from '../../revision/revision';
-import { distinctTags, sameTag } from './fields';
 import './choices.css';
 
 export type DeckChoice = { id: string | null; title: string; path?: string; color?: string };
