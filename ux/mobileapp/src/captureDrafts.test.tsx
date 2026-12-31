@@ -88,8 +88,8 @@ function fakePauses() {
   });
 }
 
-async function openCapture() {
-  await renderRouter('./src/app', { initialUrl: '/capture' });
+async function openCapture(open = () => renderRouter('./src/app', { initialUrl: '/capture' }) as Promise<unknown>) {
+  await open();
   await editorPage();
   fakePauses();
 }
@@ -528,6 +528,42 @@ test.each([
   const note = await saved();
   expect(note.topicId).toBe('genetics');
   expect(note.tags).toEqual(tags);
+});
+
+test.each([
+  ['autopilot', ['organelles']],
+  ['copilot', []],
+] as const)('under %s, a note added from a deck is saved in it and not moved or asked about, while its tags are', async (mode, tags) => {
+  setMode(mode);
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  seedDeck(user.id, 'genetics', 'Genetics');
+  seedTags(user.id, 'mine', ['organelles']);
+  replying({ deckId: 'cells', tags: ['organelles'] });
+  await openCapture(async () => {
+    await renderRouter('./src/app', { initialUrl: '/deck/genetics' });
+    await press('Note');
+  });
+
+  await writeNote();
+  await pause(2000);
+  const tagHandled = mode === 'autopilot' ? 'Remove tag organelles' : 'Add #organelles';
+  await waitFor(() => expect(screen.getByRole('button', { name: tagHandled })).toBeVisible());
+  expect(screen.queryByText(askDeck('Cell Biology'))).toBeNull();
+  await save();
+
+  const note = await saved();
+  expect(note.topicId).toBe('genetics');
+  expect(note.tags).toEqual(tags);
+});
+
+test('a new note opened for a deck the user does not have starts in none', async () => {
+  seedDeck(other, 'theirs', 'Their Deck');
+  await openCapture(() => renderRouter('./src/app', { initialUrl: '/capture?deck=theirs' }));
+
+  await writeNote();
+  await save();
+
+  expect((await saved()).topicId).toBeNull();
 });
 
 test.each(['autopilot', 'copilot'] as const)('under %s, a suggested deck or tag the user does not have is left out', async (mode) => {
