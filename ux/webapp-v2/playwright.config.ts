@@ -12,7 +12,14 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${port}` },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    {
+      name: 'firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        // What the page showed when a test failed, which on CI's machines may never happen again.
+        trace: process.env.CI ? { mode: 'retain-on-failure', screenshots: false } : 'off',
+      },
+    },
     {
       name: 'webkit',
       // Playwright's WebKit crashes on Linux now and then, whatever the page. retryReport.ts names every test this saves.
