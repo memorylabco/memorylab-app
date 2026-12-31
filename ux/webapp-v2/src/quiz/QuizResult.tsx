@@ -1,15 +1,9 @@
-import { OUTCOME_WORDS, rightCount, sentence, type QuizRecord } from '@memorylab/agent/quiz';
+import { outcomeSaid, outcomesSaid, quizLabel, rightCount, sentence, type QuizRecord } from '@memorylab/agent/quiz';
 import { useId, useState } from 'react';
 
 import { useOnline } from '../frame/frameData';
 import { useQuiz } from './QuizProvider';
 import './QuizResult.css';
-
-const MODE_WORDS: Record<QuizRecord['mode'], string> = { mixed: 'mixed', quick: 'quick check', words: 'own words' };
-
-const capital = (words: string) => words[0]!.toUpperCase() + words.slice(1);
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /** A finished quiz in its Study AI thread. */
 export function QuizResult({ record }: { record: QuizRecord }) {
@@ -17,14 +11,13 @@ export function QuizResult({ record }: { record: QuizRecord }) {
   const online = useOnline();
   const [open, setOpen] = useState(false);
   const answers = useId();
-  const outcomes = record.questions.map((question) => OUTCOME_WORDS[question.outcome]);
   return (
     <section className="quiz-result" aria-label={`${record.title} quiz result`}>
-      <span className="quiz-result-label">{`Quiz · ${plural(record.questions.length, 'question')} · ${MODE_WORDS[record.mode]}`}</span>
+      <span className="quiz-result-label">{quizLabel(record)}</span>
       <span className="quiz-result-score">{`${rightCount(record)} of ${record.questions.length} right`}</span>
       <div
         role="img"
-        aria-label={capital(outcomes.join(', '))}
+        aria-label={outcomesSaid(record)}
         className="quiz-result-segments"
         style={{ gridTemplateColumns: `repeat(${record.questions.length}, minmax(0, 1fr))` }}
       >
@@ -38,9 +31,7 @@ export function QuizResult({ record }: { record: QuizRecord }) {
             <li key={i}>
               <span className="quiz-result-question">{question.question}</span>
               <span className="quiz-result-outcome" data-outcome={question.outcome}>
-                {question.response
-                  ? `${capital(OUTCOME_WORDS[question.outcome])}: “${question.response}”`
-                  : capital(OUTCOME_WORDS[question.outcome])}
+                {outcomeSaid(question)}
               </span>
               {question.outcome !== 'right' && <span>{`The answer: ${sentence(question.answer)}`}</span>}
             </li>
