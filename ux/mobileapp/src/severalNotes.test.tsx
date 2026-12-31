@@ -232,16 +232,20 @@ test.each([
   expect(stored('atoms')).toMatchObject({ topicId: null, tags: [] });
 });
 
-test('a question stays open while the notes it asks about are edited elsewhere', async () => {
-  await select('krebs', 'golgi');
+test('a question stays open while the notes it asks about are edited elsewhere, which reorders them', async () => {
+  const order = () => screen.getAllByRole('checkbox').map((each) => each.props.accessibilityLabel as string);
+  await select('krebs', 'golgi', 'moles');
   await press('Delete');
+  const last = order().at(-1)!;
 
-  updateDocument(db, user.id, 'golgi', { content: 'Edited elsewhere, so now first in the list' });
+  const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+  updateDocument(db, user.id, last, { content: 'Edited elsewhere' });
+  later.mockRestore();
   await act(async () => contentChanged());
+  expect(order()[0]).toBe(last);
 
-  await press('Delete 2 notes');
-  expect(stored('krebs')).toBeUndefined();
-  expect(stored('golgi')).toBeUndefined();
+  await press('Delete 3 notes');
+  for (const id of ['krebs', 'golgi', 'moles']) expect(stored(id)).toBeUndefined();
 });
 
 test.each([
