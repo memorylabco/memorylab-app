@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+# Two failed runs at once would each open an issue.
+concurrency:
+  group: phone-app-${{ github.ref }}
+
 jobs:
   android:
     name: Open the phone app on Android

@@ -6,13 +6,22 @@ import { setTimeout as sleep } from 'node:timers/promises';
 type Element = { label: string; text: string; x: number; y: number; bottom: number };
 
 const adb = process.env.ANDROID_HOME ? join(process.env.ANDROID_HOME, 'platform-tools/adb') : 'adb';
-const run = (args: string[]) => execFileSync(adb, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
-const shell = (...args: string[]) => run(['shell', ...args]);
+
+// Installing the app as new deletes what it holds, so a real phone is never used, even when it is the only one attached.
+function onlyEmulator() {
+  const attached = execFileSync(adb, ['devices'], { encoding: 'utf8', timeout: 60_000 });
+  const emulators = [...attached.matchAll(/^(emulator-\d+)\tdevice$/gm)].map(([, serial]) => serial);
+  const wanted = process.env.ANDROID_SERIAL;
+  const [serial] = wanted ? emulators.filter((emulator) => emulator === wanted) : emulators;
+  if (!serial) throw new Error(wanted ? `${wanted} is not a running emulator.` : 'No emulator is running.');
+  if (!wanted && emulators.length > 1) throw new Error(`Say which emulator to use in ANDROID_SERIAL: ${emulators.join(', ')}.`);
+  return serial;
+}
 
 const unescape = (text: string) =>
   text.replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code))).replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
-function readScreen(): Element[] {
+function screenOf(run: (args: string[]) => string): Element[] {
   let dump: string;
   try {
     dump = run(['exec-out', 'uiautomator', 'dump', '/dev/tty']);
@@ -28,13 +37,18 @@ function readScreen(): Element[] {
   });
 }
 
-/** Drives the app in the one emulator running, by what its screen says. */
+/** Drives the app in an emulator, by what its screen says. */
 export function android({ app, pictures }: { app: string; pictures: string }) {
+  const serial = onlyEmulator();
+  const run = (args: string[]) => execFileSync(adb, ['-s', serial, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
+  const shell = (...args: string[]) => run(['shell', ...args]);
+  const readScreen = () => screenOf(run);
+  const keyboardShown = () => /mInputShown=true/.test(shell('dumpsys', 'input_method'));
   let taken = 0;
 
   const picture = (name: string) => {
     const file = join(pictures, `${String(++taken).padStart(2, '0')}-${name}.png`);
-    writeFileSync(file, execFileSync(adb, ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }));
+    writeFileSync(file, execFileSync(adb, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }));
   };
 
   async function until<T>(what: string, look: () => T | undefined, seconds = 60): Promise<T> {
@@ -61,7 +75,9 @@ export function android({ app, pictures }: { app: string; pictures: string }) {
     },
     forward: (port: number) => run(['reverse', `tcp:${port}`, `tcp:${port}`]),
     open: () => shell('am', 'start', '-n', `${app}/.MainActivity`),
-    openLink: (link: string) => shell('am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${link}'`, app),
+    /** Opens a link as tapping it in a mail app would, once the app is trusted with the link's domain. */
+    openLink: (link: string) =>
+      shell('am', 'start', '-a', 'android.intent.action.VIEW', '-c', 'android.intent.category.BROWSABLE', '-d', `'${link}'`, app),
     see: (name: string, seconds?: number) => until(`"${name}"`, () => readScreen().find(named(name)), seconds),
     /** Taps the first of these to show, and says which it was. */
     async tapFirst(names: string[], seconds?: number) {
@@ -75,13 +91,13 @@ export function android({ app, pictures }: { app: string; pictures: string }) {
     },
     tap: async (name: string, seconds?: number) => void tapAt(await device.see(name, seconds)),
     type: (text: string) => shell('input', 'text', `'${text.replaceAll(' ', '%s')}'`),
-    keyboardOpen: () => until('the keyboard', () => (/mInputShown=true/.test(shell('dumpsys', 'input_method')) ? true : undefined)),
-    /** Waits for the keyboard to be under all of this, not only under its middle, where a tap would land. */
+    keyboardOpen: () => until('the keyboard', () => (keyboardShown() ? true : undefined)),
+    /** Waits for the keyboard to be open under all of this, not only under its middle, where a tap would land. */
     clearOfKeyboard: (name: string) =>
-      until(`all of "${name}" above the keyboard`, () => {
+      until(`all of "${name}" above an open keyboard`, () => {
         const frame = /type=ime frame=\[\d+,(\d+)\]/.exec(shell('dumpsys', 'window', 'displays'));
         const element = readScreen().find(named(name));
-        return frame && element && element.bottom <= Number(frame[1]) ? true : undefined;
+        return keyboardShown() && frame && element && element.bottom <= Number(frame[1]) ? true : undefined;
       }, 10),
     windows: () => shell('dumpsys', 'window', 'displays'),
     typed: (name: string, text: string) => until(`"${text}" in ${name}`, () => readScreen().find((element) => named(name)(element) && element.text === text)),

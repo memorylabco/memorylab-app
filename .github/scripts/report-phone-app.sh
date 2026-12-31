@@ -11,7 +11,7 @@ fi
 repo=memorylabco/mono
 title="The phone app fails its device test on Android"
 
-open=$(gh issue list -R "$repo" --state open --limit 200 --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+open=$(gh issue list -R "$repo" --state open --search "in:title \"$title\"" --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
 if [ -n "$open" ]; then
   gh issue comment "$open" -R "$repo" --body "It failed again at memorylabco/memorylab-app@$commit: $run"
   exit

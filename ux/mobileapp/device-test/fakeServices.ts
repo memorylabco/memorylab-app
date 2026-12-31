@@ -1,5 +1,5 @@
 // The content API and Firebase, as the app reaches them from the emulator. Each answers only what the real one accepts.
-import { createServer, type IncomingMessage } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 import { completionReply, fakeAiEndpoint, streamReply } from '../../agent/src/test/fakeAiEndpoint.ts';
 import { contentServer } from '../../storage/src/test/contentServer.ts';
@@ -32,6 +32,7 @@ export function fakeServices({ port, apiKey, emailLinkUrl }: { port: number; api
     switch (path) {
       case '/api/authenticate/email-link':
         if (!body?.email || body.continueUrl !== emailLinkUrl) return { status: 400, body: { error: 'Missing email' } };
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email)) return { status: 400, body: { error: 'Failed to send sign-in link' } };
         user.email = body.email;
         return { status: 200 };
       case '/firebase/v1/accounts:signInWithEmailLink':
@@ -58,16 +59,26 @@ export function fakeServices({ port, apiKey, emailLinkUrl }: { port: number; api
   }
 
   const server = createServer(async (request, response) => {
-    const url = new URL(request.url!, `http://127.0.0.1:${port}`);
-    const token = String(request.headers['x-user-auth'] ?? '');
-    const text = await bodyOf(request);
-    const body = text ? JSON.parse(text) : undefined;
+    const path = new URL(request.url!, `http://127.0.0.1:${port}`).pathname;
     const send = ({ status, body }: Answer) => {
-      console.log(`${request.method} ${url.pathname} ${status}`);
-      if (status >= 400) refused.push(`${request.method} ${url.pathname} ${status}`);
+      console.log(`${request.method} ${path} ${status}`);
+      if (status >= 400) refused.push(`${request.method} ${path} ${status}`);
+      if (response.headersSent) return response.destroy();
       response.writeHead(status, { 'Content-Type': 'application/json' }).end(body === undefined ? undefined : JSON.stringify(body));
     };
+    try {
+      await respond(request, response, send);
+    } catch (error) {
+      send({ status: 500, body: { error: String(error) } });
+    }
+  });
+
+  async function respond(request: IncomingMessage, response: ServerResponse, send: (answer: Answer) => void) {
+    const url = new URL(request.url!, `http://127.0.0.1:${port}`);
+    const token = String(request.headers['x-user-auth'] ?? '');
     if (request.method !== 'POST') return send({ status: 404 });
+    const text = await bodyOf(request);
+    const body = JSON.parse(text);
 
     const signIn = answer(url.pathname, url.searchParams.get('key'), body);
     if (signIn) return send(signIn);
@@ -76,18 +87,14 @@ export function fakeServices({ port, apiKey, emailLinkUrl }: { port: number; api
     if (url.pathname === '/api/sync/push') return send(content.push(body));
     if (!url.pathname.startsWith('/api/ai/')) return send({ status: 404 });
 
-    try {
-      queueReply(url.pathname.slice('/api'.length), body);
-      const streamed = await ai.fetch(url.pathname, { method: 'POST', headers: { 'X-USER-AUTH': token }, body: text });
-      if (!streamed.ok) return send({ status: streamed.status, body: { error: await streamed.text() } });
-      console.log(`POST ${url.pathname} ${streamed.status}`);
-      response.writeHead(streamed.status, { 'Content-Type': streamed.headers.get('Content-Type') ?? 'text/plain' });
-      for await (const chunk of streamed.body!) response.write(chunk);
-      response.end();
-    } catch (error) {
-      send({ status: 500, body: { error: String(error) } });
-    }
-  });
+    queueReply(url.pathname.slice('/api'.length), body);
+    const streamed = await ai.fetch(url.pathname, { method: 'POST', headers: { 'X-USER-AUTH': token }, body: text });
+    if (!streamed.ok) return send({ status: streamed.status, body: { error: await streamed.text() } });
+    console.log(`POST ${url.pathname} ${streamed.status}`);
+    response.writeHead(streamed.status, { 'Content-Type': streamed.headers.get('Content-Type') ?? 'text/plain' });
+    for await (const chunk of streamed.body!) response.write(chunk);
+    response.end();
+  }
 
   return {
     /** The requests turned away, which the real services would turn away too. */

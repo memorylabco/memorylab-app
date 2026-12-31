@@ -1,6 +1,6 @@
 // Opens a Release build of the app in the emulator running, signs in, and asks Study AI for a note:
 // node device-test/run.ts <the APK build.sh made>
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { android } from './android.ts';
@@ -8,8 +8,8 @@ import { draft, fakeServices, linkCode, reply } from './fakeServices.ts';
 import { apiKey, app, emailLinkUrl, port } from './settings.ts';
 
 const [apk] = process.argv.slice(2);
-if (!apk) {
-  console.error('Usage: node device-test/run.ts <the APK build.sh made>');
+if (!apk || !existsSync(apk)) {
+  console.error(apk ? `There is no ${apk}. Build it with npm run test:device:build.` : 'Usage: node device-test/run.ts <the APK build.sh made>');
   process.exit(2);
 }
 const results = resolve(import.meta.dirname, 'results');
@@ -53,9 +53,12 @@ try {
     await phone.see('Check your email');
   });
   await step('The link signs in', async () => {
-    phone.openLink(`memorylab://sign-in?mode=signIn&oobCode=${linkCode}`);
+    // As Firebase sends it, wrapped in a link of the domain's that opens apps.
+    const link = `${emailLinkUrl}?mode=signIn&oobCode=${linkCode}`;
+    phone.openLink(`${new URL(emailLinkUrl).origin}/__/auth/links?link=${encodeURIComponent(link)}`);
     await phone.tap('Skip setup', 120);
-    while ((await phone.tapFirst(['New note', 'Not now'])) !== 'New note');
+    // The daily reminder is offered once on each phone.
+    if ((await phone.tapFirst(['New note', 'Not now'])) === 'Not now') await phone.tap('New note');
     await phone.see('Message');
   });
   await step('A message is typed', async () => {
