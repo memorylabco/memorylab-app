@@ -10,6 +10,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { startContentApi, type ContentApi } from '../storage/browser/contentApi';
+import { profileDir } from '../storage/browser/fixtures';
 
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
 const reportPath = '/test-csp-report';
@@ -260,6 +261,8 @@ const test = base.extend<
       // Playwright's WebKit keeps the origin private file system across runs, so each test signs in a user new to it.
       const userId = `alice-${Date.now()}`;
       const api = await startContentApi({ userId });
+      // Completed, so the app opens without onboarding.
+      api.server.save({ id: `settings-${userId}`, contentType: 'settings', onboardingCompleted: true });
       const customToken = `custom-token-${userId}`;
       const auth = firebase(customToken, userId);
       api.accept(auth.first);
@@ -276,7 +279,7 @@ const test = base.extend<
         unexpected,
       );
       // WebKit keeps no origin private file system for a context without a profile on disk.
-      const context: BrowserContext = await playwright[browserName].launchPersistentContext(testInfo.outputPath('profile'), {
+      const context: BrowserContext = await playwright[browserName].launchPersistentContext(profileDir(testInfo), {
         proxy: { server: internet.proxy },
         ignoreHTTPSErrors: true,
       });

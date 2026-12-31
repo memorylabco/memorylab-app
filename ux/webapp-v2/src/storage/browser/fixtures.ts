@@ -1,4 +1,5 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
+import { join } from 'node:path';
 
 import { startContentApi, type ContentApi } from './contentApi';
 import type { CallArgs, CallResult, ReadName, WriteName } from '../calls';
@@ -142,10 +143,12 @@ type Fixtures = {
     /** Opens the app's screens at a path, signed in as `user`, on the same database. */
     /** `draftsFull` makes every draft this page writes fail, as when localStorage is full. */
     /** `token` signs it in to the test's content API, as `open` does. */
+    /** Without `onboarding`, every account reads as having completed onboarding. */
     openApp(
       path: string,
       options?: {
         hidden?: boolean;
+        onboarding?: boolean;
         user?: string;
         draftsFull?: boolean;
         token?: string;
@@ -157,10 +160,16 @@ type Fixtures = {
   };
 };
 
+/** A folder for the test's browser profile, named by its id. */
+export function profileDir(testInfo: TestInfo) {
+  // WebKit on Linux won't launch with a path outside ASCII, which the title can put in testInfo.outputPath().
+  return join(testInfo.project.outputDir, 'profiles', `${testInfo.testId}-${testInfo.repeatEachIndex}-${testInfo.retry}`);
+}
+
 export const test = base.extend<Fixtures>({
   // WebKit keeps no origin private file system for a context without a profile on disk, as in Safari's private windows.
   context: async ({ baseURL, browserName, playwright }, use, testInfo) => {
-    const context = await playwright[browserName].launchPersistentContext(testInfo.outputPath('profile'), { baseURL });
+    const context = await playwright[browserName].launchPersistentContext(profileDir(testInfo), { baseURL });
     await use(context);
     await context.close();
   },
@@ -191,11 +200,12 @@ export const test = base.extend<Fixtures>({
         await page.waitForFunction(() => 'harness' in window);
         return tabOf(page);
       },
-      async openApp(path, { hidden = false, user, draftsFull = false, token, syncEveryMs, lastRequestWaitMs } = {}) {
+      async openApp(path, { hidden = false, onboarding = false, user, draftsFull = false, token, syncEveryMs, lastRequestWaitMs } = {}) {
         const page = await context.newPage();
         if (draftsFull) await page.addInitScript(fillDrafts);
         const query = new URLSearchParams({ db: name, path, ...(user ? { user } : {}) });
         if (hidden) query.set('hidden', '');
+        if (onboarding) query.set('onboarding', '');
         if (token) {
           query.set('api', api.url);
           query.set('token', token);
