@@ -25,12 +25,16 @@ export async function operationPlan(
   }
 
   // Every note, as the user can only approve what the review shows.
-  async function listed(noteIds: string[], withDeck = false) {
+  async function listed(noteIds: string[], movingTo?: string) {
     return Promise.all(
       noteIds.map(async (id) => {
         const note = await own(id);
-        const deckTitle = withDeck ? await currentDeckTitle(note) : undefined;
-        return { title: (note?.title as string | undefined) ?? `Note ${id} (not found)`, ...(deckTitle ? { deckTitle } : {}) };
+        const deckTitle = movingTo ? await currentDeckTitle(note) : undefined;
+        return {
+          title: (note?.title as string | undefined) ?? `Note ${id} (not found)`,
+          ...(deckTitle ? { deckTitle } : {}),
+          ...(movingTo && note?.topicId === movingTo ? { stays: true } : {}),
+        };
       }),
     );
   }
@@ -110,7 +114,7 @@ export async function operationPlan(
       const count = noteIds.length;
       return {
         description: `Move ${count} note${count !== 1 ? 's' : ''} to deck "${deckTitle}"`,
-        actions: [{ type: 'move_note', label, payload: { notes: label, list: await listed(noteIds, true), deckTitle, count }, ...withBefore(before) }],
+        actions: [{ type: 'move_note', label, payload: { notes: label, list: await listed(noteIds, String(args.deckId)), deckTitle, count }, ...withBefore(before) }],
       };
     }
     case 'bulk_update_notes': {

@@ -8,7 +8,7 @@ import { useQuery } from '../storage/StorageProvider';
 import { textEdits, type Edit } from './textEdits';
 import './ChangeBody.css';
 
-type Listed = { title: string; deckTitle?: string };
+type Listed = { title: string; deckTitle?: string; stays?: boolean };
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
@@ -124,15 +124,14 @@ function Deleted({ action }: { action: OperationAction }) {
 }
 
 function Notes({ label, action }: { label: string; action: OperationAction }) {
-  const to = action.payload?.deckTitle;
   return (
     <Long label={label}>
       {() => (
         <ul aria-label={label} className="study-ai-part-notes">
-          {(action.payload!.list as Listed[]).map(({ title, deckTitle }, at) => (
+          {(action.payload!.list as Listed[]).map(({ title, deckTitle, stays }, at) => (
             <li key={at}>
               <strong>{title || 'Untitled'}</strong>
-              {deckTitle !== undefined && (deckTitle === to ? ` already in ${deckTitle}` : ` from ${deckTitle}`)}
+              {deckTitle !== undefined && (stays ? ` already in ${deckTitle}` : ` from ${deckTitle}`)}
             </li>
           ))}
         </ul>
