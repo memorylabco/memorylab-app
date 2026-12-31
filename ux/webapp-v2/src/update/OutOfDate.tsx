@@ -16,7 +16,7 @@ const lines: Record<Waiting, string> = {
   offline: 'Connect to the internet to open it. Your notes are safe on this device.',
   'not-served': 'The update hasn’t reached this page yet. Your notes are safe on this device. Try again in a few minutes.',
   'text-kept': 'Reload this page to go on. What you’ve written here is kept.',
-  'text-lost': 'Reload this page to go on. Copy what you’ve typed outside a note first, as only notes are kept.',
+  'text-lost': 'Reload this page to go on. Copy what you’ve typed outside a note or page first, as only those are kept.',
 };
 
 // Older browsers leave it in the page, where only a dialog covers it.
