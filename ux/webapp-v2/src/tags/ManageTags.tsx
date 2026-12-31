@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
@@ -12,11 +12,14 @@ import type { ListedTag, TagChange } from './tagList';
 import './ManageTags.css';
 
 export function ManageTags() {
+  // Escape takes back a rename or a question first, wherever focus is in the window, and closes the window only after.
+  const escape = useRef<() => boolean>(() => false);
   return (
     <Dialog
       title="Tags"
       description="Renaming or deleting a tag changes it on every note."
       size="lg"
+      onEscape={() => escape.current()}
       trigger={
         <button type="button" className="tags-open">
           <TagIcon />
@@ -24,7 +27,7 @@ export function ManageTags() {
         </button>
       }
     >
-      <TagManager />
+      <TagManager escape={escape} />
     </Dialog>
   );
 }
@@ -33,7 +36,7 @@ type Open = { kind: 'rename' | 'remove'; key: string; name: string };
 
 const gone = (name: string) => `No note has #${name} any more, so nothing was changed.`;
 
-function TagManager() {
+function TagManager({ escape }: { escape: RefObject<() => boolean> }) {
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const storage = useStorage();
@@ -44,6 +47,11 @@ function TagManager() {
   const [open, setOpen] = useState<Open | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  escape.current = () => {
+    if (!open) return false;
+    setOpen(null);
+    return true;
+  };
 
   const openTag = open && tags?.find((tag) => folded(tag.name) === open.key);
   // A write in another tab can take away the tag being renamed or removed; while ours runs, it is ours that does.
@@ -92,15 +100,7 @@ function TagManager() {
   const shown = tags?.filter((tag) => folded(tag.name).includes(typed));
 
   return (
-    <div
-      className="tags"
-      onKeyDown={(event) => {
-        // Escape takes back a rename or a question first, wherever focus is, and closes the window only after.
-        if (!open || event.key !== 'Escape') return;
-        event.stopPropagation();
-        setOpen(null);
-      }}
-    >
+    <div className="tags">
       {error && (
         <p role="alert" className="tags-problem">
           Memory Lab couldn’t read your tags. {error.message}
