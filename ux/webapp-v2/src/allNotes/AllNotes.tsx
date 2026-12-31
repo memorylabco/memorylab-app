@@ -69,6 +69,8 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
   const actions = useActions(clear);
 
   const setParam = (name: string, value: string | undefined) => {
+    // Replacing the address with itself starts a new visit, without the text typed.
+    if ((params.get(name) ?? undefined) === value) return;
     const next = new URLSearchParams(params);
     if (value === undefined) next.delete(name);
     else next.set(name, value);
