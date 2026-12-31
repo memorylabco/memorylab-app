@@ -1,4 +1,4 @@
-import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, ToolMessage, type BaseMessage, type ToolCall } from '@langchain/core/messages';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { Command, END, GraphInterrupt, START, StateGraph, type Interrupt } from '@langchain/langgraph';
 
@@ -183,10 +183,11 @@ export function createStudyAgent(
   // Stops once for each write tool call, for the user to approve, edit or decline it.
   async function approvalNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
     // A call its schema refuses changes nothing, and the tools node tells the model why.
-    const writes = (lastMessage(state).tool_calls ?? []).filter((call) => {
+    const writes: ToolCall[] = [];
+    for (const call of lastMessage(state).tool_calls ?? []) {
       const tool = tools.find((candidate) => candidate.name === call.name);
-      return WRITE_TOOLS.has(call.name) && tool !== undefined && !tool.refuses(call.args);
-    });
+      if (WRITE_TOOLS.has(call.name) && tool && !(await tool.refuses(call.args))) writes.push(call);
+    }
     const declined: string[] = [];
     const results: HumanMessage[] = [];
     const overrides: Record<string, Record<string, unknown>> = {};

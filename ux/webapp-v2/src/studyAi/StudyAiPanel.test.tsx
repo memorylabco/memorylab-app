@@ -1100,7 +1100,7 @@ describe('changes it proposes', () => {
     await openStudyAi(user);
     ai.reply(
       STREAM,
-      toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in **N2**. See [a guide](https://example.com/n2).', deckId: null, tags: ['brain', 'waves'] }]),
+      toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in **N2**. See [a guide](https://example.com/n2).', deckId: null, deckTitle: null, tags: ['brain', 'waves'] }]),
     );
     await ask(user, 'Add a note on spindles');
 
@@ -1114,7 +1114,7 @@ describe('changes it proposes', () => {
     openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
-    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }]));
+    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null, deckTitle: null }]));
     await ask(user, 'Add a note on spindles');
 
     const review = await card('1 change to review');
@@ -1228,7 +1228,7 @@ describe('changes it proposes', () => {
     const { db, userId } = openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
-    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }], ['archive_note', { id: 'naps' }]));
+    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null, deckTitle: null }], ['archive_note', { id: 'naps' }]));
     await ask(user, 'Add a note on spindles and archive naps');
     const review = await card('2 changes to review');
 
@@ -1268,7 +1268,7 @@ describe('changes it proposes', () => {
     const { db, userId } = openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
-    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }]));
+    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null, deckTitle: null }]));
     await ask(user, 'Add a note on spindles');
     const review = await card('1 change to review');
 
@@ -1322,7 +1322,7 @@ describe('changes it proposes', () => {
     const { db, userId } = openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
-    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: 'rest' }], ['archive_note', { id: 'naps' }]));
+    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: 'rest', deckTitle: null }], ['archive_note', { id: 'naps' }]));
     await ask(user, 'Add a note on spindles and archive naps');
     const review = await card('2 changes to review');
     // As another tab would.
@@ -1403,7 +1403,7 @@ describe('changes it proposes', () => {
       createDocument(db, { id: 'health', userId, contentType: 'topic', title: 'Health' });
     });
     const examples: Record<string, [Record<string, unknown>, string]> = {
-      create_note: [{ title: 'Spindles', content: 'Bursts.', deckId: 'rest' }, 'Create note Spindles in Rest'],
+      create_note: [{ title: 'Spindles', content: 'Bursts.', deckId: 'rest', deckTitle: null }, 'Create note Spindles in Rest'],
       update_note: [{ id: 'sleep', title: 'Sleep stages' }, 'Edit SleepRename to “Sleep stages”'],
       move_note: [{ noteIds: ['sleep'], deckId: 'rest' }, 'Move 1 note to Rest'],
       bulk_update_notes: [{ noteIds: ['sleep', 'naps'], addTags: ['rest'] }, 'Change 2 notes: add #rest'],

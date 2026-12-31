@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { fold, type ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from '../context';
 import { ownDocument } from '../context';
@@ -57,6 +57,21 @@ export async function deckTitled(context: AgentContext, id: unknown): Promise<st
   if (typeof id !== 'string' || !id) return undefined;
   const deck = await ownDocument(context, id, 'deck');
   return deck && titleOf(deck);
+}
+
+const sameName = (a: string, b: string) => {
+  const [one, other] = [fold(a.trim()), fold(b.trim())];
+  return one.includes(other) || other.includes(one);
+};
+
+/** What is wrong with putting a note in the deck `deckId` when the user named `deckTitle`, or undefined. */
+export async function wrongDeck(context: AgentContext, deckId: string | null, deckTitle: string | null | undefined): Promise<string | undefined> {
+  if (!deckTitle?.trim()) return undefined;
+  const missing = 'If get_decks lists no deck by that name, ask_user which deck to use, or whether to create it.';
+  if (deckId === null) return `The user named the deck "${deckTitle}", but deckId is null, which puts the note in no deck. Pass its id from get_decks. ${missing}`;
+  const deck = await deckTitled(context, deckId);
+  if (deck === undefined || sameName(deck, deckTitle)) return undefined;
+  return `deckId is the deck "${deck}", but the user named "${deckTitle}". If they mean "${deck}", pass that as deckTitle. ${missing}`;
 }
 
 /** The note's deck as the model is told it, so that it never says the note is in a deck it isn't in. */

@@ -35,19 +35,30 @@ async function applied(name: string, args: Record<string, unknown>, edit: (actio
 
 const note = { title: 'Dendritic Cells', content: 'They present antigens.' };
 
-describe('a new note proposed without saying which deck, or that it is for none', () => {
+describe('a new note proposed with a deck that may not be the one the user named', () => {
   it.each([
-    ['no deckId', {}],
-    ['an empty deckId', { deckId: '' }],
-    ['a deck named, but no id', { deckId: null, deckTitle: 'Immunology' }],
-  ])('is not put to the user, and the model is told to find the deck (%s)', async (_, deck) => {
-    seedDeck('Immunology');
+    ['no deckId', { deckTitle: 'Immunology' }, /deckId/],
+    ['an empty deckId', { deckId: '', deckTitle: null }, /too short/],
+    ['no word on whether the user named a deck', { deckId: null }, /deckTitle/],
+    ['a deck named, but no id', { deckId: null, deckTitle: 'Immunology' }, /get_decks/],
+    ["another deck's id", { deckId: 'biology', deckTitle: 'Chemistry' }, /"Biology".*"Chemistry".*ask_user/s],
+  ])('is not put to the user, and the model is told why (%s)', async (_, deck, why) => {
+    seedDeck('Biology', { id: 'biology' });
     const threadId = await startThread();
 
     expect(await propose(threadId, 'create_note', { ...note, ...deck })).toBeUndefined();
 
-    expect(answers()).toEqual([expect.stringMatching(/^Tool error: .*deckId/s)]);
+    expect(answers()).toEqual([expect.stringMatching(/^Tool error: /)]);
+    expect(answers()[0]).toMatch(why);
     expect((await storage.read('allNotes', userId!)).length).toBe(0);
+  });
+
+  it.each(['biology', 'Bio', 'my Biology deck'])('is put to the user when they named the deck in other words (%s)', async (deckTitle) => {
+    seedDeck('Biology', { id: 'biology' });
+
+    const action = await propose(await startThread(), 'create_note', { ...note, deckId: 'biology', deckTitle });
+
+    expect(action!.payload).toMatchObject({ deckId: 'biology', deckTitle: 'Biology' });
   });
 });
 
@@ -55,7 +66,7 @@ describe('what the model is told once a change is applied', () => {
   it('names the deck a new note is in, and its tags', async () => {
     const deckId = seedDeck('Immunology');
 
-    expect(await applied('create_note', { ...note, deckId, tags: ['cells', 'cells'] })).toMatchObject({
+    expect(await applied('create_note', { ...note, deckId, deckTitle: null, tags: ['cells', 'cells'] })).toMatchObject({
       title: 'Dendritic Cells',
       deck: 'Immunology',
       tags: ['cells'],
@@ -63,13 +74,13 @@ describe('what the model is told once a change is applied', () => {
   });
 
   it('says a new note is in no deck', async () => {
-    const told = await applied('create_note', { ...note, deckId: null });
+    const told = await applied('create_note', { ...note, deckId: null, deckTitle: null });
 
     expect(told.deck).toMatch(/no deck/);
   });
 
   it('gives a new note as the user edited it', async () => {
-    const told = await applied('create_note', { ...note, deckId: null }, (action) => ({
+    const told = await applied('create_note', { ...note, deckId: null, deckTitle: null }, (action) => ({
       ...action,
       payload: { ...action.payload, title: 'Dendritic', content: 'Sentinels.' },
     }));
@@ -78,13 +89,13 @@ describe('what the model is told once a change is applied', () => {
   });
 
   it('says nothing of an edit the user did not make', async () => {
-    expect(await applied('create_note', { ...note, deckId: null })).not.toHaveProperty('editedByUser');
+    expect(await applied('create_note', { ...note, deckId: null, deckTitle: null })).not.toHaveProperty('editedByUser');
   });
 
   it('names the links of a new note that go to no note', async () => {
     const thymus = seedNote({ title: 'Thymus' });
 
-    const told = await applied('create_note', { ...note, content: `See [[${thymus}|Thymus]], [[n404|Spleen]] and [[Tonsils]].`, deckId: null });
+    const told = await applied('create_note', { ...note, content: `See [[${thymus}|Thymus]], [[n404|Spleen]] and [[Tonsils]].`, deckId: null, deckTitle: null });
 
     expect(told.linksToNoNote).toEqual(['Spleen', 'Tonsils']);
     expect(told).not.toHaveProperty('editedByUser');

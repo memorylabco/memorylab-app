@@ -2,8 +2,8 @@ import type { ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from '../context';
 import { NotADeckError, NotATopicError, NoteNotFoundError, ownDocument, signedInUser } from '../context';
-import { boolean, defineTool, idOrNull, string, strings } from './define';
-import { deckForModel, deckTitled, fieldsChanged, linksChecked, tagsOf, titleOf, type NoteChange } from './effects';
+import { boolean, defineTool, idOrNull, string, stringOrNull, strings } from './define';
+import { deckForModel, deckTitled, fieldsChanged, linksChecked, tagsOf, titleOf, wrongDeck, type NoteChange } from './effects';
 
 const BULK_LIMIT = 500;
 
@@ -36,7 +36,7 @@ export function writeTools(context: AgentContext) {
     return { changed, same, notFound };
   }
 
-  const createNote = defineTool<{ title: string; content: string; deckId: string | null; deckTitle?: string; tags?: string[] }>(
+  const createNote = defineTool<{ title: string; content: string; deckId: string | null; deckTitle: string | null; tags?: string[] }>(
     'create_note',
     'Create a new note. Shows a review to the user before writing. ' +
       'When the user names a deck, call get_decks first and pass its id as deckId. ' +
@@ -48,12 +48,12 @@ export function writeTools(context: AgentContext) {
         content: string('Dense, self-contained note content'),
         deckId: idOrNull(
           'Id of the deck to file the note in, from get_decks or a preceding create_deck call. ' +
-            'null puts the note in no deck: only when the user named no deck and none is meant',
+            "null puts the note in no deck: for when the user wants none, or named none and none is on the note's subject",
         ),
-        deckTitle: string("Deck title, for reference — the review card shows the title of the deck deckId names"),
+        deckTitle: stringOrNull('The deck as the user named it, even if get_decks does not list it, or null if they named none'),
         tags: strings(`Tag strings to attach — ${tagGuidance}`),
       },
-      required: ['title', 'content', 'deckId'],
+      required: ['title', 'content', 'deckId', 'deckTitle'],
     },
     async ({ title, content, deckId, tags = [] }) => {
       const deck = await deckTitled(context, deckId);
@@ -70,10 +70,7 @@ export function writeTools(context: AgentContext) {
       });
       return JSON.stringify({ id, title, deck: deckForModel(deck), tags: own, ...linksToNoNote(links.toNoNote) });
     },
-    ({ deckId, deckTitle }) =>
-      deckId === null && deckTitle?.trim()
-        ? `deckId is null, which puts the note in no deck, but deckTitle is "${deckTitle}". Get the deck's id from get_decks and pass it as deckId, or leave deckTitle out.`
-        : undefined,
+    ({ deckId, deckTitle }) => wrongDeck(context, deckId, deckTitle),
   );
 
   const updateNote = defineTool<Omit<NoteChange, 'isArchived'> & { id: string }>(

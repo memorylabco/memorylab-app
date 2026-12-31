@@ -12,7 +12,7 @@ export type AgentTool = {
   /** Checks the arguments against the schema, then runs; given a tool call, it answers with a ToolMessage. */
   run: { invoke(input: unknown, config?: RunnableConfig): Promise<unknown> };
   /** Whether these arguments are refused, as `run` would before running. */
-  refuses(args: unknown): boolean;
+  refuses(args: unknown): Promise<boolean>;
   definition: ToolDefinition;
 };
 
@@ -25,23 +25,23 @@ export function defineTool<A>(
   description: string,
   schema: JsonSchema,
   run: (args: A, config: ToolRunnableConfig) => Promise<string>,
-  problem: (args: A) => string | undefined = () => undefined,
+  problem: (args: A) => Promise<string | undefined> = async () => undefined,
 ): AgentTool {
   const parameters = { ...schema, additionalProperties: false };
   const validator = new Validator(parameters as Schema);
-  const refusal = (args: unknown) => {
+  const refusal = async (args: unknown) => {
     const { valid, errors } = validator.validate(args);
     return valid ? problem(args as A) : [...new Set(errors.map(({ error }) => error))].join(' ');
   };
   const checked = tool((args: unknown, config: ToolRunnableConfig) => run(args as A, config), { name, description, schema: parameters }) as AgentTool['run'];
   return {
     name,
-    refuses: (args) => refusal(args) !== undefined,
+    refuses: async (args) => (await refusal(args)) !== undefined,
     run: {
       // LangChain checks the arguments too, but doesn't say what is wrong with them.
       invoke: async (input, config) => {
         const call = input as { type?: string; args?: unknown } | undefined;
-        const wrong = refusal(call?.type === 'tool_call' ? call.args : input);
+        const wrong = await refusal(call?.type === 'tool_call' ? call.args : input);
         if (wrong) throw new Error(wrong);
         return checked.invoke(input, config);
       },
@@ -53,5 +53,6 @@ export function defineTool<A>(
 export const string = (description?: string) => ({ type: 'string', ...(description ? { description } : {}) });
 /** An id, or null. The model has to choose one, as a field it may leave out is one it forgets. */
 export const idOrNull = (description: string) => ({ type: ['string', 'null'], minLength: 1, description });
+export const stringOrNull = (description: string) => ({ type: ['string', 'null'], description });
 export const boolean = (description: string) => ({ type: 'boolean', description });
 export const strings = (description: string) => ({ type: 'array', items: { type: 'string' }, description });

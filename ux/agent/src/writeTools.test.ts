@@ -119,7 +119,7 @@ describe('createNote', () => {
   it('stores the note with its fields, owned by the current user', async () => {
     const deckId = seedDeck('Azure');
     const { id } = JSON.parse(
-      await invoke('create_note', { title: 'Azure VMs', content: 'Virtual machines in Azure.', deckId, tags: ['azure', 'compute'] }),
+      await invoke('create_note', { title: 'Azure VMs', content: 'Virtual machines in Azure.', deckId, deckTitle: null, tags: ['azure', 'compute'] }),
     );
 
     expect(getDocument(db, userId!, id)).toMatchObject({
@@ -134,7 +134,7 @@ describe('createNote', () => {
   });
 
   it('files the note under no deck when given null, and with no tags when they are omitted', async () => {
-    const { id } = JSON.parse(await invoke('create_note', { title: 'Bare Note', content: 'Content.', deckId: null }));
+    const { id } = JSON.parse(await invoke('create_note', { title: 'Bare Note', content: 'Content.', deckId: null, deckTitle: null }));
 
     expect(getDocument(db, userId!, id)).toMatchObject({ topicId: null, tags: [] });
   });
@@ -143,7 +143,7 @@ describe('createNote', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-03-01T09:00:00.000Z'));
 
-    const { id } = JSON.parse(await invoke('create_note', { title: 'Due', content: 'Content.', deckId: null }));
+    const { id } = JSON.parse(await invoke('create_note', { title: 'Due', content: 'Content.', deckId: null, deckTitle: null }));
 
     expect(getDocument(db, userId!, id)?.reviewData.nextReviewDate).toBe('2026-03-02T09:00:00.000Z');
   });
@@ -151,7 +151,7 @@ describe('createNote', () => {
   it('creates nothing when no one is signed in', async () => {
     signIn(null);
 
-    await expect(invoke('create_note', { title: 'Orphan', content: 'Content.', deckId: null })).rejects.toThrow('No one is signed in');
+    await expect(invoke('create_note', { title: 'Orphan', content: 'Content.', deckId: null, deckTitle: null })).rejects.toThrow('No one is signed in');
   });
 
   it('refuses arguments its schema does not allow', async () => {
@@ -161,7 +161,7 @@ describe('createNote', () => {
 
 describe('create_note through the approval step', () => {
   const propose = (threadId: string) =>
-    proposal(threadId, 'create_note', { title: 'Original Title', content: 'Original content.', deckId: null, tags: ['original-tag'] });
+    proposal(threadId, 'create_note', { title: 'Original Title', content: 'Original content.', deckId: null, deckTitle: null, tags: ['original-tag'] });
 
   it('writes nothing while the review is waiting for the user', async () => {
     const review = await propose(await startThread());
@@ -584,7 +584,7 @@ describe('a model turn that mixes changes with a question', () => {
     const threadId = await startThread();
     reply('/ai/completion/stream', streamReply({
       toolCalls: [
-        { id: 'call_1', name: 'create_note', arguments: '{"title":"VMs","content":"Compute.","deckId":null}' },
+        { id: 'call_1', name: 'create_note', arguments: '{"title":"VMs","content":"Compute.","deckId":null,"deckTitle":null}' },
         { id: 'call_2', name: 'ask_user', arguments: '{"question":"Which deck?"}' },
         { id: 'call_3', name: 'ask_user', arguments: '{"question":"Any tags?"}' },
       ],
@@ -613,13 +613,12 @@ describe('the review of a destructive change', () => {
 });
 
 describe('the review of a new note', () => {
-  it("names the deck the note goes in by its id, not the title the model gave", async () => {
+  it("names the deck the note goes in by its own title, not the words the user used for it", async () => {
     const deckId = seedDeck('Actual deck');
 
-    const review = await proposal(await startThread(), 'create_note', { title: 'VMs', content: 'Compute.', deckId, deckTitle: 'Other deck' });
+    const review = await proposal(await startThread(), 'create_note', { title: 'VMs', content: 'Compute.', deckId, deckTitle: 'actual' });
 
     expect(actionsOf(review)[0]!.payload).toMatchObject({ deckId, deckTitle: 'Actual deck' });
-    expect(JSON.stringify(review.value)).not.toContain('Other deck');
   });
 
   it("says so when the deck isn't one of the user's", async () => {
@@ -639,7 +638,7 @@ describe("an approved new note whose deck isn't one of the user's", () => {
   ])('creates no note in %s, and tells the model', async (_, destination) => {
     const deckId = destination();
     const threadId = await startThread();
-    const review = await proposal(threadId, 'create_note', { title: 'VMs', content: 'Compute.', deckId });
+    const review = await proposal(threadId, 'create_note', { title: 'VMs', content: 'Compute.', deckId, deckTitle: null });
     reply('/ai/completion/stream', streamReply({ content: 'Which deck?' }));
 
     await agent.resume(threadId, { approvedActions: actionsOf(review) });
@@ -681,7 +680,7 @@ describe('a sync after the agent runs', () => {
     reply('/ai/completion/stream', streamReply({
       toolCalls: [
         { id: 'call_1', name: 'create_topic', arguments: '{"title":"Cloud"}' },
-        { id: 'call_2', name: 'create_note', arguments: '{"title":"VMs","content":"Compute.","deckId":null}' },
+        { id: 'call_2', name: 'create_note', arguments: '{"title":"VMs","content":"Compute.","deckId":null,"deckTitle":null}' },
       ],
     }));
     let review: InterruptPayload | undefined;
