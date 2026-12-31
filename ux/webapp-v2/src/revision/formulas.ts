@@ -80,7 +80,7 @@ const closesItsBrackets = (tex: string) => {
 
 const DELIMITER_ROW = /^[\s>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 // A formula within one cell, which comes before one that a bar could be part of.
-const IN_A_CELL = /(^|[^A-Za-z\d\\$])(\$(?![\s$|])(?=[^|$]*[A-Za-z\d])(?:\\.|[^\\$|])*[^\s\\$|]\$)(?!\d)/g;
+const IN_A_CELL = /(^|[^A-Za-z\d\\$])(\$(?![\s$|])(?:\\.|[^\\$|])*[^\s\\$|]\$)(?!\d)/g;
 const IN_A_ROW = /\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|(^|[^A-Za-z\d\\$])\$(?![\s$])(?:\\.|[^\\$])*[^\s\\$]\$(?!\d)/g;
 
 // An amount and then the bar that ends its cell.
