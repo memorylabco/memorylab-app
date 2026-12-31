@@ -39,16 +39,17 @@ export const ImagesLeftOut = Extension.create<ImagesLeftOutOptions>({
             return html;
           },
           handlePaste: (view, event, slice) => {
-            const html = event.clipboardData?.getData('text/html') || pastedHtml;
+            const html = event.clipboardData ? event.clipboardData.getData('text/html') : pastedHtml;
             pastedHtml = '';
             const images = holdsImage(view.dom.ownerDocument, html) || holdsImageFile(event.clipboardData);
             if (images) say(hasText(slice));
             // Images alone leave the editor nothing to put in, and it would try the paste again.
-            return images && !html && !event.clipboardData?.getData('text/plain');
+            return images && slice.content.size === 0;
           },
           handleDrop: (_view, _event, slice) => {
             if (droppedImages) say(hasText(slice));
             droppedImages = false;
+            pastedHtml = '';
             return false;
           },
           handleDOMEvents: {
