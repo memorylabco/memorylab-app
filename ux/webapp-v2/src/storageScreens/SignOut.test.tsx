@@ -65,6 +65,8 @@ test('with every edit sent, Sign out signs out at once, without a warning, and d
   await app.user.click(signOutButton());
 
   await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(await screen.findByRole('heading', { name: 'Sign in to Memory Lab' })).toBeInTheDocument();
+  expect(screen.queryByText(/was deleted/)).not.toBeInTheDocument();
   expect(seen.ever).toBe(false);
   expect(app.firebase.signedIn).toBeNull();
   expect(await app.notes()).toEqual([]);
