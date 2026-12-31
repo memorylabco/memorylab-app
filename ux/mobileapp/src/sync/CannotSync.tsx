@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { WarningIcon } from '@/components/icons';
@@ -10,7 +10,9 @@ export function CannotSync({ style }: { style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
   const router = useRouter();
   const { failing } = useSyncState();
-  if (!failing) return null;
+  // Profile's own card says more.
+  const onProfile = usePathname() === '/profile';
+  if (!failing || onProfile) return null;
   return (
     <Pressable
       accessibilityRole="button"

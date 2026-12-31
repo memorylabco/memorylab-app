@@ -38,7 +38,7 @@ async function open(initialUrl = '/') {
   await wait(second);
 }
 
-test('syncing that fails for a minute says so on every tab, with notes saved on the phone, and stops once one works', async () => {
+test('syncing that fails for a minute says so on every tab but Profile, which says more, with notes saved on the phone, and stops once one works', async () => {
   network.contentApiDown = true;
   await open();
   await wait(50 * second);
@@ -47,10 +47,14 @@ test('syncing that fails for a minute says so on every tab, with notes saved on 
   await wait(10 * second);
 
   expect(cannotSync()).toBeVisible();
-  for (const tab of ['Decks', 'Revise', 'Profile', 'Home']) {
+  for (const tab of ['Decks', 'Revise', 'Home']) {
     await fireEvent.press(screen.getByRole('tab', { name: tab }));
     expect(cannotSync()).toBeVisible();
   }
+  await fireEvent.press(screen.getByRole('tab', { name: 'Profile' }));
+  expect(cannotSync()).toBeNull();
+  expect(screen.getByText('Can’t sync')).toBeVisible();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Home' }));
 
   network.contentApiDown = false;
   await wait(minute);
