@@ -11,7 +11,7 @@ function sizeOf(text: string, fontScale: number) {
   return StyleSheet.flatten(style).fontSize * Math.min(fontScale, maxFontSizeMultiplier || Infinity);
 }
 
-test('at the largest text size a title grows less than body text, and stays the larger of the two', async () => {
+test('at the largest text size a title grows less than body text, and is never the smaller of the two', async () => {
   await render(
     <>
       <Text style={{ fontSize: 28 }}>Title</Text>

@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChevronIcon, FolderIcon } from '@/components/icons';
 import { barText, stacked, useLargeText } from '@/components/largeText';
-import { Text } from '@/components/Text';
+import { largestScale, Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { createDeck, readTopicChoices } from '@/decks/library';
 import { TopicPicker } from '@/decks/TopicPicker';
@@ -84,6 +84,7 @@ export default function NewDeckScreen() {
           <TextInput
             accessibilityLabel="Description (optional)"
             multiline
+            maxFontSizeMultiplier={largestScale(styles.description)}
             placeholder="What’s this deck for?"
             placeholderTextColor={colors.secondary}
             value={description}

@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 
 import { TrashIcon } from '@/components/icons';
 import { barText, useLargeText } from '@/components/largeText';
-import { Text } from '@/components/Text';
+import { largestScale, Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { ChangedElsewhere } from './ChangedElsewhere';
 import {
@@ -84,6 +84,7 @@ export function CardEditor(props: Props) {
       <TextInput
         accessibilityLabel={label}
         multiline
+        maxFontSizeMultiplier={largestScale(styles.input)}
         value={value}
         onChangeText={onChange}
         onFocus={() => setField(name)}
@@ -104,7 +105,12 @@ export function CardEditor(props: Props) {
           {written ? 'Edit card' : 'New card'}
         </Text>
       </View>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         {props.clashes?.includes(kind) && <ChangedElsewhere to="card" />}
         {props.saveFailed && (
           <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
@@ -213,6 +219,9 @@ const styles = StyleSheet.create({
   heading: {
     fontFamily: fonts.bodyBold,
     fontSize: 15,
+  },
+  scroll: {
+    flex: 1,
   },
   body: {
     padding: 20,

@@ -12,8 +12,9 @@ import { useDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
 import { ChevronDownIcon, CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
-import { barText } from '@/components/largeText';
-import { Text } from '@/components/Text';
+import { barText, useLargeText } from '@/components/largeText';
+import { Notices } from '@/components/Notices';
+import { largestScale, Text } from '@/components/Text';
 import { useContent } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
@@ -36,6 +37,7 @@ const threadWithDraftLeft = (db: Database, userId: string) =>
 /** Study AI opened from +, which drafts notes from what the user tells it. */
 export function StudyAiScreen() {
   const colors = useColors();
+  const large = useLargeText();
   const router = useRouter();
   const left = useWritingLeft<MessageWriting>(messagePlace);
   const draftLeftIn = useContent(threadWithDraftLeft);
@@ -102,16 +104,19 @@ export function StudyAiScreen() {
           <View style={styles.close} />
         </View>
         {offline && (
-          <Text accessibilityRole="alert" style={[styles.offline, { color: colors.ink, backgroundColor: colors.chip }]}>
-            <Text style={styles.bold}>Offline.</Text> AI drafting is off. Write the note yourself, and it syncs when you’re
-            back online.
-          </Text>
+          <Notices>
+            <Text {...barText} accessibilityRole="alert" style={[styles.offline, { color: colors.ink, backgroundColor: colors.chip }]}>
+              <Text style={styles.bold}>Offline.</Text> AI drafting is off. Write the note yourself, and it syncs when you’re
+              back online.
+            </Text>
+          </Notices>
         )}
 
         <ScrollView
           // Its own scroll view, so the list opens at its top however far the conversation was scrolled.
           key={listing ? 'list' : 'conversation'}
           ref={scroll}
+          style={styles.screen}
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -152,9 +157,11 @@ export function StudyAiScreen() {
         {!listing && (
           <>
             {ai.failed && (
-              <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-                Study AI couldn’t answer. Try again.
-              </Text>
+              <Notices>
+                <Text {...barText} accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+                  Study AI couldn’t answer. Try again.
+                </Text>
+              </Notices>
             )}
             <DictationBar dictation={dictation} />
             <View style={[styles.composer, { borderColor: colors.border }]}>
@@ -163,9 +170,10 @@ export function StudyAiScreen() {
                 placeholder="Tell Study AI what to remember"
                 placeholderTextColor={colors.secondary}
                 multiline
+                maxFontSizeMultiplier={largestScale(styles.field)}
                 value={text}
                 onChangeText={setText}
-                style={[styles.field, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
+                style={[styles.field, large && styles.shorterField, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
               />
               <View style={styles.actions}>
                 <DictateButton dictation={dictation} />
@@ -396,6 +404,9 @@ const styles = StyleSheet.create({
     paddingBottom: 11,
     fontFamily: fonts.body,
     fontSize: 15,
+  },
+  shorterField: {
+    maxHeight: 100,
   },
   actions: {
     flexDirection: 'row',

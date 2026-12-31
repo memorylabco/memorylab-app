@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, stacked, useLargeText } from '@/components/largeText';
+import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
@@ -42,6 +43,9 @@ import { DictationBar, PillButton } from './parts';
 import { useAiGate, useAskOnPause } from './useAskOnPause';
 import { useCardDictation } from './useDictation';
 import { useLinkSuggestions } from './useLinkSuggestions';
+
+// A deck's name shares its line with a swatch and an arrow, so it grows less than other text.
+const deckText = { maxFontSizeMultiplier: 2.5 };
 
 export type DeckOption = { id: string; title: string; color?: string };
 
@@ -324,16 +328,19 @@ export function NoteForm({
             <PillButton {...barText} label="Save" disabled={saveDisabled || !canSave(draft) || dictation.listening || saving} onPress={save} />
           </View>
           {gate.offline && (
-            <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: colors.chip }]}>
-              <OfflineIcon color={colors.ink} />
-              <Text style={[styles.offlineText, { color: colors.ink }]}>
-                <Text style={styles.offlineLead}>Offline.</Text> AI suggestions are off. Your note saves on this phone and syncs
-                when you’re back online.
-              </Text>
-            </View>
+            <Notices>
+              <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: colors.chip }]}>
+                <OfflineIcon color={colors.ink} />
+                <Text {...barText} style={[styles.offlineText, { color: colors.ink }]}>
+                  <Text style={styles.offlineLead}>Offline.</Text> AI suggestions are off. Your note saves on this phone and syncs
+                  when you’re back online.
+                </Text>
+              </View>
+            </Notices>
           )}
 
           <ScrollView
+            style={styles.screen}
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
@@ -355,7 +362,9 @@ export function NoteForm({
                 onPress={() => setPickingDeck((open) => !open)}
               >
                 <View style={[styles.swatch, { backgroundColor: deck?.color ?? colors.border }]} />
-                <Text style={[styles.chipText, { color: colors.ink }]}>{deck?.title ?? 'Ungrouped'}</Text>
+                <Text {...deckText} style={[styles.chipText, { color: colors.ink }]}>
+                  {deck?.title ?? 'Ungrouped'}
+                </Text>
                 <Chevron color={colors.ink} />
               </PillButton>
             </View>
@@ -383,7 +392,9 @@ export function NoteForm({
                     style={styles.deckOption}
                   >
                     <View style={[styles.swatch, { backgroundColor: option.color ?? colors.border }]} />
-                    <Text style={[styles.chipText, { color: colors.ink }]}>{option.title}</Text>
+                    <Text {...deckText} style={[styles.chipText, { color: colors.ink }]}>
+                      {option.title}
+                    </Text>
                   </Pressable>
                 ))}
               </View>

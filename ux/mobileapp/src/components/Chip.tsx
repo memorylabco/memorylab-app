@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet } from 'react-native';
 
+import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 
@@ -15,7 +16,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
         selected ? { backgroundColor: colors.ink } : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 },
       ]}
     >
-      <Text style={[styles.chipText, { color: selected ? colors.background : colors.ink }, selected && styles.chipSelected]}>
+      <Text {...barText} style={[styles.chipText, { color: selected ? colors.background : colors.ink }, selected && styles.chipSelected]}>
         {label}
       </Text>
     </Pressable>

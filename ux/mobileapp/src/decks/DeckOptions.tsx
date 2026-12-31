@@ -103,9 +103,9 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
           >
             <View style={[styles.handle, { backgroundColor: colors.sheetHandle }]} />
             <ScrollView style={styles.scroll} contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
-              <View style={styles.summary}>
+              <View style={[styles.summary, large && stacked]}>
                 <Swatch color={color} size={40} radius={12} />
-                <View style={styles.summaryText}>
+                <View style={[styles.summaryText, !large && styles.flex]}>
                   <Text style={[styles.summaryTitle, { color: colors.ink }]}>{title}</Text>
                   <Text style={[styles.meta, { color: colors.secondary }]}>
                     {[topic, plural(notes, 'note')].filter(Boolean).join(' · ')}
@@ -231,7 +231,6 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   summaryText: {
-    flex: 1,
     gap: 1,
   },
   summaryTitle: {

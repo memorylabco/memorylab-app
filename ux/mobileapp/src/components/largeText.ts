@@ -1,8 +1,13 @@
 import { useWindowDimensions } from 'react-native';
 
-/** Whether the phone's text size is one of iOS's accessibility sizes, at which a row's parts go under each other. */
+// The narrowest and widest iPhones.
+const narrow = 375;
+const wide = 440;
+
+/** Whether the phone's text is large for the width of its screen, so a row's parts go under each other. */
 export function useLargeText(): boolean {
-  return useWindowDimensions().fontScale >= 1.5;
+  const { fontScale, width } = useWindowDimensions();
+  return (fontScale * narrow) / Math.min(width, wide) >= 1.1;
 }
 
 /** Puts a row's parts under each other. */

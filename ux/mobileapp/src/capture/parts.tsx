@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'rea
 import Svg, { Path, Rect } from 'react-native-svg';
 
 import { barText } from '@/components/largeText';
+import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { fonts, light, useColors, type Colors } from '@/theme';
 import { languageCode, languageName } from './dictationLanguage';
@@ -74,11 +75,13 @@ const looks = (colors: Colors) => ({
 export function DictationBar({ dictation }: { dictation: Dictation }) {
   const colors = useColors();
   return (
-    <View>
+    <View style={styles.dictation}>
       {dictation.problem && (
-        <Text accessibilityRole="alert" style={[styles.problem, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-          {dictation.problem}
-        </Text>
+        <Notices>
+          <Text {...barText} accessibilityRole="alert" style={[styles.problem, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+            {dictation.problem}
+          </Text>
+        </Notices>
       )}
       {dictation.listening && (
         <View style={[styles.listening, { backgroundColor: colors.plus }]}>
@@ -141,6 +144,9 @@ export const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.4,
+  },
+  dictation: {
+    flexShrink: 1,
   },
   problem: {
     fontFamily: fonts.body,

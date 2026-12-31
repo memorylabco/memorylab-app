@@ -3,7 +3,7 @@ import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleS
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DashIcon, FolderIcon, PlusIcon, SearchIcon } from '@/components/icons';
-import { barText, useLargeText } from '@/components/largeText';
+import { barText, stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { useContent, useWrite } from '@/storage/useContent';
@@ -68,7 +68,7 @@ export function TopicPicker({ current, deck, onPick, onCancel }: Props) {
 
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {deck && (
-            <View style={styles.deck}>
+            <View style={[styles.deck, large && stacked]}>
               <Swatch color={deck.color} size={40} radius={12} />
               <View style={styles.deckText}>
                 <Text style={[styles.deckTitle, { color: colors.ink }]}>{deck.title}</Text>
@@ -152,6 +152,7 @@ export function TopicPicker({ current, deck, onPick, onCancel }: Props) {
             label={confirm.label}
             variant="accent"
             disabled={confirm.disabled}
+            pinned
             onPress={() => onPick(picked)}
             style={styles.confirm}
           />
