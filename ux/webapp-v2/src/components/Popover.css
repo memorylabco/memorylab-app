@@ -1,5 +1,7 @@
 .ml-popover {
   width: 300px;
+  max-height: var(--available-height);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
