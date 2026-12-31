@@ -100,12 +100,12 @@ const lastMessage = (state: AgentStateType) => state.messages[state.messages.len
 
 /**
  * The Study AI for one signed-in session: its tools read and write through storage, and threads are `thread` documents.
- * `writes` names the write tools the model is offered, or gives all or none. A `drafting` agent answers
- * from the user's content too, but only drafts new notes, which saves nothing, and is offered no write tool.
+ * `writes` names the write tools the model is offered, or gives all or none. A `drafting` agent drafts new notes, which
+ * saves nothing, and is offered no write tool unless `writes` gives it some.
  */
 export function createStudyAgent(
   context: AgentContext,
-  { writes = true, drafting = false }: { writes?: boolean | readonly string[]; drafting?: boolean } = {},
+  { drafting = false, writes = !drafting }: { writes?: boolean | readonly string[]; drafting?: boolean } = {},
 ) {
   const offered = (name: string) => !WRITE_TOOLS.has(name) || (Array.isArray(writes) ? writes.includes(name) : writes === true);
   // A turn's writes wait in a batch while its tools run, and are saved together.
@@ -114,13 +114,12 @@ export function createStudyAgent(
   // The ids of the thread's drafts as the tools node starts, which a draft can replace.
   let drafted = new Set<string>();
   // Write tools read the turn's earlier changes; read tools read the content as it was before the turn.
-  const writing = agentTools(staged);
+  const writing = agentTools(staged).filter((tool) => WRITE_TOOLS.has(tool.name));
+  // A change another app proposed is made once it is approved here, whether or not this one offers its tool.
   const tools = drafting
-    ? draftingTools(context, (id) => drafted.has(id))
-    : agentTools(context)
-        .map((tool) => (WRITE_TOOLS.has(tool.name) ? writing.find((candidate) => candidate.name === tool.name)! : tool))
-        .filter((tool) => offered(tool.name));
-  const definitions = tools.map((tool) => tool.definition);
+    ? [...draftingTools(context, (id) => drafted.has(id)), ...writing]
+    : agentTools(context).map((tool) => writing.find((candidate) => candidate.name === tool.name) ?? tool);
+  const definitions = tools.filter((tool) => offered(tool.name)).map((tool) => tool.definition);
   const preset = drafting ? 'phone-agent' : 'agent';
 
   // One run goes at a time, as the screen allows one message in flight.

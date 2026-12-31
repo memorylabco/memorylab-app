@@ -64,12 +64,14 @@ describe('unchanged words between edits', () => {
     const long = `one ${'word '.repeat(80)}end`;
     const edits = [{ kind: 'removed' as const, text: 'a' }, { kind: 'same' as const, text: long }, { kind: 'added' as const, text: '\n' }];
 
-    const [, cut, added] = wordsShown(edits, false);
+    const shown = wordsShown(edits, false);
 
-    expect(cut!.text.length).toBeLessThan(140);
-    expect(cut!.text).toMatch(/^one .*….*end$/);
-    expect(added!.text).toBe('↵\n');
-    expect(wordsShown(edits, true)[1]!.text).toBe(long);
+    expect(shown.map((edit) => edit.kind)).toEqual(['removed', 'same', 'cut', 'same', 'added']);
+    expect(shown[1]!.text).toMatch(/^one /);
+    expect(shown[3]!.text).toMatch(/end$/);
+    expect(shown[1]!.text.length + shown[3]!.text.length).toBeLessThan(140);
+    expect(shown[4]!.text).toBe('↵\n');
+    expect(wordsShown(edits, true)[1]).toEqual({ kind: 'same', text: long });
   });
 });
 

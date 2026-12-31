@@ -11,6 +11,7 @@
     "./ai": "./src/ai.ts",
     "./asyncLocalStorage": "./src/asyncLocalStorageShim.ts",
     "./changeLines": "./src/changeLines.ts",
+    "./changeParts": "./src/changeParts.ts",
     "./changes": "./src/changes.ts",
     "./quiz": "./src/quiz/index.ts",
     "./quizMaterial": "./src/quiz/quizMaterial.ts",

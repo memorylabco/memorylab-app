@@ -1,17 +1,15 @@
 import type { InterruptPayload, Message, OperationAction, OperationDecision, OperationPlan } from '@memorylab/agent';
 import { changeLines, changeText, type ChangeIcon } from '@memorylab/agent/changeLines';
+import { applyLabel, changesToReview, outcomeOf, type UndoState } from '@memorylab/agent/changeParts';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from '../components/Button';
 import { CheckIcon } from '../components/icons';
 import { useUnsavedText } from '../update/typedText';
 import { ChangeBody } from './ChangeBody';
-import type { UndoState } from './useStudyAi';
 
 type Review = Extract<InterruptPayload, { type: 'operation-review' }>;
 type Result = Extract<Message, { role: 'operation-result' }>;
-
-const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 function Icon({ icon }: { icon: ChangeIcon }) {
   const paths: Record<ChangeIcon, string[]> = {
@@ -147,7 +145,7 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
       <p className="study-ai-changes-lead">Here’s what I’ll change. Nothing happens until you apply it.</p>
       <div role="group" aria-labelledby={title} className="study-ai-changes" data-state="pending">
         <span id={title} className="study-ai-changes-title">
-          {count(plans.length, 'change')} to review
+          {changesToReview(plans.length)}
         </span>
         <ul ref={list} className="study-ai-change-list">
           {plans.map((plan, i) => {
@@ -185,7 +183,7 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
         </ul>
         <div className="study-ai-changes-actions">
           <Button variant="primary" disabled={off || chosen === 0} onClick={() => send(true)}>
-            Apply {count(chosen, 'change')}
+            {applyLabel(chosen)}
           </Button>
           {!editing && (
             <Button disabled={off} onClick={() => setEditing(true)}>
@@ -213,16 +211,7 @@ function UndoIcon() {
 /** What became of one turn's reviewed changes, with Undo while this page holds what they replaced. */
 export function ReviewedChanges({ results, undo, onUndo }: { results: Result[]; undo: UndoState | undefined; onUndo: () => void }) {
   const title = useId();
-  const failed = results.some((result) => result.failed);
-  const applied = results.filter((result) => result.approved && !result.unchanged && !failed);
-  const unmade = results.filter((result) => result.approved && result.unchanged).length;
-  const undone = undo?.status === 'undone';
-
-  let heading = `${count(applied.length, 'change')} applied`;
-  let state = 'applied';
-  if (failed || (applied.length === 0 && unmade > 0)) [heading, state] = ['Changes not applied', 'failed'];
-  else if (applied.length === 0) [heading, state] = ['Changes cancelled', 'cancelled'];
-  else if (undone) [heading, state] = ['Changes undone', 'undone'];
+  const { heading, state, notes, made } = outcomeOf(results, undo);
 
   return (
     <div role="group" aria-labelledby={title} className="study-ai-changes" data-state={state}>
@@ -236,21 +225,17 @@ export function ReviewedChanges({ results, undo, onUndo }: { results: Result[]; 
           {heading}
         </span>
       </span>
-      {failed && <p className="study-ai-changes-note">Study AI couldn’t save these changes. Nothing was changed.</p>}
-      {!failed && unmade > 0 && (
-        <p className="study-ai-changes-note">
-          {count(unmade, 'change')} {unmade === 1 ? 'wasn’t' : 'weren’t'} made.
+      {notes.map((note) => (
+        <p key={note} className="study-ai-changes-note">
+          {note}
         </p>
-      )}
-      {applied.length > 0 && (
+      ))}
+      {made.length > 0 && (
         <ul className="study-ai-change-list">
-          {applied.flatMap((result) => result.plan.actions.map((action, i) => <Change key={`${result.index}-${i}`} action={action} />))}
+          {made.map((action, i) => (
+            <Change key={i} action={action} />
+          ))}
         </ul>
-      )}
-      {undone && undo.kept > 0 && (
-        <p className="study-ai-changes-note">
-          {count(undo.kept, 'item')} changed since, so Undo left {undo.kept === 1 ? 'that change' : 'those changes'} as {undo.kept === 1 ? 'it is' : 'they are'}.
-        </p>
       )}
       {undo?.status === 'failed' && (
         <p role="alert" className="study-ai-changes-note">
