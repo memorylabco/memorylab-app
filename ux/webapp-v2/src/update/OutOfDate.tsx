@@ -5,6 +5,7 @@ import { Button } from '../components/Button';
 import { useStorage, useStorageState } from '../storage/StorageProvider';
 import { releaseServed, reloadOnce } from './release';
 import { onTypedText, typedText, watchTyping, type TypedText } from './typedText';
+import { useReplaced, watchFetches } from './unfetched';
 import './OutOfDate.css';
 
 /** Whether the later release can be loaded, once the page has asked and hasn't reloaded to it by itself. */
@@ -22,6 +23,12 @@ const waitingFor: Record<Exclude<Release, 'ready'>, string> = {
   'not-served': 'The update hasn’t reached this page yet. Your notes are safe on this device. Try again in a few minutes.',
 };
 
+// Where the storage worker or the database's code couldn't be fetched, and no other release is there to blame.
+const unopened: typeof waitingFor = {
+  offline: 'Connect to the internet, then try again. Your notes are safe on this device.',
+  'not-served': 'Something it needs didn’t load. Your notes are safe on this device. Try again in a moment.',
+};
+
 const readingMs = 1000;
 
 const losesText = (text: TypedText) => text === 'lost' || text === 'note-lost';
@@ -30,19 +37,24 @@ const losesText = (text: TypedText) => text === 'lost' || text === 'note-lost';
 const showOnTop = (notice: HTMLElement | null) => notice?.showPopover?.();
 
 /**
- * Shows the app, and reloads the page once a later release has changed the database, which this one can't open. Where
- * it can't reload yet, or would lose what someone has typed, it says so over the app instead.
+ * Shows the app, and reloads the page once a later release has changed the database, which this one can't open, or has
+ * taken away the code that opens it. Where it can't reload yet, or would lose what someone has typed, it says so over
+ * the app instead. A release that has taken away another part is offered, as the rest of the page still works.
  */
 export function OutOfDate({ children }: { children: ReactNode }) {
   const storage = useStorage();
-  const { outOfDate, answered, unsentKept, replayRefused } = useStorageState();
+  const { outOfDate, unfetched, answered, unsentKept, replayRefused } = useStorageState();
+  const replaced = useReplaced();
+  const stuck = outOfDate || unfetched;
   const textNow = useCallback((): TypedText => (storage.state().unsentKept ? typedText() : 'note-lost'), [storage]);
   const text = useSyncExternalStore(onTypedText, textNow);
   const [release, setRelease] = useState<Release>();
+  const [otherServed, setOtherServed] = useState(false);
   const [checking, setChecking] = useState(false);
   const underWay = useRef(false);
 
   useEffect(watchTyping, []);
+  useEffect(watchFetches, []);
 
   const update = useCallback(
     async (asked: boolean) => {
@@ -52,16 +64,21 @@ export function OutOfDate({ children }: { children: ReactNode }) {
       const served = await releaseServed();
       underWay.current = false;
       setChecking(false);
-      if (served !== 'other') return setRelease(served === 'same' ? 'not-served' : 'offline');
-      if (textNow() !== 'kept') return setRelease('ready');
+      setOtherServed(served === 'other');
+      const { outOfDate, unfetched } = storage.state();
+      // The same release can be loaded again when only its code was missed.
+      const again = served === 'other' || (served === 'same' && unfetched && !outOfDate);
+      if (!again) return setRelease(served === 'same' ? 'not-served' : 'offline');
+      storage.keepForReload();
+      if (textNow() !== 'kept' || (!outOfDate && !unfetched)) return setRelease('ready');
       if (asked) window.location.reload();
       else if (!reloadOnce()) setRelease('not-served');
     },
-    [textNow],
+    [storage, textNow],
   );
 
   useEffect(() => {
-    if (!outOfDate) return;
+    if (!stuck && !replaced) return;
     const onOnline = () => void update(false);
     const onVisible = () => void (document.visibilityState === 'visible' && update(false));
     void update(false);
@@ -71,7 +88,7 @@ export function OutOfDate({ children }: { children: ReactNode }) {
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [outOfDate, update]);
+  }, [stuck, replaced, update]);
 
   // Reload waits until a warning has been up long enough to read.
   const [readText, setReadText] = useState<TypedText>();
@@ -84,11 +101,12 @@ export function OutOfDate({ children }: { children: ReactNode }) {
     if (!losesText(now) || now === readText) window.location.reload();
   };
 
+  const updated = outOfDate || replaced || otherServed;
   const notice =
-    outOfDate && release
+    (stuck || replaced) && release
       ? {
-          heading: 'Memory Lab was updated',
-          line: release === 'ready' ? beforeReload[text] : waitingFor[release],
+          heading: updated ? 'Memory Lab was updated' : 'Memory Lab couldn’t open your notes',
+          line: release === 'ready' ? beforeReload[text] : (updated ? waitingFor : unopened)[release],
           button: release === 'ready' ? { label: 'Reload', press: reload } : { label: 'Try again', press: () => void update(true) },
         }
       : replayRefused
