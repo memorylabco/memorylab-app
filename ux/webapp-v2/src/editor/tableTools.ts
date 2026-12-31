@@ -20,10 +20,13 @@ function asMarkdownHoldsIt(tr: Transaction): boolean {
   let changed = false;
   tr.doc.descendants((table, pos) => {
     if (table.type.spec.tableRole !== 'table') return !table.isTextblock;
+    // A header added just now has none of its own.
+    const aligns: (string | null)[] = [];
+    table.forEach((row) => row.forEach((cell, _pos, column) => void (aligns[column] ??= cell.attrs.align)));
     table.forEach((row, rowOffset, at) => {
       row.forEach((cell, cellOffset, column) => {
         const type = at === 0 ? tableHeader! : tableCell!;
-        const align = table.child(0).maybeChild(column)?.attrs.align ?? null;
+        const align = aligns[column] ?? null;
         if (cell.type === type && cell.attrs.align === align) return;
         tr.setNodeMarkup(pos + rowOffset + cellOffset + 2, type, { ...cell.attrs, align });
         changed = true;

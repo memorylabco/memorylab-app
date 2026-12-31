@@ -212,6 +212,14 @@ describe('the table menu', () => {
     expect(() => editor.state.doc.check()).not.toThrow();
   });
 
+  it('keeps how the columns are aligned under a header added above the old one', async () => {
+    const editor = await opened('| A | B |\n| :---: | ---: |\n| 1 | 2 |');
+    caretAt(editor, 'A');
+    await changeTable(editor, 'addRowBefore');
+
+    expect(editor.getMarkdown()).toBe('|  |  |\n| :---: | ---: |\n| A | B |\n| 1 | 2 |');
+  });
+
   it('makes the next row the header when the header is deleted, and the table goes with its last row', async () => {
     const editor = await opened(table);
     caretAt(editor, 'War');

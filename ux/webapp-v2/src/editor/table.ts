@@ -210,11 +210,22 @@ const TableKeys = Extension.create({
   },
 });
 
+const withoutSource = (content: Fragment): Fragment =>
+  Fragment.from(
+    content.content.map((node) => {
+      if (node.isTextblock) return node;
+      const inside = withoutSource(node.content);
+      return node.type.name === 'table' ? node.type.create({ ...node.attrs, source: null }, inside) : node.copy(inside);
+    }),
+  );
+
 // Several lines pasted into a cell go in as one. ProseMirror would read each as a cell of its own.
 const linesIntoCells = () => {
   let cellsPasted = false;
   return new Plugin({
     props: {
+      // The clipboard also carries what the copied text was in, and a table's markdown is all of the table.
+      transformCopied: (slice) => new Slice(withoutSource(slice.content), slice.openStart, slice.openEnd),
       transformPastedHTML: (html) => {
         cellsPasted = /<(?:table|t[dhr])\b/i.test(html);
         return html;

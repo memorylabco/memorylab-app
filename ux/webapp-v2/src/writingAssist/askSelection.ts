@@ -75,7 +75,10 @@ export const AskSelection = Extension.create<Record<string, never>, AskStorage>(
 /** The selected text ⌘J would ask about, or null where there is none. */
 export function askable({ selection, doc }: EditorState): Asked | null {
   if (selection.empty || selection instanceof NodeSelection) return null;
-  const between = TextSelection.between(doc.resolve(selection.from), doc.resolve(selection.to));
+  // Cells selected by dragging are ranges of their own, and `from` and `to` only the last one's.
+  const first = Math.min(...selection.ranges.map(({ $from }) => $from.pos));
+  const last = Math.max(...selection.ranges.map(({ $to }) => $to.pos));
+  const between = TextSelection.between(doc.resolve(first), doc.resolve(last));
   const { from, to } = wholeSources(doc, wholeLinks(doc, between));
   const text = from < to ? textIn(doc, { from, to }) : '';
   return text.trim() ? { from, to, text } : null;
@@ -189,7 +192,9 @@ export function wholeLinks(doc: ProseMirrorNode, { from, to }: Range): Range {
 function sharedMarks(doc: ProseMirrorNode, range: Range): readonly Mark[] {
   if (range.from === range.to) return withoutSourceMarks(doc.resolve(range.from).marks());
   let shared: readonly Mark[] | null = null;
+  const inCell = inOneCell(doc, range);
   doc.nodesBetween(range.from, range.to, (node) => {
+    if (!inCell && isSource(node)) return false;
     if (!node.isText || isBracket(node)) return;
     const marks = withoutSourceMarks(node.marks).filter((mark) => mark.type.name !== 'noteLink');
     shared = shared ? shared.filter((mark) => mark.isInSet(marks)) : marks;
@@ -209,7 +214,10 @@ function runsIn(doc: ProseMirrorNode, range: Range, base: readonly Mark[]): Run[
   const runs: Run[] = [];
   let link: { open: readonly Mark[]; parts: Part[] } | null = null;
   let end = -1;
+  const inCell = inOneCell(doc, range);
   doc.nodesBetween(range.from, range.to, (node, pos) => {
+    // A table's links and formatting go with its cells.
+    if (!inCell && isSource(node)) return false;
     if (!node.isText) return;
     const from = Math.max(range.from, pos);
     const to = Math.min(range.to, pos + node.nodeSize);
@@ -341,17 +349,16 @@ type Block = { source: ProseMirrorNode } | { line: string };
  * The answer's lines, with the tables among them as blocks. One that the selection holds goes back as it was written,
  * and one the AI changed as the AI wrote it. Also the selection's tables and links' addresses that the answer leaves out.
  */
-function blocksOf(state: EditorState, range: Range, answer: string): { blocks: Block[]; leftOut: string[] } {
+function blocksOf(state: EditorState, range: Range, answer: string): { blocks: Block[]; leftOut: string[]; lostLinks: string[] } {
   // A cell holds one line.
-  if (inOneCell(state.doc, range)) return { blocks: [{ line: linesOf(answer).map((line) => line.trim()).join(' ') }], leftOut: [] };
+  if (inOneCell(state.doc, range)) return { blocks: [{ line: linesOf(answer).map((line) => line.trim()).join(' ') }], leftOut: [], lostLinks: [] };
   const lines = allLinesOf(answer);
   const left = sourcesIn(state.doc, range);
   const take = (matches: (text: string) => boolean) => {
     const at = left.findIndex((source) => matches(sourceText(source)));
     return at < 0 ? undefined : left.splice(at, 1)[0];
   };
-  const blocks: Block[] = [];
-  const changed: string[][][] = [];
+  const blocks: (Block | { changed: string })[] = [];
   const repeats = (source: string, at: number) => {
     const written = source.split('\n');
     const length = isAddress(source) ? written.length : Math.max(written.length, tableLength(lines, at));
@@ -373,8 +380,7 @@ function blocksOf(state: EditorState, range: Range, answer: string): { blocks: B
       const text = lines.slice(at, at + length).map((line) => line.trim()).join('\n');
       const cells = tableCells(text);
       const kept = take((source) => !isAddress(source) && sameCells(tableCells(source), cells));
-      if (!kept) changed.push(cells);
-      blocks.push({ source: kept ?? tableOf(state.schema, text, sourcesIn(state.doc, range)) });
+      blocks.push(kept ? { source: kept } : { changed: text });
       at += length;
       continue;
     }
@@ -382,35 +388,76 @@ function blocksOf(state: EditorState, range: Range, answer: string): { blocks: B
     at += 1;
   }
   // The rest are the selection's own with something rewritten, first those with the same header.
-  const rewritten = changed.filter((cells) => !take((source) => !isAddress(source) && sameCells(tableCells(source).slice(0, 1), cells.slice(0, 1))));
-  for (const _ of rewritten) take((source) => !isAddress(source));
-  return { blocks, leftOut: left.map(sourceText) };
+  const originals = new Map<object, ProseMirrorNode | undefined>();
+  const rewritten = blocks.flatMap((block) => ('changed' in block ? [block] : []));
+  const headerOf = (table: string) => tableCells(table).slice(0, 1);
+  for (const block of rewritten) originals.set(block, take((source) => !isAddress(source) && sameCells(headerOf(source), headerOf(block.changed))));
+  for (const block of rewritten) if (!originals.get(block)) originals.set(block, take((source) => !isAddress(source)));
+  const lostLinks: string[] = [];
+  const written = blocks.map((block): Block => {
+    if (!('changed' in block)) return block;
+    const { table, lostLinks: lost } = tableOf(state.schema, block.changed, originals.get(block));
+    lostLinks.push(...lost);
+    return { source: table };
+  });
+  return { blocks: written, leftOut: left.map(sourceText), lostLinks };
 }
 
-// A table as the AI wrote it, with the formatting of each cell whose text the selection's tables hold.
-function tableOf(schema: Schema, markdown: string, sources: ProseMirrorNode[]): ProseMirrorNode {
+type Align = 'left' | 'center' | 'right' | null;
+
+function alignOf(cell: string): Align {
+  const [left, right] = [cell.startsWith(':'), cell.endsWith(':')];
+  return left && right ? 'center' : right ? 'right' : left ? 'left' : null;
+}
+
+const linksIn = (content: Fragment) =>
+  content.content.filter((node) => node.marks.some((mark) => mark.type.name === 'link' || mark.type.name === 'noteLink')).map((node) => node.text ?? '');
+
+/**
+ * A table as the AI wrote it over `original`: a cell whose text it kept keeps its formatting and links, the one in the
+ * same place first, and a column its alignment. Also the links in the cells it didn't keep.
+ */
+function tableOf(schema: Schema, markdown: string, original: ProseMirrorNode | undefined): { table: ProseMirrorNode; lostLinks: string[] } {
   const { table, tableRow, tableHeader, tableCell, paragraph, codeBlock } = schema.nodes;
-  if (!table) return codeBlock!.create({ language: 'markdown' }, schema.text(markdown));
-  const known = new Map<string, Fragment>();
-  for (const source of sources) {
-    source.descendants((node) => {
-      if (node.isTextblock && node.childCount) known.set(node.textContent, node.content);
-    });
-  }
+  if (!table) return { table: codeBlock!.create({ language: 'markdown' }, schema.text(markdown)), lostLinks: [] };
+  const drawn = original?.type === table ? original : null;
+  const unused = new Map<string, ProseMirrorNode>();
+  drawn?.forEach((row, _rowPos, at) => row.forEach((cell, _cellPos, column) => void unused.set(`${at} ${column}`, cell.firstChild!)));
   const rows = tableCells(markdown);
   const width = Math.max(...rows.map((row) => row.length));
-  return table.create(
-    null,
-    rows.map((row, at) =>
-      tableRow!.create(
-        null,
-        Array.from({ length: width }, (_, column) => {
-          const written = row[column] ?? '';
-          return (at === 0 ? tableHeader! : tableCell!).create(null, paragraph!.create(null, known.get(written) ?? (written ? schema.text(written) : null)));
-        }),
+  const written = rows.map((row) => Array.from({ length: width }, (_, column) => row[column] ?? ''));
+  const taken = new Map<string, Fragment>();
+  const take = (at: number, column: number, key: string | undefined) => {
+    if (key === undefined) return;
+    taken.set(`${at} ${column}`, unused.get(key)!.content);
+    unused.delete(key);
+  };
+  written.forEach((row, at) => row.forEach((text, column) => unused.get(`${at} ${column}`)?.textContent === text && take(at, column, `${at} ${column}`)));
+  written.forEach((row, at) =>
+    row.forEach((text, column) => {
+      if (text && !taken.has(`${at} ${column}`)) take(at, column, [...unused].find(([, line]) => line.textContent === text)?.[0]);
+    }),
+  );
+  const headers = drawn ? drawn.firstChild!.content.content : [];
+  const delimiters = markdown.split('\n')[1]!.replace(/^\s*\||\|\s*$/g, '').split('|');
+  const aligned = written[0]!.map((text, column) => {
+    const same = headers.find((cell) => cell.textContent === text) ?? (headers.length === width ? headers[column] : undefined);
+    return alignOf(delimiters[column]?.trim() ?? '') ?? (same?.attrs.align as Align | undefined) ?? null;
+  });
+  return {
+    table: table.create(
+      null,
+      written.map((row, at) =>
+        tableRow!.create(
+          null,
+          row.map((text, column) =>
+            (at === 0 ? tableHeader! : tableCell!).create({ align: aligned[column] }, paragraph!.create(null, taken.get(`${at} ${column}`) ?? (text ? schema.text(text) : null))),
+          ),
+        ),
       ),
     ),
-  );
+    lostLinks: [...unused.values()].flatMap((line) => linksIn(line.content)),
+  };
 }
 
 /** What the answer leaves out of the range: the text of each link, each table's header, and the address of each link. */
@@ -432,8 +479,9 @@ export function leftOut(state: EditorState, range: Range, answer: string, shape:
     );
   }
   if (inCode(doc, range)) return leftOutOf([], []);
-  const { blocks, leftOut: sources } = blocksOf(state, range, answer);
-  return leftOutOf(carriedOver(state, range, linesIn(blocks), sharedMarks(doc, range), startsInCode(doc, range)).leftOut, sources);
+  const { blocks, leftOut: sources, lostLinks } = blocksOf(state, range, answer);
+  const { leftOut: links } = carriedOver(state, range, linesIn(blocks), sharedMarks(doc, range), startsInCode(doc, range));
+  return leftOutOf([...links, ...lostLinks], sources);
 }
 
 const linesIn = (blocks: Block[]) => blocks.flatMap((block) => ('line' in block ? [block.line] : []));

@@ -394,7 +394,6 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
   );
 }
 
-/** Opens the prompt ⌘J opens, on the selected text. */
 const tableItems: [label: string, command: TableCommand][] = [
   ['Add row above', 'addRowBefore'],
   ['Add row below', 'addRowAfter'],
@@ -434,6 +433,7 @@ function TableTool({ editor, disabled }: { editor: Editor; disabled: boolean }) 
   );
 }
 
+/** Opens the prompt ⌘J opens, on the selected text. */
 function AskAiTool({ editor, disabled }: { editor: Editor; disabled: boolean }) {
   const online = useOnline();
   const selected = useEditorState({ editor, selector: ({ editor: current }) => askable(current.state) !== null });
