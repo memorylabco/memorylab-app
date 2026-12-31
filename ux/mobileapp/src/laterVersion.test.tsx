@@ -52,6 +52,18 @@ test('with no update yet, it says so and looks again when asked', async () => {
   expect(await screen.findByRole('button', { name: 'Open the update' })).toBeVisible();
 });
 
+test('when the update is withdrawn as it is downloaded, it says there is none and looks again when asked', async () => {
+  Object.assign(updates, { available: true, withdrawn: true });
+  await openApp();
+  expect(await screen.findByText(/There isn’t one for this phone yet/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Open the update' })).toBeNull();
+
+  updates.withdrawn = false;
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByRole('button', { name: 'Open the update' })).toBeVisible();
+});
+
 test('offline, it asks for a connection and looks again when asked', async () => {
   Object.assign(updates, { available: true, offline: true });
   await openApp();

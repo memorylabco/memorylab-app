@@ -85,8 +85,9 @@ export const secureStoreHolds = (text: string) => [...secureStore.values()].some
 
 // --- expo-updates --------------------------------------------------------------
 
-// The update the server has for this app, if any, and what the phone did about it.
-export const updates = { enabled: true, offline: false, available: false, downloaded: false, restarted: false, reloadFails: false };
+// The update the server has for this app, if any, which it can withdraw once found, and what the phone did about it.
+const noUpdates = { enabled: true, offline: false, available: false, withdrawn: false, downloaded: false, restarted: false, reloadFails: false };
+export const updates = { ...noUpdates };
 
 export const fakeUpdates = {
   get isEnabled() {
@@ -98,8 +99,8 @@ export const fakeUpdates = {
   },
   fetchUpdateAsync: async () => {
     if (updates.offline) throw new Error('Failed to download the update');
-    updates.downloaded = updates.available;
-    return { isNew: updates.available, isRollBackToEmbedded: false };
+    updates.downloaded = updates.available && !updates.withdrawn;
+    return { isNew: updates.downloaded, isRollBackToEmbedded: false };
   },
   reloadAsync: async () => {
     if (updates.reloadFails) throw new Error('Could not reload application');
@@ -883,7 +884,7 @@ export function resetFakes() {
   secureStoreWrites.held = undefined;
   secureStoreWrites.failSets = false;
   secureStoreWrites.failDeletes = false;
-  Object.assign(updates, { enabled: true, offline: false, available: false, downloaded: false, restarted: false, reloadFails: false });
+  Object.assign(updates, noUpdates);
   google.cancels = false;
   google.fails = undefined;
   google.idToken = 'google-id-token';
