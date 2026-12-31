@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router';
 
+import { useAuth } from '../auth/AuthProvider';
+
 /** A visit to a screen, which going back returns to, with what the screen keeps for it by name. */
 export type Visit = { id: string; kept: Map<string, unknown> };
 
@@ -13,6 +15,11 @@ const newVisit = (id: string): Visit => ({ id, kept: new Map() });
 
 /** Keeps each visit while an account is signed in, so going back returns to the screen as it was left, scrolled as far. */
 export function KeepVisits() {
+  // Another account can be signed in over this one, with no sign-out between them.
+  return <VisitsOf key={useAuth().user?.id ?? ''} />;
+}
+
+function VisitsOf() {
   const { key, pathname, search } = useLocation();
   const type = useNavigationType();
   const address = pathname + search;
