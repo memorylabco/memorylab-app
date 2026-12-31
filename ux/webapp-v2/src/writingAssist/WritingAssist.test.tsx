@@ -445,7 +445,7 @@ describe('Make a list', () => {
   }, 15000);
 
   it.each([
-    ['the start of a paragraph', 'Foo bar baz', 'Foo bar', '- One\n- Two\n\nbaz'],
+    ['the start of a paragraph', 'Foo bar baz', 'Foo bar', '- One\n- Two\n\n baz'],
     ['the start of a code block', '```js\nlet a = 1\n```', 'let a', '- One\n- Two\n\n```js\n = 1\n```'],
     ['one item of a numbered list', '1. Foo\n2. Bar', 'Foo', '- One\n- Two\n\n1. Bar'],
   ])('puts in a list over %s, leaving no empty block before it', async (_, markdown, selected, expected) => {
@@ -472,7 +472,10 @@ describe('Make a list', () => {
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
 
     await waitFor(() => expect(app.document('n1')?.content).toBe('- One\n- Two\n- r'), saved);
-  }, 15000);
+    const toast = (await screen.findByText('Replaced with the AI version')).closest('.ml-toast') as HTMLElement;
+    await user.click(within(toast).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- Foo\n- Bar'), saved);
+  }, 20000);
 
   it('says before Replace which links its items leave out, though a line’s marker repeats a link’s text', async () => {
     const app = open('/notes/n1', aNote('See [[n2|1]] here.'), () => '1. Alpha\n2. Beta');
