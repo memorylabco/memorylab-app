@@ -59,6 +59,15 @@
   background: var(--color-background);
 }
 
+/* What the keyboard moves to stops clear of the bar held at the top. */
+.note-screen :is(.note-details, .page-sub-pages) :is(a, button, input, textarea) {
+  scroll-margin-top: 72px;
+}
+
+.note-screen:has(.note-conflict) :is(.note-details, .page-sub-pages) :is(a, button, input, textarea) {
+  scroll-margin-top: 240px;
+}
+
 .note-tools {
   display: flex;
   flex-wrap: wrap;
