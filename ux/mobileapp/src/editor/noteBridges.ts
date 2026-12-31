@@ -66,6 +66,11 @@ export const DictationBridge = new BridgeExtension<object, DictationEditorInstan
   }),
 });
 
+/** What the page sends when a link to a note is tapped. */
+export const openNoteLink = 'open-note-link';
+
+export type TappedNoteLink = { noteId: string; title: string };
+
 type NoteLinkMessage = { type: 'insert-note-link'; payload: { noteId: string; title: string } };
 
 export type NoteLinkEditorInstance = { insertNoteLink: (noteId: string, title: string) => void };
