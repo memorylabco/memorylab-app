@@ -12,8 +12,10 @@ export function SyncAccount() {
   useEffect(() => {
     if (!user) return storage.setAccount(null);
     let current = true;
+    // The answer can take until after a later sign-out, which this sign-in mustn't undo.
+    const since = Date.now();
     void clearLeftBehind(storage).then(() => {
-      if (current) storage.setAccount(user);
+      if (current) storage.setAccount(user, since);
     });
     return () => {
       current = false;

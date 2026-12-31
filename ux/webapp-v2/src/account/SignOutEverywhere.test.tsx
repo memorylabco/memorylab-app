@@ -23,6 +23,7 @@ const write: Record<string, (userId: string) => unknown> = {
   'a note': (userId) => writeDraft(userId, 'n1', text('A note')),
   'a page': (userId) => writeDraft(userId, 'p1', { ...text('A page'), page: { parentId: null } }),
   'a flashcard': (userId) => keepForm(userId, 'n1', 'card', { kind: 'flashcard', card: { front: 'Why?', back: 'Because.' } }),
+  'extracted notes': (userId) => keepForm(userId, 'p1', 'extracted-notes', { from: 'page', drafts: [{ id: 'd1', title: 'A draft', content: 'x' }] }),
   'a suggested deck': (userId) => saveSuggestion(userId, 'n1', { hash: 'h', deckId: 'cells' }, new Set(['n1'])),
 };
 const kinds = Object.keys(write);
