@@ -39,7 +39,11 @@ function model(...calls: Call[]) {
   network.model = (preset) => (preset === 'thread-title' ? 'Tidying up' : '');
   network.agent = (request) => {
     asked.push(request);
-    return request.messages.at(-1)!.content === 'Tidy up' ? { toolCalls: toolCalls(calls) } : { tokens: ['Done.'] };
+    const last = request.messages.at(-1)!;
+    const rewritten = calls.find(([, args]) => args.content !== undefined);
+    // A note's text is changed only once the whole of it has been read.
+    if (last.content === 'Tidy up' && rewritten) return { toolCalls: [{ id: 'read', name: 'get_notes_by_id', arguments: JSON.stringify({ noteId: rewritten[1].id }) }] };
+    return last.content === 'Tidy up' || last.toolCallId === 'read' ? { toolCalls: toolCalls(calls) } : { tokens: ['Done.'] };
   };
 }
 
