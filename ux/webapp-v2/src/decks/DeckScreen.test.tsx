@@ -287,13 +287,15 @@ describe('a deck', () => {
     expect(snippet('Listed')).toBe('Listed text');
   });
 
-  it('shows the start of a note without the marks around one letter, or around words on two lines', async () => {
+  it('shows the start of a note without the marks around one letter, words on two lines or a link by reference', async () => {
     home.note('ir', { title: 'Verbs', content: 'a form of *ir* plus *a* plus an infinitive. *Voy a estudiar esta noche*', topicId: 'cells' });
     home.note('two', { title: 'Wrapped', content: '**Two lines\nof one paragraph**\n\nMore.', topicId: 'cells' });
+    home.note('cited', { title: 'Cited', content: '[The source][1] says so.\n\nMore.\n\n[1]: https://example.org', topicId: 'cells' });
     await openDeck('cells');
-    await waitFor(() => expect(rows()).toHaveLength(2));
+    await waitFor(() => expect(rows()).toHaveLength(3));
 
     const snippet = (title: string) => rows().find((cells) => cells[0]!.startsWith(title))![0]!.slice(title.length);
+    expect(snippet('Cited')).toBe('The source says so.');
     expect(snippet('Verbs')).toBe('a form of ir plus a plus an infinitive. Voy a estudiar esta noche');
     expect(snippet('Wrapped')).toBe('Two lines of one paragraph');
   });

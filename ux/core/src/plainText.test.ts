@@ -66,6 +66,7 @@ describe('emphasis', () => {
     ['**[a *b* c](https://example.com)**', 'a b c'],
     ['**two lines\nof one paragraph**', 'two lines of one paragraph'],
     ['[[n1|**bold** name]]', 'bold name'],
+    ['[[n1||x| of a set]] and [[|n1]]', '|x| of a set and [[|n1]]'],
     ['C\\+\\+ is ++not++ C', 'C++ is not C'],
     ['a*b, 5 * 3 * 2 and * alone', 'a*b, 5 * 3 * 2 and * alone'],
   ])('%s loses its marks', (markdown, text) => {
@@ -88,6 +89,10 @@ describe('links', () => {
   });
 });
 
+it('shows a note link by its name, however long', () => {
+  expect(plainText(`[[n1|${'x'.repeat(5000)}]]`)).toBe('x'.repeat(5000));
+});
+
 describe('blocks', () => {
   it.each([
     ['a quote in a quote, and a list in one', '> > deep\n>\n> - item', 'deep\nitem'],
@@ -107,10 +112,11 @@ describe('markdown cut short', () => {
     ['See [[f7a3b2c1-4a5b-4c6d|Spanish Gra', 'See Spanish Gra'],
     ['See [[f7a3b2c1-4a5b-4c6d|Spanish Grammar]', 'See Spanish Grammar'],
     ['See [the guide](https://exam', 'See the guide'],
-    ['See [the gui', 'See the gui'],
+    ['Hello![[f7a3b2c1-4a5b-4c6d|Na', 'Hello!Na'],
     ['A **bold phra', 'A bold phra'],
     ['A **bold phrase*', 'A bold phrase'],
-    ['An ~~old and *new', 'An old and new'],
+    ['An ~~old and **new', 'An old and new'],
+    ['This is ++underlined+', 'This is underlined'],
     ['Escaped \\', 'Escaped'],
     ['An ++underlined wor', 'An underlined wor'],
     ['# A **bold head', 'A bold head'],
@@ -118,7 +124,12 @@ describe('markdown cut short', () => {
     expect(cut(markdown)).toBe(text);
   });
 
-  it('keeps marks that open nothing', () => {
-    expect(cut('2 * 3 = 6, snake_case and a - b')).toBe('2 * 3 = 6, snake_case and a - b');
+  it.each([
+    ['2 * 3 = 6, snake_case and a - b'],
+    ['Learn C++: then the rest'],
+    ['It costs ~50 dollars, *see below, and [sic is not a link'],
+    ['The ` mark and _private names'],
+  ])('%s keeps marks that were not cut from anything', (markdown) => {
+    expect(cut(markdown)).toBe(markdown);
   });
 });
