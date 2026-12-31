@@ -101,3 +101,31 @@ test('a request in flight ends cleanly when the connection drops, and Study AI i
   await ask(tab.page, 'What do mitochondria do?');
   await expect(panel(tab.page)).toContainText('They make ATP.');
 });
+
+test('a table wider than the panel scrolls inside it, by keyboard too, and a formula is drawn', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.holds();
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  const panel = tab.page.getByRole('complementary', { name: 'Study AI' });
+  const box = panel.getByRole('textbox', { name: 'Ask Study AI' });
+  await expect(box).toBeEnabled({ timeout: 15_000 });
+  const row = (cell: string) => `| ${Array.from({ length: 8 }, (_, i) => `${cell} ${i + 1}`).join(' | ')} |`;
+  ai.reply(`${row('Column')}\n|${' --- |'.repeat(8)}\n${row('Value')}\n\n\\[ x = \\frac{1}{2} \\]`);
+  await box.fill('Compare them');
+  await panel.getByRole('button', { name: 'Send' }).click();
+
+  const table = panel.getByRole('table');
+  await expect(table).toBeVisible({ timeout: 15_000 });
+  await expect(panel.locator('.katex-html .mfrac')).toBeVisible();
+  const width = await panel.evaluate((element) => [element.scrollWidth, element.clientWidth]);
+  expect(width[0]).toBe(width[1]);
+  const last = table.getByRole('columnheader', { name: 'Column 8' });
+  await expect(last).not.toBeInViewport();
+  await table.locator('..').focus();
+  await tab.page.keyboard.press('ArrowRight');
+  await expect.poll(() => table.locator('..').evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+});

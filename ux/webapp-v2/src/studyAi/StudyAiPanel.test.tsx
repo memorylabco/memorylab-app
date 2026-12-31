@@ -341,6 +341,22 @@ describe('tables, formulas and lists in an answer', () => {
     expect(answer.textContent).not.toMatch(/\\[[\]()]|\$/);
   });
 
+  it('keeps a formula holding a bar in its own cell, and prices in theirs', async () => {
+    const answer = await answered(
+      '| Name | Formula | Price ($)|Cost ($)|\n| --- | --- | --- | --- |\n| Elastic | $|E_d| > 1$ | $5 | $10 |\n| Given | \\(P(A|B)\\) | US$ | A$ |',
+    );
+
+    const cells = () => within(answer).getAllByRole('row').map((row) => [...row.children]);
+    await waitFor(() => expect(within(answer).getAllByRole('math')).toHaveLength(2));
+    expect(cells().map((row) => row.length)).toEqual([4, 4, 4]);
+    expect(cells().map((row) => row.slice(2).map((cell) => cell.textContent))).toEqual([
+      ['Price ($)', 'Cost ($)'],
+      ['$5', '$10'],
+      ['US$', 'A$'],
+    ]);
+    expect(cells().slice(1).map((row) => row[1]!.querySelector('annotation')!.textContent)).toEqual(['|E_d| > 1', 'P(A|B)']);
+  });
+
   it('leaves the formulas in the note beside it as the text its editor holds', async () => {
     openApp('/notes/force', (db, userId) => {
       createNote(db, userId, 'force', { title: 'Force', content: 'Force is $F_1$ here.\n\n$$ F = ma $$', tags: [], topicId: null });
