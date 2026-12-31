@@ -1,0 +1,39 @@
+import type { QuizScope } from '@memorylab/agent/quiz';
+import type { Href } from 'expo-router';
+
+/** The quiz screen on a scope. */
+export const quizOn = (scope: QuizScope): Href => ({ pathname: '/quiz', params: { scope: JSON.stringify(scope) } });
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+
+const isTextOrNone = (value: unknown) => value === undefined || isText(value);
+
+const isNamedNote = (note: any) => isText(note?.title) && isTextOrNone(note.id);
+
+function isScope(scope: any): scope is QuizScope {
+  if (scope?.total !== undefined && !Number.isInteger(scope.total)) return false;
+  switch (scope?.kind) {
+    case 'note':
+      return isText(scope.noteId);
+    case 'deck':
+      return isText(scope.deckId);
+    case 'page':
+      return isText(scope.pageId);
+    case 'selection':
+      return isText(scope.text) && isTextOrNone(scope.sourceId);
+    case 'notes':
+      return isText(scope.topic) && Array.isArray(scope.notes) && scope.notes.every(isNamedNote);
+    default:
+      return false;
+  }
+}
+
+/** The scope the quiz screen was opened on, or undefined when a link gave it none, or one it can't read. */
+export function scopeOf(param: string | undefined): QuizScope | undefined {
+  try {
+    const scope: unknown = JSON.parse(param ?? 'null');
+    return isScope(scope) ? scope : undefined;
+  } catch {
+    return undefined;
+  }
+}

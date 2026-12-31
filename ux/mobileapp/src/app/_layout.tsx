@@ -113,6 +113,7 @@ function Routes() {
             <Stack.Screen name="ai-mode" />
             <Stack.Screen name="longest-gap" />
             <Stack.Screen name="theme" />
+            <Stack.Screen name="quiz" options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="revision" options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="deck/[id]" />
             <Stack.Screen name="new-deck" options={{ presentation: 'modal' }} />

@@ -11,4 +11,5 @@ export { changedByLaterRelease, openDatabase, type Database } from './database';
 export * from './onboarding';
 export * from './relatedNotes';
 export * from './search';
+export * from './searchEverything';
 export { syncContent, type Request, type SyncOptions } from './sync';

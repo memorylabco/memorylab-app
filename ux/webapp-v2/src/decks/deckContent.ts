@@ -1,9 +1,8 @@
-import { editedAtOf, plainText, searchTerms } from '@memorylab/core';
+import { editedAtOf, plainText, searchTerms, topicPaths } from '@memorylab/core';
 import { columnsHoldWords, notesDueTodayByDeck, noteCountsByDeck, topics, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { and, eq } from 'drizzle-orm';
 
-import { topicPaths } from '../frame/topicPaths';
 
 /** The start of a note, as markdown, or as plain text when its first line is long. */
 export type Opening = { markdown: string } | { text: string };
