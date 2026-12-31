@@ -7,25 +7,29 @@ import { LogoMark } from '@/components/icons';
 import { fonts, useColors } from '@/theme';
 
 type StepProps = {
-  step: number;
-  of: number;
+  step?: number;
+  of?: number;
   onSkip?: () => void;
   actions: ReactNode;
   children: ReactNode;
 };
 
-/** One screen of onboarding: its step dots and "Skip setup" at the top, and its buttons at the bottom. */
-export function Step({ step, of, onSkip, actions, children }: StepProps) {
+/** One screen of onboarding: its step dots, if any, and "Skip setup" at the top, and its buttons at the bottom. */
+export function Step({ step = 0, of, onSkip, actions, children }: StepProps) {
   const colors = useColors();
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.column}>
         <View style={styles.top}>
-          <View accessible accessibilityLabel={`Step ${step} of ${of}`} style={styles.dots}>
-            {Array.from({ length: of }, (_, index) => (
-              <View key={index} style={[styles.dot, { backgroundColor: index < step ? colors.accent : colors.sunken }]} />
-            ))}
-          </View>
+          {of ? (
+            <View accessible accessibilityLabel={`Step ${step} of ${of}`} style={styles.dots}>
+              {Array.from({ length: of }, (_, index) => (
+                <View key={index} style={[styles.dot, { backgroundColor: index < step ? colors.accent : colors.sunken }]} />
+              ))}
+            </View>
+          ) : (
+            <View />
+          )}
           {onSkip && (
             <Pressable accessibilityRole="button" hitSlop={12} onPress={onSkip}>
               <Text style={[styles.skip, { color: colors.secondary }]}>Skip setup</Text>

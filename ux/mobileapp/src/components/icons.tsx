@@ -157,6 +157,15 @@ export function FlameIcon({ color, size = 14 }: IconProps) {
   );
 }
 
+// Drawn in a 100 by 100 box.
+export const logoPaths = (
+  <>
+    <Path d="M14 64 A36 36 0 0 1 86 58 Q86 76 76 88" />
+    <Path d="M27 64 A23 23 0 0 1 73 60 Q73 76 76 88" />
+    <Path d="M40 64 A10 10 0 0 1 60 62 Q62 76 76 88" />
+  </>
+);
+
 export function LogoMark({ size = 32 }: { size?: number }) {
   return (
     <View
@@ -179,9 +188,7 @@ export function LogoMark({ size = 32 }: { size?: number }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <Path d="M14 64 A36 36 0 0 1 86 58 Q86 76 76 88" />
-        <Path d="M27 64 A23 23 0 0 1 73 60 Q73 76 76 88" />
-        <Path d="M40 64 A10 10 0 0 1 60 62 Q62 76 76 88" />
+        {logoPaths}
       </Svg>
     </View>
   );

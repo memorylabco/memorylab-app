@@ -13,8 +13,10 @@ import { useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import { ModeChoices } from '@/onboarding/ModeChoices';
+import { ReminderStep } from '@/onboarding/ReminderStep';
 import { SubjectPicker, subjects } from '@/onboarding/SubjectPicker';
 import { Features, Heading, Hint, PrimaryButton, SecondaryButton, Step, type Feature } from '@/onboarding/ui';
+import { useMarkReminderOffered, useReminderOffered } from '@/reminders/reminderOffered';
 import { appDatabase } from '@/storage/appDatabase';
 import { useUserId, useWrite, type Change } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -67,8 +69,13 @@ export default function OnboardingScreen() {
   const colors = useColors();
   const userId = useUserId();
   const write = useWrite();
+  const offered = useReminderOffered();
+  const markOffered = useMarkReminderOffered();
   // Read once, as making decks changes which steps apply.
-  const [{ steps, notes, decks }] = useState(() => onboardingSteps(appDatabase(), userId));
+  const [{ steps, notes, decks }] = useState(() => {
+    const read = onboardingSteps(appDatabase(), userId);
+    return { ...read, steps: offered ? read.steps : [...read.steps, 'reminder' as const] };
+  });
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState<AiMode>(() => onboardingMode(appDatabase(), userId));
   const [own, setOwn] = useState<string[]>([]);
@@ -77,7 +84,7 @@ export default function OnboardingScreen() {
   // Each subject keeps its deck's id, so a second tap of "Create" makes no second deck.
   const deckIds = useRef(new Map<string, string>());
 
-  const step: OnboardingStep = steps[index];
+  const step: OnboardingStep | 'reminder' = steps[index];
   const shown = [...own, ...subjects];
   // One write, as a second change to the settings in the same millisecond can lose to the push of the first.
   const next = (save?: Change<unknown>) => {
@@ -92,7 +99,10 @@ export default function OnboardingScreen() {
     if (steps[index + 1] === 'mode') setMode(onboardingMode(appDatabase(), userId));
     setIndex(index + 1);
   };
-  const skip = () => write(skipOnboarding);
+  const skip = () => {
+    markOffered();
+    write(skipOnboarding);
+  };
   const dots = { step: index + 1, of: steps.length };
 
   const toggle = (subject: string) =>
@@ -161,6 +171,8 @@ export default function OnboardingScreen() {
       </Step>
     );
   }
+
+  if (step === 'reminder') return <ReminderStep {...dots} onAnswer={() => next()} />;
 
   return (
     <Step

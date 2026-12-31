@@ -11,6 +11,7 @@ import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
 import { useOnboardingCompleted } from '@/onboarding/useOnboardingCompleted';
 import { DailyReminders } from '@/reminders/dailyReminder';
+import { ReminderOfferProvider, useOfferedIn, useReminderOfferStore } from '@/reminders/reminderOffered';
 import { openAppDatabase } from '@/storage/appDatabase';
 import { ContentSync } from '@/sync/useContentSync';
 import { useFirstSyncFinished } from '@/sync/useFirstSync';
@@ -54,11 +55,15 @@ function Routes() {
   const [database, setDatabase] = useState<'opening' | 'ready' | Error>('opening');
   // Drawing before the theme is applied would flash the phone's appearance.
   const theme = useThemeChoice();
-  const ready = (fontsLoaded || fontError != null) && database !== 'opening' && status !== 'loading' && theme !== undefined;
+  const reminderOffer = useReminderOfferStore();
+  const reminderOffered = useOfferedIn(reminderOffer);
+  const ready =
+    (fontsLoaded || fontError != null) && database !== 'opening' && status !== 'loading' && theme !== undefined && reminderOffered !== undefined;
   const firstSynced = useFirstSyncFinished(database === 'ready' ? user?.id : undefined);
   const onboarded = useOnboardingCompleted(database === 'ready' && firstSynced ? user?.id : undefined);
   // Each stage after signing in opens only once the one before it has finished.
-  const stage = status !== 'signedIn' ? 'signedOut' : !firstSynced ? 'firstSync' : !onboarded ? 'onboarding' : 'app';
+  const stage =
+    status !== 'signedIn' ? 'signedOut' : !firstSynced ? 'firstSync' : !onboarded ? 'onboarding' : !reminderOffered ? 'reminder' : 'app';
 
   useEffect(() => {
     openAppDatabase().then(
@@ -87,42 +92,47 @@ function Routes() {
   }
 
   return (
-    <ThemeProvider value={navigationTheme(scheme)}>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={stage === 'app'}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="capture" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="study-ai" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="delete-account" />
-          <Stack.Screen name="dictation-language" />
-          <Stack.Screen name="notes-per-session" />
-          <Stack.Screen name="target-recall" />
-          <Stack.Screen name="ai-mode" />
-          <Stack.Screen name="longest-gap" />
-          <Stack.Screen name="theme" />
-          <Stack.Screen name="revision" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="deck/[id]" />
-          <Stack.Screen name="new-deck" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="search" options={{ animation: 'fade' }} />
-          <Stack.Screen name="all-notes" />
-          <Stack.Screen name="note/[id]" dangerouslySingular />
-          <Stack.Screen name="connect/[id]" options={{ presentation: 'modal' }} />
-        </Stack.Protected>
-        <Stack.Protected guard={stage === 'onboarding'}>
-          <Stack.Screen name="onboarding" />
-        </Stack.Protected>
-        <Stack.Protected guard={stage === 'firstSync'}>
-          <Stack.Screen name="first-sync" />
-        </Stack.Protected>
-        <Stack.Protected guard={stage === 'signedOut'}>
-          <Stack.Screen name="sign-in" />
-          <Stack.Screen name="email-sign-in" />
-          <Stack.Screen name="email-link" />
-        </Stack.Protected>
-      </Stack>
-      {status === 'signedIn' && <ContentSync />}
-      <DailyReminders />
-      <StatusBar style="auto" />
-    </ThemeProvider>
+    <ReminderOfferProvider value={reminderOffer}>
+      <ThemeProvider value={navigationTheme(scheme)}>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Protected guard={stage === 'app'}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="capture" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="study-ai" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="delete-account" />
+            <Stack.Screen name="dictation-language" />
+            <Stack.Screen name="notes-per-session" />
+            <Stack.Screen name="target-recall" />
+            <Stack.Screen name="ai-mode" />
+            <Stack.Screen name="longest-gap" />
+            <Stack.Screen name="theme" />
+            <Stack.Screen name="revision" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="deck/[id]" />
+            <Stack.Screen name="new-deck" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="search" options={{ animation: 'fade' }} />
+            <Stack.Screen name="all-notes" />
+            <Stack.Screen name="note/[id]" dangerouslySingular />
+            <Stack.Screen name="connect/[id]" options={{ presentation: 'modal' }} />
+          </Stack.Protected>
+          <Stack.Protected guard={stage === 'onboarding'}>
+            <Stack.Screen name="onboarding" />
+          </Stack.Protected>
+          <Stack.Protected guard={stage === 'reminder'}>
+            <Stack.Screen name="reminder" />
+          </Stack.Protected>
+          <Stack.Protected guard={stage === 'firstSync'}>
+            <Stack.Screen name="first-sync" />
+          </Stack.Protected>
+          <Stack.Protected guard={stage === 'signedOut'}>
+            <Stack.Screen name="sign-in" />
+            <Stack.Screen name="email-sign-in" />
+            <Stack.Screen name="email-link" />
+          </Stack.Protected>
+        </Stack>
+        {status === 'signedIn' && <ContentSync />}
+        <DailyReminders />
+        <StatusBar style="auto" />
+      </ThemeProvider>
+    </ReminderOfferProvider>
   );
 }

@@ -21,7 +21,7 @@ const comingDays = 7;
 const channelId = 'daily-reminder';
 const revise = '/revise';
 
-async function readReminder(): Promise<DailyReminder> {
+export async function readReminder(): Promise<DailyReminder> {
   const stored = await SecureStore.getItemAsync(key);
   return stored ? { ...defaultReminder, ...JSON.parse(stored) } : defaultReminder;
 }
