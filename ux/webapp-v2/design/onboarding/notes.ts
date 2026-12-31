@@ -15,7 +15,8 @@ export const rules: { title: string; points: string[] }[] = [
       'Notes from the old Memory Lab (W3): only in a browser where v1 left notes that never reached the account.',
       'Welcome (W4, P3) if the account has no notes; What’s changed in v2 (W5, P4) if it has. Never both.',
       'What are you learning? (W7, P6): only if the account is empty, with no notes, decks or pages.',
-      'Daily reminder (P7, P9): on the phone only, once per phone. The step dots count only the steps this person sees.',
+      'Daily reminder (P7, P9): on the phone only, once per phone.',
+      'The step dots count only the steps this person sees. The board draws each frame once, so its dots are an example: W4, W6 and W7 and P3, P5, P6 and P7 count an empty account’s steps, and W5 and P4 an account with notes. P8 keeps the dots of the screen under it, or none under P9.',
     ],
   },
   {
@@ -43,7 +44,7 @@ export const rules: { title: string; points: string[] }[] = [
   {
     title: 'Permissions',
     points: [
-      'Notifications: asked only after “Remind me at 8:00 am” (P8). “Not now” asks nothing. Refused, the reminder stays off, and Profile shows its notice to allow them in Settings, as today.',
+      'Notifications: asked only after “Remind me at 8:00 am” (P8). “Not now” asks nothing. Refused, the reminder stays off and Profile shows it off. Profile’s notice to allow notifications in Settings shows once the person turns the reminder on there, as today.',
       'Microphone and speech recognition: not in onboarding. iOS asks on the first tap of the microphone (P10), with the app’s own lines. Android asks at the same moments, in its own dialogs.',
       'The phone app reaches the App Store and Google Play with v2’s launch, so Welcome (W4) and What’s changed (W5) on the web link to both.',
     ],
