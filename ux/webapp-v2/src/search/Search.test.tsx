@@ -346,7 +346,7 @@ describe('⌘K search', () => {
 
     await user.keyboard('inner membrane');
 
-    const notes = await within(search()).findByRole('group', { name: 'Notes · 2' });
+    const notes = await within(search()).findByRole('group', { name: 'Notes · 3' });
     expect(within(notes).getAllByRole('option')[0]).toHaveTextContent(/^Organelles/);
     const pages = within(search()).getByRole('group', { name: 'Pages · 2' });
     expect(within(pages).getAllByRole('option')[0]).toHaveTextContent(/^Reading/);

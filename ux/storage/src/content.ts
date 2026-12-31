@@ -5,6 +5,7 @@ import {
   mergedNote,
   mergedNotes,
   sameWriting,
+  searchTerms,
   rateNote,
   reviewDay,
   reviewDayType,
@@ -17,11 +18,12 @@ import {
   type SavedReview,
   type SchedulingSettings,
 } from '@memorylab/core';
-import { and, count, eq, inArray, isNull, lt, lte, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, lt, lte, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 
 import type { Database } from './database';
 import { agentCheckpoints, agentCheckpointWrites, content, syncCheckpoints } from './schema';
+import { bestFirst, columnsHoldWords } from './search';
 
 export type NewDocument = Pick<ContentDocument, 'id' | 'userId' | 'contentType'> & Record<string, unknown>;
 
@@ -325,27 +327,53 @@ export function noteCountsByDeck(db: Database, userId: string): DeckCount[] {
   return countByDeck(db, userId, isNote);
 }
 
-// instr, unlike LIKE, gives % and _ no meaning.
-const contains = (column: SQLWrapper, text: string) => ne(sql`instr(${column}, ${text})`, 0);
+// Among equal matches, the latest edited comes first.
+const latestEdited = [desc(sql`json_extract(${content.document}, '$.updatedAt')`), asc(content.id)];
 
-// Matches the raw markdown, as the web's search does.
+const noteText = [content.titleLower, content.contentLower];
+const flashcardText = [content.frontLower, content.backLower];
+const clozeText = [content.clozeLower];
+
+/**
+ * The notes that hold every word of the query, best matches first. A note is matched on its raw markdown, as the web's
+ * search does, and on its cards for the words the rest of it lacks: searchCards lists a card that holds every word.
+ */
 export function searchNotes(db: Database, userId: string, query: string): ContentDocument[] {
-  const text = query.trim().toLowerCase();
-  if (!text) return allNotes(db, userId);
-  return documents(db, userId, ...isNote, or(contains(content.titleLower, text), contains(content.contentLower, text))!);
+  const terms = searchTerms(query);
+  if (!terms.phrase) return allNotes(db, userId);
+  const withCards =
+    terms.words.length > 1
+      ? and(
+          columnsHoldWords([...noteText, ...flashcardText, ...clozeText], terms),
+          sql`${columnsHoldWords(flashcardText, terms)} is not true`,
+          sql`${columnsHoldWords(clozeText, terms)} is not true`,
+        )
+      : undefined;
+  return matching(db, userId, [...isNote, or(columnsHoldWords(noteText, terms), withCards)!], bestFirst(content.titleLower, noteText, terms));
+}
+
+function matching(db: Database, userId: string, conditions: SQL[], best: SQL[]) {
+  return db
+    .select({ document: content.document })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.deleted, false), ...conditions))
+    .orderBy(...best, ...latestEdited)
+    .all()
+    .map((row) => row.document);
 }
 
 export type CardMatch = { note: ContentDocument; card: 'flashcard' | 'cloze' };
 
 export function searchCards(db: Database, userId: string, query: string): CardMatch[] {
-  const text = query.trim().toLowerCase();
-  if (!text) return [];
-  const flashcard = or(contains(content.frontLower, text), contains(content.backLower, text))!;
-  const cloze = contains(content.clozeLower, text);
+  const terms = searchTerms(query);
+  if (!terms.phrase) return [];
+  const flashcard = columnsHoldWords(flashcardText, terms);
+  const cloze = columnsHoldWords(clozeText, terms);
   return db
-    .select({ note: content.document, flashcard, cloze })
+    .select({ note: content.document, flashcard: sql<number>`${flashcard}`, cloze: sql<number>`${cloze}` })
     .from(content)
     .where(and(eq(content.userId, userId), eq(content.deleted, false), ...isNote, or(flashcard, cloze)))
+    .orderBy(...bestFirst(content.frontLower, [...flashcardText, ...clozeText], terms), ...latestEdited)
     .all()
     .flatMap((row): CardMatch[] => [
       ...(row.flashcard ? [{ note: row.note, card: 'flashcard' as const }] : []),
@@ -368,9 +396,10 @@ export function noteCounts(db: Database, userId: string, deckIds: string[]): Map
 const isActiveDeck = [eq(content.contentType, 'deck'), eq(content.archived, false)];
 
 export function searchDecks(db: Database, userId: string, query: string): ContentDocument[] {
-  const text = query.trim().toLowerCase();
-  if (!text) return [];
-  return documents(db, userId, ...isActiveDeck, contains(content.titleLower, text));
+  const terms = searchTerms(query);
+  if (!terms.phrase) return [];
+  const title = [content.titleLower];
+  return matching(db, userId, [...isActiveDeck, columnsHoldWords(title, terms)], bestFirst(content.titleLower, title, terms));
 }
 
 export function decks(db: Database, userId: string): ContentDocument[] {

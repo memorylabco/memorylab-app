@@ -1,17 +1,21 @@
-import { fold, stripNoteLinks, type ContentDocument } from '@memorylab/core';
+import { fold, holdsWords, searchTerms, stripNoteLinks, type ContentDocument } from '@memorylab/core';
 
 export const noteTitle = (note: ContentDocument) =>
   typeof note.title === 'string' && note.title.trim() ? note.title : 'Untitled note';
 
 const newestFirst = (a: ContentDocument, b: ContentDocument) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
 
-/** The notes whose titles hold the query, those starting with it first, then the newest; every note, newest first, for none. */
+/**
+ * The notes whose titles hold every word of the query: those starting with it first, then those holding it as typed,
+ * then the newest. Every note, newest first, for none.
+ */
 export function titleMatches(notes: ContentDocument[], query: string, limit: number): ContentDocument[] {
-  const wanted = fold(query.trim());
+  const terms = searchTerms(query, fold);
   return notes
-    .map((note) => ({ note, at: fold(noteTitle(note)).indexOf(wanted) }))
-    .filter(({ at }) => at >= 0)
-    .sort((a, b) => Number(b.at === 0) - Number(a.at === 0) || newestFirst(a.note, b.note))
+    .map((note) => ({ note, title: fold(noteTitle(note)) }))
+    .filter(({ title }) => holdsWords(title, terms))
+    .map(({ note, title }) => ({ note, rank: title.startsWith(terms.phrase) ? 2 : Number(title.includes(terms.phrase)) }))
+    .sort((a, b) => b.rank - a.rank || newestFirst(a.note, b.note))
     .slice(0, limit)
     .map(({ note }) => note);
 }

@@ -1,7 +1,17 @@
-import { pageContentText, pagePlainText, type ContentDocument } from '@memorylab/core';
-import { topics, type Database } from '@memorylab/storage';
+import {
+  holdsWords,
+  pageContentText,
+  pagePlainText,
+  searchRank,
+  searchRanges,
+  searchTerms,
+  searchText,
+  type ContentDocument,
+  type SearchTerms,
+} from '@memorylab/core';
+import { bestFirst, columnsHoldWords, topics, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
-import { and, asc, desc, eq, inArray, ne, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 
 import { plainText } from '../decks/plainText';
 import { topicPaths } from '../frame/topicPaths';
@@ -33,70 +43,57 @@ const snippetLength = 160;
 const inView = 80;
 const before = 30;
 
-// instr, unlike LIKE, gives % and _ no meaning.
-const contains = (column: SQLWrapper, text: string) => ne(sql`instr(${column}, ${text})`, 0);
-
 const field = (path: string) => sql`json_extract(${content.document}, ${path})`;
 
 const titled = (title: unknown, fallback: string) => (typeof title === 'string' && title.trim() ? title : fallback);
 
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-/** The plain text around the first place `text` holds `query`, or its start. */
+/** The plain text around the first place `text` holds the query, or one of its words, or its start. */
 function snippetOf(text: string, query: string): string {
   const line = flat(text);
-  const lowered = line.toLowerCase();
-  // Lowering some letters changes the length, and then the index points elsewhere.
-  const at = lowered.length === line.length ? lowered.indexOf(query) : -1;
+  const { start: at, end } = searchRanges(line, query)[0] ?? { start: 0, end: 0 };
   let start = 0;
-  if (at + query.length > inView) {
+  if (end > inView) {
     const space = line.lastIndexOf(' ', at - before);
     // A long word, such as a link, would leave the match past the snippet's end.
-    const fits = space > 0 && at + query.length - (space + 1) <= snippetLength - before;
+    const fits = space > 0 && end - (space + 1) <= snippetLength - before;
     start = fits ? space + 1 : Math.max(0, at - before);
   }
   const cut = line.slice(start, start + snippetLength);
   return `${start > 0 ? '…' : ''}${cut}${start + snippetLength < line.length ? '…' : ''}`;
 }
 
-const holds = (text: string, query: string) => text.toLowerCase().includes(query);
-
 const clozeText = (text: string) => text.replace(/\{\{([^}]+)\}\}/g, '$1');
 
-/** The text of a note to show: its content, or the card that matched when the content didn't. */
-function noteSnippet(note: ContentDocument, query: string): string {
+/** The text of a note to show: the first of its content and its cards to hold the query, or else all of its words, or else one. */
+function noteSnippet(note: ContentDocument, terms: SearchTerms): string {
   const body = plainText(typeof note.content === 'string' ? note.content : '');
   const cards = [note.flashcard?.front, note.flashcard?.back, typeof note.cloze?.text === 'string' ? clozeText(note.cloze.text) : undefined]
     .filter((text): text is string => typeof text === 'string')
     .map(plainText);
-  const card = cards.find((text) => holds(text, query));
-  return snippetOf(!holds(body, query) && card ? card : body, query);
+  const texts = [body, ...cards].map((text) => ({ text, compared: searchText(flat(text)) }));
+  const best =
+    texts.find(({ compared }) => compared.includes(terms.phrase)) ??
+    texts.find(({ compared }) => holdsWords(compared, terms)) ??
+    texts.find(({ compared }) => terms.words.some((word) => compared.includes(word)));
+  return snippetOf(best?.text ?? body, terms.phrase);
 }
 
 const isNotDeleted = (userId: string, contentType: string) =>
   and(eq(content.userId, userId), eq(content.deleted, false), eq(content.contentType, contentType));
 
-// A title match first, then active before archived, then the latest edited.
-const ranked = (inTitle: SQL) => [desc(inTitle), asc(content.archived), desc(field('$.updatedAt')), asc(content.id)];
+// The best match first, then active before archived, then the latest edited.
+const ranked = (best: SQL[]) => [...best, asc(content.archived), desc(field('$.updatedAt')), asc(content.id)];
 
-function searchNotes(db: Database, userId: string, text: string, decks: Map<string, DeckInfo>): SearchGroup {
-  const inTitle = contains(content.titleLower, text);
+const noteColumns = [content.titleLower, content.contentLower, content.frontLower, content.backLower, content.clozeLower];
+
+function searchNotes(db: Database, userId: string, terms: SearchTerms, decks: Map<string, DeckInfo>): SearchGroup {
   const rows = db
     .select({ document: content.document, archived: content.archived, total: sql<number>`count(*) over ()` })
     .from(content)
-    .where(
-      and(
-        isNotDeleted(userId, 'note'),
-        or(
-          inTitle,
-          contains(content.contentLower, text),
-          contains(content.frontLower, text),
-          contains(content.backLower, text),
-          contains(content.clozeLower, text),
-        ),
-      ),
-    )
-    .orderBy(...ranked(inTitle))
+    .where(and(isNotDeleted(userId, 'note'), columnsHoldWords(noteColumns, terms)))
+    .orderBy(...ranked(bestFirst(content.titleLower, noteColumns, terms)))
     .limit(shown.notes)
     .all();
   return {
@@ -108,7 +105,7 @@ function searchNotes(db: Database, userId: string, text: string, decks: Map<stri
         id: note.id,
         title: titled(note.title, 'Untitled note'),
         context: deck?.title ?? '',
-        snippet: noteSnippet(note, text),
+        snippet: noteSnippet(note, terms),
         ...(deck?.color ? { color: deck.color } : {}),
         archived,
       };
@@ -129,13 +126,13 @@ function deckInfo(db: Database, userId: string): Map<string, DeckInfo> {
   );
 }
 
-function searchDecks(db: Database, userId: string, text: string, decks: Map<string, DeckInfo>): SearchGroup {
-  const inTitle = contains(content.titleLower, text);
+function searchDecks(db: Database, userId: string, terms: SearchTerms, decks: Map<string, DeckInfo>): SearchGroup {
+  const title = [content.titleLower];
   const rows = db
     .select({ id: content.id, topicId: content.topicId, archived: content.archived, total: sql<number>`count(*) over ()` })
     .from(content)
-    .where(and(isNotDeleted(userId, 'deck'), inTitle))
-    .orderBy(...ranked(inTitle))
+    .where(and(isNotDeleted(userId, 'deck'), columnsHoldWords(title, terms)))
+    .orderBy(...ranked(bestFirst(content.titleLower, title, terms)))
     .limit(shown.decks)
     .all();
   const paths = rows.some((row) => row.topicId) ? topicPaths(topics(db, userId)) : new Map<string, string[]>();
@@ -181,7 +178,7 @@ function pageText(pageContent: unknown): string {
 }
 
 // Every write in any tab reads search again, so each page's text is worked out again only once it changes.
-type PageText = { updatedAt: unknown; text: string; lowered: string };
+type PageText = { updatedAt: unknown; text: string; compared: string };
 const pageTextsByDatabase = new WeakMap<Database, Map<string, PageText>>();
 
 /** The text of each page, kept for the pages listed and no others. */
@@ -200,10 +197,10 @@ function textsOf(db: Database, userId: string, pages: { id: string; updatedAt: u
       .all();
     for (const { id, document: page } of rows) {
       const text = pageText(page.content);
-      pageTexts.set(key(id), { updatedAt: page.updatedAt, text, lowered: text.toLowerCase() });
+      pageTexts.set(key(id), { updatedAt: page.updatedAt, text, compared: searchText(text) });
     }
   }
-  return new Map(pages.map((page) => [page.id, pageTexts.get(key(page.id)) ?? { updatedAt: page.updatedAt, text: '', lowered: '' }]));
+  return new Map(pages.map((page) => [page.id, pageTexts.get(key(page.id)) ?? { updatedAt: page.updatedAt, text: '', compared: '' }]));
 }
 
 type PageRow = { id: string; title: unknown; parentId: unknown; archived: boolean; updatedAt: unknown };
@@ -221,7 +218,7 @@ function parentPath(byId: Map<string, PageRow>, page: PageRow): string {
 
 const updated = (value: unknown) => (typeof value === 'number' ? value : 0);
 
-function searchPages(db: Database, userId: string, text: string): SearchGroup {
+function searchPages(db: Database, userId: string, terms: SearchTerms): SearchGroup {
   const rows: PageRow[] = db
     .select({
       id: content.id,
@@ -234,12 +231,15 @@ function searchPages(db: Database, userId: string, text: string): SearchGroup {
     .where(isNotDeleted(userId, 'page'))
     .all();
   const texts = textsOf(db, userId, rows);
-  const inTitle = (page: PageRow) => typeof page.title === 'string' && holds(page.title, text);
   const matches = rows
-    .filter((page) => inTitle(page) || texts.get(page.id)!.lowered.includes(text))
+    .flatMap((page) => {
+      const title = typeof page.title === 'string' ? searchText(page.title) : '';
+      const rank = searchRank(title, texts.get(page.id)!.compared, terms);
+      return rank === undefined ? [] : [{ ...page, rank }];
+    })
     .sort(
       (a, b) =>
-        Number(inTitle(b)) - Number(inTitle(a)) ||
+        b.rank - a.rank ||
         Number(a.archived) - Number(b.archived) ||
         updated(b.updatedAt) - updated(a.updatedAt) ||
         (a.id < b.id ? -1 : 1),
@@ -252,7 +252,7 @@ function searchPages(db: Database, userId: string, text: string): SearchGroup {
       id: page.id,
       title: titled(page.title, 'Untitled page'),
       context: parentPath(byId, page),
-      snippet: snippetOf(texts.get(page.id)!.text, text),
+      snippet: snippetOf(texts.get(page.id)!.text, terms.phrase),
       archived: page.archived,
     })),
   };
@@ -261,17 +261,17 @@ function searchPages(db: Database, userId: string, text: string): SearchGroup {
 const none: SearchGroup = { total: 0, hits: [] };
 
 /**
- * The notes, decks and pages, archived ones too, whose title or text holds the query in any case, as much of each as
- * the dialog shows. A note matches on its markdown, as storage's search does, and a page on its text.
+ * The notes, decks and pages, archived ones too, that hold every word of the query, best matches first, as much of
+ * each as the dialog shows. A note matches on its markdown, as storage's search does, and a page on its text.
  */
 export function search(db: Database, userId: string, query: string): SearchResults {
-  const text = query.trim().toLowerCase();
-  if (!text) return { query, notes: none, decks: none, pages: none };
+  const terms = searchTerms(query);
+  if (!terms.phrase) return { query, notes: none, decks: none, pages: none };
   const decks = deckInfo(db, userId);
   return {
     query,
-    notes: searchNotes(db, userId, text, decks),
-    decks: searchDecks(db, userId, text, decks),
-    pages: searchPages(db, userId, text),
+    notes: searchNotes(db, userId, terms, decks),
+    decks: searchDecks(db, userId, terms, decks),
+    pages: searchPages(db, userId, terms),
   };
 }

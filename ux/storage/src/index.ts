@@ -8,4 +8,5 @@ export * from './merges';
 export { openDatabase, type Database } from './database';
 export * from './onboarding';
 export * from './relatedNotes';
+export * from './search';
 export { syncContent, type Request, type SyncOptions } from './sync';
