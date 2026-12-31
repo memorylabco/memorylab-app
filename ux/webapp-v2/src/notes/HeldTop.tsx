@@ -1,0 +1,81 @@
+import type { Editor } from '@tiptap/react';
+import { Component, createRef, type ReactNode } from 'react';
+
+const gap = 8;
+
+/** The room `HeldTop` takes over the editor's text, so that the caret is scrolled clear of it. */
+export const belowHeldTop = {
+  get top() {
+    return (document.querySelector<HTMLElement>('.note-held')?.offsetHeight ?? 0) + gap;
+  },
+  bottom: 5,
+  left: 0,
+  right: 0,
+};
+
+type Props = {
+  editor: Editor;
+  /** What says it isn't being saved, or null while it is. */
+  notice: ReactNode;
+  children: ReactNode;
+};
+
+/**
+ * A note's or page's tools, and what says it isn't being saved, held at the top of the window as its text scrolls. The
+ * line being typed stays where it is as the notice comes and goes, or moves only as far as it must to stay clear of it.
+ */
+export class HeldTop extends Component<Props> {
+  private readonly bar = createRef<HTMLDivElement>();
+
+  override getSnapshotBeforeUpdate() {
+    return this.textTop();
+  }
+
+  override componentDidUpdate(before: Props, _state: unknown, textTop: number) {
+    if (!before.notice === !this.props.notice) return;
+    // None where the browser has kept the text in place itself, as most do once the page has scrolled.
+    const moved = this.textTop() - textTop;
+    const target = this.scroller().scrollTop + moved;
+    this.makeRoom(target);
+    this.scroller().scrollTop = target;
+    const covered = this.bar.current!.getBoundingClientRect().bottom + gap - this.lineTop();
+    if (covered > 0) this.scroller().scrollBy(0, -covered);
+  }
+
+  override render() {
+    return (
+      <div ref={this.bar} className="note-held">
+        {/* First, so nothing that arrives later moves its buttons. */}
+        {this.props.notice}
+        {this.props.children}
+      </div>
+    );
+  }
+
+  private scroller() {
+    return this.bar.current!.closest('.session-edit-body') ?? document.scrollingElement!;
+  }
+
+  private textTop() {
+    return this.props.editor.view.dom.getBoundingClientRect().top;
+  }
+
+  /** The top of the line with the caret, in the text or in the title; below everything when neither has it. */
+  private lineTop() {
+    const { view } = this.props.editor;
+    if (view.hasFocus()) return view.coordsAtPos(view.state.selection.head).top;
+    const title = document.activeElement?.closest('.note-title');
+    return title ? title.getBoundingClientRect().top : Infinity;
+  }
+
+  /** Lengthens a note that ends too soon for the page to scroll that far. */
+  private makeRoom(target: number) {
+    const column = this.bar.current!.parentElement!;
+    column.style.paddingBottom = '';
+    const scroller = this.scroller();
+    if (target <= scroller.scrollHeight - scroller.clientHeight) return;
+    const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+    const end = column.getBoundingClientRect().bottom - top + scroller.scrollTop + parseFloat(getComputedStyle(column.parentElement!).paddingBottom);
+    column.style.paddingBottom = `${Math.max(0, target + scroller.clientHeight - end)}px`;
+  }
+}

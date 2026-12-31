@@ -105,7 +105,10 @@ for (const kind of kinds) {
     await stop();
     const keep = b.page.getByRole('button', { name: 'Keep my version' });
     await expect(keep).toBeInViewport();
-    const below = async (line: Locator) => (await line.boundingBox())!.y - (await b.page.getByText('See the other version').boundingBox())!.y;
+    const below = async (line: Locator) => {
+      const tools = (await b.page.getByRole('toolbar', { name: 'Formatting' }).boundingBox())!;
+      return (await line.boundingBox())!.y - tools.y - tools.height;
+    };
     await expect.poll(() => below(text.getByText(/^Line 40/))).toBeGreaterThan(0);
 
     for (let up = 0; up < 20; up++) await b.page.keyboard.press('ArrowUp');
@@ -114,3 +117,54 @@ for (const kind of kinds) {
     await expect(text.getByText(/^Line 20/)).toBeInViewport({ ratio: 1 });
   });
 }
+
+test('a long note being edited from a revision session says so too when it stops saving', async ({ tabs }) => {
+  const [note] = kinds;
+  const a = await tabs.openApp('/notes/long');
+  await a.holds();
+  await note!.seed(a, 80);
+  await expect(a.editor).toContainText('Line 80');
+  const b = await tabs.openApp('/revision/session?notes=long', { hidden: true });
+  await b.page.setViewportSize({ width: 1280, height: 720 });
+  await b.page.getByRole('button', { name: 'Edit note' }).click({ timeout: 15_000 });
+  const last = b.editor.getByText(/^Line 80/);
+  await last.click();
+  await b.page.keyboard.press('End');
+  const tops = await watch(last);
+  await b.test('freeze');
+  await b.page.keyboard.type(' mine');
+  await a.editor.getByText('Line 1', { exact: true }).click();
+  await a.page.keyboard.type(' theirs');
+  await expect(a.status).toHaveText('Saved');
+
+  await b.test('thaw');
+
+  await expect(b.page.getByRole('button', { name: 'Keep my version' })).toBeInViewport({ ratio: 1 });
+  await expect(b.page.getByText('Not saved', { exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await tops()).toHaveLength(1);
+});
+
+test('Keep my version stays where it first shows as the note opens, so a press on it lands', async ({ context, tabs }) => {
+  const [note] = kinds;
+  const { b, stop } = await openTwo(tabs, note!, 6);
+  await b.editor.getByText('Line 6').click();
+  await stop();
+  await expect(b.page.getByRole('button', { name: 'Keep my version' })).toBeVisible();
+  await b.close();
+  await context.addInitScript(() => {
+    const seen = ((window as unknown as { tops: number[] }).tops = [] as number[]);
+    const look = () => {
+      const button = [...document.querySelectorAll('button')].find((each) => each.textContent === 'Keep my version');
+      if (button) seen.push(Math.round(button.getBoundingClientRect().top));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+
+  const again = await tabs.openApp('/notes/long', { hidden: true });
+  await expect(again.page.getByRole('button', { name: 'Keep my version' })).toBeVisible();
+  await expect(again.page.getByRole('button', { name: 'Note options' })).toBeVisible();
+  await again.page.waitForTimeout(300);
+
+  expect(await again.page.evaluate(() => [...new Set((window as unknown as { tops: number[] }).tops)])).toHaveLength(1);
+});
