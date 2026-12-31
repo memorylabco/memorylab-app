@@ -340,6 +340,42 @@ test('a bulleted list is saved as the web writes one', async () => {
   expect(savedNotes()[0].content).toBe('- ser');
 });
 
+const tool = (name: string) => screen.getByRole('button', { name });
+
+test.each([
+  ['Italic', '*ser*'],
+  ['Heading', '## ser'],
+  ['Numbered list', '1. ser'],
+  ['Code', '```\nser\n```'],
+])('%s formats what is written, shows it is on, and saves as the web writes it', async (name, saved) => {
+  await openCapture();
+  await typeInEditor('ser');
+  const [page] = openPages;
+  await act(async () => page.getSelection()!.selectAllChildren(page.document.querySelector('.ProseMirror p')!));
+  expect(tool(name)).not.toBeSelected();
+
+  await fireEvent.press(tool(name));
+
+  await waitFor(() => expect(tool(name)).toBeSelected());
+  await save();
+  await waitFor(() => expect(savedNotes()).toHaveLength(1));
+  expect(savedNotes()[0].content).toBe(saved);
+});
+
+test('pressing a tool that is on takes its formatting off', async () => {
+  await openCapture();
+  await typeInEditor('ser');
+  await fireEvent.press(tool('Heading'));
+  await waitFor(() => expect(tool('Heading')).toBeSelected());
+
+  await fireEvent.press(tool('Heading'));
+
+  await waitFor(() => expect(tool('Heading')).not.toBeSelected());
+  await save();
+  await waitFor(() => expect(savedNotes()).toHaveLength(1));
+  expect(savedNotes()[0].content).toBe('ser');
+});
+
 test('dictation into a card writes into the field being edited', async () => {
   await openCapture();
   await fireEvent.press(screen.getByRole('button', { name: 'Add cloze' }));
