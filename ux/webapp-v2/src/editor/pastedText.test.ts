@@ -36,6 +36,14 @@ describe('pasted in a note', () => {
   });
 });
 
+describe('a formula of many nested parts', () => {
+  it('is read as fast as its size allows', () => {
+    const nested = '<mrow>'.repeat(60) + '<msup><mi>x</mi><mn>2</mn></msup>' + '</mrow>'.repeat(60);
+
+    expect(pastedInto(noteExtensions(), `<p>so <math>${nested}</math></p>`).getMarkdown()).toBe('so $x^{2}$');
+  });
+});
+
 describe('pasted in a page', () => {
   it('keeps powers and indexes', () => {
     expect(pastedInto(pageExtensions, '<p>6.02 × 10<sup>23</sup> of H<sub>2</sub>O</p>').getText()).toBe('6.02 × 10²³ of H₂O');

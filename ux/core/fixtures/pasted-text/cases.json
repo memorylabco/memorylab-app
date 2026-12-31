@@ -185,6 +185,46 @@
     "saved": "The [root](https://example.org/Root), $\\sqrt{x}$.[\\[1\\]](https://example.org/#cite-1)"
   },
   {
+    "name": "a power after a space",
+    "html": "<p>x <sup>n+1/2</sup> and 10 <sup>6</sup></p>",
+    "saved": "x ^(n+1/2) and 10 ⁶"
+  },
+  {
+    "name": "a power in brackets of its own",
+    "html": "<p>x<sup>[n/2]</sup></p>",
+    "saved": "x^([n/2])"
+  },
+  {
+    "name": "a citation that isn't a link",
+    "html": "<p>Water<sup>[12]</sup> boils.</p>",
+    "saved": "Water[12] boils."
+  },
+  {
+    "name": "lines that end and start with raised text",
+    "html": "<p>10<sup>2</sup><br><sup>14</sup>C</p>",
+    "saved": "10²  \n¹⁴C"
+  },
+  {
+    "name": "a formula with its MathML and an image of it",
+    "html": "<p>so <span class=\"mwe-math-element\"><span style=\"display:none\"><math><msup><mi>x</mi><mn>2</mn></msup></math></span><img class=\"mwe-math-fallback-image-inline\" alt=\"x^2\" src=\"x.svg\"></span> holds</p>",
+    "saved": "so $x^{2}$ holds"
+  },
+  {
+    "name": "a formula drawn as an image, in single quotes",
+    "html": "<p>so <img class='tex-math' alt='x^2' src='x.png'> holds</p>",
+    "saved": "so $x^2$ holds"
+  },
+  {
+    "name": "numbers MathML puts in brackets",
+    "html": "<p>at <math><mfenced><mn>1</mn><mn>2</mn></mfenced></math> and <math><mfenced open=\"[\" close=\")\" separators=\";\"><mn>0</mn><mn>1</mn></mfenced></math></p>",
+    "saved": "at (1,2) and [0;1)"
+  },
+  {
+    "name": "a power of a power in MathML",
+    "html": "<p>so <math><msup><msup><mi>x</mi><mn>2</mn></msup><mn>3</mn></msup></math></p>",
+    "saved": "so ${x^{2}}^{3}$"
+  },
+  {
     "name": "text with none of these",
     "html": "<p>Rome fought <strong>three</strong> wars, 264–241 BC.</p>",
     "saved": "Rome fought **three** wars, 264–241 BC."
