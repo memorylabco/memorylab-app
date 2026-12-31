@@ -1,3 +1,4 @@
+import { textKept } from '../update/typedText';
 import { attempt, client, isOpen, locks, tab } from './drafts';
 
 /**
@@ -43,15 +44,18 @@ export function keepForm(userId: string, documentId: string, form: FormName, val
   });
   if (!stored) {
     unstored.set(key, value);
+    textKept(key, false);
     return;
   }
   unstored.delete(key);
+  textKept(key, true);
   dropSource(key);
 }
 
 export function forgetForm(userId: string, documentId: string, form: FormName) {
   const key = formKey(userId, documentId, form) + tab;
   unstored.delete(key);
+  textKept(key, true);
   remove(key);
   dropSource(key);
 }
@@ -60,7 +64,11 @@ export function forgetForm(userId: string, documentId: string, form: FormName) {
 export function clearForms(userId: string) {
   const start = `${prefix}${encodeURIComponent(userId)}/`;
   for (const key of keysOf(start)) remove(key);
-  for (const key of [...unstored.keys()]) if (key.startsWith(start)) unstored.delete(key);
+  for (const key of [...unstored.keys()]) {
+    if (!key.startsWith(start)) continue;
+    unstored.delete(key);
+    textKept(key, true);
+  }
 }
 
 /** What this tab last kept of a form, or else the newest a closed tab left, which becomes this tab's. */

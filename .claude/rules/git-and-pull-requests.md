@@ -15,3 +15,7 @@ description: "Creating a branch, committing, opening a pull request, or deployin
 - **Release the website and web app v2 with `deploy-production.yml`,** from the
   Actions tab, choosing the `website` or `webapp` target. `webapp-staging`
   deploys v2 to staging, built from `ux/webapp-v2/.env.staging`.
+- **Fix a web app v2 release that added a migration with a newer release,**
+  never by deploying one from before it: v2 refuses a database a later release
+  has changed. Check with
+  `git diff --stat <ref to deploy>..<live commit> -- ux/storage/drizzle`.

@@ -10,6 +10,7 @@ import { CheckIcon, ChevronLeftIcon, ConnectionsIcon, ReviseIcon, StudyAIIcon } 
 import { RadioGroup } from '../components/RadioGroup';
 import { useScreenTitle } from '../frame/screenTitle';
 import { useQuery, useStorage } from '../storage/StorageProvider';
+import { useUnsavedText } from '../update/typedText';
 import './Onboarding.css';
 
 // Each step after the first has an entry of its own in the browser's history, at the address v2 opened with.
@@ -125,6 +126,7 @@ function Steps({
   const [mode, setMode] = useState(opened.mode);
   const subjects = useSubjects();
   const [decksMade, setDecksMade] = useState(false);
+  useUnsavedText(!decksMade && subjects.hasOwn);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failure>();
   const [failedAt, setFailedAt] = useState(index);
@@ -445,7 +447,9 @@ function useSubjects() {
     return offeredWithTyped.filter((subject) => pickedWithTyped.has(subject)).map((subject) => ({ id: idOf(subject), subject }));
   };
 
-  return { offered, picked, toggle, typed, setTyped, add, count: pickedWithTyped.size, choose };
+  const hasOwn = offeredWithTyped.length > offeredSubjects.length;
+
+  return { offered, hasOwn, picked, toggle, typed, setTyped, add, count: pickedWithTyped.size, choose };
 }
 
 function Decks({

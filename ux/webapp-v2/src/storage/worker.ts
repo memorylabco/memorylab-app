@@ -1,11 +1,13 @@
-import { openDatabase, type Database } from '@memorylab/storage';
+import { changedByLaterRelease, openDatabase, type Database } from '@memorylab/storage';
 import type { SAHPoolUtil } from '@sqlite.org/sqlite-wasm';
 import { sql } from 'drizzle-orm';
 
 import { createSyncTables, finishFirstSync } from '../sync/syncStatus';
 import { workerSync, type WorkerSync } from '../sync/workerSync';
 import { createV1LeftoversTables } from '../v1Leftovers/leftovers';
-import { accountOf, createAccountTables, haltAccount, isHalted, removeAccount, resumeAccount, signInAccount } from './accounts';
+import { accountOf } from './accountOf';
+import { createAccountTables, haltAccount, isHalted, removeAccount, resumeAccount, signInAccount } from './accounts';
+import { applyOnce, openAppliedWrites } from './appliedWrites';
 import { reads, unseenWrites, writes } from './calls';
 import type { Broadcast, Call, Reply, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
 import { fillPool, installPool, openDriver, type WasmDriver } from './wasmDriver';
@@ -22,8 +24,6 @@ const tab = crypto.randomUUID();
 const file = '/storage.db';
 // A browser freezes a tab only after minutes out of view, by when its worker has let the file go.
 const idleMs = 1000;
-// A write is applied only this long after it was first sent, and its record is kept for longer.
-const writeLifeMs = 60 * 60 * 1000;
 
 let name = '';
 let lockName = '';
@@ -32,6 +32,8 @@ let selfLockName = '';
 let channel: BroadcastChannel | undefined;
 let visible = false;
 let unavailable = false;
+// Set for good once this tab finds the database changed by a later release: only that release's tabs open it.
+let outOfDate = false;
 
 let pool: SAHPoolUtil | undefined;
 let db: WasmDriver | undefined;
@@ -41,6 +43,7 @@ let hold: Hold | undefined;
 let queued: AbortController | undefined;
 // Losing a lock request this tab has since replaced, as when it takes the lock from itself, loses nothing.
 let requests = 0;
+let releaseLock = () => {};
 
 // Calls from this tab's page that no holder has answered yet.
 const pending = new Map<string, Call>();
@@ -96,6 +99,7 @@ async function lastingStorage(): Promise<boolean> {
 }
 
 function requestLock(steal: boolean) {
+  if (outOfDate) return;
   queued?.abort();
   queued = undefined;
   const controller = new AbortController();
@@ -109,8 +113,8 @@ function requestLock(steal: boolean) {
         if (queued === controller) queued = undefined;
         take();
       });
-      // Kept until the worker ends with its tab, or another tab takes it.
-      return new Promise<void>(() => {});
+      // Kept until the worker ends with its tab, another tab takes it, or this tab finds itself out of date.
+      return new Promise<void>((release) => (releaseLock = release));
     })
     .catch(() => {
       if (!granted) return;
@@ -125,7 +129,7 @@ function requestLock(steal: boolean) {
 
 /** Takes the database for a tab in view, unless it already holds it. */
 async function claim() {
-  if (!visible || unavailable || !lockName) return;
+  if (!visible || unavailable || outOfDate || !lockName) return;
   if (hold && (await holdsLock())) return;
   if (visible) requestLock(true);
 }
@@ -175,6 +179,18 @@ function lose() {
   requestLock(false);
 }
 
+/** Leaves the database, and this tab's calls, to the tabs of the later release that changed it. */
+function leaveToLaterRelease(held: Hold) {
+  outOfDate = true;
+  letGo();
+  held.lost = true;
+  hold = undefined;
+  setState();
+  sync?.released();
+  releaseLock();
+  post({ kind: 'outOfDate' });
+}
+
 /** Opens the database file, once the tab that held it before has let go of it. */
 async function openFor(held: Hold): Promise<WasmDriver | undefined> {
   clearIdle();
@@ -194,10 +210,14 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
     letGo();
     return undefined;
   }
-  const opened = openDatabase(openDriver(pool, file)) as WasmDriver;
-  // A resent write finds its first result here, recorded in the write's own transaction.
-  opened.run(sql`create table if not exists applied_writes (id text primary key, result text not null, at integer not null)`);
-  opened.run(sql`delete from applied_writes where at < ${Date.now() - 2 * writeLifeMs}`);
+  const driver = openDriver(pool, file);
+  if (changedByLaterRelease(driver)) {
+    driver.$client.close();
+    leaveToLaterRelease(held);
+    return undefined;
+  }
+  const opened = openDatabase(driver) as WasmDriver;
+  openAppliedWrites(opened);
   createSyncTables(opened);
   createAccountTables(opened);
   createV1LeftoversTables(opened);
@@ -252,11 +272,7 @@ function execute(database: WasmDriver, call: Call): unknown {
   const account = Object.hasOwn(accountCalls, call.name);
   if (!account && !Object.hasOwn(writes, call.name)) throw new Error(`No storage function ${call.name}`);
   const write = account ? accountCalls[call.name] : (writes[call.name as keyof typeof writes] as StorageFunction);
-  return database.transaction((tx) => {
-    const prior = tx.get<{ result: string }>(sql`select result from applied_writes where id = ${call.id}`);
-    if (prior) return JSON.parse(prior.result);
-    // Its record, had it been applied, may be gone.
-    if (Date.now() - call.sentAt > writeLifeMs) throw new Error('This write is too old to apply. Read again, and write it again.');
+  return applyOnce(database, call, (tx) => {
     // A tab that hasn't heard of a sign-out yet can still be writing for the account.
     const owner = accountOf(call.args);
     if (!account && owner !== undefined && isHalted(tx as unknown as Database, owner)) {
@@ -265,7 +281,6 @@ function execute(database: WasmDriver, call: Call): unknown {
     const result = write(tx as unknown as Database, ...call.args) ?? null;
     // A signed-out account's documents mustn't stay in the results, but their ids must, or a resent write applies again.
     if (removes(call, result)) tx.run(sql`update applied_writes set result = 'null'`);
-    tx.run(sql`insert into applied_writes (id, result, at) values (${call.id}, ${JSON.stringify(result)}, ${Date.now()})`);
     return result;
   });
 }
@@ -453,7 +468,7 @@ function test(action: TestAction): unknown {
       muted = true;
       return null;
     case 'age':
-      for (const call of pending.values()) call.sentAt -= 2 * writeLifeMs;
+      for (const call of pending.values()) call.sentAt -= 2 * 60 * 60 * 1000;
       return null;
     case 'deafen':
       unheard = [];
