@@ -117,7 +117,17 @@ function TagManager() {
           {shown.map((tag) => {
             const kind = openTag === tag ? open!.kind : undefined;
             return (
-              <li key={folded(tag.name)} className="tags-row" data-open={kind !== undefined || undefined}>
+              <li
+                key={folded(tag.name)}
+                className="tags-row"
+                data-open={kind !== undefined || undefined}
+                onKeyDown={(event) => {
+                  // Escape takes back the rename or the question first, and closes the window only after.
+                  if (kind === undefined || event.key !== 'Escape') return;
+                  event.stopPropagation();
+                  setOpen(null);
+                }}
+              >
                 {kind === 'rename' ? (
                   <RenameForm tag={tag} tags={tags!} busy={busy} onCancel={() => setOpen(null)} onRename={rename} />
                 ) : kind === 'remove' ? (
@@ -125,7 +135,9 @@ function TagManager() {
                     <span className="tags-confirm-text">
                       Remove <strong>#{tag.name}</strong> from {plural(tag.notes, 'note')}? The notes stay.
                     </span>
-                    <Button onClick={() => setOpen(null)}>Cancel</Button>
+                    <Button autoFocus onClick={() => setOpen(null)}>
+                      Cancel
+                    </Button>
                     <Button variant="danger" disabled={busy} onClick={() => void remove(tag)}>
                       Remove tag
                     </Button>
@@ -136,7 +148,7 @@ function TagManager() {
                       <span className="tags-row-name">{`#${tag.name}`}</span>
                       <span className="tags-row-count">{plural(tag.notes, 'note')}</span>
                     </span>
-                    <Button size="sm" disabled={busy} onClick={() => start('rename', tag)}>
+                    <Button size="sm" aria-label={`Rename tag ${tag.name}`} disabled={busy} onClick={() => start('rename', tag)}>
                       Rename
                     </Button>
                     <Button

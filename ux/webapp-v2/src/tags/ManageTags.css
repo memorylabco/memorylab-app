@@ -88,7 +88,6 @@
 
 .tags-row {
   padding: 0 var(--space-12);
-  border-radius: var(--radius-14);
 }
 
 .tags-row + .tags-row {
@@ -96,7 +95,14 @@
 }
 
 .tags-row[data-open] {
+  border-radius: var(--radius-14);
   background: var(--color-raised);
+}
+
+/* Rows have square ends, so the lines between them run straight; an open row's rounded box takes the place of its lines. */
+.tags-row[data-open],
+.tags-row[data-open] + .tags-row {
+  border-top-color: transparent;
 }
 
 .tags-empty {
