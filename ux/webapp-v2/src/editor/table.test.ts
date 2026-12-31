@@ -2,7 +2,7 @@ import { Editor } from '@tiptap/core';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { noteExtensions } from './noteMarkdown';
-import { changeTable } from './table';
+import { changeTable, insertTable } from './table';
 
 const editors: Editor[] = [];
 
@@ -261,5 +261,35 @@ describe('a table pasted into a note', () => {
 
     expect(editor.getMarkdown()).toBe('Wars\n\n| War |  |\n| --- | --- |\n| **First** Punic | [264](https://a.org) 241 |');
     expect(editor.view.dom.querySelectorAll('td')).toHaveLength(2);
+  });
+});
+
+describe('a new table', () => {
+  const empty = '|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |';
+
+  it.each([
+    ['in place of an empty note', '', 0, empty],
+    ['below the paragraph the caret is in', 'Rome.\n\nCarthage.', 3, `Rome.\n\n${empty}\n\nCarthage.`],
+    ['in the list item the caret is in', '- Rome\n- Carthage', 5, `- Rome\n\n${empty.replace(/^/gm, '  ')}\n- Carthage`],
+    ['below a code block', '```\nRome\n```', 2, `\`\`\`\nRome\n\`\`\`\n\n${empty}`],
+  ])('goes in %s, with the caret in its first cell', async (_, markdown, caret, saved) => {
+    const editor = await opened(markdown);
+    if (caret) editor.commands.setTextSelection(caret);
+    insertTable(editor);
+
+    expect(editor.getMarkdown()).toBe(saved);
+    type(editor, 'War');
+    const reopened = await opened(editor.getMarkdown());
+    expect(reopened.view.dom.querySelector('th')!.textContent).toBe('War');
+    expect(reopened.view.dom.querySelectorAll('td')).toHaveLength(6);
+    expect(() => editor.state.doc.check()).not.toThrow();
+  });
+
+  it('is taken back by one Undo', async () => {
+    const editor = await opened('Rome.');
+    insertTable(editor);
+    press(editor, 'z', { ctrlKey: true });
+
+    expect(editor.getMarkdown()).toBe('Rome.');
   });
 });
