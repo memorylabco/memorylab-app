@@ -6,38 +6,49 @@ import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
 import { useToast } from '../components/Toast';
-import { noteTitle } from '../linkPicker/notes';
 import { useStorage } from '../storage/StorageProvider';
+import type { SaveStatus } from './useNoteSaver';
 
 /**
  * A saved note's ⋯ menu. It takes the note out of revision or puts it back, telling `onFailed` whether that failed,
- * and archives, restores or deletes it. Archiving or deleting it leaves for All notes, which saves an archived note's
- * last edits and drops a deleted note's.
+ * and archives, restores or deletes it. Archiving or deleting it leaves for All notes: a note is archived only once
+ * `save` has saved its edits, and a deleted note's edits are dropped with `discard`.
  */
 export function NoteOptions({
   userId,
   note,
+  title: typedTitle,
+  save,
+  discard,
   onFailed,
 }: {
   userId: string;
   note: ContentDocument;
+  /** The title as the editor holds it, saved or not. */
+  title: () => string;
+  save: () => Promise<SaveStatus>;
+  discard: () => void;
   onFailed: (failed: boolean) => void;
 }) {
   const storage = useStorage();
   const navigate = useNavigate();
   const toast = useToast();
   const [deleting, setDeleting] = useState(false);
+  // The title on screen when Delete was chosen, kept while the dialog closes.
+  const [asked, setAsked] = useState('');
   const revising = isRevising(note);
   const archived = note.isArchived === true;
-  const title = noteTitle(note);
 
   const change = () => {
     onFailed(false);
     storage.write(revising ? 'stopRevising' : 'resumeRevising', userId, note.id).catch(() => onFailed(true));
   };
 
-  const archive = () =>
-    storage.write('archiveNote', userId, note.id).then(
+  const archive = async () => {
+    const saved = await save();
+    if (saved === 'conflict') return toast.show({ title: 'Choose a version of the note before archiving it.' });
+    if (saved !== 'saved') return toast.show({ title: 'Couldn’t save your changes, so the note wasn’t archived. Try again.' });
+    await storage.write('archiveNote', userId, note.id).then(
       () => {
         navigate('/notes');
         toast.show({
@@ -53,6 +64,7 @@ export function NoteOptions({
       },
       () => toast.show({ title: 'Couldn’t archive the note. Try again.' }),
     );
+  };
 
   const restore = () =>
     storage.write('unarchiveNotes', userId, [note.id]).catch(() => toast.show({ title: 'Couldn’t restore the note. Try again.' }));
@@ -61,6 +73,7 @@ export function NoteOptions({
     setDeleting(false);
     storage.write('deleteDocument', userId, note.id).then(
       () => {
+        discard();
         navigate('/notes');
         toast.show({ title: 'Note deleted.' });
       },
@@ -84,14 +97,20 @@ export function NoteOptions({
         <MenuItem onClick={change}>{revising ? 'Stop revising' : 'Resume revising'}</MenuItem>
         <MenuSeparator />
         <MenuItem onClick={() => void (archived ? restore() : archive())}>{archived ? 'Restore note' : 'Archive note'}</MenuItem>
-        <MenuItem danger onClick={() => setDeleting(true)}>
+        <MenuItem
+          danger
+          onClick={() => {
+            setAsked(typedTitle().trim() || 'Untitled note');
+            setDeleting(true);
+          }}
+        >
           Delete note…
         </MenuItem>
       </Menu>
       <AlertDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title={`Delete ${title}?`}
+        title={`Delete ${asked}?`}
         description="It’s deleted on every device you sync, and can’t be brought back."
         actions={
           <>
