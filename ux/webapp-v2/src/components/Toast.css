@@ -11,6 +11,7 @@
 
 .ml-toast {
   position: absolute;
+  z-index: calc(10 - var(--toast-index));
   bottom: 0;
   left: 50%;
   box-sizing: border-box;
@@ -23,16 +24,40 @@
   box-shadow: var(--shadow-toast);
   font-family: var(--font-body);
   font-size: var(--text-14);
-  transform: translateX(-50%) translateY(calc(var(--toast-index) * -8px)) scale(calc(1 - var(--toast-index) * 0.04));
+  transform: translateX(-50%);
   transition:
     transform 200ms ease-out,
     opacity 200ms ease-out;
+}
+
+/* An earlier message can be wider or taller than the newest, so it waits unseen until the messages are pointed at or focused. */
+.ml-toast:not([data-expanded]):has(> [data-behind]) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ml-toast[data-expanded] {
+  transform: translateX(-50%) translateY(calc(var(--toast-offset-y) * -1 - var(--toast-index) * var(--space-8)));
+}
+
+/* The pointer crosses the gap to an earlier message without leaving the messages. */
+.ml-toast[data-expanded]::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: var(--space-8);
 }
 
 .ml-toast[data-starting-style],
 .ml-toast[data-ending-style] {
   opacity: 0;
   transform: translateX(-50%) translateY(16px);
+}
+
+.ml-toast[data-ending-style] {
+  pointer-events: none;
 }
 
 .ml-toast[data-limited] {
@@ -45,11 +70,12 @@
   gap: var(--space-14);
 }
 
-.ml-toast-content[data-behind] {
-  opacity: 0;
-}
-
 .ml-toast-title {
+  /* However long the message, its action stays inside the window. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;

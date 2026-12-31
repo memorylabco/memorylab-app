@@ -956,7 +956,7 @@ describe('a note’s options', () => {
     expect(screen.queryByText('Not in revision')).not.toBeInTheDocument();
   });
 
-  it('archive the note, going to All notes, and bring it back with Undo', async () => {
+  it('archive the note, going to All notes with a message naming it, and bring it back with Undo', async () => {
     const app = openApp('/notes/n1', aNote('ser'));
     const user = userEvent.setup();
 
@@ -965,7 +965,8 @@ describe('a note’s options', () => {
 
     await waitFor(() => expect(app.note('n1')?.isArchived).toBe(true));
     expect(app.router.state.location.pathname).toBe('/notes');
-    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    const message = await screen.findByRole('dialog', { name: 'Verbs archived.' });
+    await user.click(within(message).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(app.note('n1')?.isArchived).toBe(false));
     expect(app.note('n1')).toMatchObject({ title: 'Verbs', content: 'ser' });
   });

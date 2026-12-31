@@ -10,6 +10,12 @@ export type ToastOptions = {
   onClose?: () => void;
 };
 
+/** A title as a message names it, cut short so what the message says of it stays in sight. */
+export function shortTitle(title: string) {
+  const characters = [...title];
+  return characters.length > 60 ? `${characters.slice(0, 60).join('').trimEnd()}…` : title;
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <BaseToast.Provider>
@@ -46,7 +52,9 @@ export function useToast() {
           onClose,
           actionProps: action && {
             children: action.label,
-            onClick: () => {
+            onClick: (event) => {
+              // A double press's second click lands on the message that takes the closed one's place.
+              if (event.detail > 1) return;
               action.onClick();
               manager.close(id);
             },

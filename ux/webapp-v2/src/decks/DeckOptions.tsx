@@ -7,7 +7,7 @@ import { Button } from '../components/Button';
 import { ArchiveIcon, CheckIcon, ChevronRightIcon } from '../components/icons';
 import { Popover } from '../components/Popover';
 import { RadioGroup } from '../components/RadioGroup';
-import { useToast } from '../components/Toast';
+import { shortTitle, useToast } from '../components/Toast';
 import { plural } from '../home/homeData';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { ColourPicker } from './ColourPicker';
@@ -63,25 +63,26 @@ export function DeckOptions({
   };
 
   const archive = async (archived: boolean) => {
+    const name = shortTitle(deck.title);
     show(false);
     try {
       await storage.write('archiveDeck', userId, deckId, archived);
     } catch {
-      toast.show({ title: `Memory Lab couldn’t ${archived ? 'archive' : 'restore'} ${deck.title}. Try again.` });
+      toast.show({ title: `Memory Lab couldn’t ${archived ? 'archive' : 'restore'} ${name}. Try again.` });
       return;
     }
     if (!archived) {
-      toast.show({ title: `${deck.title} restored. Its notes come up for revision again.` });
+      toast.show({ title: `${name} restored. Its notes come up for revision again.` });
       return;
     }
     toast.show({
-      title: `${deck.title} archived. It won’t come up in revision.`,
+      title: `${name} archived. It won’t come up in revision.`,
       action: {
         label: 'Undo',
         onClick: () =>
           void storage
             .write('archiveDeck', userId, deckId, false)
-            .catch(() => toast.show({ title: `Memory Lab couldn’t bring ${deck.title} back. Try again.` })),
+            .catch(() => toast.show({ title: `Memory Lab couldn’t bring ${name} back. Try again.` })),
       },
     });
   };

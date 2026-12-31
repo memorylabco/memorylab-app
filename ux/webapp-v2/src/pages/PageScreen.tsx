@@ -12,7 +12,7 @@ import { Dialog } from '../components/Dialog';
 import { CheckIcon, PageIcon, PlusIcon } from '../components/icons';
 import { months } from '../decks/deckRows';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
-import { useToast } from '../components/Toast';
+import { shortTitle, useToast } from '../components/Toast';
 import { showDocument } from '../editor/noteMarkdown';
 import { drawAtOnce, DrawAtOnceLink } from '../frame/DrawAtOnceLink';
 import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameData';
@@ -272,7 +272,7 @@ function PageForm({
   const archived = page?.isArchived === true;
   const named = () => titleRef.current.trim() || 'Untitled page';
   const archive = () => {
-    const name = named();
+    const name = shortTitle(named());
     let taken: unknown;
     attempt(
       async () => (taken = await storage.write('archivePage', userId, id)),
@@ -299,7 +299,7 @@ function PageForm({
   const restore = () => attempt(() => storage.write('unarchivePage', userId, id), () => undefined, 'This page couldn’t be restored.');
   const remove = () => {
     setDialog(null);
-    const name = named();
+    const name = shortTitle(named());
     attempt(
       () => storage.write('deletePage', userId, id),
       () => {
