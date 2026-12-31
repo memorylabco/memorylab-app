@@ -45,7 +45,7 @@ const whatsNewFeatures: Feature[] = [
   {
     icon: 'connect',
     title: 'Your notes connect themselves',
-    text: 'AI connects each of your notes to related ones, so what you know grows into a graph. See it in Connections. [[Links]] you made stay as they are.',
+    text: 'AI connects each of your notes to related ones, so what you know grows into a graph. Open a note to see its connections. [[Links]] you made stay as they are.',
   },
   {
     icon: 'revise',
