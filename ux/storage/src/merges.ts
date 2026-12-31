@@ -66,7 +66,7 @@ function pointLinks(db: Database, userId: string, from: string, to: string) {
 
 /**
  * Merges the offer's newer note into the older note it repeats, in one write: the older note takes the newer note's
- * text, tags, connections and the links to it, and the newer note is deleted with its reviews.
+ * title, text, cards, tags, connections and the links to it, and the newer note is deleted with its reviews.
  */
 export function mergeNotes(db: Database, userId: string, connectionId: string): ContentDocument {
   return db.transaction((tx) => {
@@ -75,6 +75,8 @@ export function mergeNotes(db: Database, userId: string, connectionId: string): 
     const updated = updateDocument(tx, userId, kept.id, {
       content: result.content,
       tags: result.tags,
+      flashcard: result.flashcard,
+      cloze: result.cloze,
       mergedNoteIds: result.mergedNoteIds,
     });
     moveConnections(tx, userId, found);
