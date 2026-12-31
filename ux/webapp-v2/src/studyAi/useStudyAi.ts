@@ -242,7 +242,8 @@ export function useStudyAi({
     await runEnded.current;
     if (await isRunning(id).catch(() => false)) return;
     const left = await leftUnanswered(id);
-    if (shown.current === id && !inFlight.current) setUnanswered(left);
+    // A question that never reached the thread stays, as only the screen has it.
+    if (shown.current === id && !inFlight.current) setUnanswered((before) => (before?.text !== undefined ? before : left));
   }
 
   async function leftUnanswered(id: string): Promise<Unanswered | null> {
