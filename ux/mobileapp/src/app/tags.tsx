@@ -9,6 +9,7 @@ import { cardRow, placeOf, type Place } from '@/components/cardRow';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { goBack } from '@/components/goBack';
 import { BackIcon, PencilIcon, SearchIcon, TrashIcon } from '@/components/icons';
+import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { plural } from '@/decks/library';
@@ -59,6 +60,14 @@ export default function TagsScreen() {
           <BackIcon color={colors.ink} />
         </Pressable>
       </View>
+      {problem && (
+        // Outside the list, to be in view wherever that is scrolled to.
+        <Notices>
+          <Text accessibilityRole="alert" style={[styles.problem, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+            {problem}
+          </Text>
+        </Notices>
+      )}
       <FlatList
         testID="tags"
         data={shown}
@@ -73,11 +82,6 @@ export default function TagsScreen() {
               Tags
             </Text>
             <Text style={[styles.message, { color: colors.secondary }]}>Renaming or removing a tag changes it on every note.</Text>
-            {problem && (
-              <Text accessibilityRole="alert" style={[styles.problem, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-                {problem}
-              </Text>
-            )}
             <View style={[styles.find, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <SearchIcon color={colors.secondary} size={18} />
               <TextField
@@ -230,6 +234,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     padding: 12,
+    marginHorizontal: 20,
+    marginBottom: 8,
     borderRadius: 12,
   },
   find: {

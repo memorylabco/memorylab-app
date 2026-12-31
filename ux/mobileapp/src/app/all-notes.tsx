@@ -105,14 +105,14 @@ export default function AllNotesScreen() {
   const colors = useColors();
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>('all');
-  const [pickedTag, setTag] = useState<string>();
+  const [tag, setTag] = useState<string>();
   const [sort, setSort] = useState(sorts[0]);
   const [open, setOpen] = useState<Menu>();
   const today = useToday();
   const { notes, now } = useContent(useCallback((db: Database, userId: string) => ({ today, ...rows(db, userId) }), [today]));
   const allTags = useContent(tags);
-  // A tag renamed or removed since it was picked narrows nothing.
-  const tag = pickedTag !== undefined && allTags.includes(pickedTag) ? pickedTag : undefined;
+  // A tag renamed or removed since it was picked narrows nothing, nor does another that takes its name later.
+  if (tag !== undefined && !allTags.includes(tag)) setTag(undefined);
   const shown = notes
     .filter((note) => note.in[filter] && (tag === undefined || note.tags.includes(tag)))
     .sort(sort.compare);
