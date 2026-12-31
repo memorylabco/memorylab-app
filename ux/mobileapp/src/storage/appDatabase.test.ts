@@ -1,4 +1,5 @@
 import { createDocument, documentsToPush, getDocument, openDatabase, storePull, type Database } from '@memorylab/storage';
+import migrations from '@memorylab/storage/migrations';
 import { content } from '@memorylab/storage/schema';
 import { eq } from 'drizzle-orm';
 
@@ -10,13 +11,29 @@ import * as driver from './nodeDriver';
 const production = 'https://sync.memorylab.co/api';
 const staging = 'https://sync.staging.memorylab.co/api';
 
+// A later version of the app changes the database, as each migration does.
+const laterMigrations = (() => {
+  const { entries } = migrations.journal;
+  const last = entries[entries.length - 1];
+  const entry = { ...last, idx: last.idx + 1, when: last.when + 1000, tag: 'later' };
+  return {
+    __esModule: true,
+    default: {
+      journal: { ...migrations.journal, entries: [...entries, entry] },
+      migrations: { ...migrations.migrations, [`m${String(entry.idx).padStart(4, '0')}`]: 'ALTER TABLE `content` ADD `later` text;' },
+    },
+  };
+})();
+
 // Each launch runs a bundle built for one content API, as an EAS update that changes the address delivers.
-function launch(contentApiUrl: string): Promise<Database> {
+function launch(contentApiUrl: string, { later = false } = {}): Promise<Database> {
   process.env.EXPO_PUBLIC_CONTENT_API_URL = contentApiUrl;
   let opened!: Promise<Database>;
   jest.isolateModules(() => {
     // The database files outlive a launch, as they do on the phone.
     jest.doMock('./driver', () => driver);
+    if (later) jest.doMock('@memorylab/storage/migrations', () => laterMigrations);
+    else jest.dontMock('@memorylab/storage/migrations');
     opened = require('./appDatabase').openAppDatabase();
   });
   return opened;
@@ -127,4 +144,17 @@ test('opening the app clears the text of an account that signed out before the p
 
   expect(holdsText()).toBe(false);
   expect(getDocument(db, 'u-stays', 'still here')?.title).toBe('still here');
+});
+
+test('a database a later version changed is left as it is, and opens with its notes and unsent edits once that version is back', async () => {
+  const api = 'https://later-version.example/api';
+  note(await launch(api, { later: true }), 'u-later', 'unsent');
+  const files = driver.databaseFiles(fileFor(api));
+
+  await expect(launch(api)).rejects.toThrow('A later version of Memory Lab has changed this database');
+
+  expect(driver.databaseFiles(fileFor(api)) === files).toBe(true);
+  const db = await launch(api, { later: true });
+  expect(getDocument(db, 'u-later', 'unsent')?.title).toBe('unsent');
+  expect(pushIds(db, 'u-later')).toEqual(['unsent']);
 });
