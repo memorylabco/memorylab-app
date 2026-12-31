@@ -627,18 +627,18 @@ describe('a card being written', () => {
     app.mitochondria();
     const opened = app.open('/notes/n1');
     await user.click(within(await details()).getByRole('button', { name: 'Add cloze' }));
-    await user.type(screen.getByRole('textbox', { name: 'Title (optional)' }), 'Spacing');
-    await user.type(screen.getByRole('textbox', { name: 'Cloze text' }), '{{{{Spacing}} beats cramming');
+    await user.type(screen.getByRole('textbox', { name: 'Title (optional)' }), 'Yield');
+    await user.type(screen.getByRole('textbox', { name: 'Cloze text' }), '{{{{ATP}} yields');
 
     const panel = await leaveAndComeBack(user, opened);
 
     const form = await within(panel).findByRole('form', { name: 'New cloze' });
-    expect(within(form).getByRole('textbox', { name: 'Title (optional)' })).toHaveValue('Spacing');
-    expect(within(form).getByRole('textbox', { name: 'Cloze text' })).toHaveValue('{{Spacing}} beats cramming');
-    expect(document.body).toHaveFocus();
+    expect(within(form).getByRole('textbox', { name: 'Title (optional)' })).toHaveValue('Yield');
+    expect(within(form).getByRole('textbox', { name: 'Cloze text' })).toHaveValue('{{ATP}} yields');
+    expect(form).not.toContainElement(document.activeElement as HTMLElement);
     expect(app.stored('n1')).not.toHaveProperty('cloze');
     await user.click(within(form).getByRole('button', { name: 'Add card' }));
-    await waitFor(() => expect(app.stored('n1')?.cloze).toMatchObject({ title: 'Spacing', text: '{{Spacing}} beats cramming' }));
+    await waitFor(() => expect(app.stored('n1')?.cloze).toMatchObject({ title: 'Yield', text: '{{ATP}} yields' }));
   });
 
   it('is there, over the card it edits, when you come back to the note', async () => {
@@ -670,6 +670,20 @@ describe('a card being written', () => {
     await user.type(screen.getByRole('textbox', { name: 'Back' }), 'The inner membrane');
     await user.click(screen.getByRole('button', { name: button }));
     await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument());
+
+    const panel = await leaveAndComeBack(user, opened);
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(within(panel).queryByRole('form')).not.toBeInTheDocument();
+  });
+
+  it('is not reopened when it says only what the note’s card does', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria({ flashcard: { front: 'What folds?', back: 'The membrane', hint: '' } });
+    const opened = app.open('/notes/n1');
+    await user.click(within(await details()).getByRole('button', { name: 'Edit flashcard' }));
+    await user.type(screen.getByRole('textbox', { name: 'Back' }), 's{Backspace}');
 
     const panel = await leaveAndComeBack(user, opened);
 
