@@ -1,3 +1,4 @@
+import { AppState, type AppStateStatus } from 'react-native';
 import { act, fireEvent, renderRouter, screen, within } from './test/router';
 
 import { clearSession, saveSession } from './auth/session';
@@ -17,6 +18,7 @@ import { content } from '@memorylab/storage/schema';
 import { user } from './test/fakes';
 import { scrollToEnd } from './test/scroll';
 import { signedIn, syncedBefore } from './test/signedIn';
+import { restoreTimeZone, setTimeZone } from './test/timeZone';
 
 const otherUser = 'uid-2';
 
@@ -27,7 +29,10 @@ beforeEach(async () => {
   await signedIn();
 });
 
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+  restoreTimeZone();
+  jest.useRealTimers();
+});
 
 async function seed(...docs: NewDocument[]) {
   const db = await openAppDatabase();
@@ -736,6 +741,102 @@ describe('All notes', () => {
 
     expect(await screen.findByRole('link', { name: 'Big-O of common sorts' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'All · 5' })).toBeVisible();
+  });
+});
+
+describe('All notes filters', () => {
+  const morning = new Date(2026, 2, 3, 8);
+  const at = (day: number, hour: number) => ({ nextReviewDate: new Date(2026, 2, day, hour).toISOString() });
+  const listed = () => screen.queryAllByRole('link').map((row) => row.props.accessibilityLabel);
+  const press = async (name: string) => fireEvent.press(await screen.findByRole('button', { name }));
+
+  beforeEach(async () => {
+    jest.setSystemTime(morning);
+    await signedIn();
+    await seed(
+      deck('cell', 'Cell Biology'),
+      { ...deck('old', 'Old course'), isArchived: true },
+      note('overdue', 'Overdue', { topicId: 'cell', reviewData: at(1, 9), flashcard: { front: 'Q', back: '' } }),
+      note('tonight', 'Tonight', { reviewData: at(3, 23), tags: ['exam'] }),
+      note('tomorrow', 'Tomorrow', { reviewData: at(4, 0), cloze: { text: '{{ATP}}' }, tags: ['exam'] }),
+      note('paused', 'Paused', { topicId: 'old', reviewData: at(1, 9), flashcard: { front: '', back: '' } }),
+      note('stopped', 'Stopped', { reviewData: {} }),
+    );
+  });
+
+  test('Due shows the notes Home counts as due', async () => {
+    await renderRouter('./src/app', { initialUrl: '/' });
+    expect(await screen.findByLabelText(/^Today’s revision, 2 notes due/)).toBeVisible();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Decks' }));
+    await fireEvent.press(screen.getByRole('link', { name: /All notes/ }));
+
+    await press('Due · 2');
+
+    expect(screen.getByRole('button', { name: 'Due · 2' })).toBeSelected();
+    expect(listed().sort()).toEqual(['Overdue', 'Tonight']);
+  });
+
+  test('No cards shows the notes with no flashcard or cloze, an emptied one included', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    await press('No cards · 3');
+
+    expect(listed().sort()).toEqual(['Paused', 'Stopped', 'Tonight']);
+  });
+
+  test('a tag narrows Due', async () => {
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+    await press('Tags');
+    await press('#exam');
+
+    await press('Due · 2');
+
+    expect(listed()).toEqual(['Tonight']);
+  });
+
+  test('Due and No cards say so when they show nothing', async () => {
+    const db = await openAppDatabase();
+    for (const id of ['overdue', 'tonight', 'paused', 'stopped']) deleteDocument(db, user.id, id);
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    await press('Due · 0');
+    expect(screen.getByText('No notes are due today.')).toBeVisible();
+    await press('No cards · 0');
+    expect(screen.getByText('Every note has a card.')).toBeVisible();
+  });
+
+  test('Due left open past midnight shows the new day’s notes', async () => {
+    jest.setSystemTime(new Date(2026, 2, 3, 23, 59, 30));
+    await signedIn();
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+    await press('Due · 2');
+
+    await wait(31_000);
+
+    expect(screen.getByRole('button', { name: 'Due · 3' })).toBeSelected();
+    expect(listed()).toContain('Tomorrow');
+  });
+
+  test('Due follows the day of the time zone the phone moves to', async () => {
+    setTimeZone('Europe/London');
+    jest.setSystemTime(new Date('2026-03-03T12:00:00.000Z'));
+    await signedIn();
+    // 11 pm in London, which is the next day in Tokyo.
+    await seed(note('late', 'Late', { reviewData: { nextReviewDate: '2026-03-03T23:00:00.000Z' } }));
+    for (const id of ['overdue', 'tonight', 'tomorrow']) deleteDocument(await openAppDatabase(), user.id, id);
+    let comeBack: ((state: AppStateStatus) => void)[] = [];
+    const listen = jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
+      comeBack.push(listener);
+      return { remove: () => (comeBack = comeBack.filter((each) => each !== listener)) };
+    });
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+    expect(await screen.findByRole('button', { name: 'Due · 1' })).toBeVisible();
+
+    setTimeZone('Asia/Tokyo');
+    await act(async () => comeBack.forEach((listener) => listener('active')));
+
+    expect(screen.getByRole('button', { name: 'Due · 0' })).toBeVisible();
+    listen.mockRestore();
   });
 });
 
