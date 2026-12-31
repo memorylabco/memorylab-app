@@ -2,6 +2,9 @@ import {
   initializeReviewData,
   isRevising,
   laterWrite,
+  mergedNote,
+  mergedNotes,
+  sameWriting,
   rateNote,
   reviewDay,
   reviewDayType,
@@ -83,11 +86,12 @@ function stored(db: Database, userId: string, id: string) {
     .get()?.document;
 }
 
-export function updateDocument(
+function writeChanges(
   db: Database,
   userId: string,
   id: string,
   changes: Partial<ContentDocument>,
+  updatedAt: (current: ContentDocument) => number,
 ): ContentDocument {
   const current = stored(db, userId, id);
   if (!current) throw new Error(`No document ${id} for this user`);
@@ -97,13 +101,32 @@ export function updateDocument(
     id,
     userId,
     createdAt: current.createdAt,
-    updatedAt: Date.now(),
+    updatedAt: updatedAt(current),
   };
   db.update(content)
     .set(columnsOf(updated))
     .where(and(eq(content.userId, userId), eq(content.id, id)))
     .run();
   return updated;
+}
+
+export function updateDocument(
+  db: Database,
+  userId: string,
+  id: string,
+  changes: Partial<ContentDocument>,
+): ContentDocument {
+  return writeChanges(db, userId, id, changes, () => Date.now());
+}
+
+/** Changes a document without counting as an edit: it keeps its `updatedAt`, so any edit made elsewhere wins a conflict with it. */
+export function amendDocument(
+  db: Database,
+  userId: string,
+  id: string,
+  changes: Partial<ContentDocument>,
+): ContentDocument {
+  return writeChanges(db, userId, id, changes, (current) => current.updatedAt);
 }
 
 export function deleteDocument(db: Database, userId: string, id: string): void {
@@ -164,12 +187,40 @@ function storeServerCopy(db: Database, userId: string, copy: ContentDocument) {
     .from(content)
     .where(and(eq(content.userId, userId), eq(content.id, copy.id)))
     .get();
-  const keepLocal = local?.pendingPush === true && laterWrite(local.document, copy) === local.document;
-  const doc = keepLocal ? { ...local.document, serverEtag: copy.serverEtag } : { ...copy, userId };
+  const server = { ...copy, userId };
+  const doc = local?.pendingPush === true ? resolvedConflict(local.document, server) : server;
+  const keepLocal = doc !== server;
   db.insert(content)
     .values(columnsOf(doc, keepLocal))
     .onConflictDoUpdate({ target: [content.userId, content.id], set: columnsOf(doc, keepLocal) })
     .run();
+}
+
+const isLiveNote = (doc: ContentDocument) => doc.contentType === 'note' && doc._deleted !== true;
+
+const mergedAway = (doc: ContentDocument) => doc.contentType === 'note' && doc._deleted === true && typeof doc.mergedInto === 'string';
+
+/** The merged note's deletion, which wins over another copy unless it has writing the merge didn't take. */
+function mergeAgainstEdit(local: ContentDocument, server: ContentDocument): ContentDocument | undefined {
+  const [away, live] = mergedAway(server) && isLiveNote(local) ? [server, local] : mergedAway(local) && isLiveNote(server) ? [local, server] : [];
+  if (!away || !live) return undefined;
+  return sameWriting(away, live) ? away : live;
+}
+
+/**
+ * The copy a conflict keeps: the later write, with any merge only the other copy has. A deletion that hadn't seen a
+ * merge into the note gives way to it.
+ */
+function resolvedConflict(local: ContentDocument, server: ContentDocument): ContentDocument {
+  const localCopy = { ...local, serverEtag: server.serverEtag };
+  const winner = mergeAgainstEdit(local, server) ?? laterWrite(local, server);
+  const [later, earlier] = winner === local ? [localCopy, server] : [server, localCopy];
+  const unseen = mergedNotes(earlier).filter(
+    (merged) => !mergedNotes(later).some((each) => each.id === merged.id && sameWriting(each, merged)),
+  );
+  if (unseen.length === 0 || later.contentType !== 'note') return later;
+  if (later._deleted === true) return earlier._deleted === true ? later : earlier;
+  return { ...unseen.reduce((note, merged) => mergedNote(note, merged), later), updatedAt: Date.now() };
 }
 
 export function storePull(db: Database, userId: string, documents: ContentDocument[], checkpoint: Checkpoint): void {
