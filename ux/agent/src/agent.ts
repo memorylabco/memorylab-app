@@ -661,12 +661,12 @@ function history(messages: BaseMessage[]): Message[] {
   const toolOf = new Map<string, string>();
   let read: ReadSource[] = [];
   let looked = false;
-  let readEarlier = false;
+  let seenEarlier = false;
   const add = (sources: ReadSource[]) => {
     for (const source of sources) if (!read.some((seen) => seen.id === source.id)) read.push(source);
   };
   const startAnswer = () => {
-    readEarlier ||= read.length > 0;
+    seenEarlier ||= looked || read.length > 0;
     read = [];
     looked = false;
   };
@@ -801,7 +801,7 @@ function history(messages: BaseMessage[]): Message[] {
           content: message.content as string,
           ...(read.length ? { read } : {}),
           ...(!read.length && looked ? { looked: true as const } : {}),
-          ...(readEarlier ? { readEarlier: true as const } : {}),
+          ...(seenEarlier ? { seenEarlier: true as const } : {}),
           ...(drafts.length ? { drafts } : {}),
         });
         startAnswer();

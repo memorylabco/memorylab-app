@@ -87,8 +87,8 @@ export type Message =
       read?: ReadSource[];
       /** True when it was given no text, but its tools looked through the user's notes, as to list their titles. */
       looked?: true;
-      /** True when it also has text an earlier message of the thread was given. */
-      readEarlier?: true;
+      /** True when the thread still holds text or titles of the user's that an earlier message was given. */
+      seenEarlier?: true;
       /** The notes drafted for this answer, as drafted then, each with what the user did with it. */
       drafts?: Draft[];
     }
