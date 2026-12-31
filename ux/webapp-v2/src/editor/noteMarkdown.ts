@@ -26,6 +26,7 @@ import {
   MarkdownSource,
   MarkupAsText,
 } from './sourceText';
+import { TypedMarkdown } from './typedMarkdown';
 
 const longestFence = (code: string) => Math.max(0, ...[...code.matchAll(/^ {0,3}(`+)/gm)].map((match) => match[1]!.length));
 
@@ -113,9 +114,6 @@ const NoteListItem = ListItem.extend({
   },
 });
 
-// Markdown pasted as plain text stays text, as it does when typed. Typing it still formats it.
-const withoutPasteRules = { addPasteRules: () => [] };
-
 // Where markdown would end a link's address early, it is written between angle brackets.
 const linkDestination = (href: string) => {
   let depth = 0;
@@ -157,9 +155,9 @@ export const noteExtensions = ({
   }),
   NoteParagraph,
   NoteOrderedList,
-  Bold.extend(withoutPasteRules),
-  Italic.extend(withoutPasteRules),
-  Strike.extend(withoutPasteRules),
+  Bold,
+  Italic,
+  Strike,
   FencedCodeBlock,
   NoteListItem,
   NoteLinkMark,
@@ -172,6 +170,7 @@ export const noteExtensions = ({
   EscapedCharacter,
   NoteLink,
   NoteLinkBracket,
+  TypedMarkdown,
   ...editing,
 ];
 

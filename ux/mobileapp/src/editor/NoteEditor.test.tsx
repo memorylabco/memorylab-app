@@ -141,14 +141,16 @@ const typedFixture = (name: string) => JSON.parse(fs.readFileSync(path.join(type
 const staysText: string[] = typedFixture('stays-text.json');
 const formats: { typed: string; saved: string }[] = typedFixture('formats.json');
 
+function press(editor: Editor, key: string, modifiers: KeyboardEventInit = {}) {
+  const { KeyboardEvent } = editor.view.dom.ownerDocument.defaultView!;
+  editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }));
+}
+
 // As keystrokes reach the page's editor: through its text input handlers, or inserted as typed if none takes them.
 function typeIn(editor: Editor, text: string) {
-  const { KeyboardEvent } = editor.view.dom.ownerDocument.defaultView!;
-  const press = (key: string, modifiers: KeyboardEventInit = {}) =>
-    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }));
   for (const character of text) {
     if (character === '\n') {
-      press('Enter');
+      press(editor, 'Enter');
       continue;
     }
     const { view } = editor;
@@ -179,7 +181,7 @@ describe('typed in a note', () => {
         expect(editor.getJSON()).toEqual(asText(text));
       }
       for (const typed of ['*word*', '**two words**', '_word_', '~~gone~~', '# ', '- ', '3. ', '> ', '``` ']) {
-        for (const takeBack of [() => editor.commands.undo(), () => editor.commands.keyboardShortcut('Backspace')]) {
+        for (const takeBack of [() => press(editor, 'z', { ctrlKey: true }), () => press(editor, 'Backspace')]) {
           cleared();
           typeIn(editor, typed);
           expect(editor.getJSON()).not.toEqual(asText(typed));

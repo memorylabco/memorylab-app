@@ -37,4 +37,5 @@ export {
   type NoteNode,
 } from './noteMarkdown';
 export { plainText } from './plainText';
+export { runsOn, typedBlocks, typedFormat, type TypedFormat } from './typedMarkdown';
 export { withoutEscapes } from './escapes';
