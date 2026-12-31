@@ -96,7 +96,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   };
 
   const openSource = ({ id, page }: ReadSource) => {
-    if (dictation.listening) dictation.stop();
+    dictation.stop();
     // The note underneath may hold writing, and opening it again would leave nothing to go back to.
     if (over?.id === id) goBack(router, '/');
     else router.push({ pathname: page ? '/page/[id]' : '/note/[id]', params: { id } });
@@ -201,7 +201,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
                     label={unfinishedNote ? 'Continue your note' : 'Write it myself'}
                     variant="plain"
                     onPress={() => {
-                      if (dictation.listening) dictation.stop();
+                      dictation.stop();
                       router.replace('/capture');
                     }}
                   />

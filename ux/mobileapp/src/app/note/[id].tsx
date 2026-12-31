@@ -111,7 +111,7 @@ export default function NoteScreen() {
                 }
               }}
             />
-            <StudyAiButton over={{ note: id }} beforeOpen={form.settle} />
+            <StudyAiButton over={{ note: id }} beforeOpen={form.stopDictation} />
             <MergeOffer noteId={id} form={form} onMerged={open} />
           </>
         )
