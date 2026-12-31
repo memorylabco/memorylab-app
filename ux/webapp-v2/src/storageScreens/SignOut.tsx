@@ -123,9 +123,13 @@ function Ask({
       onOpenChange={onClose}
       title={count === 1 ? '1 edit hasn’t reached your account' : `${count} edits haven’t reached your account`}
       description={
-        online
-          ? 'Signing out deletes this browser’s copy of your notes. Wait a moment and they’ll be sent first, or sign out and lose them.'
-          : 'You’re offline, so they can’t be sent yet. Signing out deletes this browser’s copy of your notes, and these edits with it.'
+        count === 1
+          ? online
+            ? 'Signing out deletes this browser’s copy of your notes. Wait a moment and it’ll be sent first, or sign out and lose it.'
+            : 'You’re offline, so it can’t be sent yet. Signing out deletes this browser’s copy of your notes, and this edit with it.'
+          : online
+            ? 'Signing out deletes this browser’s copy of your notes. Wait a moment and they’ll be sent first, or sign out and lose them.'
+            : 'You’re offline, so they can’t be sent yet. Signing out deletes this browser’s copy of your notes, and these edits with it.'
       }
       actions={
         <>
@@ -134,7 +138,7 @@ function Ask({
             Sign out anyway
           </Button>
           <Button size="lg" variant="accent" disabled={busy} onClick={() => onSend(count)}>
-            {online ? 'Send them, then sign out' : 'Wait for a connection'}
+            {online ? (count === 1 ? 'Send it, then sign out' : 'Send them, then sign out') : 'Wait for a connection'}
           </Button>
         </>
       }
@@ -188,7 +192,7 @@ function Waiting({
       description={
         <span role="status">
           {online
-            ? `${sent} of ${total} sent. You’ll be signed out once they’re all in your account.`
+            ? `${sent} of ${total} sent. You’ll be signed out once ${total === 1 ? 'it’s' : 'they’re all'} in your account.`
             : `You’ll be signed out once you’re back online and your ${edits(total)} ${total === 1 ? 'has' : 'have'} been sent.`}
         </span>
       }
