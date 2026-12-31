@@ -287,14 +287,24 @@ function answerSlice(state: EditorState, range: Range, answer: string): Slice {
   return new Slice(paragraphs(schema, nodes), 1, 1);
 }
 
-// A list put in over a block's text from its start or to its end takes that end of the block too, leaving no empty one.
-function wholeBlocksAtEnds({ doc }: EditorState, range: Range): Range {
-  const $from = doc.resolve(range.from);
-  const $to = doc.resolve(range.to);
-  return {
-    from: $from.parent.isTextblock && $from.parentOffset === 0 ? $from.before() : range.from,
-    to: $to.parent.isTextblock && $to.parentOffset === $to.parent.content.size ? $to.after() : range.to,
-  };
+const isList = (node: ProseMirrorNode) => node.type.contentMatch.defaultType?.name === 'listItem';
+
+/**
+ * Where a list goes in over the range: from the start of each block the range starts at the start of, and to the end
+ * of each it ends at the end of, out to the outermost one the range covers whole, so no empty block or bare list
+ * item is left around it. Inside a list, it goes in as that list's items.
+ */
+function listPlace({ doc }: EditorState, range: Range): Range & { inList: boolean } {
+  let $from = doc.resolve(range.from);
+  let $to = doc.resolve(range.to);
+  const shared = () => $from.sharedDepth($to.pos);
+  while ($from.depth > shared() && $from.parentOffset === 0) $from = doc.resolve($from.before());
+  while ($to.depth > shared() && $to.parentOffset === $to.parent.content.size) $to = doc.resolve($to.after());
+  for (let depth = shared(); depth > 0 && $from.pos === $from.start(depth) && $to.pos === $to.end(depth); depth = shared()) {
+    $from = doc.resolve($from.before(depth));
+    $to = doc.resolve($to.after(depth));
+  }
+  return { from: $from.pos, to: $to.pos, inList: $from.sameParent($to) && isList($from.parent) };
 }
 
 export type Placement = 'replace' | 'below';
@@ -314,14 +324,15 @@ export function applyAnswer(
   shape: Shape = 'text',
 ): { undo: () => void; forget: () => void } {
   const { state } = editor;
-  const before = placement === 'replace' ? state.doc.slice(range.from, range.to) : Slice.empty;
+  const spot = shape === 'list' && placement === 'replace' ? listPlace(state, range) : { ...range, inList: false };
+  const before = placement === 'replace' ? state.doc.slice(spot.from, spot.to) : Slice.empty;
   let tr: Transaction;
   let at: Range;
   if (placement === 'replace') {
-    const slice = shape === 'list' ? new Slice(Fragment.from(bulletList(state, range, answer)), 0, 0) : answerSlice(state, range, answer);
-    const { from, to } = shape === 'list' ? wholeBlocksAtEnds(state, range) : range;
-    tr = state.tr.replace(from, to, slice);
-    at = { from: tr.mapping.map(range.from, -1), to: tr.mapping.map(range.to, 1) };
+    const list = shape === 'list' ? bulletList(state, range, answer) : null;
+    const slice = list ? new Slice(spot.inList ? list.content : Fragment.from(list), 0, 0) : answerSlice(state, range, answer);
+    tr = state.tr.replace(spot.from, spot.to, slice);
+    at = { from: tr.mapping.map(spot.from, -1), to: tr.mapping.map(spot.to, 1) };
   } else {
     const $to = state.doc.resolve(range.to);
     const after = $to.after($to.depth);

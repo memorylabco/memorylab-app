@@ -594,21 +594,6 @@ describe('the note links in a rewritten selection', () => {
 
   const wholeBlock = (body: HTMLElement) => selectBlock(body.querySelector(':scope > p')!);
 
-  // Selects from the start of one text node to the end of another, as a drag across them would.
-  async function selectFrom(body: HTMLElement, first: string, last: string) {
-    const user = userEvent.setup();
-    await user.click(body);
-    const range = document.createRange();
-    range.setStart(textNodeWith(body, first), 0);
-    const end = textNodeWith(body, last);
-    range.setEnd(end, end.textContent!.length);
-    act(() => {
-      getSelection()!.removeAllRanges();
-      getSelection()!.addRange(range);
-      document.dispatchEvent(new Event('selectionchange'));
-    });
-    return user;
-  }
 
   it.each([
     ['beside formatting the answer leaves out', '**Read** [[n2|The chain]]', wholeBlock, '[[The chain]] works.', '[[n2|The chain]] works.'],
@@ -617,14 +602,14 @@ describe('the note links in a rewritten selection', () => {
     [
       'selected up to its last letter',
       'Read [[n2|The chain]]',
-      (body: HTMLElement) => selectFrom(body, 'Read', 'The chain'),
+      (body: HTMLElement) => selectAcross(body, 'Read', 'The chain'),
       'See [[The chain]].',
       'See [[n2|The chain]].',
     ],
     [
       'selected from its first letter',
       'Read [[n2|The chain]] now',
-      (body: HTMLElement) => selectFrom(body, 'The chain', 'The chain'),
+      (body: HTMLElement) => selectAcross(body, 'The chain', 'The chain'),
       'The chain itself',
       'Read [[n2|The chain]] itself now',
     ],
@@ -639,7 +624,7 @@ describe('the note links in a rewritten selection', () => {
 
   it('keeps a link the answer keeps in a selection that starts in a code block', async () => {
     const markdown = '```\na\n```\n\nUse [[n2|ATP]] here.';
-    const selectIn = (body: HTMLElement) => selectFrom(body, 'a', 'here.');
+    const selectIn = (body: HTMLElement) => selectAcross(body, 'a', 'here.');
     const { app, user } = await rewriteNote(markdown, 'b\nUse [[ATP]] now.', selectIn);
 
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
@@ -648,7 +633,7 @@ describe('the note links in a rewritten selection', () => {
   }, 15000);
 
   it('says before Replace that a link the answer puts on its first line goes into the code block the selection starts in', async () => {
-    await rewriteNote('```\na\n```\n\nUse [[n2|ATP]] here.', 'Use [[ATP]] here.', (body) => selectFrom(body, 'a', 'here.'));
+    await rewriteNote('```\na\n```\n\nUse [[n2|ATP]] here.', 'Use [[ATP]] here.', (body) => selectAcross(body, 'a', 'here.'));
 
     expect(within(await prompt()).getByText('Leaves out the link to ATP.')).toBeInTheDocument();
   });
@@ -676,7 +661,7 @@ describe('the note links in a rewritten selection', () => {
     ['a link whose text sits only inside brackets the AI wrote', 'Read [[n2|ATP]]', 'See [[ATP synthase]].', 'ATP'],
     ['a link selected up to its last letter', 'Read [[n2|The chain]]', 'See it.', 'The chain'],
   ])('says before Replace that the answer leaves out %s', async (_, markdown, answer, left) => {
-    const selectIn = markdown.startsWith('Read [[n2|The chain]]') ? (body: HTMLElement) => selectFrom(body, 'Read', 'The chain') : wholeBlock;
+    const selectIn = markdown.startsWith('Read [[n2|The chain]]') ? (body: HTMLElement) => selectAcross(body, 'Read', 'The chain') : wholeBlock;
     await rewriteNote(markdown, answer, selectIn);
 
     expect(within(await prompt()).getByText(`Leaves out the link to ${left}.`)).toBeInTheDocument();
