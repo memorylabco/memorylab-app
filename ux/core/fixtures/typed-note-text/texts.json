@@ -89,6 +89,6 @@
   "==not marked==",
   "^not raised^",
   "{not} (a) set!",
-  "\"quotes\" and apostrophes",
+  "\"quotes\" and 'apostrophes'",
   "@mention ?question .dot ,comma ;semicolon /slash"
 ]
