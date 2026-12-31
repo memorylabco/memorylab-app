@@ -5,5 +5,6 @@ export * from './content';
 export * from './exercises';
 export * from './graph';
 export { openDatabase, type Database } from './database';
+export * from './onboarding';
 export * from './relatedNotes';
 export { syncContent, type Request, type SyncOptions } from './sync';
