@@ -135,7 +135,9 @@ export default function OnboardingScreen() {
 
   const createDecks = () => {
     add();
-    const chosen = [...ownWithTyped, ...subjects].filter((one) => pickedWithTyped.has(one));
+    // Those made before come first, as a deck's colour follows its place in the list.
+    const inOrder = new Set([...deckIds.current.keys(), ...ownWithTyped, ...subjects]);
+    const chosen = [...inOrder].filter((one) => pickedWithTyped.has(one));
     for (const one of chosen) if (!deckIds.current.has(one)) deckIds.current.set(one, randomUUID());
     next((db, user) => createOnboardingDecks(db, user, chosen.map((one) => ({ id: deckIds.current.get(one)!, subject: one }))));
     setMade(pickedWithTyped);
