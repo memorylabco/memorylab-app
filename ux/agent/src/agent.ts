@@ -25,6 +25,7 @@ import type {
   OperationDecision,
   OperationPlan,
   QuizDifficulty,
+  ReadSource,
 } from './types';
 
 export type RunCallbacks = {
@@ -622,10 +623,11 @@ const canonical = (question: InterruptPayload) =>
 const questionOf = (stop: Interrupt<InterruptPayload> | undefined): InterruptPayload | undefined =>
   stop && { ...stop.value!, id: stop.id };
 
-// The tools that answer with notes' text, unless asked for titles only.
-const READS_NOTES = new Set(['search_notes', 'get_notes_by_topic', 'get_notes_by_deck', 'get_notes_by_id']);
+// The tools that look through the user's content. The first five answer with its text, unless asked for titles only.
+const READS_TEXT = new Set(['search_notes', 'get_notes_by_topic', 'get_notes_by_deck', 'get_notes_by_id', 'get_pages']);
+const LOOKS = new Set([...READS_TEXT, 'get_topics', 'get_decks', 'get_tags', 'find_related_notes']);
 
-function notesWithText(answer: string): { id: string; title: string }[] {
+function textIn(tool: string, answer: string): ReadSource[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(answer);
@@ -633,9 +635,16 @@ function notesWithText(answer: string): { id: string; title: string }[] {
     return [];
   }
   return ([parsed].flat() as ({ id?: unknown; title?: unknown; content?: unknown } | null)[]).flatMap((entry) =>
-    typeof entry?.id === 'string' && entry.content !== undefined ? [{ id: entry.id, title: String(entry.title ?? '') }] : [],
+    typeof entry?.id === 'string' && entry.content !== undefined
+      ? [{ id: entry.id, title: String(entry.title ?? ''), ...(tool === 'get_pages' ? { page: true as const } : {}) }]
+      : [],
   );
 }
+
+const sentText = (attachments: MessageAttachment[]): ReadSource[] =>
+  attachments.flatMap(({ id, title, contentType, content }) =>
+    content && (contentType === 'note' || contentType === 'page') ? [{ id, title, ...(contentType === 'page' ? { page: true as const } : {}) }] : [],
+  );
 
 const markOf = (mark: DraftMark): DraftMark => (mark.status === 'saved' ? { status: 'saved', noteId: mark.noteId } : { status: mark.status });
 
@@ -655,7 +664,17 @@ function draftIds(messages: BaseMessage[]): Set<string> {
 function history(messages: BaseMessage[]): Message[] {
   const result: Message[] = [];
   const toolOf = new Map<string, string>();
-  let read: { id: string; title: string }[] = [];
+  let read: ReadSource[] = [];
+  let looked = false;
+  let seenEarlier = false;
+  const add = (sources: ReadSource[]) => {
+    for (const source of sources) if (!read.some((seen) => seen.id === source.id)) read.push(source);
+  };
+  const startAnswer = () => {
+    seenEarlier ||= looked || read.length > 0;
+    read = [];
+    looked = false;
+  };
   let drafts: Draft[] = [];
   // Where each version shown is, which a mark applies to.
   const shown = new Map<string, { drafts: Draft[]; index: number; note: DraftedNote }>();
@@ -691,8 +710,8 @@ function history(messages: BaseMessage[]): Message[] {
         drafts[at] = { ...note, status: 'drafted' };
         shown.set(note.id, { drafts, index: at, note });
       }
-      if (!READS_NOTES.has(tool)) continue;
-      for (const note of notesWithText(message.content)) if (!read.some((seen) => seen.id === note.id)) read.push(note);
+      if (LOOKS.has(tool) && !message.content.startsWith('Tool error:')) looked = true;
+      if (READS_TEXT.has(tool)) add(textIn(tool, message.content));
     } else if (message instanceof HumanMessage) {
       const kwargs = message.additional_kwargs ?? {};
       const mark = kwargs.draftMark as ({ draftId: string } & DraftMark) | undefined;
@@ -751,7 +770,8 @@ function history(messages: BaseMessage[]): Message[] {
         continue;
       }
       if (message.content) {
-        read = [];
+        startAnswer();
+        add(sentText((kwargs.attachments ?? kwargs.mentions ?? []) as MessageAttachment[]));
         drafts = [];
         result.push({
           role: 'user',
@@ -785,9 +805,11 @@ function history(messages: BaseMessage[]): Message[] {
           role: 'assistant',
           content: message.content as string,
           ...(read.length ? { read } : {}),
+          ...(!read.length && looked ? { looked: true as const } : {}),
+          ...(seenEarlier ? { seenEarlier: true as const } : {}),
           ...(drafts.length ? { drafts } : {}),
         });
-        read = [];
+        startAnswer();
         drafts = [];
       }
     }

@@ -1,4 +1,4 @@
-import type { Message } from '@memorylab/agent';
+import type { Message, ReadSource } from '@memorylab/agent';
 import { deckColor, type ContentDocument } from '@memorylab/core';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -64,27 +64,55 @@ function CopyIcon() {
   );
 }
 
-function Source({ userId, id, decks }: { userId: string; id: string; decks: ContentDocument[] }) {
-  const { data: note } = useQuery('getDocument', userId, id);
-  if (note?.contentType !== 'note') return null;
-  const deck = decks.find((candidate) => candidate.id === note.topicId);
+function Source({ userId, source, decks }: { userId: string; source: ReadSource; decks: ContentDocument[] }) {
+  const { data: doc } = useQuery('getDocument', userId, source.id);
+  // Deleted since, or not read yet.
+  if (doc?.contentType !== (source.page ? 'page' : 'note')) return <span className="study-ai-source">{source.title || 'Untitled'}</span>;
+  const deck = decks.find((candidate) => candidate.id === doc.topicId);
   const color = deck && deckColor(deck);
   return (
-    <Link to={`/notes/${id}`} className="study-ai-source">
-      <span className="study-ai-source-swatch" style={color ? { backgroundColor: color } : undefined} aria-hidden="true" />
-      {titleOf(note)}
+    <Link to={`/${source.page ? 'pages' : 'notes'}/${source.id}`} className="study-ai-source">
+      {!source.page && <span className="study-ai-source-swatch" style={color ? { backgroundColor: color } : undefined} aria-hidden="true" />}
+      {titleOf(doc)}
     </Link>
   );
 }
 
-/** The notes the answer read, each as it is now, leaving out any deleted since. */
+const FIRST_SOURCES = 6;
+
+/**
+ * What the answer was given to read, each as it is now. Only the model knows what it drew on, so this says only
+ * what it had.
+ */
 function Sources({ userId, message, decks }: { userId: string; message: AnswerMessage; decks: ContentDocument[] }) {
-  if (!message.read?.length) return null;
+  const [all, setAll] = useState(false);
+  const { read = [], looked, seenEarlier } = message;
+  const canUse = `It can also use ${seenEarlier ? 'what it saw earlier in this thread, and ' : ''}general knowledge.`;
+  if (!read.length) {
+    return (
+      <p className="study-ai-hint study-ai-read">
+        {looked
+          ? `Study AI looked through your notes for this answer, but read the text of none. ${canUse}`
+          : seenEarlier
+            ? 'Study AI read nothing new for this answer. It can use what it saw earlier in this thread, and general knowledge.'
+            : 'Study AI read none of your notes for this answer. It can use general knowledge.'}
+      </p>
+    );
+  }
+  const shown = all ? read : read.slice(0, FIRST_SOURCES);
   return (
-    <div className="study-ai-sources">
-      {message.read.map((note) => (
-        <Source key={note.id} userId={userId} id={note.id} decks={decks} />
-      ))}
+    <div className="study-ai-read">
+      <p className="study-ai-hint study-ai-read">Study AI read the text of these for this answer. {canUse}</p>
+      <div className="study-ai-sources">
+        {shown.map((source) => (
+          <Source key={source.id} userId={userId} source={source} decks={decks} />
+        ))}
+        {shown.length < read.length && (
+          <button type="button" className="study-ai-source" onClick={() => setAll(true)}>
+            {read.length - shown.length} more
+          </button>
+        )}
+      </div>
     </div>
   );
 }

@@ -331,7 +331,7 @@ function Composer({ ai, online, placeholder }: { ai: StudyAi; online: boolean; p
       submit();
     }
   };
-  let footer: ReactNode = 'Answers come from your notes. Study AI needs a connection.';
+  let footer: ReactNode = 'Uses your notes and general knowledge, so check what matters.';
   if (ai.busy) footer = 'Stop keeps what’s written so far.';
   return (
     <div className="study-ai-composer">
