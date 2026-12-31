@@ -287,6 +287,56 @@ describe('a change that would change nothing', () => {
   });
 });
 
+describe('changes an earlier release left waiting', () => {
+  // An earlier release kept no reviews in the thread.
+  function dropReviews(threadId: string) {
+    const { type, data } = JSON.parse(stored(threadId)!.checkpoint) as { type: string; data: number[] };
+    const checkpoint = JSON.parse(new TextDecoder().decode(Uint8Array.from(data)));
+    delete checkpoint.channel_values.pendingReview;
+    updateDocument(db, userId!, threadId, { checkpoint: JSON.stringify({ type, data: Array.from(new TextEncoder().encode(JSON.stringify(checkpoint))) }) });
+  }
+
+  async function waiting() {
+    const topicId = seed({ contentType: 'topic', title: 'Science' });
+    const id = seedNote({ title: 'Kept' });
+    const threadId = await startThread();
+    reply(STREAM, streamReply({
+      toolCalls: [
+        { id: 'call_1', name: 'create_deck', arguments: JSON.stringify({ title: 'Tides', topicId }) },
+        { id: 'call_2', name: 'delete_note', arguments: JSON.stringify({ id }) },
+      ],
+    }));
+    let review: InterruptPayload | undefined;
+    await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (review = payload) });
+    if (review?.type !== 'operation-review') throw new Error('Expected a review');
+    dropReviews(threadId);
+    const [first, second] = review.plans!.map((plan) => plan.actions);
+    const approveOnly = (which: 'first' | 'second') => ({ approvedActions: which === 'first' ? first! : [], later: [{ approvedActions: which === 'second' ? second! : [] }] });
+    reply(STREAM, streamReply({ content: 'Done.' }));
+    return { id, threadId, approveOnly };
+  }
+
+  it('are made when approved', async () => {
+    const { id, threadId, approveOnly } = await waiting();
+
+    await agent.resume(threadId, approveOnly('second'));
+
+    expect(stored(id)).toMatchObject({ _deleted: true });
+    expect(await storage.read('decks', userId!)).toEqual([]);
+  });
+
+  it('are none of them made when they no longer match what the user was shown', async () => {
+    const { id, threadId, approveOnly } = await waiting();
+    seedDeck('Tides');
+
+    await agent.resume(threadId, approveOnly('first'));
+
+    expect(stored(id)).toMatchObject({ _deleted: false });
+    expect(await storage.read('decks', userId!)).toHaveLength(1);
+    expect(answers()).toEqual([expect.stringMatching(/^Tool error/), expect.stringMatching(/^Tool error/)]);
+  });
+});
+
 describe('changes in one turn to the same note', () => {
   const update = (id: string, args: Record<string, unknown>) => ({ id, name: 'update_note', arguments: JSON.stringify(args) });
 
