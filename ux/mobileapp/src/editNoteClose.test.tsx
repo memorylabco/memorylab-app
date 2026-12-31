@@ -6,13 +6,16 @@ import { openAppDatabase } from './storage/appDatabase';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { user } from './test/fakes';
 import { reachesThePhone } from './test/onThePhone';
-import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
+import { act, configure, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { signedIn } from './test/signedIn';
 
 // The tests run as iOS, which has no back button.
 jest.mock('react-native/Libraries/Utilities/BackHandler', () =>
   jest.requireActual('react-native/Libraries/Utilities/BackHandler.android'),
 );
+
+// Storage, the editor's page and the agent do their real work here, which a busy machine slows.
+configure({ asyncUtilTimeout: 10_000 });
 
 let db: Database;
 

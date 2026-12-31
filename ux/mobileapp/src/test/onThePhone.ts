@@ -10,9 +10,6 @@ export function onThePhone(db: Database) {
 
 /** Waits for text typed in the note's editor, which reaches the app from its web view, to be on the phone. */
 export const reachesThePhone = (db: Database, text: string) =>
-  waitFor(
-    () => {
-      if (!onThePhone(db).includes(text)) throw new Error(`“${text}” isn’t on the phone`);
-    },
-    { timeout: 10_000 },
-  );
+  waitFor(() => {
+    if (!onThePhone(db).includes(text)) throw new Error(`“${text}” isn’t on the phone`);
+  });

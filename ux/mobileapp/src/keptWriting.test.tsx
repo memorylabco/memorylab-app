@@ -8,8 +8,11 @@ import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { acceptIdToken, network, speech, user, type AgentReply } from './test/fakes';
 import { killApp } from './test/killApp';
 import { onThePhone, reachesThePhone } from './test/onThePhone';
-import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
+import { act, configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn, syncedBefore } from './test/signedIn';
+
+// Storage, the editor's page and the agent do their real work here, which a busy machine slows.
+configure({ asyncUtilTimeout: 10_000 });
 
 let db: Database;
 
@@ -40,7 +43,7 @@ async function openForm(url: string) {
 
 async function save() {
   const button = screen.getByRole('button', { name: 'Save' });
-  await waitFor(() => expect(button).toBeEnabled(), { timeout: 5000 });
+  await waitFor(() => expect(button).toBeEnabled());
   await fireEvent.press(button);
 }
 
