@@ -83,12 +83,19 @@ function setWindowSize(width: number, height: number) {
 
 const noteTitle = (): string => screen.getByTestId('note-title').props.children;
 
+// Notes a and b, each told by its flashcard's question while the answer is hidden.
+function twoFlashcards() {
+  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
+  note('b', { flashcard: { front: 'Q2', back: 'A2' } });
+}
+const askedFlashcard = () => (screen.queryByText('Q1') ? 'a' : 'b');
+
 async function answerEveryCard() {
   const seen: string[] = [];
   while (screen.queryByRole('button', { name: 'End session' })) {
-    seen.push(noteTitle());
     const reveal = screen.queryByRole('button', { name: /^(Show answer|Reveal answers|Show note)$/ });
     if (reveal) await fireEvent.press(reveal);
+    seen.push(noteTitle());
     await fireEvent.press(screen.getByRole('button', { name: /^Easy/ }));
   }
   return seen;
@@ -309,6 +316,33 @@ test('a flashcard shows its question and hint, then its answer', async () => {
   expect(screen.getByText('How well did you remember it?')).toBeVisible();
 });
 
+test.each([
+  ['flashcard', 'Show answer', { flashcard: { front: 'Which general crossed the Alps with elephants?', back: 'He did.' } }],
+  ['cloze', 'Reveal answers', { cloze: { title: '', text: '{{He}} crossed the Alps with elephants.', answers: ['He'] } }],
+])('a %s keeps its note’s title, which can be the answer, until the answer shows', async (_kind, show, fields) => {
+  note('Hannibal', fields);
+
+  await openRevise();
+  await startSession();
+
+  expect(screen.queryByText(/Hannibal/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: show }));
+  expect(screen.getByText('From note: Hannibal')).toBeVisible();
+});
+
+test('a cloze whose own title names a blank’s answer keeps that title until the answers show', async () => {
+  note('Second Punic War', {
+    cloze: { title: 'Hannibal’s march', text: '{{hannibal}} crossed the {{Alps}} with elephants.', answers: ['hannibal', 'Alps'] },
+  });
+
+  await openRevise();
+  await startSession();
+
+  expect(screen.queryByText('Hannibal’s march')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Reveal answers' }));
+  expect(screen.getByText('Hannibal’s march')).toBeVisible();
+});
+
 const forgotOn = { forgotButton: true };
 
 const daysBetween = (from: Date, to: Date) =>
@@ -405,11 +439,10 @@ test('a rating leaves the note and its review document for that day both waiting
 });
 
 test('a rating that fails to save says so, keeps the card with its ratings, and saves on the next tap', async () => {
-  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
-  note('b', { flashcard: { front: 'Q2', back: 'A2' } });
+  twoFlashcards();
   await openRevise();
   await startSession();
-  const first = noteTitle();
+  const first = askedFlashcard();
   const due = getDocument(db, user.id, first)!.reviewData;
   db.run(sql`create trigger full_disk before update on content begin select raise(fail, 'database or disk is full'); end`);
   await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
@@ -418,7 +451,7 @@ test('a rating that fails to save says so, keeps the card with its ratings, and 
 
   expect(screen.getByRole('alert')).toHaveTextContent('Memory Lab couldn’t save this review. Try again.');
   expect(screen.getByText('Card 1 of 2')).toBeVisible();
-  expect(noteTitle()).toBe(first);
+  expect(askedFlashcard()).toBe(first);
   expect(getDocument(db, user.id, first)?.reviewData).toEqual(due);
   db.run(sql`drop trigger full_disk`);
   await fireEvent.press(screen.getByRole('button', { name: /^Easy,/ }));
@@ -650,12 +683,11 @@ test('a flashcard shown as a note can switch back to the flashcard', async () =>
 });
 
 test('stopping revision from the card’s menu takes the note out of the session, and it comes up no more', async () => {
-  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
-  note('b', { flashcard: { front: 'Q2', back: 'A2' } });
+  twoFlashcards();
 
   await openRevise();
   await startSession();
-  const stopped = noteTitle();
+  const stopped = askedFlashcard();
   await fireEvent.press(screen.getByRole('button', { name: 'More options' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
 
@@ -680,11 +712,10 @@ test('stopping revision of the last card left completes the session', async () =
 });
 
 test('stopping revision that fails to save says so, keeps the card in revision, and stops it on the next tap', async () => {
-  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
-  note('b', { flashcard: { front: 'Q2', back: 'A2' } });
+  twoFlashcards();
   await openRevise();
   await startSession();
-  const first = noteTitle();
+  const first = askedFlashcard();
   const due = getDocument(db, user.id, first)!.reviewData;
   db.run(sql`create trigger full_disk before update on content begin select raise(fail, 'database or disk is full'); end`);
   await fireEvent.press(screen.getByRole('button', { name: 'More options' }));
@@ -693,14 +724,14 @@ test('stopping revision that fails to save says so, keeps the card in revision, 
 
   expect(screen.getByRole('alert')).toHaveTextContent('Memory Lab couldn’t stop revising this note. Try again.');
   expect(screen.getByText('Card 1 of 2')).toBeVisible();
-  expect(noteTitle()).toBe(first);
+  expect(askedFlashcard()).toBe(first);
   expect(getDocument(db, user.id, first)?.reviewData).toEqual(due);
   db.run(sql`drop trigger full_disk`);
   await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
 
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByText('Card 1 of 1')).toBeVisible();
-  expect(noteTitle()).not.toBe(first);
+  expect(askedFlashcard()).not.toBe(first);
   expect(getDocument(db, user.id, first)?.reviewData).not.toHaveProperty('nextReviewDate');
 });
 
@@ -787,12 +818,11 @@ test('with the Forgot setting on, session complete counts the notes forgotten, a
 });
 
 test('a note reviewed on another device during the session is skipped and not rewritten', async () => {
-  note('a', { flashcard: { front: 'Q1', back: 'A1' } });
-  note('b', { flashcard: { front: 'Q2', back: 'A2' } });
+  twoFlashcards();
 
   await openRevise();
   await startSession();
-  const first = noteTitle();
+  const first = askedFlashcard();
   const elsewhere = reviewData(daysAhead(6));
   updateDocument(db, user.id, first, { reviewData: elsewhere });
   await fireEvent.press(screen.getByRole('button', { name: 'Show answer' }));
