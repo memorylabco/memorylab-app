@@ -1,14 +1,19 @@
-import { deckColor, reviewStreak, reviewWeek, type WeekDay } from '@memorylab/core';
-import { decks, noteCountsByDeck, reviewDates, topics, type Database } from '@memorylab/storage';
+import { deckColor, hardReviews, reviewStreak, reviewWeek, type ReviewRating, type WeekDay } from '@memorylab/core';
+import { decks, noteCountsByDeck, reviewDates, reviews, topics, type Database } from '@memorylab/storage';
 import { topicPaths } from '@/decks/library';
-import { dueDecks } from '@/revise/revision';
+import { deckTitle, deckTitles, titleOf, ungrouped } from '@/notes/notes';
+import { dueDecks, notesToPractise } from '@/revise/revision';
 
 const shownDecks = 3;
+// As on v2's Home.
+const hardSessions = 3;
+const shownHard = 5;
 
 export const firstNoteText = 'Memory Lab brings each note back for you to revise, just before you’d forget it.';
 
 export type HomeDeck = { id: string; title: string; color?: string; notes: number; topic?: string; due: number };
-export type Home = { notes: number; due: number; dueDecks: number; decks: HomeDeck[]; streak: number; week: WeekDay[] };
+export type HardNote = { id: string; title: string; deck: string; rating: ReviewRating };
+export type Home = { notes: number; due: number; dueDecks: number; decks: HomeDeck[]; streak: number; week: WeekDay[]; hard: HardNote[] };
 
 // Due counts come from the Revise picker's own query, so Home never offers a different number.
 export function readHome(db: Database, userId: string, now: Date): Home {
@@ -36,7 +41,18 @@ export function readHome(db: Database, userId: string, now: Date): Home {
     decks: rows.slice(0, shownDecks),
     streak: reviewStreak(reviewed, now),
     week: reviewWeek(reviewed, now),
+    hard: foundHard(db, userId),
   };
+}
+
+/** The notes marked Hard or Forgot in the last few sessions, latest first. */
+function foundHard(db: Database, userId: string): HardNote[] {
+  const ratings = new Map(hardReviews(reviews(db, userId), hardSessions).map((review) => [review.noteId, review.rating]));
+  if (ratings.size === 0) return [];
+  const titles = deckTitles(db, userId);
+  return notesToPractise(db, userId, [...ratings.keys()])
+    .slice(0, shownHard)
+    .map((note) => ({ id: note.id, title: titleOf(note), deck: deckTitle(note, titles) ?? ungrouped, rating: ratings.get(note.id)! }));
 }
 
 export function greeting(now: Date) {

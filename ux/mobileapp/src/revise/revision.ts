@@ -13,7 +13,7 @@ import {
   type ReviewRating,
   type SchedulingSettings,
 } from '@memorylab/core';
-import { decks, getDocument, noteCountsByDeck, notesDueToday, notesDueWithin, reviewDates, saveRating, settings, topics, type Database } from '@memorylab/storage';
+import { archivedDecks, decks, getDocument, noteCountsByDeck, notesDueToday, notesDueWithin, notesWithIds, reviewDates, saveRating, settings, topics, type Database } from '@memorylab/storage';
 
 import { topicPaths } from '@/decks/library';
 import { deckTitle, deckTitles, ungrouped } from '@/notes/notes';
@@ -83,6 +83,16 @@ export function sessionNotes(db: Database, userId: string, deckKeys: Set<string>
     .filter((note) => deckKeys.has(deckKey(note, titles)))
     .sort(byDueDate);
   return picked.slice(0, sessionSize(picked.length, sessionLimit));
+}
+
+/** The notes with these ids in their order, due or not, but for any archived, deleted or in an archived deck. */
+export function notesToPractise(db: Database, userId: string, ids: string[]): ContentDocument[] {
+  const paused = new Set(archivedDecks(db, userId).map((deck) => deck.id));
+  const found = new Map(notesWithIds(db, userId, ids).map((note) => [note.id, note]));
+  return [...new Set(ids)].flatMap((id) => {
+    const note = found.get(id);
+    return note && !paused.has(note.topicId) ? [note] : [];
+  });
 }
 
 /** The kinds a card's menu can show its note as. */

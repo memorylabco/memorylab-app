@@ -96,7 +96,8 @@ test('“Practise these” starts a session of exactly those listed, five at mos
   expect(screen.getByRole('header', { name: 'Session complete' })).toBeVisible();
   await press('Done');
   expect(screen).toHavePathname('/');
-  expect(hard()).toBeNull();
+  // The five were marked Easy, which leaves the sixth.
+  expect(listed()).toEqual(['Note n1, Ungrouped, marked Hard']);
 });
 
 test('practising one note schedules it from today as any rating does, and records the review', async () => {
@@ -125,6 +126,21 @@ test('a note out of revision can be practised, and stays out', async () => {
 
   expect(screen.getByRole('header', { name: 'Session complete' })).toBeVisible();
   expect(getDocument(db, user.id, 'stopped')?.reviewData).not.toHaveProperty('nextReviewDate');
+});
+
+test('a note archived from its card as it is practised takes the card with it', async () => {
+  for (const [n, id] of ['first', 'second'].entries()) {
+    note(id);
+    rate(id, 'Hard', at(9, 12 - n));
+  }
+  await openHome();
+  await press('Practise these 2');
+
+  await press('More options');
+  await press('Archive');
+
+  expect(screen.getByText('Card 1 of 1')).toBeVisible();
+  expect(screen.getByRole('header', { name: 'Note second' })).toBeVisible();
 });
 
 test('a session of notes gone since, or by a link naming none, opens Revise instead', async () => {

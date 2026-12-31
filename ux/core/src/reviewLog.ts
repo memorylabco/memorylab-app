@@ -58,10 +58,10 @@ export function reviewsPerDay(reviews: Iterable<SavedReview>): Map<string, numbe
 }
 
 /**
- * The notes whose latest rating is Hard or Forgot and falls on one of the last `days` dates
- * with a review, most recently rated first.
+ * The latest review of each note that was marked Hard or Forgot in it, on one of the last `days` dates with a review,
+ * most recent first.
  */
-export function notesFoundHard(reviews: Iterable<SavedReview>, days: number): string[] {
+export function hardReviews(reviews: Iterable<SavedReview>, days: number): SavedReview[] {
   const latest = new Map<string, SavedReview>();
   const dates = new Set<string>();
   for (const review of reviews) {
@@ -73,6 +73,9 @@ export function notesFoundHard(reviews: Iterable<SavedReview>, days: number): st
   const lastDays = new Set([...dates].sort().reverse().slice(0, days));
   return [...latest.values()]
     .filter((review) => review.rating !== 'Easy' && lastDays.has(review.date))
-    .sort((a, b) => (later(a, b) ? -1 : 1))
-    .map((review) => review.noteId);
+    .sort((a, b) => (later(a, b) ? -1 : 1));
 }
+
+/** The notes `hardReviews` are of. */
+export const notesFoundHard = (reviews: Iterable<SavedReview>, days: number): string[] =>
+  hardReviews(reviews, days).map((review) => review.noteId);
