@@ -1,6 +1,6 @@
 import { createDocument, documentsToPush, getDocument, openDatabase, storePull, type Database } from '@memorylab/storage';
 
-import { firstSyncFinished } from '../sync/firstSync';
+import { finishFirstSync, firstSyncFinished } from '../sync/firstSync';
 
 import { env } from '../test/fakes';
 import * as driver from './nodeDriver';
@@ -101,4 +101,13 @@ test('an account part way through its first sync at the last launch is still not
   const db = await launch(api);
 
   expect(firstSyncFinished(db, 'u-part-way')).toBe(false);
+});
+
+test('an account whose first sync finished is still synced at the next launch', async () => {
+  const api = 'https://sync.finished.example/api';
+  finishFirstSync(await launch(api), 'u-finished');
+
+  const db = await launch(api);
+
+  expect(firstSyncFinished(db, 'u-finished')).toBe(true);
 });
