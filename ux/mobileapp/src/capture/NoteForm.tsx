@@ -66,12 +66,13 @@ type FormWriting = {
 
 type Opened = Pick<FormWriting, 'saved' | 'draft' | 'card' | 'clashes' | 'cardClashes'>;
 
-/** Puts what a form left onto the note as it is now. */
-function restored(left: FormWriting, note: NoteDraft, decks: DeckOption[]): Opened {
+/** Puts what a form left onto its note as that is now, or a new note back as it was, whatever deck this one opened in. */
+function restored(left: FormWriting, note: NoteDraft, decks: DeckOption[], isNew: boolean): Opened {
   const { saved } = left;
+  const otherDeck = isNew ? null : note.deckId;
   const inDeck = (draft: NoteDraft) =>
-    draft.deckId === null || decks.some((deck) => deck.id === draft.deckId) ? draft : { ...draft, deckId: note.deckId };
-  if (!draftChanged(note, left.opened)) return { ...left, draft: inDeck(left.draft) };
+    draft.deckId === null || decks.some((deck) => deck.id === draft.deckId) ? draft : { ...draft, deckId: otherDeck };
+  if (isNew || !draftChanged(note, left.opened)) return { ...left, draft: inDeck(left.draft) };
   const { draft, clashes } = ontoNote(left.draft, saved, note);
   const { card, clashes: cardClashes } = left.card ? ontoCards(left.card, left.draft, draft) : { card: null, clashes: false };
   return {
@@ -138,7 +139,7 @@ export function NoteForm({
   const [opened] = useState(() => ({
     note: initial,
     ...(left
-      ? restored(left, initial, decks)
+      ? restored(left, initial, decks, discards === 'note')
       : { saved: initial, draft: initial, card: null, clashes: false, cardClashes: false }),
   }));
   const [draft, setDraft] = useState(opened.draft);
