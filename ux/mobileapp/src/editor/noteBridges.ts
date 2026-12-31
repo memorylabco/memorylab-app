@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core';
+import type {} from '@tiptap/extension-code-block';
 import type {} from '@tiptap/markdown';
 import {
   BoldBridge,
@@ -40,6 +41,24 @@ export const MarkdownBridge = new BridgeExtension<object, MarkdownEditorInstance
   extendEditorInstance: (_send, _webView, _state, _setState, _platform, context) => ({
     getMarkdown: () => context!.rpc<string>({ type: MarkdownActionType.GetMarkdown }),
   }),
+});
+
+type CodeBlockMessage = { type: 'toggle-code-block' };
+
+export type CodeBlockEditorInstance = { toggleCodeBlock: () => void };
+
+export type CodeBlockEditorState = { isCodeBlockActive: boolean };
+
+/** The web's Code button makes a block. 10tap's own bridge for code marks words in a line. */
+export const CodeBlockBridge = new BridgeExtension<CodeBlockEditorState, CodeBlockEditorInstance, CodeBlockMessage>({
+  forceName: 'codeBlock',
+  onBridgeMessage: (editor: Editor, message) => {
+    if (message.type !== 'toggle-code-block') return false;
+    editor.chain().focus().toggleCodeBlock().run();
+    return true;
+  },
+  extendEditorInstance: (sendBridgeMessage) => ({ toggleCodeBlock: () => sendBridgeMessage({ type: 'toggle-code-block' }) }),
+  extendEditorState: (editor: Editor) => ({ isCodeBlockActive: editor.isActive('codeBlock') }),
 });
 
 type DictationMessage = { type: 'insert-dictation'; payload: { text: string } };
@@ -119,6 +138,7 @@ export const noteBridges = [
   ListItemBridge,
   LinkBridge,
   HardBreakBridge,
+  CodeBlockBridge,
   MarkdownBridge,
   DictationBridge,
   NoteLinkBridge,

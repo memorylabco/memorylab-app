@@ -20,6 +20,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { NoteLink, NoteLinkBracket } from './noteLink';
 import { PastedText } from './pastedText';
 import { Table } from './table';
+import { Formulas } from './formula';
 import {
   CodeSpanAsText,
   DefinitionAsSource,
@@ -171,6 +172,8 @@ export const noteExtensions = ({
   CheckboxAsText,
   DefinitionAsSource,
   EscapedCharacter,
+  // Marked tries the last one first, and `\(` would be an escape.
+  ...(inlineCode ? [] : [Formulas]),
   NoteLink,
   NoteLinkBracket,
   PastedText,
@@ -195,6 +198,7 @@ export function writeNoteMarkdown(editor: Editor, shown: JSONContent = editor.ge
   const manager = editor.markdown as MarkdownManager;
   return writeMarkdown(shown, {
     serialize: (doc) => manager.serialize(doc),
+    readsFormulas: true,
     // The schema fills in the attributes a parse leaves at their defaults, such as a link's target.
     read: (markdown) => editor.schema.nodeFromJSON(manager.parse(markdown)).toJSON(),
   });

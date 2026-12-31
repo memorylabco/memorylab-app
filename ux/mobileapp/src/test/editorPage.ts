@@ -1,3 +1,4 @@
+import type { Editor } from '@tiptap/core';
 import { act, waitFor } from 'expo-router/testing-library';
 
 const { openPages }: typeof import('../../__mocks__/react-native-webview') = require('react-native-webview');
@@ -14,6 +15,18 @@ export function editorPage() {
     },
     { timeout: 5000 },
   );
+}
+
+/** Selects the first `text` in the note opened first, or with `at`, puts the cursor that far into it. */
+export function selectInEditor(text: string, at?: number) {
+  const { editor } = [...openPages][0].document.querySelector('.ProseMirror') as unknown as { editor: Editor };
+  let from = -1;
+  editor.state.doc.descendants((node, pos) => {
+    const found = node.isText ? node.text!.indexOf(text) : -1;
+    if (from < 0 && found >= 0) from = pos + found;
+  });
+  if (from < 0) throw new Error(`The note doesn’t say ${text}`);
+  return act(async () => void editor.commands.setTextSelection(at === undefined ? { from, to: from + text.length } : from + at));
 }
 
 export const editorText = () => [...openPages][0].document.querySelector('.ProseMirror')!.textContent;
