@@ -85,6 +85,9 @@ async function unreadable(tab: AppTab) {
   return names.filter((name) => name.strength < 0.99 || [...names, ...covered].some((other) => over(name, other))).map((name) => name.text);
 }
 
+// Firefox on a busy machine takes most of a minute to lay a graph out four times.
+test.describe.configure({ timeout: 120_000 });
+
 test.beforeEach(({ context }) => context.addInitScript(recordNames));
 
 for (const notes of [20, 55, 500]) {
