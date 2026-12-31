@@ -1,0 +1,52 @@
+.ml-out-of-date {
+  position: fixed;
+  inset: auto var(--space-16) var(--space-16);
+  width: auto;
+  max-width: 640px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding: var(--space-14) var(--space-18);
+  background: var(--color-warning-tint);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-16);
+  box-shadow: var(--shadow-popup);
+}
+
+.ml-out-of-date .ml-button {
+  flex-shrink: 0;
+}
+
+.ml-out-of-date-text {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-14);
+  line-height: var(--leading-14);
+  color: var(--color-body);
+}
+
+.ml-out-of-date-text strong {
+  font-size: var(--text-15);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+
+.ml-out-of-date-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-18);
+  text-align: center;
+}
+
+.ml-out-of-date-page p {
+  margin: 0;
+  font-size: var(--text-15);
+  line-height: var(--leading-15);
+  color: var(--color-body);
+}

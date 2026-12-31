@@ -32,6 +32,8 @@ export type ToPage =
   // A tab removed this browser's copy of the account.
   | { kind: 'removed'; userId: string }
   | { kind: 'state'; holder: boolean; lasting?: boolean }
+  // A later release changed the database, so this tab no longer opens it.
+  | { kind: 'outOfDate' }
   | { kind: 'token'; id: string; refresh: boolean }
   | { kind: 'test'; id: string; result: unknown };
 

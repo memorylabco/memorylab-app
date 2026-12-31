@@ -97,6 +97,7 @@ export function useNoteSaver({
   const [conflict, setConflict] = useState<NoteText | null>(adopted?.stored ?? null);
   // Whether storage refused an edit because the note had been deleted.
   const [dropped, setDropped] = useState(false);
+  const [draftKept, setDraftKept] = useState(true);
   const latest = useRef({ storage, userId, id, read, hasText, onCreated, load });
   latest.current = { storage, userId, id, read, hasText, onCreated, load };
   const [opened] = useState(() => (adopted ? (adopted.draft.bases[0] ?? null) : isNew ? null : read()));
@@ -121,7 +122,7 @@ export function useNoteSaver({
   const keepDraft = () => {
     const state = saver.current;
     const { userId, id, read } = latest.current;
-    return writeDraft(userId, id, {
+    const kept = writeDraft(userId, id, {
       editor,
       revision: state.edited,
       text: read(),
@@ -130,6 +131,8 @@ export function useNoteSaver({
       ...(page ? { page } : {}),
       ...(deckId ? { deckId } : {}),
     });
+    setDraftKept(kept);
+    return kept;
   };
 
   const setOther = (other: NoteText | null) => {
@@ -305,5 +308,8 @@ export function useNoteSaver({
     };
   }, []);
 
-  return { status, changed, conflict, dropped, keepMine, takeOther, flush, discard };
+  // Whether a reload would bring back the text on screen.
+  const drafted = !dropped && (draftKept || status === 'saved');
+
+  return { status, changed, conflict, dropped, drafted, keepMine, takeOther, flush, discard };
 }

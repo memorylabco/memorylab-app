@@ -19,6 +19,7 @@ import { FirstSync } from './storageScreens/FirstSync';
 import { NoStorageBanner } from './storageScreens/NoStorageBanner';
 import { AllNotesWithSuggestions } from './suggestions/DeckSuggestion';
 import { ManageTags } from './tags/ManageTags';
+import { OutOfDate } from './update/OutOfDate';
 import { V1Leftovers } from './v1Leftovers/V1Leftovers';
 
 // Imported on demand, as a stylesheet imported at the top stays in a build that never uses it.
@@ -67,7 +68,11 @@ export const screens: RouteObject[] = [
 
 export const routes: RouteObject[] = [
   {
-    element: <NoStorageBanner />,
+    element: (
+      <OutOfDate>
+        <NoStorageBanner />
+      </OutOfDate>
+    ),
     children: [
       { path: '/login', element: <SignIn /> },
       { path: '/auth', element: <ExtensionSignIn /> },

@@ -1,4 +1,4 @@
-import { openDatabase, type Database } from '@memorylab/storage';
+import { changedByLaterRelease, openDatabase, type Database } from '@memorylab/storage';
 import type { SAHPoolUtil } from '@sqlite.org/sqlite-wasm';
 import { sql } from 'drizzle-orm';
 
@@ -32,6 +32,8 @@ let selfLockName = '';
 let channel: BroadcastChannel | undefined;
 let visible = false;
 let unavailable = false;
+// Set for good once this tab finds the database changed by a later release: only that release's tabs open it.
+let outOfDate = false;
 
 let pool: SAHPoolUtil | undefined;
 let db: WasmDriver | undefined;
@@ -41,6 +43,7 @@ let hold: Hold | undefined;
 let queued: AbortController | undefined;
 // Losing a lock request this tab has since replaced, as when it takes the lock from itself, loses nothing.
 let requests = 0;
+let releaseLock = () => {};
 
 // Calls from this tab's page that no holder has answered yet.
 const pending = new Map<string, Call>();
@@ -96,6 +99,7 @@ async function lastingStorage(): Promise<boolean> {
 }
 
 function requestLock(steal: boolean) {
+  if (outOfDate) return;
   queued?.abort();
   queued = undefined;
   const controller = new AbortController();
@@ -109,8 +113,8 @@ function requestLock(steal: boolean) {
         if (queued === controller) queued = undefined;
         take();
       });
-      // Kept until the worker ends with its tab, or another tab takes it.
-      return new Promise<void>(() => {});
+      // Kept until the worker ends with its tab, another tab takes it, or this tab finds itself out of date.
+      return new Promise<void>((release) => (releaseLock = release));
     })
     .catch(() => {
       if (!granted) return;
@@ -125,7 +129,7 @@ function requestLock(steal: boolean) {
 
 /** Takes the database for a tab in view, unless it already holds it. */
 async function claim() {
-  if (!visible || unavailable || !lockName) return;
+  if (!visible || unavailable || outOfDate || !lockName) return;
   if (hold && (await holdsLock())) return;
   if (visible) requestLock(true);
 }
@@ -175,6 +179,18 @@ function lose() {
   requestLock(false);
 }
 
+/** Leaves the database, and this tab's calls, to the tabs of the later release that changed it. */
+function leaveToLaterRelease(held: Hold) {
+  outOfDate = true;
+  letGo();
+  held.lost = true;
+  hold = undefined;
+  setState();
+  sync?.released();
+  releaseLock();
+  post({ kind: 'outOfDate' });
+}
+
 /** Opens the database file, once the tab that held it before has let go of it. */
 async function openFor(held: Hold): Promise<WasmDriver | undefined> {
   clearIdle();
@@ -194,7 +210,13 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
     letGo();
     return undefined;
   }
-  const opened = openDatabase(openDriver(pool, file)) as WasmDriver;
+  const driver = openDriver(pool, file);
+  if (changedByLaterRelease(driver)) {
+    driver.$client.close();
+    leaveToLaterRelease(held);
+    return undefined;
+  }
+  const opened = openDatabase(driver) as WasmDriver;
   // A resent write finds its first result here, recorded in the write's own transaction.
   opened.run(sql`create table if not exists applied_writes (id text primary key, result text not null, at integer not null)`);
   opened.run(sql`delete from applied_writes where at < ${Date.now() - 2 * writeLifeMs}`);
