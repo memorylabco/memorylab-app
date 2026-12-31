@@ -2,6 +2,7 @@ import type { ContentDocument } from '@memorylab/core';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Storage } from '../storage/storage';
+import { noteTextKept } from '../update/typedText';
 import { clearDraft, dropDraft, forgetDraft, saveText, writeDraft, type AdoptedDraft, type Page } from './drafts';
 import { sameText, type NoteText } from './noteText';
 
@@ -97,7 +98,6 @@ export function useNoteSaver({
   const [conflict, setConflict] = useState<NoteText | null>(adopted?.stored ?? null);
   // Whether storage refused an edit because the note had been deleted.
   const [dropped, setDropped] = useState(false);
-  const [draftKept, setDraftKept] = useState(true);
   const latest = useRef({ storage, userId, id, read, hasText, onCreated, load });
   latest.current = { storage, userId, id, read, hasText, onCreated, load };
   const [opened] = useState(() => (adopted ? (adopted.draft.bases[0] ?? null) : isNew ? null : read()));
@@ -131,7 +131,7 @@ export function useNoteSaver({
       ...(page ? { page } : {}),
       ...(deckId ? { deckId } : {}),
     });
-    setDraftKept(kept);
+    noteTextKept(editor, kept);
     return kept;
   };
 
@@ -284,6 +284,7 @@ export function useNoteSaver({
     const state = saver.current;
     const { userId, id } = latest.current;
     clearDraft(userId, id, editor, state.edited);
+    noteTextKept(editor, true);
     if (state.source) forgetDraft(state.source);
     state.source = null;
   };
@@ -295,6 +296,13 @@ export function useNoteSaver({
     if (keepDraft()) dropDraft(adopted.key);
     else saver.current.source = adopted;
   }, []);
+
+  // A deleted note's last edits are only on screen.
+  useEffect(() => {
+    if (!dropped) return;
+    noteTextKept(editor, false);
+    return () => noteTextKept(editor, true);
+  }, [dropped, editor]);
 
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -308,8 +316,5 @@ export function useNoteSaver({
     };
   }, []);
 
-  // Whether a reload would bring back the text on screen.
-  const drafted = !dropped && (draftKept || status === 'saved');
-
-  return { status, changed, conflict, dropped, drafted, keepMine, takeOther, flush, discard };
+  return { status, changed, conflict, dropped, keepMine, takeOther, flush, discard };
 }

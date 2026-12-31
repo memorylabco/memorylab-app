@@ -11,7 +11,6 @@ export function TitleField({
   editor,
   autoFocus,
   readOnly,
-  drafted,
 }: {
   label: string;
   placeholder: string;
@@ -20,15 +19,13 @@ export function TitleField({
   editor: Editor;
   autoFocus?: boolean;
   readOnly?: boolean;
-  /** Whether what is typed is kept as a draft. */
-  drafted: boolean;
 }) {
   const shown = oneLine(value);
   return (
     <div className="note-title" data-title={shown}>
       <textarea
         rows={1}
-        data-drafted={drafted || undefined}
+        data-note-text
         aria-label={label}
         placeholder={placeholder}
         autoFocus={autoFocus}

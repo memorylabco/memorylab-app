@@ -204,7 +204,7 @@ function PageForm({
   }));
   useTextOnScreen(id, read);
 
-  const { status, changed, conflict, drafted, keepMine, takeOther } = useNoteSaver({
+  const { status, changed, conflict, keepMine, takeOther } = useNoteSaver({
     storage,
     userId,
     id,
@@ -287,7 +287,6 @@ function PageForm({
               changed();
             }}
             editor={editor}
-            drafted={drafted}
           />
           {page ? (
             <Link to={`/pages/${id}/new`} className="ml-button" data-variant="secondary" data-size="md">
@@ -341,7 +340,7 @@ function PageForm({
           <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} what="page" plainText={pagePlainText} />
         )}
         <article className="note-sheet page-sheet">
-          <EditorContent editor={editor} data-drafted={drafted || undefined} />
+          <EditorContent editor={editor} data-note-text />
           {page && <SelectionTools editor={editor} extraction={extraction} />}
           <WritingAssist editor={editor} context={() => contextOf(read())} />
         </article>

@@ -1,3 +1,4 @@
+import { accountOf } from './accountOf';
 import type { CallArgs, CallResult, ReadName, WriteName } from './calls';
 import type { Call, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
 
@@ -17,6 +18,8 @@ export type StorageState = {
   answered: boolean;
   /** False once a write that a reload would lose couldn't be kept for the page after it. */
   unsentKept: boolean;
+  /** Whether storage refused a write the page before this one couldn't save, which is kept to try again. */
+  replayRefused: boolean;
 };
 
 /** The signed-in user, as Firebase gives it: sync asks it for an ID token before every request. */
@@ -25,6 +28,8 @@ export type Account = { id: string; idToken(forceRefresh?: boolean): Promise<str
 export type Storage = {
   read<N extends ReadName>(name: N, ...args: CallArgs<N>): Promise<CallResult<N>>;
   write<N extends WriteName>(name: N, ...args: CallArgs<N>): Promise<CallResult<N>>;
+  /** Calls the listener with the arguments of each write of this page's that storage has applied. */
+  onSaved(listener: (args: unknown[]) => void): () => void;
   /** Calls the listener after every write, in any tab. */
   onChange(listener: () => void): () => void;
   state(): StorageState;
@@ -69,12 +74,13 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'storage' });
   const send = (message: ToWorker) => worker.postMessage(message);
   const waiting = new Map<string, Waiting>();
+  const savedListeners = new Set<(args: unknown[]) => void>();
   const changeListeners = new Set<() => void>();
   const stateListeners = new Set<() => void>();
   const removedListeners = new Set<(userId: string) => void>();
   // Held by a page for each deletion it has under way, so a sign-in elsewhere can tell one left by a closed page.
   const deletionLocks = (userId: string) => `${name}-deleting/${encodeURIComponent(userId)}/`;
-  let state: StorageState = { holder: false, lasting: undefined, persisted: undefined, outOfDate: false, answered: false, unsentKept: true };
+  let state: StorageState = { holder: false, lasting: undefined, persisted: undefined, outOfDate: false, answered: false, unsentKept: true, replayRefused: false };
   let account: Account | null = null;
 
   const setState = (changes: Partial<StorageState>) => {
@@ -86,6 +92,7 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
   const unsentKey = `${name}-unsent-writes`;
   const unsent = new Map<string, Call>();
   let carriesUnsent = false;
+  const refused = new Set<string>();
   const keepUnsent = () => {
     if (!state.outOfDate && !carriesUnsent) return;
     let kept = true;
@@ -97,13 +104,35 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
     }
     if (kept !== state.unsentKept) setState({ unsentKept: kept });
   };
+  const showRefused = () => {
+    const replayRefused = account !== null && refused.size > 0;
+    if (replayRefused !== state.replayRefused) setState({ replayRefused });
+  };
+  /** Forgets the unanswered writes of every account but those `keep` names, as signing out leaves nothing of one here. */
+  const forgetUnsent = (keep: (userId: string | undefined) => boolean) => {
+    for (const [id, write] of unsent) {
+      if (keep(accountOf(write.args))) continue;
+      unsent.delete(id);
+      refused.delete(id);
+    }
+    keepUnsent();
+    showRefused();
+  };
 
   worker.onmessage = ({ data }: MessageEvent<ToPage>) => {
     switch (data.kind) {
       case 'reply': {
         const call = waiting.get(data.id);
         waiting.delete(data.id);
-        if (unsent.delete(data.id)) keepUnsent();
+        const write = unsent.get(data.id);
+        if (write && !data.ok && write.kept) {
+          refused.add(data.id);
+          showRefused();
+        } else if (write) {
+          unsent.delete(data.id);
+          keepUnsent();
+          if (data.ok) for (const listener of savedListeners) listener(write.args);
+        }
         if (data.ok && !state.answered) setState({ answered: true });
         if (data.ok) call?.resolve(data.result as never);
         else call?.reject(new Error(data.error));
@@ -117,8 +146,7 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
         keepUnsent();
         return;
       case 'removed':
-        for (const [id, write] of unsent) if (write.args[0] === data.userId) unsent.delete(id);
-        keepUnsent();
+        forgetUnsent((userId) => userId !== data.userId);
         for (const listener of removedListeners) listener(data.userId);
         return;
       case 'state':
@@ -166,7 +194,8 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
     });
   };
 
-  for (const message of unsentBefore(unsentKey)) {
+  for (const before of unsentBefore(unsentKey)) {
+    const message = { ...before, kept: true };
     carriesUnsent = true;
     unsent.set(message.id, message);
     send({ kind: 'call', call: message });
@@ -182,11 +211,13 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
   return {
     read: (name, ...args) => call(name, args),
     write: (name, ...args) => call(name, args, true),
+    onSaved: listen(savedListeners),
     onChange: listen(changeListeners),
     state: () => state,
     onState: listen(stateListeners),
     setAccount(next) {
       account = next;
+      forgetUnsent((userId) => userId === next?.id);
       if (next) {
         const since = Date.now();
         const prefix = deletionLocks(next.id);

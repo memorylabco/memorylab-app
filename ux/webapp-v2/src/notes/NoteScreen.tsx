@@ -178,7 +178,7 @@ function NoteForm({
   const { data: mergedInto } = useQuery('noteMergedInto', userId, id);
   // An embedding screen keeps its own place, and its panel shows what storage holds.
   const mergedAway = flush ? undefined : mergedInto;
-  const { status, changed, conflict, dropped, drafted, keepMine, takeOther, flush: save, discard } = useNoteSaver({
+  const { status, changed, conflict, dropped, keepMine, takeOther, flush: save, discard } = useNoteSaver({
     storage,
     userId,
     id,
@@ -264,10 +264,9 @@ function NoteForm({
             }}
             editor={editor}
             autoFocus={isNew}
-            drafted={drafted}
             readOnly={mergedAway !== undefined}
           />
-          <EditorContent editor={editor} data-drafted={drafted || undefined} />
+          <EditorContent editor={editor} data-note-text />
           <LinkPicker editor={editor} userId={userId} noteId={id} title={() => titleRef.current} />
           <WritingAssist editor={editor} context={() => contextOf(read())} readOnly={readOnly || mergedAway !== undefined} />
         </article>

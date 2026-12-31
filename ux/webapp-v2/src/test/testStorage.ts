@@ -27,6 +27,7 @@ export function testStorage({ firstSyncFinished = true, onboardingCompleted = tr
   createAccountTables(db);
   createV1LeftoversTables(db);
   const listeners = new Set<() => void>();
+  const savedListeners = new Set<(args: unknown[]) => void>();
   const removedListeners = new Set<(userId: string) => void>();
   const sent: SentWrite[] = [];
   const refusedNext = new Set<WriteName>();
@@ -38,7 +39,7 @@ export function testStorage({ firstSyncFinished = true, onboardingCompleted = tr
   let readRefusal: string | undefined;
   const heldReads = new Map<ReadName, { waiting: number; until: Promise<void> }>();
   const refused = () => (refusal ? Promise.reject(new Error(refusal)) : undefined);
-  const state = { holder: true, lasting, persisted, outOfDate: false, answered: true, unsentKept: true };
+  const state = { holder: true, lasting, persisted, outOfDate: false, answered: true, unsentKept: true, replayRefused: false };
   const seen = new Set<string>();
   // Marked once, so a removed account's first sync stays unfinished.
   const synced = (args: unknown[]) => {
@@ -75,7 +76,14 @@ export function testStorage({ firstSyncFinished = true, onboardingCompleted = tr
       const result = await calls.write(name, ...args);
       for (const listener of listeners) listener();
       await reply();
+      for (const listener of savedListeners) listener(args);
       return result;
+    },
+    onSaved(listener) {
+      savedListeners.add(listener);
+      return () => {
+        savedListeners.delete(listener);
+      };
     },
     onChange(listener) {
       listeners.add(listener);

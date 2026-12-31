@@ -5,7 +5,9 @@ import { sql } from 'drizzle-orm';
 import { createSyncTables, finishFirstSync } from '../sync/syncStatus';
 import { workerSync, type WorkerSync } from '../sync/workerSync';
 import { createV1LeftoversTables } from '../v1Leftovers/leftovers';
-import { accountOf, createAccountTables, haltAccount, isHalted, removeAccount, resumeAccount, signInAccount } from './accounts';
+import { accountOf } from './accountOf';
+import { createAccountTables, haltAccount, isHalted, removeAccount, resumeAccount, signInAccount } from './accounts';
+import { applyOnce, openAppliedWrites } from './appliedWrites';
 import { reads, unseenWrites, writes } from './calls';
 import type { Broadcast, Call, Reply, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
 import { fillPool, installPool, openDriver, type WasmDriver } from './wasmDriver';
@@ -22,8 +24,6 @@ const tab = crypto.randomUUID();
 const file = '/storage.db';
 // A browser freezes a tab only after minutes out of view, by when its worker has let the file go.
 const idleMs = 1000;
-// A write is applied only this long after it was first sent, and its record is kept for longer.
-const writeLifeMs = 60 * 60 * 1000;
 
 let name = '';
 let lockName = '';
@@ -217,9 +217,7 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
     return undefined;
   }
   const opened = openDatabase(driver) as WasmDriver;
-  // A resent write finds its first result here, recorded in the write's own transaction.
-  opened.run(sql`create table if not exists applied_writes (id text primary key, result text not null, at integer not null)`);
-  opened.run(sql`delete from applied_writes where at < ${Date.now() - 2 * writeLifeMs}`);
+  openAppliedWrites(opened);
   createSyncTables(opened);
   createAccountTables(opened);
   createV1LeftoversTables(opened);
@@ -274,11 +272,7 @@ function execute(database: WasmDriver, call: Call): unknown {
   const account = Object.hasOwn(accountCalls, call.name);
   if (!account && !Object.hasOwn(writes, call.name)) throw new Error(`No storage function ${call.name}`);
   const write = account ? accountCalls[call.name] : (writes[call.name as keyof typeof writes] as StorageFunction);
-  return database.transaction((tx) => {
-    const prior = tx.get<{ result: string }>(sql`select result from applied_writes where id = ${call.id}`);
-    if (prior) return JSON.parse(prior.result);
-    // Its record, had it been applied, may be gone.
-    if (Date.now() - call.sentAt > writeLifeMs) throw new Error('This write is too old to apply. Read again, and write it again.');
+  return applyOnce(database, call, (tx) => {
     // A tab that hasn't heard of a sign-out yet can still be writing for the account.
     const owner = accountOf(call.args);
     if (!account && owner !== undefined && isHalted(tx as unknown as Database, owner)) {
@@ -287,7 +281,6 @@ function execute(database: WasmDriver, call: Call): unknown {
     const result = write(tx as unknown as Database, ...call.args) ?? null;
     // A signed-out account's documents mustn't stay in the results, but their ids must, or a resent write applies again.
     if (removes(call, result)) tx.run(sql`update applied_writes set result = 'null'`);
-    tx.run(sql`insert into applied_writes (id, result, at) values (${call.id}, ${JSON.stringify(result)}, ${Date.now()})`);
     return result;
   });
 }
@@ -475,7 +468,7 @@ function test(action: TestAction): unknown {
       muted = true;
       return null;
     case 'age':
-      for (const call of pending.values()) call.sentAt -= 2 * writeLifeMs;
+      for (const call of pending.values()) call.sentAt -= 2 * 60 * 60 * 1000;
       return null;
     case 'deafen':
       unheard = [];
