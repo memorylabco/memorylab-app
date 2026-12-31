@@ -75,6 +75,7 @@ import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNo
 import { deckContent, deckSearch } from '../decks/deckContent';
 import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck } from '../decks/deckWrites';
 import { frameContent } from '../frame/frameContent';
+import { noteState } from '../notes/noteState';
 import { saveNoteText } from '../notes/noteText';
 import { notesFromPage, saveExtractedNotes } from '../pages/extract/extractStore';
 import { archivePage, deletePage, movePage, pageFamily, restorePages, savePageText, unarchivePage } from '../pages/pageStore';
@@ -114,6 +115,7 @@ export const reads = {
   noteCounts,
   noteIdsMatching,
   noteMergedInto,
+  noteState,
   notesByDeck,
   notesDueToday,
   notesDueWithin,
