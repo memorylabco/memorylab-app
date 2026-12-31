@@ -1,0 +1,187 @@
+import { connectionId } from '@memorylab/core';
+import { mergeNotes, saveConnection } from '@memorylab/storage';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { revisionApp } from '../revision/test/revisionApp';
+import { putCaretAtEnd } from '../test/caret';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+const offerId = connectionId('newer', 'older');
+
+/** The older note and the newer note that repeats it, with the content API's offer to merge them. */
+function mergeApp() {
+  const app = revisionApp();
+  app.note({
+    id: 'older',
+    title: 'Spaced repetition',
+    content: 'Reviews spread out over time.',
+    tags: ['memory'],
+    flashcard: { front: 'What is spaced repetition?', back: 'Reviews spread out over time.' },
+  });
+  app.note({
+    id: 'newer',
+    title: 'Spacing effect',
+    content: 'Spreading reviews out beats cramming.',
+    tags: ['study'],
+    cloze: { title: '', text: '{{Spreading}} reviews out beats cramming.' },
+  });
+  app.note({ id: 'other', title: 'Cramming', content: 'Packing reviews together.' });
+  saveConnection(app.db, app.userId, {
+    fromNoteId: 'newer',
+    toNoteId: 'older',
+    relation: 'sameIdea',
+    reason: 'Both say spreading reviews out helps memory.',
+    madeBy: 'ai',
+    confidence: 0.95,
+    state: 'toMerge',
+  });
+  return app;
+}
+
+const offer = () => screen.findByRole('group', { name: 'Merge with Spaced repetition?' });
+
+const noteTitle = () => screen.findByRole('textbox', { name: 'Title' });
+
+describe('a note that repeats an older note', () => {
+  it.each(['autopilot', 'copilot'])('asks to merge with it under %s, with the reason, and merges nothing until asked', async (aiMode) => {
+    const app = mergeApp();
+    app.settings({ aiMode });
+    app.open('/notes/newer');
+
+    const asked = await offer();
+
+    expect(asked).toHaveTextContent('Both say spreading reviews out helps memory.');
+    expect(within(asked).getByRole('button', { name: 'Merge' })).toBeEnabled();
+    expect(within(asked).getByRole('button', { name: 'Keep both' })).toBeEnabled();
+    expect(app.stored('newer')).toMatchObject({ title: 'Spacing effect' });
+  });
+
+  it('is not asked about on the older note, nor on a note with no offer', async () => {
+    const app = mergeApp();
+    app.open('/notes/older');
+    expect(await noteTitle()).toHaveValue('Spaced repetition');
+    app.open('/notes/other');
+    await screen.findAllByRole('textbox', { name: 'Title' });
+
+    expect(screen.queryByRole('group', { name: /^Merge with/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the older note as the merge will leave it, and merges once confirmed, opening that note', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    const { path } = app.open('/notes/newer');
+
+    await user.click(within(await offer()).getByRole('button', { name: 'Merge' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Merge into Spaced repetition?' });
+    const preview = within(dialog).getByRole('group', { name: 'Spaced repetition after the merge' });
+    expect(preview).toHaveTextContent('Reviews spread out over time.');
+    expect(preview).toHaveTextContent('Spacing effect');
+    expect(preview).toHaveTextContent('Spreading reviews out beats cramming.');
+    expect(preview).toHaveTextContent('#memory');
+    expect(preview).toHaveTextContent('#study');
+    expect(preview).toHaveTextContent('What is spaced repetition?');
+    expect(preview).toHaveTextContent('Spreading reviews out beats cramming.');
+    expect(app.stored('newer')).toBeDefined();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Merge notes' }));
+
+    await waitFor(() => expect(path()).toBe('/notes/older'));
+    await waitFor(async () => expect(await noteTitle()).toHaveValue('Spaced repetition'));
+    expect(app.stored('newer')).toBeUndefined();
+    expect(app.stored('older')).toMatchObject({
+      content: 'Reviews spread out over time.\n\nSpacing effect\n\nSpreading reviews out beats cramming.',
+      tags: ['memory', 'study'],
+      cloze: { text: '{{Spreading}} reviews out beats cramming.' },
+    });
+  });
+
+  it('keeps both notes when the merge is cancelled', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    app.open('/notes/newer');
+
+    await user.click(within(await offer()).getByRole('button', { name: 'Merge' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await offer()).toBeInTheDocument();
+    expect(app.stored('newer')).toBeDefined();
+    expect(app.stored('older')).toMatchObject({ content: 'Reviews spread out over time.' });
+  });
+
+  it('merges what was just typed into it', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    app.open('/notes/newer');
+    const body = await screen.findByRole('textbox', { name: 'Note' });
+    await user.click(body);
+    putCaretAtEnd(body.lastElementChild ?? body);
+    await user.keyboard(' Every time.');
+
+    await user.click(within(await offer()).getByRole('button', { name: 'Merge' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Merge into Spaced repetition?' });
+    expect(dialog).toHaveTextContent('Spreading reviews out beats cramming. Every time.');
+    await user.click(within(dialog).getByRole('button', { name: 'Merge notes' }));
+
+    await waitFor(() => expect(app.stored('older')?.content).toContain('Spreading reviews out beats cramming. Every time.'));
+  });
+
+  it('connects the two as the same idea when both are kept', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    app.open('/notes/newer');
+
+    await user.click(within(await offer()).getByRole('button', { name: 'Keep both' }));
+
+    await waitFor(() => expect(screen.queryByRole('group', { name: /^Merge with/ })).not.toBeInTheDocument());
+    const panel = await screen.findByRole('complementary', { name: 'Note details' });
+    const connection = await within(await within(panel).findByRole('list', { name: 'Connections' })).findByRole('listitem');
+    expect(connection).toHaveTextContent('Same idea');
+    expect(connection).toHaveTextContent('Spaced repetition');
+    expect(app.stored(offerId)).toMatchObject({ state: 'applied' });
+  });
+
+  it('says when the merge couldn’t be saved, and keeps both notes', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    const { path } = app.open('/notes/newer');
+    app.refuseNext('mergeNotes');
+
+    await user.click(within(await offer()).getByRole('button', { name: 'Merge' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Merge notes' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Memory Lab couldn’t merge the notes. Try again.');
+    expect(path()).toBe('/notes/newer');
+    expect(app.stored('newer')).toBeDefined();
+  });
+
+  it('says when keeping both couldn’t be saved, and still asks', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    app.open('/notes/newer');
+    app.refuseNext('keepBothNotes');
+
+    await user.click(within(await offer()).getByRole('button', { name: 'Keep both' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Memory Lab couldn’t save that change. Try again.');
+    expect(await offer()).toBeInTheDocument();
+  });
+});
+
+describe('a note merged into another', () => {
+  it('opens the note it was merged into', async () => {
+    const app = mergeApp();
+    mergeNotes(app.db, app.userId, offerId);
+    const { path } = app.open('/notes/newer');
+
+    await waitFor(() => expect(path()).toBe('/notes/older'));
+    await waitFor(async () => expect(await noteTitle()).toHaveValue('Spaced repetition'));
+  });
+});
