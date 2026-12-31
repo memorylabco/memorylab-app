@@ -95,6 +95,8 @@ export type Dictation = {
   problem: string | null;
   start(): Promise<void>;
   stop(): void;
+  /** Stops listening, and waits for the last words to be handed on. */
+  finish(): Promise<void>;
 };
 
 /** Dictates on the device only, handing each settled phrase to `onHeard`. */
@@ -230,7 +232,12 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     ExpoSpeechRecognitionModule.stop();
   }, []);
 
-  return { listening, language: chosenLanguage ?? undefined, heard, problem, start, stop };
+  const finish = useCallback(async () => {
+    stop();
+    if (owns()) await recognizerFree();
+  }, []);
+
+  return { listening, language: chosenLanguage ?? undefined, heard, problem, start, stop, finish };
 }
 
 /** Dictation for a `CardEditor`, which takes what is heard while it is open; `onHeard` takes it otherwise. */

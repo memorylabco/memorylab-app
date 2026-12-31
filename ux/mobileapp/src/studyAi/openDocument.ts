@@ -1,20 +1,19 @@
-import { readScreenContext, type OpenDocument, type ScreenContext, type ShownText } from '@memorylab/agent/screenContext';
+import { readScreenContext, type OpenDocument, type ScreenContext } from '@memorylab/agent/screenContext';
 import { getDocument } from '@memorylab/storage';
 import { useEffect, useState } from 'react';
 
 import { appDatabase } from '@/storage/appDatabase';
 import { onContentChanged, useUserId } from '@/storage/useContent';
-import { messagePlace, notePlace, writingLeft } from '@/writing/keptWriting';
+import { messagePlace } from '@/writing/keptWriting';
+import { shownOnScreen } from './onScreen';
 
 /** Where the message being written over a document is kept, apart from the one written from +. */
 export const messagePlaceOver = (open: OpenDocument | null) => (open ? `${messagePlace}/${open.contentType}/${open.id}` : messagePlace);
 
-/** What Study AI was opened over, as it is now, with a note's changes not yet saved in its form. */
-export function readOpenDocument(userId: string, open: OpenDocument): Promise<ScreenContext | null> {
-  const db = appDatabase();
-  const written = open.contentType === 'note' ? writingLeft<{ draft: ShownText }>(db, userId, notePlace(open.id)) : undefined;
-  const shown = written && { title: written.draft.title, content: written.draft.content };
-  return readScreenContext(async (id) => getDocument(db, userId, id), open, shown);
+/** What Study AI was opened over, as it is now: a note as its form shows it. */
+export async function readOpenDocument(userId: string, open: OpenDocument): Promise<ScreenContext | null> {
+  const shown = open.contentType === 'note' ? await shownOnScreen(open.id) : undefined;
+  return readScreenContext(async (id) => getDocument(appDatabase(), userId, id), open, shown);
 }
 
 /** What Study AI reads of the document it was opened over, read again after every write. */

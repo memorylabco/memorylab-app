@@ -16,7 +16,7 @@ const failingAfterMs = 60_000;
 const connectionOf = (state: NetworkState) => `${connectivityOf(state)} ${state.type}`;
 
 // Each halt also ends the sync under way for good, so a resume starts again from what storage holds.
-type Runner = { halted: boolean; halts: number; running?: Promise<void> };
+type Runner = { halted: boolean; halts: number; running?: Promise<void>; sync?(): void };
 
 let active: Runner | undefined;
 
@@ -29,6 +29,11 @@ export async function haltSync() {
   active.halted = true;
   active.halts += 1;
   await active.running;
+}
+
+/** Syncs now, rather than at the next minute. */
+export function syncNow() {
+  active?.sync?.();
 }
 
 export function resumeSync() {
@@ -115,6 +120,7 @@ export function useContentSync() {
       });
     };
 
+    runner.sync = sync;
     sync();
     const stopWatchingWrites = onLocalWrite(sync);
     // The phone may have been offline since before this listener was added.
