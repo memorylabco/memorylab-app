@@ -49,7 +49,8 @@ export function useNoteSuggestions({
 
   const sentDecks = useMemo(() => (decks && topics ? decksToSend(decks, topics) : undefined), [decks, topics]);
   const signedIn = user?.id === userId ? user : undefined;
-  const ready = allowed && !!signedIn && !!sentDecks && !!knownTags;
+  // The mode too, as whether an ask on its way outlives the note depends on it.
+  const ready = allowed && !!signedIn && !!sentDecks && !!knownTags && mode !== undefined;
 
   const suggest = (note: NoteText, signal: AbortSignal, decks = sentDecks!, tags = knownTags!) =>
     suggestForCapture(authorisedFetch(contentApiUrl, signedIn!.idToken), { noteId: id, ...note, decks, tags, suggestNewTags: true }, signal);
