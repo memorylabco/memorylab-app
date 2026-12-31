@@ -82,9 +82,11 @@ const closesItsBrackets = (tex: string) => {
 export const withBarsInFormulas = (markdown: string) =>
   outsideCode(markdown, (text) =>
     text.replace(/^[ \t]*\|.*$/gm, (row) =>
-      row.replace(/\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|(?<![A-Za-z\d\\$])\$(?![\s$])(?:\\.|[^\\$])*[^\s\\$]\$(?!\d)/g, (formula) =>
-        closesItsBrackets(formula.replace(/\\[()]/g, '')) ? formula.replace(/(\\.)|\|/g, (_, escaped?: string) => escaped ?? '\\|') : formula,
-      ),
+      row.replace(/\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|(^|[^A-Za-z\d\\$])\$(?![\s$])(?:\\.|[^\\$])*[^\s\\$]\$(?!\d)/g, (found: string, before = '') => {
+        const formula = found.slice(before.length);
+        const whole = closesItsBrackets(formula.replace(/\\[()]/g, ''));
+        return before + (whole ? formula.replace(/(\\.)|\|/g, (_, escaped?: string) => escaped ?? '\\|') : formula);
+      }),
     ),
   );
 
