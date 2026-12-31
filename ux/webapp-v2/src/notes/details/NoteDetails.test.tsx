@@ -325,6 +325,28 @@ describe('the cards', () => {
     });
   });
 
+  it('read as they do in revision, and are edited as typed', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    const back = '$H = 1 - \\frac{1}{R_0}$, so **93%** for measles';
+    app.note({
+      id: 'n1',
+      flashcard: { front: 'How many must be *immune*?', back, hint: '' },
+      cloze: { title: '', text: 'Measles has an $R_0$ of about {{**15**}}', answers: ['**15**'] },
+    });
+    app.open('/notes/n1');
+    const panel = await details();
+
+    await waitFor(() => expect(within(panel).getAllByRole('math')).toHaveLength(2));
+    expect(within(panel).getByText('93%').tagName).toBe('STRONG');
+    expect(within(panel).getByText('immune').tagName).toBe('EM');
+    expect(within(panel).getByText('15').closest('mark')).toBeInTheDocument();
+    expect(panel).not.toHaveTextContent(/[*{}]{2}/);
+
+    await user.click(within(panel).getByRole('button', { name: 'Edit flashcard' }));
+    expect(within(panel).getByRole('textbox', { name: 'Back' })).toHaveValue(back);
+  });
+
   it('give a cloze the answers between its braces, and make a blank of the words selected', async () => {
     const user = userEvent.setup();
     const app = noteApp();

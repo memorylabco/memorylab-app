@@ -131,3 +131,74 @@ test('a tag in the merge preview has even space on both sides', async ({ tabs })
 
   expect(Math.abs(box.before - box.after)).toBeLessThanOrEqual(1);
 });
+
+const box = async (element: Locator) => (await element.boundingBox())!;
+const middle = ({ y, height }: { y: number; height: number }) => y + height / 2;
+
+test('Quiz me and the options stay on one line at the right, with Study AI open and offline', async ({ context, tabs }) => {
+  const seed = await tabs.openApp('/');
+  await seed.holds();
+  await seed.write('createNote', 'alice', 'n1', { title: 'Mitochondria', content: 'The powerhouse of the cell.', tags: [], topicId: null });
+  const { page } = await tabs.openApp('/notes/n1');
+  const quiz = page.getByRole('button', { name: 'Quiz me' });
+  const options = page.getByRole('button', { name: 'Note options' });
+  const together = async (width: number) => {
+    await page.setViewportSize({ width, height: 800 });
+    const [first, last, sheet] = [await box(quiz), await box(options), await box(page.locator('.note-sheet'))];
+    expect(Math.abs(middle(first) - middle(last)), `on one line, ${width} px wide`).toBeLessThan(2);
+    expect(Math.abs(last.x + last.width - (sheet.x + sheet.width)), `at the right, ${width} px wide`).toBeLessThan(2);
+  };
+
+  await expect(options).toBeVisible();
+  await context.setOffline(true);
+  await expect(quiz).toBeDisabled();
+  for (const width of [1280, 1100, 1000]) await together(width);
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Study AI' }).click();
+  await expect(page.getByRole('complementary', { name: 'Study AI' })).toBeVisible();
+  for (const width of [1440, 1280, 1100]) await together(width);
+});
+
+test('a card has its Edit level with its label', async ({ tabs }) => {
+  const seed = await tabs.openApp('/');
+  await seed.holds();
+  await seed.write('createNote', 'alice', 'n1', {
+    title: 'Mitochondria',
+    content: 'The powerhouse of the cell.',
+    tags: [],
+    topicId: null,
+    flashcard: { front: 'What makes ATP?', back: 'Mitochondria', hint: '' },
+  });
+  const { page } = await tabs.openApp('/notes/n1');
+
+  const label = await box(page.getByText('Flashcard', { exact: true }));
+  const edit = await box(page.getByRole('button', { name: 'Edit flashcard' }));
+
+  expect(Math.abs(middle(label) - middle(edit))).toBeLessThan(1);
+});
+
+test('the Deck menu gives a deck its name on one line, and cuts a long topic short beside it', async ({ tabs }) => {
+  const topic = 'Music and the history of musical instruments in early modern Europe';
+  const seed = await tabs.openApp('/');
+  await seed.holds();
+  await seed.write('createDocument', { id: 't1', userId: 'alice', contentType: 'topic', title: topic });
+  await seed.write('createDocument', { id: 'd1', userId: 'alice', contentType: 'deck', title: 'Baroque keyboard music', topicId: 't1' });
+  await seed.write('createNote', 'alice', 'n1', { title: 'Mitochondria', content: 'The powerhouse of the cell.', tags: [], topicId: null });
+  const { page } = await tabs.openApp('/notes/n1');
+  await page.getByRole('button', { name: /^Deck/ }).click();
+
+  const deck = page.getByRole('option', { name: /Baroque keyboard music/ });
+  const name = deck.getByText('Baroque keyboard music');
+  const path = deck.getByText(topic);
+  await expect(name).toBeVisible();
+  const lines = await name.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size;
+  });
+  expect(lines).toBe(1);
+  expect((await box(path)).height).toBeLessThan(24);
+  expect(await path.evaluate((element) => element.scrollWidth > element.clientWidth && getComputedStyle(element).textOverflow)).toBe('ellipsis');
+  const [row, end] = [await box(deck), await box(path)];
+  expect(end.x + end.width).toBeLessThanOrEqual(row.x + row.width);
+});
