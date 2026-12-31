@@ -1,0 +1,147 @@
+import type { ContentDocument } from '@memorylab/core';
+import { storePull } from '@memorylab/storage';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, test, vi } from 'vitest';
+
+import { finishFirstSync } from '../sync/syncStatus';
+import { FakeFirebase } from '../test/fakeFirebase';
+import { closeApps, currentPath, openApp } from '../test/renderApp';
+import { testStorage } from '../test/testStorage';
+import { databaseNames, v1Browser, v1GuestSession } from '../test/v1Browser';
+
+type V1 = Awaited<ReturnType<typeof v1Browser>>;
+
+/** A browser v1 was used in, where ada has signed in to v2 and her first sync is under way. */
+async function gettingNotes(leave: (v1: V1, ada: string) => Promise<void>) {
+  const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
+  let ada = '';
+  firebase.onUserChanged((user) => (ada = user!.id))();
+  const browser = testStorage({ firstSyncFinished: false });
+  const v1 = await v1Browser();
+  await leave(v1, ada);
+  await v1.close();
+  const user = userEvent.setup();
+  openApp('/', firebase, browser.storage);
+  await screen.findByRole('heading', { name: 'Getting your notes' });
+  const signOut = () => user.click(screen.getByRole('button', { name: 'Sign out' }));
+  return { firebase, ada, user, signOut, ...browser };
+}
+
+const guestNote = (v1: V1, id: string, title = id) => v1.insert({ id, userId: 'guest-1', contentType: 'note', title, content: `${title}, as a guest` });
+const serverCopy = (userId: string, id: string): ContentDocument => ({ id, userId, contentType: 'note', title: id, createdAt: 100, updatedAt: 100, _deleted: false });
+
+/** Everything in every IndexedDB database, as the next person at this computer could read it. */
+async function inIndexedDB() {
+  const settled = <T,>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => ((request.onsuccess = () => resolve(request.result)), (request.onerror = () => reject(request.error))));
+  const all: unknown[] = [];
+  for (const name of await databaseNames()) {
+    const db = await settled(indexedDB.open(name));
+    for (const store of db.objectStoreNames) all.push(await settled(db.transaction(store).objectStore(store).getAll()));
+    db.close();
+  }
+  return JSON.stringify(all);
+}
+
+const stay = 'Stay and finish';
+const discard = 'Delete them and sign out';
+
+afterEach(() => {
+  closeApps();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+test('says how many of a guest’s notes are only in this browser, and staying keeps them and the sign-in', async () => {
+  const v2 = await gettingNotes(async (v1) => {
+    v1GuestSession('guest-1');
+    await guestNote(v1, 'hola');
+    await guestNote(v1, 'adios');
+  });
+
+  await v2.signOut();
+
+  const question = await screen.findByRole('alertdialog', { name: '2 notes are only in this browser' });
+  await v2.user.click(within(question).getByRole('button', { name: stay }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  expect(v2.firebase.signedIn).not.toBeNull();
+  expect(await inIndexedDB()).toContain('hola, as a guest');
+
+  await act(async () => {
+    finishFirstSync(v2.db, v2.ada);
+    await v2.storage.write('storePull', v2.ada, [], { token: 'ada' });
+  });
+  expect(await screen.findByRole('heading', { name: 'Notes from the old Memory Lab' })).toBeInTheDocument();
+});
+
+test('deletes them from the browser and signs out, once the person chooses that', async () => {
+  const v2 = await gettingNotes(async (v1) => {
+    v1GuestSession('guest-1');
+    await guestNote(v1, 'hola');
+  });
+  await v2.signOut();
+  const question = await screen.findByRole('alertdialog', { name: '1 note is only in this browser' });
+  expect(await inIndexedDB()).toContain('hola, as a guest');
+
+  await v2.user.click(within(question).getByRole('button', { name: 'Delete it and sign out' }));
+
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(v2.firebase.signedIn).toBeNull();
+  expect(await inIndexedDB()).not.toContain('hola');
+});
+
+test('gives no number for the account’s own notes, as it can’t tell yet which the account has', async () => {
+  const v2 = await gettingNotes(async (v1, ada) => {
+    await v1.sync(ada, [serverCopy(ada, 'cells'), serverCopy(ada, 'mitosis')]);
+    await v1.edit('cells', { title: 'Cells, edited offline' });
+  });
+
+  await v2.signOut();
+
+  const question = await screen.findByRole('alertdialog', { name: 'Some notes may be only in this browser' });
+  expect(question).not.toHaveTextContent(/\d/);
+  await v2.user.click(within(question).getByRole('button', { name: discard }));
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(await inIndexedDB()).not.toMatch(/cells|mitosis/i);
+});
+
+test('gives the guest’s number as the least, when the account’s own notes may be only here too', async () => {
+  const v2 = await gettingNotes(async (v1, ada) => {
+    v1GuestSession('guest-1');
+    await guestNote(v1, 'hola');
+    await v1.insert({ id: 'mine', userId: ada, contentType: 'note', title: 'Written offline', content: '' });
+  });
+
+  await v2.signOut();
+
+  expect(await screen.findByRole('alertdialog', { name: 'At least 1 note is only in this browser' })).toBeInTheDocument();
+});
+
+test('asks without a number when v1’s notes can’t be read', async () => {
+  const v2 = await gettingNotes(async (v1) => {
+    v1GuestSession('guest-1');
+    await guestNote(v1, 'hola');
+  });
+  vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+    throw new DOMException('The database is damaged', 'UnknownError');
+  });
+
+  await v2.signOut();
+
+  expect(await screen.findByRole('alertdialog', { name: 'Some notes may be only in this browser' })).toBeInTheDocument();
+});
+
+test.each<[string, (v1: V1, ada: string) => Promise<void>]>([
+  ['v1 kept no notes', async () => {}],
+  ['the notes v1 kept have all arrived', async (v1, ada) => v1.sync(ada, [serverCopy(ada, 'cells')])],
+  ['the only notes v1 kept are someone else’s', async (v1) => v1.insert({ id: 'bobs', userId: 'bob', contentType: 'note', title: 'Bob’s', content: '' })],
+])('signs out at once where %s', async (_, leave) => {
+  const v2 = await gettingNotes(leave);
+  storePull(v2.db, v2.ada, [serverCopy(v2.ada, 'cells')], { token: 'some' });
+
+  await v2.signOut();
+
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+});
