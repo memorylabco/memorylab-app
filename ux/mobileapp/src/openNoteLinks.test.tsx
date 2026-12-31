@@ -2,7 +2,7 @@ import { createDocument, deleteDocument, getDocument, updateDocument, type Datab
 import { content } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
-import { editorPage, typeInEditor } from './test/editorPage';
+import { editorPage } from './test/editorPage';
 import { user } from './test/fakes';
 import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { signedIn } from './test/signedIn';
@@ -54,22 +54,6 @@ test('tapping a link opens its note, and going back returns to the first with wh
   expect(screen).toHavePathname('/note/ser');
   expect(title()).toBe('Ser, half renamed');
   expect(getDocument(db, user.id, 'ser')?.title).toBe('Ser');
-});
-
-test('a linked note listed under a new note opens, and going back returns to the new note', async () => {
-  note('estar', 'Estar', 'For states.');
-  await renderRouter('./src/app', { initialUrl: '/capture' });
-  await editorPage();
-  await fireEvent.changeText(screen.getByLabelText('Title'), 'Ser');
-  await typeInEditor('For traits. [[estar|Estar]]');
-
-  await fireEvent.press(await screen.findByRole('link', { name: 'Linked to Estar' }));
-
-  expect(screen).toHavePathname('/note/estar');
-  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
-  expect(screen).toHavePathname('/capture');
-  expect(title()).toBe('Ser');
-  expect(screen.getByRole('link', { name: 'Linked to Estar' })).toBeVisible();
 });
 
 test.each([

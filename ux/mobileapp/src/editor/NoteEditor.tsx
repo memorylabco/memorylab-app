@@ -4,9 +4,11 @@ import { useColors, type Colors } from '@/theme';
 import { editorHtml } from './editorHtml';
 import {
   noteBridges,
+  openNoteLink,
   type DictationEditorInstance,
   type MarkdownEditorInstance,
   type NoteLinkEditorInstance,
+  type TappedNoteLink,
 } from './noteBridges';
 
 type BridgeInstances = MarkdownEditorInstance & DictationEditorInstance & NoteLinkEditorInstance;
@@ -23,6 +25,7 @@ type Props = {
   onChange?: (markdown: string) => void;
   /** The page has been written in; `onChange` follows once it has given its markdown. */
   onEdit?: () => void;
+  onOpenLink?: (link: TappedNoteLink) => void;
   ref?: Ref<NoteEditorHandle>;
 };
 
@@ -31,12 +34,14 @@ type NoteEditorBridge = EditorBridge & BridgeInstances;
 const themeCss = (colors: Colors) => `
   body { color: ${colors.ink}; background-color: ${colors.background}; }
   a { color: ${colors.link}; }
+  .note-link[data-note-id] { color: ${colors.link}; font-weight: 700; }
+  .note-link-bracket { color: ${colors.secondary}; }
   .highlight-background { background-color: ${colors.accentTint}; }
   .ProseMirror blockquote { padding-left: 14px; border-left: 3px solid ${colors.border}; }
   .ProseMirror hr { border: 0; border-top: 1px solid ${colors.border}; }
 `;
 
-export function NoteEditor({ markdown, onChange, onEdit, ref }: Props) {
+export function NoteEditor({ markdown, onChange, onEdit, onOpenLink, ref }: Props) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const onEditRef = useRef(onEdit);
@@ -72,5 +77,18 @@ export function NoteEditor({ markdown, onChange, onEdit, ref }: Props) {
     [editor],
   );
 
-  return <RichText editor={editor} style={{ backgroundColor: colors.background }} />;
+  const readMessage = (event: { nativeEvent: { data: string } }) => {
+    const { type, payload } = JSON.parse(event.nativeEvent.data);
+    if (type === openNoteLink) onOpenLink?.(payload);
+  };
+
+  return (
+    <RichText
+      editor={editor}
+      style={{ backgroundColor: colors.background }}
+      onMessage={readMessage}
+      // Otherwise the bridges get no messages.
+      exclusivelyUseCustomOnMessage={false}
+    />
+  );
 }
