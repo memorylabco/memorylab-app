@@ -38,8 +38,6 @@
 }
 
 .top-bar-crumbs ol {
-  --between: flex;
-  --more: none;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -58,13 +56,9 @@
   font-weight: var(--weight-semibold);
 }
 
-.top-bar-crumbs .top-bar-between {
-  display: var(--between);
-}
-
 .top-bar-crumbs .top-bar-more {
   flex-shrink: 0;
-  display: var(--more);
+  display: none;
 }
 
 /* The page's own name shortens before the path to it does, as its heading has it whole. */
@@ -87,22 +81,33 @@
 }
 
 /* The crumbs between the first and the last give way to … where there is no room to read them all. */
-.top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 8)) {
-  --between: none;
-  --more: flex;
-}
+@container (width > 210px) {
+  .top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 8)) .top-bar-between {
+    display: none;
+  }
 
-@container (max-width: 700px) {
-  .top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 5)) {
-    --between: none;
-    --more: flex;
+  .top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 8)) .top-bar-more {
+    display: flex;
   }
 }
 
-@container (max-width: 440px) {
-  .top-bar-crumbs ol:has(.top-bar-between) {
-    --between: none;
-    --more: flex;
+@container (210px < width <= 700px) {
+  .top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 5)) .top-bar-between {
+    display: none;
+  }
+
+  .top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 5)) .top-bar-more {
+    display: flex;
+  }
+}
+
+@container (210px < width <= 440px) {
+  .top-bar-crumbs ol:has(.top-bar-between) .top-bar-between {
+    display: none;
+  }
+
+  .top-bar-crumbs ol:has(.top-bar-between) .top-bar-more {
+    display: flex;
   }
 }
 
