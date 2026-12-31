@@ -59,10 +59,17 @@ export async function deckTitled(context: AgentContext, id: unknown): Promise<st
   return deck && titleOf(deck);
 }
 
-const sameName = (a: string, b: string) => {
-  const [one, other] = [fold(a.trim()), fold(b.trim())];
-  return one.includes(other) || other.includes(one);
-};
+const nameOf = (title: string) => fold(title.trim());
+
+/** Whether one name holds the other, as "bio" or "my biology deck" does for "Biology". */
+const sameName = (a: string, b: string) => nameOf(a).includes(nameOf(b)) || nameOf(b).includes(nameOf(a));
+
+/** The user's deck of this very name, archived or not. */
+export async function deckNamed({ storage, userId }: AgentContext, title: string): Promise<ContentDocument | undefined> {
+  const user = userId() ?? '';
+  const decks = [...(await storage.read('decks', user)), ...(await storage.read('archivedDecks', user))];
+  return decks.find((deck) => nameOf(titleOf(deck)) === nameOf(title));
+}
 
 /** What is wrong with putting a note in the deck `deckId` when the user named `deckTitle`, or undefined. */
 export async function wrongDeck(context: AgentContext, deckId: string | null, deckTitle: string | null | undefined): Promise<string | undefined> {
@@ -70,7 +77,10 @@ export async function wrongDeck(context: AgentContext, deckId: string | null, de
   const missing = 'If get_decks lists no deck by that name, ask_user which deck to use, or whether to create it.';
   if (deckId === null) return `The user named the deck "${deckTitle}", but deckId is null, which puts the note in no deck. Pass its id from get_decks. ${missing}`;
   const deck = await deckTitled(context, deckId);
-  if (deck === undefined || sameName(deck, deckTitle)) return undefined;
+  if (deck === undefined || nameOf(deck) === nameOf(deckTitle)) return undefined;
+  const exact = await deckNamed(context, deckTitle);
+  if (exact) return `deckId is the deck "${deck}", but the user has the deck "${titleOf(exact)}" (id="${exact.id}"), as they named it. Pass that id.`;
+  if (sameName(deck, deckTitle)) return undefined;
   return `deckId is the deck "${deck}", but the user named "${deckTitle}". If they mean "${deck}", pass that as deckTitle. ${missing}`;
 }
 

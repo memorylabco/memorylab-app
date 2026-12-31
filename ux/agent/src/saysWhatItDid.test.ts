@@ -241,7 +241,6 @@ describe('what the model is told once a change is applied', () => {
     expect(await applied('move_note', { noteIds: [moves, moves, stays, 'n404'], deckId })).toEqual({
       deck: 'Immunology',
       moved: 1,
-      skipped: 2,
       alreadyThere: ['Stays'],
       notFound: ['n404'],
     });
@@ -253,7 +252,6 @@ describe('what the model is told once a change is applied', () => {
 
     expect(await applied('bulk_update_notes', { noteIds: [changes, same, 'n404'], addTags: ['cells'] })).toEqual({
       updated: 1,
-      skipped: 2,
       alreadySo: ['Same'],
       notFound: ['n404'],
     });

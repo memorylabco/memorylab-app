@@ -1,7 +1,7 @@
 import type { Draft, DraftedNote, DraftMark, Message } from '@memorylab/agent';
 import { archivedDecks, getDocument, type Database } from '@memorylab/storage';
 
-import { noteChoices } from '@/capture/choices';
+import { deckOption, noteChoices } from '@/capture/choices';
 import { draftOf, type NoteDraft } from '@/capture/draft';
 
 /** The note form's fields for a draft. */
@@ -18,8 +18,7 @@ export function noteDraftOf(draft: DraftedNote): NoteDraft {
 /** The decks and tags drafts are shown with. `named` holds archived decks too, which a draft or its note can be in. */
 export function draftChoices(db: Database, userId: string) {
   const { decks, tags } = noteChoices(db, userId);
-  const archived = archivedDecks(db, userId).flatMap((deck) => noteChoices(db, userId, deck.id).decks.filter(({ id }) => id === deck.id));
-  return { decks, tags, named: [...decks, ...archived] };
+  return { decks, tags, named: [...decks, ...archivedDecks(db, userId).map(deckOption)] };
 }
 
 /** What a draft's card shows: the note it was saved as, which the user can have edited first, or the draft. */

@@ -11,14 +11,14 @@ export type AgentTool = {
   name: string;
   /** Checks the arguments against the schema, then runs; given a tool call, it answers with a ToolMessage. */
   run: { invoke(input: unknown, config?: RunnableConfig): Promise<unknown> };
-  /** Whether these arguments are refused, as `run` would before running. */
-  refuses(args: unknown): Promise<boolean>;
+  /** Why these arguments can't be put to the user, if they can't: the schema refuses them, or they have a problem. */
+  refusal(args: unknown): Promise<string | undefined>;
   definition: ToolDefinition;
 };
 
 /**
  * One JSON Schema both checks the model's arguments and tells the model what to send. `problem` says what else is wrong
- * with arguments the schema takes.
+ * with a change the schema takes. It is asked before the user is, and not again once they have approved it.
  */
 export function defineTool<A>(
   name: string,
@@ -29,19 +29,19 @@ export function defineTool<A>(
 ): AgentTool {
   const parameters = { ...schema, additionalProperties: false };
   const validator = new Validator(parameters as Schema);
-  const refusal = async (args: unknown) => {
+  const invalid = (args: unknown) => {
     const { valid, errors } = validator.validate(args);
-    return valid ? problem(args as A) : [...new Set(errors.map(({ error }) => error))].join(' ');
+    return valid ? undefined : [...new Set(errors.map(({ error }) => error))].join(' ');
   };
   const checked = tool((args: unknown, config: ToolRunnableConfig) => run(args as A, config), { name, description, schema: parameters }) as AgentTool['run'];
   return {
     name,
-    refuses: async (args) => (await refusal(args)) !== undefined,
+    refusal: async (args) => invalid(args) ?? problem(args as A),
     run: {
       // LangChain checks the arguments too, but doesn't say what is wrong with them.
       invoke: async (input, config) => {
         const call = input as { type?: string; args?: unknown } | undefined;
-        const wrong = await refusal(call?.type === 'tool_call' ? call.args : input);
+        const wrong = invalid(call?.type === 'tool_call' ? call.args : input);
         if (wrong) throw new Error(wrong);
         return checked.invoke(input, config);
       },

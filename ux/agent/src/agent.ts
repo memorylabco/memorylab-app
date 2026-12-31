@@ -7,10 +7,10 @@ import { StorageCheckpointSaver } from './checkpointSaver';
 import { ask, outsideAnyRun } from './interrupts';
 import type { AgentContext } from './context';
 import { signedInUser } from './context';
-import { operationPlan } from './plans';
+import { argsShown, leftOutOf, operationPlan, planMade } from './plans';
 import { toServerMessages } from './serverMessages';
 import { stagingStorage } from './staging';
-import { AgentState, type AgentStateType, type QuizSession } from './state';
+import { AgentState, type AgentStateType, type PendingReview, type QuizSession } from './state';
 import { agentTools, draftingTools, WRITE_TOOLS } from './tools';
 import { draftedNote } from './tools/draft';
 import type { StartQuizArgs } from './tools/interaction';
@@ -180,23 +180,68 @@ export function createStudyAgent(
     };
   }
 
-  // Stops once for each write tool call, for the user to approve, edit or decline it.
-  async function approvalNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
-    // A call its schema refuses changes nothing, and the tools node tells the model why.
-    const writes: ToolCall[] = [];
-    for (const call of lastMessage(state).tool_calls ?? []) {
-      const tool = tools.find((candidate) => candidate.name === call.name);
-      if (WRITE_TOOLS.has(call.name) && tool && !(await tool.refuses(call.args))) writes.push(call);
+  /** Works out the turn's reviews, each on top of the changes before it, by making the changes in a batch it drops. */
+  async function reviewOf(calls: ToolCall[]): Promise<PendingReview> {
+    const review: PendingReview = { calls: [], settled: {} };
+    const staged = { ...context, storage: staging.tools };
+    staging.open();
+    try {
+      for (const call of calls) {
+        const tool = tools.find((candidate) => candidate.name === call.name);
+        if (!WRITE_TOOLS.has(call.name) || !tool) continue;
+        const refusal = await tool.refusal(call.args);
+        if (refusal !== undefined) {
+          review.settled[call.id!] = `Tool error: ${refusal}`;
+          continue;
+        }
+        const plan = await operationPlan(staged, call.name, call.args);
+        const args = argsShown(call.name, call.args, plan);
+        const before = staging.size();
+        let answer: string;
+        try {
+          answer = String(await tool.run.invoke(call.args));
+        } catch (error) {
+          staging.dropAfter(before);
+          answer = `Tool error: ${messageOf(error)}`;
+        }
+        // The user is shown that it changes nothing, so it must not come to change something by the time they approve it.
+        if (staging.size() === before) review.settled[call.id!] = answer;
+        const leftOut = leftOutOf(call.name, answer);
+        review.calls.push({ id: call.id!, plan, args, ...(leftOut ? { leftOut } : {}) });
+      }
+    } finally {
+      staging.close();
     }
+    return review;
+  }
+
+  async function reviewNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
+    return { pendingReview: await reviewOf(lastMessage(state).tool_calls ?? []) };
+  }
+
+  /** The reviews of a thread an earlier release left waiting, which kept none, or none when they can't be told apart now. */
+  async function reviewLeft(state: AgentStateType): Promise<PendingReview> {
+    const calls = lastMessage(state).tool_calls ?? [];
+    const review = await reviewOf(calls);
+    const writes = calls.filter((call) => WRITE_TOOLS.has(call.name));
+    if (review.calls.length === writes.length) return review;
+    const outdated = 'Tool error: Nothing was changed, as this was proposed before an update. Propose it again.';
+    return { calls: [], settled: Object.fromEntries(writes.map((call) => [call.id!, review.settled[call.id!] ?? outdated])) };
+  }
+
+  // Stops once for each reviewed change, for the user to approve, edit or decline it.
+  async function approvalNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
+    const pendingReview = state.pendingReview ?? (await reviewLeft(state));
+    const writes = pendingReview.calls;
     const declined: string[] = [];
     const results: HumanMessage[] = [];
     const overrides: Record<string, Record<string, unknown>> = {};
-    const plans: OperationPlan[] = [];
-    for (const call of writes) plans.push(await operationPlan(context, call.name, call.args));
+    const plans = writes.map((call) => call.plan);
     const answered = new Map<number, OperationDecision>();
 
     for (const [index, call] of writes.entries()) {
-      const plan = plans[index]!;
+      const { plan } = call;
+      const type = plan.actions[0]?.type;
       let decision = answered.get(index);
       if (!decision) {
         decision = ask<OperationDecision>(config, { type: 'operation-review', value: plan, index, total: writes.length, plans });
@@ -206,17 +251,17 @@ export function createStudyAgent(
       const approved = (decision.approvedActions?.length ?? 0) > 0;
       let finalPlan: OperationPlan = plan;
       if (!approved) {
-        declined.push(call.id!);
-      } else if (call.name === 'create_note') {
+        declined.push(call.id);
+      } else if (type === 'create_note') {
         const edited = decision.approvedActions[0]?.payload;
         if (edited) {
-          overrides[call.id!] = { ...editsTo(plan, edited), ...(edited.tags !== undefined ? { tags: edited.tags } : {}) };
+          overrides[call.id] = { ...editsTo(plan, edited), ...(edited.tags !== undefined ? { tags: edited.tags } : {}) };
           finalPlan = { ...plan, actions: [{ ...plan.actions[0]!, ...decision.approvedActions[0] }] };
         }
-      } else if (call.name === 'update_note') {
+      } else if (type === 'update_note') {
         const edited = editsTo(plan, decision.approvedActions[0]?.payload ?? {});
         const [action] = plan.actions;
-        overrides[call.id!] = edited;
+        overrides[call.id] = edited;
         finalPlan = { ...plan, actions: [{ ...action!, payload: { ...action!.payload, ...edited } }] };
       }
       results.push(
@@ -226,12 +271,14 @@ export function createStudyAgent(
         }),
       );
     }
-    return { pendingDeclinedIds: declined, pendingOperationResults: results, pendingArgOverrides: overrides };
+    return { pendingReview, pendingDeclinedIds: declined, pendingOperationResults: results, pendingArgOverrides: overrides };
   }
 
   async function toolsNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
     const declined = new Set(state.pendingDeclinedIds ?? []);
     const overrides = state.pendingArgOverrides ?? {};
+    const review = state.pendingReview;
+    const shown = new Map(review?.calls.map((call) => [call.id, call]));
     const clarifications: HumanMessage[] = [];
     let pendingQuiz: QuizSession | null = null;
 
@@ -247,6 +294,11 @@ export function createStudyAgent(
         answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content: 'User declined.' }));
         continue;
       }
+      const settled = review?.settled[call.id!];
+      if (settled !== undefined) {
+        answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content: settled }));
+        continue;
+      }
       const tool = tools.find((candidate) => candidate.name === call.name);
       if (!tool) {
         answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content: `Unknown tool: ${call.name}` }));
@@ -255,18 +307,21 @@ export function createStudyAgent(
       const before = staging.size();
       try {
         emitStatus(TOOL_STATUS[call.name] ?? `Running ${call.name}...`);
-        const args = overrides[call.id!] ? { ...call.args, ...overrides[call.id!] } : call.args;
+        const reviewed = shown.get(call.id!);
+        const edits = overrides[call.id!];
+        const args = { ...(reviewed?.args ?? call.args), ...edits };
         const result: unknown = await tool.run.invoke({ id: call.id, name: call.name, args, type: 'tool_call' }, config);
         if (staging.size() > before) changed.add(call.id!);
         const answer =
           result instanceof ToolMessage
             ? result
             : new ToolMessage({ tool_call_id: call.id!, content: typeof result === 'string' ? result : JSON.stringify(result) });
-        const { tags: _tags, ...editedByUser } = overrides[call.id!] ?? {};
+        const { tags: _tags, ...editedByUser } = edits ?? {};
+        const more = { ...reviewed?.leftOut, ...(Object.keys(editedByUser).length > 0 ? { editedByUser } : {}) };
         answered.set(
           call.id!,
-          Object.keys(editedByUser).length > 0
-            ? new ToolMessage({ tool_call_id: call.id!, content: JSON.stringify({ ...JSON.parse(answer.content as string), editedByUser }) })
+          Object.keys(more).length > 0
+            ? new ToolMessage({ tool_call_id: call.id!, content: JSON.stringify({ ...JSON.parse(answer.content as string), ...more }) })
             : answer,
         );
         emitToolEnd(call.name, true);
@@ -339,11 +394,13 @@ export function createStudyAgent(
       if (!result?.approved) return message;
       // A tool that failed, or found nothing to change, made no change.
       const outcome = !changed.has(result.call as string) ? { unchanged: true } : failed ? { failed: true } : { batch };
-      return new HumanMessage({ content: '', additional_kwargs: { operationResult: { ...result, ...outcome } } });
+      const plan = 'batch' in outcome ? planMade(result.plan as OperationPlan, answered.get(result.call as string)!.content as string) : result.plan;
+      return new HumanMessage({ content: '', additional_kwargs: { operationResult: { ...result, plan, ...outcome } } });
     });
 
     return {
       messages: [...calls.map((call) => answered.get(call.id!)!), ...clarifications, ...reviewed],
+      pendingReview: null,
       pendingDeclinedIds: [],
       pendingOperationResults: [],
       pendingArgOverrides: {},
@@ -444,19 +501,21 @@ export function createStudyAgent(
     };
   }
 
-  const afterAgent = (state: AgentStateType) => (lastMessage(state).tool_calls?.length ? 'approval' : END);
+  const afterAgent = (state: AgentStateType) => (lastMessage(state).tool_calls?.length ? 'review' : END);
   const afterTools = (state: AgentStateType) => (state.pendingQuiz ? 'quizGenerate' : 'agent');
 
-  //   START → agent ─(tool calls)→ approval → tools ─(start_quiz)→ quizGenerate → quizEval ─(more)→ quizGenerate …
-  //             └─(text)→ END                     └─(other tools)→ agent                └─(done)→ agent
+  //   START → agent ─(tool calls)→ review → approval → tools ─(start_quiz)→ quizGenerate → quizEval ─(more)→ quizGenerate …
+  //             └─(text)→ END                              └─(other tools)→ agent                └─(done)→ agent
   const graph = new StateGraph(AgentState)
     .addNode('agent', agentNode)
+    .addNode('review', reviewNode)
     .addNode('approval', approvalNode)
     .addNode('tools', toolsNode)
     .addNode('quizGenerate', quizGenerateNode)
     .addNode('quizEval', quizEvalNode)
     .addEdge(START, 'agent')
-    .addConditionalEdges('agent', afterAgent, ['approval', END])
+    .addConditionalEdges('agent', afterAgent, ['review', END])
+    .addEdge('review', 'approval')
     .addEdge('approval', 'tools')
     .addConditionalEdges('tools', afterTools, ['quizGenerate', 'agent'])
     .addEdge('quizGenerate', 'quizEval')
@@ -526,11 +585,11 @@ export function createStudyAgent(
   async function unanswered(threadId: string): Promise<Unanswered | undefined> {
     const { next, tasks, values, config } = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
     if (!next.length || tasks.some((task) => task.interrupts.length > 0)) return undefined;
-    const { messages, pendingDeclinedIds = [] } = values as AgentStateType;
+    const { messages, pendingDeclinedIds = [], pendingReview } = values as AgentStateType;
     // The changes are saved before the thread keeps that they were, so running this step again could make them twice.
     const saving =
       next.includes('tools') &&
-      ((messages.at(-1) as AIMessage).tool_calls ?? []).some((call) => WRITE_TOOLS.has(call.name) && !pendingDeclinedIds.includes(call.id!));
+      ((messages.at(-1) as AIMessage).tool_calls ?? []).some((call) => WRITE_TOOLS.has(call.name) && !pendingDeclinedIds.includes(call.id!) && pendingReview?.settled[call.id!] === undefined);
     return { canRetry: !saving, at: String(config.configurable?.checkpoint_id) };
   }
 

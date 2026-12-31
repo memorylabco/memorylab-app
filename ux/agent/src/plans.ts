@@ -86,12 +86,13 @@ export async function operationPlan(
       const payload: Record<string, unknown> = { id: args.id };
       const before: Record<string, unknown> = {};
       if (currentTitle) payload.noteTitle = currentTitle;
-      if (args.title !== undefined) {
+      if (args.title !== undefined && args.title !== currentTitle) {
         payload.title = args.title;
         before.title = currentTitle ?? '';
       }
-      if (args.content !== undefined) {
-        payload.content = (await linksChecked(context, args.content as string, note?.content)).content;
+      const content = args.content === undefined ? undefined : (await linksChecked(context, args.content as string, note?.content)).content;
+      if (content !== undefined && content !== note?.content) {
+        payload.content = content;
         if (note?.content) before.content = note.content;
       }
       const { added, removed } = note ? tagsChanged(note, args) : { added: [], removed: [] };
@@ -112,14 +113,14 @@ export async function operationPlan(
       const count = changed.length;
       return {
         description: `Move ${count} note${count !== 1 ? 's' : ''} to deck "${deckTitle}"`,
-        actions: [{ type: 'move_note', label, payload: { notes: label, list, deckTitle, count }, ...withBefore(before) }],
+        actions: [{ type: 'move_note', label, payload: { notes: label, list, deckTitle, count, noteIds: changed.map((note) => note.id) }, ...withBefore(before) }],
       };
     }
     case 'bulk_update_notes': {
       const noteIds = args.noteIds as string[];
       const { changed, list, label } = await reviewed(noteIds, (note) => Object.keys(fieldsChanged(note, args as NoteChange)).length > 0);
       const count = changed.length;
-      const payload: Record<string, unknown> = { count, list };
+      const payload: Record<string, unknown> = { count, list, noteIds: changed.map((note) => note.id) };
       if (label) payload.notes = label;
       const changes: string[] = [];
       if (args.addTags) {
@@ -167,4 +168,31 @@ export async function operationPlan(
     default:
       return { description: name, actions: [] };
   }
+}
+
+/** The arguments that make only what the plan shows: the fields that differ, and the notes it doesn't leave as they are. */
+export function argsShown(name: string, args: Record<string, unknown>, plan: OperationPlan): Record<string, unknown> {
+  const payload = plan.actions[0]?.payload ?? {};
+  if (name === 'move_note' || name === 'bulk_update_notes') return { ...args, noteIds: payload.noteIds };
+  if (name !== 'update_note') return args;
+  const shown = ['title', 'content', 'addTags', 'removeTags'].filter((field) => payload[field] !== undefined);
+  return { id: args.id, ...Object.fromEntries(shown.map((field) => [field, payload[field]])) };
+}
+
+/** What a move or a change to several notes said of the notes it left as they are, which are then not asked of it again. */
+export function leftOutOf(name: string, answer: string): Record<string, unknown> | undefined {
+  if ((name !== 'move_note' && name !== 'bulk_update_notes') || answer.startsWith('Tool error:')) return undefined;
+  const { alreadyThere, alreadySo, notFound } = JSON.parse(answer) as Record<string, string[] | undefined>;
+  const left = { ...(alreadyThere ? { alreadyThere } : {}), ...(alreadySo ? { alreadySo } : {}), ...(notFound ? { notFound } : {}) };
+  return Object.keys(left).length > 0 ? left : undefined;
+}
+
+/** The plan with the number of notes a move or a change to several made, when fewer than it showed. */
+export function planMade(plan: OperationPlan, answer: string): OperationPlan {
+  const [action, ...others] = plan.actions;
+  if (action?.type !== 'move_note' && action?.type !== 'bulk_update_notes') return plan;
+  const { moved, updated } = JSON.parse(answer) as { moved?: number; updated?: number };
+  const count = moved ?? updated;
+  if (count === action.payload?.count) return plan;
+  return { ...plan, actions: [{ ...action, payload: { ...action.payload, count, notes: undefined } }, ...others] };
 }

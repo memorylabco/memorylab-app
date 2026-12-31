@@ -378,7 +378,7 @@ describe('moveNote', () => {
 
     const result = await invoke('move_note', { noteIds: [id], deckId });
 
-    expect(JSON.parse(result)).toMatchObject({ moved: 1, skipped: 0 });
+    expect(JSON.parse(result)).toMatchObject({ moved: 1 });
     expect(stored(id)?.topicId).toBe(deckId);
   });
 
@@ -390,7 +390,7 @@ describe('moveNote', () => {
 
     const result = await invoke('move_note', { noteIds: [theirId], deckId });
 
-    expect(JSON.parse(result)).toMatchObject({ moved: 0, skipped: 1 });
+    expect(JSON.parse(result)).toMatchObject({ moved: 0 });
     expect(stored(theirId)?.topicId).toBe(theirDeckId);
   });
 
@@ -410,7 +410,7 @@ describe('bulkUpdateNotes', () => {
 
     const result = await invoke('bulk_update_notes', { noteIds: [id], addTags: ['cloud'], isArchived: true });
 
-    expect(JSON.parse(result)).toMatchObject({ updated: 1, skipped: 0 });
+    expect(JSON.parse(result)).toMatchObject({ updated: 1 });
     expect(stored(id)).toMatchObject({ tags: ['azure', 'cloud'], isArchived: true });
   });
 
@@ -419,7 +419,7 @@ describe('bulkUpdateNotes', () => {
 
     const result = await invoke('bulk_update_notes', { noteIds: [id], addTags: ['azure'], isArchived: true });
 
-    expect(JSON.parse(result)).toMatchObject({ updated: 0, skipped: 1 });
+    expect(JSON.parse(result)).toMatchObject({ updated: 0 });
   });
 
   it("skips another user's note and leaves it unchanged", async () => {
@@ -427,7 +427,7 @@ describe('bulkUpdateNotes', () => {
 
     const result = await invoke('bulk_update_notes', { noteIds: [id], addTags: ['hijacked'], isArchived: true });
 
-    expect(JSON.parse(result)).toMatchObject({ updated: 0, skipped: 1 });
+    expect(JSON.parse(result)).toMatchObject({ updated: 0 });
     expectUntouched(id);
     expect(stored(id)?.tags).toEqual([]);
   });
@@ -462,13 +462,13 @@ describe("a review day's id given to a note tool", () => {
   it('move_note skips it', async () => {
     const deckId = seedDeck('Mine');
 
-    expect(JSON.parse(await invoke('move_note', { noteIds: [id], deckId }))).toMatchObject({ moved: 0, skipped: 1 });
+    expect(JSON.parse(await invoke('move_note', { noteIds: [id], deckId }))).toMatchObject({ moved: 0 });
   });
 
   it('bulk_update_notes skips it', async () => {
     const result = await invoke('bulk_update_notes', { noteIds: [id], addTags: ['cloud'], isArchived: true });
 
-    expect(JSON.parse(result)).toMatchObject({ updated: 0, skipped: 1 });
+    expect(JSON.parse(result)).toMatchObject({ updated: 0 });
   });
 });
 

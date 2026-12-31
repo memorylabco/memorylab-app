@@ -1,9 +1,9 @@
-import { fold, type ContentDocument } from '@memorylab/core';
+import type { ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from '../context';
 import { NotADeckError, NotATopicError, NoteNotFoundError, ownDocument, signedInUser } from '../context';
 import { boolean, defineTool, idOrNull, string, stringOrNull, strings } from './define';
-import { deckForModel, deckTitled, fieldsChanged, linksChecked, tagsOf, titleOf, wrongDeck, type NoteChange } from './effects';
+import { deckForModel, deckNamed, deckTitled, fieldsChanged, linksChecked, tagsOf, titleOf, wrongDeck, type NoteChange } from './effects';
 
 const BULK_LIMIT = 500;
 
@@ -127,7 +127,7 @@ export function writeTools(context: AgentContext) {
       const deck = await deckTitled(context, deckId);
       if (deck === undefined) throw new NotADeckError(deckId);
       const { changed, same, notFound } = await forEachNote(noteIds, (doc) => (doc.topicId === deckId ? {} : { topicId: deckId }));
-      return JSON.stringify({ deck, moved: changed, skipped: same.length + notFound.length, ...named('alreadyThere', same), ...named('notFound', notFound) });
+      return JSON.stringify({ deck, moved: changed, ...named('alreadyThere', same), ...named('notFound', notFound) });
     },
   );
 
@@ -151,7 +151,7 @@ export function writeTools(context: AgentContext) {
     },
     async ({ noteIds, ...change }) => {
       const { changed, same, notFound } = await forEachNote(noteIds, (doc) => fieldsChanged(doc, change));
-      return JSON.stringify({ updated: changed, skipped: same.length + notFound.length, ...named('alreadySo', same), ...named('notFound', notFound) });
+      return JSON.stringify({ updated: changed, ...named('alreadySo', same), ...named('notFound', notFound) });
     },
   );
 
@@ -226,10 +226,7 @@ export function writeTools(context: AgentContext) {
       return JSON.stringify({ id, title, topic: titleOf(topic) });
     },
     async ({ title, second }) => {
-      if (second) return undefined;
-      const userId = signedInUser(context);
-      const decks = [...(await storage.read('decks', userId)), ...(await storage.read('archivedDecks', userId))];
-      const same = decks.find((deck) => fold(titleOf(deck).trim()) === fold(title.trim()));
+      const same = second ? undefined : await deckNamed(context, title);
       return same && `The user already has the deck "${titleOf(same)}" (id="${same.id}"). Use it, unless they asked for a second deck with that name.`;
     },
   );

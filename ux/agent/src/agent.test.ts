@@ -907,7 +907,9 @@ describe('threads', () => {
 
     expect(ours.type).toBe(theirs.type);
     expect(ours.value.v).toBe(theirs.value.v);
-    expect(Object.keys(ours.value.channel_values).sort()).toEqual(Object.keys(theirs.value.channel_values).sort());
+    // The extension's LangGraph reads the channels it knows by name, and leaves out this one.
+    const { pendingReview: _pendingReview, ...known } = ours.value.channel_values;
+    expect(Object.keys(known).sort()).toEqual(Object.keys(theirs.value.channel_values).sort());
     // The extension's LangGraph reads a task channel only as its seen ids and its values.
     expect(ours.value.channel_values.__pregel_tasks).toEqual(theirs.value.channel_values.__pregel_tasks);
     expect(ours.value.channel_values.messages[0]).toMatchObject({
