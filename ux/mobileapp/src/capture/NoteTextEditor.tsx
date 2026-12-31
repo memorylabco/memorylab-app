@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
+import { useAndroidBack } from '@/components/useAndroidBack';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
@@ -23,12 +24,12 @@ type Props = {
   place: string;
   initial: NoteDraft;
   onSave(fields: Fields): void;
-  /** Closes the editor, once any changes are discarded, leaving the note as it was. */
-  onCancel(): void;
+  /** Closes the editor, leaving the note as it was. */
+  onClose(): void;
 };
 
 /** Edits a note's title and text alone. */
-export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
+export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
   const colors = useColors();
   const editor = useRef<NoteEditorHandle>(null);
   const left = useWritingLeft<TextWriting>(place);
@@ -53,6 +54,8 @@ export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
     },
   });
 
+  useAndroidBack(dictation.listening ? dictation.stop : onClose);
+
   const save = async () => {
     if (!editor.current || saving) return;
     setSaving(true);
@@ -73,7 +76,7 @@ export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { borderColor: colors.border }]}>
-        <PillButton {...barText} label="Cancel" variant="outline" onPress={() => unsaved.close(onCancel)} />
+        <PillButton {...barText} label="Cancel" variant="outline" onPress={() => unsaved.close(onClose)} />
         <Text {...barText} accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
           Edit note
         </Text>
