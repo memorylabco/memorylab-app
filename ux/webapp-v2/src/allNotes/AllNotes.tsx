@@ -10,6 +10,7 @@ import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
 import { filterFrom, filterLabels, filters, notesView, previewOf, type Filter, type ListedNote } from './allNotesView';
 import { failures, SelectionBar, useActions } from './SelectionBar';
+import { TagFilter } from './TagFilter';
 import { useWindowedRows } from './useWindowedRows';
 import './AllNotes.css';
 
@@ -35,6 +36,7 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
   const { today } = useToday();
   const [params, setParams] = useSearchParams();
   const filter = filterFrom(params.get('filter'));
+  const tag = params.get('tag') || undefined;
   const [text, setText] = useVisitState('all-notes-text', '');
   const list = useQuery('notesList', userId);
   const typed = text.trim();
@@ -48,8 +50,8 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
   // Going back with text typed, the list waits for its first answer rather than showing every note.
   const answered = !typed || matching.data !== undefined || matching.error !== undefined;
   const view = useMemo(
-    () => (answered && list.data ? notesView(list.data, today, matchingIds) : undefined),
-    [answered, list.data, today, matchingIds],
+    () => (answered && list.data ? notesView(list.data, today, matchingIds, tag) : undefined),
+    [answered, list.data, today, matchingIds, tag],
   );
   const shown = useMemo(() => view?.notes.filter((note) => note.in[filter]) ?? [], [view, filter]);
 
@@ -66,9 +68,15 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
   const clear = useCallback(() => setPicked(new Set()), []);
   const actions = useActions(clear);
 
-  const pick = (next: Filter) => {
-    setParams(next === 'all' ? {} : { filter: next }, { replace: true });
+  const setParam = (name: string, value: string | undefined) => {
+    // Replacing the address with itself starts a new visit, without the text typed.
+    if ((params.get(name) ?? undefined) === value) return;
+    const next = new URLSearchParams(params);
+    if (value === undefined) next.delete(name);
+    else next.set(name, value);
+    setParams(next, { replace: true });
   };
+  const pick = (next: Filter) => setParam('filter', next === 'all' ? undefined : next);
 
   return (
     <div className="all-notes">
@@ -98,6 +106,7 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
           tabs={filters.map((value) => ({ value, label: filterLabels[value], count: view.counts[value] }))}
           value={filter}
           onValueChange={pick}
+          beside={<TagFilter notes={list.data?.notes ?? []} tag={tag} onChange={(next) => setParam('tag', next)} />}
         >
           <div className="all-notes-panel">
             {selected.length > 0 && (
@@ -117,7 +126,7 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
             )}
             <NotesTable
               notes={shown}
-              empty={matching.data?.query && typed ? `Nothing matches “${matching.data.query}”` : emptyMessages[filter]}
+              empty={emptyMessage(filter, tag, typed ? matching.data?.query : undefined)}
               picked={picked}
               selectedCount={selected.length}
               toggle={toggle}
@@ -149,6 +158,11 @@ const emptyMessages: Record<Filter, string> = {
   due: 'No notes are due today.',
   'no-cards': 'Every note has a card.',
 };
+
+function emptyMessage(filter: Filter, tag: string | undefined, query: string | undefined) {
+  if (query) return tag ? `Nothing with #${tag} matches “${query}”` : `Nothing matches “${query}”`;
+  return tag ? `No notes here have #${tag}.` : emptyMessages[filter];
+}
 
 function NotesTable({
   notes,

@@ -1,6 +1,7 @@
 import { plainText } from '@memorylab/core';
 
 import { whenCaptured } from '../home/homeData';
+import { sameTag } from '../notes/details/fields';
 import { openingLength, type NoteRow, type NotesList } from './notesList';
 
 export const filters = ['all', 'ungrouped', 'due', 'no-cards'] as const;
@@ -28,7 +29,7 @@ export type ListedNote = {
   in: Record<Filter, boolean>;
 };
 
-/** `notes` and `counts` cover the notes matching the text filter; `total` and `decks` cover every note. */
+/** `notes` and `counts` cover the notes matching the text and tag filters; `total` and `decks` cover every note. */
 export type NotesView = { notes: ListedNote[]; counts: Record<Filter, number>; total: number; decks: number };
 
 const titled = (title: unknown, fallback: string) => (typeof title === 'string' && title.trim() ? title : fallback);
@@ -43,12 +44,14 @@ function kindsOf(note: NoteRow): string {
 }
 
 /** The notes as All notes lists them, with what each filter would show, all as Home and the sidebar count them. */
-export function notesView(list: NotesList, now: Date, matching?: ReadonlySet<string>): NotesView {
+export function notesView(list: NotesList, now: Date, matching?: ReadonlySet<string>, tag?: string): NotesView {
   const decks = new Map(list.decks.map((deck) => [deck.id, deck]));
   // As Home counts a note due today: due before the next local day starts, and not in an archived deck.
   const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString();
   const counts: Record<Filter, number> = { all: 0, ungrouped: 0, due: 0, 'no-cards': 0 };
   const inDecks = new Set<string>();
+
+  const tagged = tag === undefined ? undefined : new Set(list.notes.filter((note) => note.tags.some((kept) => sameTag(kept, tag))).map((note) => note.id));
 
   const notes = list.notes.map((note): ListedNote => {
     const deck = note.deckId === null ? undefined : decks.get(note.deckId);
@@ -71,7 +74,7 @@ export function notesView(list: NotesList, now: Date, matching?: ReadonlySet<str
       },
     };
   });
-  const shown = matching ? notes.filter((note) => matching.has(note.id)) : notes;
+  const shown = notes.filter((note) => (matching?.has(note.id) ?? true) && (tagged?.has(note.id) ?? true));
   for (const note of shown) for (const filter of filters) if (note.in[filter]) counts[filter] += 1;
   return { notes: shown, counts, total: notes.length, decks: inDecks.size };
 }

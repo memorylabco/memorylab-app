@@ -1,9 +1,10 @@
+import { editedAtOf, schedulingSettings, type ContentDocument } from '@memorylab/core';
 import { randomUUID } from 'node:crypto';
 import { beforeEach, expect, test } from 'vitest';
 
 import { aiMode, changeAiMode } from './aiMode';
 import { connections, noteConnections, removeConnection, restoreConnection, saveConnection } from './connections';
-import { allNotes, createNote, documentsToPush, editNote, recordReviewDay, reviewDates } from './content';
+import { allNotes, createNote, documentsToPush, editNote, getDocument, recordReviewDay, reviewDates, saveRating } from './content';
 import type { Database } from './database';
 import { onboardingCompleted, skipOnboarding } from './onboarding';
 import { openDatabase } from './test/nodeDatabase';
@@ -99,6 +100,86 @@ test('a later edit that reaches the server second still wins on both clients', a
 
   expect(titles(first)).toEqual(['Later edit']);
   expect(titles(second)).toEqual(['Later edit']);
+});
+
+const edited = (db: Database) => editedAtOf(getDocument(db, userId, 'n1')!);
+const rate = (db: Database) => saveRating(db, userId, 'n1', 'Easy', { kind: 'recall' }, schedulingSettings());
+const aMoment = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+/** Changes the server's copy as an app that doesn't know `lastEdit` does: it keeps the field and moves only `updatedAt`. */
+async function pushFromOlderApp(db: Database, changes: Partial<ContentDocument>) {
+  const seen = getDocument(db, userId, 'n1')!;
+  const newDocumentState = { ...seen, ...changes, updatedAt: Date.now() };
+  const response = await fetch(`${apiUrl}/sync/push`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-USER-AUTH': `test-user:${userId}` },
+    body: JSON.stringify([{ newDocumentState, assumedMasterState: seen }]),
+  });
+  expect(await response.json()).toEqual([]);
+  return newDocumentState.updatedAt;
+}
+
+test('when a note was edited reaches a second client with a rating', async () => {
+  const first = await phone();
+  const second = await phone();
+  const written = createNote(first, userId, 'n1', note('Draft')).updatedAt;
+  await aMoment();
+  const rated = rate(first);
+
+  await sync(first);
+  await sync(second);
+
+  expect(getDocument(second, userId, 'n1')?.updatedAt).toBe(rated.updatedAt);
+  expect(rated.updatedAt).toBeGreaterThan(written);
+  expect(edited(second)).toBe(written);
+});
+
+test('an edit by an app that keeps no edit time counts as an edit on a client that rated the note before it', async () => {
+  const first = await phone();
+  const second = await phone();
+  createNote(first, userId, 'n1', note('Draft'));
+  await aMoment();
+  rate(first);
+  await sync(first);
+  await sync(second);
+
+  await aMoment();
+  const editedElsewhere = await pushFromOlderApp(second, { title: 'Renamed in v1' });
+  await sync(first);
+
+  expect(titles(first)).toEqual(['Renamed in v1']);
+  expect(edited(first)).toBe(editedElsewhere);
+});
+
+test.each([
+  ['an edit later than a rating', 'edit', 'Edited'],
+  ['a rating later than an edit', 'rating', 'Draft'],
+] as const)('a conflict won by %s leaves both clients the winner’s own edit time', async (_name, winner, title) => {
+  const first = await phone();
+  const second = await phone();
+  const written = createNote(first, userId, 'n1', note('Draft')).updatedAt;
+  await sync(first);
+  await sync(second);
+  offline.add(first);
+  offline.add(second);
+
+  await aMoment();
+  let editedLater = 0;
+  if (winner === 'rating') editNote(second, userId, 'n1', note('Edited'));
+  else rate(first);
+  await aMoment();
+  if (winner === 'rating') rate(first);
+  else editedLater = editNote(second, userId, 'n1', note('Edited')).updatedAt;
+  offline.clear();
+  await sync(first);
+  await sync(second);
+  await sync(first);
+
+  expect([titles(first), titles(second)]).toEqual([[title], [title]]);
+  const expected = winner === 'rating' ? written : editedLater;
+  expect([edited(first), edited(second)]).toEqual([expected, expected]);
+  expect(documentsToPush(first, userId)).toEqual([]);
+  expect(documentsToPush(second, userId)).toEqual([]);
 });
 
 test('two clients that each save the same review day end with one copy and nothing left to push', async () => {

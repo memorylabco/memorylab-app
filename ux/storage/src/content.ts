@@ -8,7 +8,9 @@ import {
   searchRank,
   searchTerms,
   searchText,
+  tagsText,
   withoutEscapes,
+  lastEditAfter,
   rateNote,
   reviewDay,
   reviewDayType,
@@ -44,6 +46,7 @@ function loweredColumns(doc: ContentDocument) {
     frontLower: loweredMarkdown(doc.flashcard?.front),
     backLower: loweredMarkdown(doc.flashcard?.back),
     clozeLower: loweredMarkdown(doc.cloze?.text),
+    tagsLower: tagsText(doc.tags).toLowerCase(),
   };
 }
 
@@ -66,7 +69,7 @@ export function fillLoweredColumns(db: Database): void {
   const rows = db
     .select({ userId: content.userId, id: content.id, document: content.document })
     .from(content)
-    .where(isNull(content.frontLower))
+    .where(or(isNull(content.frontLower), isNull(content.tagsLower)))
     .all();
   db.transaction((tx) => {
     for (const row of rows) {
@@ -97,18 +100,16 @@ function writeChanges(
   db: Database,
   userId: string,
   id: string,
-  changes: Partial<ContentDocument>,
-  updatedAt: (current: ContentDocument) => number,
+  changesTo: (current: ContentDocument) => Partial<ContentDocument>,
 ): ContentDocument {
   const current = stored(db, userId, id);
   if (!current) throw new Error(`No document ${id} for this user`);
   const updated: ContentDocument = {
     ...current,
-    ...changes,
+    ...changesTo(current),
     id,
     userId,
     createdAt: current.createdAt,
-    updatedAt: updatedAt(current),
   };
   db.update(content)
     .set(columnsOf(updated))
@@ -123,7 +124,12 @@ export function updateDocument(
   id: string,
   changes: Partial<ContentDocument>,
 ): ContentDocument {
-  return writeChanges(db, userId, id, changes, () => Date.now());
+  const updatedAt = Date.now();
+  return writeChanges(db, userId, id, (current) => ({
+    ...changes,
+    ...(current.contentType === 'note' ? { lastEdit: lastEditAfter(current, changes, updatedAt) } : {}),
+    updatedAt,
+  }));
 }
 
 /** Changes a document without counting as an edit: it keeps its `updatedAt`, so any edit made elsewhere wins a conflict with it. */
@@ -133,7 +139,7 @@ export function amendDocument(
   id: string,
   changes: Partial<ContentDocument>,
 ): ContentDocument {
-  return writeChanges(db, userId, id, changes, (current) => current.updatedAt);
+  return writeChanges(db, userId, id, (current) => ({ ...changes, updatedAt: current.updatedAt }));
 }
 
 export function deleteDocument(db: Database, userId: string, id: string): void {
@@ -335,12 +341,12 @@ export function noteCountsByDeck(db: Database, userId: string): DeckCount[] {
 // Among equal matches, the latest edited comes first.
 const latestEdited = [desc(sql`json_extract(${content.document}, '$.updatedAt')`), asc(content.id)];
 
-const noteText = [content.titleLower, content.contentLower];
+const noteText = [content.titleLower, content.contentLower, content.tagsLower];
 const flashcardText = [content.frontLower, content.backLower];
 const clozeText = [content.clozeLower];
 
 /**
- * The notes that hold every word of the query, best matches first. A note is matched on its markdown, without the
+ * The notes that hold every word of the query, best matches first. A note is matched on its tags and its markdown, without the
  * editor's escapes, as the web's search does, and on its cards for the words the rest of it lacks: searchCards lists a card that holds every word.
  */
 export function searchNotes(db: Database, userId: string, query: string): ContentDocument[] {

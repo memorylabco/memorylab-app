@@ -1,3 +1,4 @@
+import { hasLeft } from '../account/left';
 import { textKept } from '../update/typedText';
 import { attempt, client, isOpen, locks, tab } from './drafts';
 
@@ -10,6 +11,7 @@ type Kept = { value: unknown; at: number; client?: string };
 export type FormName = 'card' | 'extracted-notes';
 
 const prefix = 'memorylab-form/';
+export { prefix as formPrefix };
 
 const formKey = (userId: string, documentId: string, form: FormName) =>
   `${prefix}${encodeURIComponent(userId)}/${encodeURIComponent(documentId)}/${form}/`;
@@ -36,6 +38,7 @@ function dropSource(key: string) {
 }
 
 export function keepForm(userId: string, documentId: string, form: FormName, value: unknown) {
+  if (hasLeft(userId)) return;
   const key = formKey(userId, documentId, form) + tab;
   const kept: Kept = { value, at: Date.now(), client };
   const stored = attempt(() => {
@@ -64,6 +67,12 @@ export function forgetForm(userId: string, documentId: string, form: FormName) {
 export function clearForms(userId: string) {
   const start = `${prefix}${encodeURIComponent(userId)}/`;
   for (const key of keysOf(start)) remove(key);
+  clearUnstored(userId);
+}
+
+/** Forgets the forms of a user's that this tab had no room to store. */
+export function clearUnstored(userId: string) {
+  const start = `${prefix}${encodeURIComponent(userId)}/`;
   for (const key of [...unstored.keys()]) {
     if (!key.startsWith(start)) continue;
     unstored.delete(key);

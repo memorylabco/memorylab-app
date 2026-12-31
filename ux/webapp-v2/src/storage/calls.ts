@@ -88,6 +88,7 @@ import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNo
 import { syncStatus } from '../sync/syncStatus';
 import { removeTag, renameTag, tagList } from '../tags/tagList';
 import { chooseV1Leftovers, v1LeftoversChosen, v1Offer } from '../v1Leftovers/leftovers';
+import { signedOutAccounts } from './accounts';
 
 /** The storage functions a screen can read by name. */
 export const reads = {
@@ -137,6 +138,7 @@ export const reads = {
   searchDecks,
   searchNotes,
   settings,
+  signedOutAccounts,
   studyAiThreads,
   syncCheckpoint,
   syncStatus,

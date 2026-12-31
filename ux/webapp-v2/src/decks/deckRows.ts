@@ -54,10 +54,10 @@ function nextReview(row: DeckNoteRow, now: Date, archived: boolean) {
   return days <= daysAsDays ? `In ${days} days` : shortDate(time, now);
 }
 
-function edited(updatedAt: unknown, now: Date) {
-  if (typeof updatedAt !== 'number') return '—';
-  const time = new Date(updatedAt);
-  const ago = now.getTime() - updatedAt;
+function edited(editedAt: unknown, now: Date) {
+  if (typeof editedAt !== 'number') return '—';
+  const time = new Date(editedAt);
+  const ago = now.getTime() - editedAt;
   const days = localDays(time, now);
   if (ago < minuteMs) return 'Just now';
   if (ago < hourMs) return `${Math.floor(ago / minuteMs)} min ago`;
@@ -107,7 +107,7 @@ export function noteRow(row: DeckNoteRow, now: Date, archived: boolean): NoteRow
     tags: tagsOf(row.tags),
     next: nextReview(row, now, archived),
     due: row.dueToday,
-    edited: edited(row.updatedAt, now),
+    edited: edited(row.editedAt, now),
   };
 }
 

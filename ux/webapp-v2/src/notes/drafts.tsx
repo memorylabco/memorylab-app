@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { hasLeft } from '../account/left';
 import { useAuth } from '../auth/AuthProvider';
 import { useStorage } from '../storage/StorageProvider';
 import type { Storage } from '../storage/storage';
@@ -43,6 +44,7 @@ export function saveText(
 type Entry = { key: string; userId: string; noteId: string; tab: string };
 
 const prefix = 'memorylab-draft/';
+export { prefix as draftPrefix };
 export const tab = crypto.randomUUID();
 const tabLock = (id: string) => `memorylab-tab/${id}`;
 export const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
@@ -99,6 +101,7 @@ function entries(userId: string, noteId?: string): Entry[] {
 
 /** Returns whether the draft was kept. */
 export function writeDraft(userId: string, noteId: string, draft: Draft): boolean {
+  if (hasLeft(userId)) return false;
   return attempt(() => {
     localStorage.setItem(keyOf(userId, noteId, tab), JSON.stringify({ ...draft, client }));
     return true;

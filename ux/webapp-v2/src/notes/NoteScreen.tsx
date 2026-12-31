@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
+import { useToast } from '../components/Toast';
 import { Gone } from '../components/Gone';
+import { ImagesLeftOut } from '../editor/imagesLeftOut';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
@@ -165,6 +167,7 @@ function NoteForm({
   const storage = useStorage();
   const navigate = useNavigate();
   const online = useOnline();
+  const toast = useToast();
   const [title, setTitle] = useState(initial.title);
   const [revisionFailed, setRevisionFailed] = useState(false);
   const [restoreFailed, setRestoreFailed] = useState(false);
@@ -214,6 +217,7 @@ function NoteForm({
         NoteLinkEditing.configure({ onOpen: (noteId) => noteId && navigate(`/notes/${noteId}`) }),
         NoteLinkTrigger,
         AskSelection,
+        ImagesLeftOut.configure({ onLeftOut: (message) => toast.show({ title: message }) }),
         Placeholder.configure({ placeholder: 'Write your note' }),
       ],
     }),

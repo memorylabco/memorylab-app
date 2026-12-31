@@ -56,3 +56,8 @@ export function removeAccount(db: Database, userId: string, { ifSent = false }: 
     on conflict (user_id) do update set at = excluded.at`);
   return true;
 }
+
+/** The accounts signed out of this browser and not signed in since. */
+export function signedOutAccounts(db: Database): string[] {
+  return db.all<{ userId: string }>(sql`select user_id as userId from signed_out_accounts`).map((row) => row.userId);
+}

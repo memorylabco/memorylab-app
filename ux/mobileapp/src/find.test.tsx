@@ -1,4 +1,4 @@
-import { act, fireEvent, renderRouter, screen } from './test/router';
+import { act, fireEvent, renderRouter, screen, within } from './test/router';
 
 import { clearSession, saveSession } from './auth/session';
 import {
@@ -7,9 +7,11 @@ import {
   deleteDocument,
   documentsToPush,
   getDocument,
+  saveRating,
   updateDocument,
   type NewDocument,
 } from '@memorylab/storage';
+import { schedulingSettings } from '@memorylab/core';
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
 import { user } from './test/fakes';
@@ -151,6 +153,22 @@ describe('search', () => {
 
     await search("memory baddeley's");
     expect(result('Baddeley’s model')).toBeVisible();
+  });
+
+  test('finds a note by its tag, with or without the #, and says which tag', async () => {
+    await seed(note('exam', 'Glycolysis', { topicId: 'cell', tags: ['exam-1', 'energy'] }), note('loose', 'Osmosis', { tags: ['Exam-1'] }));
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('#exam');
+
+    expect(await screen.findByText('Notes · 2')).toBeVisible();
+    expect(within(result('Glycolysis')!).getByText('Cell Biology · #exam-1')).toBeVisible();
+    expect(within(result('Osmosis')!).getByText('Ungrouped · #Exam-1')).toBeVisible();
+
+    await search('exam-1 glyc');
+
+    expect(await screen.findByText('Notes · 1')).toBeVisible();
+    expect(result('Glycolysis')).toBeVisible();
   });
 
   test('ignores case', async () => {
@@ -656,6 +674,24 @@ describe('All notes', () => {
       note('never-a-deck', 'CAP theorem', { topicId: 'no-such-deck' }),
     ).then(async () => deleteDocument(await openAppDatabase(), user.id, 'gone')),
   );
+
+  test('dates and sorts a note by its last edit, not by a rating since', async () => {
+    const db = await openAppDatabase();
+    const wrote = new Date(2026, 1, 3, 9).getTime();
+    jest.setSystemTime(wrote);
+    await seed(note('rated', 'Rated since'));
+    jest.setSystemTime(new Date(2026, 1, 20, 9));
+    await seed(note('newer', 'Written since'));
+    jest.setSystemTime(new Date(2026, 2, 20, 9));
+    saveRating(db, user.id, 'rated', 'Easy', { kind: 'recall' }, schedulingSettings());
+    for (const id of ['in-deck', 'no-deck', 'lost-deck', 'never-a-deck']) deleteDocument(db, user.id, id);
+    await signedIn();
+
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    expect(await screen.findByText('3 Feb')).toBeVisible();
+    expect(screen.getAllByRole('link').map((row) => row.props.accessibilityLabel)).toEqual(['Written since', 'Rated since']);
+  });
 
   test('lists every note', async () => {
     await renderRouter('./src/app', { initialUrl: '/all-notes' });
