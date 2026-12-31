@@ -268,28 +268,26 @@ function PageForm({
     <div className="note-screen page-screen">
       <div className="note-column">
         <div className="page-head">
-          <div className="page-heading">
-            <span className="page-meta">
-              {parent && (
-                <>
-                  In <Link to={`/pages/${parent.id}`}>{parent.title}</Link>
-                  {meta && ' · '}
-                </>
-              )}
-              {meta}
-            </span>
-            <TitleField
-              label="Page title"
-              placeholder="Untitled"
-              value={title}
-              onChange={(next) => {
-                titleRef.current = next;
-                setTitle(next);
-                changed();
-              }}
-              editor={editor}
-            />
-          </div>
+          <span className="page-meta">
+            {parent && (
+              <>
+                In <Link to={`/pages/${parent.id}`}>{parent.title}</Link>
+                {meta && ' · '}
+              </>
+            )}
+            {meta}
+          </span>
+          <TitleField
+            label="Page title"
+            placeholder="Untitled"
+            value={title}
+            onChange={(next) => {
+              titleRef.current = next;
+              setTitle(next);
+              changed();
+            }}
+            editor={editor}
+          />
           {page ? (
             <Link to={`/pages/${id}/new`} className="ml-button" data-variant="secondary" data-size="md">
               <PlusIcon size={16} strokeWidth="2.4" />
