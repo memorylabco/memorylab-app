@@ -2,6 +2,7 @@ import type { ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from './context';
 import { ownDocument } from './context';
+import { deckTitled, fieldsChanged, linksChecked, tagsChanged, type NoteChange } from './tools/effects';
 import type { OperationPlan } from './types';
 
 // The review names at most this many notes, and counts the rest.
@@ -13,36 +14,34 @@ export async function operationPlan(
   name: string,
   args: Record<string, unknown>,
 ): Promise<OperationPlan> {
-  const own = (id: unknown) => ownDocument(context, String(id));
+  const ownNote = (id: unknown) => ownDocument(context, String(id), 'note');
+  const deckTitleOf = async (id: unknown) => (await deckTitled(context, id)) ?? `Deck ${id} (not found)`;
 
-  async function notesLabel(noteIds: string[]) {
-    const previews = (await Promise.all(noteIds.slice(0, PREVIEWED).map(own))).filter(
-      (doc): doc is ContentDocument => !!doc,
-    );
-    const remaining = noteIds.length - previews.length;
-    const label = previews.map((doc) => doc.title as string).join(', ') + (remaining > 0 ? ` ...and ${remaining} more` : '');
-    return { previews, label };
-  }
-
-  // Every note, as the user can only approve what the review shows.
-  async function listed(noteIds: string[], movingTo?: string) {
-    return Promise.all(
-      noteIds.map(async (id) => {
-        const note = await own(id);
-        const deckTitle = movingTo ? await currentDeckTitle(note) : undefined;
-        return {
-          title: (note?.title as string | undefined) ?? `Note ${id} (not found)`,
-          ...(deckTitle ? { deckTitle } : {}),
-          ...(movingTo && note?.topicId === movingTo ? { stays: true } : {}),
-        };
-      }),
-    );
-  }
-
-  async function currentDeckTitle(note: ContentDocument | undefined) {
-    if (!note?.topicId) return undefined;
-    const deck = await own(note.topicId);
-    return deck?.contentType === 'deck' ? (deck.title as string) : undefined;
+  /**
+   * Every note the call names, as the user can only approve what the review shows, with those it leaves as they are
+   * marked, and the ones it changes.
+   */
+  async function reviewed(noteIds: string[], changes: (note: ContentDocument) => boolean, withDeck = false) {
+    const changed: ContentDocument[] = [];
+    const list = [];
+    for (const id of new Set(noteIds)) {
+      const note = await ownNote(id);
+      const deckTitle = withDeck ? await deckTitled(context, note?.topicId) : undefined;
+      const stays = note !== undefined && !changes(note);
+      if (note && !stays) changed.push(note);
+      list.push({
+        title: (note?.title as string | undefined) ?? `Note ${id} (not found)`,
+        ...(deckTitle ? { deckTitle } : {}),
+        ...(stays ? { stays } : {}),
+      });
+    }
+    const remaining = changed.length - PREVIEWED;
+    const label =
+      changed
+        .slice(0, PREVIEWED)
+        .map((note) => note.title as string)
+        .join(', ') + (remaining > 0 ? ` ...and ${remaining} more` : '');
+    return { changed, list, label };
   }
 
   const withBefore = (before: Record<string, unknown>) => (Object.keys(before).length > 0 ? { before } : {});
@@ -51,22 +50,20 @@ export async function operationPlan(
     case 'create_note': {
       const title = args.title as string;
       // The note goes in the deck its id names, whatever title the model gave it.
-      const deckTitle = args.deckId
-        ? (((await ownDocument(context, String(args.deckId), 'deck'))?.title as string | undefined) ??
-          `Deck ${args.deckId} (not found)`)
-        : undefined;
+      const deckTitle = args.deckId ? await deckTitleOf(args.deckId) : undefined;
+      const { content } = await linksChecked(context, args.content as string);
       return {
-        description: `Create note: "${title}"`,
+        description: `Create note: "${title}" ${deckTitle ? `in "${deckTitle}"` : 'in no deck'}`,
         actions: [
           {
             type: 'create_note',
             label: title,
             payload: {
               title,
-              content: args.content,
+              content,
               ...(deckTitle ? { deckTitle } : {}),
               ...(args.deckId ? { deckId: args.deckId } : {}),
-              ...(args.tags ? { tags: args.tags } : {}),
+              ...(args.tags ? { tags: [...new Set(args.tags as string[])] } : {}),
             },
           },
         ],
@@ -75,16 +72,16 @@ export async function operationPlan(
     case 'delete_note':
     case 'archive_note': {
       // The tool acts on the id, so the review names the note the id is, not the title the model gave.
-      const note = await ownDocument(context, String(args.id), 'note');
+      const note = await ownNote(args.id);
       const label = (note?.title as string | undefined) ?? `Note ${args.id} (not found)`;
       const verb = name === 'delete_note' ? 'Delete' : 'Archive';
       return {
         description: `${verb} note: "${label}"`,
-        actions: [{ type: name, label, payload: { id: args.id, title: label }, ...withBefore(name === 'delete_note' && note?.content ? { content: note.content } : {}) }],
+        actions: [{ type: name, label, payload: { id: args.id, title: label, ...(name === 'archive_note' && note?.isArchived === true ? { stays: true } : {}) }, ...withBefore(name === 'delete_note' && note?.content ? { content: note.content } : {}) }],
       };
     }
     case 'update_note': {
-      const note = await own(args.id);
+      const note = await ownNote(args.id);
       const currentTitle = note?.title as string | undefined;
       const payload: Record<string, unknown> = { id: args.id };
       const before: Record<string, unknown> = {};
@@ -94,11 +91,12 @@ export async function operationPlan(
         before.title = currentTitle ?? '';
       }
       if (args.content !== undefined) {
-        payload.content = args.content;
+        payload.content = (await linksChecked(context, args.content as string, note?.content)).content;
         if (note?.content) before.content = note.content;
       }
-      if (args.addTags) payload.addTags = args.addTags;
-      if (args.removeTags) payload.removeTags = args.removeTags;
+      const { added, removed } = note ? tagsChanged(note, args) : { added: [], removed: [] };
+      if (added.length) payload.addTags = added;
+      if (removed.length) payload.removeTags = removed;
       return {
         description: 'Update note',
         actions: [{ type: 'update_note', label: currentTitle ?? `Note ${args.id}`, payload, ...withBefore(before) }],
@@ -106,21 +104,22 @@ export async function operationPlan(
     }
     case 'move_note': {
       const noteIds = args.noteIds as string[];
-      const { previews, label } = await notesLabel(noteIds);
-      const deckTitle = ((await own(args.deckId))?.title as string | undefined) ?? (args.deckId as string);
+      const { changed, list, label } = await reviewed(noteIds, (note) => note.topicId !== args.deckId, true);
+      const deckTitle = await deckTitleOf(args.deckId);
       const before: Record<string, unknown> = {};
-      const fromDeck = await currentDeckTitle(previews[0]);
+      const fromDeck = await deckTitled(context, changed[0]?.topicId);
       if (fromDeck) before.deckTitle = fromDeck;
-      const count = noteIds.length;
+      const count = changed.length;
       return {
         description: `Move ${count} note${count !== 1 ? 's' : ''} to deck "${deckTitle}"`,
-        actions: [{ type: 'move_note', label, payload: { notes: label, list: await listed(noteIds, String(args.deckId)), deckTitle, count }, ...withBefore(before) }],
+        actions: [{ type: 'move_note', label, payload: { notes: label, list, deckTitle, count }, ...withBefore(before) }],
       };
     }
     case 'bulk_update_notes': {
       const noteIds = args.noteIds as string[];
-      const { label } = await notesLabel(noteIds);
-      const payload: Record<string, unknown> = { count: noteIds.length, list: await listed(noteIds) };
+      const { changed, list, label } = await reviewed(noteIds, (note) => Object.keys(fieldsChanged(note, args as NoteChange)).length > 0);
+      const count = changed.length;
+      const payload: Record<string, unknown> = { count, list };
       if (label) payload.notes = label;
       const changes: string[] = [];
       if (args.addTags) {
@@ -135,7 +134,6 @@ export async function operationPlan(
         payload.isArchived = args.isArchived;
         changes.push(args.isArchived ? 'archive' : 'unarchive');
       }
-      const count = noteIds.length;
       return {
         description: `${changes.join('; ')} — ${count} note${count !== 1 ? 's' : ''}`,
         actions: [{ type: 'bulk_update_notes', label, payload }],

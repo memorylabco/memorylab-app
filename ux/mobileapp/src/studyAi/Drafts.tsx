@@ -1,16 +1,15 @@
 import type { Draft } from '@memorylab/agent';
 import { plainText } from '@memorylab/core';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 
-import { noteChoices } from '@/capture/choices';
-import { clozePreview } from '@/capture/draft';
+import { clozePreview, type NoteDraft } from '@/capture/draft';
 import { NoteForm } from '@/capture/NoteForm';
 import { PillButton } from '@/capture/parts';
 import { CheckIcon } from '@/components/icons';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
-import { noteDraftOf, toSave } from './draftNotes';
+import { draftChoices, noteDraftOf, shownNote, toSave } from './draftNotes';
 import type { StudyAi } from './useStudyAi';
 
 type Props = {
@@ -24,18 +23,20 @@ type Props = {
 
 /** The notes an answer drafted, each to save, edit or remove, and Save all for more than one. */
 export function Drafts({ drafts, replaced, ai, beforeEdit }: Props) {
-  const stored = useContent(noteChoices);
+  const stored = useContent(draftChoices);
+  const shown = useContent(useCallback((db, userId) => drafts.map((draft) => shownNote(db, userId, draft)), [drafts]));
   const [editing, setEditing] = useState<Draft | null>(null);
   const unsaved = toSave(drafts, replaced);
 
   return (
     <View style={styles.drafts}>
-      {drafts.map((draft) => (
+      {drafts.map((draft, at) => (
         <DraftCard
           key={draft.id}
           draft={draft}
+          note={shown[at]}
           replaced={replaced.has(draft.id)}
-          deck={stored.decks.find((deck) => deck.id === draft.deckId)}
+          deck={stored.named.find((deck) => deck.id === shown[at].deckId)}
           disabled={ai.busy}
           failed={ai.draftFailed?.id === draft.id ? ai.draftFailed.text : null}
           onSave={() => ai.drafts.save([draft])}
@@ -56,7 +57,7 @@ export function Drafts({ drafts, replaced, ai, beforeEdit }: Props) {
             heading="New note"
             initial={noteDraftOf(editing)}
             suggestions
-            decks={stored.decks}
+            decks={stored.named.filter((deck) => deck.id === editing.deckId || stored.decks.includes(deck))}
             knownTags={stored.tags}
             onClose={() => setEditing(null)}
             onSave={async (fields) => {
@@ -72,6 +73,8 @@ export function Drafts({ drafts, replaced, ai, beforeEdit }: Props) {
 
 type CardProps = {
   draft: Draft;
+  /** The draft, or the note it was saved as. */
+  note: NoteDraft;
   /** A later answer changed this draft. */
   replaced: boolean;
   deck: { title: string; color?: string } | undefined;
@@ -83,48 +86,52 @@ type CardProps = {
   onUndo(): void;
 };
 
-function DraftCard({ draft, replaced, deck, disabled, failed, onSave, onEdit, onRemove, onUndo }: CardProps) {
+function DraftCard({ draft, note, replaced, deck, disabled, failed, onSave, onEdit, onRemove, onUndo }: CardProps) {
   const colors = useColors();
   const setAside = draft.status === 'removed' || (draft.status === 'drafted' && replaced);
 
   return (
     <View
-      accessibilityLabel={`Draft: ${draft.title}`}
+      accessibilityLabel={`Draft: ${note.title}`}
       style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }, setAside && styles.setAside]}
     >
-      {!setAside && (draft.deckId || draft.tags.length > 0) && (
+      {!setAside && (
         <View style={styles.meta}>
-          {deck && (
+          {deck ? (
             <View style={[styles.chip, { backgroundColor: colors.chip }]}>
               <View style={[styles.swatch, { backgroundColor: deck.color ?? colors.border }]} />
               <Text style={[styles.chipText, { color: colors.onChip }]}>{deck.title}</Text>
             </View>
+          ) : (
+            <Text style={[styles.chipText, styles.noDeck, { color: colors.secondary }]}>Not in a deck</Text>
           )}
-          {draft.tags.map((tag) => (
+          {note.tags.map((tag) => (
             <Text key={tag} style={[styles.chipText, styles.chip, { color: colors.onChip, backgroundColor: colors.chip }]}>
               #{tag}
             </Text>
           ))}
         </View>
       )}
-      <Text style={[styles.title, { color: colors.ink }]}>{draft.title}</Text>
+      <Text style={[styles.title, { color: colors.ink }]}>{note.title}</Text>
       {!setAside && (
         <>
-          <Text style={[styles.content, { color: colors.body }]}>{plainText(draft.content)}</Text>
-          <View style={[styles.flashcard, { backgroundColor: colors.sunken }]}>
-            <Text style={[styles.kind, { color: colors.secondary }]}>{draft.flashcard ? 'Flashcard' : 'Cloze'}</Text>
-            {draft.flashcard ? (
-              <>
-                <Text style={[styles.front, { color: colors.ink }]}>{draft.flashcard.front}</Text>
-                <Text style={[styles.back, { color: colors.secondary }]}>{draft.flashcard.back}</Text>
-                {draft.flashcard.hint.trim() !== '' && (
-                  <Text style={[styles.back, { color: colors.secondary }]}>Hint: {draft.flashcard.hint}</Text>
-                )}
-              </>
-            ) : (
-              <Text style={[styles.front, { color: colors.ink }]}>{clozePreview(draft.cloze.text)}</Text>
-            )}
-          </View>
+          <Text style={[styles.content, { color: colors.body }]}>{plainText(note.content)}</Text>
+          {(note.flashcard || note.cloze) && (
+            <View style={[styles.flashcard, { backgroundColor: colors.sunken }]}>
+              <Text style={[styles.kind, { color: colors.secondary }]}>{note.flashcard ? 'Flashcard' : 'Cloze'}</Text>
+              {note.flashcard ? (
+                <>
+                  <Text style={[styles.front, { color: colors.ink }]}>{note.flashcard.front}</Text>
+                  <Text style={[styles.back, { color: colors.secondary }]}>{note.flashcard.back}</Text>
+                  {note.flashcard.hint.trim() !== '' && (
+                    <Text style={[styles.back, { color: colors.secondary }]}>Hint: {note.flashcard.hint}</Text>
+                  )}
+                </>
+              ) : (
+                <Text style={[styles.front, { color: colors.ink }]}>{clozePreview(note.cloze?.text ?? '')}</Text>
+              )}
+            </View>
+          )}
         </>
       )}
       {failed && (
@@ -185,6 +192,9 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 999,
     overflow: 'hidden',
+  },
+  noDeck: {
+    paddingVertical: 3,
   },
   swatch: {
     width: 10,

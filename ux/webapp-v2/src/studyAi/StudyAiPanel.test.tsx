@@ -1100,7 +1100,7 @@ describe('changes it proposes', () => {
     await openStudyAi(user);
     ai.reply(
       STREAM,
-      toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in **N2**. See [a guide](https://example.com/n2).', tags: ['brain', 'waves'] }]),
+      toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in **N2**. See [a guide](https://example.com/n2).', deckId: null, tags: ['brain', 'waves'] }]),
     );
     await ask(user, 'Add a note on spindles');
 
@@ -1228,7 +1228,7 @@ describe('changes it proposes', () => {
     const { db, userId } = openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
-    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.' }], ['archive_note', { id: 'naps' }]));
+    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }], ['archive_note', { id: 'naps' }]));
     await ask(user, 'Add a note on spindles and archive naps');
     const review = await card('2 changes to review');
 
@@ -1268,7 +1268,7 @@ describe('changes it proposes', () => {
     const { db, userId } = openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
-    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]));
+    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }]));
     await ask(user, 'Add a note on spindles');
     const review = await card('1 change to review');
 

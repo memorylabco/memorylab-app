@@ -288,7 +288,7 @@ test('Edit opens the note form filled in with the draft, and its Save saves the 
   await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
   await fireEvent.press(save);
 
-  expect(await (await draft('Ubiquitous')).findByText('Saved · first review tomorrow')).toBeVisible();
+  expect(await (await draft('Ubiquitous (adj.)')).findByText('Saved · first review tomorrow')).toBeVisible();
   expect(screen.queryByRole('header', { name: 'New note' })).toBeNull();
   expect(notes().find((note) => note.id !== 'n-old')).toMatchObject({ title: 'Ubiquitous (adj.)', topicId: 'd-words' });
 });

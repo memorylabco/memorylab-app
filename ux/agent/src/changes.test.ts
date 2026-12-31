@@ -87,7 +87,7 @@ describe('a turn of changes', () => {
 
     expect(stored(a)).toMatchObject({ title: 'Sleep stages' });
     expect(stored(b)).toMatchObject({ isArchived: false });
-    expect(toolAnswers()).toEqual(['Note updated.', 'User declined.']);
+    expect(toolAnswers()).toEqual([expect.stringContaining('Sleep stages'), 'User declined.']);
     expect(await agent.pendingQuestion(threadId)).toBeUndefined();
   });
 
@@ -148,7 +148,7 @@ describe('a turn of changes', () => {
     const threadId = await startThread();
     const review = await propose(
       threadId,
-      ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }],
+      ['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }],
       ['update_note', { id: a, addTags: ['sleep'] }],
       ['move_note', { noteIds: [a], deckId: deck }],
     );
@@ -162,8 +162,8 @@ describe('a turn of changes', () => {
 
   it('answers only the review it is given for, and asks again the one the thread waits on now', async () => {
     const threadId = await startThread();
-    const first = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
-    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_9', name: 'create_note', arguments: JSON.stringify({ title: 'Dreams', content: 'In REM.' }) }] }));
+    const first = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }]);
+    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_9', name: 'create_note', arguments: JSON.stringify({ title: 'Dreams', content: 'In REM.', deckId: null }) }] }));
     let next: InterruptPayload | undefined;
     await agent.resume(threadId, answer(first, [true]), { question: first, onInterrupt: (payload) => (next = payload) });
 
@@ -180,7 +180,7 @@ describe('a turn of changes', () => {
 
   it('runs nothing for an answer to a review once the thread waits on no question', async () => {
     const threadId = await startThread();
-    const first = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
+    const first = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }]);
     reply(STREAM, generatingReply('Created'));
     await agent.resume(threadId, answer(first, [true]), { question: first, onToken: () => agent.abort() });
     reply(STREAM, streamReply({ content: 'Done.' }));
@@ -195,7 +195,7 @@ describe('a turn of changes', () => {
 
   it('applies nothing when stopped as the answer is sent', async () => {
     const threadId = await startThread();
-    const first = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
+    const first = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }]);
     reply(STREAM, streamReply({ content: 'Created.' }));
 
     const answering = agent.resume(threadId, answer(first, [true]), { question: first });
@@ -208,7 +208,7 @@ describe('a turn of changes', () => {
 
   it('applies a change once when the same answer is sent twice', async () => {
     const threadId = await startThread();
-    const review = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
+    const review = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }]);
 
     await apply(threadId, review);
     await apply(threadId, review);
@@ -240,7 +240,7 @@ describe('Undo', () => {
     const threadId = await startThread();
     const review = await propose(
       threadId,
-      ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }],
+      ['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }],
       ['update_note', { id: a, title: 'Sleep stages', addTags: ['sleep'] }],
       ['move_note', { noteIds: [a], deckId: deck }],
       ['archive_note', { id: b }],
@@ -284,7 +284,7 @@ describe('Undo', () => {
 
   it('keeps a note it created that has been edited since', async () => {
     const threadId = await startThread();
-    const review = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }]);
+    const review = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }]);
     const batch = await apply(threadId, review);
     const created = notesTitled('Spindles')[0]!.id;
     editNote(db, userId!, created, { title: 'Spindles', content: 'Bursts in N2, 11–16 Hz.' });
@@ -298,8 +298,8 @@ describe('Undo', () => {
     const threadId = await startThread();
     const review = await propose(
       threadId,
-      ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }],
-      ['create_note', { title: 'Slow waves', content: 'Deep sleep.' }],
+      ['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }],
+      ['create_note', { title: 'Slow waves', content: 'Deep sleep.', deckId: null }],
     );
     const batch = await apply(threadId, review);
     const [saved, restored] = [notesTitled('Spindles')[0]!.id, notesTitled('Slow waves')[0]!.id];

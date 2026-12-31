@@ -37,7 +37,7 @@ test('a change waits through a reload, applies once, and Undo after a sync puts 
   await expect.poll(() => api.server.get('sleep')?.title).toBe('Sleep');
   await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
   ai.callTools([
-    call('call_1', 'create_note', { title: 'Spindles', content: 'Bursts in N2.' }),
+    call('call_1', 'create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }),
     call('call_2', 'update_note', { id: 'sleep', title: 'Sleep stages', addTags: ['rest'] }),
   ]);
   await ask(tab.page, 'Tidy up sleep');
@@ -90,7 +90,7 @@ test('an edit after a reload applies as edited', async ({ api, context, tabs }) 
   await tab.write('createNote', 'alice', 'naps', { title: 'Naps', content: 'Short sleep.', tags: [], topicId: null, isArchived: false });
   await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
   ai.callTools([
-    call('call_1', 'create_note', { title: 'Spindles', content: 'Bursts in N2.' }),
+    call('call_1', 'create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }),
     call('call_2', 'archive_note', { id: 'naps' }),
   ]);
   await ask(tab.page, 'Spindles and naps');
@@ -130,7 +130,7 @@ test('Apply in a second tab, after the first applied, applies nothing and shows 
   await openThread(second.page, 'Archive naps');
   await expect(card(second.page, '1 change to review')).toContainText('Naps');
 
-  ai.callTools([call('call_2', 'create_note', { title: 'Spindles', content: 'Bursts in N2.' })]);
+  ai.callTools([call('call_2', 'create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null })]);
   await card(first.page, '1 change to review').getByRole('button', { name: 'Apply 1 change' }).click();
   await expect(card(first.page, '1 change to review')).toContainText('Spindles');
   ai.reply('Created.');

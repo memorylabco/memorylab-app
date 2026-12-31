@@ -11,29 +11,47 @@ export type AgentTool = {
   name: string;
   /** Checks the arguments against the schema, then runs; given a tool call, it answers with a ToolMessage. */
   run: { invoke(input: unknown, config?: RunnableConfig): Promise<unknown> };
-  /** Whether the schema refuses these arguments, as `run` would before running. */
+  /** Whether these arguments are refused, as `run` would before running. */
   refuses(args: unknown): boolean;
   definition: ToolDefinition;
 };
 
-/** One JSON Schema both checks the model's arguments and tells the model what to send. */
+/**
+ * One JSON Schema both checks the model's arguments and tells the model what to send. `problem` says what else is wrong
+ * with arguments the schema takes.
+ */
 export function defineTool<A>(
   name: string,
   description: string,
   schema: JsonSchema,
   run: (args: A, config: ToolRunnableConfig) => Promise<string>,
+  problem: (args: A) => string | undefined = () => undefined,
 ): AgentTool {
   const parameters = { ...schema, additionalProperties: false };
-  // LangChain checks a JSON Schema tool's input with this same library.
   const validator = new Validator(parameters as Schema);
+  const refusal = (args: unknown) => {
+    const { valid, errors } = validator.validate(args);
+    return valid ? problem(args as A) : [...new Set(errors.map(({ error }) => error))].join(' ');
+  };
+  const checked = tool((args: unknown, config: ToolRunnableConfig) => run(args as A, config), { name, description, schema: parameters }) as AgentTool['run'];
   return {
     name,
-    refuses: (args) => !validator.validate(args).valid,
-    run: tool((args: unknown, config: ToolRunnableConfig) => run(args as A, config), { name, description, schema: parameters }) as AgentTool['run'],
+    refuses: (args) => refusal(args) !== undefined,
+    run: {
+      // LangChain checks the arguments too, but doesn't say what is wrong with them.
+      invoke: async (input, config) => {
+        const call = input as { type?: string; args?: unknown } | undefined;
+        const wrong = refusal(call?.type === 'tool_call' ? call.args : input);
+        if (wrong) throw new Error(wrong);
+        return checked.invoke(input, config);
+      },
+    },
     definition: { name, description, parameters: JSON.stringify(parameters) },
   };
 }
 
 export const string = (description?: string) => ({ type: 'string', ...(description ? { description } : {}) });
+/** An id, or null. The model has to choose one, as a field it may leave out is one it forgets. */
+export const idOrNull = (description: string) => ({ type: ['string', 'null'], minLength: 1, description });
 export const boolean = (description: string) => ({ type: 'boolean', description });
 export const strings = (description: string) => ({ type: 'array', items: { type: 'string' }, description });

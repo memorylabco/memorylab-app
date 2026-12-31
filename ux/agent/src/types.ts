@@ -73,6 +73,9 @@ export type DraftedNote = {
 /** What the user did with a draft: saved it as a note, removed it, or undid either. */
 export type DraftMark = { status: 'saved'; noteId: string } | { status: 'removed' } | { status: 'drafted' };
 
+/** The note a draft was saved as, which the user may have edited first. `deck` is its deck's title, or null. */
+export type SavedAs = { title: string; deck: string | null };
+
 export type Draft = DraftedNote & DraftMark;
 
 export type ReadSource = { id: string; title: string; page?: true };

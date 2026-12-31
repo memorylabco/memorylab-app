@@ -17,7 +17,7 @@ export const changeLines: Record<string, (action: OperationAction) => ChangeLine
     icon: 'add',
     lead: 'Create note ',
     name: text(payload.title),
-    tail: payload.deckTitle ? ` in ${text(payload.deckTitle)}` : undefined,
+    tail: payload.deckTitle ? ` in ${text(payload.deckTitle)}` : ', not in a deck',
     detail: hashtags(payload.tags) || undefined,
   }),
   update_note: ({ label, payload = {} }) => {
@@ -27,7 +27,7 @@ export const changeLines: Record<string, (action: OperationAction) => ChangeLine
       list(payload.addTags).length ? `Add ${hashtags(payload.addTags)}` : '',
       list(payload.removeTags).length ? `Remove ${hashtags(payload.removeTags)}` : '',
     ];
-    return { icon: 'edit', lead: 'Edit ', name: label, detail: parts.filter(Boolean).join(' · ') || undefined };
+    return { icon: 'edit', lead: 'Edit ', name: label, detail: parts.filter(Boolean).join(' · ') || 'Nothing to change' };
   },
   move_note: ({ label, payload = {} }) => ({
     icon: 'move',
@@ -50,7 +50,12 @@ export const changeLines: Record<string, (action: OperationAction) => ChangeLine
       detail: typeof payload.count === 'number' ? text(payload.notes) || undefined : undefined,
     };
   },
-  archive_note: ({ label }) => ({ icon: 'archive', lead: 'Archive ', name: label }),
+  archive_note: ({ label, payload = {} }) => ({
+    icon: 'archive',
+    lead: 'Archive ',
+    name: label,
+    detail: payload.stays ? 'Already archived' : undefined,
+  }),
   delete_note: ({ label }) => ({ icon: 'delete', lead: 'Delete ', name: label }),
   create_topic: ({ payload = {} }) => ({ icon: 'add', lead: 'Create topic ', name: text(payload.title) }),
   create_deck: ({ payload = {} }) => ({

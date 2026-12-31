@@ -489,7 +489,7 @@ describe('a question left without an answer', () => {
     };
     const closed = createStudyAgent({ ...context, storage: closing });
     const threadId = await startThread();
-    reply(STREAM, callTool('create_note', { title: 'Spindles', content: 'Bursts in N2.' }));
+    reply(STREAM, callTool('create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }));
     let review: InterruptPayload | undefined;
     await closed.sendMessage('Add spindles', threadId, { onInterrupt: (payload) => (review = payload) });
     await closed.resume(threadId, { approvedActions: (review!.value as OperationPlan).actions }).catch(() => {});

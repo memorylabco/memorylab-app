@@ -26,6 +26,7 @@ import type {
   OperationPlan,
   QuizDifficulty,
   ReadSource,
+  SavedAs,
 } from './types';
 
 export type RunCallbacks = {
@@ -208,16 +209,11 @@ export function createStudyAgent(
       } else if (call.name === 'create_note') {
         const edited = decision.approvedActions[0]?.payload;
         if (edited) {
-          overrides[call.id!] = {
-            title: edited.title,
-            content: edited.content,
-            ...(edited.tags !== undefined ? { tags: edited.tags } : {}),
-          };
+          overrides[call.id!] = { ...editsTo(plan, edited), ...(edited.tags !== undefined ? { tags: edited.tags } : {}) };
           finalPlan = { ...plan, actions: [{ ...plan.actions[0]!, ...decision.approvedActions[0] }] };
         }
       } else if (call.name === 'update_note') {
-        const { title, content } = decision.approvedActions[0]?.payload ?? {};
-        const edited = { ...(typeof title === 'string' ? { title } : {}), ...(typeof content === 'string' ? { content } : {}) };
+        const edited = editsTo(plan, decision.approvedActions[0]?.payload ?? {});
         const [action] = plan.actions;
         overrides[call.id!] = edited;
         finalPlan = { ...plan, actions: [{ ...action!, payload: { ...action!.payload, ...edited } }] };
@@ -265,7 +261,13 @@ export function createStudyAgent(
           result instanceof ToolMessage
             ? result
             : new ToolMessage({ tool_call_id: call.id!, content: typeof result === 'string' ? result : JSON.stringify(result) });
-        answered.set(call.id!, answer);
+        const { tags: _tags, ...editedByUser } = overrides[call.id!] ?? {};
+        answered.set(
+          call.id!,
+          Object.keys(editedByUser).length > 0
+            ? new ToolMessage({ tool_call_id: call.id!, content: JSON.stringify({ ...JSON.parse(answer.content as string), editedByUser }) })
+            : answer,
+        );
         emitToolEnd(call.name, true);
 
         if (call.name === 'ask_user') {
@@ -619,15 +621,18 @@ export function createStudyAgent(
       await outsideAnyRun(() => graph.updateState(threadConfig(threadId), { messages }, 'agent'));
     },
 
-    /** Keeps in the thread what the user did with a version of a draft. The model is told with the next message. */
-    async markDraft(threadId: string, draftId: string, mark: DraftMark): Promise<void> {
+    /**
+     * Keeps in the thread what the user did with a version of a draft, and `savedAs`, the note they saved it as. The
+     * model is told with the next message.
+     */
+    async markDraft(threadId: string, draftId: string, mark: DraftMark, savedAs?: SavedAs): Promise<void> {
       requireThread(threadId);
       const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
       const draft = history((state.values?.messages ?? []) as BaseMessage[])
         .flatMap((message) => (message.role === 'assistant' ? (message.drafts ?? []) : []))
         .find((candidate) => candidate.id === draftId);
       if (!draft) throw new Error(`No draft ${draftId} in this thread`);
-      const message = new HumanMessage({ content: '', additional_kwargs: { draftMark: { draftId, title: draft.title, ...markOf(mark) } } });
+      const message = new HumanMessage({ content: '', additional_kwargs: { draftMark: { draftId, title: draft.title, ...markOf(mark), ...(savedAs ? { savedAs } : {}) } } });
       await outsideAnyRun(() => graph.updateState(threadConfig(threadId), { messages: [message] }, 'agent'));
     },
 
@@ -657,6 +662,17 @@ const canonical = (question: InterruptPayload) =>
   JSON.stringify(question, (_key, value: unknown) =>
     value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value,
   );
+
+/** The title and text the user gave a change in its review, where they aren't those it showed. */
+function editsTo(plan: OperationPlan, given: Record<string, unknown>): Record<string, string> {
+  const shown = plan.actions[0]?.payload ?? {};
+  return Object.fromEntries(
+    ['title', 'content'].flatMap((field) => {
+      const value = given[field];
+      return typeof value === 'string' && value !== shown[field] ? [[field, value]] : [];
+    }),
+  );
+}
 
 const questionOf = (stop: Interrupt<InterruptPayload> | undefined): InterruptPayload | undefined =>
   stop && { ...stop.value!, id: stop.id };

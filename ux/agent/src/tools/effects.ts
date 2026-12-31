@@ -1,0 +1,63 @@
+import type { ContentDocument } from '@memorylab/core';
+
+import type { AgentContext } from '../context';
+import { ownDocument } from '../context';
+
+// What a change does to a note, worked out here for both the review the user reads and the tool that makes it.
+
+export type TagChange = { addTags?: string[]; removeTags?: string[] };
+
+export type NoteChange = TagChange & { title?: string; content?: string; isArchived?: boolean };
+
+export const tagsOf = (note: ContentDocument): string[] => note.tags ?? [];
+
+export const titleOf = (doc: ContentDocument) => String(doc.title ?? '');
+
+/** The tags the change adds that the note doesn't have, and those it removes that the note has. */
+export function tagsChanged(note: ContentDocument, { addTags = [], removeTags = [] }: TagChange) {
+  const current = tagsOf(note);
+  return {
+    added: [...new Set(addTags)].filter((tag) => !current.includes(tag) && !removeTags.includes(tag)),
+    removed: [...new Set(removeTags)].filter((tag) => current.includes(tag)),
+  };
+}
+
+/** The fields the change gives the note that differ from what it has. */
+export function fieldsChanged(note: ContentDocument, change: NoteChange): Record<string, unknown> {
+  const { added, removed } = tagsChanged(note, change);
+  return {
+    ...(change.title !== undefined && change.title !== note.title ? { title: change.title } : {}),
+    ...(change.content !== undefined && change.content !== note.content ? { content: change.content } : {}),
+    ...(added.length || removed.length ? { tags: [...tagsOf(note).filter((tag) => !removed.includes(tag)), ...added] } : {}),
+    ...(change.isArchived !== undefined && change.isArchived !== (note.isArchived === true) ? { isArchived: change.isArchived } : {}),
+  };
+}
+
+const LINK = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
+
+/**
+ * The text with each link to a note that isn't the user's made a link to no note, as the review shows it, and the
+ * titles of its links to no note. Links already in `before` stay as they are.
+ */
+export async function linksChecked(context: AgentContext, content: string, before = ''): Promise<{ content: string; toNoNote: string[] }> {
+  const kept = new Set(before.match(LINK) ?? []);
+  const missing = new Map<string, string>();
+  const toNoNote: string[] = [];
+  for (const [link, target, text] of content.matchAll(LINK)) {
+    if (kept.has(link) || missing.has(link)) continue;
+    if (text !== undefined && (await ownDocument(context, target!, 'note'))) continue;
+    missing.set(link, `[[${text ?? target}]]`);
+    toNoNote.push(text ?? target!);
+  }
+  return { content: content.replace(LINK, (link) => missing.get(link) ?? link), toNoNote: [...new Set(toNoNote)] };
+}
+
+/** The title of the deck, or undefined when there is no such deck. */
+export async function deckTitled(context: AgentContext, id: unknown): Promise<string | undefined> {
+  if (typeof id !== 'string' || !id) return undefined;
+  const deck = await ownDocument(context, id, 'deck');
+  return deck && titleOf(deck);
+}
+
+/** The note's deck as the model is told it, so that it never says the note is in a deck it isn't in. */
+export const deckForModel = (title: string | undefined) => title ?? 'None: the note is in no deck.';

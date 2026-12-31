@@ -87,6 +87,7 @@ describe('what the model is told once a change is applied', () => {
     const told = await applied('create_note', { ...note, content: `See [[${thymus}|Thymus]], [[n404|Spleen]] and [[Tonsils]].`, deckId: null });
 
     expect(told.linksToNoNote).toEqual(['Spleen', 'Tonsils']);
+    expect(told).not.toHaveProperty('editedByUser');
     expect(getDocument(db, userId!, told.id as string)?.content).toBe(`See [[${thymus}|Thymus]], [[Spleen]] and [[Tonsils]].`);
   });
 
