@@ -6,7 +6,7 @@ import { Markdown, type MarkdownManager } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
 
 import { NoteLink, NoteLinkBracket } from './noteLink';
-import { EscapedCharacter, MarkupAsText } from './sourceText';
+import { CodeSpanAsText, EscapedCharacter, MarkupAsText } from './sourceText';
 
 const ALL_PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]/g;
 const INLINE_MARKUP = /[\\`*_[\]~<]/g;
@@ -38,13 +38,20 @@ const NoteListItem = ListItem.extend({
 // Ranked after the other marks, so they are written around a link rather than inside it.
 const NoteLinkMark = Link.extend({ priority: 100 });
 
-/** The extensions that decide how v2 reads and writes a note's markdown, in the dialect v1 and the phone use. */
-export const noteExtensions = ({ editing = [] }: { editing?: Extensions } = {}): Extensions => [
-  StarterKit.configure({ code: false, codeBlock: false, listItem: false, link: false }),
+/**
+ * The extensions that decide how v2 reads and writes a note's markdown, in the dialect v1 and the phone use. With
+ * `inlineCode`, for showing a note rather than editing it, a code span reads as code instead of as its text.
+ */
+export const noteExtensions = ({
+  editing = [],
+  inlineCode = false,
+}: { editing?: Extensions; inlineCode?: boolean } = {}): Extensions => [
+  StarterKit.configure({ code: inlineCode ? {} : false, codeBlock: false, listItem: false, link: false }),
   FencedCodeBlock,
   NoteListItem,
   NoteLinkMark,
   NoteMarkdown,
+  ...(inlineCode ? [] : [CodeSpanAsText]),
   ...MarkupAsText,
   EscapedCharacter,
   NoteLink,

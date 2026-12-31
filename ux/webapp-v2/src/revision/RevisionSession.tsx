@@ -3,14 +3,13 @@ import {
   ratingGaps,
   relateQuestion,
   reviewStreak,
-  stripNoteLinks,
   type ContentDocument,
   type ExerciseKind,
   type ReviewRating,
   type SavedConnection,
 } from '@memorylab/core';
 import type { ExerciseCard } from '@memorylab/storage';
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -19,8 +18,8 @@ import { Menu, MenuItem } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { EditPanel } from './EditPanel';
+import { Formatted } from './Formatted';
 import {
-  clozeParts,
   deckSession,
   gapLabel,
   givenSession,
@@ -423,7 +422,7 @@ const exerciseNames: Record<ExerciseKind, string> = {
   relate: 'Relate',
 };
 
-const textOf = (value: unknown) => (typeof value === 'string' ? stripNoteLinks(value) : '');
+const textOf = (value: unknown) => (typeof value === 'string' ? value : '');
 
 function CardView({
   note,
@@ -475,7 +474,7 @@ function CardView({
 
       <div className="session-card-body">
         {exercise === 'flashcard' && <FlashcardFace note={note} revealed={revealed} />}
-        {exercise === 'cloze' && <ClozeFace text={textOf(note.cloze?.text)} revealed={revealed} />}
+        {exercise === 'cloze' && <ClozeFace markdown={textOf(note.cloze?.text)} revealed={revealed} />}
         {exercise === 'recall' && (
           <NoteFace note={note} title={title} revealed={revealed} hint="Recall what you wrote in this note." />
         )}
@@ -506,48 +505,43 @@ function CardView({
   );
 }
 
-function Answer({ label, text }: { label: string; text: string }) {
+function Answer({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="session-answer">
       <span className="session-answer-label">{label}</span>
-      <p className="session-answer-text">{text}</p>
+      {children}
     </div>
   );
 }
 
 function FlashcardFace({ note, revealed }: { note: ContentDocument; revealed: boolean }) {
   // The web falls back to the note's own title and content for a missing side.
-  const front = textOf(note.flashcard?.front) || noteTitle(note);
+  const front = textOf(note.flashcard?.front);
   const back = textOf(note.flashcard?.back) || textOf(note.content);
   const hint = textOf(note.flashcard?.hint);
   return (
     <>
-      <p className="session-prompt">{front}</p>
-      {!revealed && hint && <p className="session-card-hint">{hint}</p>}
-      {revealed && <Answer label="Answer" text={back} />}
+      {front ? <Formatted markdown={front} className="session-prompt" /> : <p className="session-prompt">{noteTitle(note)}</p>}
+      {!revealed && hint && <Formatted markdown={hint} className="session-card-hint" />}
+      {revealed && (
+        <Answer label="Answer">
+          <Formatted markdown={back} className="session-answer-text" />
+        </Answer>
+      )}
     </>
   );
 }
 
-function ClozeFace({ text, revealed }: { text: string; revealed: boolean }) {
-  const parts = clozeParts(text);
+function ClozeFace({ markdown, revealed }: { markdown: string; revealed: boolean }) {
   return (
     <>
-      <p className="session-cloze">
-        {parts.map((part, at) =>
-          !('answer' in part) ? (
-            <span key={at}>{part.text}</span>
-          ) : revealed ? (
-            <mark key={at} className="session-filled">
-              {part.answer}
-            </mark>
-          ) : (
-            <span key={at} className="session-blank">
-              [{part.blank}]
-            </span>
-          ),
-        )}
-      </p>
+      <Formatted
+        markdown={markdown}
+        className="session-cloze"
+        blank={(answer, number) =>
+          revealed ? <mark className="session-filled">{answer}</mark> : <span className="session-blank">[{number}]</span>
+        }
+      />
       {!revealed && <p className="session-card-hint">Fill the blanks in your head, then show the answer.</p>}
     </>
   );
@@ -558,7 +552,11 @@ function NoteFace({ note, title, revealed, hint }: { note: ContentDocument; titl
     <>
       <p className="session-prompt">{title}</p>
       {!revealed && <p className="session-card-hint">{hint}</p>}
-      {revealed && <Answer label="Your note" text={textOf(note.content)} />}
+      {revealed && (
+        <Answer label="Your note">
+          <Formatted markdown={textOf(note.content)} className="session-answer-text" />
+        </Answer>
+      )}
     </>
   );
 }
@@ -588,9 +586,13 @@ function RelateFace({
           <div className="session-answer">
             <span className="session-answer-label">Your note</span>
             <p className="session-answer-title">{title}</p>
-            <p className="session-answer-text">{textOf(note.content)}</p>
+            <Formatted markdown={textOf(note.content)} className="session-answer-text" />
           </div>
-          {reason && <Answer label="Why they connect" text={reason} />}
+          {reason && (
+            <Answer label="Why they connect">
+              <p className="session-answer-text">{reason}</p>
+            </Answer>
+          )}
         </>
       )}
     </>
