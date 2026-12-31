@@ -112,6 +112,26 @@ describe('⌘K search', () => {
     expect(await within(search()).findByRole('option', { name: /^Pasted/ })).toHaveTextContent('- bullet_b with snake_case, 4 = 24 and <b>osmotic</b>');
   });
 
+  it('finds a note by its tag, with or without the #, and shows the tag that matched', async () => {
+    home.note('krebs', { title: 'Krebs cycle', content: 'Makes ATP.', topicId: 'cells', tags: ['energy', 'exam-1'] });
+    const { user } = await openSearch();
+
+    await user.keyboard('#exam');
+
+    const found = await within(search()).findByRole('option', { name: /^Krebs cycle/ });
+    expect(found).toHaveTextContent('Cell Biology · #exam-1 · Makes ATP.');
+    expect(marksIn(found)).toEqual(['#exam']);
+    expect(results()).toHaveLength(1);
+
+    await user.clear(field());
+    await user.keyboard('atp exam');
+    await waitFor(() => expect(marksIn(within(search()).getByRole('option', { name: /^Krebs cycle/ }))).toEqual(['exam', 'ATP']));
+
+    await user.clear(field());
+    await user.keyboard('krebs');
+    await waitFor(() => expect(within(search()).getByRole('option', { name: /^Krebs cycle/ })).toHaveTextContent('Cell Biology · Makes ATP.'));
+  });
+
   it('matches what a page says, not the JSON it is stored as', async () => {
     page('typing', 'Touch typing', doc(paragraph('Practise every day.')));
     page('fonts', 'Fonts', doc(paragraph('Choose a type that reads well.')));

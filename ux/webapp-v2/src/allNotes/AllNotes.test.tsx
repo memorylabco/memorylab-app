@@ -155,6 +155,73 @@ describe('All notes', () => {
   });
 });
 
+describe("All notes' tag filter", () => {
+  function seedTags() {
+    const app = revisionApp();
+    const cells = app.deck('Cell Biology');
+    noteAt(app, at(1), { title: 'Krebs cycle', topicId: cells, tags: ['exam', 'energy'] });
+    noteAt(app, at(2), { title: 'Glycolysis', tags: ['Exam'], flashcard: { front: 'a', back: 'b' } });
+    noteAt(app, at(3), { title: 'Mitosis', tags: ['exam'] });
+    noteAt(app, at(4), { title: 'Sleep', tags: ['health'] });
+    noteAt(app, at(5), { title: 'Verbs' });
+    noteAt(app, at(6), { title: 'Old', tags: ['exam', 'shelved'], isArchived: true });
+    return app;
+  }
+
+  const filterButton = (name: string) => screen.findByRole('button', { name });
+
+  it('lists the tags of the notes listed with how many have each, and narrows to the one picked, in any case', async () => {
+    const user = userEvent.setup();
+    const { path } = seedTags().open('/notes');
+
+    await user.click(await filterButton('Filter by tag'));
+    const picker = within(await screen.findByRole('dialog', { name: 'Filter by tag' }));
+    expect(picker.getAllByRole('option').map((option) => option.textContent)).toEqual(['#exam3', '#energy1', '#health1']);
+    await user.click(picker.getByRole('option', { name: /^#exam/ }));
+
+    await waitFor(async () => expect(await rowTitles()).toEqual(['Mitosis', 'Glycolysis', 'Krebs cycle']));
+    expect(path()).toBe('/notes?tag=exam');
+    expect(await tab('All 3')).toBeInTheDocument();
+
+    await user.click(await filterButton('Clear tag filter'));
+    await waitFor(async () => expect(await rowTitles()).toHaveLength(5));
+    expect(path()).toBe('/notes');
+  });
+
+  it('narrows together with the other filters and the text typed', async () => {
+    const user = userEvent.setup();
+    const { path } = seedTags().open('/notes?tag=exam');
+
+    await user.click(await tab('Ungrouped 2'));
+    expect(await rowTitles()).toEqual(['Mitosis', 'Glycolysis']);
+    expect(path()).toBe('/notes?tag=exam&filter=ungrouped');
+    await user.type(screen.getByRole('searchbox', { name: 'Filter notes' }), 'glyc');
+
+    await waitFor(async () => expect(await rowTitles()).toEqual(['Glycolysis']));
+    expect(await tab('Ungrouped 1')).toBeInTheDocument();
+    expect(await filterButton('Filter by tag: exam')).toBeInTheDocument();
+  });
+
+  it('says when no note listed has the tag, and what was typed as well', async () => {
+    const user = userEvent.setup();
+    seedTags().open('/notes?tag=shelved');
+
+    expect(await within(await table()).findByText('No notes here have #shelved.')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Filter notes' }), 'sleep');
+    expect(await within(await table()).findByText('Nothing with #shelved matches “sleep”')).toBeInTheDocument();
+  });
+
+  it.each(['#exam', 'exam'])('finds the notes with a tag when Filter notes holds %s', async (typed) => {
+    const user = userEvent.setup();
+    seedTags().open('/notes');
+    await table();
+
+    await user.type(screen.getByRole('searchbox', { name: 'Filter notes' }), typed);
+
+    await waitFor(async () => expect(await rowTitles()).toEqual(['Mitosis', 'Glycolysis', 'Krebs cycle']));
+  });
+});
+
 describe('All notes with nothing to list', () => {
   const message = async () => within(await table()).getAllByRole('row').slice(1).map((row) => row.textContent);
 
