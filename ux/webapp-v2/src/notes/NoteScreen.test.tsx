@@ -754,6 +754,21 @@ describe('an archived note', () => {
     expect(app.note('n1')?.isArchived).toBe(true);
   });
 
+  it('stops saying a restore failed once the note is restored from its options', async () => {
+    const app = openApp('/notes/n1', archivedNote);
+    const user = userEvent.setup();
+    await screen.findByText(/This note is archived/);
+    app.refuseNext('unarchiveNotes');
+    await user.click(screen.getByRole('button', { name: 'Restore' }));
+    await screen.findByText('Couldn’t restore the note. Try again.');
+
+    await user.click(screen.getByRole('button', { name: 'Note options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Restore note' }));
+
+    await waitFor(() => expect(app.note('n1')?.isArchived).toBe(false));
+    await waitFor(() => expect(screen.queryByText('Couldn’t restore the note. Try again.')).not.toBeInTheDocument());
+  });
+
   it('is not said of a note that is not archived', async () => {
     openApp('/notes/n1', aNote('ser'));
     await editor();
