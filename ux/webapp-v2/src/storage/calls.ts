@@ -6,6 +6,7 @@ import {
   aiMode,
   allNotes,
   archiveNote,
+  archiveNotes,
   archivedDecks,
   archivedNotes,
   cardExercises,
@@ -21,6 +22,7 @@ import {
   decksByTopic,
   deleteAgentThread,
   deleteDocument,
+  deleteNotes,
   documentsToPush,
   dueNotes,
   editNote,
@@ -31,6 +33,7 @@ import {
   listedConnections,
   mergeNotes,
   mergeOffer,
+  moveNotes,
   noteConnections,
   noteCounts,
   noteMergedInto,
@@ -69,15 +72,17 @@ import {
   storePush,
   syncCheckpoint,
   tagList,
+  tagNotes,
   tags,
   topics,
+  unarchiveNotes,
   updateDocument,
   writeLinkedNote,
   type Database,
 } from '@memorylab/storage';
 
 import { archiveContent } from '../archive/archiveContent';
-import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
+import { noteIdsMatching, notesList } from '../allNotes/notesList';
 import { deckContent, deckSearch } from '../decks/deckContent';
 import { archiveDeck, colourDeck, createDeck, moveDeck, renameDeck } from '../decks/deckWrites';
 import { frameContent } from '../frame/frameContent';

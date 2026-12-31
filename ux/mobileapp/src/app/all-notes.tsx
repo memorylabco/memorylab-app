@@ -1,6 +1,6 @@
 import { editedAtOf, type ContentDocument } from '@memorylab/core';
 import { allNotes, notesDueToday, tags, type Database } from '@memorylab/storage';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,8 +11,11 @@ import { Chip } from '@/components/Chip';
 import { goBack } from '@/components/goBack';
 import { BackIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/components/icons';
 import { NoteRow, type NoteRowData } from '@/components/NoteRow';
+import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
+import { useAndroidBack } from '@/components/useAndroidBack';
 import { cardKinds, cardsLabel, deckTitle, deckTitles, editedLabel, snippet, textOf, titleOf } from '@/notes/notes';
+import { SelectionActions, type Said } from '@/notes/SelectionActions';
 import { useToday } from '@/revise/useToday';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -99,6 +102,16 @@ function SortMenu({ current, onPick }: { current: Sort; onPick(sort: Sort): void
   );
 }
 
+/** A word in the bar, called `name` by a screen reader where the word alone says too little. */
+function NavText({ label, name = label, onPress }: { label: string; name?: string; onPress(): void }) {
+  const colors = useColors();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} style={styles.navText}>
+      <Text {...barText} style={[styles.navLabel, { color: colors.ink }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 type Menu = 'sort' | 'tags';
 
 export default function AllNotesScreen() {
@@ -116,25 +129,65 @@ export default function AllNotesScreen() {
   const shown = notes
     .filter((note) => note.in[filter] && (tag === undefined || note.tags.includes(tag)))
     .sort(sort.compare);
+  // Null while not selecting. A note that leaves the list leaves the selection.
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const selected = picked ? shown.filter(({ note }) => picked.has(note.id)).map(({ note }) => note.id) : [];
+  const [said, setSaid] = useState<Said>();
+  const startSelecting = (...ids: string[]) => {
+    setOpen(undefined);
+    setSaid(undefined);
+    setPicked(new Set(ids));
+  };
+  const stopSelecting = () => setPicked(null);
+  const tick = (id: string) =>
+    setPicked((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  // Only in view, as All notes stays under a screen opened from it.
+  const focused = useIsFocused();
+  useAndroidBack(picked && focused ? stopSelecting : undefined);
   const toggle = (menu: Menu) => setOpen((current) => (current === menu ? undefined : menu));
 
   const empty = tag === undefined ? filters.find(({ value }) => value === filter)!.empty : `No notes here have #${tag}.`;
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={styles.nav}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to decks" onPress={() => goBack(router, '/decks')} style={styles.navButton}>
-          <BackIcon color={colors.ink} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Search notes" onPress={() => router.push('/search')} style={styles.navButton}>
-          <SearchIcon color={colors.ink} />
-        </Pressable>
-      </View>
+      {picked ? (
+        <View style={styles.nav}>
+          <NavText label="Cancel" name="Cancel selecting" onPress={stopSelecting} />
+          <Text {...barText} accessibilityLiveRegion="polite" style={[styles.selected, { color: colors.ink }]}>
+            {selected.length ? `${selected.length} selected` : 'None selected'}
+          </Text>
+          <NavText label="Select all" onPress={() => setPicked(new Set(shown.map(({ note }) => note.id)))} />
+        </View>
+      ) : (
+        <View style={styles.nav}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to decks" onPress={() => goBack(router, '/decks')} style={styles.navButton}>
+            <BackIcon color={colors.ink} />
+          </Pressable>
+          <View style={styles.navEnd}>
+            {notes.length > 0 && <NavText label="Select" onPress={() => startSelecting()} />}
+            <Pressable accessibilityRole="button" accessibilityLabel="Search notes" onPress={() => router.push('/search')} style={styles.navButton}>
+              <SearchIcon color={colors.ink} />
+            </Pressable>
+          </View>
+        </View>
+      )}
       <FlatList
         testID="all-notes"
         data={shown}
         keyExtractor={(row) => row.note.id}
-        renderItem={({ item, index }) => <NoteRow note={rowData(item, now)} place={placeOf(index, shown.length)} snippetLines={1} />}
+        renderItem={({ item, index }) => (
+          <NoteRow
+            note={rowData(item, now)}
+            place={placeOf(index, shown.length)}
+            snippetLines={1}
+            onLongPress={() => startSelecting(item.note.id)}
+            tick={picked ? { on: picked.has(item.note.id), onToggle: () => tick(item.note.id) } : undefined}
+          />
+        )}
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.titleRow}>
@@ -210,6 +263,7 @@ export default function AllNotesScreen() {
         ListEmptyComponent={<Text style={[styles.message, { color: colors.secondary }]}>{empty}</Text>}
         contentContainerStyle={styles.content}
       />
+      <SelectionActions ids={picked ? selected : null} said={said} onSaid={setSaid} onDone={stopSelecting} />
     </SafeAreaView>
   );
 }
@@ -220,9 +274,28 @@ const styles = StyleSheet.create({
   },
   nav: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 12,
     paddingTop: 8,
+  },
+  navEnd: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  navText: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  navLabel: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+  },
+  selected: {
+    flexShrink: 1,
+    fontFamily: fonts.bodyBold,
+    fontSize: 15,
   },
   navButton: {
     width: 44,
