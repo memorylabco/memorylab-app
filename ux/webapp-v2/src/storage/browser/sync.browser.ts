@@ -251,3 +251,23 @@ test("a write to the Study AI's checkpoints starts no sync, as sync never sends 
   await a.write('createNote', 'alice', 'n1', note('A note'));
   await expect.poll(() => !!api.server.get('n1')).toBe(true);
 });
+
+test('every tab says it cannot sync once the server has failed for a while, edits unsent or not, and Synced once it answers', async ({ api, tabs }) => {
+  const options = { token: 'token-a', syncEveryMs: 300, failingAfterMs: 1000 };
+  const a = await tabs.openApp('/notes', options);
+  await a.holds();
+  const b = await tabs.openApp('/notes', { ...options, hidden: true });
+  const state = (tab: typeof a) => tab.page.getByRole('banner');
+  await expect(state(a)).toContainText('Synced');
+  await expect(state(b)).toContainText('Synced');
+
+  api.fails = true;
+  for (const tab of [a, b]) await expect(state(tab)).toContainText('Can’t sync · saved on this device');
+  await b.write('createNote', 'alice', 'n1', note('Written while syncing fails'));
+  await wait(1000);
+  for (const tab of [a, b]) await expect(state(tab)).toContainText('Can’t sync · saved on this device');
+
+  api.fails = false;
+  for (const tab of [a, b]) await expect(state(tab)).toContainText('Synced');
+  expect(api.server.get('n1')?.title).toBe('Written while syncing fails');
+});

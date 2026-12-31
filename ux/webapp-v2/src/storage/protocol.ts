@@ -11,6 +11,8 @@ export type SyncSettings = {
   everyMs?: number;
   /** How long a sign-out or an account deletion waits for a request already sent before giving up on it. */
   lastRequestWaitMs?: number;
+  /** How long syncing fails, while the browser is online, before v2 says it can't sync. */
+  failingAfterMs?: number;
 };
 
 export type ToWorker =
