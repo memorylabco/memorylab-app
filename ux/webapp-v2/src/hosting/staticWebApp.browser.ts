@@ -172,6 +172,7 @@ const authDomain: Host = ({ url }) =>
  * sends each to one local server, so the page and its workers alike stay off the network.
  */
 async function fakeInternet(hosts: Record<string, Host>, certificate: { key: string; cert: string }, unexpected: string[]) {
+  let closing = false;
   const https = createHttpsServer(certificate, async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -179,7 +180,11 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
     const host = hosts[url.hostname];
     if (!host) unexpected.push(url.href);
     const request = { method: req.method ?? 'GET', url, headers: req.headers, body: Buffer.concat(chunks) };
-    const reply = host ? await host(request) : { status: 404 };
+    // A page's last sync can be cut off as its test ends, and would fail the next one.
+    const reply: Reply = await Promise.resolve<Reply>(host ? host(request) : { status: 404 }).catch((error: unknown) => {
+      if (closing) return { status: 502 };
+      throw error;
+    });
     res.writeHead(reply.status, reply.headers);
     res.end(reply.body);
   });
@@ -209,7 +214,10 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
   };
   return {
     proxy: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
-    close: () => Promise.all([close(https), close(proxy)]),
+    close: () => {
+      closing = true;
+      return Promise.all([close(https), close(proxy)]);
+    },
   };
 }
 
