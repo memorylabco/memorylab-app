@@ -11,6 +11,7 @@ import { databaseStorage } from './storage';
 import { streamReply } from './test/fakeAiEndpoint';
 import phoneThread from './test/phoneThread.json';
 import { ai, context, db, reply, seedDeck, seedDeckOfAnotherUser, seedNote, signIn, startThread, useAgentHarness, userId } from './test/harness';
+import type { QuizRecord } from './quizRecord';
 import type { Message } from './types';
 
 useAgentHarness();
@@ -451,6 +452,127 @@ describe('what the user did with each draft', () => {
     await draftThree(agent, threadId);
 
     await expect(agent.markDraft(threadId, 'no-such-draft', { status: 'removed' })).rejects.toThrow('no-such-draft');
+  });
+});
+
+describe('a thread that waits on something', () => {
+  const quiz = { id: 'quiz-1', title: 'Biology', at: 1, scope: { kind: 'deck', deckId: 'd' }, questions: [] } as unknown as QuizRecord;
+
+  async function draftThenAsk(agent: ReturnType<typeof drafter>, threadId: string) {
+    reply(STREAM, streamReply({ toolCalls: [draftCall(ubiquitous)] }));
+    reply(STREAM, streamReply({ content: 'Drafted.' }));
+    await agent.sendMessage('Add ubiquitous', threadId);
+    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_ask', name: 'ask_user', arguments: '{"question":"Which deck?"}' }] }));
+    await agent.sendMessage('Move it', threadId);
+    const question = await agent.pendingQuestion(threadId);
+    expect(question?.type).toBe('clarification');
+    return { question: question!, draftId: drafts(await agent.threadHistory(threadId))[0]![0]!.id };
+  }
+
+  it.each([
+    ['a draft is saved', (agent: ReturnType<typeof drafter>, threadId: string, id: string) => agent.markDraft(threadId, id, { status: 'saved', noteId: 'n1' })],
+    ['a quiz is saved', (agent: ReturnType<typeof drafter>, threadId: string) => agent.recordQuiz(threadId, quiz)],
+  ])('still waits for the answer to its question once %s, and goes on with it', async (_, change) => {
+    const agent = drafter();
+    const threadId = await startThread();
+    const { question, draftId } = await draftThenAsk(agent, threadId);
+
+    await change(agent, threadId, draftId);
+
+    expect(await agent.pendingQuestion(threadId)).toEqual(question);
+    reply(STREAM, streamReply({ content: 'Moved.' }));
+    expect(await agent.resume(threadId, ['Biology'], { question })).toBe('Moved.');
+    const sent = ai.sent.at(-1)!.body.messages;
+    expect(sent.map((message) => message.role).slice(-4)).toEqual(['user', 'assistant', 'tool', 'user']);
+    expect(sent.at(-1)!.content).toBe('[Clarification: "Which deck?" → "Biology"]');
+  });
+
+  it('keeps what was done with a draft, and a quiz saved again once', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+    const { draftId } = await draftThenAsk(agent, threadId);
+
+    await agent.markDraft(threadId, draftId, { status: 'removed' });
+    await agent.recordQuiz(threadId, quiz);
+    await agent.recordQuiz(threadId, { ...quiz, title: 'Biology again' } as QuizRecord);
+
+    const history = await agent.threadHistory(threadId);
+    expect(drafts(history)[0]![0]).toMatchObject({ status: 'removed' });
+    expect(history.filter((message) => message.role === 'quiz-summary')).toEqual([expect.objectContaining({ record: expect.objectContaining({ title: 'Biology again' }) })]);
+  });
+
+  it('can still try a message again that failed, once a draft is saved', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [draftCall(ubiquitous)] }));
+    reply(STREAM, streamReply({ content: 'Drafted.' }));
+    await agent.sendMessage('Add ubiquitous', threadId);
+    const [draft] = drafts(await agent.threadHistory(threadId))[0]!;
+    await expect(agent.sendMessage('Simpler', threadId)).rejects.toThrow();
+    const left = await agent.unanswered(threadId);
+
+    await agent.markDraft(threadId, draft!.id, { status: 'saved', noteId: 'n1' });
+
+    expect(await agent.unanswered(threadId)).toEqual(left);
+    reply(STREAM, streamReply({ content: 'Simpler now.' }));
+    expect(await agent.retry(threadId, { at: left!.at })).toBe('Simpler now.');
+    expect(ai.sent.at(-1)!.body.messages.at(-1)).toEqual({ role: 'user', content: 'Simpler' });
+  });
+});
+
+describe('a thread opened on another device while it waits', () => {
+  /** The user's other device, with a database of its own, once both have synced. */
+  async function elsewhere(options: Parameters<typeof createStudyAgent>[1]) {
+    const server = contentServer(userId!);
+    await syncContent(db, userId!, serverRequest(() => server));
+    const other: Database = openDatabase(drizzle(new Sqlite(':memory:'), { schema }) as unknown as Database);
+    await syncContent(other, userId!, serverRequest(() => server));
+    return { other, there: createStudyAgent({ ...context, storage: databaseStorage(other) }, options) };
+  }
+
+  it('waits there for the answer to its question, and goes on with it', async () => {
+    const web = createStudyAgent(context);
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_ask', name: 'ask_user', arguments: '{"question":"Which deck?"}' }] }));
+    await web.sendMessage('Move it', threadId);
+
+    const { there } = await elsewhere({ drafting: true });
+
+    const question = await there.pendingQuestion(threadId);
+    expect(question).toEqual(await web.pendingQuestion(threadId));
+    expect(await there.unanswered(threadId)).toBeUndefined();
+    expect(ai.sent).toHaveLength(1);
+    reply(STREAM, streamReply({ content: 'Moved.' }));
+    expect(await there.resume(threadId, ['Biology'], { question })).toBe('Moved.');
+    expect(ai.sent.at(-1)!.body.messages.at(-1)!.content).toBe('[Clarification: "Which deck?" → "Biology"]');
+  });
+
+  it('waits there for the user to approve its changes, and makes them once approved', async () => {
+    const id = seedNote({ title: 'Osmosis', tags: [] });
+    const web = createStudyAgent(context);
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_tag', name: 'update_note', arguments: JSON.stringify({ id, addTags: ['cells'] }) }] }));
+    await web.sendMessage('Tag it', threadId);
+
+    const { other, there } = await elsewhere({});
+
+    const review = await there.pendingQuestion(threadId);
+    expect(review).toEqual(await web.pendingQuestion(threadId));
+    expect(getDocument(other, userId!, id)!.tags).toEqual([]);
+    reply(STREAM, streamReply({ content: 'Tagged.' }));
+    await there.resume(threadId, { approvedActions: review!.type === 'operation-review' ? review!.value.actions : [] }, { question: review });
+    expect(getDocument(other, userId!, id)!.tags).toEqual(['cells']);
+  });
+
+  it('can still try there a message again whose answer failed', async () => {
+    const web = createStudyAgent(context);
+    const threadId = await startThread();
+    await expect(web.sendMessage('What is osmosis?', threadId)).rejects.toThrow();
+
+    const { there } = await elsewhere({ drafting: true });
+
+    expect(await there.pendingQuestion(threadId)).toBeUndefined();
+    expect(await there.unanswered(threadId)).toMatchObject({ canRetry: true });
   });
 });
 
