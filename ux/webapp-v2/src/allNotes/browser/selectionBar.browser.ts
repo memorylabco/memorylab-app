@@ -42,6 +42,19 @@ const uncovered = (element: Locator) =>
     return node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
   });
 
+async function failToArchive(page: Page) {
+  await page.evaluate(() => {
+    const post = Worker.prototype.postMessage;
+    // Storage refuses a write it has no function for.
+    Worker.prototype.postMessage = function (message, ...rest: []) {
+      const refused = message.call?.name === 'archiveNotes' ? { ...message, call: { ...message.call, name: 'refused' } } : message;
+      post.call(this, refused, ...rest);
+    };
+  });
+  // A click by the mouse would scroll to an action out of view first.
+  await bar(page).getByRole('button', { name: 'Archive' }).dispatchEvent('click');
+}
+
 for (const width of [1280, 700]) {
   test(`the actions for a note ticked far down All notes stay in view at every scroll position, ${width} px wide`, async ({ tabs }) => {
     const page = await tickHalfWay(tabs, width);
@@ -73,6 +86,17 @@ test('moving the focus up the list keeps the row it is on clear of the actions',
   }
 });
 
+test('moving the focus up the list keeps the row it is on clear of the actions and a failure, wrapped in a narrow window', async ({ tabs }) => {
+  const page = await tickHalfWay(tabs, 500);
+  await failToArchive(page);
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+
+  for (let note = 31; note <= 42; note++) {
+    await tick(page, note).focus();
+    expect(await uncovered(tick(page, note)), `Note ${note}`).toBe(true);
+  }
+});
+
 test('moving the focus from the first row up to Select all shows it clear of the actions', async ({ tabs }) => {
   const page = await tickHalfWay(tabs, 1280);
   const first = tick(page, 60);
@@ -91,17 +115,7 @@ test('moving the focus from the first row up to Select all shows it clear of the
 
 test('an action that fails far down All notes says so in view', async ({ tabs }) => {
   const page = await tickHalfWay(tabs, 1280);
-  await page.evaluate(() => {
-    const post = Worker.prototype.postMessage;
-    // Storage refuses a write it has no function for.
-    Worker.prototype.postMessage = function (message, ...rest: []) {
-      const refused = message.call?.name === 'archiveNotes' ? { ...message, call: { ...message.call, name: 'refused' } } : message;
-      post.call(this, refused, ...rest);
-    };
-  });
-
-  // A click by the mouse would scroll to an action out of view first.
-  await bar(page).getByRole('button', { name: 'Archive' }).dispatchEvent('click');
+  await failToArchive(page);
 
   const alert = page.getByRole('alert').filter({ hasText: 'couldn’t archive those notes' });
   await expect(alert).toBeInViewport({ ratio: 1 });
