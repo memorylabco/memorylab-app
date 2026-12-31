@@ -70,6 +70,25 @@ test("a question sent before Study AI's panel has loaded shows at once, and is a
   expect(ai.stream()).toHaveLength(1);
 });
 
+for (const [where, move, expected] of [
+  ['before the text', ['Home'], 'The Moon phases'],
+  ['over the words selected', ['Home', 'Shift+End'], 'The '],
+] as const) {
+  test(`letters typed ${where} go there though Study AI's panel loads meanwhile`, async ({ context, tabs }) => {
+    const load = await holdAgent(context, 'StudyAiPanel');
+    const tab = await tabs.openApp('/');
+    await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+    await tab.page.keyboard.type('Moon phases');
+    for (const key of move) await tab.page.keyboard.press(key);
+
+    load();
+    await expect(panel(tab.page).getByRole('button', { name: 'Start a new thread' })).toBeVisible({ timeout: 15_000 });
+    await tab.page.keyboard.type('The ');
+
+    await expect(box(tab.page)).toHaveValue(expected);
+  });
+}
+
 test("a question sent before Study AI's panel has loaded is about the note open then, not one opened since", async ({ api, context, tabs }) => {
   api.accept(TOKEN);
   const ai = await fakeAiRoute(context, TOKEN);
