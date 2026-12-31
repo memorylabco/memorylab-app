@@ -34,6 +34,42 @@ test('a table is edited with the keyboard, and the note saves markdown', async (
     .toBe('Rome fought.\n\n| War | Years |\n| :--- | ---: |\n| First | 264-241 BC |\n| Second | 218 |\n\nThen Carthage lost.');
 });
 
+test('Tab, Enter and what is typed all go in the table before its tools are fetched', async ({ context, tabs }) => {
+  await context.route('**/assets/tableTools-*.js', () => new Promise(() => {}));
+  const { tab, page, note } = await openNote(tabs, wars);
+
+  await note.getByRole('cell', { name: 'First' }).click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('241');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Second');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.type('I');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+
+  await expect.poll(() => saved(tab)).toBe('Rome fought.\n\n| War | Years |\n| :--- | ---: |\n| I | 241 |\n| Second! |  |\n\nCarthage lost.');
+});
+
+test('Tab pressed as a cell is clicked stays in the table', async ({ tabs }) => {
+  const { page, note } = await openNote(tabs, wars);
+  await expect(note.getByRole('cell', { name: 'First' })).toBeVisible();
+
+  // In one task, before the browser tells the editor where the caret went.
+  const taken = await page.evaluate(() => {
+    const body = document.querySelector<HTMLElement>('.ProseMirror')!;
+    body.focus();
+    getSelection()!.collapse(body.querySelector('td p')!.firstChild, 1);
+    return !body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', keyCode: 9, bubbles: true, cancelable: true }));
+  });
+  expect(taken).toBe(true);
+  await page.keyboard.type('241');
+
+  await expect(note.getByRole('cell', { name: '241' })).toBeVisible();
+});
+
 test('the Table menu changes the table and gives the note the caret back', async ({ tabs }) => {
   const { tab, page, note } = await openNote(tabs, wars);
   await expect(page.getByRole('button', { name: 'Table', exact: true })).toHaveCount(0);
