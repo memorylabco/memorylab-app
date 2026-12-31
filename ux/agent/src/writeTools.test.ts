@@ -75,6 +75,35 @@ describe('createDeck', () => {
   });
 });
 
+describe('a new deck with the name of one the user has', () => {
+  it.each([
+    ['in no topic', {}],
+    ['archived', { isArchived: true }],
+  ])('is not put to the user, and the model is given the deck they have (%s)', async (_, fields) => {
+    const topicId = seedTopic('Science');
+    const id = seedDeck('Tides and the Moon', fields);
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_1', name: 'create_deck', arguments: JSON.stringify({ title: 'tides and the moon ', topicId }) }] }));
+    reply('/ai/completion/stream', streamReply({ content: 'You have that deck.' }));
+    let review: InterruptPayload | undefined;
+
+    await agent.sendMessage('File it in Tides and the Moon', threadId, { onInterrupt: (payload) => (review = payload) });
+
+    expect(review).toBeUndefined();
+    expect(documentsOfUser('deck')).toHaveLength(1);
+    expect(ai.sent[1]!.body.messages.at(-1)).toMatchObject({ role: 'tool', content: expect.stringContaining(`id="${id}"`) });
+  });
+
+  it('is put to the user when they asked for a second', async () => {
+    const topicId = seedTopic('Science');
+    seedDeck('Biology');
+
+    const review = await proposal(await startThread(), 'create_deck', { title: 'Biology', topicId, second: true });
+
+    expect(actionsOf(review)[0]!.payload).toMatchObject({ title: 'Biology', topicTitle: 'Science' });
+  });
+});
+
 describe("an approved new deck whose topic isn't one of the user's", () => {
   it.each([
     ['a missing topic', () => 'missing-topic'],

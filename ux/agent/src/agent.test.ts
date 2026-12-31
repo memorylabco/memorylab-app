@@ -49,17 +49,26 @@ describe('getTopics', () => {
 });
 
 describe('getDecks', () => {
-  it("lists the user's decks, archived ones too, or only a topic's", async () => {
+  it("lists every deck of the user's, archived ones and those in no topic too, with the topic each is in", async () => {
     const topic = seed({ contentType: 'topic', title: 'Cloud' });
     const inTopic = seedDeck('Azure', { topicId: topic });
     const archived = seedDeck('Old', { isArchived: true });
+    const loose = seedDeck('Biology');
+    const orphan = seedDeck('Orphan', { topicId: 'deleted-topic' });
     createDocument(db, { id: 'd3', userId: 'someone-else', contentType: 'deck', title: 'Theirs', topicId: topic });
 
-    const all = JSON.parse(await invoke('get_decks', {}));
-    const ofTopic = JSON.parse(await invoke('get_decks', { topicId: topic }));
+    const decks = JSON.parse(await invoke('get_decks', {})) as { id: string }[];
 
-    expect(all.map((deck: { id: string }) => deck.id).sort()).toEqual([inTopic, archived].sort());
-    expect(ofTopic).toEqual([{ id: inTopic, title: 'Azure', description: null, topicId: topic }]);
+    const of = (id: string) => decks.find((deck) => deck.id === id);
+    expect(decks).toHaveLength(4);
+    expect(of(inTopic)).toEqual({ id: inTopic, title: 'Azure', description: null, topicId: topic, topic: 'Cloud' });
+    expect(of(loose)).toEqual({ id: loose, title: 'Biology', description: null, topicId: null, topic: null });
+    expect(of(archived)).toMatchObject({ topic: null, archived: true });
+    expect(of(orphan)).toMatchObject({ topicId: null, topic: null });
+  });
+
+  it("can't be asked for one topic's decks, as that would leave out those in no topic", async () => {
+    await expect(invoke('get_decks', { topicId: 'any' })).rejects.toThrow('topicId');
   });
 });
 
