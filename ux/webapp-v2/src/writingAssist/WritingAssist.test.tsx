@@ -466,6 +466,30 @@ describe('the note links in a rewritten selection', () => {
     await waitFor(() => expect(app.document('n1')?.content).toBe('```\nb\n```\n\nUse [[n2|ATP]] now.'), saved);
   }, 15000);
 
+  it('says before Replace that a link the answer puts on its first line goes into the code block the selection starts in', async () => {
+    await rewriteNote('```\na\n```\n\nUse [[n2|ATP]] here.', 'Use [[ATP]] here.', (body) => selectFrom(body, 'a', 'here.'));
+
+    expect(within(await prompt()).getByText('Leaves out the link to ATP.')).toBeInTheDocument();
+  });
+
+  it('leaves out a web link selected whole whose text the answer drops, and says so', async () => {
+    const { app, user } = await rewriteNote('[ATP](https://example.com)', 'Glycolysis occurs.', wholeBlock);
+
+    expect(within(await prompt()).getByText('Leaves out the link to ATP.')).toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Glycolysis occurs.'), saved);
+  }, 15000);
+
+  it('keeps text rewritten inside a web link in the link', async () => {
+    const { app, user } = await rewriteNote('See [the ATP synthase](https://example.com) here', 'ADP', (body) => select(body, 'ATP'));
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('See [the ADP synthase](https://example.com) here'), saved);
+  }, 15000);
+
   it.each([
     ['a link whose text sits inside a longer link the answer keeps', 'Go [[n2|ATP]] and [[n3|ATP synthase]]', '[[ATP synthase]] works.', 'ATP'],
     ['a link whose text sits only inside brackets the AI wrote', 'Read [[n2|ATP]]', 'See [[ATP synthase]].', 'ATP'],
