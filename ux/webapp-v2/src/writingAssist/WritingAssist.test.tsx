@@ -105,6 +105,20 @@ function caretAfter(body: HTMLElement, text: string) {
   });
 }
 
+// Selects a whole block, across the formatting in it, as a drag from its start to its end would.
+async function selectBlock(block: Element) {
+  const user = userEvent.setup();
+  await user.click(block);
+  const range = document.createRange();
+  range.selectNodeContents(block);
+  act(() => {
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  return user;
+}
+
 const pressAsk = (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Control>}j{/Control}');
 
 async function askToSimplify(body: HTMLElement, text: string) {
@@ -332,6 +346,56 @@ describe('applying the answer to a note', () => {
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
 
     await waitFor(() => expect(draftTexts()).toEqual(['Cristae fold. The matrix has enzymes.']), saved);
+  });
+});
+
+describe('the links and formatting in a rewritten selection', () => {
+  const linked = 'Cristae fold. [[n2|The electron transport chain]] runs on the [inner membrane](https://example.com/membrane), **fast**.';
+
+  async function rewrite(answer: string) {
+    const app = open('/notes/n1', aNote(linked), () => answer);
+    const body = await noteEditor();
+    const user = await selectBlock(body.querySelector(':scope > p')!);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    await answerShown(answer);
+    return { app, body, user };
+  }
+
+  it.each([
+    ['in its brackets', 'Folded cristae. [[The electron transport chain]] runs on the inner membrane, fast.'],
+    ['without its brackets', 'Folded cristae. The electron transport chain runs on the inner membrane, fast.'],
+  ])('keeps each link and its formatting whose text the answer keeps, %s', async (_, answer) => {
+    const { app, user } = await rewrite(answer);
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(
+      () =>
+        expect(app.document('n1')?.content).toBe(
+          'Folded cristae. [[n2|The electron transport chain]] runs on the [inner membrane](https://example.com/membrane), **fast**.',
+        ),
+      saved,
+    );
+  });
+
+  it('says before Replace which links the answer leaves out, and leaves them out', async () => {
+    const { app, user } = await rewrite('Cristae fold, and the chain runs fast.');
+
+    const dialog = await prompt();
+    expect(within(dialog).getByText('Leaves out the links to The electron transport chain and inner membrane.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae fold, and the chain runs **fast**.'), saved);
+  });
+
+  it('links no note the selection didn’t link to', async () => {
+    const { app, user } = await rewrite('Cristae fold. [[Glycolysis]] runs first.');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae fold. \\[\\[Glycolysis\\]\\] runs first.'), saved);
   });
 });
 
