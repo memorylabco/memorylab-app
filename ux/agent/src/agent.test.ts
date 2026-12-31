@@ -133,6 +133,58 @@ describe('searchNotes', () => {
     expect(found.map((n: { title: string }) => n.title)).toEqual(['Baddeley', 'Memory, working and long-term', 'Recall']);
   });
 
+  it.each(['why spacing works', 'Which of my notes explain why spacing works?'])(
+    "finds the notes on a question's subject when none holds every word, and says so (%s)",
+    async (query) => {
+      seedNote({ title: 'Spaced repetition', content: 'Reviewing just before you forget.' });
+      seedNote({ title: 'The spacing effect', content: 'Study spread over days lasts.' });
+      seedNote({ title: 'Why Rome fell', content: 'How the Republic works.' });
+
+      const { note, results } = JSON.parse(await invoke('search_notes', { query }));
+
+      expect(note).toMatch(/no note holds every word/i);
+      expect(results.map((n: { title: string }) => n.title).sort()).toEqual(['Spaced repetition', 'The spacing effect']);
+      expect(results[0].holds).toEqual(['spacing']);
+    },
+  );
+
+  it('puts first the notes that hold most of the words, and the rarest', async () => {
+    for (const n of [1, 2, 3]) seedNote({ title: `Memory ${n}`, content: 'On memory.' });
+    seedNote({ title: 'Sleep', content: 'Consolidation of a memory.' });
+    seedNote({ title: 'Glue', content: 'Consolidation of wood.' });
+
+    const { results } = JSON.parse(await invoke('search_notes', { query: 'memory consolidation hippocampus', limit: 2 }));
+
+    expect(results.map((n: { title: string }) => n.title)).toEqual(['Sleep', 'Glue']);
+  });
+
+  it('matches some of the words only from the start of a word, and in a tag too', async () => {
+    seedNote({ title: 'Aerospace' });
+    seedNote({ title: 'Untitled', content: '', tags: ['spacing'] });
+
+    const { results } = JSON.parse(await invoke('search_notes', { query: 'spacing schedules' }));
+
+    expect(results.map((n: { title: string }) => n.title)).toEqual(['Untitled']);
+  });
+
+  it('finds words written without spaces between them', async () => {
+    seedNote({ title: '記憶の仕組み', content: '海馬は記憶を固定する。' });
+
+    const { results } = JSON.parse(await invoke('search_notes', { query: '海馬 睡眠' }));
+
+    expect(results).toHaveLength(1);
+  });
+
+  it('names the words no note holds, when none holds any', async () => {
+    seedNote({ title: 'Why Rome fell' });
+
+    const answer = await invoke('search_notes', { query: 'why photosynthesis works' });
+
+    expect(answer).toMatch(/^No matching notes found/);
+    expect(answer).toContain('photosynthesis');
+    expect(answer).not.toMatch(/"why"|"works"/);
+  });
+
   it('searches archived notes instead when asked', async () => {
     seedNote({ title: 'Kept' });
     const archived = seedNote({ title: 'Archived', isArchived: true });
