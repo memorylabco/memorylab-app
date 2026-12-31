@@ -15,6 +15,7 @@ const other = 'uid-2';
 
 const askDeck = (deck: string) => `Add to ${deck}?`;
 const askTag = (tag: string) => `Tag it #${tag}?`;
+const askNewTag = (tag: string) => `Tag it #${tag}, a new tag?`;
 const ASKED = /^(Add to .*|Tag it #.*)\?$/;
 
 let db: Database;
@@ -418,17 +419,17 @@ test('under Autopilot, a new note none of the person’s tags fit gets two new o
   expect((await saved()).tags).toEqual(['atp']);
 });
 
-test('under Copilot, a new note none of the person’s tags fit is asked about each new one, and gets only the one added', async () => {
+test('under Copilot, a new note none of the person’s tags fit is asked about each one as new, and gets only the one added', async () => {
   setMode('copilot');
   replying({ newTags: ['krebs cycle', 'atp'] });
   await openCapture();
 
   await writeNote();
   await pause(2000);
-  await waitFor(() => expect(screen.getByText(askTag('krebs cycle'))).toBeVisible());
+  await waitFor(() => expect(screen.getByText(askNewTag('krebs cycle'))).toBeVisible());
   expect(screen.queryByRole('button', { name: /^Remove tag/ })).toBeNull();
   await press('Add #krebs cycle');
-  expect(screen.getByText(askTag('atp'))).toBeVisible();
+  expect(screen.getByText(askNewTag('atp'))).toBeVisible();
   await press('Not now, #atp');
   expect(screen.queryByText(ASKED)).toBeNull();
   await save();

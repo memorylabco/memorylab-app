@@ -16,6 +16,7 @@ const aPause = 3000;
 
 const askedDeck = (deck: string) => `Add to ${deck}?`;
 const askedTag = (tag: string) => `Tag it #${tag}?`;
+const askedNewTag = (tag: string) => `Tag it #${tag}, a new tag?`;
 
 /** The suggestions the panel asks about, each with Add and Not now. */
 const asked = (panel: HTMLElement) =>
@@ -416,7 +417,7 @@ describe('a new note none of your tags fit', () => {
     expect(asked(panel)).toEqual([]);
   });
 
-  it('is asked about each new tag under Copilot, and given only the one you add', async () => {
+  it('is asked about each new tag under Copilot, told it is new, and given only the one you add', async () => {
     const user = setup();
     const { app, ai, newNote } = seed(model);
     const { id } = newNote();
@@ -424,14 +425,14 @@ describe('a new note none of your tags fit', () => {
     await writeNote(user);
     await pause(aPause);
     const panel = await details();
-    await within(panel).findByRole('group', { name: askedTag('krebs cycle') });
-    expect(asked(panel)).toEqual([askedTag('krebs cycle'), askedTag('atp')]);
+    await within(panel).findByRole('group', { name: askedNewTag('krebs cycle') });
+    expect(asked(panel)).toEqual([askedNewTag('krebs cycle'), askedNewTag('atp')]);
     expect(app.stored(id())?.tags).toEqual([]);
 
-    await answer(user, panel, askedTag('krebs cycle'), 'Add');
+    await answer(user, panel, askedNewTag('krebs cycle'), 'Add');
     await waitFor(() => expect(app.stored(id())?.tags).toEqual(['krebs cycle']));
-    await waitFor(() => expect(asked(panel)).toEqual([askedTag('atp')]));
-    await answer(user, panel, askedTag('atp'), 'Not now');
+    await waitFor(() => expect(asked(panel)).toEqual([askedNewTag('atp')]));
+    await answer(user, panel, askedNewTag('atp'), 'Not now');
     await typeInNote(user, more);
     await pause(aPause);
     await waitFor(() => expect(ai.sent).toHaveLength(2));
