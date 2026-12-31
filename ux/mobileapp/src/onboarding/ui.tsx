@@ -1,0 +1,166 @@
+import type { ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { LogoMark } from '@/components/icons';
+import { fonts, useColors } from '@/theme';
+
+type StepProps = {
+  step: number;
+  of: number;
+  onSkip?: () => void;
+  actions: ReactNode;
+  children: ReactNode;
+};
+
+/** One screen of onboarding: its step dots and "Skip setup" at the top, and its buttons at the bottom. */
+export function Step({ step, of, onSkip, actions, children }: StepProps) {
+  const colors = useColors();
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={styles.top}>
+        <View accessible accessibilityLabel={`Step ${step} of ${of}`} style={styles.dots}>
+          {Array.from({ length: of }, (_, index) => (
+            <View key={index} style={[styles.dot, { backgroundColor: index < step ? colors.accent : colors.sunken }]} />
+          ))}
+        </View>
+        {onSkip && (
+          <Pressable accessibilityRole="button" hitSlop={12} onPress={onSkip}>
+            <Text style={[styles.skip, { color: colors.secondary }]}>Skip setup</Text>
+          </Pressable>
+        )}
+      </View>
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        style={styles.scroll}
+      >
+        {children}
+      </ScrollView>
+      <View style={styles.actions}>{actions}</View>
+    </SafeAreaView>
+  );
+}
+
+export function PrimaryButton({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.button, { backgroundColor: disabled ? colors.sunken : colors.accent }]}
+    >
+      <Text style={[styles.buttonLabel, { color: disabled ? colors.secondary : colors.onAccent }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function SecondaryButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.button}>
+      <Text style={[styles.buttonLabel, { color: colors.ink }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Hint({ children }: { children: string }) {
+  const colors = useColors();
+  return <Text style={[styles.hint, { color: colors.secondary }]}>{children}</Text>;
+}
+
+export function Heading({ title, text, logo = false }: { title: string; text: string; logo?: boolean }) {
+  const colors = useColors();
+  return (
+    <View style={styles.heading}>
+      {logo && (
+        <View style={styles.logo}>
+          <LogoMark size={48} />
+        </View>
+      )}
+      <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+        {title}
+      </Text>
+      <Text style={[styles.text, { color: colors.secondary }]}>{text}</Text>
+    </View>
+  );
+}
+
+export type Feature = { icon: keyof typeof icons; title: string; text: string };
+
+const icons = {
+  capture: <Path d="M12 5v14M5 12h14" />,
+  connect: (
+    <>
+      <Circle cx="6" cy="6" r="2.5" />
+      <Circle cx="18" cy="8" r="2.5" />
+      <Circle cx="10" cy="18" r="2.5" />
+      <Path d="M8.4 6.4l7.1 1.2M6.8 8.4l2.3 7.2M16.4 10l-4.6 6.1" />
+    </>
+  ),
+  revise: (
+    <>
+      <Rect x="4" y="7" width="12" height="14" rx="2" />
+      <Path d="M8 3h10a2 2 0 0 1 2 2v12" />
+    </>
+  ),
+};
+
+export function Features({ items }: { items: readonly Feature[] }) {
+  const colors = useColors();
+  return (
+    <View style={styles.features}>
+      {items.map((item) => (
+        <View key={item.title} style={styles.feature}>
+          <View style={[styles.featureIcon, { backgroundColor: colors.accentTint }]}>
+            <Svg
+              width={22}
+              height={22}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke={colors.onAccentTint}
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              {icons[item.icon]}
+            </Svg>
+          </View>
+          <View style={styles.featureText}>
+            <Text style={[styles.featureTitle, { color: colors.ink }]}>{item.title}</Text>
+            <Text style={[styles.featureLine, { color: colors.secondary }]}>{item.text}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
+  top: { height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dots: { flexDirection: 'row', gap: 6 },
+  dot: { width: 22, height: 6, borderRadius: 3 },
+  skip: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
+  scroll: { flex: 1 },
+  body: { gap: 20, paddingTop: 8, paddingBottom: 16 },
+  actions: { gap: 10 },
+  button: { height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  buttonLabel: { fontFamily: fonts.bodyBold, fontSize: 16 },
+  hint: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  heading: { gap: 10 },
+  logo: { marginBottom: 6 },
+  title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
+  text: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
+  features: { gap: 18 },
+  feature: { flexDirection: 'row', gap: 14 },
+  featureIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  featureText: { flex: 1, gap: 2 },
+  featureTitle: { fontFamily: fonts.bodyBold, fontSize: 15, lineHeight: 20 },
+  featureLine: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
+});
