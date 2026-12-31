@@ -119,6 +119,7 @@ const render = () =>
 export type AppHarness = {
   storage: Storage;
   path(): string;
+  back(): void;
   /** Starts one of the account's actions and returns at once. */
   act(key: string, action: AccountAction): void;
   /** Gives up waiting for an action, as the sign-out warning's Cancel does. */
@@ -130,6 +131,7 @@ export type AppHarness = {
 const app: AppHarness = {
   storage,
   path: () => router.state.location.pathname,
+  back: () => void router.navigate(-1),
   act(key, action) {
     acted[key] = { settled: false };
     const controller = (cancels[key] = new AbortController());

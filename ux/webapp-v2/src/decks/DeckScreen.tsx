@@ -3,8 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import { useWindowedRows } from '../allNotes/useWindowedRows';
 import { useAuth } from '../auth/AuthProvider';
+import { Gone } from '../components/Gone';
 import { PlusIcon, SearchIcon } from '../components/icons';
 import { Tabs } from '../components/Tabs';
+import { useVisitState } from '../frame/visits';
 import { QuizMe } from '../notes/details/QuizMe';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
@@ -28,7 +30,7 @@ export function DeckScreen() {
 
 function Deck({ userId, deckId }: { userId: string; deckId: string }) {
   const { today } = useToday();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useVisitState('deck-search', '');
   const [deleting, setDeleting] = useState(false);
   const query = useQuery('deckContent', userId, deckId, today);
   const searched = useQuery('deckSearch', userId, deckId, search);
@@ -39,7 +41,7 @@ function Deck({ userId, deckId }: { userId: string; deckId: string }) {
   const deck = deleting && read?.state === 'deleted' && lastOpen.current ? lastOpen.current : read;
 
   if (!deck) return <div className="deck">{query.error && <ReadFailed error={query.error} stale={false} />}</div>;
-  if (deck.state === 'missing' || deck.state === 'deleted') return <Gone deleted={deck.state === 'deleted'} />;
+  if (deck.state === 'missing' || deck.state === 'deleted') return <Gone what="deck" deleted={deck.state === 'deleted'} />;
 
   return (
     <div className="deck">
@@ -66,22 +68,6 @@ function ReadFailed({ error, stale }: { error: Error; stale: boolean }) {
       {stale ? 'This deck couldn’t be read again, so what it shows may be out of date.' : 'This deck couldn’t be read.'}{' '}
       {error.message}
     </p>
-  );
-}
-
-function Gone({ deleted }: { deleted: boolean }) {
-  return (
-    <div className="deck deck-gone">
-      <h1>{deleted ? 'This deck was deleted' : 'This deck isn’t here'}</h1>
-      <p>
-        {deleted
-          ? 'It was deleted on this device or another one.'
-          : 'This browser holds no deck at this address. It may have been deleted, or not have synced yet.'}
-      </p>
-      <Link to="/" className="deck-button">
-        Go to Home
-      </Link>
-    </div>
   );
 }
 
@@ -178,7 +164,7 @@ function Notes({
   searched: DeckSearch | null;
   searchFailed: Error | undefined;
 }) {
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useVisitState<Filter>('deck-filter', 'all');
   // "Edited 2 h ago" counts from when the rows were read.
   const now = useMemo(() => new Date(), [rows]);
   const counts = useMemo(() => filterCounts(rows), [rows]);
