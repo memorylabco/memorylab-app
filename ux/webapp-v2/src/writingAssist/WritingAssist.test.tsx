@@ -862,6 +862,26 @@ describe('a table in a rewritten selection', () => {
     await waitFor(() => expect(app.document('n1')?.content).toBe(`Hi\n\n${odd}\n\nend`), saved);
   }, 15000);
 
+  it.each([
+    ['adds a row to it', table, `${table}\n| Second | 218-201 BC |`],
+    ['adds a row to one whose rows have no bars', '|Name|\n|---|\nFirst', '|Name|\n|---|\nFirst\nSecond'],
+    ['rewrites one whose rows have no bars', '|Name|\n|---|\nFirst\nSecond', '|Name|\n|---|\nFirst\nSecond!'],
+    ['rewrites one whose header has no bar', 'Name\n|---|\n|First|', 'Name\n|---|\n|First!|'],
+  ])('is one table when the answer %s', async (_, asked, answered) => {
+    const { app, user } = await rewrite(`Hello\n\n${asked}\n\nend`, `Hello\n\n${answered}\n\nend`, (body) => selectAcross(body, 'Hello', 'end'));
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(`Hello\n\n${answered}\n\nend`), saved);
+  }, 15000);
+
+  it('ends where a line without bars starts, though the answer leaves out the blank line', async () => {
+    const { app, user } = await rewrite(wars, `Rome fought.\n${table}\nIt lost.`, wholeNote);
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(`Rome fought.\n\n${table}\n\nIt lost.`), saved);
+  }, 15000);
+
   it('is not replaced once a row is added to its end after it was asked about', async () => {
     const { user } = await rewrite(`Hello\n\n${table}`, 'Hi', (body) => selectAcross(body, 'Hello', 'War'));
     await user.click(within(await prompt()).getByRole('button', { name: 'Discard' }));
