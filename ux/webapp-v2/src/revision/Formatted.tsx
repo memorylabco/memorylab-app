@@ -50,7 +50,9 @@ const marks: Record<string, (inner: ReactNode) => ReactNode> = {
 
 const addressOf = (node: JSONContent | undefined) => node?.marks?.find((mark) => mark.type === 'link')?.attrs?.href as string | undefined;
 
-/** Writes each web link's address after its text, unless the text is the address. */
+const linksNoNote = (node: JSONContent | undefined) => node?.marks?.some((mark) => mark.type === 'noteLink' && !mark.attrs?.noteId) ?? false;
+
+/** Writes where each link goes after its text: a web link's address, unless the text is it, or that a note link has no note. */
 function withAddresses(node: JSONContent): JSONContent {
   if (!node.content) return node;
   let linked = '';
@@ -58,6 +60,7 @@ function withAddresses(node: JSONContent): JSONContent {
     ...node,
     content: node.content.flatMap((child, at) => {
       const address = addressOf(child);
+      if (linksNoNote(child) && !linksNoNote(node.content![at + 1])) return [child, { type: 'text', text: ' (no note linked)' }];
       if (!address) return [withAddresses(child)];
       linked += child.text ?? '';
       if (addressOf(node.content![at + 1]) === address) return [child];
@@ -121,7 +124,8 @@ const textIn = (node: JSONContent): string => node.text ?? (node.content ?? []).
 
 /**
  * Markdown formatted as a note reads it, with each note link as its text. With `blank`, each `{{answer}}` in it is
- * a cloze's blank, which `blank` draws. With `addresses`, each web link shows where it goes.
+ * a cloze's blank, which `blank` draws. With `addresses`, each web link shows where it goes, and each
+ * note link to no note says so.
  */
 export function Formatted({
   markdown,
