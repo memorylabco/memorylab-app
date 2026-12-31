@@ -2,7 +2,7 @@ import { stripNoteLinks } from '@memorylab/core';
 import { formulaTokenizers, withBarsInFormulas, type FormulaToken } from '@memorylab/core/formulas';
 import { Marked, type Token, type TokenizerAndRendererExtension, type Tokens } from 'marked';
 
-import { clozeParts } from '@/revise/revision';
+import { clozeParts } from './cloze';
 
 export type Marks = { bold?: true; italic?: true; strike?: true; underline?: true; code?: true; filled?: true };
 

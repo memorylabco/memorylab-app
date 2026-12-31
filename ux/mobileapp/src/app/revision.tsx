@@ -28,9 +28,9 @@ import { CloseIcon, PencilIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { plural } from '@/decks/library';
 import { deckTitle, deckTitles, titleOf } from '@/notes/notes';
+import { clozeParts } from '@/markdown/cloze';
 import { Cloze, Markdown } from '@/markdown/Markdown';
 import {
-  clozeParts,
   comingUp,
   exercisesOf,
   minutesFor,
