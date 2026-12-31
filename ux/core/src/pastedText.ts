@@ -60,7 +60,8 @@ function beside(element: PastedNode, side: 'previousSibling' | 'nextSibling'): s
     for (let sibling = node[side]; sibling; sibling = sibling[side]) {
       if (BLOCKS.has(sibling.nodeName)) return '';
       const text = sibling.nodeType === TEXT || isElement(sibling) ? (sibling.textContent ?? '') : '';
-      if (text) return side === 'nextSibling' ? [...text][0]! : [...text].at(-1)!;
+      const characters = [...text];
+      if (characters.length) return characters[side === 'nextSibling' ? 0 : characters.length - 1]!;
     }
   }
   return '';
@@ -74,7 +75,7 @@ function setTexts(element: PastedNode, change: (text: string) => string) {
 function wrap(element: PastedNode, before: string, after: string) {
   const nodes = textNodes(element).filter((node) => node.textContent);
   const [first] = nodes;
-  const last = nodes.at(-1);
+  const last = nodes[nodes.length - 1];
   if (!first || !last) return;
   first.textContent = before + first.textContent;
   last.textContent += after;
@@ -98,7 +99,7 @@ const withoutLooseSpaces = (text: string) => text.replace(/\s*([+\-−–=()])\s
 
 function writeShifted(element: PastedElement, shift: Shift, nested: boolean) {
   const text = withoutLooseSpaces((element.textContent ?? '').trim());
-  if (!text || /^\[.*\]$/s.test(text)) return;
+  if (!text || /^\[[^\]]*\]$/.test(text)) return;
   const characters = shift === 'raised' ? RAISED : LOWERED;
   if (!nested && [...text].every((character) => characters.has(character))) {
     setTexts(element, (part) => [...part.replace(/\s/g, '')].map((character) => characters.get(character)).join(''));
@@ -258,6 +259,7 @@ export const isDrawn = (html: string) => HOLDS_MEANING.test(html);
 
 /** Writes what pasted HTML shows by raising, lowering or drawing text into the text itself, so `10<sup>23</sup>` isn't 1023. */
 export function writeAsText(root: Pasted) {
+  for (const unseen of all(root, 'style, script, title')) unseen.remove();
   symbolsAsText(root);
   formulasAsText(root);
   for (const hidden of all(root, '[style*="display"]')) if (/(?:^|;)\s*display:\s*none/i.test(styleOf(hidden))) hidden.remove();
