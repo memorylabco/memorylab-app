@@ -90,6 +90,12 @@ For the store builds, use `--channel production --environment production`.
 
 A build downloads the update the next time it starts, and runs it from the start after that. Close the app fully, by swiping it away, and open it again. Builds made before `expo-updates` was added never check for updates.
 
+**Never go back to an update from before a database migration.** The older code would open a database it doesn't know. Publish a newer update that fixes the fault instead. This lists the migrations added since an older commit:
+
+```
+git log --oneline <older commit>..<commit last published> -- ../storage/drizzle
+```
+
 ## Email sign-in links
 
 A sign-in link asked for in the app opens the app only in a build made with `EXPO_PUBLIC_EMAIL_LINK_URL` set. Its value is `https://auth.memorylab.co/sign-in` in both `preview` and `production`:
