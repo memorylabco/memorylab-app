@@ -1,4 +1,4 @@
-import type { Route } from '@playwright/test';
+import type { BrowserContext, Route } from '@playwright/test';
 
 import { expect, test, type AppTab } from './fixtures';
 
@@ -27,17 +27,17 @@ const cors = {
 };
 
 // The content API's related notes, whose vector search finds the electron transport chain nearest.
-async function fakeRelated(tab: AppTab, sent: unknown[]) {
-  await tab.page.route('**/api/notes/related', async (route: Route) => {
+async function fakeRelated(context: BrowserContext, sent: unknown[]) {
+  await context.route('**/api/notes/related', async (route: Route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     sent.push(route.request().postDataJSON());
     await route.fulfill({ json: { notes: [{ id: 'n4', similarity: 0.8 }] }, headers: cors });
   });
 }
 
-test('while the picker is open, Up, Down and Enter move through it and link a note, and typing still filters it', async ({ tabs }) => {
+test('while the picker is open, Up, Down and Enter move through it and link a note, and typing still filters it', async ({ tabs, context }) => {
+  await fakeRelated(context, []);
   const tab = await openNote(() => tabs.openApp('/notes/n1'));
-  await fakeRelated(tab, []);
 
   await tab.page.keyboard.type(' [[kreb');
   await expect(picker(tab)).toBeVisible();
@@ -55,9 +55,9 @@ test('while the picker is open, Up, Down and Enter move through it and link a no
   await saved(tab).toBe('Each pyruvate feeds the [[n2|Krebs cycle]] next');
 });
 
-test('Escape closes the picker and leaves [[ as typed, and the editor has its keys back', async ({ tabs }) => {
+test('Escape closes the picker and leaves [[ as typed, and the editor has its keys back', async ({ tabs, context }) => {
+  await fakeRelated(context, []);
   const tab = await openNote(() => tabs.openApp('/notes/n1'));
-  await fakeRelated(tab, []);
 
   await tab.page.keyboard.type(' [[kreb');
   await expect(picker(tab)).toBeVisible();
@@ -70,9 +70,9 @@ test('Escape closes the picker and leaves [[ as typed, and the editor has its ke
 });
 
 test('the picker suggests notes related by meaning, and only finds notes by title while offline', async ({ tabs, context }) => {
-  const tab = await openNote(() => tabs.openApp('/notes/n1'));
   const sent: unknown[] = [];
-  await fakeRelated(tab, sent);
+  await fakeRelated(context, sent);
+  const tab = await openNote(() => tabs.openApp('/notes/n1'));
 
   await tab.page.keyboard.type(' [[kreb');
   const byMeaning = picker(tab).getByRole('group', { name: 'Related by meaning' });
@@ -91,9 +91,9 @@ test('the picker suggests notes related by meaning, and only finds notes by titl
   expect(sent).toHaveLength(1);
 });
 
-test('the picker leaves the line being typed on uncovered when the query wraps onto another line', async ({ tabs }) => {
+test('the picker leaves the line being typed on uncovered when the query wraps onto another line', async ({ tabs, context }) => {
+  await fakeRelated(context, []);
   const tab = await openNote(() => tabs.openApp('/notes/n1'));
-  await fakeRelated(tab, []);
 
   await tab.page.keyboard.type(' [[krebs cycle, which runs in the matrix of the mitochondria and makes NADH for the chain');
   await expect(picker(tab)).toBeVisible();
@@ -110,7 +110,8 @@ test('the picker leaves the line being typed on uncovered when the query wraps o
   await expect.poll(clear).toBe(true);
 });
 
-test('the picker stays on screen where neither side of the caret has room for it all, and shows the option highlighted', async ({ tabs }) => {
+test('the picker stays on screen where neither side of the caret has room for it all, and shows the option highlighted', async ({ tabs, context }) => {
+  await fakeRelated(context, []);
   const tab = await tabs.openApp('/notes/n1');
   await tab.page.setViewportSize({ width: 1280, height: 520 });
   for (const n of [1, 2, 3, 4, 5, 6]) await tab.write('createNote', 'alice', `k${n}`, note(`Krebs cycle, part ${n}`, 'A step.'));
@@ -118,7 +119,6 @@ test('the picker stays on screen where neither side of the caret has room for it
   await expect(tab.editor).toHaveText('Each pyruvate feeds the');
   await tab.editor.click();
   await tab.page.keyboard.press('End');
-  await fakeRelated(tab, []);
   // Halfway down the screen, where the picker fits neither above the caret nor below it.
   await tab.editor.locator('p').evaluate((paragraph) => paragraph.scrollIntoView({ block: 'center' }));
 

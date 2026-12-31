@@ -3,10 +3,13 @@ import { useId, useState } from 'react';
 import { useOnline } from '../frame/frameData';
 import { useQuiz } from './QuizProvider';
 import { OUTCOME_WORDS, rightCount } from './record';
+import { sentence } from './sentence';
 import type { QuizRecord } from './types';
 import './QuizResult.css';
 
 const MODE_WORDS: Record<QuizRecord['mode'], string> = { mixed: 'mixed', quick: 'quick check', words: 'own words' };
+
+const capital = (words: string) => words[0]!.toUpperCase() + words.slice(1);
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -23,7 +26,7 @@ export function QuizResult({ record }: { record: QuizRecord }) {
       <span className="quiz-result-score">{`${rightCount(record)} of ${record.questions.length} right`}</span>
       <div
         role="img"
-        aria-label={outcomes.join(', ').replace(/^./, (first) => first.toUpperCase())}
+        aria-label={capital(outcomes.join(', '))}
         className="quiz-result-segments"
         style={{ gridTemplateColumns: `repeat(${record.questions.length}, minmax(0, 1fr))` }}
       >
@@ -38,10 +41,10 @@ export function QuizResult({ record }: { record: QuizRecord }) {
               <span className="quiz-result-question">{question.question}</span>
               <span className="quiz-result-outcome" data-outcome={question.outcome}>
                 {question.response
-                  ? `${OUTCOME_WORDS[question.outcome]}: “${question.response}”`
-                  : OUTCOME_WORDS[question.outcome]}
+                  ? `${capital(OUTCOME_WORDS[question.outcome])}: “${question.response}”`
+                  : capital(OUTCOME_WORDS[question.outcome])}
               </span>
-              {question.outcome !== 'right' && <span>{`The answer: ${question.answer}`}</span>}
+              {question.outcome !== 'right' && <span>{`The answer: ${sentence(question.answer)}`}</span>}
             </li>
           ))}
         </ol>

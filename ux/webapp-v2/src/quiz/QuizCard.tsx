@@ -5,11 +5,13 @@ import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
 import { CloseIcon } from '../components/icons';
 import { useOnline } from '../frame/frameData';
+import { shortcutKeyLabel } from '../frame/shortcuts';
 import { useStorage } from '../storage/StorageProvider';
 import { useUnsavedText } from '../update/typedText';
 import { markAnswer } from './questions';
 import type { OpenQuiz } from './QuizProvider';
 import { quizThread } from './saveQuiz';
+import { sentence } from './sentence';
 import type { MarkPoint, Outcome, QuizMode, QuizQuestion, QuizRecord } from './types';
 import './Quiz.css';
 
@@ -27,10 +29,10 @@ type Answer = {
   markFailed: boolean;
 };
 
-const MODES: { mode: QuizMode; label: string; hint: string }[] = [
-  { mode: 'mixed', label: 'Mixed', hint: 'Choices for facts, your own words for why and how' },
-  { mode: 'quick', label: 'Quick check', hint: 'All multiple choice' },
-  { mode: 'words', label: 'Own words', hint: 'All in your own words' },
+const MODES: { mode: QuizMode; label: string; hint: string; formats: string }[] = [
+  { mode: 'mixed', label: 'Mixed', hint: 'Choices for facts, your own words for why and how', formats: 'Mixed formats' },
+  { mode: 'quick', label: 'Quick check', hint: 'All multiple choice', formats: 'Multiple choice' },
+  { mode: 'words', label: 'Own words', hint: 'All in your own words', formats: 'Your own words' },
 ];
 
 const LEADS: Record<MarkPoint['kind'], string> = { got: 'Got it:', missed: 'Missed:', wrong: 'Not quite:', so: 'So:' };
@@ -452,7 +454,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                 <div className="quiz-progress">
                   <div className="quiz-progress-text">
                     <span>{summary ? 'Quiz complete' : `Question ${index + 1} of ${questions.length}`}</span>
-                    <span>{done === 0 ? 'Mixed formats' : `${right} right · ${done - right} to work on`}</span>
+                    <span>{done === 0 ? MODES.find((choice) => choice.mode === mode)!.formats : `${right} right · ${done - right} to work on`}</span>
                   </div>
                   <Segments questions={questions} answers={answers} index={index} asking={asking} />
                 </div>
@@ -509,7 +511,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                               </span>
                               <span className="quiz-option-text">
                                 <span className="quiz-option-label">{option.text}</span>
-                                {state === 'wrong' && option.why && <span className="quiz-option-why">{option.why}</span>}
+                                {state === 'wrong' && option.why && <span className="quiz-option-why">{sentence(option.why)}</span>}
                               </span>
                             </button>
                           );
@@ -569,7 +571,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                                 {ICONS[point.kind]}
                               </span>
                               <span>
-                                <strong>{point.lead}</strong> {point.text}
+                                <strong>{point.lead}</strong> {sentence(point.text)}
                               </span>
                             </li>
                           ))}
@@ -611,7 +613,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                       <span className="quiz-gap-fill" />
                       {asking && (
                         <span className="quiz-hint">
-                          {format === 'choices' ? `Press 1–${question.options.length} to choose` : '⌘ ↵ to check'}
+                          {format === 'choices' ? `Press 1–${question.options.length} to choose` : `${shortcutKeyLabel()} ↵ to check`}
                         </span>
                       )}
                       {asking && format === 'typed' && (
