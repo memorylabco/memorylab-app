@@ -372,6 +372,60 @@ describe('archiving and deleting a page', () => {
   });
 });
 
+describe('an archived page', () => {
+  it('says it is archived, and offers Restore in place of Archive page', async () => {
+    openApp('/pages/mitchell', family);
+
+    expect(await screen.findByText('This page is archived.')).toBeInTheDocument();
+    expect(main().getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+    await openOptions();
+    expect(await screen.findByRole('menuitem', { name: /^Restore page/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /^Archive page/ })).not.toBeInTheDocument();
+  });
+
+  it('is restored with its sub-pages by Restore, and stays open', async () => {
+    const app = openApp('/pages/mitchell', family);
+    const user = userEvent.setup();
+    await screen.findByText('This page is archived.');
+
+    await user.click(main().getByRole('button', { name: 'Restore' }));
+
+    await waitFor(() => expect(app.row('mitchell')?.archived).toBe(false));
+    expect(app.row('figures')?.archived).toBe(false);
+    await waitFor(() => expect(screen.queryByText('This page is archived.')).not.toBeInTheDocument());
+    expect(app.path()).toBe('/pages/mitchell');
+  });
+
+  it('is restored by Restore page in its options', async () => {
+    const app = openApp('/pages/mitchell', family);
+    const user = await openOptions();
+
+    await user.click(await screen.findByRole('menuitem', { name: /^Restore page/ }));
+
+    await waitFor(() => expect(app.row('mitchell')?.archived).toBe(false));
+    expect(app.path()).toBe('/pages/mitchell');
+  });
+
+  it('says so when it could not be restored, and stays archived', async () => {
+    const app = openApp('/pages/mitchell', family);
+    const user = userEvent.setup();
+    await screen.findByText('This page is archived.');
+    app.refuseNext('unarchivePage');
+
+    await user.click(main().getByRole('button', { name: 'Restore' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This page couldn’t be restored.');
+    expect(app.row('mitchell')?.archived).toBe(true);
+  });
+
+  it('is not said of a page that is not archived', async () => {
+    openApp('/pages/week-3', family);
+    await editor();
+
+    expect(screen.queryByText('This page is archived.')).not.toBeInTheDocument();
+  });
+});
+
 describe('a page changed elsewhere while it is open', () => {
   // As another tab stores a change to the page.
   const changeElsewhere = (app: ReturnType<typeof openApp>, changes: Partial<ContentDocument>, { answered = true } = {}) =>

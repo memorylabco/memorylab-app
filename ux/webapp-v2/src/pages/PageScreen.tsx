@@ -14,6 +14,7 @@ import { CheckIcon, PageIcon, PlusIcon } from '../components/icons';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
 import { showDocument } from '../editor/noteMarkdown';
 import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameData';
+import { ArchivedNotice } from '../notes/ArchivedNotice';
 import { ConflictNotice } from '../notes/ConflictNotice';
 import { AfterDrafts, type AdoptedDraft } from '../notes/drafts';
 import { statusLabel, Toolbar } from '../notes/NoteScreen';
@@ -255,7 +256,9 @@ function PageForm({
     setDialog(null);
     attempt(() => storage.write('movePage', userId, id, target || null), () => undefined, 'This page couldn’t be moved.');
   };
+  const archived = page?.isArchived === true;
   const archive = () => attempt(() => storage.write('archivePage', userId, id), leave, 'This page couldn’t be archived.');
+  const restore = () => attempt(() => storage.write('unarchivePage', userId, id), () => undefined, 'This page couldn’t be restored.');
   const remove = () => {
     setDialog(null);
     attempt(() => storage.write('deletePage', userId, id), leave, 'This page couldn’t be deleted.');
@@ -311,10 +314,12 @@ function PageForm({
             </MenuItem>
             <MenuItem onClick={() => setDialog('move')}>Move to…</MenuItem>
             <MenuSeparator />
-            <MenuItem onClick={archive}>
+            <MenuItem onClick={archived ? restore : archive}>
               <span className="page-option">
-                Archive page
-                <span className="page-option-detail">Its sub-pages are archived with it.</span>
+                {archived ? 'Restore page' : 'Archive page'}
+                <span className="page-option-detail">
+                  {archived ? 'Its sub-pages are restored with it.' : 'Its sub-pages are archived with it.'}
+                </span>
               </span>
             </MenuItem>
             <MenuItem danger onClick={() => setDialog('delete')}>
@@ -322,6 +327,8 @@ function PageForm({
             </MenuItem>
           </Menu>
         </div>
+
+        {archived && <ArchivedNotice onRestore={restore}>This page is archived.</ArchivedNotice>}
 
         {failure && (
           <p role="alert" className="page-failure">

@@ -16,6 +16,7 @@ import { insertNoteLink } from '../suggestions/relatedNotes';
 import { useNoteSuggestions } from '../suggestions/useNoteSuggestions';
 import { AskSelection } from '../writingAssist/askSelection';
 import { WritingAssist } from '../writingAssist/WritingAssist';
+import { ArchivedNotice } from './ArchivedNotice';
 import { ConflictNotice } from './ConflictNotice';
 import { MergeOffer } from './MergeOffer';
 import { NoteDetails } from './details/NoteDetails';
@@ -160,6 +161,7 @@ function NoteForm({
   const online = useOnline();
   const [title, setTitle] = useState(initial.title);
   const [revisionFailed, setRevisionFailed] = useState(false);
+  const [restoreFailed, setRestoreFailed] = useState(false);
   const titleRef = useRef(title);
   const editorRef = useRef<Editor | null>(null);
   const { data: note } = useQuery('getDocument', userId, id);
@@ -225,6 +227,9 @@ function NoteForm({
   useEffect(() => editor.setEditable(!readOnly && !mergedAway, false), [editor, readOnly, mergedAway]);
   // Edits the merge didn't take can only be copied: storage no longer holds the note.
   const copyOnly = mergedAway !== undefined && (dropped || status !== 'saved');
+  const archived = !flush && note?.contentType === 'note' && note.isArchived === true;
+  // The options menu restores it too, and a failure said before is then over.
+  if (!archived && restoreFailed) setRestoreFailed(false);
 
   return (
     <div className={flush ? 'note-embedded' : 'note-screen'}>
@@ -248,6 +253,21 @@ function NoteForm({
           )}
         </div>
         {!flush && note && <RevisionState note={note} failed={revisionFailed} />}
+        {archived && (
+          <ArchivedNotice
+            onRestore={() => {
+              setRestoreFailed(false);
+              storage.write('unarchiveNotes', userId, [id]).catch(() => setRestoreFailed(true));
+            }}
+          >
+            This note is archived. It doesn’t come up for revision until it’s restored.
+          </ArchivedNotice>
+        )}
+        {restoreFailed && (
+          <p role="alert" className="note-revision-failed">
+            Couldn’t restore the note. Try again.
+          </p>
+        )}
         {conflict && !copyOnly && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
         {mergedAway && <MergedAway userId={userId} into={mergedAway} unsaved={copyOnly} />}
         {!flush && !mergedAway && <MergeOffer userId={userId} id={id} save={save} />}
