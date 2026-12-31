@@ -102,6 +102,23 @@ describe('going back to All notes', () => {
     await waitFor(() => expect(listed()).toEqual(['Spaced repetition']));
   });
 
+  it('never lists the other notes on going back to it from a fresh visit to it', async () => {
+    const { user, view } = await openFiltered();
+    await user.click(screen.getByRole('tab', { name: /^No cards/ }));
+    await user.click(sidebar().getByRole('link', { name: /^All notes/ }));
+    expect(view.path()).toBe('/notes');
+    await waitFor(() => expect(listed()).toHaveLength(2));
+    const release = app.holdReads('noteIdsMatching');
+
+    await back(view);
+    expect(await field()).toHaveValue('spaced');
+    await waitFor(() => expect(release.waiting()).toBeGreaterThan(0));
+
+    expect(screen.queryByRole('link', { name: /^Sleep/ })).not.toBeInTheDocument();
+    release();
+    await waitFor(() => expect(listed()).toEqual(['Spaced repetition']));
+  });
+
   it('keeps nothing for the next account to sign in', async () => {
     const { user, view } = await openFiltered();
     await user.click(screen.getByRole('link', { name: /^Spaced repetition/ }));
