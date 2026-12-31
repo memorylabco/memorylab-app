@@ -1,4 +1,5 @@
 import { applyStudyAiChanges, undoStudyAiChanges } from '@memorylab/agent/changes';
+import { quizMaterial } from '@memorylab/agent/quizMaterial';
 import {
   agentCheckpoint,
   agentCheckpointWrites,
@@ -79,7 +80,6 @@ import { noteState } from '../notes/noteState';
 import { saveNoteText } from '../notes/noteText';
 import { notesFromPage, saveExtractedNotes } from '../pages/extract/extractStore';
 import { archivePage, deletePage, movePage, pageFamily, restorePages, savePageText, unarchivePage } from '../pages/pageStore';
-import { quizMaterial } from '../quiz/quizMaterial';
 import { saveCardFields } from '../revision/cardFields';
 import { search } from '../search/searchContent';
 import { studyAiThreads } from '../studyAi/threads';

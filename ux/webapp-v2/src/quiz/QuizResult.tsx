@@ -1,10 +1,8 @@
+import { OUTCOME_WORDS, rightCount, sentence, type QuizRecord } from '@memorylab/agent/quiz';
 import { useId, useState } from 'react';
 
 import { useOnline } from '../frame/frameData';
 import { useQuiz } from './QuizProvider';
-import { OUTCOME_WORDS, rightCount } from './record';
-import { sentence } from './sentence';
-import type { QuizRecord } from './types';
 import './QuizResult.css';
 
 const MODE_WORDS: Record<QuizRecord['mode'], string> = { mixed: 'mixed', quick: 'quick check', words: 'own words' };
