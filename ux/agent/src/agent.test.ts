@@ -148,6 +148,16 @@ describe('searchNotes', () => {
     },
   );
 
+  it('finds notes with another form of a word after those with the word itself', async () => {
+    seedNote({ title: 'Spaced repetition' });
+    seedNote({ title: 'The spacing effect' });
+    seedNote({ title: 'Repetition' });
+
+    const found = JSON.parse(await invoke('search_notes', { query: 'spacing' }));
+
+    expect(found.map((n: { title: string }) => n.title)).toEqual(['The spacing effect', 'Spaced repetition']);
+  });
+
   it('puts first the notes that hold most of the words, and the rarest', async () => {
     for (const n of [1, 2, 3]) seedNote({ title: `Memory ${n}`, content: 'On memory.' });
     seedNote({ title: 'Sleep', content: 'Consolidation of a memory.' });
@@ -420,6 +430,17 @@ describe('the notes an answer read', () => {
     await agent.sendMessage('A question', threadId);
 
     expect((await agent.threadHistory(threadId)).at(-1)).toEqual({ role: 'assistant', content: 'An answer.', looked: true });
+  });
+
+  it('include those a search found by only some of its words', async () => {
+    const id = seedNote({ title: 'The spacing effect', content: 'Study spread over days lasts.' });
+    const threadId = await startThread();
+    reply('/ai/completion/stream', calls(['search_notes', { query: 'why spacing works' }]));
+    reply('/ai/completion/stream', streamReply({ content: 'It lasts.' }));
+
+    await agent.sendMessage('Why does spacing work?', threadId);
+
+    expect((await agent.threadHistory(threadId)).at(-1)).toMatchObject({ read: [{ id, title: 'The spacing effect' }] });
   });
 
   it('are only those read for that answer, not for an earlier one', async () => {

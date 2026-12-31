@@ -4,6 +4,7 @@ import type { AgentContext } from '../context';
 import { ownDocument } from '../context';
 import { pageContentText, pagePlainText, searchRank, searchTerms, searchText } from '@memorylab/core';
 import { boolean, defineTool, string, strings } from './define';
+import { holdingSome, subjectWords } from './looseSearch';
 
 const SEARCH_LIMIT = 5;
 
@@ -26,12 +27,17 @@ export function readTools(context: AgentContext) {
     'search_notes',
     "Search the user's notes by keyword, tags, or both. " +
       'Use when the user asks to find notes by topic, content, or tags without a specific scope. ' +
+      'When no note holds every word of the query, the result says so and gives the notes that hold some of them, best first: ' +
+      'read those before telling the user they have no notes on something. ' +
       'Omit query to match all notes (useful for tag-only lookups). ' +
       'Not for listing — use get_notes_by_topic or get_notes_by_deck to list all notes in a scope.',
     {
       type: 'object',
       properties: {
-        query: string('Words to search for in note titles and content; a note matches when it holds every one — omit to match all notes'),
+        query: string(
+          'The subject to search for in note titles and content, in as few words as name it, not the user\'s whole question: ' +
+            '"spacing" for "which of my notes explain why spacing works?" — omit to match all notes',
+        ),
         tags: strings('Filter to notes that have all of these tags'),
         excludeTags: strings('Exclude notes that have any of these tags'),
         limit: { type: 'integer', description: `Max results to return (default ${SEARCH_LIMIT})` },
@@ -65,8 +71,25 @@ export function readTools(context: AgentContext) {
             .sort((a, b) => b.rank - a.rank)
             .map(({ doc }) => doc)
         : filtered;
-      const results = ranked.slice(0, limit).map(entry);
-      return results.length ? JSON.stringify(results) : 'No matching notes found.';
+      if (!terms.phrase) return ranked.length ? JSON.stringify(ranked.slice(0, limit).map(entry)) : 'No matching notes found.';
+
+      const found = new Set(ranked);
+      const words = subjectWords(query!);
+      const some = holdingSome(
+        filtered.filter((doc) => !found.has(doc)),
+        words,
+        (doc) => ({ title: compared(doc.title), text: compared(`${doc.content ?? ''}\n${tagsOf(doc).join('\n')}`) }),
+      );
+      if (ranked.length) {
+        const otherForms = some.filter(({ holds }) => holds.length === words.length).map(({ note }) => note);
+        return JSON.stringify([...ranked, ...otherForms].slice(0, limit).map(entry));
+      }
+      const quoted = words.map((word) => `"${word}"`).join(', ');
+      if (!some.length) return `No matching notes found: no note holds any of ${quoted}. The user's notes may use other words for it.`;
+      return JSON.stringify({
+        note: 'No note holds every word of the query. These hold some of them, best first. Tell the user of those that are on what they asked.',
+        results: some.slice(0, limit).map(({ note, holds }) => ({ ...entry(note), holds })),
+      });
     },
   );
 
