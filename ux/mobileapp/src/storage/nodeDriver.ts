@@ -14,5 +14,9 @@ export function databasePath(name: string) {
 }
 
 export function openDriver(name: string) {
-  return drizzle(new Sqlite(databasePath(name)), { schema });
+  const db = drizzle(new Sqlite(databasePath(name)), { schema });
+  const get = db.get.bind(db);
+  // expo-sqlite's driver answers a raw query that finds no row with null, where better-sqlite3's answers undefined.
+  db.get = ((query: Parameters<typeof get>[0]) => get(query) ?? null) as typeof db.get;
+  return db;
 }
