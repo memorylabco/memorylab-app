@@ -12,5 +12,6 @@ export * from './onboarding';
 export * from './relatedNotes';
 export * from './search';
 export * from './searchEverything';
+export * from './severalNotes';
 export * from './tagList';
 export { syncContent, type Request, type SyncOptions } from './sync';

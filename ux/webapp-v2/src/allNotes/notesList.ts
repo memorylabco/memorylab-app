@@ -1,7 +1,7 @@
-import { searchTerms, tagsOf, withTag, type ContentDocument } from '@memorylab/core';
-import { columnsHoldWords, updateDocument, type Database } from '@memorylab/storage';
+import { searchTerms } from '@memorylab/core';
+import { columnsHoldWords, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 
 export type NoteRow = {
   id: string;
@@ -86,63 +86,4 @@ export function noteIdsMatching(db: Database, userId: string, query: string): Ma
     .all()
     .map((row) => row.id);
   return { query, ids };
-}
-
-// SQLite allows only so many variables in one statement.
-const idsPerRead = 500;
-
-function storedNotes(db: Database, userId: string, ids: string[], archived: boolean): ContentDocument[] {
-  const found: ContentDocument[] = [];
-  for (let start = 0; start < ids.length; start += idsPerRead) {
-    const rows = db
-      .select({ document: content.document })
-      .from(content)
-      .where(
-        and(
-          eq(content.userId, userId),
-          eq(content.deleted, false),
-          eq(content.contentType, 'note'),
-          eq(content.archived, archived),
-          inArray(content.id, ids.slice(start, start + idsPerRead)),
-        ),
-      )
-      .all();
-    found.push(...rows.map((row) => row.document));
-  }
-  return found;
-}
-
-/**
- * Each of these writes changes every note it names in its one call, so the storage worker's transaction applies it to
- * all of them or none. A note archived or deleted since it was picked is left alone. Each returns the ids it changed.
- */
-export function tagNotes(db: Database, userId: string, ids: string[], tag: string): string[] {
-  return storedNotes(db, userId, ids, false).flatMap((note) => {
-    const tags = tagsOf(note);
-    const next = withTag(tags, tag);
-    if (next === tags) return [];
-    updateDocument(db, userId, note.id, { tags: next });
-    return [note.id];
-  });
-}
-
-export function moveNotes(db: Database, userId: string, ids: string[], deckId: string | null): string[] {
-  return storedNotes(db, userId, ids, false).flatMap((note) => {
-    if ((note.topicId ?? null) === deckId) return [];
-    updateDocument(db, userId, note.id, { topicId: deckId });
-    return [note.id];
-  });
-}
-
-export function archiveNotes(db: Database, userId: string, ids: string[]): string[] {
-  return storedNotes(db, userId, ids, false).map((note) => updateDocument(db, userId, note.id, { isArchived: true }).id);
-}
-
-export function unarchiveNotes(db: Database, userId: string, ids: string[]): string[] {
-  return storedNotes(db, userId, ids, true).map((note) => updateDocument(db, userId, note.id, { isArchived: false }).id);
-}
-
-// Deleted as every other write deletes, so sync tells the other devices.
-export function deleteNotes(db: Database, userId: string, ids: string[]): string[] {
-  return storedNotes(db, userId, ids, false).map((note) => updateDocument(db, userId, note.id, { _deleted: true }).id);
 }
