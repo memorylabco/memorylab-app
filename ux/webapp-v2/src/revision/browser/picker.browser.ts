@@ -36,15 +36,18 @@ for (const [name, width, height] of [
   ['1280 by 800', 1280, 800],
   ['800 by 700', 800, 700],
   ['1280 by 800 zoomed to 200%', 640, 400],
+  ['800 by 700 zoomed to 200%', 400, 350],
 ] as const) {
   test(`Start and the count of notes stay in view under a long list of decks, in a window ${name}`, async ({ tabs }) => {
-    const { dialog, start } = await openPicker(tabs, width, height);
+    // More due than one session takes, which adds a line beside Start.
+    const { dialog, start } = await openPicker(tabs, width, height, 30);
     const count = dialog.getByRole('status');
     const last = dialog.getByText('Deck 30');
     await expect.poll(() => inSight(dialog)).toBe(true);
     expect(await inSight(start)).toBe(true);
     expect(await inSight(count)).toBe(true);
     expect(await inSight(dialog.getByRole('checkbox', { name: 'Everything due' }))).toBe(true);
+    expect(await dialog.evaluate((node) => node.scrollHeight <= node.clientHeight), 'only the decks scroll').toBe(true);
 
     await last.scrollIntoViewIfNeeded();
 
@@ -72,7 +75,7 @@ test('the keyboard scrolls to the decks with nothing due, and Enter still starts
 });
 
 test('the mouse can still scroll to Start where the window is too short for it under the decks', async ({ tabs }) => {
-  // More due than one session takes, which adds a line beside Start, in a window 800 by 500 zoomed to 200%.
+  // As in a window 800 by 500 zoomed to 200%.
   const { page, dialog, start } = await openPicker(tabs, 400, 250, 30);
   await expect(dialog.getByText('10 of 30 notes')).toBeAttached();
   await expect.poll(() => dialog.evaluate((node) => node.getAnimations().length)).toBe(0);
