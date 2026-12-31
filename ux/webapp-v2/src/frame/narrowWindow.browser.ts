@@ -22,14 +22,26 @@ const documents = [
     isArchived: false,
     flashcard: { front: 'Q', back: 'A' },
     cloze: { text: 'The {{cell}}' },
-    reviewData: { nextReviewDate: new Date(now + (i + 2) * day).toISOString() },
+    reviewData: { nextReviewDate: new Date(now - day).toISOString() },
   })),
 ];
+
+const parents = ['Second year', 'Biology of the cell', 'Energy and where it comes from', 'Respiration', 'Reading for week three'];
+const chapter = 'Chapter nine, on the mitochondria';
+const pages = [...parents, chapter].map((title, i) => ({
+  ...base,
+  id: `p${i}`,
+  contentType: 'page',
+  title,
+  content: '',
+  parentId: i === 0 ? null : `p${i - 1}`,
+  isArchived: false,
+}));
 
 async function openAt(tabs: Tabs, path: string, width: number) {
   const seeder = await tabs.openApp('/');
   await seeder.holds();
-  await seeder.write('storePull', 'alice', documents as never, { token: 'seeded' });
+  await seeder.write('storePull', 'alice', [...documents, ...pages] as never, { token: 'seeded' });
   const { page } = await tabs.openApp(path);
   await page.setViewportSize({ width, height: 700 });
   return page;
@@ -58,13 +70,49 @@ test('the top bar keeps to one row in an 800 px window, its buttons at the right
   await expectOneRow(page);
 });
 
+for (const { width, sidebar } of [
+  { width: 1280, sidebar: true },
+  { width: 1000, sidebar: true },
+  { width: 800, sidebar: true },
+  { width: 800, sidebar: false },
+  { width: 700, sidebar: false },
+  { width: 600, sidebar: true },
+]) {
+  test(`every crumb can be read and none lies under another in a ${width} px window ${sidebar ? 'with' : 'without'} the sidebar`, async ({ tabs }) => {
+    for (const path of ['/pages/p5', '/pages/p1', '/decks/d1']) {
+      const page = await openAt(tabs, path, width);
+      const bar = page.getByRole('banner');
+      if (!sidebar) await page.getByRole('button', { name: 'Hide sidebar' }).click();
+      const crumbs = bar.getByRole('navigation', { name: 'Breadcrumb' });
+      await expect(crumbs.locator('[aria-current=page]')).toHaveText(path === '/pages/p5' ? chapter : path === '/pages/p1' ? parents[1]! : deckName);
+
+      for (const offline of [false, true]) {
+        await page.context().setOffline(offline);
+        await expect(bar.getByText('Offline')).toHaveCount(offline ? 1 : 0);
+        const drawn = await bar.evaluate((element) => {
+          const box = (each: Element) => each.getBoundingClientRect();
+          const parts = [...element.querySelectorAll('nav li > *')].map((each) => ({ text: each.textContent, ...box(each).toJSON() }));
+          return { parts: parts.filter((part) => part.width > 0), actions: box(element.lastElementChild!).left };
+        });
+        const where = `${path}, ${offline ? 'offline' : 'online'}`;
+        for (const [i, part] of drawn.parts.entries()) {
+          expect(part.right, `${where}: ${part.text}`).toBeLessThanOrEqual(drawn.parts[i + 1]?.left ?? drawn.actions);
+          if (part.text && part.text !== '…') expect(part.width, `${where}: ${part.text}`).toBeGreaterThan(24);
+        }
+      }
+      await page.context().setOffline(false);
+      await page.close();
+    }
+  });
+}
+
 test('a deck shows each note with its next review in an 800 px window, without scrolling sideways', async ({ tabs }) => {
   const page = await openAt(tabs, '/decks/d1', 800);
   const table = page.getByRole('table', { name: 'Notes' });
   const row = table.getByRole('row').filter({ hasText: 'Note 0 on' });
 
   await expect(row.getByRole('link')).toBeInViewport({ ratio: 1 });
-  await expect(row.getByText('In 2 days')).toBeInViewport({ ratio: 1 });
+  await expect(row.getByText('Due today')).toBeInViewport({ ratio: 1 });
   expect((await row.getByRole('link').boundingBox())!.width).toBeGreaterThan(200);
   expect(await sidewaysRoom(table)).toBe(0);
 });
@@ -74,7 +122,7 @@ test('a deck with long tags shows all its columns in a 1280 px window', async ({
   const table = page.getByRole('table', { name: 'Notes' });
   const row = table.getByRole('row').filter({ hasText: 'Note 0 on' });
 
-  for (const shown of ['Flashcard · Cloze', /#a-very-long-tag/, 'In 2 days', '1 week ago']) {
+  for (const shown of ['Flashcard · Cloze', /#a-very-long-tag/, 'Due today', '1 week ago']) {
     await expect(row.getByRole('cell', { name: shown })).toBeInViewport({ ratio: 1 });
   }
   expect((await row.getByRole('link').boundingBox())!.width).toBeGreaterThan(250);
