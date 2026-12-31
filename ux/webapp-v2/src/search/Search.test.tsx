@@ -94,6 +94,17 @@ describe('⌘K search', () => {
     }
   });
 
+  it('shows a table as its cells’ text, and a formula without its dollar signs', async () => {
+    home.note('wars', { title: 'Wars', content: '| War | Note |\n| --- | --- |\n| Punic | [[n2\\|Rome]] |' });
+    home.note('mass', { title: 'Mass', content: 'Punicum: $E = mc^2$ costs $5' });
+    const { user } = await openSearch();
+
+    await user.keyboard('punic');
+
+    expect(await within(search()).findByRole('option', { name: /^Wars/ })).toHaveTextContent(/War Note Punic Rome$/);
+    expect(within(search()).getByRole('option', { name: /^Mass/ })).toHaveTextContent(/Punicum: E = mc\^2 costs \$5$/);
+  });
+
   it('finds a note by its text as it reads, not as the editor escaped it', async () => {
     home.note('names', { title: 'Names', content: 'Python joins words as in snake\\_case.' });
     const { user } = await openSearch();
