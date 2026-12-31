@@ -5,14 +5,21 @@ import { expect, test, type AppTab, type Tabs } from '../storage/browser/fixture
 
 type Drawn = { text: string; strength: number; left: number; right: number; top: number; bottom: number };
 
-/** Keeps the names drawn in the graph's latest frame, as the canvas was asked to draw them. */
+/** Keeps the names drawn in the graph's latest frame, as the canvas was asked to draw them, and how strongly its lines were. */
 function recordNames() {
   const names: Drawn[] = [];
-  Object.assign(window, { names });
-  const { clearRect, fillText } = CanvasRenderingContext2D.prototype;
+  const lines: number[] = [];
+  Object.assign(window, { names, lines });
+  const { clearRect, fillText, stroke } = CanvasRenderingContext2D.prototype;
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
     names.length = 0;
+    lines.length = 0;
     clearRect.apply(this, args);
+  };
+  // The lines are stroked before any note is.
+  CanvasRenderingContext2D.prototype.stroke = function (...args: [path: Path2D]) {
+    lines.push(this.globalAlpha);
+    stroke.apply(this, args);
   };
   CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
     const half = this.measureText(text).width / 2;
@@ -21,6 +28,7 @@ function recordNames() {
   };
 }
 
+const lineStrength = (page: Page) => page.evaluate(() => (window as unknown as { lines: number[] }).lines[0]);
 const drawn = (page: Page) => page.evaluate(() => (window as unknown as { names: Drawn[] }).names);
 
 const words = ['Mitochondria', 'Krebs cycle', 'Electron transport chain', 'ATP', 'Second law of thermodynamics', 'Causes of the First World War', 'Osmosis'];
@@ -138,4 +146,31 @@ test('a note whose name has no room shows it while it is focused', async ({ tabs
   await tab.page.getByRole('list', { name: 'Notes in the graph' }).getByRole('button', { name: titleOf(i), exact: true }).focus();
 
   await expect.poll(async () => (await drawn(tab.page)).find((name) => name.text.startsWith(`${i} `))?.strength).toBe(1);
+});
+
+test('the lines stay at full strength on a graph too far out for names', async ({ tabs }) => {
+  const tab = await openGraph(tabs, 500);
+  expect(await drawn(tab.page)).toEqual([]);
+  expect(await lineStrength(tab.page)).toBe(1);
+
+  await tab.page.getByRole('button', { name: 'Zoom out' }).click();
+  await tab.page.waitForTimeout(100);
+
+  expect(await lineStrength(tab.page)).toBe(1);
+});
+
+test('the two notes of a chosen line keep their names at full strength while another note is focused', async ({ tabs }) => {
+  const tab = await openGraph(tabs, 20);
+  const line = tab.page.getByRole('list', { name: 'Connections in the graph' }).getByRole('button').first();
+  const ends = (await line.textContent())!.match(/\d+ /g)!;
+  await line.focus();
+  await tab.page.keyboard.press('Enter');
+  await expect(tab.page.getByRole('region', { name: 'Connection' })).toBeVisible();
+
+  // The last notes have no connections.
+  await tab.page.getByRole('list', { name: 'Notes in the graph' }).getByRole('button', { name: titleOf(19), exact: true }).focus();
+  await tab.page.waitForTimeout(100);
+
+  const names = await drawn(tab.page);
+  for (const end of ends) expect(names.find((name) => name.text.startsWith(end))?.strength, end).toBe(1);
 });

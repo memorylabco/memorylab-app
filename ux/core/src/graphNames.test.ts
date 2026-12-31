@@ -65,6 +65,30 @@ describe('placeNames', () => {
     for (const [i, a] of placed.entries()) for (const b of placed.slice(i + 1)) expect(touching(box(a), box(b)), `${a.id} over ${b.id}`).toBe(false);
   });
 
+  it.each([
+    ['two notes side by side at the top', [note('a', 400, 12, { width: 150, must: true }), note('b', 460, 12, { width: 150, must: true })]],
+    ['a note beside the buttons', [note('a', 720, 527, { width: 150, must: true })]],
+    ['a note bigger than the screen', [note('a', 400, 300, { radius: 310, must: true })]],
+    ['a note half off the screen', [note('a', -2, 300, { must: true }), note('b', 300, 602, { must: true })]],
+    ['a note under the buttons', [note('a', 765, 520, { width: 150, must: true })]],
+  ])('places the names that must show whole and clear of each other and the buttons: %s', (_, notes) => {
+    const buttons = { left: 744, right: 786, top: 451, bottom: 586 };
+
+    const placed = placeNames(notes, size, [buttons]);
+
+    expect(ids(placed)).toEqual(notes.map((each) => each.id));
+    for (const [i, a] of placed.entries()) {
+      expect(touching(box(a), buttons), `${a.id} under the buttons`).toBe(false);
+      expect(box(a).left >= 0 && box(a).right <= size.width && box(a).top >= 0 && box(a).bottom <= size.height, `${a.id} cut off`).toBe(true);
+      for (const b of placed.slice(i + 1)) expect(touching(box(a), box(b)), `${a.id} over ${b.id}`).toBe(false);
+    }
+  });
+
+  it('names a note half off the screen, and one too big for its name to fit above or below', () => {
+    expect(ids(placeNames([note('half', -2, 300)], size))).toEqual(['half']);
+    expect(ids(placeNames([note('big', 400, 300, { radius: 310 })], size))).toEqual(['big']);
+  });
+
   it('puts no name where the screen is covered', () => {
     const covered = [{ left: 350, right: 450, top: 306, bottom: 340 }];
 
