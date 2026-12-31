@@ -7,9 +7,11 @@ import {
   deleteDocument,
   documentsToPush,
   getDocument,
+  saveRating,
   updateDocument,
   type NewDocument,
 } from '@memorylab/storage';
+import { schedulingSettings } from '@memorylab/core';
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
 import { user } from './test/fakes';
@@ -656,6 +658,24 @@ describe('All notes', () => {
       note('never-a-deck', 'CAP theorem', { topicId: 'no-such-deck' }),
     ).then(async () => deleteDocument(await openAppDatabase(), user.id, 'gone')),
   );
+
+  test('dates and sorts a note by its last edit, not by a rating since', async () => {
+    const db = await openAppDatabase();
+    const wrote = new Date(2026, 1, 3, 9).getTime();
+    jest.setSystemTime(wrote);
+    await seed(note('rated', 'Rated since'));
+    jest.setSystemTime(new Date(2026, 1, 20, 9));
+    await seed(note('newer', 'Written since'));
+    jest.setSystemTime(new Date(2026, 2, 20, 9));
+    saveRating(db, user.id, 'rated', 'Easy', { kind: 'recall' }, schedulingSettings());
+    for (const id of ['in-deck', 'no-deck', 'lost-deck', 'never-a-deck']) deleteDocument(db, user.id, id);
+    await signedIn();
+
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    expect(await screen.findByText('3 Feb')).toBeVisible();
+    expect(screen.getAllByRole('link').map((row) => row.props.accessibilityLabel)).toEqual(['Written since', 'Rated since']);
+  });
 
   test('lists every note', async () => {
     await renderRouter('./src/app', { initialUrl: '/all-notes' });
