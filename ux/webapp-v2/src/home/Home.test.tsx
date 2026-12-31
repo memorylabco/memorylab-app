@@ -80,6 +80,29 @@ describe("Home's revision", () => {
     expect(screen.queryByRole('button', { name: /quiz/i })).toBeNull();
     expect(screen.queryByRole('link', { name: /quiz/i })).toBeNull();
   });
+
+  it.each([
+    ['on a day this week', [at(29), at(29, 20), at(30)], 'Next: 2 notes due on Sunday'],
+    ['in a week or more', [new Date(2026, 11, 20, 9)], 'Next: 1 note due on 20 December'],
+  ])('says when the next notes are due with none due tomorrow, when that is %s', async (_when, dates, said) => {
+    dates.forEach((date, n) => home.note(`n${n}`, due(date)));
+
+    await home.openHome();
+
+    const revision = region('Today’s revision');
+    expect(revision).toHaveTextContent(said);
+    expect(revision).not.toHaveTextContent('tomorrow');
+  });
+
+  it('names no next notes when none are coming up', async () => {
+    home.note('stopped', { reviewData: { repetitions: 0 } });
+
+    await home.openHome();
+
+    const revision = region('Today’s revision');
+    expect(revision).toHaveTextContent('All caught up');
+    expect(revision).not.toHaveTextContent('Next:');
+  });
 });
 
 describe("Home's revision for an account with nothing to revise yet", () => {
