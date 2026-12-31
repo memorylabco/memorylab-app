@@ -227,6 +227,9 @@ function NoteForm({
   useEffect(() => editor.setEditable(!readOnly && !mergedAway, false), [editor, readOnly, mergedAway]);
   // Edits the merge didn't take can only be copied: storage no longer holds the note.
   const copyOnly = mergedAway !== undefined && (dropped || status !== 'saved');
+  const archived = !flush && note?.contentType === 'note' && note.isArchived === true;
+  // The options menu restores it too, and a failure said before is then over.
+  if (!archived && restoreFailed) setRestoreFailed(false);
 
   return (
     <div className={flush ? 'note-embedded' : 'note-screen'}>
@@ -250,7 +253,7 @@ function NoteForm({
           )}
         </div>
         {!flush && note && <RevisionState note={note} failed={revisionFailed} />}
-        {!flush && note?.contentType === 'note' && note.isArchived === true && (
+        {archived && (
           <ArchivedNotice
             onRestore={() => {
               setRestoreFailed(false);
