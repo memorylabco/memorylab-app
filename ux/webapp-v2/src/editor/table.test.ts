@@ -175,6 +175,25 @@ describe('the keyboard in a table', () => {
     expect(editor.getMarkdown()).toBe('| War | Years |\n| --- | --- |\n| I | 241 |\n| Second |  |');
   });
 
+  it.each([
+    ['one', 'two', false, '| A | B |\n| --- | --- |\n| one | two |\n| added |  |'],
+    ['two', 'one', false, '| A | B |\n| --- | --- |\n| one | two |\n| added |  |'],
+    ['one', 'two', true, '| A | B |\n| --- | --- |\n| added | two |'],
+    ['two', 'one', true, '| A | B |\n| --- | --- |\n| added | two |'],
+  ])('goes on from the later of the cells selected from %s to %s, with Shift held: %s', async (from, to, shiftKey, saved) => {
+    const editor = await opened('| A | B |\n| --- | --- |\n| one | two |');
+    const { CellSelection } = await import('@tiptap/pm/tables');
+    const cells: Record<string, number> = {};
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'tableCell') cells[node.textContent] = pos;
+    });
+    editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cells[from]!, cells[to]!)));
+    press(editor, 'Tab', { shiftKey });
+    type(editor, 'added');
+
+    expect(editor.getMarkdown()).toBe(saved);
+  });
+
   it('leaves Tab to the browser outside a table', async () => {
     const editor = await opened(`Rome.\n\n${table}`);
     caretAt(editor, 'Rome.');
