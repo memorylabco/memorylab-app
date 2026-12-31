@@ -172,6 +172,60 @@ describe('a note edited while its change is being worked out', () => {
   });
 });
 
+describe('several changes in one turn', () => {
+  /** Has the model ask for the changes together, and gives those put to the user, and what the model is told of each. */
+  async function together(...list: [string, Record<string, unknown>][]) {
+    const threadId = await startThread();
+    reply(STREAM, calls(...list));
+    let plans: OperationAction[] = [];
+    await agent.sendMessage('Do it', threadId, {
+      onInterrupt: (payload) => {
+        if (payload.type === 'operation-review') plans = payload.plans!.map((plan) => plan.actions[0]!);
+      },
+    });
+    reply(STREAM, streamReply({ content: 'Done.' }));
+    const [, ...later] = plans;
+    await agent.resume(threadId, { approvedActions: [plans[0]!], later: later.map((action) => ({ approvedActions: [action] })) });
+    return { plans, told: ai.sent.at(-1)!.body.messages.filter((message) => message.role === 'tool').map((message) => message.content!) };
+  }
+
+  it('put only the first change of a note’s text to the user, as the next would bring it back once declined', async () => {
+    const id = krebs('Runs in the matrix.');
+
+    const { plans, told } = await together(['update_note', { id, add: { text: 'One.' } }], ['update_note', { id, add: { text: 'Two.' } }], ['update_note', { id, addTags: ['biology'] }]);
+
+    expect(plans.map((action) => action.payload)).toMatchObject([{ content: 'Runs in the matrix. One.' }, { addTags: ['biology'] }]);
+    expect(told[1]).toMatch(/^Tool error: .*one call/);
+    expect(stored(id)).toMatchObject({ content: 'Runs in the matrix. One.', tags: ['biology'] });
+  });
+
+  it('are still put to the user when another adds to a note that is gone', async () => {
+    const id = krebs('Runs in the matrix.');
+
+    const { plans, told } = await together(['update_note', { id: 'gone', add: { text: 'One.', after: 'matrix.' } }], ['update_note', { id, add: { text: 'Two.' } }]);
+
+    expect(plans.map((action) => action.payload!.id)).toEqual([id]);
+    expect(told[0]).toMatch(/^Tool error: .*not found/i);
+  });
+
+  it('are still put to the user when the words another goes after are edited as it is worked out', async () => {
+    const [a, b] = [krebs('Runs in the matrix.'), krebs('Makes ATP.')];
+    const { read } = context.storage;
+    let reads = 0;
+    context.storage.read = (async (name: string, ...args: unknown[]) => {
+      const doc = await (read as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args);
+      if (name === 'getDocument' && args[1] === a && ++reads === 1) updateDocument(db, userId!, a, { content: 'Runs elsewhere.' });
+      return doc;
+    }) as typeof read;
+
+    const { plans, told } = await together(['update_note', { id: a, add: { text: 'One.', after: 'matrix.' } }], ['update_note', { id: b, add: { text: 'Two.' } }]);
+
+    expect(plans.map((action) => action.payload!.id)).toEqual([b]);
+    expect(told[0]).toMatch(/^Tool error: .*not in the note/);
+    expect(stored(a)).toMatchObject({ content: 'Runs elsewhere.' });
+  });
+});
+
 describe('new text that leaves some of the note out', () => {
   const shorter = `${start}${added}`;
 
