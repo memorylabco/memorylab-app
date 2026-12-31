@@ -93,6 +93,7 @@ export const PageIcon = (props: IconProps) => <StrokeIcon size={18} paths={['M6 
 export const MergeIcon = (props: IconProps) => (
   <StrokeIcon paths={['M8 6l4-4 4 4', 'M12 2v10.3a4 4 0 0 1-1.2 2.9L4 22', 'M20 22l-5-5']} {...props} />
 );
+export const TagIcon = (props: IconProps) => <StrokeIcon paths={['M3 12V4h8l10 10-8 8z', 'M7.5 7.5h.01']} {...props} />;
 export const TrashIcon = (props: IconProps) => (
   <StrokeIcon paths={['M4 7h16', 'M10 11v6M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3']} {...props} />
 );

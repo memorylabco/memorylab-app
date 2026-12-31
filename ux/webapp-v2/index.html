@@ -16,6 +16,57 @@
           (choice !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       })();
+
+      // Without the app's script or style, as when a new release has just taken them away, the page would stay blank or
+      // bare. It loads again once, which gets the new release, and then says so.
+      (function () {
+        var key = 'memorylab-reloaded-at';
+        var going = false;
+        function again() {
+          try {
+            if (Date.now() - Number(sessionStorage.getItem(key)) < 60000) return false;
+            sessionStorage.setItem(key, String(Date.now()));
+          } catch (error) {
+            return false;
+          }
+          location.reload();
+          return true;
+        }
+        function say() {
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount) return;
+          root.innerHTML =
+            '<main role="alert" style="max-width:26em;margin:20vh auto;padding:0 1.5em;font:17px/1.5 system-ui,sans-serif">' +
+            '<h1 style="font-size:1.4em">Memory Lab couldn’t load</h1>' +
+            '<p>It may be being updated, or your connection may have dropped. Your notes are safe on this device.</p>' +
+            '<button type="button" style="font:inherit;padding:.5em 1em">Try again</button></main>';
+          root.querySelector('button').onclick = function () {
+            location.reload();
+          };
+        }
+        addEventListener(
+          'error',
+          function (event) {
+            var file = event.target;
+            var ours =
+              file &&
+              (file.tagName === 'SCRIPT' || file.rel === 'stylesheet') &&
+              (file.src || file.href).indexOf(location.origin + '/') === 0;
+            // Once the app is on the page, it hears of what it fetches itself.
+            if (!ours || going || document.getElementById('root')?.childElementCount) return;
+            going = again();
+            if (going) return;
+            if (file.tagName !== 'SCRIPT') {
+              // The app looks for this once it starts.
+              file.dataset.missed = '';
+              return;
+            }
+            if (document.readyState === 'loading') addEventListener('DOMContentLoaded', say);
+            else say();
+          },
+          true,
+        );
+      })();
     </script>
   </head>
   <body>
