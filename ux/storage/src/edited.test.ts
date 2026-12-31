@@ -69,6 +69,7 @@ test.each([
     { cloze: { text: '{{Mitochondria}} make ATP.' } },
     { cloze: { title: '', text: '{{Mitochondria}} make ATP.', answers: ['Mitochondria'] } },
   ],
+  ['note without tags, saved with none', { tags: undefined }, { tags: [] }],
 ])('saving again an imported %s leaves when the note was edited', (_name, imported, saved) => {
   updateDocument(db, alice, 'n1', imported);
   vi.advanceTimersByTime(60_000);
