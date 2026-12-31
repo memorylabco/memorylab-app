@@ -298,6 +298,22 @@ describe('opening v2 after an account signed out', () => {
     expect(left(id)).toHaveLength(kinds.length);
   });
 
+  it('keeps what an account writes that has just signed in again, though another that left is heard of before storage has it back', async () => {
+    const { id, browser, firebase } = await leftBehind();
+    const elsewhere = hide(id);
+    const { id: bea } = await firebase.signInWithCustomToken(firebase.issueCustomToken('bea@example.com'));
+    await browser.storage.removeAccount(bea);
+    open(browser, firebase);
+    await settle();
+
+    arriveLate(id, elsewhere);
+    await settle();
+    writeAll(bea);
+
+    expect(left(id)).toEqual([]);
+    expect(left(bea)).toHaveLength(kinds.length);
+  });
+
   it('keeps what an account wrote whose sign-in was lost without signing out', async () => {
     const browser = testStorage();
     writeAll('ada');
