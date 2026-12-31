@@ -8,6 +8,7 @@ import { authorisedFetch } from '../../auth/authorisedFetch';
 import { contentApiUrl } from '../../auth/config';
 import { Combobox } from '../../components/Combobox';
 import { Popover } from '../../components/Popover';
+import { useToast } from '../../components/Toast';
 import { useOnline } from '../../frame/frameData';
 import { titleMatches } from '../../linkPicker/notes';
 import { useQuery, useStorage } from '../../storage/StorageProvider';
@@ -26,6 +27,7 @@ type Props = {
 /** The note's applied connections, each with its type and reason, which a person can remove or add to. */
 export function NoteConnections({ userId, id, title, onFailed }: Props) {
   const storage = useStorage();
+  const removeConnection = useRemoveConnection(userId);
   const { data: listed } = useQuery('listedConnections', userId, id);
   const [open, setOpen] = useState(false);
 
@@ -49,7 +51,7 @@ export function NoteConnections({ userId, id, title, onFailed }: Props) {
             key={connection.id}
             connection={connection}
             title={title}
-            onRemove={() => write(storage.write('removeConnection', userId, connection.id))}
+            onRemove={() => write(removeConnection(connection))}
           />
         ))}
       </ul>
@@ -68,6 +70,27 @@ export function NoteConnections({ userId, id, title, onFailed }: Props) {
       </Popover>
     </section>
   );
+}
+
+/** Removes a connection and offers Undo, which puts it back as it was. Resolves once it is removed. */
+export function useRemoveConnection(userId: string) {
+  const storage = useStorage();
+  const toast = useToast();
+  const restore = (id: string) =>
+    storage
+      .write('restoreConnection', userId, id)
+      .catch(() => toast.show({ title: 'Memory Lab couldn’t bring the connection back. Try again.' }));
+  return (connection: { id: string; title: string }) =>
+    storage.write('removeConnection', userId, connection.id).then(() =>
+      toast.show({
+        title: (
+          <>
+            Removed the connection to <strong>{connection.title}</strong>
+          </>
+        ),
+        action: { label: 'Undo', onClick: () => void restore(connection.id) },
+      }),
+    );
 }
 
 /** A connection to open the note at its other end from, and to remove; `title` is the note at this end. */
