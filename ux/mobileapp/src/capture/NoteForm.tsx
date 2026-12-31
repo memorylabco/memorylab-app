@@ -15,9 +15,9 @@ import { aiMode, type NoteFields } from '@memorylab/storage';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { CardEditor, type CardKind } from './CardEditor';
-import { suggestForCapture, type CaptureInput } from './captureSuggest';
+import { suggestForCapture } from './captureSuggest';
 import { canSave, hasWriting, noteFields, withTag, type NoteDraft } from './draft';
-import { linkedNotes, MIN_WORDS, noteWords } from './linkSuggestions';
+import { linkedNotes } from './linkSuggestions';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
 import { useAiGate, useAskOnPause } from './useAskOnPause';
@@ -38,9 +38,7 @@ type Props = {
   onClose(): void;
   /** Shown below the cards, such as an existing note's archive and delete. */
   footer?: ReactNode;
-  /** Drafts a card from the note while online, and says when AI is off. */
-  drafts?: boolean;
-  /** Files a new note in a deck and tags it as the AI suggests while online, asking first under Copilot, and suggests links. */
+  /** Files a new note in a deck and tags it as the AI suggests while online, asking first under Copilot, suggests links, and says when AI is off. */
   suggestions?: boolean;
   /** Asks Discard or Keep editing before the screen closes with text or a card written, except by saving. */
   askToDiscard?: boolean;
@@ -56,7 +54,6 @@ export function NoteForm({
   onSave,
   onClose,
   footer,
-  drafts = false,
   suggestions = false,
   askToDiscard = false,
 }: Props) {
@@ -65,7 +62,7 @@ export function NoteForm({
   const editor = useRef<NoteEditorHandle>(null);
   const aboveKeyboard = useKeyboardLift();
   const [draft, setDraft] = useState(initial);
-  const gate = useAiGate(drafts || suggestions);
+  const gate = useAiGate(suggestions);
   const links = useLinkSuggestions(suggestions && gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
   const unlinked = links.filter((note) => !linked.some((link) => link.id === note.id));
@@ -103,9 +100,9 @@ export function NoteForm({
     setDeckChosen(true);
   };
 
-  const ask = (kind: CaptureInput['kind'], note: { title: string; content: string }, signal: AbortSignal) =>
-    suggestForCapture(auth.authorizedFetch, { noteId, kind, ...note, decks, tags: knownTags }, signal);
-  const { answer: suggested, current } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, (note, signal) => ask(null, note, signal));
+  const { answer: suggested, current } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, (note, signal) =>
+    suggestForCapture(auth.authorizedFetch, { noteId, ...note, decks, tags: knownTags }, signal),
+  );
   const filing = suggested
     ? fileNewNote({
         mode,
@@ -136,10 +133,6 @@ export function NoteForm({
   useEffect(() => {
     if (current && filing && (filing.apply.deckId !== undefined || filing.apply.tags.length > 0)) file(filing.apply);
   }, [suggested, mode, current]);
-  const draftCard =
-    drafts && gate.allowed && noteWords(draft.title, draft.content).length >= MIN_WORDS
-      ? async (kind: CardKind, signal: AbortSignal) => (await ask(kind, { title: draft.title, content: draft.content }, signal))[kind]
-      : undefined;
   const addTag = (tag: string) => {
     update({ tags: withTag(draft.tags, tag) });
     setTypingTag(null);
@@ -196,7 +189,7 @@ export function NoteForm({
             <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: colors.chip }]}>
               <OfflineIcon color={colors.ink} />
               <Text style={[styles.offlineText, { color: colors.ink }]}>
-                <Text style={styles.offlineLead}>Offline.</Text> AI drafting is off. Your card saves on this phone and syncs
+                <Text style={styles.offlineLead}>Offline.</Text> AI suggestions are off. Your note saves on this phone and syncs
                 when you’re back online.
               </Text>
             </View>
@@ -397,7 +390,6 @@ export function NoteForm({
               kinds={draft[card] ? [card] : missing}
               flashcard={draft.flashcard}
               cloze={draft.cloze}
-              draft={draftCard}
               dictation={dictation}
               onDictationTarget={onDictationTarget}
               onWritten={setCardWritten}

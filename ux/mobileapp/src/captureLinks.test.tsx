@@ -224,7 +224,7 @@ test('offline, capture shows the banner and asks nothing, then nothing for that 
   await openCapture();
 
   expect(
-    await screen.findByText('Offline. AI drafting is off. Your card saves on this phone and syncs when you’re back online.'),
+    await screen.findByText('Offline. AI suggestions are off. Your note saves on this phone and syncs when you’re back online.'),
   ).toBeVisible();
   await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
   await type('Mitochondria have two membranes.');

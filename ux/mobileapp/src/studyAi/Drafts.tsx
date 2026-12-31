@@ -55,7 +55,6 @@ export function Drafts({ drafts, replaced, ai, beforeEdit }: Props) {
           <NoteForm
             heading="New note"
             initial={noteDraftOf(editing)}
-            drafts
             suggestions
             decks={stored.decks}
             knownTags={stored.tags}

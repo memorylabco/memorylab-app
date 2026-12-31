@@ -1,13 +1,10 @@
 import { stripNoteLinks } from '@memorylab/core';
 
-import type { Cloze, Flashcard } from './draft';
-
-export type CaptureSuggestion = { flashcard: Flashcard | null; cloze: Cloze | null; deckId: string | null; tags: string[] };
+export type CaptureSuggestion = { deckId: string | null; tags: string[] };
 
 export type CaptureInput = {
   /** The note's id, which leaves it out of the notes its deck is picked from. */
   noteId?: string;
-  kind: 'flashcard' | 'cloze' | null;
   title: string;
   content: string;
   decks: { id: string; title: string }[];
@@ -20,7 +17,7 @@ const isString = (value: unknown): value is string => typeof value === 'string';
 
 const titled = (title: string) => (title.trim() ? title : 'Untitled deck');
 
-/** Asks the content API's capture-suggest preset for a card, a deck and tags for the note. */
+/** Asks the content API's capture-suggest preset for a deck and tags for the note, and for no card. */
 export async function suggestForCapture(fetch: Fetch, input: CaptureInput, signal: AbortSignal): Promise<CaptureSuggestion> {
   const response = await fetch('/ai/completion', {
     method: 'POST',
@@ -38,14 +35,8 @@ export async function suggestForCapture(fetch: Fetch, input: CaptureInput, signa
   });
   if (!response.ok) throw new Error(`capture-suggest failed with ${response.status}`);
   const { text } = (await response.json()) as { text?: unknown };
-  const reply = JSON.parse(isString(text) ? text : 'null') as Record<string, any> | null;
-  const { flashcard, cloze } = reply ?? {};
+  const reply = JSON.parse(isString(text) ? text : 'null') as Record<string, unknown> | null;
   return {
-    flashcard:
-      isString(flashcard?.front) && isString(flashcard?.back)
-        ? { front: flashcard.front, back: flashcard.back, hint: isString(flashcard.hint) ? flashcard.hint : '' }
-        : null,
-    cloze: isString(cloze?.text) ? { title: isString(cloze.title) ? cloze.title : '', text: cloze.text } : null,
     deckId: isString(reply?.deckId) ? reply.deckId : null,
     tags: Array.isArray(reply?.tags) ? reply.tags.filter(isString) : [],
   };
