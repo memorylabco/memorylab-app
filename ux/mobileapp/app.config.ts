@@ -21,7 +21,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       {
         action: 'VIEW',
         autoVerify: true,
-        data: [{ scheme: 'https', host }],
+        // Firebase serves its web sign-in pages on the same host.
+        data: [{ scheme: 'https', host, pathPrefix: '/__/auth/links' }],
         category: ['BROWSABLE', 'DEFAULT'],
       },
     ];
