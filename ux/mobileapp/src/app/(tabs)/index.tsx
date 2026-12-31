@@ -10,6 +10,7 @@ import type { Database } from '@memorylab/storage';
 import { FlameIcon, LogoMark, SearchIcon } from '@/components/icons';
 import { phoneTabBarHeight } from '@/components/TabBar';
 import { plural } from '@/decks/library';
+import { ConnectsToReading } from '@/home/ConnectsToReading';
 import { greeting, longDate, readHome, weekFromMonday, type HomeDeck } from '@/home/home';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
@@ -74,6 +75,7 @@ export default function HomeScreen() {
           colors={colors}
           onStart={() => router.navigate('/revise')}
         />
+        <ConnectsToReading />
         <View style={styles.section}>
           <View style={styles.sectionTop}>
             <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.ink }]}>
