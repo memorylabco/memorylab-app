@@ -10,7 +10,7 @@ import { noteTitle } from '../../linkPicker/notes';
 import { useQuery } from '../../storage/StorageProvider';
 import { NoteLinkIcon } from '../toolbarIcons';
 import { CardForm } from './CardForm';
-import { DeckChoices, deckChoices, Swatch, TagChoices, ungrouped, type DeckChoice } from './choices';
+import { archivedChoice, DeckChoices, deckChoices, Swatch, TagChoices, ungrouped, type DeckChoice } from './choices';
 import { CardText } from './CardText';
 import { clozeOf, flashcardOf, sameTag, storedCard, tagsOf, withTag, type CardKind } from './fields';
 import type { PanelSuggestions } from './suggestions';
@@ -37,9 +37,10 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
   const { note, change, failed } = useNoteDetails(userId, id);
   const [connectionFailed, setConnectionFailed] = useState(false);
   const { data: decks } = useQuery('decks', userId);
+  const { data: archivedDecks } = useQuery('archivedDecks', userId);
   const { data: topics } = useQuery('topics', userId);
   const { data: knownTags } = useQuery('tags', userId);
-  const ready = decks && topics && knownTags && (note || isNew);
+  const ready = decks && archivedDecks && topics && knownTags && (note || isNew);
   const disabled = !note;
   const shown = online ? suggestions : undefined;
   const choices = decks && topics ? deckChoices(decks, topics) : [];
@@ -71,7 +72,7 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
             </h2>
             <div className="note-panel-field">
               <span className="note-panel-label">Deck</span>
-              <DeckPicker note={note} newDeckId={deckId} choices={choices} disabled={disabled} change={change} onChosen={filing.chooseDeck} />
+              <DeckPicker note={note} newDeckId={deckId} choices={choices} archivedDecks={archivedDecks} disabled={disabled} change={change} onChosen={filing.chooseDeck} />
               {askedDeck && (
                 <Ask
                   question={`Add to ${askedDeck.title}?`}
@@ -238,6 +239,7 @@ function DeckPicker({
   note,
   newDeckId,
   choices,
+  archivedDecks,
   disabled,
   change,
   onChosen,
@@ -245,13 +247,18 @@ function DeckPicker({
   note: ContentDocument | undefined;
   newDeckId: string | undefined;
   choices: DeckChoice[];
+  /** Not offered to move to, but shown as the note's deck while it is in one. */
+  archivedDecks: ContentDocument[];
   disabled: boolean;
   change: Change;
   onChosen: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const deckId = note ? note.topicId : newDeckId;
-  const current = choices.find((choice) => choice.id !== null && choice.id === deckId) ?? ungrouped;
+  const archived = archivedDecks.find((deck) => deck.id === deckId);
+  const current =
+    choices.find((choice) => choice.id !== null && choice.id === deckId) ??
+    (archived ? archivedChoice(archived) : ungrouped);
 
   return (
     <div className="note-deck-row">

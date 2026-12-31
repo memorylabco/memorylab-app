@@ -24,6 +24,13 @@ export function deckChoices(decks: ContentDocument[], topics: ContentDocument[])
   ];
 }
 
+/** An archived deck, which no note is moved to, as the deck a note is in. */
+export const archivedChoice = (deck: ContentDocument): DeckChoice => ({
+  id: deck.id,
+  title: `${titleOf(deck)} (archived)`,
+  color: deckColor(deck),
+});
+
 export function Swatch({ color }: { color?: string }) {
   return (
     <span className="note-deck-swatch" style={color ? { backgroundColor: color } : undefined} aria-hidden="true" />
