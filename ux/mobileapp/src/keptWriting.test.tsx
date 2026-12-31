@@ -148,6 +148,20 @@ describe('a new note, once the app is closed half-way', () => {
     expect(editorText()).toBe('Two membranes');
   });
 
+  test.each([
+    ['another deck', '/capture?deck=d-cell', 'Cell Biology'],
+    ['no deck', '/capture', 'Ungrouped'],
+  ])('comes back in the deck it was in, %s, when New note is opened from a deck', async (_, from, deck) => {
+    await openForm(from);
+    await type('Title', 'Mitochondria');
+    await killApp(db);
+
+    await openForm('/capture?deck=d-gen');
+
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria');
+    expect(screen.getByRole('button', { name: `Deck: ${deck}` })).toBeVisible();
+  });
+
   test('comes back in no deck when its deck was deleted since', async () => {
     await openForm('/capture');
     await type('Title', 'Mitochondria');
