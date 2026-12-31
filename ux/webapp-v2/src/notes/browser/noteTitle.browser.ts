@@ -1,3 +1,5 @@
+import type { Locator } from '@playwright/test';
+
 import { expect, test, type AppTab } from '../../storage/browser/fixtures';
 
 const newNote = (tab: AppTab) => tab.page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'New note' });
@@ -32,4 +34,49 @@ test('Enter in the title of a saved note goes to the start of its text', async (
   await tab.page.keyboard.type('\nTo be: ');
 
   await expect(tab.editor.getByRole('listitem').first()).toHaveText('To be: ser');
+});
+
+const long =
+  'Mitochondria make ATP by chemiosmosis: how the proton gradient across the inner membrane drives ATP synthase, and why uncouplers such as thermogenin release the energy as heat instead';
+const oneWord = 'Donaudampfschifffahrtselektrizitatenhauptbetriebswerkbauunterbeamtengesellschaft';
+
+/** How far the title's text runs past the edges of its field, across and down. */
+const hidden = (title: Locator) =>
+  title.evaluate((field) => ({ across: field.scrollWidth - field.clientWidth, down: field.scrollHeight - field.clientHeight }));
+
+const showsAllOf = async (title: Locator) => {
+  for (const width of [1280, 1000, 800, 390]) {
+    await title.page().setViewportSize({ width, height: 800 });
+    await expect.poll(() => hidden(title), { message: `at ${width} pixels` }).toEqual({ across: 0, down: 0 });
+  }
+};
+
+test('a long note title shows whole at every width, while it is written and when it is opened', async ({ tabs }) => {
+  const tab = await tabs.openApp('/notes/new');
+  await tab.holds();
+  await tab.title.click();
+  const oneLine = (await tab.title.boundingBox())!.height;
+
+  await tab.page.keyboard.type(long);
+  await showsAllOf(tab.title);
+  await expect.poll(() => tab.path()).not.toBe('/notes/new');
+  await expect(tab.status).toHaveText(/^Saved/);
+
+  const again = await tabs.openApp(await tab.path());
+  await expect(again.title).toHaveValue(long);
+  await showsAllOf(again.title);
+
+  await again.title.fill('Short');
+  await expect.poll(async () => (await again.title.boundingBox())!.height).toBe(oneLine);
+  await again.title.fill(oneWord);
+  await showsAllOf(again.title);
+});
+
+test('a long page title shows whole at every width', async ({ tabs }) => {
+  const tab = await tabs.openApp('/pages/p1');
+  await tab.write('createDocument', { id: 'p1', userId: 'alice', contentType: 'page', title: long, content: { type: 'doc', content: [{ type: 'paragraph' }] } });
+
+  const title = tab.page.getByRole('textbox', { name: 'Page title' });
+  await expect(title).toHaveValue(long);
+  await showsAllOf(title);
 });
