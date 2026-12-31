@@ -15,7 +15,7 @@ import { MergeOffer } from '@/notes/MergeOffer';
 import { NoteActions } from '@/notes/NoteActions';
 import { NoteConnections } from '@/notes/NoteConnections';
 import { titleOf } from '@/notes/notes';
-import { isRevising } from '@memorylab/core';
+import { isRevising, nextReview } from '@memorylab/core';
 import {
   archiveNote,
   deleteDocument,
@@ -27,6 +27,7 @@ import {
   stopRevising,
   type Database,
 } from '@memorylab/storage';
+import { useToday } from '@/revise/useToday';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { forgetWriting, notePlace } from '@/writing/keptWriting';
@@ -37,6 +38,7 @@ export default function NoteScreen() {
   const write = useWrite();
   // The button a restore was pressed on, which says beside it how it went.
   const [restored, setRestored] = useState<{ by: 'notice' | 'actions'; failed: boolean } | null>(null);
+  const today = useToday();
   const stored = useContent(
     useCallback(
       (db: Database, userId: string) => {
@@ -119,6 +121,7 @@ export default function NoteScreen() {
             <NoteActions
               title={typeof last.note.title === 'string' ? last.note.title : ''}
               revising={isRevising(last.note)}
+              review={nextReview(last.note, today, last.deck?.archived === true)}
               onRevising={(revising) =>
                 write((db, userId) => (revising ? resumeRevising(db, userId, id) : stopRevising(db, userId, id)))
               }

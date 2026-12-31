@@ -10,6 +10,8 @@ import { fonts, useColors } from '@/theme';
 type Props = {
   title: string;
   revising: boolean;
+  /** When the note next comes up, or why it doesn't. */
+  review?: string;
   onRevising(revising: boolean): void;
   archived: boolean;
   /** Where the note went, once it was restored here. */
@@ -28,10 +30,11 @@ const couldNot = {
 
 type Action = keyof typeof couldNot;
 
-export function NoteActions({ title, revising, onRevising, archived, restored, onArchived, onDelete }: Props) {
+export function NoteActions({ title, revising, review, onRevising, archived, restored, onArchived, onDelete }: Props) {
   const colors = useColors();
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState<Action | null>(null);
+  const detail = review ?? (revising ? undefined : 'Not in revision');
   const toggle = revising ? 'stop' : 'resume';
   const file = archived ? 'restore' : 'archive';
   const fileLabel = archived ? 'Restore note' : 'Archive note';
@@ -55,15 +58,14 @@ export function NoteActions({ title, revising, onRevising, archived, restored, o
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={revising ? 'Stop revising' : 'Resume revising'}
+        accessibilityValue={{ text: detail }}
         onPress={() => attempt(toggle, () => onRevising(!revising))}
         style={[styles.item, { backgroundColor: colors.card, borderColor: colors.border }]}
       >
         <ReviseIcon color={colors.ink} size={20} />
         <View style={styles.text}>
           <Text style={[styles.label, { color: colors.ink }]}>{revising ? 'Stop revising' : 'Resume revising'}</Text>
-          {!revising && (
-            <Text style={[styles.detail, { color: colors.secondary }]}>Not in revision</Text>
-          )}
+          {detail && <Text style={[styles.detail, { color: colors.secondary }]}>{detail}</Text>}
         </View>
       </Pressable>
       {failure(toggle)}

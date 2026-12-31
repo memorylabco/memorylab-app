@@ -599,6 +599,8 @@ export type AgentReply = { tokens?: string[]; toolCalls?: ToolCall[]; until?: Pr
 
 export const network = {
   offline: false,
+  // What the phone is connected by while it isn't offline.
+  transport: 'WIFI' as 'WIFI' | 'CELLULAR',
   // A test can hold the phone's answers to reads of the network's state until it resolves this promise.
   stateHeld: undefined as Promise<void> | undefined,
   requests: [] as Request[],
@@ -632,23 +634,34 @@ export const network = {
 
 // --- expo-network --------------------------------------------------------------
 
-const connectivityListeners = new Set<(state: { isConnected: boolean; isInternetReachable: boolean }) => void>();
+type NetworkState = { isConnected: boolean; isInternetReachable: boolean; type: string };
 
-const connectivity = () => ({ isConnected: !network.offline, isInternetReachable: !network.offline });
+const connectivityListeners = new Set<(state: NetworkState) => void>();
+
+const connectivity = (): NetworkState => ({
+  isConnected: !network.offline,
+  isInternetReachable: !network.offline,
+  type: network.offline ? 'NONE' : network.transport,
+});
 
 /** Turns the phone's network off or on, as the user would, and tells the app. */
 export function setOffline(offline: boolean) {
   network.offline = offline;
+  reportConnectivity();
+}
+
+/** Tells the app of the network as it is, as Android also does when only the signal has changed. */
+export function reportConnectivity() {
   for (const listener of connectivityListeners) listener(connectivity());
 }
 
 export const fakeNetwork = {
-  NetworkStateType: { NONE: 'NONE', WIFI: 'WIFI' },
+  NetworkStateType: { NONE: 'NONE', WIFI: 'WIFI', CELLULAR: 'CELLULAR' },
   getNetworkStateAsync: async () => {
     await network.stateHeld;
-    return { ...connectivity(), type: network.offline ? 'NONE' : 'WIFI' };
+    return connectivity();
   },
-  addNetworkStateListener(listener: (state: { isConnected: boolean; isInternetReachable: boolean }) => void) {
+  addNetworkStateListener(listener: (state: NetworkState) => void) {
     connectivityListeners.add(listener);
     return { remove: () => connectivityListeners.delete(listener) };
   },
@@ -854,6 +867,7 @@ export function resetFakes() {
   apple.cancels = false;
   apple.hashedNonce = undefined;
   network.offline = false;
+  network.transport = 'WIFI';
   network.stateHeld = undefined;
   network.requests = [];
   network.unexpected = [];

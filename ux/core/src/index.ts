@@ -18,6 +18,8 @@ export { stripNoteLinks, type NoteRef } from './noteLinks';
 export * from './deckColors';
 export { pickExercise, type Exercise, type ExerciseKind } from './exercises';
 export { byDueDate } from './reviewOrder';
+export { localDays, months, shortDate } from './days';
+export { nextReview } from './nextReview';
 export { isRevising } from './revising';
 export * from './reviewDays';
 export * from './reviewLog';

@@ -26,12 +26,15 @@ export function textOf(note: ContentDocument): string {
   return typeof note.content === 'string' ? plainText(note.content) : '';
 }
 
-export function cardsLabel(note: ContentDocument): string {
-  const cards = [];
-  if (note.flashcard?.front || note.flashcard?.back) cards.push('Flashcard');
-  if (note.cloze?.text) cards.push('Cloze');
-  return cards.length ? cards.join(' · ') : 'No cards yet';
+/** The kinds of card a note has. Clearing a card's text can leave it stored, empty. */
+export function cardKinds(note: ContentDocument): string[] {
+  const kinds = [];
+  if (note.flashcard?.front || note.flashcard?.back) kinds.push('Flashcard');
+  if (note.cloze?.text) kinds.push('Cloze');
+  return kinds;
 }
+
+export const cardsLabel = (note: ContentDocument) => cardKinds(note).join(' · ') || 'No cards yet';
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
