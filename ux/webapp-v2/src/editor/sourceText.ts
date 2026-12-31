@@ -71,6 +71,26 @@ const tableContent = (table: HTMLElement, schema: Schema) => {
   return rows.length ? Fragment.from(schema.text(markdownTable(rows))) : Fragment.empty;
 };
 
+/** Reads a table pasted from a page or a document as the text of a block, in markdown. */
+export const pastedTable = (attrs: Record<string, unknown> | null = null) => ({
+  tag: 'table',
+  getAttrs: () => attrs,
+  getContent: (table: globalThis.Node, schema: Schema) => tableContent(table as HTMLElement, schema),
+});
+
+/** Keeps a table pasted at either end of what is pasted a block of its own, not joined to the text around it. */
+export const tablesStayBlocks = (isTable: (node: ProseMirrorNode) => boolean) =>
+  new Plugin({
+    props: {
+      transformPasted: ({ content, openStart, openEnd }) =>
+        new Slice(
+          content,
+          content.firstChild && isTable(content.firstChild) ? 0 : openStart,
+          content.lastChild && isTable(content.lastChild) ? 0 : openEnd,
+        ),
+    },
+  });
+
 /** A table or a link's definition, which the note editor shows and saves as the markdown it was written in. */
 export const MarkdownSource = Node.create({
   name: 'markdownSource',
@@ -81,22 +101,10 @@ export const MarkdownSource = Node.create({
   defining: true,
   parseHTML: () => [
     { tag: 'p[data-markdown-source]', preserveWhitespace: 'full' },
-    // A table pasted from a page or a document.
-    { tag: 'table', getContent: (table, schema) => tableContent(table as HTMLElement, schema) },
+    pastedTable(),
   ],
   renderHTML: () => ['p', { 'data-markdown-source': '' }, 0],
-  // A table pasted at either end of what is pasted stays a block of its own, not joined to the text around it.
-  addProseMirrorPlugins: () => [
-    new Plugin({
-      props: {
-        transformPasted: (slice) => {
-          const isSource = (node: ProseMirrorNode | null) => node?.type.name === 'markdownSource';
-          const { content } = slice;
-          return new Slice(content, isSource(content.firstChild) ? 0 : slice.openStart, isSource(content.lastChild) ? 0 : slice.openEnd);
-        },
-      },
-    }),
-  ],
+  addProseMirrorPlugins: () => [tablesStayBlocks((node) => node.type.name === 'markdownSource')],
   markdownTokenName: 'table',
   parseMarkdown: asSource,
   renderMarkdown: (node, helpers) => helpers.renderChildren(node.content ?? []),
