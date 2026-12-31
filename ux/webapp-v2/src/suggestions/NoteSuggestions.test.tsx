@@ -500,7 +500,14 @@ describe('a new note you leave before it is filed', () => {
     expect(ai.sent).toHaveLength(1);
   });
 
-  it('is asked about again when its first ask was dropped for text since undone', async () => {
+  /** Makes a substantial change to the note and takes it back, before a pause. */
+  const changeAndUndo = () => {
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    fireEvent.change(title, { target: { value: `Mitochondria${more}` } });
+    fireEvent.change(title, { target: { value: 'Mitochondria' } });
+  };
+
+  it('is asked about again when its first ask was dropped for a change since undone', async () => {
     const user = setup();
     const { app, ai, cells, newNote } = autopilot();
     const release = ai.hold();
@@ -509,20 +516,35 @@ describe('a new note you leave before it is filed', () => {
     await pause(aPause);
     await waitFor(() => expect(ai.sent).toHaveLength(1));
     const noteId = id();
-    const body = await screen.findByRole('textbox', { name: 'Note' });
-    await user.click(body);
-    putCaretAtEnd(body.lastElementChild ?? body);
-    await user.paste(more);
-    await waitFor(() => expect(body).toHaveTextContent('chloroplast'));
-    fireEvent.keyDown(body, { key: 'z', code: 'KeyZ', ctrlKey: true });
-    await waitFor(() => expect(body).not.toHaveTextContent('chloroplast'));
+    changeAndUndo();
     release();
 
     await leave(user);
 
     await waitFor(() => expect(app.stored(noteId)?.topicId).toBe(cells));
     expect(ai.sent).toHaveLength(2);
-    expect(ai.sent[1]!.content).toBe('Mitochondria have two membranes and cristae.');
+    expect(ai.sent[1]).toMatchObject({ title: 'Mitochondria', content: 'Mitochondria have two membranes and cristae.' });
+  });
+
+  it.each([
+    ['answered', undefined],
+    ['failed', 502],
+  ])('is not asked about again when its first ask %s before a change since undone', async (_how, fail) => {
+    const user = setup();
+    const { app, ai, cells, newNote } = autopilot();
+    ai.fail = fail;
+    const { id } = newNote();
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(ai.sent).toHaveLength(1));
+    await pause(typingGap);
+    if (!fail) await waitFor(() => expect(app.stored(id())?.topicId).toBe(cells));
+    changeAndUndo();
+
+    await leave(user);
+    await pause(aPause);
+
+    expect(ai.sent).toHaveLength(1);
   });
 
   it('is not filed or asked about under Copilot', async () => {

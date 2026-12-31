@@ -66,7 +66,8 @@ export function useAskOnPause<T>(
 
   // A reply about text since rewritten, or sent before the connection went, speaks for nothing on screen.
   useEffect(() => {
-    if (!allowed || (asked.current && changedSubstantially(asked.current.words, words))) asked.current?.controller.abort();
+    const last = asked.current;
+    if (last && !last.answered && (!allowed || changedSubstantially(last.words, words))) last.controller.abort();
   }, [allowed, words]);
 
   useEffect(() => {
