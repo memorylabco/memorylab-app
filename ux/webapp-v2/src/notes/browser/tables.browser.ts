@@ -70,7 +70,7 @@ test('undo gives a pasted table and an edited cell back as they were', async ({ 
 
   await note.getByRole('cell', { name: '264' }).click();
   await page.keyboard.type('!');
-  await expect.poll(() => saved(tab)).toContain('264');
+  await expect.poll(() => saved(tab)).toContain('264!');
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => saved(tab)).toBe(`Rome fought.\n\n${table}`);
 });

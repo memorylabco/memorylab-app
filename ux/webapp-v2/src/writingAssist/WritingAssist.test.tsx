@@ -914,6 +914,41 @@ describe('a table in a rewritten selection', () => {
     await waitFor(() => expect(app.document('n1')?.content).toBe(wars.replace('| First |', `| ${cell} |`)), saved);
   }, 15000);
 
+  it('is asked about whole when cells are selected by dragging', async () => {
+    const app = open('/notes/n1', aNote(wars), () => table.replace('First', 'I'));
+    const body = (await noteEditor()) as HTMLElement & { editor: Editor };
+    const { editor } = body;
+    const cells: number[] = [];
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'tableCell') cells.push(pos);
+    });
+    const { CellSelection } = await import('@tiptap/pm/tables');
+    act(() => editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cells[0]!, cells[1]!))));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    await waitFor(() => expect(app.ai.sent.at(-1)?.selected).toBe(table));
+    await user.click(await within(await prompt()).findByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(wars.replace('First', 'I')), saved);
+  }, 15000);
+
+  it.each([
+    ['repeats it', (text: string) => text, null, (text: string) => text],
+    ['renames a column', (text: string) => text.replace('Source', 'From'), null, (text: string) => text.replace('Source', 'From')],
+    ['drops a row', (text: string) => text.replace('\n| Second | here |', ''), 'Leaves out the link to here.', (text: string) => text.replace('\n| Second | [here](https://y.org) |', '')],
+  ])('keeps its own links and how its columns are aligned when the answer %s, and says which links it leaves out', async (_, answered, says, kept) => {
+    const linked = '| War | Source |\n| --- | ---: |\n| First | [here](https://x.org) |\n| Second | [here](https://y.org) |';
+    const plain = '| War | Source |\n| --- | --- |\n| First | here |\n| Second | here |';
+    const { app, user } = await rewrite(`Rome.\n\n${linked}\n\nEnd.`, `Rome!\n\n${answered(plain)}\n\nEnd.`, (body) => selectAcross(body, 'Rome.', 'End.'));
+
+    if (says) expect(within(await prompt()).getByText(says)).toBeInTheDocument();
+    else expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(`Rome!\n\n${kept(linked)}\n\nEnd.`), saved);
+  }, 15000);
+
   it('is asked about whole when the selection goes from one cell to another, and keeps the formatting of cells the answer keeps', async () => {
     const formatted = wars.replace('| First |', '| **First** |');
     const { app, user } = await rewrite(formatted, table.replace('264-241', '264'), (body) => selectAcross(body, 'Years', 'First'));

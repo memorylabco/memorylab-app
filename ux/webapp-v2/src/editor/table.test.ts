@@ -65,6 +65,8 @@ describe('a markdown table in a note', () => {
     ['with a short row', '| War | Years |\n| --- | --- |\n| First |'],
     ['with formatting, links and escapes', '| **War** | [Years](https://a.org) |\n| --- | --- |\n| a \\| b | 2 \\* 3 |'],
     ['with a link to a note', '| War | Note |\n| --- | --- |\n| First | [[n2\\|Rome]] |'],
+    ['with a link whose address is below it', '|A|B|\n|-|-:|\n| [here][ref] | b |\n\n[ref]: https://x.org'],
+    ['with signs and an address between angle brackets', '| A<B | C>D |\n| --- | --- |\n| <https://x.org> | <a@x.org> |'],
     ['in a list', '1. Wars\n\n   | War | Years |\n   | --- | --- |\n   | First | 264 |'],
     ['in a quote', '> | War | Years |\n> | --- | --- |\n> | First | 264 |'],
   ])('is saved as it was written after an edit elsewhere, %s', async (_, markdown) => {
@@ -78,6 +80,7 @@ describe('a markdown table in a note', () => {
 
   it.each([
     ['a row with more cells than its header', '| War | Years |\n| --- | --- |\n| First | 264 | lost |'],
+    ['a cell after an escaped backslash and a bar', '| War | Years |\n| --- | --- |\n| First\\\\|264|lost |'],
     ['a line break in a cell', '| War | Years |\n| --- | --- |\n| First | 264<br>241 |'],
     ['a list in a cell', '| War | Years |\n| --- | --- |\n| First | <ul><li>264</li></ul> |'],
   ])('stays as its text, unchanged, with %s', async (_, markdown) => {
@@ -141,6 +144,18 @@ describe('a cell', () => {
     editor.view.pasteHTML('<table><tr><td>Second</td><td>218</td></tr></table>', new Event('paste') as ClipboardEvent);
 
     expect(editor.getMarkdown()).toBe('| War | Years |\n| --- | --- |\n| Second | 218 |');
+  });
+});
+
+describe('text copied from a cell', () => {
+  it('takes nothing of the rest of its table to the clipboard', async () => {
+    const editor = await opened('| War | Years |\n| --- | --- |\n| First | secret |');
+    caretAt(editor, 'First', 0);
+    const { from } = editor.state.selection;
+    const { dom } = editor.view.serializeForClipboard(editor.state.doc.slice(from, from + 'First'.length, true));
+
+    expect(dom.innerHTML).toContain('First');
+    expect(dom.innerHTML).not.toContain('secret');
   });
 });
 
