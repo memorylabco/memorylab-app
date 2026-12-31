@@ -240,6 +240,7 @@ function NoteForm({
   return (
     <div className={flush ? 'note-embedded' : 'note-screen'}>
       <div className="note-column">
+        {!flush && <h1 className="ml-visually-hidden">{title.trim() || (isNew ? 'New note' : 'Untitled note')}</h1>}
         <div className="note-tools">
           <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} disabled={mergedAway !== undefined} />
           <span className="note-tools-gap" />

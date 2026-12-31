@@ -312,6 +312,7 @@ function PageForm({
   return (
     <div className="note-screen page-screen">
       <div className="note-column">
+        <h1 className="ml-visually-hidden">{title.trim() || 'Untitled page'}</h1>
         <div className="page-head">
           <span className="page-meta">
             {parent && (

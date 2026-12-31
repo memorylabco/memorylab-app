@@ -75,6 +75,7 @@ export function Frame({ data }: { data: FrameData }) {
   if (shownOver !== null && !(sidebarGivesWay && shownOver === visit)) setShownOver(null);
   const hideRef = useRef<HTMLButtonElement>(null);
   const showRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const focusToggle = useRef(false);
   const overRef = useRef<HTMLDivElement>(null);
   const focusedBefore = useRef<Element | null>(null);
@@ -161,6 +162,17 @@ export function Frame({ data }: { data: FrameData }) {
 
   const frame = (
     <div className="frame">
+      <a
+        href="#main"
+        className="frame-skip"
+        onClick={(event) => {
+          // Followed, the link would be a visit of its own to go Back from.
+          event.preventDefault();
+          mainRef.current?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       {docked && <div className="frame-sidebar">{sidebar}</div>}
       <BaseDialog.Root open={over} onOpenChange={(open) => !open && setShownOver(null)}>
         <BaseDialog.Portal>
@@ -187,7 +199,7 @@ export function Frame({ data }: { data: FrameData }) {
           }}
         />
         <div className="frame-body">
-          <main className="frame-main">
+          <main ref={mainRef} id="main" tabIndex={-1} className="frame-main">
             <Outlet />
           </main>
           {studyAIOpen && (
