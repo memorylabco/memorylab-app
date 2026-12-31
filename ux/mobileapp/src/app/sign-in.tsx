@@ -40,7 +40,7 @@ export default function SignInScreen() {
           <Text accessibilityRole="header" style={styles.title}>
             {'Capture it once.\nRemember it for good.'}
           </Text>
-          <Text style={styles.text}>Write notes, turn them into cards, and revise them at the right time.</Text>
+          <Text style={styles.text}>Write down what you learn. Memory Lab connects it, and brings it back before you forget it.</Text>
         </View>
       </View>
       <View style={styles.actions}>
