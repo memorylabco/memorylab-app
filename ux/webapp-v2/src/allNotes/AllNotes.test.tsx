@@ -211,6 +211,20 @@ describe("All notes' tag filter", () => {
     expect(await within(await table()).findByText('Nothing with #shelved matches “sleep”')).toBeInTheDocument();
   });
 
+  it('keeps the text typed when the tag already picked is picked again', async () => {
+    const user = userEvent.setup();
+    seedTags().open('/notes?tag=exam');
+    await user.type(await screen.findByRole('searchbox', { name: 'Filter notes' }), 'glyc');
+    await waitFor(async () => expect(await rowTitles()).toEqual(['Glycolysis']));
+
+    await user.click(await filterButton('Filter by tag: exam'));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Filter by tag' })).getByRole('option', { name: /^#exam/ }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Filter by tag' })).not.toBeInTheDocument());
+    expect(screen.getByRole('searchbox', { name: 'Filter notes' })).toHaveValue('glyc');
+    expect(await rowTitles()).toEqual(['Glycolysis']);
+  });
+
   it('tells a tag stored with a space after it from the one without', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
