@@ -103,7 +103,8 @@ export function DictationBar({ dictation }: { dictation: Dictation }) {
   );
 }
 
-export function DictateButton({ dictation }: { dictation: Dictation }) {
+/** `short` leaves out the word, for the formatting tools beside it. */
+export function DictateButton({ dictation, short = false }: { dictation: Dictation; short?: boolean }) {
   const colors = useColors();
   if (dictation.listening) return null;
   return (
@@ -115,7 +116,7 @@ export function DictateButton({ dictation }: { dictation: Dictation }) {
       style={[styles.dictate, { backgroundColor: colors.plus }]}
     >
       <MicIcon color={colors.onPlus} />
-      <Text {...barText} style={[styles.pillText, { color: colors.onPlus }]}>Dictate</Text>
+      {!short && <Text {...barText} style={[styles.pillText, { color: colors.onPlus }]}>Dictate</Text>}
       {dictation.language && (
         <Text {...barText} style={[styles.language, { color: colors.onPlus }]}>
           {languageCode(dictation.language)}
