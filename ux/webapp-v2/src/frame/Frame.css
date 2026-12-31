@@ -53,6 +53,32 @@
 .frame-main {
   flex-grow: 1;
   min-width: 0;
+  outline: none;
+}
+
+/* Above the sidebar, which is sticky, and out of sight until the keyboard is on it. */
+.frame-skip {
+  position: fixed;
+  z-index: 1;
+  top: var(--space-12);
+  left: var(--space-12);
+  padding: var(--space-10) var(--space-16);
+  border-radius: var(--radius-12);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-family: var(--font-body);
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+}
+
+.frame-skip:not(:focus) {
+  transform: translateY(-200%);
+}
+
+.frame-skip:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .frame-study-ai {

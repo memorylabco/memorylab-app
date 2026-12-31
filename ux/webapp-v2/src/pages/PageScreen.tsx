@@ -206,7 +206,8 @@ function PageForm({
   const stored = page && pageTextOf(page);
   const storedReadable = useMemo(() => !stored || readable(stored.content), [stored?.content]);
   const titleShown = stored && !storedReadable ? stored.title : title;
-  useScreenTitle(page ? pageName(titleShown) : titleShown.trim() || 'New page');
+  const heading = page ? pageName(titleShown) : titleShown.trim() || 'New page';
+  useScreenTitle(heading);
 
   const [read] = useState(() => () => ({
     title: titleRef.current,
@@ -312,6 +313,7 @@ function PageForm({
   return (
     <div className="note-screen page-screen">
       <div className="note-column">
+        <h1 className="ml-visually-hidden">{heading}</h1>
         <div className="page-head">
           <span className="page-meta">
             {parent && (

@@ -118,6 +118,22 @@ describe('hiding the sidebar', () => {
   });
 });
 
+describe('Skip to content', () => {
+  it('is the first Tab on a screen, and goes past the sidebar and top bar to what the screen holds', async () => {
+    const user = userEvent.setup();
+    const { router } = await openApp('/', withFixtureScreen());
+
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('main')).toHaveFocus();
+    await user.tab();
+
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus();
+    expect(router.state.location).toMatchObject({ pathname: '/', hash: '' });
+  });
+});
+
 describe('N for a new note', () => {
   it('starts a new note when you are not typing', async () => {
     const user = userEvent.setup();
