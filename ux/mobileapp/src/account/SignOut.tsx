@@ -6,7 +6,7 @@ import { documentsToPush, type Database } from '@memorylab/storage';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { Text } from '@/components/Text';
 import { appDatabase } from '@/storage/appDatabase';
-import { useContent } from '@/storage/useContent';
+import { onContentChanged, useContent } from '@/storage/useContent';
 import { useSyncState } from '@/sync/syncState';
 import { syncNow } from '@/sync/useContentSync';
 import { fonts, useColors } from '@/theme';
@@ -43,9 +43,17 @@ export function useSignOut() {
   }
 
   useEffect(() => {
-    // Counted again here, as something may have been written since the count shown.
-    if (step === 'waiting' && userId && unsyncedCount(appDatabase(), userId) === 0) void run();
-  }, [step, unsynced]);
+    if (step !== 'waiting' || !userId) return;
+    let leaving = false;
+    const signOutOnceSent = () => {
+      if (leaving || unsyncedCount(appDatabase(), userId) > 0) return;
+      leaving = true;
+      void run();
+    };
+    signOutOnceSent();
+    // Told as the last change is sent, not once drawn: the sync can go on to finish the first one, which closes this screen.
+    return onContentChanged(signOutOnceSent);
+  }, [step, userId]);
 
   useFocusEffect(useCallback(() => () => setStep((current) => (current === 'waiting' ? undefined : current)), []));
 
