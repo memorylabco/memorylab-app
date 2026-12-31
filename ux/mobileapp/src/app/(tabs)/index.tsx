@@ -7,12 +7,13 @@ import Svg, { Path } from 'react-native-svg';
 import type { WeekDay } from '@memorylab/core';
 import type { Database } from '@memorylab/storage';
 
+import { PillButton } from '@/capture/parts';
 import { FlameIcon, LogoMark, SearchIcon } from '@/components/icons';
 import { phoneTabBarHeight } from '@/components/TabBar';
 import { barText, stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { plural } from '@/decks/library';
-import { firstNoteText, greeting, longDate, readHome, weekFromMonday, type HomeDeck } from '@/home/home';
+import { firstNoteText, greeting, longDate, readHome, weekFromMonday, type HardNote, type HomeDeck } from '@/home/home';
 import { LatestCaptureCard } from '@/home/LatestCaptureCard';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
@@ -108,6 +109,13 @@ export default function HomeScreen() {
             <Text style={[styles.empty, { color: colors.secondary }]}>Your decks will show here.</Text>
           )}
         </View>
+        {home.hard.length > 0 && (
+          <FoundHard
+            hard={home.hard}
+            onOpen={(id) => router.push({ pathname: '/note/[id]', params: { id } })}
+            onPractise={() => router.push({ pathname: '/revision', params: { notes: home.hard.map((note) => note.id).join(',') } })}
+          />
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -203,6 +211,48 @@ function WeekDot({ day, name, colors }: { day: WeekDay; name: string; colors: Co
         ]}
       />
       <Text {...barText} style={[styles.dayLetter, { color: colors.onHeroSecondary }]}>{name[0]}</Text>
+    </View>
+  );
+}
+
+function FoundHard({ hard, onOpen, onPractise }: { hard: HardNote[]; onOpen(id: string): void; onPractise(): void }) {
+  const colors = useColors();
+  const large = useLargeText();
+  return (
+    <View accessibilityLabel="Notes you found hard" style={styles.section}>
+      <View>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.ink }]}>
+          Notes you found hard
+        </Text>
+        <Text style={[styles.meta, { color: colors.secondary }]}>Marked Hard or Forgot in your last 3 sessions</Text>
+      </View>
+      <View style={[styles.list, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        {hard.map((note, i) => (
+          <Pressable
+            key={note.id}
+            accessibilityRole="link"
+            accessibilityLabel={`${note.title}, ${note.deck}, marked ${note.rating}`}
+            onPress={() => onOpen(note.id)}
+            style={[styles.row, large && stacked, i > 0 && { borderTopWidth: 1, borderTopColor: colors.divider }]}
+          >
+            <View style={[styles.rowText, !large && styles.grow]}>
+              <Text numberOfLines={2} style={[styles.deckTitle, { color: colors.ink }]}>
+                {note.title}
+              </Text>
+              <Text numberOfLines={large ? 2 : 1} style={[styles.meta, { color: colors.secondary }]}>
+                {note.deck}
+              </Text>
+            </View>
+            <Text style={[styles.rating, { color: colors.onChip, backgroundColor: colors.chip }]}>{note.rating}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <PillButton
+        label={hard.length === 1 ? 'Practise this note' : `Practise these ${hard.length}`}
+        variant="outline"
+        onPress={onPractise}
+        style={styles.practise}
+      />
     </View>
   );
 }
@@ -435,6 +485,17 @@ const styles = StyleSheet.create({
   },
   rowText: {
     gap: 2,
+  },
+  rating: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  practise: {
+    minHeight: 48,
   },
   deckTitle: {
     fontFamily: fonts.bodySemiBold,
