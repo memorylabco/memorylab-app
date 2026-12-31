@@ -9,6 +9,7 @@ import { SearchIcon } from '../components/icons';
 import { Select, type SelectItem } from '../components/Select';
 import { Switch } from '../components/Switch';
 import { useFrameData, type DeckGroup } from '../frame/frameData';
+import { useVisit, useVisitState } from '../frame/visits';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { ConnectionsGraph } from './ConnectionsGraph';
 import './Connections.css';
@@ -38,11 +39,12 @@ function scopeOf(value: string, groups: DeckGroup[]): Scope {
 export function Connections() {
   const userId = useAuth().user?.id ?? '';
   const navigate = useNavigate();
-  const { deckGroups } = useFrameData();
+  const visit = useVisit();
+  const { deckGroups, read } = useFrameData();
   const { data, error } = useQuery('graphContent', userId);
-  const [scope, setScope] = useState(everything);
-  const [search, setSearch] = useState('');
-  const [orphans, setOrphans] = useState(true);
+  const [scope, setScope] = useVisitState('connections-scope', everything);
+  const [search, setSearch] = useVisitState('connections-search', '');
+  const [orphans, setOrphans] = useVisitState('connections-orphans', true);
   const [writing, setWriting] = useState<GraphNode | null>(null);
   const items = scopes(deckGroups);
   const chosen = items.some((item) => item.value === scope) ? scope : everything;
@@ -84,7 +86,7 @@ export function Connections() {
           Memory Lab couldn’t read your notes. {error.message}
         </p>
       )}
-      {data && <ConnectionsGraph graph={graph} empty={empty} onOpen={open} />}
+      {data && (read || scope === everything) && <ConnectionsGraph key={visit?.id} graph={graph} empty={empty} onOpen={open} />}
       {writing && <WriteNote userId={userId} title={writing.title} onClose={() => setWriting(null)} />}
     </div>
   );

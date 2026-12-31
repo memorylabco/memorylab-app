@@ -120,15 +120,18 @@ function syncState(content: Query<FrameContent>, isOnline: boolean): SyncState {
   return status?.finished && status.unsent === 0 ? 'synced' : 'syncing';
 }
 
-function frameDataOf(query: Query<FrameContent>, isOnline: boolean): FrameData {
+/** `read` is false until the decks and pages have been read, or couldn't be. */
+type ReadFrameData = FrameData & { read: boolean };
+
+function frameDataOf(query: Query<FrameContent>, isOnline: boolean): ReadFrameData {
   const sync = syncState(query, isOnline);
   const content = query.data;
-  if (!content) return { due: 0, notes: 0, deckGroups: [], pages: [], sync };
-  return { due: sum(content.due), notes: sum(content.notes), deckGroups: deckGroups(content), pages: pageTree(content.pages), sync };
+  if (!content) return { read: query.error !== undefined, due: 0, notes: 0, deckGroups: [], pages: [], sync };
+  return { read: true, due: sum(content.due), notes: sum(content.notes), deckGroups: deckGroups(content), pages: pageTree(content.pages), sync };
 }
 
 // The frame's one source of data.
-export function useFrameData(): FrameData {
+export function useFrameData(): ReadFrameData {
   const { user } = useAuth();
   const { today } = useToday();
   const content = useQuery('frameContent', user?.id ?? '', today);
