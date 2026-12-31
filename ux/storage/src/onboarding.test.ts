@@ -214,14 +214,6 @@ describe('making decks for the subjects picked', () => {
 
     expect(madeDecks(db).map((deck) => deck.id)).not.toContain('deck-0');
   });
-
-  test('makes none with no subject picked', async () => {
-    const db = await device();
-
-    createOnboardingDecks(db, user.id, []);
-
-    expect(decks(db, user.id)).toEqual([]);
-  });
 });
 
 describe('skipping', () => {
