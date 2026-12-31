@@ -15,6 +15,14 @@ const clientFields = (doc: ServerDocument) =>
 // The content API marks a deleted account with a document of this id.
 const accountDeletedId = 'account-deleted';
 
+const isObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// The API can't read a pull whose fields have other types.
+const isPull = (body: any) =>
+  isObject(body) &&
+  (body.checkpoint == null || (isObject(body.checkpoint) && (body.checkpoint.token == null || typeof body.checkpoint.token === 'string'))) &&
+  (body.batchSize === undefined || Number.isInteger(body.batchSize));
+
 /** The user's documents on the content API, which pulls read in save order, as its change feed does. */
 export function contentServer(userId: string) {
   let saves = 0;
@@ -47,7 +55,8 @@ export function contentServer(userId: string) {
       saved.clear();
     },
     pull(body: any): Reply {
-      if (body === null || typeof body !== 'object') return { status: 400, body: 'Invalid pull request.' };
+      if (body === null) return { status: 400, body: 'Invalid pull request.' };
+      if (!isPull(body)) return { status: 500 };
       pulls.push(structuredClone(body));
       const token = body?.checkpoint?.token;
       const after = typeof token === 'string' ? Number(token.replace('save-', '')) : 0;
