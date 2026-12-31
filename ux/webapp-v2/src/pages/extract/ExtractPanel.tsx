@@ -1,4 +1,5 @@
 import { deckColor } from '@memorylab/core';
+import type { SavedFromPage } from '@memorylab/storage';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 
@@ -7,7 +8,6 @@ import { Button } from '../../components/Button';
 import { OfflineIcon } from '../../components/icons';
 import { ConnectionCard, useRemoveConnection } from '../../notes/details/NoteConnections';
 import { useQuery } from '../../storage/StorageProvider';
-import type { SavedFromPage } from './extractStore';
 import { savable, type Extraction, type KeptDraft } from './useExtraction';
 import '../../notes/details/NoteDetails.css';
 import './Extract.css';

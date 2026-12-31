@@ -95,9 +95,12 @@
 
 .connections-graph {
   position: relative;
+  box-sizing: border-box;
+  /* Firefox and Safari narrow it to keep the ratio at its greatest height, unless its width is set. */
+  width: 100%;
   aspect-ratio: 4 / 3;
-  max-height: calc(100vh - 220px);
-  min-height: 360px;
+  max-height: calc(100vh - 218px);
+  min-height: 362px;
   background: var(--color-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-24);
