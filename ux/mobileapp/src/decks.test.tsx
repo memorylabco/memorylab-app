@@ -1,5 +1,5 @@
-import { Dimensions } from 'react-native';
-import { fireEvent, renderRouter, screen, within } from './test/router';
+import { AppState, Dimensions, type AppStateStatus } from 'react-native';
+import { act, fireEvent, renderRouter, screen, within } from './test/router';
 
 import { createDocument, getDocument, stopRevising, topics, updateDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';
@@ -7,6 +7,7 @@ import { content } from '@memorylab/storage/schema';
 import { user } from './test/fakes';
 import { scrollToEnd } from './test/scroll';
 import { signedIn } from './test/signedIn';
+import { restoreTimeZone, setTimeZone } from './test/timeZone';
 
 const other = 'uid-2';
 
@@ -21,6 +22,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  restoreTimeZone();
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
@@ -557,7 +559,7 @@ test('a topic named Ungrouped is a topic, not the decks with no topic', async ()
   expect(screen.getByRole('button', { name: 'Move to topic: No topic' })).toBeVisible();
 });
 
-test('a note due later today says so, rather than tomorrow', async () => {
+test('a note due later today says it is due today, and counts as due on its deck', async () => {
   jest.setSystemTime(new Date(2026, 2, 1, 12, 0));
   // The session from beforeEach may have expired at the new time.
   await signedIn();
@@ -568,9 +570,49 @@ test('a note due later today says so, rather than tomorrow', async () => {
   note('n-two-days', 'Two days on', { topicId: 'd-cell', reviewData: at(3, 6) });
   await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
 
-  expect(within(screen.getByLabelText('Later')).getByText('Later today')).toBeVisible();
+  expect(within(screen.getByLabelText('Later')).getByText('Due today')).toBeVisible();
+  expect(within(screen.getByLabelText('Due today')).getByText('1')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Revise 1 due' })).toBeVisible();
   expect(within(screen.getByLabelText('Tomorrow morning')).getByText('Tomorrow')).toBeVisible();
   expect(within(screen.getByLabelText('Two days on')).getByText('In 2 days')).toBeVisible();
+});
+
+test.each([
+  ['the list of decks', '/decks', () => within(section('Ungrouped')).getByText('1 due')],
+  ['a deck', '/deck/d-cell', () => within(screen.getByLabelText('Due today')).getByText('1')],
+])('%s left open past midnight counts the notes of the new day', async (_, initialUrl, due) => {
+  jest.useFakeTimers({ now: new Date(2026, 2, 1, 23, 59, 30) });
+  await signedIn();
+  deck('d-cell', 'Cell Biology');
+  note('n-evening', 'Tomorrow evening', { topicId: 'd-cell', reviewData: { nextReviewDate: new Date(2026, 2, 2, 21).toISOString() } });
+  await renderRouter('./src/app', { initialUrl });
+  expect(due).toThrow();
+
+  await act(() => jest.advanceTimersByTimeAsync(60_000));
+
+  expect(due()).toBeVisible();
+});
+
+test('a deck counts by the day of the time zone the phone moves to', async () => {
+  // Noon on 1 March in London is 9 pm in Tokyo, where 11 pm London is already 2 March.
+  setTimeZone('Europe/London');
+  jest.useFakeTimers({ now: new Date('2026-03-01T12:00:00.000Z') });
+  await signedIn();
+  deck('d-cell', 'Cell Biology');
+  note('n-late', 'Late', { topicId: 'd-cell', reviewData: { nextReviewDate: '2026-03-01T23:00:00.000Z' } });
+  let comeBack: ((state: AppStateStatus) => void)[] = [];
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
+    comeBack.push(listener);
+    return { remove: () => (comeBack = comeBack.filter((each) => each !== listener)) };
+  });
+  await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
+  expect(within(screen.getByLabelText('Late')).getByText('Due today')).toBeVisible();
+
+  setTimeZone('Asia/Tokyo');
+  await act(async () => comeBack.forEach((listener) => listener('active')));
+
+  expect(within(screen.getByLabelText('Late')).getByText('Tomorrow')).toBeVisible();
+  expect(within(screen.getByLabelText('Due today')).getByText('0')).toBeVisible();
 });
 
 test('archiving a deck takes it from Active to Archived, with its notes kept and not ungrouped', async () => {

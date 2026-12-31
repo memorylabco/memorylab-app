@@ -4,10 +4,10 @@ import {
   createDocument,
   decks,
   deleteDeck as deleteStoredDeck,
-  dueNotes,
   getDocument,
   noteCountsByDeck,
   notesByDeck,
+  notesDueTodayByDeck,
   topics,
   updateDocument,
   type Database,
@@ -44,12 +44,6 @@ export type DeckSummary = { deck: ContentDocument; notes: number; due: number };
 export type DeckSection = { topicId: string | null; title: string; decks: DeckSummary[] };
 export type Library = { sections: DeckSection[]; archived: DeckSection[]; notes: number; ungroupedNotes: number };
 
-function countBy(docs: ContentDocument[]) {
-  const counts = new Map<unknown, number>();
-  for (const doc of docs) counts.set(doc.topicId, (counts.get(doc.topicId) ?? 0) + 1);
-  return counts;
-}
-
 function sectionsOf(deckDocs: ContentDocument[], paths: Map<string, string>, notes: Map<unknown, number>, due: Map<unknown, number>) {
   const sections = new Map<string, DeckSection>();
   const loose: DeckSection = { topicId: null, title: ungrouped, decks: [] };
@@ -76,7 +70,7 @@ export function readLibrary(db: Database, userId: string): Library {
   const paths = topicPaths(topics(db, userId));
   const counts = noteCountsByDeck(db, userId);
   const noteCounts = new Map(counts.map((row) => [row.deckId, row.count]));
-  const dueCounts = countBy(dueNotes(db, userId));
+  const dueCounts = new Map(notesDueTodayByDeck(db, userId).map((row) => [row.deckId, row.count]));
 
   const deckIds = new Set([...active, ...archived].map((deck) => deck.id));
   const sum = (rows: DeckCount[]) => rows.reduce((total, row) => total + row.count, 0);
@@ -97,7 +91,7 @@ export type DeckDetail = {
   cards: number;
 };
 
-export function readDeck(db: Database, userId: string, deckId: string): DeckDetail | undefined {
+export function readDeck(db: Database, userId: string, deckId: string, now: Date): DeckDetail | undefined {
   const deck = getDocument(db, userId, deckId);
   if (deck?.contentType !== 'deck') return undefined;
   const notes = notesByDeck(db, userId, deckId).sort(byTitle);
@@ -106,7 +100,7 @@ export function readDeck(db: Database, userId: string, deckId: string): DeckDeta
     topic: topicPaths(topics(db, userId)).get(deck.topicId),
     archived: deck.isArchived === true,
     notes,
-    due: dueNotes(db, userId).filter((note) => note.topicId === deckId).length,
+    due: notesDueTodayByDeck(db, userId, now).find((row) => row.deckId === deckId)?.count ?? 0,
     cards: notes.reduce((sum, note) => sum + (note.flashcard ? 1 : 0) + (note.cloze ? 1 : 0), 0),
   };
 }
