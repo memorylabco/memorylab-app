@@ -29,7 +29,7 @@ export function Composer({
   boxRef,
 }: {
   online: boolean;
-  /** Nothing can be asked, though there is a connection. */
+  /** Nothing can be asked, though there is a connection. The box still takes what is typed, which would go elsewhere. */
   off?: boolean;
   busy?: boolean;
   placeholder?: string;
@@ -64,7 +64,7 @@ export function Composer({
           ref={boxRef}
           id={field}
           rows={2}
-          disabled={disabled}
+          disabled={!online}
           placeholder={!online ? 'Study AI is offline' : placeholder}
           onKeyDown={onKeyDown}
         />

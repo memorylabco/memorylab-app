@@ -58,6 +58,17 @@ export async function readScreenContext(storage: Storage, userId: string, place:
   return { title, linked: 0, attachments: [attachment(doc, 'page', title, content)] };
 }
 
+/** The screen a question is asked on, and its context, as they are when this is called. */
+export type AskedOn = { place: Place; context: Promise<ScreenContext | null> };
+
+export const screenNow = (storage: Storage, userId: string, place: Place): AskedOn => ({
+  place,
+  context: readScreenContext(storage, userId, place).catch(() => null),
+});
+
+/** A question asked before the panel could take it. It goes in `thread`, or in a new one when that is null. */
+export type EarlyQuestion = { text: string; thread: string | null; screen: AskedOn };
+
 /** The screen's context as it is now, read again after every write. */
 export function useScreenContext(userId: string, place: Place): ScreenContext | null {
   const storage = useStorage();

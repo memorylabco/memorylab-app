@@ -85,3 +85,12 @@
 .study-ai-field textarea:disabled {
   color: var(--color-secondary);
 }
+
+.study-ai-failed-header {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.study-ai-body > [role='alert'] {
+  margin: 0;
+}

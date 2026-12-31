@@ -325,19 +325,18 @@ const openers: Record<string, Opener> = {
 const paragraph = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 
 async function openAt(tabs: Tabs, path: string) {
-  const seed = await tabs.openApp('/archive', { token: TOKEN });
-  await seed.holds();
-  await seed.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology' });
-  await seed.write('createNote', 'alice', 'mito', { title: 'Mitochondria', content: 'Cristae fold.', tags: ['exam'], topicId: 'cells' });
-  await seed.write('createNote', 'alice', 'krebs', {
+  const tab = await tabs.openApp(path, { token: TOKEN });
+  await tab.holds();
+  await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology' });
+  await tab.write('createNote', 'alice', 'mito', { title: 'Mitochondria', content: 'Cristae fold.', tags: ['exam'], topicId: 'cells' });
+  await tab.write('createNote', 'alice', 'krebs', {
     title: 'Krebs cycle',
     content: 'It feeds [[ATP synthase]].',
     tags: [],
     topicId: null,
     flashcard: { front: 'Where?', back: 'The matrix.', hint: '' },
   });
-  await seed.write('createDocument', { id: 'week', userId: 'alice', contentType: 'page', title: 'Week 3', content: paragraph('Protons cross the membrane.') });
-  const tab = await tabs.openApp(path, { token: TOKEN });
+  await tab.write('createDocument', { id: 'week', userId: 'alice', contentType: 'page', title: 'Week 3', content: paragraph('Protons cross the membrane.') });
   await expect(sidebar(tab).getByRole('link', { name: 'Cell Biology' })).toBeVisible({ timeout: 15_000 });
   await expect(main(tab)).toContainText(/\w/);
   if (path === '/pages/week') await expect(field(tab, 'Page title')).toHaveValue('Week 3');
