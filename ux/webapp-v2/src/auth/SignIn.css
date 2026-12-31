@@ -172,6 +172,17 @@
   outline-offset: 1px;
 }
 
+.ml-signin-done {
+  margin: 0;
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-12);
+  background: var(--color-success-tint);
+  color: var(--color-success);
+  font-size: var(--text-14);
+  line-height: var(--leading-14);
+  text-align: center;
+}
+
 .ml-signin-error {
   margin: 0;
   padding: var(--space-10) var(--space-12);
