@@ -60,11 +60,10 @@ export function Frame({ data }: { data: FrameData }) {
   const [studyAiThread, setStudyAiThread] = useState<{ id: string } | null>(null);
   // A question to ask, such as the search's; cleared when the panel closes, so it's asked once.
   const [studyAiQuestion, setStudyAiQuestion] = useState<EarlyQuestion | null>(null);
-  // Left in Study AI's box as it closed.
-  const unsent = useRef('');
-  const [hasUnsent, setHasUnsent] = useState(false);
-  useUnsavedText(hasUnsent);
-  useEffect(() => setHasUnsent(unsent.current !== ''));
+  // Text left in Study AI as it last closed, which it opens with.
+  const [studyAiText, setStudyAiText] = useState('');
+  useUnsavedText(!studyAIOpen && studyAiText !== '');
+  const unsent = useRef<(() => string) | null>(null);
   // The visit the sidebar was shown over, so going anywhere closes it.
   const [shownOver, setShownOver] = useState<string | null>(null);
   const visit = useLocation().key;
@@ -142,6 +141,7 @@ export function Frame({ data }: { data: FrameData }) {
   };
 
   const closeStudyAi = () => {
+    setStudyAiText(unsent.current?.() ?? '');
     setStudyAIOpen(false);
     setStudyAiQuestion(null);
     studyAiRef.current?.focus();
@@ -211,6 +211,7 @@ export function Frame({ data }: { data: FrameData }) {
                 online={data.sync !== 'offline'}
                 thread={studyAiThread}
                 question={studyAiQuestion}
+                initial={studyAiText}
                 unsent={unsent}
                 onAsk={(text) => askStudyAi(text, studyAiThread?.id)}
                 onClose={closeStudyAi}

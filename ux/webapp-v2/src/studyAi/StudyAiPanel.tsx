@@ -371,7 +371,7 @@ export type StudyAiPanelProps = {
   selection: string | null;
   box: RefObject<HTMLTextAreaElement | null>;
   /** Set to what the box does, for as long as the panel is there. */
-  actions: RefObject<Pick<StudyAi, 'send' | 'stop' | 'loadFailed' | 'sentText'> | null>;
+  actions: RefObject<Pick<StudyAi, 'send' | 'stop' | 'ready' | 'sentText'> | null>;
   onComposer: (state: ComposerState) => void;
   onClose: () => void;
 };

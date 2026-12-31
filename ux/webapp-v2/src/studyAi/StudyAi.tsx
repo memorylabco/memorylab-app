@@ -42,6 +42,7 @@ export function StudyAi({
   online,
   thread,
   question,
+  initial,
   unsent,
   onAsk,
   onClose,
@@ -52,8 +53,10 @@ export function StudyAi({
   thread: { id: string } | null;
   /** A question to ask, a new object each time it should be asked. */
   question: EarlyQuestion | null;
-  /** What the box held when Study AI last closed, which it opens with. */
-  unsent: RefObject<string>;
+  /** What the box opens with. */
+  initial: string;
+  /** Set to what says which text here would be lost by closing Study AI: the box's, after a question not yet asked. */
+  unsent: RefObject<(() => string) | null>;
   /** Asks a question sent before the panel has loaded. */
   onAsk: (text: string) => void;
   onClose: () => void;
@@ -71,16 +74,14 @@ export function StudyAi({
   const waiting = loading ? question?.text : undefined;
   useUnsavedText(waiting !== undefined);
 
+  useLayoutEffect(() => fill(box.current!, initial), []);
   useLayoutEffect(() => {
-    const field = box.current!;
-    fill(field, unsent.current);
-    unsent.current = '';
-    return () => {
-      // A question sent is only on screen once Study AI's agent couldn't load.
-      const sent = actions.current?.loadFailed ? actions.current.sentText : null;
-      unsent.current = joined(sent, field.value);
+    unsent.current = () => {
+      const agent = actions.current;
+      const waitsForAgent = agent && !agent.ready ? agent.sentText : null;
+      return joined(waiting ?? waitsForAgent, box.current?.value ?? '');
     };
-  }, [unsent]);
+  });
 
   // Closing Study AI to try again drops the question.
   useLayoutEffect(() => {
@@ -89,10 +90,7 @@ export function StudyAi({
 
   return (
     <aside aria-label="Study AI" aria-busy={loading || undefined} className="study-ai">
-      <StudyAiBoundary
-        onFail={() => setBroken(true)}
-        onClose={onClose}
-      >
+      <StudyAiBoundary onFail={() => setBroken(true)} onClose={onClose}>
         <Suspense fallback={<div className="study-ai-body">{waiting !== undefined && <div className="study-ai-user">{waiting}</div>}</div>}>
           <LazyPanel
             place={place}
