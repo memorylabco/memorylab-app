@@ -14,17 +14,25 @@
   min-width: 0;
 }
 
+.note-deck-text {
+  min-width: 0;
+  flex-grow: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-8);
+}
+
 .note-deck-name {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-/* Takes only the room the deck's name leaves. */
+/* Beside the deck's name where that leaves it some room, and on the line below otherwise. */
 .note-deck-path {
-  flex: 1 1 0;
+  flex: 1 1 5em;
   min-width: 0;
   overflow: hidden;
-  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-12);
