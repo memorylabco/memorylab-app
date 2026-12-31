@@ -70,6 +70,24 @@ test("a question sent before Study AI's panel has loaded shows at once, and is a
   expect(ai.stream()).toHaveLength(1);
 });
 
+test("Send pressed as Study AI's panel arrives, and let go once it has, asks the question", async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const load = await holdAgent(context, 'StudyAiPanel');
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await tab.page.keyboard.type('Why do cristae matter?');
+  ai.reply('More room.');
+  await panel(tab.page).getByRole('button', { name: 'Send' }).hover();
+  await tab.page.mouse.down();
+
+  load();
+  await expect(panel(tab.page).getByRole('button', { name: 'Start a new thread' })).toBeVisible({ timeout: 15_000 });
+  await tab.page.mouse.up();
+
+  await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('More room.', { timeout: 15_000 });
+});
+
 for (const [where, move, expected] of [
   ['before the text', ['Home'], 'The Moon phases'],
   ['over the words selected', ['Home', 'Shift+End'], 'The '],
