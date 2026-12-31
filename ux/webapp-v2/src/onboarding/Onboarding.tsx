@@ -130,16 +130,20 @@ function Steps({
     setFailedAt(index);
     setFailed(undefined);
   }
-  const shown = useRef(index);
+  // Counts the browser's moves as they happen, since a save can finish before React draws the step moved to.
+  const moves = useRef(0);
   useEffect(() => {
-    shown.current = index;
-  }, [index]);
+    const onMove = () => void moves.current++;
+    window.addEventListener('popstate', onMove);
+    return () => window.removeEventListener('popstate', onMove);
+  }, []);
 
   // Runs a step's work, saying whether its choice or completing onboarding failed.
   const run = async (work: (complete: (write: 'completeOnboarding' | 'skipOnboarding') => Promise<void>) => Promise<void>) => {
     setBusy(true);
     setFailed(undefined);
     let stage: Failure = 'save';
+    const from = moves.current;
     const complete = async (write: 'completeOnboarding' | 'skipOnboarding') => {
       stage = 'finish';
       finishing(true);
@@ -149,7 +153,7 @@ function Steps({
     try {
       await work(complete);
     } catch {
-      if (shown.current === index) setFailed(stage);
+      if (moves.current === from) setFailed(stage);
       finishing(false);
     }
     setBusy(false);
@@ -170,10 +174,11 @@ function Steps({
   // Saves the step's choice, then moves on, completing onboarding after the last step.
   const moveOn = (save?: () => Promise<unknown>) =>
     run(async (complete) => {
+      const from = moves.current;
       if (pastMode) await saveMode();
       await save?.();
       // The browser's Back can leave the step while its choice is saved.
-      if (shown.current !== index) return;
+      if (moves.current !== from) return;
       if (index < steps.length - 1) return openStep(index + 1);
       await complete('completeOnboarding');
     });
