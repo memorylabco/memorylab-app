@@ -281,4 +281,68 @@ describe('graphScene', () => {
     tap(scene, empty(scene));
     expect(seen).toBeNull();
   });
+
+  describe('given the place another scene was left', () => {
+    const points = (scene: GraphScene) => scene.bodies.map((body) => scene.toScreen(body));
+    const reopened = (left: GraphScene, graph = row, { width, height } = size) => {
+      const scene = graphScene({ now: () => clock, place: left.place()! });
+      scene.resize(width, height);
+      scene.show(graph);
+      return scene;
+    };
+
+    it('shows every note where it was, at the same zoom, in its first frame and after', () => {
+      const left = settled();
+      left.zoomAt({ x: 100, y: 200 }, 2.5);
+      const b = at(left, 'b');
+      left.press(1, b);
+      left.move(1, { x: b.x + 40, y: b.y + 30 });
+      left.release(1, { x: b.x + 40, y: b.y + 30 });
+      settle(left);
+
+      const scene = reopened(left);
+      expect(scene.frame((clock += 16))).toBe(false);
+
+      for (const [i, point] of points(scene).entries()) expect(distance(point, points(left)[i]!)).toBeLessThan(0.01);
+      expect(scene.view.k).toBeCloseTo(left.view.k);
+    });
+
+    it('keeps the zoom when a note was added since', () => {
+      const left = settled();
+      left.zoomAt({ x: 100, y: 200 }, 2.5);
+
+      const scene = reopened(left, { ...row, nodes: [...row.nodes, node('e')] });
+      settle(scene);
+
+      expect(scene.view.k).toBeCloseTo(left.view.k);
+      expect(scene.bodies).toHaveLength(5);
+    });
+
+    it('keeps the middle in the middle of a screen of another size', () => {
+      const left = settled();
+      left.zoomAt({ x: 100, y: 200 }, 2.5);
+      const from = at(left, 'a');
+
+      const scene = reopened(left, row, { width: 400, height: 300 });
+      scene.frame((clock += 16));
+
+      expect(distance(at(scene, 'a'), { x: from.x - 200, y: from.y - 150 })).toBeLessThan(0.01);
+    });
+
+    it('goes on settling and fitting when left before it had', () => {
+      const left = graphScene({ now: () => clock });
+      left.resize(size.width, size.height);
+      left.show(row);
+      for (let i = 0; i < 10; i++) left.frame((clock += 16));
+
+      const scene = reopened(left);
+      settle(scene);
+
+      for (const [i, point] of points(scene).entries()) expect(distance(point, points(settled())[i]!)).toBeLessThan(5);
+    });
+
+    it('has no place before anything is drawn', () => {
+      expect(graphScene().place()).toBeNull();
+    });
+  });
 });
