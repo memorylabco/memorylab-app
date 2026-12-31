@@ -247,6 +247,11 @@ type Site = {
   deploy: (dist: string, asked?: string) => void;
   /** Whether a page has fetched its storage worker since the last `deploy`, which takes the build before it away. */
   workerFetched: () => boolean;
+  /**
+   * Answers these paths as if a new release had taken their files away, until `lose()`. Given `then`, it runs as the
+   * first is lost, and they come back when the page next loads.
+   */
+  lose: (paths?: RegExp, then?: () => void) => void;
   api: ContentApi;
   tokens: { first: string; refreshed: string };
   violations: unknown[];
@@ -320,6 +325,9 @@ const test = base.extend<
       let dist = await built(environment.mode);
       let asked = dist;
       let workerFetched = false;
+      let lost: RegExp | undefined;
+      let onceLost: (() => void) | undefined;
+      let ranOnce = false;
       const violations: unknown[] = [];
       const unexpected: string[] = [];
       // Playwright's WebKit keeps the origin private file system across runs, so each test signs in a user new to it.
@@ -332,6 +340,12 @@ const test = base.extend<
       const internet = await fakeInternet(
         {
           [environment.webHost]: (request) => {
+            if (request.headers['sec-fetch-dest'] === 'document' && ranOnce) lost = undefined;
+            if (lost?.test(request.url.pathname)) {
+              if (!ranOnce) onceLost?.();
+              ranOnce = !!onceLost;
+              return { status: 404, headers: { 'Content-Type': 'text/html' }, body: 'Not found' };
+            }
             workerFetched ||= /^\/assets\/worker-[^/]*\.js$/.test(request.url.pathname);
             return staticWebApp(request.headers['sec-fetch-dest'] === 'empty' ? asked : dist, violations)(request);
           },
@@ -358,8 +372,9 @@ const test = base.extend<
         for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name);
         for (const name of names) await root.removeEntry(name, { recursive: true });
       });
+      const lose: Site['lose'] = (paths, then) => void ([lost, onceLost, ranOnce] = [paths, then, false]);
       const deploy = (next: string, nextAsked = next) => void ([dist, asked, workerFetched] = [next, nextAsked, false]);
-      await use({ origin: `https://${environment.webHost}`, page, context, deploy, workerFetched: () => workerFetched, api, tokens: auth, violations, unexpected });
+      await use({ origin: `https://${environment.webHost}`, page, context, deploy, workerFetched: () => workerFetched, lose, api, tokens: auth, violations, unexpected });
       await context.close();
       await internet.close();
       await api.close();
@@ -825,4 +840,155 @@ test.describe('a database a later release has opened', () => {
     await expect(body(page)).toHaveText('Written in the later release', { timeout: 30_000 });
     expectWithinPolicy(site);
   });
+});
+
+test.describe('a release that takes away the files of the one before', () => {
+  // The first test in a worker builds both releases.
+  test.describe.configure({ timeout: 240_000 });
+
+  const updated = (page: Page) => page.getByText('Memory Lab was updated', { exact: true });
+  const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
+  const body = (page: Page) => page.getByRole('textbox', { name: 'Note', exact: true });
+  const reload = (page: Page) => page.getByRole('button', { name: 'Reload', exact: true });
+  const scriptOf = (page: Page) => page.evaluate(() => document.querySelector<HTMLScriptElement>('script[type=module]')!.src);
+  const crashed = (page: Page) => page.getByText('Unexpected Application Error');
+
+  /** Signs in with a note open. */
+  async function openNote({ api, origin, page, ...site }: Site) {
+    api.server.save(note);
+    await signInWithGoogle({ api, origin, page, ...site });
+    await page.goto(`${origin}/notes/${note.id}`);
+    await expect(title(page)).toHaveValue(note.title, { timeout: 15_000 });
+    return scriptOf(page);
+  }
+
+  for (const [name, use] of [
+    ['a quiz is started', (page: Page) => page.getByRole('button', { name: 'Quiz me' }).click()],
+    ['Study AI is opened', (page: Page) => page.getByRole('button', { name: 'Open Study AI' }).click()],
+  ] as const) {
+    test(`says v2 was updated when ${name}, and opens the new release at the same address with what was written`, async ({ site, built }) => {
+      const { origin, page } = site;
+      const script = await openNote(site);
+      await body(page).fill('Written before the reload');
+      site.deploy(await built(production.mode, true));
+
+      await use(page);
+
+      await expect(updated(page)).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText(/Check your connection/)).toHaveCount(0);
+      await expect(crashed(page)).toHaveCount(0);
+      await expect(body(page)).toHaveText('Written before the reload');
+      await reload(page).click();
+
+      await expect.poll(() => scriptOf(page).catch(() => script), { timeout: 30_000 }).not.toBe(script);
+      await expect(page).toHaveURL(`${origin}/notes/${note.id}`);
+      await expect(body(page)).toHaveText('Written before the reload', { timeout: 15_000 });
+      await use(page);
+      await expect(updated(page)).toHaveCount(0);
+      expectWithinPolicy(site);
+    });
+  }
+
+  for (const [name, file, write] of [
+    ['a formula', /\/tex-/, (page: Page) => page.keyboard.type('$x^2$ is')],
+    ['a table', /\/tableTools-/, (page: Page) => page.getByRole('button', { name: 'Insert table' }).click()],
+  ] as const) {
+    test(`says v2 was updated when ${name} is put in a note, which can still be written in`, async ({ site, built }) => {
+      const { page } = site;
+      await openNote(site);
+      site.deploy(await built(production.mode, true));
+      // Both releases have the same file here, as only a change to it renames it.
+      site.lose(file);
+
+      await body(page).click();
+      await write(page);
+
+      await expect(updated(page)).toBeVisible({ timeout: 15_000 });
+      await page.keyboard.type(' a square');
+      await expect(body(page)).toContainText('a square');
+    });
+  }
+
+  test('says v2 was updated when its style is still gone after a reload', async ({ site, built }) => {
+    const { origin, page } = site;
+    await openNote(site);
+    // The page comes from the release before while what it asks for comes from the later one, as part-way through a deployment.
+    site.deploy(await built(production.mode), await built(production.mode, true));
+    site.lose(/\/index-[^/]*\.css$/);
+    await page.goto(`${origin}/notes/${note.id}`);
+
+    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+    await expect(title(page)).toHaveValue(note.title);
+  });
+
+  test('warns before a reload that would lose what is typed outside a note', async ({ site, built }) => {
+    const { page } = site;
+    await openNote(site);
+    site.deploy(await built(production.mode, true));
+    await page.getByRole('button', { name: 'New deck' }).click();
+    const name = page.getByRole('dialog').getByRole('textbox').first();
+    await name.fill('Latin');
+    // As a part fetched by itself does while someone types.
+    await page.evaluate(() => void window.dispatchEvent(new Event('vite:preloadError')));
+
+    await expect(page.getByText(/typed outside a note or page/)).toBeVisible({ timeout: 15_000 });
+    await expect(name).toHaveValue('Latin');
+  });
+
+  test('doesn’t say v2 was updated when a file is missed and the release is the same', async ({ site }) => {
+    const { page } = site;
+    await openNote(site);
+    site.lose(/\/(?:QuizCard|StudyAiPanel)-/);
+
+    await page.getByRole('button', { name: 'Quiz me' }).click();
+    await expect(page.getByText('The quiz couldn’t load. Check your connection and try again.')).toBeVisible({ timeout: 15_000 });
+    await expect(crashed(page)).toHaveCount(0);
+    await expect(updated(page)).toHaveCount(0);
+
+    site.lose();
+    await page.getByRole('button', { name: 'Quiz me' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15_000 });
+  });
+
+  for (const [name, file] of [
+    ['the app’s script', /\/index-[^/]*\.js$/],
+    ['the app’s style', /\/index-[^/]*\.css$/],
+    ['the storage worker', /\/worker-[^/]*\.js$/],
+    ['the database’s code', /\.wasm$/],
+  ] as const) {
+    test(`loads the new release by itself when ${name} is gone as the page opens`, async ({ site, built }) => {
+      const { origin, page } = site;
+      const [before, later] = [await built(production.mode), await built(production.mode, true)];
+      const script = await openNote(site);
+      // The release goes out between the page and the file. A page the browser kept from before it is the same.
+      site.deploy(before);
+      site.lose(file, () => site.deploy(later));
+      await page.goto(`${origin}/notes?fresh`);
+
+      await expect(page.getByRole('link', { name: note.title }).first()).toBeVisible({ timeout: 45_000 });
+      await expect.poll(() => scriptOf(page).catch(() => script), { timeout: 15_000 }).not.toBe(script);
+      expectWithinPolicy(site);
+    });
+
+    // Without only its style, v2 still opens.
+    if (name === 'the app’s style') continue;
+
+    test(`says what happened, and tries again when asked, when ${name} can’t be fetched at all`, async ({ site }) => {
+      const { origin, page } = site;
+      await openNote(site);
+      site.lose(file);
+      let loads = 0;
+      page.on('load', () => loads++);
+      await page.goto(`${origin}/notes?fresh`);
+
+      await expect(page.getByRole('heading', { name: /^Memory Lab couldn’t/ })).toBeVisible({ timeout: 45_000 });
+      await page.waitForTimeout(3000);
+      expect(loads).toBeLessThanOrEqual(2);
+      site.lose();
+      await page.getByRole('button', { name: 'Try again' }).click();
+
+      await expect(page.getByRole('link', { name: note.title }).first()).toBeVisible({ timeout: 45_000 });
+      expectWithinPolicy(site);
+    });
+  }
 });

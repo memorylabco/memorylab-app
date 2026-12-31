@@ -7,6 +7,7 @@ import { startStorage } from './storage';
 class FakeWorker {
   static latest: FakeWorker;
   onmessage: ((event: { data: ToPage }) => void) | null = null;
+  onerror: (() => void) | null = null;
   calls: Call[] = [];
   constructor() {
     FakeWorker.latest = this;
@@ -91,4 +92,26 @@ test.each([
 
   expect(keptText()).toBe('{}');
   expect(storage.state().replayRefused).toBe(false);
+});
+
+test('a write not yet saved when a new release has taken the storage worker away is sent by the page after a reload', () => {
+  const storage = startStorage();
+  storage.setAccount(account('ada'));
+  void storage.write('createDocument', deck).catch(() => {});
+  FakeWorker.latest.onerror?.();
+  expect(storage.state().unfetched).toBe(true);
+  storage.keepForReload();
+
+  startStorage();
+
+  expect(FakeWorker.latest.calls.map(({ name, args }) => [name, ...args])).toEqual([['createDocument', deck]]);
+});
+
+test('a worker that has answered before is still there when it reports an error', () => {
+  const storage = startStorage();
+  FakeWorker.latest.say({ kind: 'state', holder: true });
+
+  FakeWorker.latest.onerror?.();
+
+  expect(storage.state().unfetched).toBe(false);
 });
