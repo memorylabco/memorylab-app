@@ -521,7 +521,7 @@ function FlashcardFace({ note, revealed }: { note: ContentDocument; revealed: bo
   const hint = textOf(note.flashcard?.hint);
   return (
     <>
-      {front ? <Formatted markdown={front} className="session-prompt" /> : <p className="session-prompt">{noteTitle(note)}</p>}
+      {front ? <Formatted heading markdown={front} className="session-prompt" /> : <h1 className="session-prompt">{noteTitle(note)}</h1>}
       {!revealed && hint && <Formatted markdown={hint} className="session-card-hint" />}
       {revealed && (
         <Answer label="Answer">
@@ -536,6 +536,7 @@ function ClozeFace({ markdown, revealed }: { markdown: string; revealed: boolean
   return (
     <>
       <Formatted
+        heading
         markdown={markdown}
         className="session-cloze"
         blank={(answer, number) =>
@@ -550,7 +551,7 @@ function ClozeFace({ markdown, revealed }: { markdown: string; revealed: boolean
 function NoteFace({ note, title, revealed, hint }: { note: ContentDocument; title: string; revealed: boolean; hint: string }) {
   return (
     <>
-      <p className="session-prompt">{title}</p>
+      <h1 className="session-prompt">{title}</h1>
       {!revealed && <p className="session-card-hint">{hint}</p>}
       {revealed && (
         <Answer label="Your note">
@@ -580,7 +581,7 @@ function RelateFace({
   return (
     <>
       {!namesTitle(question, cue) && <p className="session-cue">{cue}</p>}
-      <p className="session-prompt">{question}</p>
+      <h1 className="session-prompt">{question}</h1>
       {!revealed && <p className="session-card-hint">Recall the note it asks for, then show it to compare.</p>}
       {revealed && (
         <>

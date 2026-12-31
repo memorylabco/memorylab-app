@@ -102,16 +102,18 @@ async function answerEveryCard() {
 }
 
 test('with nothing due the Revise tab says all caught up and what is coming up', async () => {
-  note('later-today', { reviewData: reviewData(new Date(now.getTime() + 60_000).toISOString()) });
-  note('tomorrow', { reviewData: reviewData(daysAhead(1)) });
-  note('in-three-days', { reviewData: reviewData(daysAhead(3)) });
-  note('next-month', { reviewData: reviewData(daysAhead(30)) });
+  const localTime = (days: number, hour: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour).toISOString();
+  note('tomorrow-first-thing', { reviewData: reviewData(localTime(1, 0)) });
+  note('late-tomorrow', { reviewData: reviewData(localTime(1, 23)) });
+  note('late-on-the-seventh-day', { reviewData: reviewData(localTime(7, 23)) });
+  note('the-day-after-that', { reviewData: reviewData(localTime(8, 0)) });
 
   await openRevise();
 
   expect(screen.getByRole('header', { name: 'All caught up' })).toBeVisible();
   expect(screen.getByText('Nothing is due right now.')).toBeVisible();
-  expect(within(screen.getByLabelText('Tomorrow')).getByText('1 note')).toBeVisible();
+  expect(within(screen.getByLabelText('Tomorrow')).getByText('2 notes')).toBeVisible();
   expect(within(screen.getByLabelText('Next 7 days')).getByText('3 notes')).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
 });
@@ -312,12 +314,28 @@ test('Session complete says how many notes are still due, when the session left 
   note('b');
   note('c');
   note('later', { reviewData: reviewData(daysAhead(3)) });
+  note('tonight', { reviewData: reviewData(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59).toISOString()) });
 
   await openRevise();
   await startSession();
   await answerEveryCard();
 
-  expect(screen.getByText('2 notes are still due.')).toBeVisible();
+  expect(screen.getByText('3 notes are still due.')).toBeVisible();
+});
+
+test('Session complete left open past midnight counts the new day’s notes as due', async () => {
+  jest.setSystemTime(new Date(2026, 2, 1, 23, 58));
+  await signedIn();
+  note('a');
+  note('tomorrow-evening', { reviewData: reviewData(new Date(2026, 2, 2, 21).toISOString()) });
+
+  await openRevise();
+  await startSession();
+  await answerEveryCard();
+  expect(screen.queryByText(/still due/)).toBeNull();
+  await act(() => jest.advanceTimersByTime(3 * 60_000));
+
+  expect(screen.getByText('1 note is still due.')).toBeVisible();
 });
 
 test('a session holds ten notes when the settings say nothing', async () => {
@@ -826,8 +844,10 @@ test('Revise picks up notes that fall due while the app is in the background', a
   expect(screen.getByRole('header', { name: 'What to revise?' })).toBeVisible();
 });
 
-test('Revise picks up notes that fall due while it stays open', async () => {
-  note('a', { reviewData: reviewData(new Date(now.getTime() + 30_000).toISOString()) });
+test('Revise picks up the new day’s notes when it stays open past midnight', async () => {
+  jest.setSystemTime(new Date(2026, 2, 1, 23, 59, 30));
+  await signedIn();
+  note('a', { reviewData: reviewData(new Date(2026, 2, 2, 21).toISOString()) });
 
   await openRevise();
   expect(screen.getByRole('header', { name: 'All caught up' })).toBeVisible();

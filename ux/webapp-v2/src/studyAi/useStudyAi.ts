@@ -1,5 +1,6 @@
 import type { InterruptPayload, Message } from '@memorylab/agent';
 import type { AppliedChange } from '@memorylab/agent/changes';
+import type { QuizScope } from '@memorylab/agent/quiz';
 import { followRun, starting, type Working } from '@memorylab/agent/steps';
 import type { NoteFields } from '@memorylab/storage';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
@@ -10,7 +11,6 @@ import type { Place } from '../frame/place';
 import { useQuiz } from '../quiz/QuizProvider';
 import { locks } from '../notes/drafts';
 import { onQuizSaved } from '../quiz/record';
-import type { QuizScope } from '../quiz/types';
 import { useStorage } from '../storage/StorageProvider';
 import { useUnsavedText } from '../update/typedText';
 import { screenNow, type AskedOn, type EarlyQuestion } from './screenContext';

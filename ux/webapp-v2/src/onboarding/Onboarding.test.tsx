@@ -80,6 +80,29 @@ test('an empty account sees Welcome, at whatever address v2 opened, with three s
   expect(queryApp()).not.toBeInTheDocument();
 });
 
+test('each step moved to has the focus on its heading, with its first control next', async () => {
+  const user = userEvent.setup();
+  newBrowser().open();
+  await heading(welcome);
+
+  await user.click(button('Get started'));
+  await waitFor(async () => expect(await heading(mode)).toHaveFocus());
+  await user.tab();
+  expect(screen.getByRole('radio', { name: 'Autopilot' })).toHaveFocus();
+
+  await user.click(button('Continue'));
+  await waitFor(async () => expect(await heading(decks)).toHaveFocus());
+  await user.tab();
+  expect(button('Languages')).toHaveFocus();
+
+  await user.click(button('Back'));
+  await waitFor(async () => expect(await heading(mode)).toHaveFocus());
+  await user.click(button('Back'));
+  await waitFor(async () => expect(await heading(welcome)).toHaveFocus());
+  await user.tab();
+  expect(button('Get started')).toHaveFocus();
+});
+
 test('an account that completed onboarding opens as before', async () => {
   const browser = newBrowser();
   browser.pull([serverCopy(browser.ada, `settings-${browser.ada}`, { contentType: 'settings', onboardingCompleted: true })]);

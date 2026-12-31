@@ -1,4 +1,5 @@
 import { aiClient, type Ai } from '@memorylab/agent/ai';
+import { writeQuestions, type QuizMaterial, type QuizQuestion, type QuizScope } from '@memorylab/agent/quiz';
 import { createContext, lazy, Suspense, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -6,8 +7,6 @@ import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
 import { useStorage } from '../storage/StorageProvider';
 import { textOnScreen } from '../studyAi/onScreen';
-import { writeQuestions } from './questions';
-import type { QuizMaterial, QuizQuestion, QuizScope } from './types';
 
 const QuizCard = lazy(() => import('./QuizCard').then((module) => ({ default: module.QuizCard })));
 const NoQuiz = lazy(() => import('./QuizCard').then((module) => ({ default: module.NoQuiz })));

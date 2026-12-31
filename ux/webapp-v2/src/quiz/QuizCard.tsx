@@ -1,6 +1,27 @@
 import { Dialog } from '@base-ui/react/dialog';
+import {
+  countedRight,
+  formatOf,
+  markAnswer,
+  NO_ANSWER,
+  pointsOf,
+  QUIZ_MODES,
+  quizRecord,
+  quizSummary,
+  quizThread,
+  sentence,
+  skipped,
+  verdict,
+  withMark,
+  withPick,
+  type AnswerPoint,
+  type QuizAnswer,
+  type QuizMode,
+  type QuizQuestion,
+} from '@memorylab/agent/quiz';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 
+import { contentApiUrl } from '../auth/config';
 import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
 import { CloseIcon } from '../components/icons';
@@ -8,68 +29,11 @@ import { useOnline } from '../frame/frameData';
 import { shortcutKeyLabel } from '../frame/shortcuts';
 import { useStorage } from '../storage/StorageProvider';
 import { useUnsavedText } from '../update/typedText';
-import { markAnswer } from './questions';
 import type { OpenQuiz } from './QuizProvider';
-import { quizThread } from './saveQuiz';
-import { sentence } from './sentence';
-import type { MarkPoint, Outcome, QuizMode, QuizQuestion, QuizRecord } from './types';
+import { quizSaved } from './record';
 import './Quiz.css';
 
-type Format = 'choices' | 'typed';
-
-type Answer = {
-  choicesShown: boolean;
-  typed: string;
-  picked?: number;
-  /** How the question was answered, kept when the switch changes after. */
-  as?: Format;
-  outcome?: Outcome;
-  points?: MarkPoint[];
-  marking: boolean;
-  markFailed: boolean;
-};
-
-const MODES: { mode: QuizMode; label: string; hint: string; formats: string }[] = [
-  { mode: 'mixed', label: 'Mixed', hint: 'Choices for facts, your own words for why and how', formats: 'Mixed formats' },
-  { mode: 'quick', label: 'Quick check', hint: 'All multiple choice', formats: 'Multiple choice' },
-  { mode: 'words', label: 'Own words', hint: 'All in your own words', formats: 'Your own words' },
-];
-
-const LEADS: Record<MarkPoint['kind'], string> = { got: 'Got it:', missed: 'Missed:', wrong: 'Not quite:', so: 'So:' };
-
-function formatOf(question: QuizQuestion, mode: QuizMode, answer: Answer): Format {
-  if (answer.as) return answer.as;
-  if (answer.choicesShown || mode === 'quick') return 'choices';
-  if (mode === 'words') return 'typed';
-  return question.kind === 'fact' ? 'choices' : 'typed';
-}
-
-function verdict(answer: Answer) {
-  switch (answer.outcome) {
-    case 'right':
-      return 'Right';
-    case 'partly':
-      return answer.as === 'choices' ? 'Right, with choices' : 'Partly right';
-    case 'missed':
-      return 'Not quite';
-    default:
-      return 'Here’s the answer';
-  }
-}
-
-type Point = { kind: 'got' | 'missed' | 'wrong' | 'so' | 'info'; lead: string; text: string };
-
-function pointsOf(question: QuizQuestion, answer: Answer): Point[] {
-  const theAnswer: Point = { kind: 'info', lead: 'The answer:', text: question.explanation };
-  if (answer.outcome === 'skipped') return [theAnswer];
-  if (answer.outcome === 'right' || (answer.as === 'choices' && answer.outcome === 'partly')) {
-    return [{ kind: 'got', lead: 'Right:', text: question.explanation }];
-  }
-  if (answer.as === 'choices' || !answer.points?.length) return [theAnswer];
-  return answer.points.map((point) => ({ kind: point.kind, lead: LEADS[point.kind], text: point.text }));
-}
-
-const ICONS: Record<Point['kind'], string> = { got: '✓', missed: '!', wrong: '✕', so: '→', info: '→' };
+const ICONS: Record<AnswerPoint['kind'], string> = { got: '✓', missed: '!', wrong: '✕', so: '→', info: '→' };
 
 function Segments({
   questions,
@@ -78,7 +42,7 @@ function Segments({
   asking,
 }: {
   questions: QuizQuestion[];
-  answers: Answer[];
+  answers: QuizAnswer[];
   index: number;
   asking: boolean;
 }) {
@@ -112,23 +76,19 @@ function Summary({
   headingRef,
 }: {
   questions: QuizQuestion[];
-  answers: Answer[];
+  answers: QuizAnswer[];
   online: boolean;
   headingRef: Ref<HTMLHeadingElement>;
   onAskWhy: () => void;
   onAgain: () => void;
   saveFailed: boolean;
 }) {
-  const right = answers.filter((answer) => answer.outcome === 'right').length;
-  const gaps = questions.map((_, i) => i).filter((i) => answers[i]?.outcome !== 'right');
-  const strong = questions.filter((_, i) => answers[i]?.outcome === 'right').map((question) => question.topic);
-  const gapLine =
-    gaps.length === 0 ? 'No gaps this time.' : gaps.length === 1 ? 'One gap to work on.' : `${gaps.length} gaps to work on.`;
+  const { score, line, gaps } = quizSummary(questions, answers);
   return (
     <div className="quiz-summary">
       <div className="quiz-summary-head">
-        <h3 ref={headingRef} tabIndex={-1}>{`${right} of ${questions.length} right`}</h3>
-        <span>{(strong.length ? `Strong on ${strong.join(' and ')}. ` : '') + gapLine}</span>
+        <h3 ref={headingRef} tabIndex={-1}>{score}</h3>
+        <span>{line}</span>
       </div>
       {gaps.length > 0 && (
         <section className="quiz-gaps" aria-labelledby="quiz-gaps-label">
@@ -215,22 +175,20 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   const [failed, setFailed] = useState(false);
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState<QuizMode>('mixed');
-  const [answers, setAnswers] = useState<Answer[]>([]);
+  const [answers, setAnswers] = useState<QuizAnswer[]>([]);
   const [summary, setSummary] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [kept, setKept] = useState(false);
   useUnsavedText(!kept && answers.some((answer) => answer.outcome !== undefined || answer.typed.trim() !== ''));
   const [thread] = useState(() =>
     quizThread({
-      storage,
-      userId,
-      idToken,
+      agent: async () => (await import('../studyAi/session')).startSession({ storage, userId, baseUrl: contentApiUrl, idToken }).agent,
       ...(quiz.threadId ? { threadId: quiz.threadId } : {}),
       ...(quiz.after ? { after: quiz.after } : {}),
     }),
   );
   const [recordId] = useState(() => crypto.randomUUID());
-  const latest = useRef<Answer[]>([]);
+  const latest = useRef<QuizAnswer[]>([]);
   const saved = useRef<Promise<string> | null>(null);
   const [leaving, setLeaving] = useState(false);
   const ending = useRef(false);
@@ -249,7 +207,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
     quiz.questions.then(
       (asked) => {
         if (stopped) return;
-        latest.current = asked.map(() => ({ choicesShown: false, typed: '', marking: false, markFailed: false }));
+        latest.current = asked.map(() => NO_ANSWER);
         setAnswers(latest.current);
         setQuestions(asked);
       },
@@ -262,40 +220,20 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
     };
   }, [quiz.questions]);
 
-  const change = (i: number, patch: Partial<Answer>) => {
-    latest.current = latest.current.map((answer, j) => (j === i ? { ...answer, ...patch } : answer));
+  const change = (i: number, to: (answer: QuizAnswer) => QuizAnswer) => {
+    latest.current = latest.current.map((answer, j) => (j === i ? to(answer) : answer));
     setAnswers(latest.current);
   };
 
-  const record = (): QuizRecord => ({
-    id: recordId,
-    title: quiz.material.title,
-    scope: quiz.scope,
-    mode,
-    questions: questions!.map((question, i) => {
-      const answer = latest.current[i]!;
-      const response =
-        answer.as === 'typed'
-          ? answer.typed.trim()
-          : answer.picked !== undefined
-            ? question.options[answer.picked]?.text
-            : undefined;
-      return {
-        question: question.question,
-        source: question.source.title,
-        outcome: answer.outcome ?? 'skipped',
-        ...(response && answer.outcome !== 'skipped' ? { response } : {}),
-        answer: question.answer,
-      };
-    }),
-  });
-
   const save = () => {
     if (!questions) return;
-    const saving = thread.save(record());
+    const saving = thread.save(
+      quizRecord({ id: recordId, material: quiz.material, scope: quiz.scope, mode, questions, answers: latest.current }),
+    );
     saved.current = saving;
     saving.then(
-      () => {
+      (threadId) => {
+        quizSaved(threadId);
         setSaveFailed(false);
         setKept(true);
       },
@@ -333,19 +271,16 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
 
   const pick = (i: number) => {
     if (!question || !answer || !asking || off) return;
-    const correct = question.options[i]!.correct;
-    change(index, { picked: i, as: 'choices', outcome: correct ? (answer.choicesShown ? 'partly' : 'right') : 'missed' });
+    change(index, (current) => withPick(question, current, i));
   };
 
   const check = () => {
     if (!question || !answer || !asking || off || answer.marking || !answer.typed.trim()) return;
     const at = index;
-    change(at, { marking: true, markFailed: false });
-    // An answer given another way while this was marked stands.
-    const open = () => latest.current[at]?.outcome === undefined;
+    change(at, (current) => ({ ...current, marking: true, markFailed: false }));
     markAnswer(quiz.ai, question, answer.typed.trim()).then(
-      ({ outcome, points }) => change(at, open() ? { marking: false, as: 'typed', outcome, points } : { marking: false }),
-      () => change(at, open() ? { marking: false, markFailed: true } : { marking: false }),
+      (mark) => change(at, (current) => withMark(current, mark)),
+      () => change(at, (current) => withMark(current)),
     );
   };
 
@@ -435,7 +370,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                       Questions
                     </span>
                     <div role="radiogroup" aria-labelledby={modeLabel} className="quiz-mode-switch">
-                      {MODES.map((choice) => (
+                      {QUIZ_MODES.map((choice) => (
                         <button
                           key={choice.mode}
                           type="button"
@@ -447,14 +382,14 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                         </button>
                       ))}
                     </div>
-                    <span className="quiz-hint">{MODES.find((choice) => choice.mode === mode)!.hint}</span>
+                    <span className="quiz-hint">{QUIZ_MODES.find((choice) => choice.mode === mode)!.hint}</span>
                   </div>
                 )}
 
                 <div className="quiz-progress">
                   <div className="quiz-progress-text">
                     <span>{summary ? 'Quiz complete' : `Question ${index + 1} of ${questions.length}`}</span>
-                    <span>{done === 0 ? MODES.find((choice) => choice.mode === mode)!.formats : `${right} right · ${done - right} to work on`}</span>
+                    <span>{done === 0 ? QUIZ_MODES.find((choice) => choice.mode === mode)!.formats : `${right} right · ${done - right} to work on`}</span>
                   </div>
                   <Segments questions={questions} answers={answers} index={index} asking={asking} />
                 </div>
@@ -532,7 +467,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                           value={answer.typed}
                           disabled={off}
                           readOnly={answer.marking}
-                          onChange={(event) => change(index, { typed: event.target.value })}
+                          onChange={(event) => change(index, (current) => ({ ...current, typed: event.target.value }))}
                           onKeyDown={(event) => {
                             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                               event.preventDefault();
@@ -586,7 +521,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                           type="button"
                           className="quiz-button quiz-outline"
                           disabled={off}
-                          onClick={() => change(index, { as: format, outcome: 'skipped' })}
+                          onClick={() => change(index, (current) => skipped(current, format))}
                         >
                           I don’t know
                         </button>
@@ -596,7 +531,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                           type="button"
                           className="quiz-button quiz-dashed"
                           disabled={off}
-                          onClick={() => change(index, { choicesShown: true })}
+                          onClick={() => change(index, (current) => ({ ...current, choicesShown: true }))}
                         >
                           Show choices
                         </button>
@@ -605,7 +540,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                         <button
                           type="button"
                           className="quiz-button quiz-ghost"
-                          onClick={() => change(index, { outcome: 'right', points: [] })}
+                          onClick={() => change(index, countedRight)}
                         >
                           I was right
                         </button>

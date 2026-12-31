@@ -43,6 +43,35 @@
   max-width: 620px;
 }
 
+/* It scrolls as a whole only where its header, footer and a row of its body don't fit the window. */
+.ml-dialog[data-scrolls-body] {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.ml-dialog[data-scrolls-body] > .ml-dialog-header,
+.ml-dialog[data-scrolls-body] > .ml-dialog-footer {
+  flex-shrink: 0;
+}
+
+.ml-dialog[data-scrolls-body] > .ml-dialog-body {
+  box-sizing: border-box;
+  min-height: 56px;
+  overflow-y: auto;
+}
+
+.ml-dialog[data-scrolls-body] > .ml-dialog-body:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+/* A short window, as when zoomed in, keeps its height for the body. */
+@media (max-height: 600px) {
+  .ml-dialog-viewport:has(> [data-scrolls-body]) {
+    padding-top: var(--space-16);
+  }
+}
+
 .ml-dialog[data-starting-style],
 .ml-dialog[data-ending-style] {
   opacity: 0;
