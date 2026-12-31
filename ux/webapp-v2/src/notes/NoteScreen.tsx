@@ -372,12 +372,12 @@ function AskAiTool({ editor, disabled }: { editor: Editor; disabled: boolean }) 
     <button
       type="button"
       className="note-tool note-tool-ask"
+      aria-label="Ask AI"
       title={why}
       disabled={disabled || !online || !selected}
       onClick={() => askAboutSelection(editor)}
     >
       <AskAiIcon />
-      Ask AI
       <kbd className="note-tool-key" aria-hidden="true">
         {shortcut}
       </kbd>
