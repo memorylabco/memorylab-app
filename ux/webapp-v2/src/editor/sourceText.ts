@@ -1,4 +1,4 @@
-import { markdownSourceText, markdownTable, tableRows, type PastedTable } from '@memorylab/core';
+import { markdownSourceText, markdownTable, tableLength, tableRows, type PastedTable } from '@memorylab/core';
 import { Extension, Mark, Node, type MarkdownParseHelpers, type MarkdownToken } from '@tiptap/core';
 import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
@@ -78,15 +78,23 @@ export const pastedTable = (attrs: Record<string, unknown> | null = null) => ({
   getContent: (table: globalThis.Node, schema: Schema) => tableContent(table as HTMLElement, schema),
 });
 
-/** Keeps a table pasted at either end of what is pasted a block of its own, not joined to the text around it. */
-export const tablesStayBlocks = (isTable: (node: ProseMirrorNode) => boolean) =>
+function isWhole({ textContent }: ProseMirrorNode) {
+  const lines = textContent.split('\n');
+  return tableLength(lines, 0) === lines.length || /^\[[^\]]+\]:/.test(textContent);
+}
+
+/**
+ * Keeps a table, or a link's address, at either end of what is pasted a block of its own, not joined to the text around
+ * it. Part of one copied from the editor goes in as text does.
+ */
+export const tablesStayBlocks = (holdsTables: (node: ProseMirrorNode) => boolean) =>
   new Plugin({
     props: {
       transformPasted: ({ content, openStart, openEnd }) =>
         new Slice(
           content,
-          content.firstChild && isTable(content.firstChild) ? 0 : openStart,
-          content.lastChild && isTable(content.lastChild) ? 0 : openEnd,
+          content.firstChild && holdsTables(content.firstChild) && isWhole(content.firstChild) ? 0 : openStart,
+          content.lastChild && holdsTables(content.lastChild) && isWhole(content.lastChild) ? 0 : openEnd,
         ),
     },
   });
@@ -100,7 +108,8 @@ export const MarkdownSource = Node.create({
   code: true,
   defining: true,
   parseHTML: () => [
-    { tag: 'p[data-markdown-source]', preserveWhitespace: 'full' },
+    // Ahead of the paragraph's own rule, or one copied from a note goes in as text.
+    { tag: 'p[data-markdown-source]', priority: 60, preserveWhitespace: 'full' },
     pastedTable(),
   ],
   renderHTML: () => ['p', { 'data-markdown-source': '' }, 0],
