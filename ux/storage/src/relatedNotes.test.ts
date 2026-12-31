@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { findRelatedNotes } from './relatedNotes';
+import { findRelatedNotes, findRelatedNotesIfOn } from './relatedNotes';
 import type { Request } from './sync';
 
 type Sent = { path: string; method?: string; contentType: string | null; body: unknown; signal?: AbortSignal | null };
@@ -47,6 +47,14 @@ describe('finding related notes', () => {
     const api = relatedEndpoint([{ id: 'n4', similarity: 0.82 }], 404);
 
     expect(await findRelatedNotes(api.send, { title: 'Krebs' })).toEqual([]);
+  });
+
+  test('tells a server with related notes off from one that finds none', async () => {
+    const off = relatedEndpoint([], 404);
+    const on = relatedEndpoint([]);
+
+    expect(await findRelatedNotesIfOn(off.send, { title: 'Krebs' })).toBeNull();
+    expect(await findRelatedNotesIfOn(on.send, { title: 'Krebs' })).toEqual([]);
   });
 
   test('fails when the server does', async () => {
