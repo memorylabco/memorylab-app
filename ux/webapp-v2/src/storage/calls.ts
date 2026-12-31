@@ -47,6 +47,8 @@ import {
   recordReviewDay,
   removeConnection,
   removeDeck,
+  removeTag,
+  renameTag,
   restoreConnection,
   removeUserData,
   resumeRevising,
@@ -66,6 +68,7 @@ import {
   storePull,
   storePush,
   syncCheckpoint,
+  tagList,
   tags,
   topics,
   updateDocument,
@@ -86,7 +89,6 @@ import { saveCardFields } from '../revision/cardFields';
 import { studyAiThreads } from '../studyAi/threads';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
-import { removeTag, renameTag, tagList } from '../tags/tagList';
 import { chooseV1Leftovers, v1LeftoversChosen, v1Offer } from '../v1Leftovers/leftovers';
 import { signedOutAccounts } from './accounts';
 

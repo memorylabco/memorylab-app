@@ -38,22 +38,3 @@ export function makeBlank(cloze: string, start: number, end: number): string {
   if (start >= end || !cloze.slice(start, end).trim()) return cloze;
   return `${cloze.slice(0, start)}{{${cloze.slice(start, end)}}}${cloze.slice(end)}`;
 }
-
-export const folded = (tag: string) => tag.toLocaleLowerCase();
-
-export const sameTag = (a: string, b: string) => folded(a) === folded(b);
-
-export function tagsOf(note: ContentDocument | undefined): string[] {
-  return Array.isArray(note?.tags) ? note.tags.filter((tag): tag is string => typeof tag === 'string') : [];
-}
-
-/** The tags with the typed one added, trimmed, unless the note has it in any case. */
-export function withTag(tags: string[], typed: string): string[] {
-  const tag = typed.trim();
-  return tag && !tags.some((kept) => sameTag(kept, tag)) ? [...tags, tag] : tags;
-}
-
-/** Each tag once, in the first spelling given. */
-export function distinctTags(tags: string[]): string[] {
-  return tags.reduce<string[]>((kept, tag) => withTag(kept, tag), []);
-}

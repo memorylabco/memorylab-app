@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PillButton } from '@/capture/parts';
 import { placeOf } from '@/components/cardRow';
 import { Chip } from '@/components/Chip';
 import { goBack } from '@/components/goBack';
@@ -104,12 +105,14 @@ export default function AllNotesScreen() {
   const colors = useColors();
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>('all');
-  const [tag, setTag] = useState<string>();
+  const [pickedTag, setTag] = useState<string>();
   const [sort, setSort] = useState(sorts[0]);
   const [open, setOpen] = useState<Menu>();
   const today = useToday();
   const { notes, now } = useContent(useCallback((db: Database, userId: string) => ({ today, ...rows(db, userId) }), [today]));
   const allTags = useContent(tags);
+  // A tag renamed or removed since it was picked narrows nothing.
+  const tag = pickedTag !== undefined && allTags.includes(pickedTag) ? pickedTag : undefined;
   const shown = notes
     .filter((note) => note.in[filter] && (tag === undefined || note.tags.includes(tag)))
     .sort(sort.compare);
@@ -172,6 +175,14 @@ export default function AllNotesScreen() {
             </View>
             {open === 'tags' && (
               <View style={styles.chips}>
+                <PillButton
+                  label="Manage tags"
+                  variant="outline"
+                  onPress={() => {
+                    setOpen(undefined);
+                    router.push('/tags');
+                  }}
+                />
                 {allTags
                   .filter((each) => each !== tag)
                   .map((each) => (
