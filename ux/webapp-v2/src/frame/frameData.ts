@@ -1,11 +1,10 @@
-import { pageTree, type PageNode } from '@memorylab/core';
+import { pageTree, topicPaths, type PageNode } from '@memorylab/core';
 import { useSyncExternalStore } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { useToday } from '../revision/useToday';
 import { useQuery, type Query } from '../storage/StorageProvider';
 import type { FrameContent } from './frameContent';
-import { topicPaths } from './topicPaths';
 
 export type SyncState = 'synced' | 'syncing' | 'failing' | 'offline';
 

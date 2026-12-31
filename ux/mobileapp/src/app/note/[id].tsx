@@ -27,6 +27,7 @@ import {
   stopRevising,
   type Database,
 } from '@memorylab/storage';
+import { QuizMe } from '@/quiz/QuizMe';
 import { useToday } from '@/revise/useToday';
 import { useContent, useWrite } from '@/storage/useContent';
 import { StudyAiButton } from '@/studyAi/StudyAiButton';
@@ -119,6 +120,7 @@ export default function NoteScreen() {
       footer={
         !mergedInto && (
           <>
+            <QuizMe scope={{ kind: 'note', noteId: id }} />
             <NoteConnections noteId={id} title={titleOf(last.note)} />
             <NoteActions
               title={typeof last.note.title === 'string' ? last.note.title : ''}

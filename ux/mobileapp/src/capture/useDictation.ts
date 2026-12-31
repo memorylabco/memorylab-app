@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
+import { useIsFocused } from 'expo-router';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
 import {
@@ -236,6 +237,12 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     stop();
     if (owns()) await recognizerFree();
   }, []);
+
+  // A screen opened over this one may dictate too.
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused) stop();
+  }, [focused]);
 
   return { listening, language: chosenLanguage ?? undefined, heard, problem, start, stop, finish };
 }

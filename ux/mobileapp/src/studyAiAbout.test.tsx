@@ -6,7 +6,7 @@ import { openAppDatabase } from './storage/appDatabase';
 import { contentChanged } from './storage/useContent';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { acceptIdToken, network, setOffline, speech, user, type AgentRequest } from './test/fakes';
-import { act, configure, fireEvent, renderRouter, screen, waitFor } from './test/router';
+import { act, configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
 // Storage, the editor's page and the agent do their real work here, which a busy machine slows.
@@ -48,6 +48,13 @@ const said = () => asked.at(-1)!.messages.at(-1)!.content!;
 async function send(message: string) {
   await fireEvent.changeText(screen.getByLabelText('Message'), message);
   await press('Send');
+}
+
+async function openFirstThread() {
+  await fireEvent.press(screen.getByRole('button', { name: 'Study AI' }));
+  const earlier = within(await screen.findByLabelText('Earlier conversations'));
+  await fireEvent.press(earlier.getAllByRole('button')[0]);
+  await screen.findByText('Water moves.');
 }
 
 async function openNote() {
@@ -146,6 +153,30 @@ test('the first message waits for the last words dictated into the note, however
   expect(said()).toContain('Salt draws it.');
   await press('Close');
   await waitFor(() => expect(editorText()).toContain('Salt draws it.'));
+});
+
+test('a message still waiting for the note as Study AI closes is not sent', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  model();
+  await openNote();
+  await press('Study AI');
+  await press('Explain this note');
+  await screen.findByText('Water moves.');
+  await press('Close');
+  let end = () => {};
+  speech.endHeld = new Promise((resolve) => (end = resolve));
+  await press('Dictate');
+  await waitFor(() => expect(speech.listening).toBe(true));
+  await press('Study AI');
+  await openFirstThread();
+  await send('And salt?');
+
+  await press('Close');
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Typed after closing');
+  await act(async () => end());
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  expect(asked).toHaveLength(1);
 });
 
 /** Presses Dictate while the phone is still asking to allow it, and returns what allows it. */

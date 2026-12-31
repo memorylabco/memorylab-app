@@ -57,8 +57,8 @@ import {
   saveConnection,
   saveRating,
   saveThreadCheckpoint,
+  search,
   searchCards,
-  searchDecks,
   searchNotes,
   settings,
   skipOnboarding,
@@ -83,7 +83,6 @@ import { saveNoteText } from '../notes/noteText';
 import { saveExtractedNotes } from '../pages/extract/extractStore';
 import { archivePage, deletePage, movePage, pageFamily, restorePages, savePageText, unarchivePage } from '../pages/pageStore';
 import { saveCardFields } from '../revision/cardFields';
-import { search } from '../search/searchContent';
 import { studyAiThreads } from '../studyAi/threads';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
@@ -136,7 +135,6 @@ export const reads = {
   reviews,
   search,
   searchCards,
-  searchDecks,
   searchNotes,
   settings,
   signedOutAccounts,

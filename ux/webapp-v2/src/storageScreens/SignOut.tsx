@@ -8,25 +8,24 @@ import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
 import { useToast } from '../components/Toast';
 import { useOnline } from '../frame/frameData';
-import { useQuery } from '../storage/StorageProvider';
+import { useQuery, useStorage } from '../storage/StorageProvider';
+import { discardV1Left, v1LeftBeforeOffer, type V1Left } from '../v1Leftovers/beforeOffer';
 import './StorageScreens.css';
 
-type Step = { name: 'ask' | 'waiting'; count: number } | { name: 'unsaved'; unsaved: Unsaved[]; unsent: number };
+type Step = { name: 'v1'; left: V1Left } | { name: 'ask' | 'waiting'; count: number } | { name: 'unsaved'; unsaved: Unsaved[]; unsent: number };
 
 const edits = (count: number) => `${count} ${count === 1 ? 'edit' : 'edits'}`;
 const couldntSignOut = 'Couldn’t sign out. Try again.';
 
 /**
  * Signs out at once when nothing would be lost. Otherwise it warns first, naming what isn't saved with a way to each,
- * or offering to send the edits that haven't reached the server. Either way the user can sign out anyway. `link` draws it as a link, for a line of text, and `deletes` names what signing out deletes.
+ * or offering to send the edits that haven't reached the server. Either way the user can sign out anyway.
+ * `gettingNotes` is for the first sync's screen, before the notes v1 left in this browser are offered: it asks about
+ * those first, and is drawn as a link.
  */
-export function SignOutButton({
-  look = 'button',
-  deletes = 'this browser’s copy of your notes',
-}: {
-  look?: 'button' | 'link';
-  deletes?: string;
-}) {
+export function SignOutButton({ gettingNotes = false }: { gettingNotes?: boolean }) {
+  const deletes = gettingNotes ? 'the notes downloaded so far' : 'this browser’s copy of your notes';
+  const storage = useStorage();
   const account = useAccount();
   const online = useOnline();
   const toast = useToast();
@@ -52,6 +51,15 @@ export function SignOutButton({
 
   const start = () =>
     run(async () => {
+      const left = gettingNotes && account.user ? await v1LeftBeforeOffer(storage, account.user.id) : null;
+      if (left) setStep({ name: 'v1', left });
+      else show(await account.signOutIfSent());
+    });
+
+  const discardThenSignOut = (left: V1Left) =>
+    run(async () => {
+      await discardV1Left(storage, account.user!.id, left);
+      setStep(undefined);
       show(await account.signOutIfSent());
     });
 
@@ -82,7 +90,7 @@ export function SignOutButton({
   };
 
   const trigger =
-    look === 'link' ? (
+    gettingNotes ? (
       <button type="button" className="ml-storage-link" disabled={busy} onClick={start}>
         Sign out
       </button>
@@ -95,6 +103,7 @@ export function SignOutButton({
   return (
     <>
       {trigger}
+      {step?.name === 'v1' && <OnlyHere left={step.left} busy={busy} onClose={close} onDiscard={() => discardThenSignOut(step.left)} />}
       {step?.name === 'ask' && (
         <Ask deletes={deletes} count={live > 0 ? live : step.count} online={online} busy={busy} onClose={close} onAnyway={() => run(account.signOut)} onSend={sendThenSignOut} />
       )}
@@ -114,6 +123,63 @@ export function SignOutButton({
         />
       )}
     </>
+  );
+}
+
+/** What the question about the notes v1 left says, and its button that deletes them. */
+function leftWords(left: V1Left): [title: string, description: string, discard: string] {
+  if (left === 'unread') {
+    return [
+      'Notes from the old Memory Lab can’t be read',
+      'Some may be only in this browser. Stay and finish, or delete everything it left in this browser, whoever wrote it, and sign out.',
+      'Delete everything and sign out',
+    ];
+  }
+  const { sure, more } = left;
+  const them = sure === 1 && !more ? 'it' : 'them';
+  const discard = `Delete ${them} and sign out`;
+  const notes = `${sure} ${sure === 1 ? 'note is' : 'notes are'} only in this browser`;
+  if (more) {
+    const others = sure === 0 ? 'notes here, and which ones your account lacks' : 'them here with others, and whether your account has the others';
+    return [
+      sure === 0 ? 'Some notes may be only in this browser' : `At least ${notes}`,
+      `The old Memory Lab left ${others} isn’t known until all your notes have arrived. Stay to choose which to add then, or delete them all from this browser and sign out.`,
+      discard,
+    ];
+  }
+  if (sure === 0) {
+    return [
+      'Your notes from the old Memory Lab are still in this browser',
+      'There’s nothing in them to add to your account. Stay and finish, or delete them from this browser and sign out.',
+      discard,
+    ];
+  }
+  return [
+    notes,
+    `The old Memory Lab left ${them} here, and your account doesn’t have ${them}. Stay to add ${them} once your notes have arrived, or delete ${them} and sign out.`,
+    discard,
+  ];
+}
+
+/** Asks about the notes v1 left in this browser, which can't be offered until the first sync is over. */
+function OnlyHere({ left, busy, onClose, onDiscard }: { left: V1Left; busy: boolean; onClose: (open: boolean) => void; onDiscard: () => void }) {
+  const [title, description, discard] = leftWords(left);
+  return (
+    <AlertDialog
+      open
+      wide
+      onOpenChange={onClose}
+      title={title}
+      description={description}
+      actions={
+        <>
+          <Button size="lg" variant="danger-outline" disabled={busy} onClick={onDiscard}>
+            {discard}
+          </Button>
+          <AlertDialogClose variant="accent">Stay and finish</AlertDialogClose>
+        </>
+      }
+    />
   );
 }
 

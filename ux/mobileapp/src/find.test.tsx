@@ -102,7 +102,7 @@ describe('search', () => {
     await wait(pause / 2);
 
     expect(screen.queryByText(/^Notes ·/)).toBeNull();
-    expect(screen.getByText('Search your notes, cards and decks.')).toBeVisible();
+    expect(screen.getByText('Search your notes, cards, decks and pages.')).toBeVisible();
 
     await wait(pause / 2);
 
@@ -138,14 +138,14 @@ describe('search', () => {
 
     await type('');
 
-    expect(screen.getByText('Search your notes, cards and decks.')).toBeVisible();
+    expect(screen.getByText('Search your notes, cards, decks and pages.')).toBeVisible();
     expect(screen.queryByRole('link')).toBeNull();
 
     await type('cap');
     await type('');
     await wait(pause);
 
-    expect(screen.getByText('Search your notes, cards and decks.')).toBeVisible();
+    expect(screen.getByText('Search your notes, cards, decks and pages.')).toBeVisible();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
@@ -192,7 +192,7 @@ describe('search', () => {
     await screen.findByText('Notes · 3');
     await search('  ');
 
-    expect(await screen.findByText('Search your notes, cards and decks.')).toBeVisible();
+    expect(await screen.findByText('Search your notes, cards, decks and pages.')).toBeVisible();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
@@ -485,6 +485,108 @@ describe('search for cards and decks', () => {
   });
 });
 
+describe('search for pages, and for what is archived', () => {
+  const doc = (...lines: string[]) => ({
+    type: 'doc',
+    content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })),
+  });
+  const page = (id: string, title: string, fields: Record<string, unknown> = {}): NewDocument => ({
+    id,
+    userId: user.id,
+    contentType: 'page',
+    title,
+    content: doc(`Text of ${title}.`),
+    ...fields,
+  });
+  const listed = () => screen.queryAllByRole('link').map((row) => row.props.accessibilityLabel);
+
+  test('finds pages by title and by text, naming the page each is in, and opens one', async () => {
+    await seed(
+      page('thesis', 'Thesis reading'),
+      page('week-3', 'Week 3', { parentId: 'thesis', content: doc('Before.', 'Protons cross the inner membrane.') }),
+      page('membranes', 'Membranes'),
+      page('html', 'Old page', { content: '<p>A <b>mem</b>brane &amp; its proteins</p>' }),
+      { ...page('theirs', 'Membranes of theirs'), userId: otherUser },
+    );
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('membrane');
+
+    expect(screen.getByText('Pages · 3')).toBeVisible();
+    expect(listed()[0]).toBe('Membranes');
+    expect(result('Week 3')).toHaveTextContent(/Protons cross the inner membrane\..*In Thesis reading$/);
+    expect(result('Old page')).toHaveTextContent(/A membrane & its proteins/);
+    await fireEvent.press(result('Week 3')!);
+
+    expect(screen).toHavePathname('/page/week-3');
+    expect(screen.getByText('Protons cross the inner membrane.')).toBeVisible();
+  });
+
+  test('Pages has a filter of its own', async () => {
+    await seed(page('p', 'Osmosis page'), note('n', 'Osmosis note'));
+    await renderRouter('./src/app', { initialUrl: '/search' });
+    await search('osmosis');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Pages' }));
+
+    expect(listed()).toEqual(['Osmosis page']);
+    await search('nothing here');
+    expect(screen.getByText('No pages match “nothing here”.')).toBeVisible();
+  });
+
+  test('a page changed since the last search is found by its new text', async () => {
+    await seed(page('p', 'Notebook', { content: doc('Meiosis') }));
+    await renderRouter('./src/app', { initialUrl: '/search' });
+    await search('meiosis');
+    expect(result('Notebook')).toBeVisible();
+
+    jest.setSystemTime(Date.now() + 1000);
+    updateDocument(await openAppDatabase(), user.id, 'p', { content: doc('Mitosis') });
+    await search('mitosis');
+    expect(result('Notebook')).toBeVisible();
+    await search('meiosis');
+    expect(result('Notebook')).toBeNull();
+  });
+
+  test('finds archived notes, decks and pages, marked Archived, after every match that is not', async () => {
+    await seed(
+      // The best match of each kind is the archived one.
+      note('n-old', 'Krebs', { isArchived: true }),
+      note('n-new', 'The cycle', { content: 'Named after Krebs.' }),
+      { ...deck('d-old', 'Krebs'), isArchived: true },
+      deck('d-new', 'All of Krebs'),
+      page('p-old', 'Krebs pages', { isArchived: true }),
+      page('p-new', 'Cycles', { content: doc('Krebs again') }),
+    );
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('krebs');
+
+    for (const [filter, found] of [
+      ['Notes', ['The cycle', 'Krebs, archived']],
+      ['Decks', ['All of Krebs', 'Krebs, archived']],
+      ['Pages', ['Cycles', 'Krebs pages, archived']],
+    ] as const) {
+      await fireEvent.press(screen.getByRole('button', { name: filter }));
+      expect(listed()).toEqual(found);
+      expect(result(found[0])).not.toHaveTextContent(/Archived/);
+      expect(result(found[1])).toHaveTextContent(/Archived$/);
+    }
+    await fireEvent.press(result('Krebs pages, archived')!);
+    expect(screen).toHavePathname('/page/p-old');
+  });
+
+  test('an archived note is found by its card, as a note, since its card can’t be answered', async () => {
+    await seed(note('old', 'Respiration', { isArchived: true, flashcard: { front: 'Where is the citrate made?', back: 'The matrix' } }));
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('citrate');
+
+    expect(screen.queryByText(/^Cards ·/)).toBeNull();
+    expect(result('Respiration, archived')).toHaveTextContent(/Where is the citrate made\?/);
+  });
+});
+
 describe('what search and All notes leave out', () => {
   beforeEach(() =>
     seed(
@@ -503,24 +605,25 @@ describe('what search and All notes leave out', () => {
     }),
   );
 
-  test('search shows only the signed-in user’s live notes', async () => {
+  test('search shows only the signed-in user’s notes, and none deleted', async () => {
     await renderRouter('./src/app', { initialUrl: '/search' });
 
     await search('mito');
 
-    expect(await screen.findByText('Notes · 1')).toBeVisible();
+    expect(await screen.findByText('Notes · 3')).toBeVisible();
     expect(result('Mitochondria')).toBeVisible();
+    expect(result('Mitochondria, archived, archived')).toBeVisible();
+    expect(result('Archived, archived')).toBeVisible();
     expect(result('Mitochondria of another account')).toBeNull();
-    expect(result('Mitochondria, archived')).toBeNull();
     expect(result('Mitochondria, deleted')).toBeNull();
   });
 
-  test('search shows only the signed-in user’s live cards and decks', async () => {
+  test('search shows only the signed-in user’s cards and decks, none deleted, and no card of an archived note', async () => {
     await renderRouter('./src/app', { initialUrl: '/search' });
 
     await search('mito');
 
-    expect(await screen.findByText('Notes · 1')).toBeVisible();
+    expect(await screen.findByText('Notes · 3')).toBeVisible();
     expect(screen.queryByText(/^Cards ·/)).toBeNull();
     expect(screen.queryByText(/^Decks ·/)).toBeNull();
   });
@@ -648,13 +751,13 @@ describe('a note in an archived deck', () => {
     expect(documentsToPush(db, user.id).filter((doc) => doc.contentType === 'reviewDay')).toHaveLength(1);
   });
 
-  test('is found by search, naming its deck, while the deck is not', async () => {
+  test('is found by search, naming its deck, which is found marked as archived', async () => {
     await renderRouter('./src/app', { initialUrl: '/search' });
 
     await search('mito');
 
     expect(await screen.findByRole('link', { name: 'Mitochondria basics' })).toHaveTextContent(/Old mitochondria course$/);
-    expect(screen.queryByText(/^Decks ·/)).toBeNull();
+    expect(result('Old mitochondria course, archived')).toHaveTextContent(/1 note · Archived$/);
   });
 
   test('is listed in All notes, not as Ungrouped, and opens', async () => {

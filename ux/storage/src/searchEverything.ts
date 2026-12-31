@@ -8,14 +8,16 @@ import {
   searchTerms,
   searchText,
   tagsFound,
+  topicPaths,
   type ContentDocument,
   type SearchTerms,
 } from '@memorylab/core';
-import { bestFirst, columnsHoldWords, topics, type Database } from '@memorylab/storage';
-import { content } from '@memorylab/storage/schema';
-import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 
-import { topicPaths } from '../frame/topicPaths';
+import { allNotes, topics } from './content';
+import type { Database } from './database';
+import { content } from './schema';
+import { bestFirst, columnsHoldWords } from './search';
 
 export type SearchKind = 'note' | 'deck' | 'page';
 
@@ -38,13 +40,16 @@ export type SearchGroup = { total: number; hits: SearchHit[] };
 /** The query is the one these results answer, as a screen can still hold an earlier one's. */
 export type SearchResults = { query: string; notes: SearchGroup; decks: SearchGroup; pages: SearchGroup };
 
-// Enough to fill the dialog; the counts say how many more there are.
+// Enough to fill v2's dialog; the counts say how many more there are.
 const shown = { notes: 20, decks: 5, pages: 10 };
 
 const snippetLength = 160;
 // A match ending this far in is in view without cutting the start.
 const inView = 80;
 const before = 30;
+
+// SQLite reads a negative limit as none.
+const noLimit = -1;
 
 const field = (path: string) => sql`json_extract(${content.document}, ${path})`;
 
@@ -69,8 +74,9 @@ function snippetOf(text: string, query: string): string {
 
 const clozeText = (text: string) => text.replace(/\{\{([^}]+)\}\}/g, '$1');
 
-/** The text of a note to show: the first of its content and its cards to hold the query, or else all of its words, or else one. */
-function noteSnippet(note: ContentDocument, terms: SearchTerms): string {
+/** A note's text to show for a search: the first of its content and its cards to hold the query, or else all of its words, or else one. */
+export function noteTextFound(note: ContentDocument, query: string): string {
+  const terms = searchTerms(query);
   const body = plainText(typeof note.content === 'string' ? note.content : '');
   const cards = [note.flashcard?.front, note.flashcard?.back, typeof note.cloze?.text === 'string' ? clozeText(note.cloze.text) : undefined]
     .filter((text): text is string => typeof text === 'string')
@@ -80,28 +86,120 @@ function noteSnippet(note: ContentDocument, terms: SearchTerms): string {
     texts.find(({ compared }) => compared.includes(terms.phrase)) ??
     texts.find(({ compared }) => holdsWords(compared, terms)) ??
     texts.find(({ compared }) => terms.words.some((word) => compared.includes(word)));
-  return snippetOf(best?.text ?? body, terms.phrase);
+  return best?.text ?? body;
 }
 
 const isNotDeleted = (userId: string, contentType: string) =>
   and(eq(content.userId, userId), eq(content.deleted, false), eq(content.contentType, contentType));
 
-// The best match first, then active before archived, then the latest edited.
-const ranked = (best: SQL[]) => [...best, asc(content.archived), desc(field('$.updatedAt')), asc(content.id)];
+export type Found = { document: ContentDocument; archived: boolean };
 
-const noteColumns = [content.titleLower, content.contentLower, content.frontLower, content.backLower, content.clozeLower, content.tagsLower];
+type Matches<T> = { total: number; found: T[] };
 
-function searchNotes(db: Database, userId: string, terms: SearchTerms, decks: Map<string, DeckInfo>): SearchGroup {
+/** The documents that match: the best match first, then active before archived, then the latest edited. */
+function matches(db: Database, userId: string, contentType: string, condition: SQL, best: SQL[], limit?: number): Matches<Found> {
   const rows = db
-    .select({ document: content.document, archived: content.archived, total: sql<number>`count(*) over ()` })
+    .select({ document: content.document, archived: content.archived, ...(limit === undefined ? {} : { total: sql<number>`count(*) over ()` }) })
     .from(content)
-    .where(and(isNotDeleted(userId, 'note'), columnsHoldWords(noteColumns, terms)))
-    .orderBy(...ranked(bestFirst(content.titleLower, noteColumns, terms)))
-    .limit(shown.notes)
+    .where(and(isNotDeleted(userId, contentType), condition))
+    .orderBy(...best, asc(content.archived), desc(field('$.updatedAt')), asc(content.id))
+    .limit(limit ?? noLimit)
     .all();
+  return { total: rows[0]?.total ?? rows.length, found: rows.map(({ document, archived }) => ({ document, archived })) };
+}
+
+const noteText = [content.titleLower, content.contentLower, content.tagsLower];
+const flashcardText = [content.frontLower, content.backLower];
+const clozeColumn = [content.clozeLower];
+const noteAndCards = [...noteText, ...flashcardText, ...clozeColumn];
+
+const isActive = eq(content.archived, false);
+
+/** A note matched on its cards only for the words the rest of it lacks: searchCards lists a card that holds every word. */
+const besideItsCards = (terms: SearchTerms) =>
+  or(
+    columnsHoldWords(noteText, terms),
+    terms.words.length > 1
+      ? and(
+          columnsHoldWords(noteAndCards, terms),
+          sql`${columnsHoldWords(flashcardText, terms)} is not true`,
+          sql`${columnsHoldWords(clozeColumn, terms)} is not true`,
+        )
+      : undefined,
+  )!;
+
+/**
+ * The notes that hold every word of the query, best matches first. A note is matched on its tags and its markdown, without
+ * the editor's escapes, and on its cards as `besideItsCards` says.
+ */
+export function searchNotes(db: Database, userId: string, query: string): ContentDocument[] {
+  const terms = searchTerms(query);
+  if (!terms.phrase) return allNotes(db, userId);
+  const found = matches(db, userId, 'note', and(isActive, besideItsCards(terms))!, bestFirst(content.titleLower, noteText, terms));
+  return found.found.map(({ document }) => document);
+}
+
+export type CardMatch = { note: ContentDocument; card: 'flashcard' | 'cloze' };
+
+/** The flashcards and clozes that hold every word of the query, best matches first, each ranked by its own text. */
+export function searchCards(db: Database, userId: string, query: string): CardMatch[] {
+  const terms = searchTerms(query);
+  if (!terms.phrase) return [];
+  const text = (value: string | null) => searchText(value ?? '');
+  return db
+    .select({ note: content.document, front: content.frontLower, back: content.backLower, cloze: content.clozeLower })
+    .from(content)
+    .where(
+      and(isNotDeleted(userId, 'note'), isActive, or(columnsHoldWords(flashcardText, terms), columnsHoldWords(clozeColumn, terms))),
+    )
+    .orderBy(desc(field('$.updatedAt')), asc(content.id))
+    .all()
+    .flatMap(({ note, front, back, cloze }) => [
+      { note, card: 'flashcard' as const, rank: searchRank(text(front), text(back), terms) },
+      { note, card: 'cloze' as const, rank: searchRank(text(cloze), '', terms) },
+    ])
+    .flatMap(({ rank, ...match }) => (rank === undefined ? [] : [{ match, rank }]))
+    .sort((a, b) => b.rank - a.rank)
+    .map(({ match }) => match);
+}
+
+const deckMatches = (db: Database, userId: string, terms: SearchTerms, limit?: number) =>
+  matches(db, userId, 'deck', columnsHoldWords([content.titleLower], terms), bestFirst(content.titleLower, [content.titleLower], terms), limit);
+
+const activeFirst = <T extends { archived: boolean }>(found: T[]) => [...found.filter((each) => !each.archived), ...found.filter((each) => each.archived)];
+
+export type FoundPage = { id: string; title: string; path: string; text: string; archived: boolean };
+
+export type FoundAll = { notes: Found[]; cards: CardMatch[]; decks: Found[]; pages: FoundPage[] };
+
+/**
+ * Everything that holds every word of the query, archived notes, decks and pages after the rest, with cards apart from
+ * their notes. An archived note's cards can't be answered, so they find the note itself.
+ */
+export function findAll(db: Database, userId: string, query: string): FoundAll {
+  const terms = searchTerms(query);
+  if (!terms.phrase) return { notes: [], cards: [], decks: [], pages: [] };
+  const inNote = or(and(isActive, besideItsCards(terms)), and(eq(content.archived, true), columnsHoldWords(noteAndCards, terms)))!;
   return {
-    total: rows[0]?.total ?? 0,
-    hits: rows.map(({ document: note, archived }) => {
+    notes: activeFirst(matches(db, userId, 'note', inNote, bestFirst(content.titleLower, noteText, terms)).found),
+    cards: searchCards(db, userId, query),
+    decks: activeFirst(deckMatches(db, userId, terms).found),
+    pages: activeFirst(pageMatches(db, userId, terms)),
+  };
+}
+
+function noteHits(db: Database, userId: string, terms: SearchTerms, decks: Map<string, DeckInfo>): SearchGroup {
+  const { total, found } = matches(
+    db,
+    userId,
+    'note',
+    columnsHoldWords(noteAndCards, terms),
+    bestFirst(content.titleLower, noteAndCards, terms),
+    shown.notes,
+  );
+  return {
+    total,
+    hits: found.map(({ document: note, archived }) => {
       const deck = typeof note.topicId === 'string' ? decks.get(note.topicId) : undefined;
       const tags = tagsFound(note.tags, [note.title, note.content, note.flashcard?.front, note.flashcard?.back, note.cloze?.text], terms.phrase);
       return {
@@ -109,7 +207,7 @@ function searchNotes(db: Database, userId: string, terms: SearchTerms, decks: Ma
         id: note.id,
         title: titled(note.title, 'Untitled note'),
         context: deck?.title ?? '',
-        snippet: noteSnippet(note, terms),
+        snippet: snippetOf(noteTextFound(note, terms.phrase), terms.phrase),
         ...(tags.length > 0 ? { tags } : {}),
         ...(deck?.color ? { color: deck.color } : {}),
         archived,
@@ -131,28 +229,21 @@ function deckInfo(db: Database, userId: string): Map<string, DeckInfo> {
   );
 }
 
-function searchDecks(db: Database, userId: string, terms: SearchTerms, decks: Map<string, DeckInfo>): SearchGroup {
-  const title = [content.titleLower];
-  const rows = db
-    .select({ id: content.id, topicId: content.topicId, archived: content.archived, total: sql<number>`count(*) over ()` })
-    .from(content)
-    .where(and(isNotDeleted(userId, 'deck'), columnsHoldWords(title, terms)))
-    .orderBy(...ranked(bestFirst(content.titleLower, title, terms)))
-    .limit(shown.decks)
-    .all();
-  const paths = rows.some((row) => row.topicId) ? topicPaths(topics(db, userId)) : new Map<string, string[]>();
+function deckHits(db: Database, userId: string, terms: SearchTerms, decks: Map<string, DeckInfo>): SearchGroup {
+  const { total, found } = deckMatches(db, userId, terms, shown.decks);
+  const paths = found.some(({ document }) => document.topicId) ? topicPaths(topics(db, userId)) : new Map<string, string[]>();
   return {
-    total: rows[0]?.total ?? 0,
-    hits: rows.map((row) => {
-      const deck = decks.get(row.id);
+    total,
+    hits: found.map(({ document: { id, topicId }, archived }) => {
+      const deck = decks.get(id);
       return {
         kind: 'deck',
-        id: row.id,
+        id,
         title: deck?.title ?? 'Untitled deck',
-        context: (row.topicId && paths.get(row.topicId)?.join(' › ')) || '',
+        context: (topicId && paths.get(topicId)?.join(' › ')) || '',
         snippet: '',
         ...(deck?.color ? { color: deck.color } : {}),
-        archived: row.archived,
+        archived,
       };
     }),
   };
@@ -223,7 +314,7 @@ function parentPath(byId: Map<string, PageRow>, page: PageRow): string {
 
 const updated = (value: unknown) => (typeof value === 'number' ? value : 0);
 
-function searchPages(db: Database, userId: string, terms: SearchTerms): SearchGroup {
+function pageMatches(db: Database, userId: string, terms: SearchTerms): FoundPage[] {
   const rows: PageRow[] = db
     .select({
       id: content.id,
@@ -236,7 +327,7 @@ function searchPages(db: Database, userId: string, terms: SearchTerms): SearchGr
     .where(isNotDeleted(userId, 'page'))
     .all();
   const texts = textsOf(db, userId, rows);
-  const matches = rows
+  const found = rows
     .flatMap((page) => {
       const title = typeof page.title === 'string' ? searchText(page.title) : '';
       const rank = searchRank(title, texts.get(page.id)!.compared, terms);
@@ -250,15 +341,26 @@ function searchPages(db: Database, userId: string, terms: SearchTerms): SearchGr
         (a.id < b.id ? -1 : 1),
     );
   const byId = new Map(rows.map((page) => [page.id, page]));
+  return found.map((page) => ({
+    id: page.id,
+    title: titled(page.title, 'Untitled page'),
+    path: parentPath(byId, page),
+    text: texts.get(page.id)!.text,
+    archived: page.archived,
+  }));
+}
+
+function pageHits(db: Database, userId: string, terms: SearchTerms): SearchGroup {
+  const found = pageMatches(db, userId, terms);
   return {
-    total: matches.length,
-    hits: matches.slice(0, shown.pages).map((page) => ({
+    total: found.length,
+    hits: found.slice(0, shown.pages).map(({ id, title, path, text, archived }) => ({
       kind: 'page',
-      id: page.id,
-      title: titled(page.title, 'Untitled page'),
-      context: parentPath(byId, page),
-      snippet: snippetOf(texts.get(page.id)!.text, terms.phrase),
-      archived: page.archived,
+      id,
+      title,
+      context: path,
+      snippet: snippetOf(text, terms.phrase),
+      archived,
     })),
   };
 }
@@ -267,7 +369,7 @@ const none: SearchGroup = { total: 0, hits: [] };
 
 /**
  * The notes, decks and pages, archived ones too, that hold every word of the query, best matches first, as much of
- * each as the dialog shows. A note matches on its markdown and tags, as storage's search does, and a page on its text.
+ * each as v2's dialog shows. A note matches on its markdown, tags and cards, and a page on its text.
  */
 export function search(db: Database, userId: string, query: string): SearchResults {
   const terms = searchTerms(query);
@@ -275,8 +377,8 @@ export function search(db: Database, userId: string, query: string): SearchResul
   const decks = deckInfo(db, userId);
   return {
     query,
-    notes: searchNotes(db, userId, terms, decks),
-    decks: searchDecks(db, userId, terms, decks),
-    pages: searchPages(db, userId, terms),
+    notes: noteHits(db, userId, terms, decks),
+    decks: deckHits(db, userId, terms, decks),
+    pages: pageHits(db, userId, terms),
   };
 }

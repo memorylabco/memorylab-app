@@ -202,7 +202,7 @@ test('an archived note is kept but leaves its deck', async () => {
   expect(documentsToPush(db, user.id).map((doc) => doc.id)).toContain('n-mito');
 });
 
-test('an archived note leaves search', async () => {
+test('a note archived from search is still found there, marked as archived', async () => {
   seed();
   await renderRouter('./src/app', { initialUrl: '/search' });
   await fireEvent.changeText(screen.getByLabelText('Search notes'), 'mito');
@@ -212,6 +212,7 @@ test('an archived note leaves search', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Archive note' }));
 
   await waitFor(() => expect(screen).toHavePathname('/search'));
+  expect(await screen.findByRole('link', { name: 'Mitochondria, archived' })).toHaveTextContent(/Cell Biology · Archived$/);
   expect(screen.queryByRole('link', { name: 'Mitochondria' })).toBeNull();
 });
 

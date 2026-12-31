@@ -20,14 +20,14 @@ import {
   notesWithIds,
   pages,
   replaceDocument,
-  searchCards,
-  searchDecks,
-  searchNotes,
   storePull,
   tags,
   topics,
   updateDocument,
 } from './content';
+import { findAll, searchCards, searchNotes } from './searchEverything';
+
+const searchDecks = (from: Database, userId: string, query: string) => findAll(from, userId, query).decks.map(({ document }) => document);
 
 const alice = 'alice';
 const bob = 'bob';
@@ -319,14 +319,17 @@ test("another user's archived deck, or a deleted one, pauses no note", () => {
   expect(ids(dueNotes(db, alice))).toEqual(['n1', 'n2']);
 });
 
-test('archived decks are left out of the deck list and deck search, and listed on their own', () => {
+test('archived decks are left out of the deck list, listed on their own, and found after the rest', () => {
   createDocument(db, { id: 'd1', userId: alice, contentType: 'deck', title: 'Cells' });
   createDocument(db, { id: 'd2', userId: alice, contentType: 'deck', title: 'Cell walls', isArchived: true });
   createDocument(db, { id: 'd3', userId: bob, contentType: 'deck', title: 'Cell cycle', isArchived: true });
 
   expect(ids(decks(db, alice))).toEqual(['d1']);
   expect(ids(archivedDecks(db, alice))).toEqual(['d2']);
-  expect(ids(searchDecks(db, alice, 'cell'))).toEqual(['d1']);
+  expect(findAll(db, alice, 'cell').decks.map(({ document, archived }) => [document.id, archived])).toEqual([
+    ['d1', false],
+    ['d2', true],
+  ]);
 
   updateDocument(db, alice, 'd2', { isArchived: false });
 
