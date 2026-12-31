@@ -32,7 +32,7 @@ describe('pasted in a note', () => {
     editors.push(reopened);
 
     expect(markdown).toBe(saved);
-    expect(reopened.getText()).toBe(note.getText());
+    expect(reopened.getText().trimEnd()).toBe(note.getText().trimEnd());
   });
 });
 

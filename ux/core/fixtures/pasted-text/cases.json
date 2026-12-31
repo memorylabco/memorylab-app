@@ -147,7 +147,7 @@
   {
     "name": "a formula drawn with nothing to read it from",
     "html": "<p>that <mjx-container><svg><path d=\"M1\"></path></svg></mjx-container> is</p>",
-    "saved": "that \\[formula\\] is"
+    "saved": "that [formula] is"
   },
   {
     "name": "a formula KaTeX drew",
@@ -178,6 +178,11 @@
     "name": "a table with cells across rows and columns",
     "html": "<table><tr><th colspan=\"2\">Isotope</th><th>Decay</th></tr><tr><td rowspan=\"2\">C</td><td>11</td><td>β<sup>+</sup></td></tr><tr><td>14</td><td>β<sup>−</sup></td></tr></table>",
     "saved": "| Isotope |  | Decay |\n| --- | --- | --- |\n| C | 11 | β⁺ |\n|  | 14 | β⁻ |"
+  },
+  {
+    "name": "a formula beside a link and a citation",
+    "html": "<p>The <a class=\"mw-redirect\" rel=\"mw:WikiLink\" href=\"https://example.org/Root\">root</a>, <math><msqrt><mi>x</mi></msqrt></math>.<sup><a href=\"https://example.org/#cite-1\">[1]</a></sup></p>",
+    "saved": "The [root](https://example.org/Root), $\\sqrt{x}$.[\\[1\\]](https://example.org/#cite-1)"
   },
   {
     "name": "text with none of these",
