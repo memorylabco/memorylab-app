@@ -594,13 +594,42 @@ describe('a question left without an answer', () => {
     expect(await agent.retry(threadId, { at: (await agent.unanswered(threadId))!.at })).toBe('Two.');
   });
 
-  it('is one whose reply came back empty, on the first try and when asked again', async () => {
+  // The content API sends nothing of an answer that calls a tool and is cut off at its length limit.
+  it('tells the model its answer was too long when nothing of it came, and goes on with what it does then', async () => {
+    const id = seedNote({ title: 'Tides', content: 'The tide is ebbing.' });
     const threadId = await startThread();
     reply(STREAM, streamReply({ content: '' }));
+    reply(STREAM, callTool('update_note', { id, replace: [{ old: 'ebbing', new: 'falling' }] }));
+    let review: InterruptPayload | undefined;
+
+    await agent.sendMessage('Change ebbing to falling', threadId, { onInterrupt: (payload) => (review = payload) });
+
+    expect(review).toMatchObject({ value: { actions: [{ payload: { content: 'The tide is falling.' } }] } });
+    expect(ai.sent[1]!.body.messages.slice(0, -1)).toEqual(ai.sent[0]!.body.messages);
+    expect(ai.sent[1]!.body.messages.at(-1)).toEqual({ role: 'user', content: expect.stringMatching(/too long.*replace.*tell the user/s) });
+  });
+
+  it('keeps nothing in the thread of the answer that was too long, or of what the model was told', async () => {
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ content: '' }));
+    reply(STREAM, streamReply({ content: 'That note is too long for me to rewrite in one go.' }));
+
+    expect(await agent.sendMessage('Translate my note', threadId)).toBe('That note is too long for me to rewrite in one go.');
+
+    expect(await agent.unanswered(threadId)).toBeUndefined();
+    expect((await agent.threadHistory(threadId)).map((message) => message.role)).toEqual(['user', 'assistant']);
+    reply(STREAM, streamReply({ content: 'Yes.' }));
+    await agent.sendMessage('A part, then?', threadId);
+    expect(ai.sent.at(-1)!.body.messages).toHaveLength(3);
+  });
+
+  it('is one whose reply came back empty, on the first try and when asked again', async () => {
+    const threadId = await startThread();
+    for (const content of ['', '']) reply(STREAM, streamReply({ content }));
     await expect(agent.sendMessage('What are VMs?', threadId)).rejects.toThrow('Agent failed to generate a response');
     expect((await agent.threadHistory(threadId)).map((message) => message.role)).toEqual(['user']);
     expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: true });
-    reply(STREAM, streamReply({ content: ' \n' }));
+    for (const content of [' \n', '']) reply(STREAM, streamReply({ content }));
     await expect(agent.retry(threadId)).rejects.toThrow('Agent failed to generate a response');
     expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: true });
     reply(STREAM, streamReply({ content: 'Compute.' }));
