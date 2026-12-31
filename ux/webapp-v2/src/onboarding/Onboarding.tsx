@@ -155,9 +155,22 @@ function Steps({
     setBusy(false);
   };
 
+  // The browser's Forward leaves the mode's step without its Continue.
+  const savedMode = useRef<AiMode>(undefined);
+  const pastMode = index > steps.indexOf('mode');
+  const saveMode = async () => {
+    if (savedMode.current === mode) return;
+    await storage.write('changeAiMode', userId, mode);
+    savedMode.current = mode;
+  };
+  useEffect(() => {
+    if (pastMode && savedMode.current !== mode) void run(saveMode);
+  }, [pastMode]);
+
   // Saves the step's choice, then moves on, completing onboarding after the last step.
   const moveOn = (save?: () => Promise<unknown>) =>
     run(async (complete) => {
+      if (pastMode) await saveMode();
       await save?.();
       // The browser's Back can leave the step while its choice is saved.
       if (shown.current !== index) return;
@@ -194,7 +207,7 @@ function Steps({
         {step === 'welcome' && <Welcome busy={busy} error={error} next={() => moveOn()} />}
         {step === 'whats-new' && <WhatsNew notes={opened.notes} decks={opened.decks} busy={busy} error={error} next={() => moveOn()} />}
         {step === 'mode' && (
-          <Mode mode={mode} pick={setMode} busy={busy} error={error} next={() => moveOn(() => storage.write('changeAiMode', userId, mode))} />
+          <Mode mode={mode} pick={setMode} busy={busy} error={error} next={() => moveOn(saveMode)} />
         )}
         {step === 'decks' && (
           <Decks
