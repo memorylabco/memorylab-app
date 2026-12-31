@@ -102,6 +102,25 @@ test('a table put in from the toolbar is ready to type in', async ({ tabs }) => 
   await expect.poll(() => saved(tab)).toBe('Rome fought.\n\n| War | Years |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |');
 });
 
+test('the toolbar stays on one row with the rest of the note\'s tools at 1280 pixels wide, in a table and while saving', async ({ tabs }) => {
+  const { page, note } = await openNote(tabs, wars);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await note.getByRole('cell', { name: 'First' }).click();
+  await expect(page.getByRole('button', { name: 'Table', exact: true })).toBeVisible();
+  await page.keyboard.type('!');
+  await expect(page.getByText('Saving…')).toBeVisible();
+
+  // Read in one go, before the note is saved.
+  const [bar, options, status] = await page.evaluate(() =>
+    ['.note-toolbar', '[aria-label="Note options"]', '.note-status'].map((selector) => {
+      const { top, height } = document.querySelector(selector)!.getBoundingClientRect();
+      return top + height / 2;
+    }),
+  );
+  expect(Math.abs(bar! - options!)).toBeLessThan(2);
+  expect(Math.abs(bar! - status!)).toBeLessThan(2);
+});
+
 test('undo gives a pasted table and an edited cell back as they were', async ({ tabs }) => {
   const { tab, page, note } = await openNote(tabs, 'Rome fought.');
   await note.getByText('Rome fought.').click();
