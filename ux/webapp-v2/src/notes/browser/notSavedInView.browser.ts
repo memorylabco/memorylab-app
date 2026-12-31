@@ -66,7 +66,6 @@ for (const kind of kinds) {
     const { b, stop } = await openTwo(tabs, kind, 80);
     const last = kind.text(b).getByText(/^Line 80/);
     await last.click();
-    await b.page.keyboard.press('End');
     const tops = await watch(last);
 
     await stop();
@@ -88,7 +87,6 @@ for (const kind of kinds) {
     const { b, stop } = await openTwo(tabs, kind, 6, { width: 1280, height: 1400 });
     const last = kind.text(b).getByText(/^Line 6/);
     await last.click();
-    await b.page.keyboard.press('End');
     const tops = await watch(last);
 
     await stop();
@@ -124,7 +122,6 @@ for (const beside of [false, true]) {
     if (beside) await b.page.getByRole('button', { name: 'Open Study AI' }).click();
     const last = b.editor.getByText(/^Line 80/);
     await last.click();
-    await b.page.keyboard.press('End');
 
     await stop();
 
@@ -159,7 +156,6 @@ test('a long note being edited from a revision session says so too when it stops
   await b.page.getByRole('button', { name: 'Edit note' }).click({ timeout: 15_000 });
   const last = b.editor.getByText(/^Line 80/);
   await last.click();
-  await b.page.keyboard.press('End');
   const tops = await watch(last);
   await b.test('freeze');
   await b.page.keyboard.type(' mine');
