@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 
+import type { Held } from '../account/account';
+import type { Unsaved } from '../account/unsaved';
 import { useAccount } from '../account/useAccount';
 import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
@@ -8,14 +11,14 @@ import { useOnline } from '../frame/frameData';
 import { useQuery } from '../storage/StorageProvider';
 import './StorageScreens.css';
 
-type Step = { name: 'ask' | 'waiting'; count: number };
+type Step = { name: 'ask' | 'waiting'; count: number } | { name: 'unsaved'; unsaved: Unsaved[]; unsent: number };
 
 const edits = (count: number) => `${count} ${count === 1 ? 'edit' : 'edits'}`;
 const couldntSignOut = 'Couldn’t sign out. Try again.';
 
 /**
- * Signs out at once when every edit has reached the server, and otherwise warns first, offering to send them or to
- * sign out anyway. `link` draws it as a link, for a line of text, and `deletes` names what signing out deletes.
+ * Signs out at once when nothing would be lost. Otherwise it warns first, naming what isn't saved with a way to each,
+ * or offering to send the edits that haven't reached the server. Either way the user can sign out anyway. `link` draws it as a link, for a line of text, and `deletes` names what signing out deletes.
  */
 export function SignOutButton({
   look = 'button',
@@ -49,15 +52,18 @@ export function SignOutButton({
 
   const start = () =>
     run(async () => {
-      const unsent = await account.signOutIfSent();
-      if (unsent > 0) setStep({ name: 'ask', count: unsent });
+      show(await account.signOutIfSent());
     });
+
+  const show = (held: Held | null) => {
+    if (held) setStep(held.unsaved.length > 0 ? { name: 'unsaved', ...held } : { name: 'ask', count: held.unsent });
+  };
 
   const sendThenSignOut = (count: number) => {
     const controller = new AbortController();
     waiting.current = controller;
     setStep({ name: 'waiting', count });
-    account.sendThenSignOut(controller.signal).catch(() => {
+    account.sendThenSignOut(controller.signal).then(show, () => {
       if (controller.signal.aborted) return;
       failed();
       setStep({ name: 'ask', count });
@@ -92,6 +98,9 @@ export function SignOutButton({
       {step?.name === 'ask' && (
         <Ask deletes={deletes} count={live > 0 ? live : step.count} online={online} busy={busy} onClose={close} onAnyway={() => run(account.signOut)} onSend={sendThenSignOut} />
       )}
+      {step?.name === 'unsaved' && (
+        <NotSaved unsaved={step.unsaved} unsent={step.unsent} busy={busy} onClose={close} onAnyway={() => run(account.signOut)} />
+      )}
       {step?.name === 'waiting' && (
         <Waiting
           userId={account.user?.id ?? ''}
@@ -105,6 +114,90 @@ export function SignOutButton({
         />
       )}
     </>
+  );
+}
+
+const kinds: Record<Unsaved['kind'], (count: number) => string> = {
+  note: (count) => (count === 1 ? 'Your changes to the note' : `${count} versions of the note`),
+  page: (count) => (count === 1 ? 'Your changes to the page' : `${count} versions of the page`),
+  flashcard: (count) => (count === 1 ? 'A flashcard' : `${count} flashcards`),
+  cloze: (count) => (count === 1 ? 'A cloze card' : `${count} cloze cards`),
+  drafts: (count) => `${count} draft ${count === 1 ? 'note' : 'notes'}`,
+  'study-ai': () => 'What you typed or asked there',
+};
+
+const isElsewhere = (work: Unsaved) => work.kind !== 'study-ai' && work.elsewhere;
+
+function howToKeep(unsaved: Unsaved[], count: number) {
+  const them = count === 1 ? 'it' : 'them';
+  const start = `Signing out deletes ${them}. To keep ${them},`;
+  if (unsaved.every((work) => work.kind === 'study-ai')) return `${start} go back to Study AI.`;
+  if (unsaved.every(isElsewhere)) return `${start} save ${them} in the tab ${count === 1 ? 'it’s' : 'they’re'} open in.`;
+  const open = unsaved.length === 1 ? `${start} open ${them} and save ${them}.` : `${start} open each one and save it.`;
+  return unsaved.some(isElsewhere) ? `${open} What’s in another tab can only be saved there.` : open;
+}
+
+/** Names what only the user can save, each with a link to where they can, unless that is another tab. */
+function NotSaved({
+  unsaved,
+  unsent,
+  busy,
+  onClose,
+  onAnyway,
+}: {
+  unsaved: Unsaved[];
+  unsent: number;
+  busy: boolean;
+  onClose: (open: boolean) => void;
+  onAnyway: () => void;
+}) {
+  const navigate = useNavigate();
+  const count = unsaved.reduce((sum, work) => sum + work.count, 0);
+  const [first] = unsaved;
+  const only = unsaved.length === 1 && first?.kind !== 'study-ai' && !first?.elsewhere ? first : undefined;
+  return (
+    <AlertDialog
+      open
+      wide
+      onOpenChange={onClose}
+      title={count === 1 ? '1 thing you wrote isn’t saved' : `${count} things you wrote aren’t saved`}
+      description={
+        unsent > 0
+          ? `${howToKeep(unsaved, count)} ${edits(unsent)} ${unsent === 1 ? 'hasn’t' : 'haven’t'} reached your account yet either.`
+          : howToKeep(unsaved, count)
+      }
+      actions={
+        <>
+          <AlertDialogClose>Cancel</AlertDialogClose>
+          <Button size="lg" variant="danger-outline" disabled={busy} onClick={onAnyway}>
+            Sign out anyway
+          </Button>
+          {only && (
+            <Button size="lg" variant="accent" disabled={busy} onClick={() => navigate(only.path)}>
+              {only.path.startsWith('/pages/') ? 'Go to the page' : 'Go to the note'}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <ul className="ml-unsaved">
+        {unsaved.map((work, at) => (
+          <li key={at}>
+            {work.kind === 'study-ai' ? (
+              <strong>Study AI</strong>
+            ) : work.elsewhere ? (
+              <strong>{work.title}</strong>
+            ) : (
+              <Link to={work.path}>{work.title}</Link>
+            )}
+            <span>
+              {kinds[work.kind](work.count)}
+              {isElsewhere(work) && ', in another tab'}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </AlertDialog>
   );
 }
 

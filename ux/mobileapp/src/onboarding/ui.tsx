@@ -1,11 +1,12 @@
-import { useEffect, type ReactNode } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackIcon, LogoMark } from '@/components/icons';
 import { barText, stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
+import { useAndroidBack } from '@/components/useAndroidBack';
 import { fonts, useColors } from '@/theme';
 
 type StepProps = {
@@ -22,14 +23,7 @@ type StepProps = {
 export function Step({ step = 0, of, onBack, onSkip, actions, children }: StepProps) {
   const colors = useColors();
   const large = useLargeText();
-  useEffect(() => {
-    if (!onBack) return;
-    const pressed = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
-      return true;
-    });
-    return () => pressed.remove();
-  }, [onBack]);
+  useAndroidBack(onBack);
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.column}>

@@ -3,6 +3,9 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { accountsLeft, markBack } from '../account/left';
+import { writeDraft, type Draft } from '../notes/drafts';
+import { keepForm } from '../notes/unsavedForms';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, currentPath, openApp } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
@@ -48,6 +51,9 @@ const warning = () => screen.getByRole('alertdialog');
 const signOutButton = () => screen.getByRole('button', { name: 'Sign out' });
 
 beforeEach(() => {
+  localStorage.clear();
+  // Each test is a page of its own, which knows of no account that left.
+  accountsLeft().forEach(markBack);
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
 });
 
@@ -251,4 +257,226 @@ test('an edit sent and another made at the same moment both count while waiting'
   await act(() => app.storage.write('storePush', app.userId, [], []));
 
   await waitFor(() => expect(warning()).toHaveTextContent('2 of 4 sent.'));
+});
+
+const warned = async (heading: string) => {
+  expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+  return within(warning());
+};
+const rows = () => within(warning()).getAllByRole('listitem').map((row) => row.textContent);
+
+const mine = (title: string, fields: Partial<Draft> = {}): Draft => ({
+  editor: 'e',
+  revision: 1,
+  text: { title, content: 'Mine.' },
+  bases: [{ title, content: 'As it was.' }],
+  mayCreate: false,
+  ...fields,
+});
+
+/** Ada with a note and a page, everything of theirs sent. */
+async function allSent() {
+  const app = await signedIn();
+  await app.write('krebs');
+  await app.send('krebs');
+  await act(() =>
+    app.storage.write('createDocument', { id: 'week', userId: app.userId, contentType: 'page', title: 'Week 3', content: { type: 'doc', content: [{ type: 'paragraph' }] } }),
+  );
+  await app.send('week');
+  return app;
+}
+
+test('a version of a note that isn’t saved, as it was changed elsewhere, is named before signing out, which it stops', async () => {
+  const app = await allSent();
+  writeDraft(app.userId, 'krebs', mine('krebs'));
+
+  await app.user.click(signOutButton());
+
+  await warned('1 thing you wrote isn’t saved');
+  expect(warning()).toHaveTextContent('Signing out deletes it. To keep it, open it and save it.');
+  expect(rows()).toEqual(['krebsYour changes to the note']);
+  expect(within(warning()).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Sign out anyway', 'Go to the note']);
+  expect(app.firebase.signedIn).toBe('ada@example.com');
+
+  await app.user.click(within(warning()).getByRole('button', { name: 'Go to the note' }));
+
+  await waitFor(() => expect(currentPath()).toBe('/notes/krebs'));
+  expect(await screen.findByText(/This note was changed somewhere else/)).toBeInTheDocument();
+});
+
+test.each([
+  ['a flashcard', 'krebs', 'card', { kind: 'flashcard', card: { front: 'Why?', back: '', hint: '' } }, '1 thing you wrote isn’t saved', 'krebsA flashcard'],
+  ['a cloze', 'krebs', 'card', { kind: 'cloze', card: { title: '', text: 'It runs in the {{matrix}}' } }, '1 thing you wrote isn’t saved', 'krebsA cloze card'],
+  [
+    'drafts from a page',
+    'week',
+    'extracted-notes',
+    { from: 'page', drafts: [{ id: 'd1', title: 'One', content: 'x' }, { id: 'd2', title: 'Two', content: 'y' }] },
+    '2 things you wrote aren’t saved',
+    'Week 32 draft notes',
+  ],
+] as const)('%s left half done is named before signing out', async (_what, id, form, value, heading, row) => {
+  const app = await allSent();
+  keepForm(app.userId, id, form, value);
+
+  await app.user.click(signOutButton());
+
+  await warned(heading);
+  expect(rows()).toEqual([row]);
+});
+
+test('what was typed in Study AI is named before signing out', async () => {
+  const app = await allSent();
+  await app.user.click(screen.getByRole('button', { name: 'Close' }));
+  await app.user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
+  await app.user.type(await screen.findByRole('textbox', { name: 'Ask Study AI' }), 'Why cristae?');
+  await app.user.click(screen.getByRole('link', { name: 'Profile and settings' }));
+
+  await app.user.click(signOutButton());
+
+  await warned('1 thing you wrote isn’t saved');
+  expect(rows()).toEqual(['Study AIWhat you typed or asked there']);
+  expect(warning()).toHaveTextContent('Signing out deletes it. To keep it, go back to Study AI.');
+});
+
+test('several things not saved are each listed with a link, beside the edits not yet sent', async () => {
+  const app = await allSent();
+  writeDraft(app.userId, 'krebs', mine('krebs'));
+  writeDraft(app.userId, 'week', mine('Week 3', { text: { title: 'Week 3', content: '{"type":"doc","content":[]}' }, page: { parentId: null } }));
+  keepForm(app.userId, 'krebs', 'card', { kind: 'flashcard', card: { front: 'Why?', back: '', hint: '' } });
+  await app.write('n2');
+
+  await app.user.click(signOutButton());
+
+  const dialog = await warned('3 things you wrote aren’t saved');
+  expect(warning()).toHaveTextContent('Signing out deletes them. To keep them, open each one and save it. 1 edit hasn’t reached your account yet either.');
+  expect(rows()).toEqual(['krebsYour changes to the note', 'krebsA flashcard', 'Week 3Your changes to the page']);
+  expect(dialog.getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Sign out anyway']);
+
+  await app.user.click(dialog.getByRole('link', { name: 'Week 3' }));
+
+  await waitFor(() => expect(currentPath()).toBe('/pages/week'));
+});
+
+test('“Send it, then sign out” doesn’t sign out while something isn’t saved, though every edit has been sent', async () => {
+  const app = await allSent();
+  await app.write('n2');
+  await app.user.click(signOutButton());
+  await app.user.click(await screen.findByRole('button', { name: 'Send it, then sign out' }));
+  await screen.findByRole('heading', { name: 'Sending 1 edit…' });
+  // As from another tab, while this one waits.
+  keepForm(app.userId, 'krebs', 'card', { kind: 'flashcard', card: { front: 'Why?', back: '', hint: '' } });
+
+  await app.send('n2');
+
+  await warned('1 thing you wrote isn’t saved');
+  expect(rows()).toEqual(['krebsA flashcard']);
+  expect(app.firebase.signedIn).toBe('ada@example.com');
+  expect(await app.notes()).toContain('krebs');
+});
+
+test('“Sign out anyway” leaves nothing of what wasn’t saved', async () => {
+  const app = await allSent();
+  writeDraft(app.userId, 'krebs', mine('krebs'));
+  keepForm(app.userId, 'krebs', 'card', { kind: 'flashcard', card: { front: 'Why?', back: '', hint: '' } });
+  await app.user.click(signOutButton());
+
+  await app.user.click(await screen.findByRole('button', { name: 'Sign out anyway' }));
+
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(Object.keys(localStorage).filter((key) => key.includes(encodeURIComponent(app.userId)))).toEqual([]);
+});
+
+/** Moves what this page wrote so far to another tab's keys, as though that tab had written it. */
+function asAnotherTab() {
+  for (const key of Object.keys(localStorage).filter((key) => /^memorylab-(draft|form)\//.test(key))) {
+    const value = localStorage.getItem(key)!;
+    localStorage.removeItem(key);
+    localStorage.setItem(key.replace(/[^/]*$/, `other-${crypto.randomUUID()}`), value);
+  }
+}
+
+const half = { kind: 'flashcard', card: { front: 'Why?', back: '', hint: '' } };
+
+test.each([
+  ['an empty flashcard', { kind: 'flashcard', card: { front: '', back: '', hint: '' } }, ['krebsA flashcard']],
+  ['the same flashcard', half, ['krebsA flashcard']],
+  ['another flashcard', { kind: 'flashcard', card: { front: 'How?', back: '', hint: '' } }, ['krebs2 flashcards']],
+  ['a cloze', { kind: 'cloze', card: { title: '', text: 'It runs' } }, ['krebsA cloze card', 'krebsA flashcard']],
+])('a half-written flashcard in one tab is named though a newer tab has %s on the same note', async (_what, newer, expected) => {
+  const app = await allSent();
+  keepForm(app.userId, 'krebs', 'card', half);
+  asAnotherTab();
+  await wait(5);
+  keepForm(app.userId, 'krebs', 'card', newer);
+
+  await app.user.click(signOutButton());
+
+  await screen.findByRole('alertdialog');
+  expect(rows().sort()).toEqual(expected);
+});
+
+test.each(['before', 'after'])('a version in conflict in one tab is named though another tab, read %s it, has a draft that is stored', async (order) => {
+  const app = await allSent();
+  const conflict = () => writeDraft(app.userId, 'krebs', mine('krebs'));
+  const stored = () => writeDraft(app.userId, 'krebs', mine('krebs', { text: { title: 'krebs', content: 'ser' } }));
+  (order === 'after' ? conflict : stored)();
+  asAnotherTab();
+  (order === 'after' ? stored : conflict)();
+  asAnotherTab();
+
+  await app.user.click(signOutButton());
+
+  await warned('1 thing you wrote isn’t saved');
+  expect(rows()).toEqual(['krebsYour changes to the note']);
+});
+
+test('draft notes sent to be saved count only while they aren’t stored', async () => {
+  const app = await allSent();
+  const draft = (id: string) => ({ id, title: id, content: 'x', submitted: true });
+  await act(() => app.storage.write('saveExtractedNotes', app.userId, 'week', [{ id: 'd1', title: 'd1', content: 'x' }, { id: 'd2', title: 'd2', content: 'x' }]));
+  await app.send('d1');
+  await app.send('d2');
+  await act(() => app.storage.write('deleteDocument', app.userId, 'd2'));
+  keepForm(app.userId, 'week', 'extracted-notes', { from: 'page', drafts: [draft('d1'), draft('d2'), draft('d3')] });
+
+  await app.user.click(signOutButton());
+
+  await warned('1 thing you wrote isn’t saved');
+  expect(rows()).toEqual(['Week 31 draft note']);
+});
+
+test('draft notes all stored since they were sent to be saved stop nothing', async () => {
+  const app = await allSent();
+  await act(() => app.storage.write('saveExtractedNotes', app.userId, 'week', [{ id: 'd1', title: 'd1', content: 'x' }]));
+  await app.send('d1');
+  keepForm(app.userId, 'week', 'extracted-notes', { from: 'page', drafts: [{ id: 'd1', title: 'd1', content: 'x', submitted: true }] });
+  const seen = watchForWarning();
+
+  await app.user.click(signOutButton());
+
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(seen.ever).toBe(false);
+});
+
+test('a draft whose text is stored and an empty card stop nothing', async () => {
+  const app = await allSent();
+  writeDraft(app.userId, 'krebs', mine('krebs', { text: { title: 'krebs', content: 'ser' } }));
+  keepForm(app.userId, 'krebs', 'card', { kind: 'flashcard', card: { front: ' ', back: '', hint: '' } });
+  const seen = watchForWarning();
+
+  await app.user.click(signOutButton());
+
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(seen.ever).toBe(false);
+});
+
+test('an edit still only in its draft is saved first, and then counts as one to send', async () => {
+  const app = await allSent();
+  writeDraft(app.userId, 'krebs', mine('krebs', { bases: [{ title: 'krebs', content: 'ser' }] }));
+
+  await app.user.click(signOutButton());
+
+  expect(await screen.findByRole('heading', { name: '1 edit hasn’t reached your account' })).toBeInTheDocument();
+  expect((await app.storage.read('getDocument', app.userId, 'krebs'))?.content).toBe('Mine.');
 });

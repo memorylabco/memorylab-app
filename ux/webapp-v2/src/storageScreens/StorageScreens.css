@@ -75,6 +75,37 @@
   opacity: 0.6;
 }
 
+.ml-unsaved {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  /* A long list scrolls, so the buttons under it stay on screen. */
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ml-unsaved li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+  font-size: var(--text-14);
+  line-height: var(--leading-14);
+  color: var(--color-secondary);
+}
+
+.ml-unsaved a {
+  color: var(--color-link);
+  font-weight: var(--weight-bold);
+}
+
+.ml-unsaved strong {
+  color: var(--color-ink);
+}
+
 .ml-no-storage {
   position: fixed;
   top: 76px;

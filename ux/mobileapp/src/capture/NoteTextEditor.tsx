@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
-import { TextField } from '@/components/TextField';
+import { useAndroidBack } from '@/components/useAndroidBack';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
@@ -12,6 +12,7 @@ import { ChangedElsewhere } from './ChangedElsewhere';
 import { changedFields, draftChanged, ontoNote, type NoteDraft, type NoteField } from './draft';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
+import { TitleField } from './TitleField';
 import { useDictation } from './useDictation';
 
 type Fields = { title: string; content: string };
@@ -23,12 +24,17 @@ type Props = {
   place: string;
   initial: NoteDraft;
   onSave(fields: Fields): void;
-  /** Closes the editor, once any changes are discarded, leaving the note as it was. */
-  onCancel(): void;
+  /** Closes the editor, leaving the note as it was. */
+  onClose(): void;
 };
 
+/** The page's answer, or undefined if it gives none in time, as when the phone has closed the page. */
+function answerWithin(ms: number, answer: Promise<string> | undefined): Promise<string | undefined> {
+  return Promise.race([answer, new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms))]).catch(() => undefined);
+}
+
 /** Edits a note's title and text alone. */
-export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
+export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
   const colors = useColors();
   const editor = useRef<NoteEditorHandle>(null);
   const left = useWritingLeft<TextWriting>(place);
@@ -45,13 +51,30 @@ export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
 
   const draft = { ...initial, title, content };
   const changed = draftChanged(draft, initial) || dictation.heard.trim() !== '';
-  const writing: TextWriting = { from: initial, draft, clashes: opened.clashes };
-  const unsaved = useUnsavedWriting(place, changed ? writing : null, {
+  const writingOf = (draft: NoteDraft): TextWriting => ({ from: initial, draft, clashes: opened.clashes });
+  const unsaved = useUnsavedWriting(place, changed ? writingOf(draft) : null, {
     discards: 'changes',
     onAsk: () => {
       if (dictation.listening) dictation.stop();
     },
   });
+
+  const edited = useRef(false);
+  const closing = useRef(false);
+  const latest = useRef(draft);
+  latest.current = draft;
+
+  // The page may hold words it hasn't reported yet, such as the last ones dictated.
+  const closeKeeping = async () => {
+    if (closing.current || saving) return;
+    closing.current = true;
+    const markdown = await answerWithin(1000, editor.current?.getMarkdown());
+    // Save or Cancel has closed it meanwhile.
+    if (!editor.current) return;
+    const last = edited.current && markdown !== undefined ? { ...latest.current, content: markdown } : latest.current;
+    unsaved.closeKeeping(draftChanged(last, initial) ? writingOf(last) : null, onClose);
+  };
+  useAndroidBack(dictation.listening ? dictation.stop : closeKeeping);
 
   const save = async () => {
     if (!editor.current || saving) return;
@@ -73,31 +96,31 @@ export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { borderColor: colors.border }]}>
-        <PillButton {...barText} label="Cancel" variant="outline" onPress={() => unsaved.close(onCancel)} />
+        <PillButton {...barText} label="Cancel" variant="outline" onPress={() => unsaved.close(onClose)} />
         <Text {...barText} accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
           Edit note
         </Text>
         <PillButton {...barText} label="Save" disabled={content.trim() === '' || dictation.listening || saving} onPress={save} />
       </View>
-      <View style={styles.body}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        alwaysBounceVertical={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        onScrollBeginDrag={() => editor.current?.blur()}
+      >
         {changedFields(draft, initial).some((field) => opened.clashes.includes(field)) && <ChangedElsewhere />}
         {saveFailed && (
           <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
             Memory Lab couldn’t save this note. Try again.
           </Text>
         )}
-        <TextField
-          accessibilityLabel="Title"
-          placeholder="Title"
-          placeholderTextColor={colors.secondary}
-          value={title}
-          onChangeText={setTitle}
-          style={[styles.title, { color: colors.ink }]}
-        />
+        <TitleField value={title} onChangeText={setTitle} onNext={() => editor.current?.focus()} />
         <View style={styles.editor}>
-          <NoteEditor ref={editor} markdown={opened.draft.content} onChange={setContent} />
+          <NoteEditor ref={editor} markdown={opened.draft.content} onChange={setContent} onEdit={() => (edited.current = true)} />
         </View>
-      </View>
+      </ScrollView>
       <DictationBar dictation={dictation} />
       <NoteToolbar editor={editor} dictation={dictation} />
       {unsaved.question}
@@ -118,8 +141,11 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyBold,
     fontSize: 15,
   },
-  body: {
+  scroll: {
     flex: 1,
+  },
+  body: {
+    flexGrow: 1,
     padding: 20,
     gap: 14,
   },
@@ -130,12 +156,8 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
   },
-  title: {
-    fontFamily: fonts.display,
-    fontSize: 26,
-    padding: 0,
-  },
   editor: {
-    flex: 1,
+    flexGrow: 1,
+    minHeight: 160,
   },
 });
