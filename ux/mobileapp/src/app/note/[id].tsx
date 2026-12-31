@@ -35,7 +35,8 @@ export default function NoteScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const write = useWrite();
-  const [said, setSaid] = useState<string | null>(null);
+  // What a restore did, shown beside the button that was pressed.
+  const [said, setSaid] = useState<{ text: string; by: 'notice' | 'actions' } | null>(null);
   const stored = useContent(
     useCallback(
       (db: Database, userId: string) => {
@@ -60,9 +61,9 @@ export default function NoteScreen() {
   if (!mergedInto && !('note' in stored)) return <NotOnThisPhone onBack={close} />;
 
   const archived = last.note.isArchived === true;
-  const restore = () => {
+  const restore = (by: 'notice' | 'actions') => {
     const deck = write((db, userId) => deckOf(db, userId, restoreNote(db, userId, id)));
-    setSaid(`Restored ${restoredTo(deck)}`);
+    setSaid({ text: `Restored ${restoredTo(deck)}`, by });
   };
 
   return (
@@ -93,12 +94,12 @@ export default function NoteScreen() {
           <>
             <ArchivedNotice
               archived={archived}
-              said={said}
+              said={said?.by === 'notice' ? said.text : null}
               onRestore={() => {
                 try {
-                  restore();
+                  restore('notice');
                 } catch {
-                  setSaid('Memory Lab couldn’t restore this note. Try again.');
+                  setSaid({ text: 'Memory Lab couldn’t restore this note. Try again.', by: 'notice' });
                 }
               }}
             />
@@ -117,8 +118,9 @@ export default function NoteScreen() {
                 write((db, userId) => (revising ? resumeRevising(db, userId, id) : stopRevising(db, userId, id)))
               }
               archived={archived}
+              restored={said?.by === 'actions' ? said.text : null}
               onArchived={(archive) => {
-                if (!archive) return restore();
+                if (!archive) return restore('actions');
                 write((db, userId) => archiveNote(db, userId, id));
                 close();
               }}

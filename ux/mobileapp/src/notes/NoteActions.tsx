@@ -12,6 +12,8 @@ type Props = {
   revising: boolean;
   onRevising(revising: boolean): void;
   archived: boolean;
+  /** Where the note went, once it was restored here. */
+  restored: string | null;
   onArchived(archived: boolean): void;
   onDelete(): void;
 };
@@ -26,7 +28,7 @@ const couldNot = {
 
 type Action = keyof typeof couldNot;
 
-export function NoteActions({ title, revising, onRevising, archived, onArchived, onDelete }: Props) {
+export function NoteActions({ title, revising, onRevising, archived, restored, onArchived, onDelete }: Props) {
   const colors = useColors();
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState<Action | null>(null);
@@ -43,7 +45,7 @@ export function NoteActions({ title, revising, onRevising, archived, onArchived,
   };
   const failure = (action: Action) =>
     failed === action && (
-      <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+      <Text accessibilityRole="alert" style={[styles.said, { color: colors.ink, backgroundColor: colors.accentTint }]}>
         {`Memory Lab couldn’t ${couldNot[action]} this note. Try again.`}
       </Text>
     );
@@ -75,6 +77,11 @@ export function NoteActions({ title, revising, onRevising, archived, onArchived,
         <Text style={[styles.label, { color: colors.ink }]}>{fileLabel}</Text>
       </Pressable>
       {failure(file)}
+      {restored && !archived && (
+        <Text accessibilityRole="alert" style={[styles.said, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+          {restored}
+        </Text>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Delete note…"
@@ -146,7 +153,7 @@ const styles = StyleSheet.create({
   danger: {
     fontFamily: fonts.bodyBold,
   },
-  saveFailed: {
+  said: {
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 18,
