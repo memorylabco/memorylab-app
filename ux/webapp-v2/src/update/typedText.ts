@@ -30,7 +30,8 @@ function onInput({ target }: Event) {
   if (!(target instanceof Element) || (target instanceof HTMLInputElement && notText.has(target.type))) return;
   if (target.closest('[data-kept-text]')) keptTypedAt = Date.now();
   else fields.add(target);
-  tell();
+  // Told during the event, React could redraw a field with its old text before reading the new.
+  setTimeout(tell);
 }
 
 export function watchTyping() {
