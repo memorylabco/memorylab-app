@@ -323,7 +323,7 @@ export function NoteForm({
               {filing?.ask.tags.map((tag) => (
                 <AskToFile
                   key={tag}
-                  question={`Tag it #${tag}?`}
+                  question={knownTags.includes(tag) ? `Tag it #${tag}?` : `Tag it #${tag}, a new tag?`}
                   addLabel={`Add #${tag}`}
                   declineLabel={`Not now, #${tag}`}
                   onAdd={() => file({ tags: [tag] })}

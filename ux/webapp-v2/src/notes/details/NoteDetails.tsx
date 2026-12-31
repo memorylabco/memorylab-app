@@ -98,7 +98,7 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
               {filing.ask.tags.map((tag) => (
                 <Ask
                   key={tag}
-                  question={`Tag it #${tag}?`}
+                  question={knownTags.includes(tag) ? `Tag it #${tag}?` : `Tag it #${tag}, a new tag?`}
                   disabled={disabled}
                   onAdd={() => filing.addTag(tag)}
                   onDecline={() => filing.settle({ tags: [tag] })}
