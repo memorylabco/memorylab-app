@@ -740,6 +740,113 @@ describe('the note links in a rewritten selection', () => {
   });
 });
 
+describe('a table in a rewritten selection', () => {
+  const table = '| War | Years |\n| --- | --- |\n| First | 264-241 BC |';
+  const wars = `Rome fought three wars.\n\n${table}\n\nCarthage lost.`;
+  const wholeNote = (body: HTMLElement) => selectAcross(body, 'Rome', 'Carthage');
+
+  async function rewrite(markdown: string, answer: string, selectIn: (body: HTMLElement) => ReturnType<typeof select>) {
+    const app = open('/notes/n1', aNote(markdown), () => answer);
+    const user = await selectIn(await noteEditor());
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    await waitFor(async () => expect(within(await prompt()).getByRole('button', { name: 'Replace' })).toBeEnabled());
+    return { app, user };
+  }
+
+  it.each([
+    ['as it was written', 'Rome fought.', table, 'Carthage lost.', table],
+    ['spaced another way', 'Rome fought.', '|War|Years|\n|:--|---|\n| First | 264-241 BC |', 'Carthage lost.', table],
+    ['with a cell rewritten', 'Rome fought.', '| War | Years |\n| --- | --- |\n| 1st | 264 BC |', 'It lost.', '| War | Years |\n| --- | --- |\n| 1st | 264 BC |'],
+  ])('is still a table when the answer keeps it %s', async (_, before, answered, after, kept) => {
+    const { app, user } = await rewrite(wars, `${before}\n\n${answered}\n\n${after}`, wholeNote);
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(`${before}\n\n${kept}\n\n${after}`), saved);
+  }, 15000);
+
+  it.each([
+    ['starts with it', `${table}\n\nCarthage lost.`, (body: HTMLElement) => selectAcross(body, 'War', 'Carthage'), `${table}\n\nIt lost.`],
+    ['ends with it', `Rome fought.\n\n${table}`, (body: HTMLElement) => selectAcross(body, 'Rome', 'War'), `Rome won.\n\n${table}`],
+  ])('leaves no empty paragraph beside it when the selection %s', async (_, markdown, selectIn, answer) => {
+    const { app, user } = await rewrite(markdown, answer, selectIn);
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(answer), saved);
+  }, 15000);
+
+  it('says before Replace that the answer leaves it out, with any link it leaves out', async () => {
+    const { app, user } = await rewrite(wars.replace('Rome', '[[n2|Rome]]'), 'Carthage lost three wars.', (body) => selectAcross(body, '[[', 'Carthage'));
+
+    expect(within(await prompt()).getByText('Leaves out the link to Rome, and the table of War and Years.')).toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Carthage lost three wars.'), saved);
+  }, 15000);
+
+  it('says before Replace that a list leaves it out', async () => {
+    open('/notes/n1', aNote(wars), () => '- Rome fought\n- Carthage lost');
+    const user = await wholeNote(await noteEditor());
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+
+    expect(within(await prompt()).getByText('Leaves out the table of War and Years.')).toBeInTheDocument();
+  });
+
+  it('is asked about whole when the selection takes in part of it and text beside it', async () => {
+    const partly = async (body: HTMLElement) => {
+      const user = await selectAcross(body, 'War', 'Carthage');
+      act(() => {
+        const range = getSelection()!.getRangeAt(0);
+        range.setStart(textNodeWith(body, 'War'), 10);
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      return user;
+    };
+    const { app, user } = await rewrite(wars, `${table}\n\nIt lost.`, partly);
+    expect(app.ai.sent.at(-1)?.selected).toBe(`${table}\nCarthage lost.`);
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(`Rome fought three wars.\n\n${table}\n\nIt lost.`), saved);
+  }, 15000);
+
+  it('takes the answer as its text when the selection is inside it', async () => {
+    const { app, user } = await rewrite(wars, '264 BC', (body) => select(body, '264-241 BC'));
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(wars.replace('264-241 BC', '264 BC')), saved);
+  }, 15000);
+
+  it('comes back with the toast’s Undo', async () => {
+    const { app, user } = await rewrite(wars, 'Carthage lost three wars.', wholeNote);
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Carthage lost three wars.'), saved);
+
+    const toast = (await screen.findByText('Replaced with the AI version')).closest('.ml-toast') as HTMLElement;
+    await user.click(within(toast).getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(wars), saved);
+  }, 15000);
+
+  it('goes in as a table with Insert below', async () => {
+    const { app, user } = await rewrite('Rome fought.', `The wars:\n\n${table}`, (body) => select(body, 'Rome fought.'));
+    await user.click(within(await prompt()).getByRole('button', { name: 'Insert below' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(`Rome fought.\n\nThe wars:\n\n${table}`), saved);
+  }, 15000);
+
+  it('keeps the address of a link, which the note shows as markdown too', async () => {
+    const markdown = 'Rome fought.\n\n[2]: https://example.com\n\nIt won.';
+    const { app, user } = await rewrite(markdown, 'Rome fought wars.\n[2]: https://example.com\nIt won.', (body) => selectAcross(body, 'Rome', 'It won'));
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Rome fought wars.\n\n[2]: https://example.com\n\nIt won.'), saved);
+  }, 15000);
+});
+
 describe('applying the answer to a page', () => {
   it('replaces the selection, keeping the page in v1’s schema', async () => {
     const original = doc({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Ser' }] }, paragraph('Ser is for traits. The matrix holds the enzymes.'));
