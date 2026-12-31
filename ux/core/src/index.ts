@@ -4,7 +4,7 @@ export { fileNewNote, type Filing, type NewNoteFiling } from './newNoteFiling';
 export * from './fsrs';
 export * from './connections';
 export * from './connectionGraph';
-export { mergedNote, mergedNoteIds } from './merges';
+export { mergedNote, mergedNotes, type MergedNote } from './merges';
 export { fold } from './fold';
 export * from './graphScene';
 export type { ContentDocument } from './contentDocument';

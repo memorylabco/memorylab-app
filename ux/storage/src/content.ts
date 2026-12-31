@@ -3,7 +3,7 @@ import {
   isRevising,
   laterWrite,
   mergedNote,
-  mergedNoteIds,
+  mergedNotes,
   rateNote,
   reviewDay,
   reviewDayType,
@@ -169,7 +169,7 @@ function storeServerCopy(db: Database, userId: string, copy: ContentDocument) {
     .where(and(eq(content.userId, userId), eq(content.id, copy.id)))
     .get();
   const server = { ...copy, userId };
-  const doc = local?.pendingPush === true ? resolvedConflict(db, userId, local.document, server) : server;
+  const doc = local?.pendingPush === true ? resolvedConflict(local.document, server) : server;
   const keepLocal = doc !== server;
   db.insert(content)
     .values(columnsOf(doc, keepLocal))
@@ -177,42 +177,35 @@ function storeServerCopy(db: Database, userId: string, copy: ContentDocument) {
     .run();
 }
 
-const sameText = (a: ContentDocument, b: ContentDocument) =>
-  text(a.title) === text(b.title) && text(a.content) === text(b.content);
+// What the person wrote in a note, which a merge must never delete.
+const written = (doc: ContentDocument) =>
+  JSON.stringify(
+    [doc.title, doc.content, doc.flashcard?.front, doc.flashcard?.back, doc.flashcard?.hint, doc.cloze?.title, doc.cloze?.text].map(text),
+  );
 
 const isLiveNote = (doc: ContentDocument) => doc.contentType === 'note' && doc._deleted !== true;
 
 const mergedAway = (doc: ContentDocument) => doc.contentType === 'note' && doc._deleted === true && typeof doc.mergedInto === 'string';
 
-// A merge never deletes text another device wrote into the merged note since: that note comes back.
-function editAgainstMerge(local: ContentDocument, server: ContentDocument): ContentDocument | undefined {
-  if (sameText(local, server)) return undefined;
-  if (mergedAway(server) && isLiveNote(local)) return local;
-  if (mergedAway(local) && isLiveNote(server)) return server;
-  return undefined;
-}
-
-/** The note with the text of the notes merged into `other` that it lacks, or undefined if one isn't held here. */
-function withMergesOf(db: Database, userId: string, note: ContentDocument, other: ContentDocument) {
-  const missing = mergedNoteIds(other).filter((id) => !mergedNoteIds(note).includes(id));
-  if (missing.length === 0) return note;
-  const merged = missing.map((id) => stored(db, userId, id));
-  if (!merged.every((each) => each !== undefined)) return undefined;
-  return { ...merged.reduce(mergedNote, note), updatedAt: Date.now() };
+/** The merged note's deletion, which wins over another copy unless it has writing the merge didn't take. */
+function mergeAgainstEdit(local: ContentDocument, server: ContentDocument): ContentDocument | undefined {
+  const [away, live] = mergedAway(server) && isLiveNote(local) ? [server, local] : mergedAway(local) && isLiveNote(server) ? [local, server] : [];
+  if (!away || !live) return undefined;
+  return written(away) === written(live) ? away : live;
 }
 
 /**
- * The copy a conflict keeps: the later write, which keeps the text of the notes merged into either copy. When the later
- * one can't, because a merged note isn't held here, the copy with that merge is kept instead.
+ * The copy a conflict keeps: the later write, with any merge only the other copy has. A deletion that hadn't seen a
+ * merge into the note gives way to it.
  */
-function resolvedConflict(db: Database, userId: string, local: ContentDocument, server: ContentDocument): ContentDocument {
+function resolvedConflict(local: ContentDocument, server: ContentDocument): ContentDocument {
   const localCopy = { ...local, serverEtag: server.serverEtag };
-  const winner = editAgainstMerge(local, server) ?? laterWrite(local, server);
+  const winner = mergeAgainstEdit(local, server) ?? laterWrite(local, server);
   const [later, earlier] = winner === local ? [localCopy, server] : [server, localCopy];
-  if (!isLiveNote(later)) return later;
-  return (
-    withMergesOf(db, userId, later, earlier) ?? (isLiveNote(earlier) ? withMergesOf(db, userId, earlier, later) : undefined) ?? later
-  );
+  const unseen = mergedNotes(earlier).filter((merged) => !mergedNotes(later).some((each) => each.id === merged.id));
+  if (unseen.length === 0 || later.contentType !== 'note') return later;
+  if (later._deleted === true) return earlier._deleted === true ? later : earlier;
+  return { ...unseen.reduce((note, merged) => mergedNote(note, merged), later), updatedAt: Date.now() };
 }
 
 export function storePull(db: Database, userId: string, documents: ContentDocument[], checkpoint: Checkpoint): void {

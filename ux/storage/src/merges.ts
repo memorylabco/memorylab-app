@@ -77,7 +77,7 @@ export function mergeNotes(db: Database, userId: string, connectionId: string): 
       tags: result.tags,
       flashcard: result.flashcard,
       cloze: result.cloze,
-      mergedNoteIds: result.mergedNoteIds,
+      mergedNotes: result.mergedNotes,
     });
     moveConnections(tx, userId, found);
     pointLinks(tx, userId, merged.id, kept.id);
