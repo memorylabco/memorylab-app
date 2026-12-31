@@ -12,10 +12,10 @@ import { useQuery } from '../storage/StorageProvider';
 import { Answer } from './AnswerActions';
 import { Composer } from './Composer';
 import { Reply } from './Reply';
-import { useScreenContext, type ScreenContext } from './screenContext';
+import { useScreenContext, type EarlyQuestion, type ScreenContext } from './screenContext';
 import type { ThreadOutline } from './threads';
 import { ProposedChanges, ReviewedChanges } from './ChangesCard';
-import { focusUnlessTyping, takeEarlyText, type Early } from './StudyAiLoading';
+import { takeEarlyText, useBoxFocus, type Early } from './StudyAiLoading';
 import { useMainSelection } from './useMainSelection';
 import { selectedIn, useStudyAi, type Explaining, type Level, type StudyAi, type Unanswered } from './useStudyAi';
 import './StudyAi.css';
@@ -372,8 +372,8 @@ export function StudyAiPanel({
   online: boolean;
   /** A thread to open, a new object each time it should open. */
   thread?: { id: string } | null;
-  /** A question to ask in a new thread, a new object each time it should be asked. */
-  question?: { text: string } | null;
+  /** A question to ask, a new object each time it should be asked. */
+  question?: EarlyQuestion | null;
   /** What was typed and selected while this panel loaded. */
   early: RefObject<Early>;
   onClose: () => void;
@@ -396,13 +396,7 @@ export function StudyAiPanel({
   }, [early]);
   // A thread chosen from the panel's own menu, a new object each time.
   const [chosen, setChosen] = useState<{ id: string } | null>(null);
-  // Opening the panel or one of its threads puts the cursor in its box, before the browser hands over the next key.
-  useLayoutEffect(() => {
-    focusUnlessTyping(box.current);
-    // A dialog it was opened from gives the focus back as it closes.
-    const later = setTimeout(() => focusUnlessTyping(box.current));
-    return () => clearTimeout(later);
-  }, [thread, question, chosen]);
+  useBoxFocus(box, [thread, question, chosen]);
 
   // The conversation follows what is added to it while the reader is at its end, and from every new message.
   const body = useRef<HTMLDivElement>(null);

@@ -12,7 +12,7 @@ import { onQuizSaved } from '../quiz/record';
 import type { QuizScope } from '../quiz/types';
 import { useStorage } from '../storage/StorageProvider';
 import { useUnsavedText } from '../update/typedText';
-import { readScreenContext } from './screenContext';
+import { screenToSend, type EarlyQuestion } from './screenContext';
 import type { Session } from './session';
 
 export type Level = 'Simpler' | 'Standard' | 'Deeper';
@@ -94,7 +94,7 @@ const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo
 
 /**
  * Study AI's conversation in the panel: the agent loads when the panel first opens. A new `thread` object opens that
- * thread, and a new `question` object asks it in a new thread.
+ * thread, and a new `question` object asks it in the thread it names, or in a new one.
  */
 export function useStudyAi({
   place,
@@ -105,7 +105,7 @@ export function useStudyAi({
   place: Place;
   online: boolean;
   thread?: { id: string } | null;
-  question?: { text: string } | null;
+  question?: EarlyQuestion | null;
 }) {
   const storage = useStorage();
   const quiz = useQuiz();
@@ -177,7 +177,7 @@ export function useStudyAi({
   }, [thread]);
 
   // A question waits for the agent to load and the run it stopped to end; whatever moves the panel on meanwhile drops it.
-  const waiting = useRef<{ text: string; ticket: number; thread: string | null; screen: ReturnType<typeof attachments> } | null>(null);
+  const waiting = useRef<(EarlyQuestion & { ticket: number }) | null>(null);
 
   function askWaiting() {
     const question = waiting.current;
@@ -196,8 +196,8 @@ export function useStudyAi({
 
   useEffect(() => {
     if (!newQuestion) return;
-    leave(null);
-    waiting.current = { text: newQuestion.text, ticket: generation.current, thread: null, screen: attachments() };
+    leave(newQuestion.thread);
+    waiting.current = { ...newQuestion, ticket: generation.current };
     setSentText(newQuestion.text);
     setWorking(starting);
     askWaiting();
@@ -421,10 +421,7 @@ export function useStudyAi({
     return id;
   }
 
-  async function attachments() {
-    const context = await readScreenContext(storage, userId, place).catch(() => null);
-    return { context, attachments: context?.attachments ?? [] };
-  }
+  const attachments = () => screenToSend(storage, userId, place);
 
   /** Sends `message` in the open thread, once the agent has loaded, and says whether it was taken. */
   function send(message: string) {

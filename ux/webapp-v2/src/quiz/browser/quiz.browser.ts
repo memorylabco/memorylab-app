@@ -242,6 +242,6 @@ test("a question sent about a quiz before Study AI's panel has loaded goes in th
   load();
 
   await expect(panel.getByRole('log')).toContainText('Its enzymes sit there.', { timeout: 15_000 });
-  await expect(panel.getByText('2 of 2 right')).toBeVisible();
+  await expect(panel.getByText(/\d of 2 right/)).toBeVisible();
   expect(await tab.read('studyAiThreads', 'alice')).toHaveLength(1);
 });

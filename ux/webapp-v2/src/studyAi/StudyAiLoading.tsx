@@ -6,22 +6,45 @@ import { Composer } from './Composer';
 import { useMainSelection, type MainSelection } from './useMainSelection';
 import './panelFrame.css';
 
-/** Puts the cursor in a box as it opens, unless the user is typing somewhere by then. */
-export function focusUnlessTyping(box: HTMLElement | null) {
-  const active = document.activeElement;
-  if (active && active !== document.body && active.matches('input, textarea, [contenteditable="true"]')) return;
-  box?.focus();
+/**
+ * Puts the cursor in the box as it opens and whenever `opened` changes, before the browser hands over the next key,
+ * unless the user is typing somewhere by then.
+ */
+export function useBoxFocus(box: RefObject<HTMLElement | null>, opened: unknown[]) {
+  useLayoutEffect(() => {
+    const focus = () => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.matches('input, textarea, [contenteditable="true"]')) return;
+      box.current?.focus();
+    };
+    focus();
+    // A dialog it was opened from gives the focus back as it closes.
+    const later = setTimeout(focus);
+    return () => clearTimeout(later);
+  }, opened);
 }
 
 /** What was typed in Study AI's box, and selected beside it, before its panel loaded, which the panel takes over. */
-export type Early = { text: string; selection: MainSelection | null };
+export type Early = { text: string; caret: Caret; selection: MainSelection | null };
+
+/** Where the cursor is in the text, or the words selected in it; at its end when null. */
+type Caret = Pick<HTMLTextAreaElement, 'selectionStart' | 'selectionEnd' | 'selectionDirection'> | null;
+
+export const nothingEarly = (): Early => ({ text: '', caret: null, selection: null });
+
+/** Puts back in the box a question that couldn't be asked, before what was typed since. */
+export function putBack(early: Early, question: string | undefined) {
+  if (!question) return;
+  early.text = [question, early.text].filter(Boolean).join('\n\n');
+  early.caret = null;
+}
 
 export function takeEarlyText(early: RefObject<Early>, box: HTMLTextAreaElement) {
-  const { text } = early.current;
+  const { text, caret } = early.current;
   if (!text) return;
   early.current.text = '';
   box.value = text;
-  box.setSelectionRange(text.length, text.length);
+  box.setSelectionRange(caret?.selectionStart ?? text.length, caret?.selectionEnd ?? text.length, caret?.selectionDirection);
   // The text counts as typed in this box, so a reload knows it would lose it.
   box.dispatchEvent(new Event('input', { bubbles: true }));
 }
@@ -49,11 +72,13 @@ export function StudyAiLoading({
   useLayoutEffect(() => {
     const box = boxRef.current!;
     takeEarlyText(early, box);
-    focusUnlessTyping(box);
     return () => {
-      early.current.text = box.value;
+      const { value, selectionStart, selectionEnd, selectionDirection } = box;
+      early.current.text = value;
+      early.current.caret = { selectionStart, selectionEnd, selectionDirection };
     };
   }, [early]);
+  useBoxFocus(boxRef, []);
   return (
     <aside aria-label="Study AI" aria-busy="true" className="study-ai">
       <div className="study-ai-body">{question !== undefined && <div className="study-ai-user">{question}</div>}</div>

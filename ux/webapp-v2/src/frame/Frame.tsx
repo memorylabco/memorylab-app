@@ -1,11 +1,15 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
+import { useAuth } from '../auth/AuthProvider';
 import { NewDeck } from '../decks/NewDeck';
 import { newNotePath } from '../notes/newNote';
 import { QuizProvider } from '../quiz/QuizProvider';
 import { SearchDialog } from '../search/SearchDialog';
-import { StudyAiLoading, type Early } from '../studyAi/StudyAiLoading';
+import { useStorage } from '../storage/StorageProvider';
+import { screenToSend, type EarlyQuestion } from '../studyAi/screenContext';
+import { nothingEarly, putBack, StudyAiLoading, type Early } from '../studyAi/StudyAiLoading';
+import { useUnsavedText } from '../update/typedText';
 import { crumbsFor, kindOf } from './crumbs';
 import { drawAtOnce } from './DrawAtOnceLink';
 import type { FrameData } from './frameData';
@@ -62,14 +66,20 @@ export function Frame({ data }: { data: FrameData }) {
   const place = usePlace();
   useKindTitle(kindOf(place));
   const navigate = useNavigate();
+  const storage = useStorage();
+  const userId = useAuth().user?.id ?? '';
   const [hidden, setHidden] = useState(storedHidden);
   const [dialog, setDialog] = useState<FrameDialog | null>(null);
   const [studyAIOpen, setStudyAIOpen] = useState(false);
   // A thread to show in Study AI, such as a quiz's; a new object each time, so the same thread opens again.
   const [studyAiThread, setStudyAiThread] = useState<{ id: string } | null>(null);
-  // A question to ask in a new thread, such as the search's; cleared when the panel closes, so it's asked once.
-  const [studyAiQuestion, setStudyAiQuestion] = useState<{ text: string } | null>(null);
-  const early = useRef<Early>({ text: '', selection: null });
+  // A question to ask, such as the search's; cleared when the panel closes, so it's asked once.
+  const [studyAiQuestion, setStudyAiQuestion] = useState<EarlyQuestion | null>(null);
+  const early = useRef<Early>(nothingEarly());
+  // Text left there with no box on the page to hold it, once the panel failed to load or was closed before it had.
+  const [earlyLeft, setEarlyLeft] = useState(false);
+  useUnsavedText(earlyLeft);
+  useEffect(() => setEarlyLeft(early.current.text !== ''));
   // The visit the sidebar was shown over, so going anywhere closes it.
   const [shownOver, setShownOver] = useState<string | null>(null);
   const visit = useLocation().key;
@@ -142,9 +152,9 @@ export function Frame({ data }: { data: FrameData }) {
     setStudyAIOpen(true);
   };
 
-  const askStudyAi = (text: string) => {
+  const askStudyAi = (text: string, thread: string | null = null) => {
     if (!studyAIOpen) studyAiPanel();
-    setStudyAiQuestion({ text });
+    setStudyAiQuestion({ text, thread, screen: screenToSend(storage, userId, place) });
     setStudyAIOpen(true);
   };
 
@@ -217,14 +227,15 @@ export function Frame({ data }: { data: FrameData }) {
               <StudyAiBoundary
                 onFail={() => {
                   studyAiPanelFailed = true;
-                  // Closing the panel to try again drops the question, so it goes back in the box.
-                  early.current.text ||= studyAiQuestion?.text ?? '';
+                  // Closing the panel to try again drops the question.
+                  putBack(early.current, studyAiQuestion?.text);
+                  setEarlyLeft(early.current.text !== '');
                 }}
                 onClose={closeStudyAi}
               >
                 <Suspense
                   fallback={
-                    <StudyAiLoading place={place} online={data.sync !== 'offline'} early={early} question={studyAiQuestion?.text} onAsk={askStudyAi} />
+                    <StudyAiLoading place={place} online={data.sync !== 'offline'} early={early} question={studyAiQuestion?.text} onAsk={(text) => askStudyAi(text, studyAiThread?.id)} />
                   }
                 >
                   <StudyAiPanel
