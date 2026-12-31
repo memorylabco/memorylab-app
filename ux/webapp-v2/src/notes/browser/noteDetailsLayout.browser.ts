@@ -142,11 +142,21 @@ test('Quiz me and the options stay on one line at the right, with Study AI open 
   const { page } = await tabs.openApp('/notes/n1');
   const quiz = page.getByRole('button', { name: 'Quiz me' });
   const options = page.getByRole('button', { name: 'Note options' });
+  // Read in one go, as the row can move between two reads after a resize.
+  const layout = () =>
+    page.evaluate(() => {
+      const boxOf = (element: Element | null | undefined) => element!.getBoundingClientRect();
+      const [quiz, options] = [...document.querySelectorAll('.note-actions button')].map(boxOf);
+      const sheet = boxOf(document.querySelector('.note-sheet'));
+      return {
+        width: window.innerWidth,
+        oneLine: Math.abs(quiz!.top + quiz!.bottom - options!.top - options!.bottom) < 4,
+        atTheRight: Math.abs(options!.right - sheet.right) < 2 && quiz!.right <= options!.left,
+      };
+    });
   const together = async (width: number) => {
     await page.setViewportSize({ width, height: 800 });
-    const [first, last, sheet] = [await box(quiz), await box(options), await box(page.locator('.note-sheet'))];
-    expect(Math.abs(middle(first) - middle(last)), `on one line, ${width} px wide`).toBeLessThan(2);
-    expect(Math.abs(last.x + last.width - (sheet.x + sheet.width)), `at the right, ${width} px wide`).toBeLessThan(2);
+    await expect.poll(layout, `${width} px wide`).toEqual({ width, oneLine: true, atTheRight: true });
   };
 
   await expect(options).toBeVisible();
@@ -156,7 +166,10 @@ test('Quiz me and the options stay on one line at the right, with Study AI open 
   await context.setOffline(false);
   await page.getByRole('button', { name: 'Study AI' }).click();
   await expect(page.getByRole('complementary', { name: 'Study AI' })).toBeVisible();
-  for (const width of [1440, 1280, 1100]) await together(width);
+  for (const width of [1440, 1280, 1100]) {
+    await together(width);
+    await expect(page.getByRole('complementary', { name: 'Study AI' })).toBeVisible();
+  }
 });
 
 test('a card has its Edit level with its label', async ({ tabs }) => {
