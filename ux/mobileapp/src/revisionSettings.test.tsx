@@ -39,12 +39,13 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-function dueNote(id: string, interval = 4) {
+function dueNote(id: string, interval = 4, topicId: string | null = null) {
   return createDocument(db, {
     id,
     userId: user.id,
     contentType: 'note',
     title: id,
+    topicId,
     content: '',
     reviewData: { easeFactor: 2.5, interval, repetitions: 3, nextReviewDate: new Date(Date.now() - day).toISOString() },
   });
@@ -147,7 +148,7 @@ test('Profile shows the values saved on the web, even ones the phone does not of
   expect(forgotSwitch()).toBeChecked();
 });
 
-test('notes per session offers 5 to 30, and the next session holds the number picked', async () => {
+test('notes per session offers 5 to 30 and All due, and the next session holds the number picked', async () => {
   for (let i = 0; i < 25; i++) dueNote(`n${String(i).padStart(2, '0')}`);
   await openProfile();
   await openPicker('Notes per session');
@@ -159,6 +160,7 @@ test('notes per session offers 5 to 30, and the next session holds the number pi
     '20 notes',
     '25 notes',
     '30 notes',
+    'All due',
   ]);
   expect(screen.getByRole('radio', { name: '10 notes' })).toBeChecked();
   await fireEvent.press(screen.getByRole('button', { name: 'Back to profile' }));
@@ -169,6 +171,33 @@ test('notes per session offers 5 to 30, and the next session holds the number pi
   expect(screen.getByText('Sessions hold up to 20 notes.')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: /^Start · 20 notes/ }));
   expect(screen.getByText('Card 1 of 20')).toBeVisible();
+});
+
+test('All due uploads 0, the value v2 saves, and the next session holds every note due in the decks picked', async () => {
+  createDocument(db, { id: 'verbs', userId: user.id, contentType: 'deck', title: 'Spanish verbs' });
+  for (let i = 0; i < 35; i++) dueNote(`n${i}`, 4, 'verbs');
+  dueNote('loose');
+  await openProfile();
+
+  await choose('Notes per session', 'All due');
+
+  expect(within(row('Notes per session')).getByText('All due')).toBeVisible();
+  await waitFor(() => expect(server.get(settingsId)?.revisionNotesCount).toBe(0));
+  await openRevise();
+  expect(screen.queryByText(/^Sessions hold up to/)).toBeNull();
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Ungrouped' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Start · 35 notes/ }));
+  expect(screen.getByText('Card 1 of 35')).toBeVisible();
+});
+
+test('All due saved by v2 shows on Profile and as the choice made', async () => {
+  firstSyncOf({ id: 'settings-web', revisionNotesCount: 0 });
+
+  await openProfile();
+
+  await waitFor(() => expect(within(row('Notes per session')).getByText('All due')).toBeVisible());
+  await openPicker('Notes per session');
+  expect(screen.getByRole('radio', { name: 'All due' })).toBeChecked();
 });
 
 test('target recall offers 80% to 95%, and the next rating’s gaps follow the one picked, whatever the Hard interval', async () => {
