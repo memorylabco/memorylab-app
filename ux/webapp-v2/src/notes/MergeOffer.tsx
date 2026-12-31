@@ -1,7 +1,6 @@
 import type { MergeOffer as Offer } from '@memorylab/storage';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../components/Button';
 import { Dialog, DialogClose } from '../components/Dialog';
@@ -15,17 +14,48 @@ import './MergeOffer.css';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
+const looks = (offer: Offer) =>
+  JSON.stringify([offer.connection.id, ...[offer.result.title, offer.result.content, offer.result.tags, offer.result.flashcard, offer.result.cloze]]);
+
 /**
  * Asks whether to merge the note into the older note it repeats, as the content API offers, showing the older note as
- * the merge would leave it before merging. The note's edits are saved first, so the merge takes them.
+ * the merge would leave it before merging. The note's edits are saved first, so the merge takes them, and the merge
+ * shown is read again after every write, so only what was shown is merged. The note screen then opens the older note.
  */
 export function MergeOffer({ userId, id, save }: { userId: string; id: string; save: () => Promise<SaveStatus> }) {
   const storage = useStorage();
-  const navigate = useNavigate();
   const { data: offer } = useQuery('mergeOffer', userId, id);
   const [preview, setPreview] = useState<Offer | null>(null);
+  const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const shown = useRef<Offer | null>(null);
+
+  const show = (next: Offer | null, { again = false } = {}) => {
+    if (again && next && shown.current && looks(next) !== looks(shown.current)) setChanged(true);
+    if (!next) setChanged(false);
+    shown.current = next;
+    setPreview(next);
+  };
+
+  // Each write, in this tab or another, reads the merge shown again; the last read speaks for storage.
+  const open = preview !== null;
+  useEffect(() => {
+    if (!open) return;
+    let latest = 0;
+    let stopped = false;
+    const unsubscribe = storage.onChange(() => {
+      const run = ++latest;
+      storage.read('mergeOffer', userId, id).then(
+        (fresh) => !stopped && run === latest && show(fresh ?? null, { again: true }),
+        () => undefined,
+      );
+    });
+    return () => {
+      stopped = true;
+      unsubscribe();
+    };
+  }, [open, storage, userId, id]);
 
   if (!offer) return null;
   const title = noteTitle(offer.kept);
@@ -46,20 +76,30 @@ export function MergeOffer({ userId, id, save }: { userId: string; id: string; s
     attempt(async () => {
       // A conflict shows its own notice, which the person settles first.
       if ((await save()) !== 'saved') throw new Error('The note is not saved');
-      setPreview((await storage.read('mergeOffer', userId, id)) ?? null);
+      setChanged(false);
+      show((await storage.read('mergeOffer', userId, id)) ?? null);
     }, 'Memory Lab couldn’t save this note, so it can’t be merged yet. Try again.');
 
   const merge = (chosen: Offer) =>
     attempt(async () => {
-      setPreview(null);
-      const kept = await storage.write('mergeNotes', userId, chosen.connection.id);
-      navigate(`/notes/${kept.id}`, { replace: true });
+      try {
+        await storage.write('mergeNotes', userId, chosen.connection.id, chosen.result);
+      } catch (error) {
+        const fresh = await storage.read('mergeOffer', userId, id).catch(() => chosen);
+        if (fresh && looks(fresh) === looks(chosen)) {
+          show(null);
+          throw error;
+        }
+        show(fresh ?? null, { again: true });
+      }
     }, 'Memory Lab couldn’t merge the notes. Try again.');
 
   const keepBoth = () =>
     attempt(async () => {
       await storage.write('keepBothNotes', userId, offer.connection.id);
     }, 'Memory Lab couldn’t save that change. Try again.');
+
+  const keptTitle = preview ? noteTitle(preview.kept) : title;
 
   return (
     <div role="group" aria-label={`Merge with ${title}?`} className="note-merge">
@@ -81,21 +121,26 @@ export function MergeOffer({ userId, id, save }: { userId: string; id: string; s
         </p>
       )}
       <Dialog
-        open={preview !== null}
-        onOpenChange={(open) => !open && setPreview(null)}
-        title={`Merge into ${title}?`}
-        description={`This note will be deleted. Its title, text, tags, cards and connections move into ${title}, which will read:`}
+        open={open}
+        onOpenChange={(next) => !next && show(null)}
+        title={`Merge into ${keptTitle}?`}
+        description={`This note will be deleted. Its title, text, tags, cards and connections move into ${keptTitle}, which will read:`}
         size="lg"
         footer={
           <>
             <DialogClose variant="ghost">Cancel</DialogClose>
-            <Button variant="primary" onClick={() => preview && merge(preview)}>
+            <Button variant="primary" disabled={busy} onClick={() => preview && merge(preview)}>
               Merge notes
             </Button>
           </>
         }
       >
-        {preview && <Merged note={preview.result} title={title} />}
+        {changed && (
+          <p role="status" className="note-merge-changed">
+            These notes changed. The merge now reads as below.
+          </p>
+        )}
+        {preview && <Merged note={preview.result} title={keptTitle} />}
       </Dialog>
     </div>
   );
@@ -108,7 +153,7 @@ function Merged({ note, title }: { note: Offer['result']; title: string }) {
   return (
     <div role="group" aria-label={`${title} after the merge`} className="note-merge-preview">
       <p className="note-merge-preview-title">{title}</p>
-      <NoteText markdown={text(note.content)} />
+      <NoteText key={text(note.content)} markdown={text(note.content)} />
       {tags.length > 0 && (
         <p className="note-merge-preview-tags">
           {tags.map((tag) => (

@@ -41,6 +41,13 @@
   color: var(--color-danger);
 }
 
+.note-merge-changed {
+  margin: 0 0 var(--space-10);
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+  color: var(--color-link);
+}
+
 .note-merge-preview {
   display: flex;
   flex-direction: column;

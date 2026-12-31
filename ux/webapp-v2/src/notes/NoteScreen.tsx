@@ -1,7 +1,7 @@
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
@@ -9,6 +9,7 @@ import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
 import { LinkPicker } from '../linkPicker/LinkPicker';
+import { noteTitle } from '../linkPicker/notes';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useTextOnScreen } from '../studyAi/onScreen';
 import { insertNoteLink } from '../suggestions/relatedNotes';
@@ -165,7 +166,10 @@ function NoteForm({
     onLink: (linked) => editorRef.current && insertNoteLink(editorRef.current, linked),
   });
 
-  const { status, changed, conflict, keepMine, takeOther, flush: save } = useNoteSaver({
+  const { data: mergedInto } = useQuery('noteMergedInto', userId, id);
+  // An embedding screen keeps its own place, and its panel shows what storage holds.
+  const mergedAway = flush ? undefined : mergedInto;
+  const { status, changed, conflict, dropped, keepMine, takeOther, flush: save } = useNoteSaver({
     storage,
     userId,
     id,
@@ -208,7 +212,7 @@ function NoteForm({
   editorRef.current = editor;
   if (flush) flush.current = save;
   // Not an edit, so it mustn't count as one.
-  useEffect(() => editor.setEditable(!readOnly, false), [editor, readOnly]);
+  useEffect(() => editor.setEditable(!readOnly && !mergedAway, false), [editor, readOnly, mergedAway]);
 
   return (
     <div className={flush ? 'note-embedded' : 'note-screen'}>
@@ -224,7 +228,8 @@ function NoteForm({
         </div>
         {!flush && !isNew && note && <RevisionState note={note} failed={revisionFailed} />}
         {conflict && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
-        {!flush && !isNew && <MergeOffer userId={userId} id={id} save={save} />}
+        {mergedAway && <MergedAway userId={userId} into={mergedAway} unsaved={dropped || status !== 'saved'} />}
+        {!flush && !mergedAway && <MergeOffer userId={userId} id={id} save={save} />}
         <article className="note-sheet">
           <input
             className="note-title"
@@ -232,6 +237,7 @@ function NoteForm({
             aria-label="Title"
             placeholder="Title"
             value={title}
+            readOnly={mergedAway !== undefined}
             onChange={(event) => {
               titleRef.current = event.target.value;
               setTitle(event.target.value);
@@ -245,6 +251,26 @@ function NoteForm({
         </article>
       </div>
       {!flush && <NoteDetails userId={userId} id={id} isNew={isNew} suggestions={suggestions.panel} />}
+    </div>
+  );
+}
+
+/**
+ * Opens the note this one was merged into, unless the editor holds changes the merge didn't take, which stay on screen
+ * to copy.
+ */
+function MergedAway({ userId, into, unsaved }: { userId: string; into: string; unsaved: boolean }) {
+  const { data: kept } = useQuery('getDocument', userId, into);
+  if (!unsaved) return <Navigate to={`/notes/${into}`} replace />;
+  const title = kept ? noteTitle(kept) : 'another note';
+  return (
+    <div className="note-conflict">
+      <p role="alert">This note was merged into {title}, without the changes you made here since. Copy what you need into it.</p>
+      <div className="note-conflict-actions">
+        <Link to={`/notes/${into}`} replace className="note-linked">
+          Open {title}
+        </Link>
+      </div>
     </div>
   );
 }
