@@ -10,11 +10,20 @@ import { useBoxFocus } from './useBoxFocus';
 import { useMainSelection } from './useMainSelection';
 import './panelFrame.css';
 
-const loadPanel = () => lazy(() => import('./StudyAiPanel').then((module) => ({ default: module.StudyAiPanel })));
-
 // A lazy component keeps a failed load, so one that failed is replaced to fetch again the next time Study AI opens.
-let Panel = loadPanel();
 let failed = false;
+const loadPanel = () =>
+  lazy(() =>
+    import('./StudyAiPanel').then(
+      (module) => ({ default: module.StudyAiPanel }),
+      (error: unknown) => {
+        // Study AI can have closed by now, so nothing on screen would hear of it.
+        failed = true;
+        throw error;
+      },
+    ),
+  );
+let Panel = loadPanel();
 
 function panelToOpen() {
   if (failed) {
@@ -72,15 +81,15 @@ export function StudyAi({
     };
   }, [unsent]);
 
+  // Closing Study AI to try again drops the question.
+  useLayoutEffect(() => {
+    if (broken && question) fill(box.current!, joined(question.text, box.current!.value));
+  }, [broken, question]);
+
   return (
     <aside aria-label="Study AI" aria-busy={!composer || undefined} className="study-ai">
       <StudyAiBoundary
-        onFail={() => {
-          failed = true;
-          setBroken(true);
-          // Closing Study AI to try again drops the question.
-          if (question) fill(box.current!, joined(question.text, box.current!.value));
-        }}
+        onFail={() => setBroken(true)}
         onClose={onClose}
       >
         <Suspense fallback={<div className="study-ai-body">{waiting !== undefined && <div className="study-ai-user">{waiting}</div>}</div>}>
