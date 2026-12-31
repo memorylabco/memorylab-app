@@ -2,6 +2,7 @@ import type { ContentDocument } from '@memorylab/core';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Storage } from '../storage/storage';
+import { textKept } from '../update/typedText';
 import { clearDraft, dropDraft, forgetDraft, saveText, writeDraft, type AdoptedDraft, type Page } from './drafts';
 import { sameText, type NoteText } from './noteText';
 
@@ -121,7 +122,7 @@ export function useNoteSaver({
   const keepDraft = () => {
     const state = saver.current;
     const { userId, id, read } = latest.current;
-    return writeDraft(userId, id, {
+    const kept = writeDraft(userId, id, {
       editor,
       revision: state.edited,
       text: read(),
@@ -130,6 +131,8 @@ export function useNoteSaver({
       ...(page ? { page } : {}),
       ...(deckId ? { deckId } : {}),
     });
+    textKept(editor, kept);
+    return kept;
   };
 
   const setOther = (other: NoteText | null) => {
@@ -281,6 +284,7 @@ export function useNoteSaver({
     const state = saver.current;
     const { userId, id } = latest.current;
     clearDraft(userId, id, editor, state.edited);
+    textKept(editor, true);
     if (state.source) forgetDraft(state.source);
     state.source = null;
   };
@@ -292,6 +296,13 @@ export function useNoteSaver({
     if (keepDraft()) dropDraft(adopted.key);
     else saver.current.source = adopted;
   }, []);
+
+  // A deleted note's last edits are only on screen.
+  useEffect(() => {
+    if (!dropped) return;
+    textKept(editor, false);
+    return () => textKept(editor, true);
+  }, [dropped, editor]);
 
   const saveRef = useRef(save);
   saveRef.current = save;

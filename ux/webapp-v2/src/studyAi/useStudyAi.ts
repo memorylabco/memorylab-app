@@ -11,6 +11,7 @@ import { locks } from '../notes/drafts';
 import { onQuizSaved } from '../quiz/record';
 import type { QuizScope } from '../quiz/types';
 import { useStorage } from '../storage/StorageProvider';
+import { useUnsavedText } from '../update/typedText';
 import { readScreenContext } from './screenContext';
 import type { Session } from './session';
 
@@ -204,6 +205,8 @@ export function useStudyAi({
   );
 
   const busy = running;
+  // A reload would cut an answer short, or lose a question its thread doesn't hold.
+  useUnsavedText(busy || unanswered?.text !== undefined);
 
   const stop = useCallback(() => {
     stopping.current = true;

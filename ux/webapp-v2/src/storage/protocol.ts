@@ -1,5 +1,8 @@
-/** A call to a storage function by its name; a resent call keeps its id and the time it was first sent. */
-export type Call = { id: string; name: string; args: unknown[]; sentAt: number };
+/**
+ * A call to a storage function by its name; a resent call keeps its id and the time it was first sent. `kept` marks a
+ * write an out-of-date page couldn't save, sent again by the page its reload opened.
+ */
+export type Call = { id: string; name: string; args: unknown[]; sentAt: number; kept?: boolean };
 
 export type Reply = { id: string; ok: true; result: unknown } | { id: string; ok: false; error: string };
 
@@ -32,6 +35,8 @@ export type ToPage =
   // A tab removed this browser's copy of the account.
   | { kind: 'removed'; userId: string }
   | { kind: 'state'; holder: boolean; lasting?: boolean }
+  // A later release changed the database, so this tab no longer opens it.
+  | { kind: 'outOfDate' }
   | { kind: 'token'; id: string; refresh: boolean }
   | { kind: 'test'; id: string; result: unknown };
 

@@ -13,6 +13,7 @@ import { extractNotes } from '../pages/extract/extractNotes';
 import { formulasForNote } from '../revision/formulas';
 import { useQuery } from '../storage/StorageProvider';
 import { suggestForCapture } from '../suggestions/captureSuggest';
+import { useUnsavedText } from '../update/typedText';
 import { ReviewedChanges } from './ChangesCard';
 import { Reply, withoutWebLinks } from './Reply';
 import type { StudyAi } from './useStudyAi';
@@ -212,6 +213,7 @@ function useMaking(ai: StudyAi, online: boolean) {
   const archived = useQuery('archivedDecks', userId).data ?? [];
   const [making, setMaking] = useState<Making | null>(null);
   const [made, setMade] = useState<Made[]>([]);
+  useUnsavedText(making?.step === 'checking' || making?.step === 'saving');
   const saving = useRef(false);
   const drafting = useRef<AbortController | null>(null);
   useEffect(() => () => drafting.current?.abort(), []);

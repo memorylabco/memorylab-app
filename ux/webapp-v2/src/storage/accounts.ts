@@ -61,11 +61,3 @@ export function removeAccount(db: Database, userId: string, { ifSent = false }: 
 export function signedOutAccounts(db: Database): string[] {
   return db.all<{ userId: string }>(sql`select user_id as userId from signed_out_accounts`).map((row) => row.userId);
 }
-
-/** The account a storage write is for: every write takes its user's id first, or a document carrying it. */
-export function accountOf(args: unknown[]): string | undefined {
-  const [first] = args;
-  if (typeof first === 'string') return first;
-  const userId = (first as { userId?: unknown } | null | undefined)?.userId;
-  return typeof userId === 'string' ? userId : undefined;
-}

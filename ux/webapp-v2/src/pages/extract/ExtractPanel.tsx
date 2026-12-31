@@ -128,7 +128,7 @@ function DraftCard({ draft, extraction }: { draft: KeptDraft; extraction: Extrac
   const [editing, setEditing] = useState(false);
 
   return (
-    <article className="extract-draft" aria-label={draft.title || 'Untitled draft'}>
+    <article className="extract-draft" data-kept-text aria-label={draft.title || 'Untitled draft'}>
       {editing ? (
         <>
           <label className="note-card-field">

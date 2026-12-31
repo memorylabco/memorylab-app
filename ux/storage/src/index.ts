@@ -5,7 +5,7 @@ export * from './content';
 export * from './exercises';
 export * from './graph';
 export * from './merges';
-export { openDatabase, type Database } from './database';
+export { changedByLaterRelease, openDatabase, type Database } from './database';
 export * from './onboarding';
 export * from './relatedNotes';
 export * from './search';

@@ -8,7 +8,7 @@ import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
+import { build, type Plugin } from 'vite';
 import { startContentApi, type ContentApi } from '../storage/browser/contentApi';
 import { profileDir } from '../storage/browser/fixtures';
 
@@ -172,6 +172,7 @@ const authDomain: Host = ({ url }) =>
  * sends each to one local server, so the page and its workers alike stay off the network.
  */
 async function fakeInternet(hosts: Record<string, Host>, certificate: { key: string; cert: string }, unexpected: string[]) {
+  let closing = false;
   const https = createHttpsServer(certificate, async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -179,7 +180,11 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
     const host = hosts[url.hostname];
     if (!host) unexpected.push(url.href);
     const request = { method: req.method ?? 'GET', url, headers: req.headers, body: Buffer.concat(chunks) };
-    const reply = host ? await host(request) : { status: 404 };
+    // A page's last sync can be cut off as its test ends, and would fail the next one.
+    const reply: Reply = await Promise.resolve<Reply>(host ? host(request) : { status: 404 }).catch((error: unknown) => {
+      if (closing) return { status: 502 };
+      throw error;
+    });
     res.writeHead(reply.status, reply.headers);
     res.end(reply.body);
   });
@@ -209,41 +214,71 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
   };
   return {
     proxy: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
-    close: () => Promise.all([close(https), close(proxy)]),
+    close: () => {
+      closing = true;
+      return Promise.all([close(https), close(proxy)]);
+    },
   };
 }
 
 type Site = {
   origin: string;
   page: Page;
+  context: BrowserContext;
+  /**
+   * Serves this build at the web app's address from now on, as a deployment does. While one is still reaching every
+   * server, a script asking for the page can get another build, `asked`.
+   */
+  deploy: (dist: string, asked?: string) => void;
   api: ContentApi;
   tokens: { first: string; refreshed: string };
   violations: unknown[];
   unexpected: string[];
 };
 
+/** Adds a migration after the app's last, as a later release that changes the database does. */
+const laterMigration: Plugin = {
+  name: 'later-migration',
+  transform(code, id) {
+    if (!id.endsWith('/storage/drizzle/migrations.ts')) return undefined;
+    return `${code.replace('export default', 'const migrations =')}
+      migrations.journal.entries.push({ idx: migrations.journal.entries.length, when: 4102444800000, tag: 'later', breakpoints: true });
+      migrations.migrations['m' + String(migrations.journal.entries.length - 1).padStart(4, '0')] = 'CREATE TABLE later (id text);';
+      export default migrations;`;
+  },
+};
+
 const test = base.extend<
   { environment: Environment; onboarded: boolean; site: Site },
-  { built: (mode: string) => Promise<string>; certificate: { key: string; cert: string } }
+  { built: (mode: string, later?: boolean) => Promise<string>; certificate: { key: string; cert: string } }
 >({
   environment: [production, { option: true }],
   // Completed, so the app opens without onboarding.
   onboarded: [true, { option: true }],
-  // Each worker builds v2 once for each mode its tests ask for.
+  // Each worker builds v2 once for each mode its tests ask for, and once for each mode's later release.
   built: [
     async ({}, use) => {
       const builds = new Map<string, Promise<string>>();
-      await use((mode) => {
-        if (!builds.has(mode)) {
+      await use((mode, later = false) => {
+        const name = later ? `${mode}-later` : mode;
+        if (!builds.has(name)) {
           builds.set(
-            mode,
-            mkdtemp(join(tmpdir(), `webapp-v2-${mode}-`)).then(async (outDir) => {
-              await build({ root: appRoot, mode, logLevel: 'error', build: { outDir, emptyOutDir: true } });
+            name,
+            mkdtemp(join(tmpdir(), `webapp-v2-${name}-`)).then(async (outDir) => {
+              const plugins = later ? [laterMigration] : [];
+              await build({
+                root: appRoot,
+                mode,
+                logLevel: 'error',
+                plugins,
+                worker: { plugins: () => plugins },
+                build: { outDir, emptyOutDir: true },
+              });
               return outDir;
             }),
           );
         }
-        return builds.get(mode)!;
+        return builds.get(name)!;
       });
       for (const outDir of builds.values()) await rm(await outDir, { recursive: true, force: true });
     },
@@ -265,7 +300,8 @@ const test = base.extend<
   ],
   site: [
     async ({ browserName, playwright, environment, onboarded, built, certificate }, use, testInfo) => {
-      const dist = await built(environment.mode);
+      let dist = await built(environment.mode);
+      let asked = dist;
       const violations: unknown[] = [];
       const unexpected: string[] = [];
       // Playwright's WebKit keeps the origin private file system across runs, so each test signs in a user new to it.
@@ -277,7 +313,8 @@ const test = base.extend<
       api.accept(auth.first);
       const internet = await fakeInternet(
         {
-          [environment.webHost]: staticWebApp(dist, violations),
+          [environment.webHost]: (request) =>
+            staticWebApp(request.headers['sec-fetch-dest'] === 'empty' ? asked : dist, violations)(request),
           [environment.apiHost]: contentApi(api, customToken),
           'identitytoolkit.googleapis.com': auth.identityToolkit,
           'securetoken.googleapis.com': auth.secureToken,
@@ -293,7 +330,16 @@ const test = base.extend<
         ignoreHTTPSErrors: true,
       });
       const page = context.pages()[0] ?? (await context.newPage());
-      await use({ origin: `https://${environment.webHost}`, page, api, tokens: auth, violations, unexpected });
+      // A database a later release changed in one test would otherwise be there in the next, in Playwright's WebKit.
+      await page.goto(`https://${environment.webHost}/staticwebapp.config.json`);
+      await page.evaluate(async () => {
+        const root = await navigator.storage.getDirectory();
+        const names: string[] = [];
+        for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name);
+        for (const name of names) await root.removeEntry(name, { recursive: true });
+      });
+      const deploy = (next: string, nextAsked = next) => void ([dist, asked] = [next, nextAsked]);
+      await use({ origin: `https://${environment.webHost}`, page, context, deploy, api, tokens: auth, violations, unexpected });
       await context.close();
       await internet.close();
       await api.close();
@@ -494,5 +540,264 @@ test.describe('built for staging', () => {
     );
 
     expect(connected).toBe(false);
+  });
+});
+
+test.describe('a database a later release has opened', () => {
+  // The first test in a worker builds both releases.
+  test.describe.configure({ timeout: 240_000 });
+
+  const updated = (page: Page) => page.getByText('Memory Lab was updated');
+  const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
+  const body = (page: Page) => page.getByRole('textbox', { name: 'Note', exact: true });
+  const deckNames = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('region', { name: 'Decks' }).getByRole('link');
+  // Headless browsers show every page as visible, and only the change tells a page that its tab was picked.
+  const comeBackTo = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  // The name of the lock only the worker holding the database holds too.
+  const holder = (page: Page) =>
+    page.evaluate(async () => {
+      const { held = [] } = await navigator.locks.query();
+      const client = held.find((lock) => lock.name === 'memorylab-database')?.clientId;
+      return held.find((lock) => lock.clientId === client && lock.name?.startsWith('memorylab-database-'))?.name;
+    });
+  const scriptOf = (page: Page) => page.evaluate(() => document.querySelector<HTMLScriptElement>('script[type=module]')!.src);
+
+  /** Signs in on this release with a note open, then opens a later release in a second tab, which changes the database. */
+  async function openLater(site: Site, later: string) {
+    const { origin, page, api, context } = site;
+    api.server.save(note);
+    await signInWithGoogle(site);
+    await page.goto(`${origin}/notes/${note.id}`);
+    await expect(title(page)).toHaveValue(note.title, { timeout: 15_000 });
+    const before = await holder(page);
+    site.deploy(later);
+    const second = await context.newPage();
+    await second.goto(`${origin}/notes`);
+    // Until it holds the database, the first tab can answer for it, from a database not yet changed.
+    await expect.poll(async () => ((await holder(second)) ?? before) !== before, { timeout: 15_000 }).toBe(true);
+    await second.getByRole('link', { name: note.title }).first().click();
+    await expect(title(second)).toHaveValue(note.title, { timeout: 15_000 });
+    return second;
+  }
+
+  test('makes a tab of the release before reload to the later one, at the same address, when it comes back into view', async ({
+    site,
+    built,
+  }) => {
+    const { origin, page } = site;
+    const second = await openLater(site, await built(production.mode, true));
+    const script = await scriptOf(page);
+
+    await comeBackTo(page);
+
+    await expect.poll(() => scriptOf(page).catch(() => script), { timeout: 30_000 }).toBe(await scriptOf(second));
+    await expect(page).toHaveURL(`${origin}/notes/${note.id}`);
+    await expect(title(page)).toHaveValue(note.title, { timeout: 15_000 });
+    await expect(updated(page)).toHaveCount(0);
+    expectWithinPolicy(site);
+  });
+
+  test('keeps what is written and made in a tab of the release before until it reloads', async ({ site, built }) => {
+    const { page } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    const second = await openLater(site, later);
+    // The release before is back at the address, so a reload can't help yet.
+    site.deploy(before);
+    await second.close();
+    await comeBackTo(page);
+    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+
+    await body(page).fill('Written before the reload');
+    await page.getByRole('button', { name: 'New deck' }).click();
+    await page.getByRole('dialog').getByRole('textbox').first().fill('Latin');
+    await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(updated(page)).toBeVisible();
+
+    site.deploy(later);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    // The deck's name is still in its box, as nothing has said it was saved.
+    await page.getByRole('button', { name: 'Reload' }).click();
+
+    await expect(body(page)).toHaveText('Written before the reload', { timeout: 15_000 });
+    await expect(deckNames(page).filter({ hasText: 'Latin' })).toHaveCount(1);
+    expectWithinPolicy(site);
+  });
+
+  test('leaves a tab of the later release working beside one of the release before, which saves through it', async ({ site, built }) => {
+    const { page } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    const second = await openLater(site, later);
+    site.deploy(before);
+    await comeBackTo(page);
+    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+
+    await body(second).fill('Written in the later release');
+    await expect(body(page)).toHaveText('Written in the later release', { timeout: 15_000 });
+    await title(page).fill('Named in the release before');
+
+    await expect(title(second)).toHaveValue('Named in the release before', { timeout: 15_000 });
+    await expect(updated(second)).toHaveCount(0);
+  });
+
+  test('makes a tab reload once, not again and again, while a deployment is still reaching every server', async ({ site, built }) => {
+    const { page } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    await openLater(site, later);
+    site.deploy(before, later);
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    await comeBackTo(page);
+    await expect.poll(() => loads, { timeout: 30_000 }).toBe(1);
+    await expect(title(page)).toHaveValue(note.title, { timeout: 15_000 });
+    await comeBackTo(page);
+
+    await expect(updated(page)).toBeVisible({ timeout: 15_000 });
+    expect(loads).toBe(1);
+  });
+
+  test('stops a tab from reloading over text typed outside a note', async ({ site, built }) => {
+    const { page } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    const second = await openLater(site, later);
+    site.deploy(before);
+    await second.close();
+    await comeBackTo(page);
+    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'New deck' }).click();
+    const name = page.getByRole('dialog').getByRole('textbox').first();
+    await name.fill('Latin');
+
+    site.deploy(later);
+    await comeBackTo(page);
+    await expect(page.getByText(/typed outside a note or page/)).toBeVisible({ timeout: 15_000 });
+    site.deploy(before);
+    await page.evaluate(() => void window.dispatchEvent(new Event('online')));
+    await page.getByRole('button', { name: 'Try again' }).click();
+
+    await expect(name).toHaveValue('Latin');
+  });
+
+  test('warns of text typed after it said what is written is kept, and at Reload of any typed since', async ({ site, built }) => {
+    const { page } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    const second = await openLater(site, later);
+    site.deploy(before);
+    await second.close();
+    await comeBackTo(page);
+    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+    site.deploy(later);
+    await body(page).fill('Written just now');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText(/written here is kept/)).toBeVisible({ timeout: 15_000 });
+    const loss = page.getByText(/typed outside a note or page/);
+
+    await page.getByRole('button', { name: 'New deck' }).click();
+    const name = page.getByRole('dialog').getByRole('textbox').first();
+    await name.fill('Latin');
+    await expect(loss).toBeVisible();
+    await name.fill('');
+    await expect(loss).toHaveCount(0);
+
+    // Typed and pressed before the page could draw the warning.
+    await name.evaluate((field: HTMLInputElement) => {
+      const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+      value.set!.call(field, 'Latin');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      [...document.querySelectorAll('button')].find((button) => button.textContent === 'Reload')!.click();
+    });
+    await expect(loss).toBeVisible();
+    await expect(name).toHaveValue('Latin');
+  });
+
+  test('says a note is not kept when the browser refuses to keep its text', async ({ site, built }) => {
+    const { page } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    const second = await openLater(site, later);
+    site.deploy(before);
+    await second.close();
+    await comeBackTo(page);
+    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      };
+    });
+
+    site.deploy(later);
+    await body(page).fill('Kept nowhere');
+    await page.getByRole('button', { name: 'Try again' }).click();
+
+    await expect(page.getByText(/couldn’t keep what you’ve written/)).toBeVisible({ timeout: 15_000 });
+    await expect(body(page)).toHaveText('Kept nowhere');
+  });
+
+  test('saves after the reload what was made more than an hour before it', async ({ site, built }) => {
+    const { page } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    const second = await openLater(site, later);
+    site.deploy(before);
+    await second.close();
+    await comeBackTo(page);
+    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'New deck' }).click();
+    await page.getByRole('dialog').getByRole('textbox').first().fill('Latin');
+    await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
+    site.deploy(later);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    const reload = page.getByRole('button', { name: 'Reload' });
+    await expect(reload).toBeVisible({ timeout: 15_000 });
+
+    await page.evaluate(() => {
+      for (const key of Object.keys(sessionStorage).filter((name) => name.endsWith('unsent-writes'))) {
+        const writes = JSON.parse(sessionStorage.getItem(key)!) as { sentAt: number }[];
+        sessionStorage.setItem(key, JSON.stringify(writes.map((write) => ({ ...write, sentAt: write.sentAt - 5 * 60 * 60 * 1000 }))));
+      }
+    });
+    await reload.click();
+
+    await expect(deckNames(page).filter({ hasText: 'Latin' })).toHaveCount(1, { timeout: 15_000 });
+  });
+
+  test('leaves the email typed on a signed-out tab in its box', async ({ site, built }) => {
+    const { origin, page, context } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    await page.goto(`${origin}/login`);
+    const email = page.getByRole('textbox', { name: 'Email' });
+    await email.fill('alex@example.com');
+    site.deploy(later);
+    const second = await context.newPage();
+    await second.goto(`${origin}/login`);
+    await expect(second.getByRole('textbox', { name: 'Email' })).toBeVisible({ timeout: 15_000 });
+    site.deploy(before);
+
+    // Nothing on this page says when the later release has opened the database, so each tab takes it in turn.
+    await expect(async () => {
+      await comeBackTo(second);
+      await second.waitForTimeout(500);
+      await comeBackTo(page);
+      await expect(updated(page)).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(email).toHaveValue('alex@example.com');
+  });
+
+  test('is left unopened by the release before, which says so, and opens in the later one with its notes', async ({ site, built }) => {
+    const { origin, page } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    const second = await openLater(site, later);
+    await body(second).fill('Written in the later release');
+    await expect(second.getByText('Saved', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await second.close();
+    site.deploy(before);
+
+    await page.goto(`${origin}/notes/${note.id}`);
+    await expect(page.getByRole('heading', { name: 'Memory Lab was updated' })).toBeVisible({ timeout: 30_000 });
+    await expect(title(page)).toHaveCount(0);
+
+    site.deploy(later);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(body(page)).toHaveText('Written in the later release', { timeout: 30_000 });
+    expectWithinPolicy(site);
   });
 });

@@ -47,6 +47,7 @@ export function CardForm({ kind, card, left, saving, onEdit, onSave, onCancel, o
   return (
     <form
       className="note-card-form"
+      data-kept-text
       aria-label={`${card ? 'Edit' : 'New'} ${names[kind].toLowerCase()}`}
       onSubmit={(event) => {
         event.preventDefault();

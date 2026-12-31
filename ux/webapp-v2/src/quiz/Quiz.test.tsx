@@ -15,6 +15,7 @@ import { StorageProvider } from '../storage/StorageProvider';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { testAuthServices } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
+import { typedText } from '../update/typedText';
 
 const STREAM = '/ai/completion/stream';
 const COMPLETION = '/ai/completion';
@@ -433,6 +434,18 @@ describe('answering', () => {
   });
 });
 
+it('counts an answer typed in a quiz as text to lose, though its question now shows choices', async () => {
+  openApp('/decks/cells');
+  const user = userEvent.setup();
+  await startDeckQuiz(user, CRISTAE, KREBS);
+  await user.type(await within(quiz()).findByRole('textbox', { name: 'Your answer' }), 'More energy.');
+
+  await user.click(within(within(quiz()).getByRole('radiogroup', { name: 'Questions' })).getByRole('radio', { name: 'Quick check' }));
+
+  expect(within(quiz()).queryByRole('textbox', { name: 'Your answer' })).not.toBeInTheDocument();
+  expect(typedText()).toBe('lost');
+});
+
 const ATP = {
   ...KREBS,
   question: 'What carries energy round the cell?',
@@ -539,6 +552,21 @@ describe('the keyboard', () => {
 
     expect(await within(quiz()).findByText('Where does the Krebs cycle run?')).toBeInTheDocument();
   });
+});
+
+it('counts a picked answer as something to lose until the quiz is saved', async () => {
+  openApp('/decks/cells');
+  const user = userEvent.setup();
+  await startDeckQuiz(user, KREBS);
+  await questionNumber('Question 1 of 1');
+  expect(typedText()).toBe('kept');
+
+  await user.keyboard('1');
+  expect(typedText()).toBe('lost');
+
+  await user.keyboard('{Enter}');
+  await within(quiz()).findByRole('heading', { name: /of 1 right$/ });
+  await waitFor(() => expect(typedText()).toBe('kept'));
 });
 
 describe('the quiz’s wording', () => {

@@ -15,6 +15,7 @@ import { StorageProvider } from '../../storage/StorageProvider';
 import { FakeFirebase } from '../../test/fakeFirebase';
 import { testAuthServices } from '../../test/renderApp';
 import { testStorage } from '../../test/testStorage';
+import { typedText } from '../../update/typedText';
 import { fakeInsightExtraction, type Insight } from './test/fakeInsightExtraction';
 
 const text = (value: string) => ({ type: 'text', text: value });
@@ -297,6 +298,28 @@ describe('saving the drafts', () => {
       title: 'Proton gradient',
       content: `${drafted[0]!.content} First measured in 1966.`,
     });
+  });
+
+  it('counts a draft’s changes as kept, as a reload brings them back, unless the browser refuses to keep them', async () => {
+    const user = userEvent.setup();
+    openPage();
+    await extractFromPage(user);
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Edit' }));
+    const field = (await draft('Chemiosmotic theory')).getByRole('textbox', { name: 'Note' });
+
+    await user.type(field, ' First');
+    expect(typedText()).toBe('interrupted');
+
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    await user.type(field, ' measured in 1966.');
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Done' }));
+    expect(typedText()).toBe('note-lost');
+
+    refuse.mockRestore();
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Discard' }));
+    expect(typedText()).toBe('interrupted');
   });
 
   it('cannot be changed while it saves', async () => {

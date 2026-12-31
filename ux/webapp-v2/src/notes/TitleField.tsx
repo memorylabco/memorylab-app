@@ -25,6 +25,7 @@ export function TitleField({
     <div className="note-title" data-title={shown}>
       <textarea
         rows={1}
+        data-kept-text
         aria-label={label}
         placeholder={placeholder}
         autoFocus={autoFocus}
