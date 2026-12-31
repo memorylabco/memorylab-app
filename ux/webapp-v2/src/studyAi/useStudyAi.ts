@@ -198,6 +198,8 @@ export function useStudyAi({
     if (!newQuestion) return;
     leave(null);
     waiting.current = { text: newQuestion.text, ticket: generation.current, thread: null, screen: attachments() };
+    setSentText(newQuestion.text);
+    setWorking(starting);
     askWaiting();
   }, [newQuestion]);
 
@@ -213,8 +215,8 @@ export function useStudyAi({
   );
 
   const busy = running;
-  // A reload would cut an answer short, or lose a question its thread doesn't hold.
-  useUnsavedText(busy || unanswered?.text !== undefined);
+  // A reload would cut an answer short, or lose a question its thread doesn't hold, as one waiting for the agent.
+  useUnsavedText(busy || sentText !== null || unanswered?.text !== undefined);
 
   const stop = useCallback(() => {
     stopping.current = true;
