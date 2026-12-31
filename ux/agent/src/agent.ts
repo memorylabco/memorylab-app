@@ -282,7 +282,15 @@ export function createStudyAgent(
   }
 
   async function reviewNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
-    return { pendingReview: await reviewOf(lastMessage(state).tool_calls ?? [], state.messages) };
+    const calls = lastMessage(state).tool_calls ?? [];
+    // The model can ask for a tool it wasn't offered, such as one an earlier turn in another app used.
+    const unoffered = calls.filter((call) => !offered(call.name));
+    const review = await reviewOf(calls.filter((call) => offered(call.name)), state.messages);
+    for (const call of unoffered) {
+      const instead = drafting && call.name === 'create_note' ? ' Use draft_note, whose draft the user saves.' : '';
+      review.settled[call.id!] = `Tool error: Nothing was changed: ${call.name} isn’t offered here.${instead}`;
+    }
+    return { pendingReview: review };
   }
 
   /** The reviews of a thread an earlier release left waiting, which kept none, or none when they can't be told apart now. */
