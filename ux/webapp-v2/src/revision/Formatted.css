@@ -1,0 +1,122 @@
+.formatted {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  white-space: pre-line;
+}
+
+.formatted > *,
+.formatted li > *,
+.formatted blockquote > * {
+  margin: 0;
+}
+
+.formatted h1,
+.formatted h2,
+.formatted h3,
+.formatted h4,
+.formatted h5,
+.formatted h6 {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-bold);
+  font-size: 1em;
+}
+
+.formatted h1 {
+  font-size: 1.35em;
+}
+
+.formatted h2 {
+  font-size: 1.2em;
+}
+
+.formatted ul,
+.formatted ol {
+  padding-left: 1.3em;
+}
+
+.formatted li + li {
+  margin-top: 0.25em;
+}
+
+.formatted blockquote {
+  padding-left: var(--space-14);
+  border-left: 3px solid var(--color-border);
+}
+
+.formatted code {
+  padding: 0 0.25em;
+  border-radius: var(--radius-3);
+  background: var(--color-chip);
+  font-size: 0.85em;
+}
+
+.formatted pre {
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-10);
+  background: var(--color-chip);
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.formatted pre code {
+  padding: 0;
+  background: none;
+}
+
+.formatted hr {
+  width: 100%;
+  border: none;
+  border-top: 1px solid var(--color-divider);
+}
+
+.formatted-scroller {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.formatted-scroller:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.formatted-table table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93em;
+  line-height: 1.45;
+}
+
+.formatted-table th,
+.formatted-table td {
+  min-width: 5em;
+  max-width: 22em;
+  padding: 0.45em 0.7em;
+  border: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.formatted-table th {
+  background: var(--color-chip);
+  font-weight: var(--weight-bold);
+}
+
+.formula {
+  display: block;
+  padding: 0.2em 0;
+}
+
+.formatted .katex {
+  font-size: 1.1em;
+  white-space: nowrap;
+}
+
+.formatted .katex-display {
+  margin: 0;
+}
+
+.formula-source[data-waiting] {
+  visibility: hidden;
+}

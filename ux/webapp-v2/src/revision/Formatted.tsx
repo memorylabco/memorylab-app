@@ -1,27 +1,33 @@
 import { stripNoteLinks } from '@memorylab/core';
 import { Extension, type JSONContent, type MarkdownToken } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
+import { Lexer, Marked, type marked } from 'marked';
 import { Fragment, useMemo, type ReactNode } from 'react';
 
 import { noteExtensions } from '../editor/noteMarkdown';
+import { Formula } from './Formula';
+import { formulaExtensions } from './formulas';
 import { clozeParts } from './revision';
+import { Scroller } from './Scroller';
+import './Formatted.css';
 
 type Cell = { tokens?: MarkdownToken[] };
 
-// A card has no tables, so each row shows as a line of its cells.
-const TableAsText = Extension.create({
-  name: 'tableAsText',
+// The note editor has no tables, so its schema has no nodes for these.
+const Table = Extension.create({
+  name: 'tableAsTable',
   markdownTokenName: 'table',
-  parseMarkdown: (token, helpers) => ({
-    type: 'paragraph',
-    content: [token.header as Cell[], ...(token.rows as Cell[][])].flatMap((row, at) => [
-      ...(at > 0 ? [{ type: 'hardBreak' }] : []),
-      ...row.flatMap((cell, column) => [
-        ...(column > 0 ? [helpers.createTextNode(' | ')] : []),
-        ...helpers.parseInline(cell.tokens ?? []),
-      ]),
-    ]),
-  }),
+  parseMarkdown: (token, helpers) => {
+    const row = (cells: Cell[], header: boolean): JSONContent => ({
+      type: 'tableRow',
+      content: cells.map((cell, column) => ({
+        type: 'tableCell',
+        attrs: { header, align: (token.align as (string | null)[] | undefined)?.[column] ?? null },
+        content: helpers.parseInline(cell.tokens ?? []),
+      })),
+    });
+    return { type: 'table', content: [row(token.header as Cell[], true), ...(token.rows as Cell[][]).map((cells) => row(cells, false))] };
+  },
 });
 
 // Markdown hides a line it reads as a link's definition, which in a note is more often a footnote.
@@ -31,8 +37,23 @@ const DefinitionAsText = Extension.create({
   parseMarkdown: (token, helpers) => ({ type: 'paragraph', content: [helpers.createTextNode((token.raw ?? '').trim())] }),
 });
 
-// Listed first, so they read a table and a definition rather than the note editor's own extensions.
-const reader = new MarkdownManager({ extensions: [TableAsText, DefinitionAsText, ...noteExtensions({ inlineCode: true })] });
+// TipTap adds its extensions to one marked for the whole page, where these would change how the note editor reads.
+function ownMarked() {
+  const own = new Marked();
+  class OwnLexer extends Lexer {
+    constructor(options = own.defaults) {
+      super(options);
+    }
+  }
+  return Object.assign(own, { Lexer: OwnLexer }) as unknown as typeof marked;
+}
+
+// Listed first, so they read their markdown rather than the note editor's own extensions.
+const readerOf = (inNote: boolean) =>
+  new MarkdownManager({ marked: ownMarked(), extensions: [Table, DefinitionAsText, ...noteExtensions({ inlineCode: true }), ...formulaExtensions(inNote)] });
+
+const reader = readerOf(true);
+const answerReader = readerOf(false);
 
 // Each blank stands in the markdown as one character of Unicode's private use area, which markdown reads as text.
 const FIRST_BLANK = 0xe000;
@@ -72,6 +93,39 @@ function withAddresses(node: JSONContent): JSONContent {
   };
 }
 
+// A cell holds one line of markdown, so a line break in it is written as a tag.
+const withBreaks = (text: (value: string) => ReactNode) => (value: string) =>
+  value.split(/<br\s*\/?>/i).map((line, at) => (
+    <Fragment key={at}>
+      {at > 0 && <br />}
+      {text(line)}
+    </Fragment>
+  ));
+
+function drawTable(node: JSONContent, key: number, text: (value: string) => ReactNode): ReactNode {
+  const [head, ...body] = node.content ?? [];
+  const row = (cells: JSONContent, at: number) => (
+    <tr key={at}>
+      {cells.content?.map((cell, column) => {
+        const Cell = cell.attrs?.header ? 'th' : 'td';
+        return (
+          <Cell key={column} style={cell.attrs?.align ? { textAlign: cell.attrs.align } : undefined}>
+            {cell.content?.map((child, i) => draw(child, i, withBreaks(text)))}
+          </Cell>
+        );
+      })}
+    </tr>
+  );
+  return (
+    <Scroller key={key} as="div" className="formatted-table">
+      <table>
+        <thead>{head && row(head, 0)}</thead>
+        <tbody>{body.map(row)}</tbody>
+      </table>
+    </Scroller>
+  );
+}
+
 function draw(node: JSONContent, key: number, text: (value: string) => ReactNode): ReactNode {
   const inner = () => node.content?.map((child, at) => draw(child, at, text));
   switch (node.type) {
@@ -104,6 +158,10 @@ function draw(node: JSONContent, key: number, text: (value: string) => ReactNode
           <code>{inner()}</code>
         </pre>
       );
+    case 'table':
+      return drawTable(node, key, text);
+    case 'formula':
+      return <Formula key={key} tex={String(node.attrs?.tex)} display={node.attrs?.display === true} />;
     case 'horizontalRule':
       return <hr key={key} />;
     case 'hardBreak':
@@ -126,23 +184,25 @@ const textIn = (node: JSONContent): string => node.text ?? (node.content ?? []).
 /**
  * Markdown formatted as a note reads it, with each note link as its text. With `blank`, each `{{answer}}` in it is
  * a cloze's blank, which `blank` draws. With `addresses`, each web link shows where it goes, and each
- * note link to no note says so.
+ * note link to no note says so. An `answer` is Study AI's own markdown, in which brackets always hold a formula.
  */
 export function Formatted({
   markdown,
   className,
   blank,
   addresses = false,
+  answer = false,
 }: {
   markdown: string;
   className: string;
   blank?: DrawBlank;
   addresses?: boolean;
+  answer?: boolean;
 }) {
   const isCloze = blank !== undefined;
   const { doc, answers } = useMemo((): { doc: JSONContent; answers: ReactNode[] } => {
     if (!isCloze) {
-      const doc = reader.parse(markdown);
+      const doc = (answer ? answerReader : reader).parse(markdown);
       return { doc: addresses ? withAddresses(doc) : doc, answers: [] };
     }
     const parts = clozeParts(markdown);
@@ -156,7 +216,7 @@ export function Formatted({
       return { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: written }] }] }, answers };
     }
     return { doc, answers };
-  }, [markdown, isCloze, addresses]);
+  }, [markdown, isCloze, addresses, answer]);
 
   const text = (value: string): ReactNode =>
     blank

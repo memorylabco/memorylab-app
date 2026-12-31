@@ -322,7 +322,7 @@ describe('tables, formulas and lists in an answer', () => {
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['War', 'Years']);
     expect(within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent))).toEqual([
       ['First Punic', '264–241 BC23 years'],
-      ['Second', 'See a map '],
+      ['Second', 'See a map'],
     ]);
     expect(within(table).getByRole('strong')).toHaveTextContent('First');
     expect(answer).not.toHaveTextContent('---');
@@ -339,6 +339,21 @@ describe('tables, formulas and lists in an answer', () => {
 
     await waitFor(() => expect(within(answer).getAllByRole('math')).toHaveLength(count));
     expect(answer.textContent).not.toMatch(/\\[[\]()]|\$/);
+  });
+
+  it('leaves the formulas in the note beside it as the text its editor holds', async () => {
+    openApp('/notes/force', (db, userId) => {
+      createNote(db, userId, 'force', { title: 'Force', content: 'Force is $F_1$ here.\n\n$$ F = ma $$', tags: [], topicId: null });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ content: 'So $F$.' }));
+    await ask(user, 'What is force?');
+    await within(panel()).findByRole('math');
+
+    const editor = await screen.findByRole('textbox', { name: 'Note' });
+
+    expect(editor).toHaveTextContent('Force is $F_1$ here.$$ F = ma $$');
   });
 
   it('keeps amounts of money as text', async () => {
