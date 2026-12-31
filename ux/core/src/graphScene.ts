@@ -22,7 +22,8 @@ const fitZoom = 4;
 const fitPadding = 60;
 const follow = 0.12;
 const frameMs = 1000 / 60;
-// Slow frames tick more than once, so the layout settles in about the same time, within this much work a frame.
+// Slow frames tick more than once, so the layout settles in about the same time, within this much work a frame, or as
+// much as drawing takes where that is longer.
 const maxTicks = 8;
 const tickBudgetMs = 10;
 const lineReach = 6;
@@ -331,16 +332,22 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, plac
 
     frame(time) {
       const moving = settling();
+      let ticks = 0;
       if (moving) {
-        const owed = ticked ? clamp(Math.round((time - ticked) / frameMs), 1, maxTicks) : 1;
+        const since = ticked ? time - ticked : 0;
+        const owed = clamp(Math.round(since / frameMs), 1, maxTicks);
+        const budget = Math.max(tickBudgetMs, since / 2);
         const start = now();
-        for (let i = 0; i < owed && (i === 0 || now() - start < tickBudgetMs); i++) simulation!.tick();
+        do simulation!.tick();
+        while (++ticks < owed && now() - start < budget);
       }
       ticked = moving ? time : 0;
       if (following && size.width > 0) {
         const target = fitted(bodies, size.width, size.height);
+        // As far as that many frames of one tick each would take it.
+        const share = 1 - (1 - follow) ** Math.max(1, ticks);
         view = viewed
-          ? { x: view.x + (target.x - view.x) * follow, y: view.y + (target.y - view.y) * follow, k: view.k + (target.k - view.k) * follow }
+          ? { x: view.x + (target.x - view.x) * share, y: view.y + (target.y - view.y) * share, k: view.k + (target.k - view.k) * share }
           : target;
         viewed = true;
       }
