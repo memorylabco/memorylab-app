@@ -59,6 +59,17 @@ function distanceToLine(point: Point, { source, target }: GraphTie) {
   return Math.hypot(point.x - (source.x + t * dx), point.y - (source.y + t * dy));
 }
 
+/** How a graph was left: where its notes were, what was in the middle of the screen, how far it was zoomed, and how far it had settled. */
+export type GraphPlace = {
+  points: ReadonlyMap<string, Point>;
+  middle: Point;
+  k: number;
+  alpha: number;
+  /** Whether the view was still fitting itself to the notes. */
+  following: boolean;
+  shape: string;
+};
+
 export type GraphSceneOptions = {
   /** Called whenever what is drawn changes, so the renderer draws again. */
   onChange?: () => void;
@@ -66,6 +77,8 @@ export type GraphSceneOptions = {
   now?: () => number;
   /** How far a press moves, in screen points, before it drags rather than taps. A finger needs more than a mouse. */
   slop?: number;
+  /** The place another scene was left, to open this one at. */
+  place?: GraphPlace;
 };
 
 export type GraphScene = {
@@ -107,10 +120,12 @@ export type GraphScene = {
   /** Selects the line with the id, bringing it into view, or none. */
   select(id: string | null): void;
   toScreen(point: Point): Point;
+  /** Where the graph is now, for another scene to open at, or null before it has a view. */
+  place(): GraphPlace | null;
 };
 
 /** A graph's layout, laid out by d3-force, with its view and what the pointer does to them, for any renderer to draw. */
-export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: GraphSceneOptions = {}): GraphScene {
+export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, place }: GraphSceneOptions = {}): GraphScene {
   let bodies: GraphBody[] = [];
   let ties: GraphTie[] = [];
   let shape = '';
@@ -126,6 +141,7 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
   let focusedLine: GraphTie | null = null;
   let press: Press | null = null;
   let ticked = 0;
+  let reopening = place;
 
   const settling = () => !!simulation && simulation.alpha() >= simulation.alphaMin();
   const toGraph = (point: Point): Point => ({ x: (point.x - view.x) / view.k, y: (point.y - view.y) / view.k });
@@ -178,6 +194,16 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
     following = false;
     viewed = true;
     onChange();
+  }
+
+  /** Opens at the place given, once there are notes and the screen's size is known. */
+  function reopen() {
+    if (!reopening || bodies.length === 0 || size.width === 0) return;
+    const { middle: at, k } = reopening;
+    view = { x: size.width / 2 - at.x * k, y: size.height / 2 - at.y * k, k };
+    viewed = true;
+    following = reopening.following;
+    reopening = undefined;
   }
 
   function unpin(body: GraphBody | null) {
@@ -248,13 +274,14 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
       // Notes new to the graph start on a sunflower spiral, so the first layout unfolds the same way each time.
       bodies = graph.nodes.map((node, i) => {
         const kept = before.get(node.id);
+        const left = reopening?.points.get(node.id);
         const spiral = 10 * Math.sqrt(0.5 + i);
         return {
           id: node.id,
           node,
           radius: radiusOf(node),
-          x: kept?.fx ?? kept?.x ?? spiral * Math.cos(i * golden),
-          y: kept?.fy ?? kept?.y ?? spiral * Math.sin(i * golden),
+          x: kept?.fx ?? kept?.x ?? left?.x ?? spiral * Math.cos(i * golden),
+          y: kept?.fy ?? kept?.y ?? left?.y ?? spiral * Math.sin(i * golden),
           vx: kept?.vx ?? 0,
           vy: kept?.vy ?? 0,
           fx: kept?.fx,
@@ -275,6 +302,8 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
         // A press on a note that has gone ends there.
         if (!press.body) press = null;
       }
+      let alpha = before.size === 0 ? 1 : 0.3;
+      if (reopening) alpha = reopening.shape === shape ? reopening.alpha : 0.3;
       simulation?.stop();
       simulation = forceSimulation(bodies)
         .velocityDecay(0.25)
@@ -285,15 +314,17 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
         .force('x', forceX(0).strength(0.15))
         .force('y', forceY(0).strength(0.15))
         .force('collide', forceCollide<GraphBody>((body) => body.radius + 3))
-        .alpha(before.size === 0 ? 1 : 0.3)
+        .alpha(alpha)
         .stop();
       if (!sameNotes && !press) following = true;
+      reopen();
       onChange();
     },
 
     resize(width, height) {
       if (viewed) view = { ...view, x: view.x + (width - size.width) / 2, y: view.y + (height - size.height) / 2 };
       size = { width, height };
+      reopen();
       if (!viewed && bodies.length > 0) following = true;
       onChange();
     },
@@ -403,5 +434,17 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3 }: Gr
     },
 
     toScreen,
+
+    place() {
+      if (!viewed || bodies.length === 0) return null;
+      return {
+        points: new Map(bodies.map(({ id, x, y }) => [id, { x, y }])),
+        middle: toGraph({ x: size.width / 2, y: size.height / 2 }),
+        k: view.k,
+        alpha: simulation?.alpha() ?? 0,
+        following,
+        shape,
+      };
+    },
   };
 }

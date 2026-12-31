@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { Gone } from '../components/Gone';
 import { PlusIcon, SearchIcon } from '../components/icons';
 import { Tabs } from '../components/Tabs';
+import { useVisitState } from '../frame/visits';
 import { QuizMe } from '../notes/details/QuizMe';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
@@ -29,7 +30,7 @@ export function DeckScreen() {
 
 function Deck({ userId, deckId }: { userId: string; deckId: string }) {
   const { today } = useToday();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useVisitState('deck-search', '');
   const [deleting, setDeleting] = useState(false);
   const query = useQuery('deckContent', userId, deckId, today);
   const searched = useQuery('deckSearch', userId, deckId, search);
@@ -163,7 +164,7 @@ function Notes({
   searched: DeckSearch | null;
   searchFailed: Error | undefined;
 }) {
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useVisitState<Filter>('deck-filter', 'all');
   // "Edited 2 h ago" counts from when the rows were read.
   const now = useMemo(() => new Date(), [rows]);
   const counts = useMemo(() => filterCounts(rows), [rows]);
