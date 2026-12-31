@@ -1,4 +1,6 @@
 export const newNotePath = (deckId?: string) => (deckId === undefined ? '/notes/new' : `/notes/new?deck=${encodeURIComponent(deckId)}`);
 
-/** Draws the screen before the browser hands over the next key, which would otherwise go to the screen being left. */
-export const newNoteOptions = { flushSync: true };
+/** The state of a visit to a note just created with only a title, whose text is written next. */
+export const toWrite = { toWrite: true };
+
+export const isToWrite = (state: unknown) => (state as Partial<typeof toWrite> | null)?.toWrite === true;

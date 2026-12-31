@@ -264,6 +264,7 @@ function Move({
             className="deck-options-input"
             placeholder="Topic name"
             value={typed}
+            autoFocus
             onChange={(event) => setTyped(event.target.value)}
           />
           <Button type="submit" variant="primary" disabled={!typed.trim()}>

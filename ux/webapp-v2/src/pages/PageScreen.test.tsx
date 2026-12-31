@@ -325,9 +325,10 @@ describe('a new page', () => {
     const app = openApp('/pages/week-3', family);
     const user = userEvent.setup();
     await opened();
+    const subPage = await main().findByRole('link', { name: 'Sub-page' });
     expect(document.body).toHaveFocus();
 
-    await user.click(await main().findByRole('link', { name: 'Sub-page' }));
+    await user.click(subPage);
 
     await waitFor(() => expect(app.path()).toBe('/pages/week-3/new'));
     expect(screen.getByRole('textbox', { name: 'Page title' })).toHaveFocus();

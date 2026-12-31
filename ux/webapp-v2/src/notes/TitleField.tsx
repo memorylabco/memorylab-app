@@ -1,5 +1,7 @@
 import type { Editor } from '@tiptap/react';
 
+import { focusNow } from '../editor/focusNow';
+
 const oneLine = (text: string) => text.replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? ' ' : space));
 
 /** A note's or page's title, wrapped onto as many lines as it needs but written as one; Enter goes to the text. */
@@ -50,9 +52,7 @@ export function TitleField({
           // Safari has already ended the composition when it sends the Enter that picks a word, with this key code.
           if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
           event.preventDefault();
-          editor.commands.setTextSelection(0);
-          // TipTap's own focus command waits a frame, and a key typed in that time would go to the title.
-          editor.view.focus();
+          focusNow(editor).setTextSelection(0).run();
         }}
       />
     </div>
