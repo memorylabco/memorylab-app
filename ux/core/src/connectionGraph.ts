@@ -1,5 +1,6 @@
 import type { Connection, ConnectionRelation } from './connections';
 import { fold } from './fold';
+import { holdsWords, searchTerms } from './search';
 
 /** A note as the graph reads it. */
 export type GraphNote = {
@@ -46,7 +47,7 @@ function inScope(note: GraphNote, scope: Scope) {
 /**
  * The notes in scope and the lines between them: each applied connection, and each link to a note not written yet,
  * one line for each pair. Without `orphans`, notes with no line are left out. A search keeps the notes whose titles
- * hold it, with the notes they are linked to.
+ * hold its every word, with the notes they are linked to.
  */
 export function connectionGraph({ notes, connections }: GraphContent, { scope, search, orphans }: GraphOptions): Graph {
   const scoped = notes.filter((note) => inScope(note, scope));
@@ -79,11 +80,11 @@ export function connectionGraph({ notes, connections }: GraphContent, { scope, s
   }
 
   let shown = [...nodes.values()].filter((node) => orphans || neighbours.has(node.id));
-  const wanted = fold(search.trim());
-  if (wanted) {
+  const terms = searchTerms(search, fold);
+  if (terms.phrase) {
     const kept = new Set<string>();
     for (const node of shown) {
-      if (!fold(node.title).includes(wanted)) continue;
+      if (!holdsWords(fold(node.title), terms)) continue;
       kept.add(node.id);
       for (const id of neighbours.get(node.id) ?? []) kept.add(id);
     }

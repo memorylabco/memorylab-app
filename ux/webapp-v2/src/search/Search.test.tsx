@@ -45,6 +45,7 @@ const field = () => within(search()).getByLabelText('Search notes, decks and pag
 // The options for notes, decks and pages, leaving out the last one, which asks Study AI.
 const results = () => within(search()).queryAllByRole('option').filter((option) => !option.textContent?.startsWith('Ask Study AI about'));
 const resultTexts = () => results().map((option) => option.textContent);
+const marksIn = (option: HTMLElement) => [...option.querySelectorAll('mark')].map((mark) => mark.textContent);
 
 describe('⌘K search', () => {
   beforeEach(() => {
@@ -312,6 +313,55 @@ describe('⌘K search', () => {
 
     const notes = await within(search()).findByRole('group', { name: 'Notes · 3' });
     expect(within(notes).getAllByRole('option')[0]).toHaveTextContent(/^Mitochondria — structure/);
+  });
+
+  it('finds what holds every word typed, in any order, and marks each word', async () => {
+    page('acids', 'Acids', doc(paragraph('A gradient of protons across the membrane.')));
+    const { user } = await openSearch();
+
+    await user.keyboard('mitochondria cytoplasm');
+    const respiration = await within(search()).findByRole('option', { name: /^Cellular respiration/ });
+    expect(results()).toHaveLength(1);
+    expect(marksIn(respiration)).toEqual(['cytoplasm', 'mitochondria']);
+
+    await user.clear(field());
+    await user.keyboard('drills mito');
+    expect(marksIn(await within(search()).findByRole('option', { name: /^Mitochondria drills/ }))).toEqual(['Mito', 'drills']);
+
+    await user.clear(field());
+    await user.keyboard('membrane acids');
+    const acids = await within(search()).findByRole('option', { name: /^Acids/ });
+    expect(results()).toHaveLength(1);
+    expect(marksIn(acids)).toEqual(['Acids', 'membrane']);
+  });
+
+  it('lists what holds the exact text before what holds its words apart', async () => {
+    home.note('exact', { title: 'Organelles', content: 'The inner membrane folds.' });
+    home.note('apart', { title: 'Membrane, inner', content: 'Edited later.' });
+    page('p-exact', 'Reading', doc(paragraph('On the inner membrane.')));
+    page('p-apart', 'Membrane, inner', doc(paragraph('Edited later.')));
+    updateDocument(home.db, home.userId, 'apart', { content: 'Edited last.' });
+    updateDocument(home.db, home.userId, 'p-apart', { parentId: null });
+    const { user } = await openSearch();
+
+    await user.keyboard('inner membrane');
+
+    const notes = await within(search()).findByRole('group', { name: 'Notes · 3' });
+    expect(within(notes).getAllByRole('option')[0]).toHaveTextContent(/^Organelles/);
+    const pages = within(search()).getByRole('group', { name: 'Pages · 2' });
+    expect(within(pages).getAllByRole('option')[0]).toHaveTextContent(/^Reading/);
+  });
+
+  it('finds either apostrophe by the other, and marks it', async () => {
+    home.note('wall', { title: "The cell's wall" });
+    const { user } = await openSearch();
+
+    await user.keyboard('cell’s');
+    expect(marksIn(await within(search()).findByRole('option', { name: /^The cell's wall/ }))).toEqual(["cell's"]);
+
+    await user.clear(field());
+    await user.keyboard("mitchell's");
+    expect(marksIn(await within(search()).findByRole('option', { name: /^Week 3/ }))).toEqual(['Mitchell’s']);
   });
 
   it('shows the newest query’s results when an older reply arrives after it', async () => {

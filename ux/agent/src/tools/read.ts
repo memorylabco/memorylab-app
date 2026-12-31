@@ -2,7 +2,7 @@ import { stripNoteLinks, type ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from '../context';
 import { ownDocument } from '../context';
-import { pageContentText, pagePlainText } from '@memorylab/core';
+import { pageContentText, pagePlainText, searchRank, searchTerms, searchText } from '@memorylab/core';
 import { boolean, defineTool, string, strings } from './define';
 
 const SEARCH_LIMIT = 5;
@@ -31,7 +31,7 @@ export function readTools(context: AgentContext) {
     {
       type: 'object',
       properties: {
-        query: string('Keyword to search in note titles and content — omit to match all notes'),
+        query: string('Words to search for in note titles and content; a note matches when it holds every one — omit to match all notes'),
         tags: strings('Filter to notes that have all of these tags'),
         excludeTags: strings('Exclude notes that have any of these tags'),
         limit: { type: 'integer', description: `Max results to return (default ${SEARCH_LIMIT})` },
@@ -54,14 +54,16 @@ export function readTools(context: AgentContext) {
         ...(includeContent ? { content: preview(doc) } : {}),
       });
 
-      const term = (query ?? '').toLowerCase().trim();
-      const lower = (value: unknown) => String(value ?? '').toLowerCase();
-      // Title matches rank above content matches.
-      const ranked = term
-        ? [
-            ...filtered.filter((doc) => lower(doc.title).includes(term)),
-            ...filtered.filter((doc) => !lower(doc.title).includes(term) && lower(doc.content).includes(term)),
-          ]
+      const terms = searchTerms(query ?? '');
+      const compared = (value: unknown) => searchText(String(value ?? ''));
+      const ranked = terms.phrase
+        ? filtered
+            .flatMap((doc) => {
+              const rank = searchRank(compared(doc.title), compared(doc.content), terms);
+              return rank === undefined ? [] : [{ doc, rank }];
+            })
+            .sort((a, b) => b.rank - a.rank)
+            .map(({ doc }) => doc)
         : filtered;
       const results = ranked.slice(0, limit).map(entry);
       return results.length ? JSON.stringify(results) : 'No matching notes found.';
