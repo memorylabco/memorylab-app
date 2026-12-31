@@ -99,7 +99,8 @@ export function Combobox<Item>(props: ComboboxProps<Item>) {
       data-kind={entry.kind}
       {...(entry.kind === 'item' &&
         itemHref && {
-          render: <a href={itemHref(entry.item)} />,
+          // Focus stays in the input, which takes the keys that move between items and choose one.
+          render: <a href={itemHref(entry.item)} tabIndex={-1} />,
           // Base UI leaves a link's clicks to the browser, so a plain one is chosen here.
           onClick: (event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
