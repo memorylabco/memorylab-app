@@ -88,13 +88,12 @@ function draw(node: JSONContent, key: number, text: (value: string) => ReactNode
   }
 }
 
-// A blank's answer sits inside a line, so it keeps its text's formatting but none of its blocks.
+// A blank's answer sits inside a line, so one that markdown reads as more than a paragraph's text shows as written.
 function inline(markdown: string): ReactNode {
-  const runs: JSONContent[] = [];
-  const collect = (node: JSONContent) =>
-    node.type === 'text' || node.type === 'hardBreak' ? runs.push(node) : node.content?.forEach(collect);
-  collect(reader.parse(markdown));
-  return runs.map((node, at) => draw(node, at, (value) => value));
+  const blocks = reader.parse(markdown).content ?? [];
+  const [only] = blocks;
+  if (blocks.length !== 1 || only?.type !== 'paragraph') return stripNoteLinks(markdown);
+  return only.content?.map((node, at) => draw(node, at, (value) => value));
 }
 
 const textIn = (node: JSONContent): string => node.text ?? (node.content ?? []).map(textIn).join('');
