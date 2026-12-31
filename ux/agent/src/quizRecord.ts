@@ -24,7 +24,7 @@ export type QuizRecord = {
 
 export const rightCount = (record: Pick<QuizRecord, 'questions'>) => record.questions.filter((q) => q.outcome === 'right').length;
 
-export const OUTCOME_WORDS: Record<Outcome, string> = {
+const OUTCOME_WORDS: Record<Outcome, string> = {
   right: 'right',
   partly: 'partly right',
   missed: 'missed',
@@ -38,4 +38,22 @@ export function recordText(record: QuizRecord): string {
     return `Q${i + 1} (from ${q.source}): "${q.question}" → ${OUTCOME_WORDS[q.outcome]}${response}. The answer: ${q.answer}`;
   });
   return [`[Quiz on "${record.title}": ${rightCount(record)} of ${record.questions.length} right]`, ...lines].join('\n');
+}
+
+const MODE_WORDS: Record<QuizMode, string> = { mixed: 'mixed', quick: 'quick check', words: 'own words' };
+
+const capital = (words: string) => words[0]!.toUpperCase() + words.slice(1);
+
+/** A finished quiz as its result shows it: "Quiz · 3 questions · mixed". */
+export function quizLabel({ questions, mode }: QuizRecord) {
+  return `Quiz · ${questions.length} question${questions.length === 1 ? '' : 's'} · ${MODE_WORDS[mode]}`;
+}
+
+/** Every question's outcome in order, for a screen reader: "Right, missed, skipped". */
+export const outcomesSaid = (record: QuizRecord) => capital(record.questions.map((q) => OUTCOME_WORDS[q.outcome]).join(', '));
+
+/** How one question went, with what was answered. */
+export function outcomeSaid({ outcome, response }: QuizRecord['questions'][number]) {
+  const words = capital(OUTCOME_WORDS[outcome]);
+  return response ? `${words}: “${response}”` : words;
 }

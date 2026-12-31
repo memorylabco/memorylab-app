@@ -1,5 +1,3 @@
-export { OUTCOME_WORDS, rightCount } from '@memorylab/agent/quizRecord';
-
 type Listener = (threadId: string) => void;
 
 const listeners = new Set<Listener>();

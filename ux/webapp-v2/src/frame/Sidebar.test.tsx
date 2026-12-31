@@ -1,9 +1,9 @@
-import { deckSwatches } from '@memorylab/core';
+import { deckSwatches, type PageNode } from '@memorylab/core';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { DeckGroup, PageNode } from './frameData';
+import type { DeckGroup } from './frameData';
 import type { Place } from './place';
 import { Sidebar } from './Sidebar';
 

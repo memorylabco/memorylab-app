@@ -15,6 +15,7 @@ import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, useLargeText } from '@/components/largeText';
 import { Notices } from '@/components/Notices';
 import { largestScale, Text } from '@/components/Text';
+import { QuizResult } from '@/quiz/QuizResult';
 import { useContent } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
@@ -274,6 +275,7 @@ function Said({ message, writing }: { message: Message; writing?: boolean }) {
       </View>
     );
   }
+  if (message.role === 'quiz-summary') return <QuizResult record={message.record} />;
   if (message.role !== 'assistant' || !message.content) return null;
   return <Markdown answer writing={writing} text={message.content} style={[styles.message, { color: colors.ink }]} />;
 }

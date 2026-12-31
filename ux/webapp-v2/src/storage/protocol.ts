@@ -6,8 +6,11 @@ export type Call = { id: string; name: string; args: unknown[]; sentAt: number; 
 
 export type Reply = { id: string; ok: true; result: unknown } | { id: string; ok: false; error: string };
 
-/** What only the storage harness sends, to stand in for what a test can't make a browser do. */
-export type TestAction = 'status' | 'stall' | 'mute' | 'freeze' | 'thaw' | 'age' | 'deafen' | 'hear' | 'holdFiles' | 'refuseFiles';
+/**
+ * What only the storage harness sends, to stand in for what a test can't make a browser do. `crash:n` ends the worker,
+ * as a browser that is killed does, at its nth change to a file from now.
+ */
+export type TestAction = `crash:${number}` | 'status' | 'stall' | 'mute' | 'freeze' | 'thaw' | 'age' | 'deafen' | 'hear' | 'holdFiles' | 'refuseFiles';
 
 export type SyncSettings = {
   contentApiUrl: string;

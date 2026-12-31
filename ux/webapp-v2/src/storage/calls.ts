@@ -1,4 +1,5 @@
 import { applyStudyAiChanges, undoStudyAiChanges } from '@memorylab/agent/changes';
+import { quizMaterial } from '@memorylab/agent/quizMaterial';
 import {
   agentCheckpoint,
   agentCheckpointWrites,
@@ -24,6 +25,7 @@ import {
   documentsToPush,
   dueNotes,
   editNote,
+  fileLeftNote,
   getDocument,
   graphContent,
   keepBothNotes,
@@ -36,6 +38,7 @@ import {
   notesByDeck,
   notesDueToday,
   notesDueWithin,
+  notesFromPage,
   notesWithIds,
   onboardingCompleted,
   onboardingMode,
@@ -77,13 +80,11 @@ import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck }
 import { frameContent } from '../frame/frameContent';
 import { noteState } from '../notes/noteState';
 import { saveNoteText } from '../notes/noteText';
-import { notesFromPage, saveExtractedNotes } from '../pages/extract/extractStore';
+import { saveExtractedNotes } from '../pages/extract/extractStore';
 import { archivePage, deletePage, movePage, pageFamily, restorePages, savePageText, unarchivePage } from '../pages/pageStore';
-import { quizMaterial } from '../quiz/quizMaterial';
 import { saveCardFields } from '../revision/cardFields';
 import { search } from '../search/searchContent';
 import { studyAiThreads } from '../studyAi/threads';
-import { fileLeftNote } from '../suggestions/fileLeftNote';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
 import { removeTag, renameTag, tagList } from '../tags/tagList';

@@ -26,7 +26,7 @@ export function Cloze({ text, style, blanks }: { text: string; style?: StyleProp
   return <Blocks blocks={readCloze(text, blanks)} style={style} />;
 }
 
-function Blocks({ blocks, style }: { blocks: Block[]; style?: StyleProp<TextStyle> }) {
+export function Blocks({ blocks, style }: { blocks: Block[]; style?: StyleProp<TextStyle> }) {
   const colors = useColors();
   return (
     <View style={styles.blocks}>

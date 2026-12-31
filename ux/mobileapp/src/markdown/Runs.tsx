@@ -4,21 +4,7 @@ import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 import { Text, useTextScale } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { drawingOf, FormulaBlock, FormulaInLine, lineHeightFor, sizeOf } from './Formula';
-import type { FormulaRun, Run } from './read';
-
-const isBlank = (run: Run) => 'text' in run && !run.text.trim();
-
-/** The runs of a line between two formulas on lines of their own, without the space at its ends. */
-function trimmed(runs: Run[]): Run[] {
-  const from = runs.findIndex((run) => !isBlank(run));
-  if (from === -1) return [];
-  const kept = runs.slice(from, runs.findLastIndex((run) => !isBlank(run)) + 1);
-  return kept.map((run, at) => {
-    if (!('text' in run)) return run;
-    const text = at === 0 ? run.text.trimStart() : run.text;
-    return { ...run, text: at === kept.length - 1 ? text.trimEnd() : text };
-  });
-}
+import { trimmed, type FormulaRun, type Run } from './read';
 
 const spoken = (run: Run) => ('text' in run ? run.text : 'tex' in run ? run.tex : `Blank ${run.blank}`);
 

@@ -1,6 +1,6 @@
 import type { AiMode } from '@memorylab/core';
 import type { OnboardingStep } from '@memorylab/storage';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPath, Outlet, useLocation, useNavigate, type Location } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -189,12 +189,21 @@ function Steps({
 
   const skip = () => run((complete) => complete('skipOnboarding'));
 
+  const page = useRef<HTMLDivElement>(null);
+  const shown = useRef(index);
+  // Before the step is drawn, so no key pressed on it is lost.
+  useLayoutEffect(() => {
+    if (shown.current === index) return;
+    shown.current = index;
+    page.current?.querySelector('h1')?.focus();
+  }, [index]);
+
   const step = steps[index];
   const error = failed && (
     <ErrorMessage>{failed === 'save' ? 'Couldn’t save your choice. Try again.' : 'Couldn’t finish setup. Try again.'}</ErrorMessage>
   );
   return (
-    <div className="ob-web">
+    <div ref={page} className="ob-web">
       <AuthLayout footer={false}>
         <div className="ob-web-top">
           {index > 0 && (
@@ -240,10 +249,12 @@ function Steps({
 
 type StepProps = { busy: boolean; error: ReactNode };
 
-function Heading({ title, text }: { title: string; text: string }) {
+function Heading({ title, text, onKeyDown }: { title: string; text: string; onKeyDown?: (event: KeyboardEvent) => void }) {
   return (
     <div className="ob-web-heading">
-      <h1>{title}</h1>
+      <h1 tabIndex={-1} onKeyDown={onKeyDown}>
+        {title}
+      </h1>
       <p>{text}</p>
     </div>
   );
@@ -470,11 +481,20 @@ function Decks({
     event.preventDefault();
     if (typed.trim()) add();
   };
+  const own = useRef<HTMLInputElement>(null);
+  // The heading has the focus as the step opens, and a subject typed at once still goes in its box.
+  const typeInBox = (event: KeyboardEvent) => {
+    if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) own.current?.focus();
+  };
   // Once its decks are made, only finishing is left to try again.
   const locked = busy || made;
   return (
     <>
-      <Heading title="What are you learning?" text="Each one becomes a deck for its notes. Pick a few, or add your own." />
+      <Heading
+        title="What are you learning?"
+        text="Each one becomes a deck for its notes. Pick a few, or add your own."
+        onKeyDown={typeInBox}
+      />
       <div className="ob-chips" role="group" aria-label="Subjects">
         {offered.map((subject) => (
           <button
@@ -493,12 +513,12 @@ function Decks({
       </div>
       <form className="ob-web-add" onSubmit={submit}>
         <input
+          ref={own}
           className="ml-signin-input"
           aria-label="Add a subject"
           placeholder="Add your own, such as Organic chemistry"
           value={typed}
           disabled={locked}
-          autoFocus
           onChange={(event) => setTyped(event.target.value)}
         />
         <Button type="submit" size="lg" disabled={locked}>

@@ -1,8 +1,10 @@
 export * from './agentCheckpoints';
 export * from './aiMode';
+export { clearRemoved } from './clearing';
 export * from './connections';
 export * from './content';
 export * from './exercises';
+export { fileLeftNote, type Decided } from './fileLeftNote';
 export * from './graph';
 export * from './merges';
 export { changedByLaterRelease, openDatabase, type Database } from './database';

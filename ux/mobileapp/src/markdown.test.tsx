@@ -73,6 +73,14 @@ test('a card shows a divider as a line, and a list inside another indented under
   expect(['Fry', 'Oil first', 'Not olive', 'Then eggs', 'Serve.'].map(depth)).toEqual([1, 2, 3, 2, 0]);
 });
 
+test('a card shows a list the editor saved two spaces in under a number as nested, with its own numbers', async () => {
+  await showNote('1. Heat\n  1. Fill\n  2. Boil\n2. Pour');
+
+  const depth = (text: string) => ancestors(screen.getByText(text)).filter((parent) => parent.props.testID === 'list-item').length;
+  expect(['Heat', 'Fill', 'Boil', 'Pour'].map(depth)).toEqual([1, 2, 2, 1]);
+  expect(screen.getAllByText(/^\d\.$/).map((marker) => marker.children[0])).toEqual(['1.', '1.', '2.', '2.']);
+});
+
 test.each([
   ['in a sentence', 'Take \\(\\alpha_1\\) and $b_2$, and $$c_3$$.', ['\\alpha_1', 'b_2', 'c_3']],
   ['on lines of their own', 'So:\n\\[\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n\\]\n\n$$\nF = ma\n$$', ['x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}', 'F = ma']],

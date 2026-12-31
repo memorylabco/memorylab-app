@@ -43,3 +43,18 @@ test('a long subject shows in full in its chip, within the page', async ({ tabs 
     expect(fits).toEqual({ tall: true, wide: true });
   }
 });
+
+test('moving between the steps of setup puts the focus on the new step\'s heading', async ({ tabs }) => {
+  const { page } = await tabs.openApp('/', { onboarding: true });
+  const heading = (name: string) => page.getByRole('heading', { level: 1, name });
+  await expect(heading('Welcome to Memory Lab')).toBeVisible({ timeout: 15_000 });
+
+  await page.getByRole('button', { name: 'Get started' }).click();
+  await expect(heading('How should AI file your new notes?')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('radio', { name: 'Autopilot' })).toBeFocused();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(heading('What are you learning?')).toBeFocused();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(heading('How should AI file your new notes?')).toBeFocused();
+});

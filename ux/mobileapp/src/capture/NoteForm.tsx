@@ -11,14 +11,14 @@ import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
-import { fileNewNote, nothingSettled, type NewNoteFiling, type SettledFiling } from '@memorylab/core';
-import { aiMode, type NoteFields } from '@memorylab/storage';
-import { useContent } from '@/storage/useContent';
+import { fileNewNote, nothingSettled, type NewNoteFiling, type NoteText, type SettledFiling } from '@memorylab/core';
+import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
+import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
 import { CardEditor } from './CardEditor';
-import { suggestForCapture } from './captureSuggest';
+import { suggestForCapture, type CaptureSuggestion } from './captureSuggest';
 import { ChangedElsewhere } from './ChangedElsewhere';
 import {
   canSave,
@@ -40,7 +40,7 @@ import {
 import { linkedNotes } from './linkSuggestions';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
-import { useAiGate, useAskOnPause } from './useAskOnPause';
+import { useAiGate, useAskOnPause, type Left } from './useAskOnPause';
 import { useCardDictation } from './useDictation';
 import { useLinkSuggestions } from './useLinkSuggestions';
 
@@ -68,6 +68,8 @@ type FormWriting = {
   card: CardWriting | null;
   deckChosen: boolean;
   settled: SettledFiling;
+  /** Whether the phone was offline at any point as it was written. */
+  wasOffline?: boolean;
   /** The fields the draft changes that were changed somewhere else too. */
   clashes: NoteField[];
   /** The same of the cards being written. */
@@ -144,6 +146,7 @@ export function NoteForm({
   const colors = useColors();
   const large = useLargeText();
   const auth = useAuth();
+  const write = useWrite();
   const editor = useRef<NoteEditorHandle>(null);
   const aboveKeyboard = useKeyboardLift();
   const left = useWritingLeft<FormWriting>(place);
@@ -157,7 +160,7 @@ export function NoteForm({
   // What the form last saved or opened with: a note synced while open changes `initial`, not what the form holds.
   const [saved, setSaved] = useState(opened.saved);
   const given = useRef<NoteDraft | null>(null);
-  const gate = useAiGate(suggestions);
+  const gate = useAiGate(suggestions, left?.wasOffline);
   const links = useLinkSuggestions(suggestions && gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
   const unlinked = links.filter((note) => !linked.some((link) => link.id === note.id));
@@ -187,6 +190,7 @@ export function NoteForm({
     card: cardWritten ? cardWriting : null,
     deckChosen,
     settled,
+    wasOffline: gate.wasOffline,
     clashes: opened.clashes,
     cardClashes,
   };
@@ -222,9 +226,13 @@ export function NoteForm({
     setDeckChosen(true);
   };
 
-  const { answer: suggested, current } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, (note, signal) =>
-    suggestForCapture(auth.authorizedFetch, { noteId, ...note, decks, tags: knownTags }, signal),
-  );
+  const suggest = (note: NoteText, signal: AbortSignal) =>
+    suggestForCapture(auth.authorizedFetch, { noteId, ...note, decks, tags: knownTags }, signal);
+  const { answer: suggested, current, leave } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, suggest);
+  const fileSaved = async (id: string, { note, reply }: Left<CaptureSuggestion>) => {
+    const filed = await (reply ?? suggest(note, new AbortController().signal));
+    write((db, userId) => fileLeftNote(db, userId, id, note, filed, { deckChosen, settled }));
+  };
   const filing = suggested
     ? fileNewNote({
         mode,
@@ -274,8 +282,11 @@ export function NoteForm({
       const content = await editor.current.getMarkdown();
       const ready = { ...draft, content };
       if (canSave(ready)) {
+        const toFile = mode === 'autopilot' ? leave({ title: ready.title, content: ready.content }) : undefined;
         unsaved.finish();
         await onSave(noteFields(ready));
+        // Nobody is there to tell when it fails, and the note stays as saved.
+        if (toFile && noteId) void fileSaved(noteId, toFile).catch(() => {});
         return;
       }
     } catch {

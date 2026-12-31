@@ -1,6 +1,7 @@
 export * from './asrs';
 export { aiModeOf, type AiMode } from './aiMode';
 export { fileNewNote, nothingSettled, type Filing, type NewNoteFiling, type SettledFiling, type SuggestedFiling } from './newNoteFiling';
+export { changedSubstantially, MIN_WORDS, noteWords, type NoteText } from './noteWords';
 export * from './fsrs';
 export * from './connections';
 export * from './connectionGraph';
@@ -23,6 +24,7 @@ export * from './reviewLog';
 export { noSessionLimit, sessionLimitOf, sessionSize } from './sessionLimit';
 export type { ReviewRating } from './reviewRating';
 export { laterWrite, sameRevision, type PushRow } from './syncConflicts';
+export { pageTrail, pageTree, type PageNode } from './pageTree';
 export { pageContentOf, pageContentText, pagePlainText } from './pageContent';
 export {
   followsBlankLine,
@@ -39,6 +41,7 @@ export {
   type NoteNode,
 } from './noteMarkdown';
 export { FORMULA_IMAGE, isDrawn, tableRows, writeAsText, type Pasted, type PastedTable } from './pastedText';
+export { listLines } from './listLines';
 export { plainText } from './plainText';
 export { runsOn, typedBlocks, typedFormat, type TypedFormat } from './typedMarkdown';
 export { withoutEscapes } from './escapes';

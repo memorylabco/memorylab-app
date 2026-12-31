@@ -22,6 +22,12 @@ const connectExisting: Feature = {
   text: 'AI connects each of your notes to related ones, so what you know grows into a graph. See it in Connections. [[Links]] you made stay as they are.',
 };
 
+// The phone has no Connections screen.
+const connectExistingPhone: Feature = {
+  ...connectExisting,
+  text: 'AI connects each of your notes to related ones, so what you know grows into a graph. Open a note to see its connections. [[Links]] you made stay as they are.',
+};
+
 const reviseExisting: Feature = {
   icon: 'revise',
   title: 'Revision asks more',
@@ -80,7 +86,7 @@ export const copy = {
         text: 'Tell it what you want to remember. Nothing is added to your notes until you save it.',
       },
     ] satisfies Feature[],
-    phone: [connectExisting, reviseExisting, capturePhone] satisfies Feature[],
+    phone: [connectExistingPhone, reviseExisting, capturePhone] satisfies Feature[],
     button: 'Continue',
   },
 

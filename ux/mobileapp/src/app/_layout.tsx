@@ -112,6 +112,8 @@ function Routes() {
             <Stack.Screen name="new-deck" options={{ presentation: 'modal' }} />
             <Stack.Screen name="search" options={{ animation: 'fade' }} />
             <Stack.Screen name="all-notes" />
+            <Stack.Screen name="pages" />
+            <Stack.Screen name="page/[id]" />
             <Stack.Screen name="note/[id]" dangerouslySingular />
             <Stack.Screen name="connect/[id]" options={{ presentation: 'modal' }} />
           </Stack.Protected>

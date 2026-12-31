@@ -26,6 +26,7 @@ import {
 import { and, asc, count, desc, eq, inArray, isNull, lt, lte, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 
+import { markUncleared } from './clearing';
 import type { Database } from './database';
 import { agentCheckpoints, agentCheckpointWrites, content, syncCheckpoints } from './schema';
 import { bestFirst, columnsHoldWords } from './search';
@@ -178,6 +179,7 @@ export function documentsToPush(db: Database, userId: string): ContentDocument[]
 
 export function removeUserData(db: Database, userId: string): void {
   db.transaction((tx) => {
+    markUncleared(tx as unknown as Database);
     tx.delete(content).where(eq(content.userId, userId)).run();
     tx.delete(syncCheckpoints).where(eq(syncCheckpoints.userId, userId)).run();
     tx.delete(agentCheckpoints).where(eq(agentCheckpoints.userId, userId)).run();
@@ -613,5 +615,32 @@ export function pageOutlines(db: Database, userId: string): PageOutline[] {
     })
     .from(content)
     .where(and(eq(content.userId, userId), eq(content.deleted, false), ...isActivePage))
+    .all();
+}
+
+export type SavedFromPage = { id: string; title: unknown; topicId: unknown; flashcard: unknown; cloze: unknown };
+
+const field = (name: string) => sql<unknown>`json_extract(${content.document}, ${`$.${name}`})`;
+
+/** The notes saved from a page that aren't archived. */
+export function notesFromPage(db: Database, userId: string, pageId: string): SavedFromPage[] {
+  return db
+    .select({
+      id: content.id,
+      title: field('title'),
+      topicId: content.topicId,
+      flashcard: field('flashcard'),
+      cloze: field('cloze'),
+    })
+    .from(content)
+    .where(
+      and(
+        eq(content.userId, userId),
+        eq(content.contentType, 'note'),
+        eq(content.deleted, false),
+        eq(content.archived, false),
+        sql`json_extract(${content.document}, '$.referenceId') = ${pageId}`,
+      ),
+    )
     .all();
 }

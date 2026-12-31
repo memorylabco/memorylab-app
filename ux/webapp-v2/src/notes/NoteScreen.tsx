@@ -260,21 +260,24 @@ function NoteForm({
         {!flush && <h1 className="ml-visually-hidden">{named}</h1>}
         <div className="note-tools">
           <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} disabled={mergedAway !== undefined} />
-          <span className="note-tools-gap" />
-          <span className="note-status" role="status">
-            {copyOnly ? 'Not saved' : statusLabel(status, online)}
-          </span>
-          {!flush && !mergedAway && <QuizMe scope={note ? { kind: 'note', noteId: id } : undefined} />}
-          {!flush && !mergedAway && note?.contentType === 'note' && (
-            <NoteOptions
-              userId={userId}
-              note={note}
-              title={() => titleRef.current}
-              save={save}
-              discard={discard}
-              onFailed={setRevisionFailed}
-            />
-          )}
+          <div className="note-tools-end">
+            <span className="note-status" role="status">
+              {copyOnly ? 'Not saved' : statusLabel(status, online)}
+            </span>
+            <div className="note-actions">
+              {!flush && !mergedAway && <QuizMe scope={note ? { kind: 'note', noteId: id } : undefined} />}
+              {!flush && !mergedAway && note?.contentType === 'note' && (
+                <NoteOptions
+                  userId={userId}
+                  note={note}
+                  title={() => titleRef.current}
+                  save={save}
+                  discard={discard}
+                  onFailed={setRevisionFailed}
+                />
+              )}
+            </div>
+          </div>
         </div>
         {!flush && note && <RevisionState note={note} failed={revisionFailed} />}
         {archived && (

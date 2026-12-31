@@ -1,6 +1,6 @@
 import Sqlite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -11,6 +11,12 @@ const directory = mkdtempSync(path.join(tmpdir(), 'memorylab-'));
 
 export function databasePath(name: string) {
   return path.join(directory, name);
+}
+
+/** What a database's file, journal and write-ahead log hold, as text. */
+export function databaseFiles(name: string) {
+  const files = readdirSync(directory).filter((file) => file.startsWith(name));
+  return files.map((file) => readFileSync(databasePath(file), 'latin1')).join('');
 }
 
 export function openDriver(name: string) {

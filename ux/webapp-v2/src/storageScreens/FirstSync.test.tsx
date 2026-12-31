@@ -142,6 +142,21 @@ test('says who is signed in, and Sign out there deletes what has arrived and sig
   expect(await browser.storage.read('syncStatus', browser.userId)).toMatchObject({ received: 0 });
 });
 
+test('with an edit unsent, Sign out there says it deletes only what has arrived, as v1’s notes can still be in the browser', async () => {
+  const user = userEvent.setup();
+  const browser = newBrowser();
+  await browser.pull(3);
+  await browser.storage.write('createNote', browser.userId, 'mine', { title: 'Mine', content: '', tags: [], topicId: null });
+  openApp('/', browser.firebase, browser.storage);
+  await screen.findByRole('heading', { name: 'Getting your notes' });
+
+  await user.click(screen.getByRole('button', { name: 'Sign out' }));
+
+  expect(await screen.findByRole('alertdialog')).toHaveAccessibleDescription(
+    'Signing out deletes the notes downloaded so far. Wait a moment and it’ll be sent first, or sign out and lose it.',
+  );
+});
+
 test('an account signed in over another in the same tab gets its own first sync, though the other’s had finished', async () => {
   const browser = newBrowser();
   finishFirstSync(browser.db, browser.userId);

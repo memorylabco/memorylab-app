@@ -2,16 +2,13 @@ import { useLayoutEffect, useState } from 'react';
 
 const inMain = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest('.frame-main') != null;
 
-export type MainSelection = { screen: string; text: string };
-
 /**
  * The text last selected on the screen beside the panel, kept while the panel's own controls take the focus, and
- * forgotten once `screen` names another one. `before` is what it was before this was called.
+ * forgotten once `screen` names another one.
  */
-export function useMainSelection(screen: string, before: MainSelection | null = null): MainSelection | null {
-  const [selected, setSelected] = useState(before);
+export function useMainSelection(screen: string): string | null {
+  const [selected, setSelected] = useState<{ screen: string; text: string } | null>(null);
 
-  // Read before Study AI's box takes the focus, which clears it.
   useLayoutEffect(() => {
     const onChange = () => {
       const selection = document.getSelection();
@@ -24,5 +21,5 @@ export function useMainSelection(screen: string, before: MainSelection | null = 
     return () => document.removeEventListener('selectionchange', onChange);
   }, [screen]);
 
-  return selected?.screen === screen ? selected : null;
+  return selected?.screen === screen ? selected.text : null;
 }
