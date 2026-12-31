@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { clearKeptOutsideStorage } from '../../account/account';
 import { revisionApp } from '../../revision/test/revisionApp';
 import { fakeAi } from '../../suggestions/test/fakeCaptureSuggest';
 import { putCaretAtEnd } from '../../test/caret';
@@ -15,6 +16,10 @@ const webStored = JSON.parse(readFileSync(resolve(fixtures, 'stored.json'), 'utf
 
 // Saves wait for a pause in typing, so a check for one waits longer than Testing Library's default second.
 const saved = { timeout: 4000 };
+
+beforeEach(() => {
+  localStorage.clear();
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -517,6 +522,238 @@ describe('the cards', () => {
 
     const card = await screen.findByRole('article', { name: 'Flashcard' });
     expect(within(card).getByText('What folds into cristae?')).toBeInTheDocument();
+  });
+});
+
+describe('the next review', () => {
+  /** A local time `days` days from today. */
+  const inDays = (days: number, hours = 9) => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hours).toISOString();
+  };
+  const cards = async () => {
+    const panel = await details();
+    return within(panel).getByRole('heading', { name: /^Cards/ }).closest('section')!;
+  };
+
+  it.each([
+    ['today, for a note overdue', inDays(-3), 'Next review today'],
+    ['today, for a note due later today', inDays(0, 23), 'Next review today'],
+    ['tomorrow', inDays(1), 'Next review tomorrow'],
+    ['in days, within a month', inDays(12), 'Next review in 12 days'],
+  ])('is shown beside the cards heading: %s', async (_, nextReviewDate, said) => {
+    const app = noteApp();
+    app.mitochondria({ reviewData: { repetitions: 2, nextReviewDate } });
+    app.open('/notes/n1');
+
+    expect(await within(await cards()).findByText(said)).toBeInTheDocument();
+  });
+
+  it('is shown as a date beyond a month', async () => {
+    const app = noteApp();
+    const later = new Date(inDays(60));
+    app.mitochondria({ reviewData: { repetitions: 6, nextReviewDate: later.toISOString() } });
+    app.open('/notes/n1');
+
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    expect(await within(await cards()).findByText(new RegExp(`^Next review ${later.getDate()} ${months[later.getMonth()]}`))).toBeInTheDocument();
+  });
+
+  it('is not shown for a note out of revision', async () => {
+    const app = noteApp();
+    app.mitochondria({ reviewData: { repetitions: 2 } });
+    app.open('/notes/n1');
+
+    expect(within(await cards()).queryByText(/Next review/)).not.toBeInTheDocument();
+  });
+
+  it('says a note in an archived deck is not revised', async () => {
+    const app = noteApp();
+    const old = app.deck('Old deck', { isArchived: true });
+    app.mitochondria({ topicId: old, reviewData: { repetitions: 2, nextReviewDate: inDays(-1) } });
+    app.open('/notes/n1');
+
+    expect(await within(await cards()).findByText('Not in revision while its deck is archived')).toBeInTheDocument();
+    expect(within(await cards()).queryByText(/Next review/)).not.toBeInTheDocument();
+  });
+
+  it('says an archived note is not revised', async () => {
+    const app = noteApp();
+    app.mitochondria({ isArchived: true, reviewData: { repetitions: 2, nextReviewDate: inDays(-1) } });
+    app.open('/notes/n1');
+
+    expect(await within(await cards()).findByText('Not in revision while archived')).toBeInTheDocument();
+    expect(within(await cards()).queryByText(/Next review/)).not.toBeInTheDocument();
+  });
+
+  it('follows the note when it is reviewed elsewhere', async () => {
+    const app = noteApp();
+    app.mitochondria({ reviewData: { repetitions: 2, nextReviewDate: inDays(-1) } });
+    app.open('/notes/n1');
+    expect(await within(await cards()).findByText('Next review today')).toBeInTheDocument();
+
+    await act(() => app.storage.write('updateDocument', app.userId, 'n1', { reviewData: { repetitions: 3, nextReviewDate: inDays(4) } }));
+
+    expect(await within(await cards()).findByText('Next review in 4 days')).toBeInTheDocument();
+  });
+
+  it('is shown for a new note once it is created', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.open('/notes/new');
+    expect(within(await cards()).queryByText(/Next review/)).not.toBeInTheDocument();
+
+    await typeInNote(user, 'Krebs');
+
+    expect(await within(await cards()).findByText(/^Next review/, {}, saved)).toBeInTheDocument();
+  });
+});
+
+describe('a card being written', () => {
+  type App = ReturnType<typeof noteApp>;
+  type Opened = ReturnType<App['open']>;
+
+  /** Goes to Home and back, as the sidebar and the browser's Back button do. */
+  async function leaveAndComeBack(user: ReturnType<typeof userEvent.setup>, { router }: Opened) {
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Home' }));
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Note details' })).not.toBeInTheDocument());
+    await act(() => router.navigate(-1));
+    return details();
+  }
+
+  it('is there when you come back to the note, and on the note only once you add it', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    const opened = app.open('/notes/n1');
+    await user.click(within(await details()).getByRole('button', { name: 'Add cloze' }));
+    await user.type(screen.getByRole('textbox', { name: 'Title (optional)' }), 'Yield');
+    await user.type(screen.getByRole('textbox', { name: 'Cloze text' }), '{{{{ATP}} yields');
+
+    const panel = await leaveAndComeBack(user, opened);
+
+    const form = await within(panel).findByRole('form', { name: 'New cloze' });
+    expect(within(form).getByRole('textbox', { name: 'Title (optional)' })).toHaveValue('Yield');
+    expect(within(form).getByRole('textbox', { name: 'Cloze text' })).toHaveValue('{{ATP}} yields');
+    expect(form).not.toContainElement(document.activeElement as HTMLElement);
+    expect(app.stored('n1')).not.toHaveProperty('cloze');
+    await user.click(within(form).getByRole('button', { name: 'Add card' }));
+    await waitFor(() => expect(app.stored('n1')?.cloze).toMatchObject({ title: 'Yield', text: '{{ATP}} yields' }));
+  });
+
+  it('is there, over the card it edits, when you come back to the note', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria({ flashcard: { front: 'What folds?', back: 'The membrane', hint: '' } });
+    const opened = app.open('/notes/n1');
+    await user.click(within(await details()).getByRole('button', { name: 'Edit flashcard' }));
+    await user.type(screen.getByRole('textbox', { name: 'Back' }), ' inside');
+
+    const panel = await leaveAndComeBack(user, opened);
+
+    const form = await within(panel).findByRole('form', { name: 'Edit flashcard' });
+    expect(within(form).getByRole('textbox', { name: 'Front' })).toHaveValue('What folds?');
+    expect(within(form).getByRole('textbox', { name: 'Back' })).toHaveValue('The membrane inside');
+    expect(app.stored('n1')?.flashcard?.back).toBe('The membrane');
+  });
+
+  it('is gone when you come back to the note once cancelled', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    const opened = app.open('/notes/n1');
+    await user.click(within(await details()).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(screen.getByRole('textbox', { name: 'Front' }), 'What folds?');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    const panel = await leaveAndComeBack(user, opened);
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(within(panel).queryByRole('form')).not.toBeInTheDocument();
+  });
+
+  it('is gone when you come back to the note once added, though the card has changed on another device since', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    const opened = app.open('/notes/n1');
+    await user.click(within(await details()).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(screen.getByRole('textbox', { name: 'Front' }), 'What folds?');
+    await user.type(screen.getByRole('textbox', { name: 'Back' }), 'The membrane');
+    await user.click(screen.getByRole('button', { name: 'Add card' }));
+    await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument());
+    const newer = { front: 'What folds?', back: 'The inner membrane', hint: '' };
+    await act(() => app.storage.write('updateDocument', app.userId, 'n1', { flashcard: newer }));
+
+    const panel = await leaveAndComeBack(user, opened);
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(within(panel).queryByRole('form')).not.toBeInTheDocument();
+    expect(within(panel).getByText('The inner membrane')).toBeInTheDocument();
+  });
+
+  it('is there, as last typed, when you come back to the note though the browser has no room to store it', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    const opened = app.open('/notes/n1');
+    await user.click(within(await details()).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(screen.getByRole('textbox', { name: 'Front' }), 'What');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    await user.type(screen.getByRole('textbox', { name: 'Front' }), ' folds?');
+
+    const panel = await leaveAndComeBack(user, opened);
+
+    const form = await within(panel).findByRole('form', { name: 'New flashcard' });
+    expect(within(form).getByRole('textbox', { name: 'Front' })).toHaveValue('What folds?');
+    await user.click(within(form).getByRole('button', { name: 'Cancel' }));
+  });
+
+  it('is not reopened when it says only what the note’s card does', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria({ flashcard: { front: 'What folds?', back: 'The membrane', hint: '' } });
+    const opened = app.open('/notes/n1');
+    await user.click(within(await details()).getByRole('button', { name: 'Edit flashcard' }));
+    await user.type(screen.getByRole('textbox', { name: 'Back' }), 's{Backspace}');
+
+    const panel = await leaveAndComeBack(user, opened);
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(within(panel).queryByRole('form')).not.toBeInTheDocument();
+  });
+
+  it('is gone once the browser forgets the account', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    const opened = app.open('/notes/n1');
+    await user.click(within(await details()).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(screen.getByRole('textbox', { name: 'Front' }), 'What folds into cristae?');
+    clearKeptOutsideStorage(app.userId);
+
+    const panel = await leaveAndComeBack(user, opened);
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(within(panel).queryByRole('form')).not.toBeInTheDocument();
+  });
+
+  it('is not shown on another note', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    app.note({ id: 'n2', title: 'Ribosomes' });
+    const { router } = app.open('/notes/n1');
+    await user.click(within(await details()).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(screen.getByRole('textbox', { name: 'Front' }), 'What folds into cristae?');
+
+    await act(() => router.navigate('/notes/n2'));
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Ribosomes'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(within(await details()).queryByRole('form')).not.toBeInTheDocument();
   });
 });
 

@@ -115,8 +115,8 @@ test('a note known well is asked through its connection with no network: the nei
   await startSession();
 
   expect(within(card()).getByText('Relate')).toBeVisible();
-  expect(within(card()).getByText('Forgetting curve')).toBeVisible();
   expect(screen.getByText('The forgetting curve: what technique does it lead to?')).toBeVisible();
+  expect(within(card()).getAllByText(/forgetting curve/i)).toHaveLength(1);
   expect(screen.queryByText('Spaced repetition')).toBeNull();
   expect(screen.queryByText('What does spaced repetition set out to counter?')).toBeNull();
 
@@ -136,6 +136,18 @@ test('a note known well is asked through its connection with no network: the nei
   expect(reviewOf('curve')).toBeUndefined();
   // The only requests are the sync's tries to push the rating, which fail offline.
   expect(network.requests.filter((request) => !request.url.pathname.endsWith('/sync/push'))).toEqual([]);
+});
+
+test('a question that doesn’t name the neighbour comes under the neighbour’s title', async () => {
+  note('spaced', 'Spaced repetition');
+  note('curve', 'Forgetting curve', { reviewData: { ...dueReview, nextReviewDate: '2026-04-01T09:00:00.000Z' } });
+  synced({ fromNoteId: 'curve', toNoteId: 'spaced', relation: 'causes', toQuestion: 'What technique does it lead to?' });
+  knownWell('spaced');
+
+  await startSession();
+
+  expect(within(card()).getByText('Forgetting curve')).toBeVisible();
+  expect(screen.getByText('What technique does it lead to?')).toBeVisible();
 });
 
 test('a connection with no question for the due note’s end asks it in words for its type and direction', async () => {

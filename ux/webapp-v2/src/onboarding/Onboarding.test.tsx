@@ -270,9 +270,9 @@ test('Skip setup shows on every step but the last, and opens Home, completed for
   expect(screen.queryByRole('heading', { name: welcome })).not.toBeInTheDocument();
 });
 
-async function openDecks(browser: ReturnType<typeof newBrowser>) {
+async function openDecks(browser: ReturnType<typeof newBrowser>, path?: string) {
   const user = userEvent.setup();
-  browser.open();
+  browser.open(path);
   await heading(welcome);
   await user.click(button('Get started'));
   await heading(mode);
@@ -422,4 +422,203 @@ test('opens v2 without onboarding where the browser can’t read storage', async
 
   await findApp();
   expect(screen.queryByRole('heading', { name: welcome })).not.toBeInTheDocument();
+});
+
+test('every step after the first has Back, which opens the step before with what was picked on it', async () => {
+  const browser = newBrowser();
+  const user = userEvent.setup();
+  browser.open();
+  await heading(welcome);
+  expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
+  await user.click(button('Get started'));
+  await heading(mode);
+  await user.click(screen.getByRole('radio', { name: 'Copilot' }));
+
+  await user.click(button('Back'));
+  expect(await heading(welcome)).toBeInTheDocument();
+  expect(dots()).toHaveAccessibleName('Step 1 of 3');
+  await user.click(button('Get started'));
+  await heading(mode);
+  expect(screen.getByRole('radio', { name: 'Copilot' })).toBeChecked();
+  await user.click(button('Continue'));
+  await heading(decks);
+  await user.click(button('Biology'));
+  await user.type(screen.getByRole('textbox', { name: 'Add a subject' }), 'Organic chemistry{Enter}');
+  await user.type(screen.getByRole('textbox', { name: 'Add a subject' }), 'Spanish');
+
+  await user.click(button('Back'));
+  await heading(mode);
+  expect(screen.getByRole('radio', { name: 'Copilot' })).toBeChecked();
+  await user.click(button('Continue'));
+
+  await heading(decks);
+  expect(chips().filter(([, picked]) => picked)).toEqual([
+    ['Organic chemistry', true],
+    ['Biology', true],
+  ]);
+  expect(screen.getByRole('textbox', { name: 'Add a subject' })).toHaveValue('Spanish');
+});
+
+test('the browser’s Back and Forward move between the steps already seen', async () => {
+  const browser = newBrowser();
+  const user = await openDecks(browser, '/notes?deck=1');
+  await user.click(button('Biology'));
+
+  window.history.back();
+  expect(await heading(mode)).toBeInTheDocument();
+  window.history.back();
+  expect(await heading(welcome)).toBeInTheDocument();
+  window.history.forward();
+  expect(await heading(mode)).toBeInTheDocument();
+  window.history.forward();
+
+  expect(await heading(decks)).toBeInTheDocument();
+  expect(button('Biology')).toHaveAttribute('aria-pressed', 'true');
+  expect(currentPath()).toBe('/notes?deck=1');
+});
+
+/** Opens v2 with a page visited before it in this tab. */
+function openAfter(page: string, browser: ReturnType<typeof newBrowser>, path: string) {
+  window.history.replaceState(null, '', page);
+  window.history.pushState(null, '', path);
+  return browser.open(path);
+}
+
+test.each([
+  ['finished on its last step', ['Get started', 'Continue', 'I’ll add decks later']],
+  ['skipped on its second step', ['Get started', 'Skip setup']],
+  ['skipped after going back', ['Get started', 'Back', 'Skip setup']],
+])('once setup is %s, the browser’s Back leaves the app, and Forward stays on Home', async (_, presses) => {
+  const user = userEvent.setup();
+  const browser = newBrowser();
+  openAfter('/before', browser, '/notes');
+  await heading(welcome);
+  for (const name of presses) await user.click(await screen.findByRole('button', { name }));
+  await findApp();
+  await waitFor(() => expect(currentPath()).toBe('/'));
+
+  window.history.forward();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  expect(currentPath()).toBe('/');
+  expect(queryApp()).toBeInTheDocument();
+  window.history.back();
+
+  await waitFor(() => expect(currentPath()).toBe('/before'));
+});
+
+test('going back while a choice is being saved stays on the step gone back to', async () => {
+  const user = userEvent.setup();
+  const browser = newBrowser();
+  browser.open();
+  await heading(welcome);
+  await user.click(button('Get started'));
+  await heading(mode);
+  const release = browser.hold();
+  await user.click(button('Continue'));
+
+  window.history.back();
+  await heading(welcome);
+  await act(async () => release());
+
+  await waitFor(() => expect(button('Get started')).toBeEnabled());
+  expect(screen.getByRole('heading', { name: welcome })).toBeInTheDocument();
+});
+
+test('a choice saved just as the browser goes back doesn’t move setup on from the step gone back to', async () => {
+  const user = userEvent.setup();
+  const browser = newBrowser();
+  openAfter('/before', browser, '/notes');
+  await heading(welcome);
+  await user.click(button('Get started'));
+  await heading(mode);
+  const release = browser.hold();
+  await user.click(button('Continue'));
+  // The browser has moved by now, and the page hasn't yet drawn the step moved to.
+  window.addEventListener('popstate', release, { once: true });
+
+  window.history.back();
+
+  await heading(welcome);
+  await waitFor(() => expect(settings(browser.db, browser.ada)).toMatchObject({ aiMode: 'autopilot' }));
+  await waitFor(() => expect(button('Get started')).toBeEnabled());
+  expect(dots()).toHaveAccessibleName('Step 1 of 3');
+  window.history.back();
+  await waitFor(() => expect(currentPath()).toBe('/before'));
+});
+
+test('a save that failed on one step isn’t said on the step gone back to', async () => {
+  const user = userEvent.setup();
+  const browser = newBrowser();
+  browser.open();
+  await heading(welcome);
+  await user.click(button('Get started'));
+  await heading(mode);
+  browser.refuseNext('changeAiMode');
+  await user.click(button('Continue'));
+  await screen.findByRole('alert');
+
+  await user.click(button('Back'));
+
+  await heading(welcome);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('counts a subject still typed as added, and makes its deck', async () => {
+  const browser = newBrowser();
+  const user = await openDecks(browser);
+  const field = screen.getByRole('textbox', { name: 'Add a subject' });
+
+  await user.type(field, '   ');
+  expect(button('Create decks')).toBeDisabled();
+  await user.type(field, 'Organic chemistry');
+  expect(button('Create 1 deck')).toBeEnabled();
+  await user.click(button('Biology'));
+  await user.click(button('Create 2 decks'));
+
+  await findApp();
+  await waitFor(() => expect(sidebarDecks().sort()).toEqual(['Biology', 'Organic chemistry']));
+});
+
+test('counts a subject typed that is already picked once', async () => {
+  const browser = newBrowser();
+  const user = await openDecks(browser);
+  await user.click(button('Biology'));
+
+  await user.type(screen.getByRole('textbox', { name: 'Add a subject' }), 'biology');
+  await user.click(button('Create 1 deck'));
+
+  await findApp();
+  await waitFor(() => expect(sidebarDecks()).toEqual(['Biology']));
+});
+
+/** Continues on Autopilot, goes back, picks Copilot, and moves on with the browser's Forward. */
+async function moveForwardOnCopilot(browser: ReturnType<typeof newBrowser>, before = () => {}) {
+  const user = await openDecks(browser);
+  await user.click(button('Back'));
+  await heading(mode);
+  await user.click(screen.getByRole('radio', { name: 'Copilot' }));
+  before();
+  window.history.forward();
+  await heading(decks);
+  return user;
+}
+
+test('saves a mode changed on the way back when the browser’s Forward leaves its step', async () => {
+  const browser = newBrowser();
+
+  await moveForwardOnCopilot(browser);
+
+  await waitFor(() => expect(settings(browser.db, browser.ada)).toMatchObject({ aiMode: 'copilot' }));
+});
+
+test('says so when a mode left by Forward can’t be saved, and saves it before setup finishes', async () => {
+  const browser = newBrowser();
+  const user = await moveForwardOnCopilot(browser, () => browser.refuseNext('changeAiMode'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save your choice. Try again.');
+  expect(settings(browser.db, browser.ada)).toMatchObject({ aiMode: 'autopilot' });
+
+  await user.click(button('I’ll add decks later'));
+
+  await findApp();
+  expect(settings(browser.db, browser.ada)).toMatchObject({ aiMode: 'copilot', onboardingCompleted: true });
 });

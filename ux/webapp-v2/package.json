@@ -49,6 +49,7 @@
     "@tiptap/pm": "3.24.0",
     "@tiptap/react": "3.24.0",
     "@tiptap/starter-kit": "3.24.0",
+    "diff": "^8.0.4",
     "drizzle-orm": "^0.45.4",
     "firebase": "^13.4.0",
     "react": "^19.3.1",

@@ -239,7 +239,14 @@
   text-align: right;
 }
 
-.deck-table tbody tr {
+.deck-table td.deck-none {
+  padding: var(--space-24) var(--space-20);
+  overflow-wrap: anywhere;
+  color: var(--color-secondary);
+  text-align: left;
+}
+
+.deck-table tbody tr[data-row] {
   cursor: pointer;
 }
 
@@ -247,7 +254,7 @@
   border-bottom: 1px solid var(--color-divider);
 }
 
-.deck-table tbody tr:hover {
+.deck-table tbody tr[data-row]:hover {
   background: var(--color-hover);
 }
 

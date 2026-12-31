@@ -22,9 +22,10 @@ const daysAsDays = 30;
 const weeksAsWeeks = 5;
 
 const startOfDay = (time: Date) => new Date(time.getFullYear(), time.getMonth(), time.getDate()).getTime();
-const localDays = (from: Date, to: Date) => Math.round((startOfDay(to) - startOfDay(from)) / dayMs);
+/** How many local days `to` falls after `from`. */
+export const localDays = (from: Date, to: Date) => Math.round((startOfDay(to) - startOfDay(from)) / dayMs);
 
-function shortDate(time: Date, now: Date) {
+export function shortDate(time: Date, now: Date) {
   const day = `${time.getDate()} ${months[time.getMonth()]}`;
   return time.getFullYear() === now.getFullYear() ? day : `${day} ${time.getFullYear()}`;
 }

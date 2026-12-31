@@ -75,14 +75,20 @@ export type DraftMark = { status: 'saved'; noteId: string } | { status: 'removed
 
 export type Draft = DraftedNote & DraftMark;
 
+export type ReadSource = { id: string; title: string; page?: true };
+
 /** A thread's history, as a screen shows it. */
 export type Message =
   | { role: 'user'; content: string; attachments?: MessageAttachment[] }
   | {
       role: 'assistant';
       content: string;
-      /** The notes whose text the model's tools gave it for this answer, in the order it read them. */
-      read?: { id: string; title: string }[];
+      /** The notes and pages whose text the model was given for this answer, with the question or by its tools, in order. */
+      read?: ReadSource[];
+      /** True when it was given no text, but its tools looked through the user's notes, as to list their titles. */
+      looked?: true;
+      /** True when the thread still holds text or titles of the user's that an earlier message was given. */
+      seenEarlier?: true;
       /** The notes drafted for this answer, as drafted then, each with what the user did with it. */
       drafts?: Draft[];
     }

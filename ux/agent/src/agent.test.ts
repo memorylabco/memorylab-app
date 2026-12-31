@@ -121,6 +121,17 @@ describe('searchNotes', () => {
     expect(found[0]).not.toHaveProperty('content');
   });
 
+  it('finds notes holding every word of the query, in any order, those with the exact text first', async () => {
+    seedNote({ title: 'Recall', content: 'Memory that is still working' });
+    seedNote({ title: 'Memory, working and long-term' });
+    seedNote({ title: 'Baddeley', content: 'A model of working memory' });
+    seedNote({ title: 'Working hours' });
+
+    const found = JSON.parse(await invoke('search_notes', { query: 'working memory' }));
+
+    expect(found.map((n: { title: string }) => n.title)).toEqual(['Baddeley', 'Memory, working and long-term', 'Recall']);
+  });
+
   it('searches archived notes instead when asked', async () => {
     seedNote({ title: 'Kept' });
     const archived = seedNote({ title: 'Archived', isArchived: true });
@@ -293,6 +304,71 @@ describe('the notes an answer read', () => {
     });
   });
 
+  it('are none for a follow-up to an answer that only listed notes, which says it has what was seen earlier', async () => {
+    const deck = seedDeck('Cell Biology');
+    seedNote({ title: 'Krebs cycle', content: 'In the matrix.', topicId: deck });
+    const threadId = await startThread();
+    reply('/ai/completion/stream', calls(['get_notes_by_deck', { deckId: deck }]));
+    reply('/ai/completion/stream', streamReply({ content: 'Krebs cycle.' }));
+    await agent.sendMessage('List my notes', threadId);
+    reply('/ai/completion/stream', streamReply({ content: 'Krebs cycle was first.' }));
+
+    await agent.sendMessage('What was the first title?', threadId);
+
+    expect((await agent.threadHistory(threadId)).at(-1)).toEqual({ role: 'assistant', content: 'Krebs cycle was first.', seenEarlier: true });
+  });
+
+  it('include the notes and pages whose text was sent with the question, and not one sent by name alone', async () => {
+    const etc = seedNote({ title: 'Electron transport chain', content: 'Pumps protons.' });
+    const threadId = await startThread();
+    reply('/ai/completion/stream', calls(['get_notes_by_id', { noteId: etc }]));
+    reply('/ai/completion/stream', streamReply({ content: 'It pumps protons.' }));
+
+    await agent.sendMessage('What does this do?', threadId, {
+      attachments: [
+        { type: 'mention', id: 'mito', title: 'Mitochondria', contentType: 'note', content: 'Cristae fold.' },
+        { type: 'mention', id: etc, title: 'Electron transport chain', contentType: 'note', content: 'Pumps protons.' },
+        { type: 'mention', id: 'week3', title: 'Week 3', contentType: 'page', content: 'ATP synthase spins.' },
+        { type: 'mention', id: 'empty', title: 'Empty', contentType: 'note' },
+        { type: 'mention', id: 'bio', title: 'Cell Biology', contentType: 'deck' },
+      ],
+    });
+
+    expect((await agent.threadHistory(threadId)).at(-1)).toMatchObject({
+      read: [
+        { id: 'mito', title: 'Mitochondria' },
+        { id: etc, title: 'Electron transport chain' },
+        { id: 'week3', title: 'Week 3', page: true },
+      ],
+    });
+  });
+
+  it('include a page whose text its tools gave the model', async () => {
+    const page = seed({ contentType: 'page', title: 'Week 3', content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ATP synthase spins.' }] }] } });
+    const threadId = await startThread();
+    reply('/ai/completion/stream', calls(['get_pages', { includeContent: true }]));
+    reply('/ai/completion/stream', streamReply({ content: 'It spins.' }));
+
+    await agent.sendMessage('Summarise my pages', threadId);
+
+    expect((await agent.threadHistory(threadId)).at(-1)).toMatchObject({ read: [{ id: page, title: 'Week 3', page: true }] });
+  });
+
+  it.each([
+    ['listed notes by title', 'get_notes_by_deck', { deckId: 'bio' }],
+    ['searched and found none', 'search_notes', { query: 'world cup' }],
+  ])('are none when its tools only %s, and the answer says they looked', async (_, name, args) => {
+    seed({ id: 'bio', contentType: 'deck', title: 'Cell Biology' });
+    seedNote({ title: 'Krebs cycle', content: 'In the matrix.', topicId: 'bio' });
+    const threadId = await startThread();
+    reply('/ai/completion/stream', calls([name, args]));
+    reply('/ai/completion/stream', streamReply({ content: 'An answer.' }));
+
+    await agent.sendMessage('A question', threadId);
+
+    expect((await agent.threadHistory(threadId)).at(-1)).toEqual({ role: 'assistant', content: 'An answer.', looked: true });
+  });
+
   it('are only those read for that answer, not for an earlier one', async () => {
     const etc = seedNote({ title: 'Electron transport chain', content: 'Pumps protons.' });
     const threadId = await startThread();
@@ -306,7 +382,7 @@ describe('the notes an answer read', () => {
     const answers = (await agent.threadHistory(threadId)).filter((message) => message.role === 'assistant');
     expect(answers).toEqual([
       { role: 'assistant', content: 'It pumps protons.', read: [{ id: etc, title: 'Electron transport chain' }] },
-      { role: 'assistant', content: 'Hello.' },
+      { role: 'assistant', content: 'Hello.', seenEarlier: true },
     ]);
   });
 });

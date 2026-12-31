@@ -16,12 +16,14 @@ import { insertNoteLink } from '../suggestions/relatedNotes';
 import { useNoteSuggestions } from '../suggestions/useNoteSuggestions';
 import { AskSelection } from '../writingAssist/askSelection';
 import { WritingAssist } from '../writingAssist/WritingAssist';
+import { ArchivedNotice } from './ArchivedNotice';
 import { ConflictNotice } from './ConflictNotice';
 import { MergeOffer } from './MergeOffer';
 import { NoteDetails } from './details/NoteDetails';
 import { NoteOptions, RevisionState } from './NoteOptions';
 import { QuizMe } from './details/QuizMe';
 import { AfterDrafts, type AdoptedDraft } from './drafts';
+import { TitleField } from './TitleField';
 import { BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
 import { useNoteSaver, type NoteText, type SaveStatus } from './useNoteSaver';
 import './NoteScreen.css';
@@ -159,6 +161,7 @@ function NoteForm({
   const online = useOnline();
   const [title, setTitle] = useState(initial.title);
   const [revisionFailed, setRevisionFailed] = useState(false);
+  const [restoreFailed, setRestoreFailed] = useState(false);
   const titleRef = useRef(title);
   const editorRef = useRef<Editor | null>(null);
   const { data: note } = useQuery('getDocument', userId, id);
@@ -177,7 +180,7 @@ function NoteForm({
   const { data: mergedInto } = useQuery('noteMergedInto', userId, id);
   // An embedding screen keeps its own place, and its panel shows what storage holds.
   const mergedAway = flush ? undefined : mergedInto;
-  const { status, changed, conflict, dropped, keepMine, takeOther, flush: save } = useNoteSaver({
+  const { status, changed, conflict, dropped, keepMine, takeOther, flush: save, discard } = useNoteSaver({
     storage,
     userId,
     id,
@@ -224,6 +227,9 @@ function NoteForm({
   useEffect(() => editor.setEditable(!readOnly && !mergedAway, false), [editor, readOnly, mergedAway]);
   // Edits the merge didn't take can only be copied: storage no longer holds the note.
   const copyOnly = mergedAway !== undefined && (dropped || status !== 'saved');
+  const archived = !flush && note?.contentType === 'note' && note.isArchived === true;
+  // The options menu restores it too, and a failure said before is then over.
+  if (!archived && restoreFailed) setRestoreFailed(false);
 
   return (
     <div className={flush ? 'note-embedded' : 'note-screen'}>
@@ -234,36 +240,51 @@ function NoteForm({
           <span className="note-status" role="status">
             {copyOnly ? 'Not saved' : statusLabel(status, online)}
           </span>
-          {!flush && !mergedAway && <QuizMe scope={isNew ? undefined : { kind: 'note', noteId: id }} />}
-          {!flush && !mergedAway && !isNew && note && <NoteOptions userId={userId} note={note} onFailed={setRevisionFailed} />}
+          {!flush && !mergedAway && <QuizMe scope={note ? { kind: 'note', noteId: id } : undefined} />}
+          {!flush && !mergedAway && note?.contentType === 'note' && (
+            <NoteOptions
+              userId={userId}
+              note={note}
+              title={() => titleRef.current}
+              save={save}
+              discard={discard}
+              onFailed={setRevisionFailed}
+            />
+          )}
         </div>
-        {!flush && !isNew && note && <RevisionState note={note} failed={revisionFailed} />}
+        {!flush && note && <RevisionState note={note} failed={revisionFailed} />}
+        {archived && (
+          <ArchivedNotice
+            onRestore={() => {
+              setRestoreFailed(false);
+              storage.write('unarchiveNotes', userId, [id]).catch(() => setRestoreFailed(true));
+            }}
+          >
+            This note is archived. It doesn’t come up for revision until it’s restored.
+          </ArchivedNotice>
+        )}
+        {restoreFailed && (
+          <p role="alert" className="note-revision-failed">
+            Couldn’t restore the note. Try again.
+          </p>
+        )}
         {conflict && !copyOnly && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
         {mergedAway && <MergedAway userId={userId} into={mergedAway} unsaved={copyOnly} />}
         {!flush && !mergedAway && <MergeOffer userId={userId} id={id} save={save} />}
         <article className="note-sheet">
-          <input
-            className="note-title"
-            type="text"
-            aria-label="Title"
+          <TitleField
+            label="Title"
             placeholder="Title"
-            autoFocus={isNew}
             value={title}
-            readOnly={mergedAway !== undefined}
-            onChange={(event) => {
-              titleRef.current = event.target.value;
-              setTitle(event.target.value);
+            onChange={(next) => {
+              titleRef.current = next;
+              setTitle(next);
               changed();
               suggestions.changed();
             }}
-            onKeyDown={(event) => {
-              // Safari has already ended the composition when it sends the Enter that picks a word, with this key code.
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
-              event.preventDefault();
-              editor.commands.setTextSelection(0);
-              // TipTap's own focus command waits a frame, and a key typed in that time would go to the title.
-              editor.view.focus();
-            }}
+            editor={editor}
+            autoFocus={isNew}
+            readOnly={mergedAway !== undefined}
           />
           <EditorContent editor={editor} />
           <LinkPicker editor={editor} userId={userId} noteId={id} title={() => titleRef.current} />

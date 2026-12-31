@@ -225,3 +225,77 @@ test('deleting the new note takes its card off Home', async () => {
 
   expect(card()).toBeNull();
 });
+
+const mergeCard = () => screen.queryByLabelText('Merge your new note');
+
+/** Offers on the server, as its AI does, to merge the new note into the older note it repeats. */
+function aiOffersMerge(fromNoteId: string, toNoteId: string) {
+  aiConnects(fromNoteId, toNoteId, 'Both say reviews flatten the forgetting curve.', {
+    relation: 'sameIdea',
+    state: 'toMerge',
+    confidence: 0.97,
+  });
+}
+
+test('a new note that repeats an older one asks on Home to merge, in place of what it connects to, and opens the note to decide', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/' });
+  const id = await capture('Spaced repetition');
+
+  aiConnects(id, 'leitner', 'Leitner boxes schedule cards by spaced repetition.');
+  aiOffersMerge(id, 'curve');
+  await syncAgain();
+
+  await waitFor(() => expect(mergeCard()).not.toBeNull());
+  expect(within(mergeCard()!).getByRole('header', { name: 'Merge with “The forgetting curve”?' })).toBeVisible();
+  expect(within(mergeCard()!).getByText('Your note “Spaced repetition” may say the same as one you have.')).toBeVisible();
+  expect(card()).toBeNull();
+
+  await fireEvent.press(within(mergeCard()!).getByRole('link', { name: 'Review the merge' }));
+
+  expect(screen).toHavePathname(`/note/${id}`);
+  expect(await screen.findByLabelText('Merge offer')).toBeVisible();
+});
+
+test('hiding the merge card keeps the offer on the note, and Home shows what the note connects to', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/' });
+  const id = await capture('Spaced repetition');
+  aiConnects(id, 'leitner', 'Leitner boxes schedule cards by spaced repetition.');
+  aiOffersMerge(id, 'curve');
+  await syncAgain();
+  await waitFor(() => expect(mergeCard()).not.toBeNull());
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Hide the merge offer' }));
+
+  expect(mergeCard()).toBeNull();
+  await waitFor(() => expect(card()).not.toBeNull());
+  expect(shown()).toEqual(['Leitner boxes']);
+  await screen.unmount();
+  await renderRouter('./src/app', { initialUrl: '/' });
+  await waitFor(() => expect(card()).not.toBeNull());
+  expect(mergeCard()).toBeNull();
+  expect(server.get(`connection-${id}-curve`)).toMatchObject({ state: 'toMerge' });
+
+  await screen.unmount();
+  await renderRouter('./src/app', { initialUrl: `/note/${id}` });
+  expect(await screen.findByLabelText('Merge offer')).toBeVisible();
+});
+
+test('once both notes are kept, Home shows what the new note connects to, the older note included', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/' });
+  const id = await capture('Spaced repetition');
+  aiOffersMerge(id, 'curve');
+  await syncAgain();
+  await waitFor(() => expect(mergeCard()).not.toBeNull());
+  await fireEvent.press(within(mergeCard()!).getByRole('link', { name: 'Review the merge' }));
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Keep both' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+
+  await waitFor(() => expect(screen).toHavePathname('/'));
+  await waitFor(() => expect(card()).not.toBeNull());
+  expect(mergeCard()).toBeNull();
+  expect(shown()).toEqual(['The forgetting curve']);
+});

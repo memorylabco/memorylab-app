@@ -7,13 +7,16 @@ import { ChevronDownIcon, OfflineIcon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
 import { useOnline } from '../../frame/frameData';
 import { noteTitle } from '../../linkPicker/notes';
+import { useToday } from '../../revision/useToday';
 import { useQuery } from '../../storage/StorageProvider';
 import { NoteLinkIcon } from '../toolbarIcons';
+import { forgetForm, keepForm, takeForm } from '../unsavedForms';
 import { CardForm } from './CardForm';
 import { archivedChoice, DeckChoices, deckChoices, Swatch, TagChoices, ungrouped, type DeckChoice } from './choices';
 import { CardText } from './CardText';
-import { clozeOf, flashcardOf, sameTag, storedCard, tagsOf, withTag, type CardKind } from './fields';
+import { clozeOf, flashcardOf, sameTag, storedCard, tagsOf, withTag, type CardKind, type Cloze, type Flashcard } from './fields';
 import type { PanelSuggestions } from './suggestions';
+import { nextReview } from './nextReview';
 import { NoteConnections } from './NoteConnections';
 import { useNoteDetails } from './useNoteDetails';
 import './NoteDetails.css';
@@ -38,6 +41,7 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
   const [connectionFailed, setConnectionFailed] = useState(false);
   const { data: decks } = useQuery('decks', userId);
   const { data: archivedDecks } = useQuery('archivedDecks', userId);
+  const { today } = useToday();
   const { data: topics } = useQuery('topics', userId);
   const { data: knownTags } = useQuery('tags', userId);
   const ready = decks && archivedDecks && topics && knownTags && (note || isNew);
@@ -133,7 +137,14 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
           {note && (
             <NoteConnections userId={userId} id={id} title={noteTitle(note)} onFailed={setConnectionFailed} />
           )}
-          <Cards note={note} disabled={disabled} change={change} />
+          <Cards
+            userId={userId}
+            id={id}
+            note={note}
+            review={note && nextReview(note, today, archivedDecks?.some((deck) => deck.id === note.topicId) ?? false)}
+            disabled={disabled}
+            change={change}
+          />
           {(failed || connectionFailed) && (
             <p className="note-panel-failed" role="alert">
               Memory Lab couldn’t save that change. Try again.
@@ -346,11 +357,46 @@ function Tags({
   );
 }
 
-type Editing = { kind: CardKind; adding: boolean } | null;
+type Editing = { kind: CardKind; adding: boolean; left?: Flashcard | Cloze } | null;
 
-function Cards({ note, disabled, change }: { note: ContentDocument | undefined; disabled: boolean; change: Change }) {
+type LeftCard = { kind: CardKind; card: Flashcard | Cloze };
+
+function Cards({
+  userId,
+  id,
+  note,
+  review,
+  disabled,
+  change,
+}: {
+  userId: string;
+  id: string;
+  note: ContentDocument | undefined;
+  review: string | undefined;
+  disabled: boolean;
+  change: Change;
+}) {
   const [editing, setEditing] = useState<Editing>(null);
   const cards = { flashcard: flashcardOf(note), cloze: clozeOf(note) };
+  const stored = useRef(cards);
+  stored.current = cards;
+  useEffect(() => {
+    let current = true;
+    void takeForm(userId, id, 'card').then((taken) => {
+      if (!current || !taken) return;
+      const { kind, card } = taken as LeftCard;
+      // A page can close after its card is saved but before it hears so.
+      if (JSON.stringify(card) === JSON.stringify(stored.current[kind])) return forgetForm(userId, id, 'card');
+      setEditing((open) => open ?? { kind, adding: !stored.current[kind], left: card });
+    });
+    return () => {
+      current = false;
+    };
+  }, [userId, id]);
+  const close = () => {
+    forgetForm(userId, id, 'card');
+    setEditing(null);
+  };
   const count = Number(Boolean(cards.flashcard)) + Number(Boolean(cards.cloze));
   // The form stays open, and still, until its card is saved, so a refused save keeps what was written.
   const [saving, setSaving] = useState(false);
@@ -358,7 +404,7 @@ function Cards({ note, disabled, change }: { note: ContentDocument | undefined; 
     setSaving(true);
     const saved = await write;
     setSaving(false);
-    if (saved) setEditing(null);
+    if (saved) close();
   };
   // One form at a time, so opening another can't drop what this one holds.
   const busy = disabled || editing !== null;
@@ -369,8 +415,10 @@ function Cards({ note, disabled, change }: { note: ContentDocument | undefined; 
       <CardForm
         kind={kind}
         card={editing.adding ? undefined : cards[kind]}
+        left={editing.left}
         saving={saving}
-        onCancel={() => setEditing(null)}
+        onEdit={(card) => keepForm(userId, id, 'card', { kind, card } satisfies LeftCard)}
+        onCancel={close}
         onSave={(card) => save(change(storedCard(note, kind, card)))}
         onRemove={editing.adding ? undefined : () => save(change({ [kind]: undefined }))}
       />
@@ -404,9 +452,12 @@ function Cards({ note, disabled, change }: { note: ContentDocument | undefined; 
 
   return (
     <section className="note-panel" aria-labelledby={`${note?.id ?? 'new'}-cards`}>
-      <h2 id={`${note?.id ?? 'new'}-cards`} className="note-panel-heading">
-        Cards · {count}
-      </h2>
+      <div className="note-panel-heading-row">
+        <h2 id={`${note?.id ?? 'new'}-cards`} className="note-panel-heading">
+          Cards · {count}
+        </h2>
+        {review && <span className="note-next-review">{review}</span>}
+      </div>
       {shown('flashcard')}
       {shown('cloze')}
       {addable.length > 0 && (

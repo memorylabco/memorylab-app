@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -7,6 +7,7 @@ import { Combobox, type ComboboxGroup } from '../components/Combobox';
 import { PageIcon, StudyAIIcon } from '../components/icons';
 import { shortcutKeyLabel } from '../frame/shortcuts';
 import { useQuery } from '../storage/StorageProvider';
+import { Marked } from './Marked';
 import type { SearchGroup, SearchHit, SearchResults } from './searchContent';
 import '../components/dialog.css';
 import './Search.css';
@@ -14,23 +15,6 @@ import './Search.css';
 const paths: Record<SearchHit['kind'], string> = { note: '/notes', deck: '/decks', page: '/pages' };
 
 const pathOf = (hit: SearchHit) => `${paths[hit.kind]}/${encodeURIComponent(hit.id)}`;
-
-/** The text with each place it holds the query marked, ignoring case. */
-function Marked({ text, query }: { text: string; query: string }) {
-  const needle = query.trim().toLowerCase();
-  const lowered = text.toLowerCase();
-  // Lowering some letters changes the length, and then the places found point elsewhere.
-  if (!needle || lowered.length !== text.length) return <>{text}</>;
-  const parts: ReactNode[] = [];
-  let from = 0;
-  for (let at = lowered.indexOf(needle); at !== -1; at = lowered.indexOf(needle, from)) {
-    if (at > from) parts.push(text.slice(from, at));
-    parts.push(<mark key={at}>{text.slice(at, at + needle.length)}</mark>);
-    from = at + needle.length;
-  }
-  parts.push(text.slice(from));
-  return <>{parts}</>;
-}
 
 function Result({ hit, query }: { hit: SearchHit; query: string }) {
   const detail = [hit.context, hit.snippet].filter(Boolean);

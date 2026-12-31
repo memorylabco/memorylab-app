@@ -105,6 +105,38 @@ describe('a note’s connections', () => {
     expect(app.stored(ai.id)).toMatchObject({ ...describedByAi, state: 'removed', _deleted: false });
   });
 
+  it('come back as they were with Undo after a person removes one', async () => {
+    const user = userEvent.setup();
+    const app = connectionsApp();
+    const ai = app.connect({ fromNoteId: 'n1', toNoteId: 'n2', ...describedByAi });
+    app.connect({ fromNoteId: 'n1', toNoteId: 'n3' });
+    app.open('/notes/n1');
+    const before = app.stored(ai.id);
+
+    await user.click(await within(await connections()).findByRole('button', { name: 'Remove connection to Krebs cycle' }));
+    await waitFor(async () => expect(await listed()).toEqual(['ATP synthase']));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    await waitFor(async () => expect(await listed()).toEqual(['ATP synthase', 'Krebs cycle']));
+    expect(app.stored(ai.id)).toEqual({ ...before, updatedAt: expect.any(Number) });
+  });
+
+  it('say when Undo could not bring a removed connection back, which stays removed', async () => {
+    const user = userEvent.setup();
+    const app = connectionsApp();
+    const ai = app.connect({ fromNoteId: 'n1', toNoteId: 'n2', ...describedByAi });
+    app.open('/notes/n1');
+    app.refuseNext('restoreConnection');
+
+    await user.click(await within(await connections()).findByRole('button', { name: 'Remove connection to Krebs cycle' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    expect(await screen.findByText('Memory Lab couldn’t bring the connection back. Try again.')).toBeInTheDocument();
+    expect(app.stored(ai.id)).toMatchObject({ state: 'removed' });
+    const panel = await screen.findByRole('complementary', { name: 'Note details' });
+    expect(within(panel).getByRole('heading', { name: 'Connections · 0' })).toBeInTheDocument();
+  });
+
   it('say when a removal could not be saved, and stay listed', async () => {
     const user = userEvent.setup();
     const app = connectionsApp();
@@ -152,6 +184,21 @@ describe('connecting a note', () => {
     await waitFor(() => expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Krebs, the man']));
   });
 
+  it('finds notes, related by meaning or not, whose titles hold every word typed, in any order', async () => {
+    const user = userEvent.setup();
+    const app = connectionsApp();
+    fakeRelatedNotes(app.firebase, () => ['n2', 'n4']);
+    app.note({ id: 'n5', title: 'The cycle Krebs found' });
+    app.open('/notes/n1');
+
+    const picker = await openPicker(user);
+    await waitFor(() => expect(offered(picker, 'Related by meaning')).toEqual(['Krebs cycle', 'Glycolysis']));
+    await user.type(within(picker).getByRole('combobox', { name: 'Find a note' }), 'cycle krebs');
+
+    await waitFor(() => expect(offered(picker, 'Notes')).toEqual(['The cycle Krebs found']));
+    expect(offered(picker, 'Related by meaning')).toEqual(['Krebs cycle']);
+  });
+
   it('connects again a pair whose connection was removed', async () => {
     const user = userEvent.setup();
     const app = connectionsApp();
@@ -183,6 +230,22 @@ describe('connecting a note', () => {
 
     await waitFor(() => expect(within(picker).getByText('No notes match')).toBeInTheDocument());
     expect(storedConnections(app.db, app.userId)).toEqual([]);
+  });
+
+  it('says there is no other note to connect, before anything is typed, when every other note is connected', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    fakeRelatedNotes(app.firebase, () => []);
+    app.note({ id: 'n1', title: 'Mitochondria' });
+    app.note({ id: 'n2', title: 'Krebs cycle' });
+    saveConnection(app.db, app.userId, { fromNoteId: 'n1', toNoteId: 'n2', ...describedByAi });
+    app.open('/notes/n1');
+
+    const picker = await openPicker(user);
+
+    expect(await within(picker).findByText('No other notes to connect.')).toBeInTheDocument();
+    await user.type(within(picker).getByRole('combobox', { name: 'Find a note' }), 'azzz');
+    expect(await within(picker).findByText('No notes match')).toBeInTheDocument();
   });
 
   it('asks for related notes other than those connected, when opened before they are read', async () => {

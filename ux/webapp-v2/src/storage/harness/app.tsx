@@ -28,6 +28,7 @@ const storage = startStorage({
           contentApiUrl,
           everyMs: Number(params.get('syncEveryMs')) || undefined,
           lastRequestWaitMs: Number(params.get('lastRequestWaitMs')) || undefined,
+          failingAfterMs: Number(params.get('failingAfterMs')) || undefined,
         },
       }
     : {}),

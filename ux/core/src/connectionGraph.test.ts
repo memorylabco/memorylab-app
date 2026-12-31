@@ -119,6 +119,13 @@ describe('connectionGraph', () => {
     expect(shown(graph)).toEqual({ 'Krebs cycle': ['Mitochondria'], Mitochondria: ['Krebs cycle'] });
   });
 
+  it('finds notes whose titles hold every word searched for, in any order, with either apostrophe', () => {
+    const notes = [note('memory', { title: 'Working memory' }), note('hours', { title: 'Working hours' }), note('cell', { title: 'The cell’s wall' })];
+
+    expect(shown(connectionGraph({ notes, connections: [] }, { ...everything, search: 'memory working' }))).toEqual({ 'Working memory': [] });
+    expect(shown(connectionGraph({ notes, connections: [] }, { ...everything, search: "wall cell's" }))).toEqual({ 'The cell’s wall': [] });
+  });
+
   it('lists the titles each note is linked to in order', () => {
     const graph = connectionGraph(
       {

@@ -1,5 +1,7 @@
 import {
+  gapNames,
   isRevising,
+  namesTitle,
   ratingGaps,
   relateQuestion,
   reviewStreak,
@@ -21,7 +23,6 @@ import { EditPanel } from './EditPanel';
 import { Formatted } from './Formatted';
 import {
   deckSession,
-  gapLabel,
   givenSession,
   minutesFor,
   notes,
@@ -287,7 +288,7 @@ function SessionRun({ cards: initialCards, asked: initialAsked, deckTitles, sett
         </Link>
         <div className="session-progress">
           <div className="session-progress-labels">
-            <span>{`${done ? total : position} of ${total}`}</span>
+            <span className="session-count">{`${done ? total : position} of ${total}`}</span>
             {sessionDecks && <span className="session-decks">{sessionDecks}</span>}
           </div>
           <div
@@ -344,7 +345,7 @@ function SessionRun({ cards: initialCards, asked: initialAsked, deckTitles, sett
             </p>
           </div>
         ) : (
-          <SessionComplete tally={tally} comingBack={comingBack} startedAt={startedAt} forgotButton={settings.forgotButton} />
+          <SessionComplete tally={tally} comingBack={comingBack} startedAt={startedAt} today={today} forgotButton={settings.forgotButton} />
         )}
       </main>
       {editing && (
@@ -394,6 +395,7 @@ function RatingButtons({
   onRate: (rating: ReviewRating) => void;
 }) {
   const gaps = ratingGaps(note.reviewData, settings, today);
+  const names = gapNames(Object.fromEntries(offered.map((rating) => [rating, gaps[rating]])));
   return (
     <div className="session-ratings" style={{ gridTemplateColumns: `repeat(${offered.length}, minmax(0, 1fr))` }}>
       {offered.map((rating, at) => (
@@ -407,7 +409,7 @@ function RatingButtons({
           <span className="session-rating-name">
             {rating} <kbd className="session-kbd">{at + 1}</kbd>
           </span>
-          {isRevising(note) && <span className="session-rating-gap">{gapLabel(gaps[rating])}</span>}
+          {isRevising(note) && <span className="session-rating-gap">{gaps[rating] <= 1 ? 'Tomorrow' : `Next in ${names[rating]}`}</span>}
         </button>
       ))}
     </div>
@@ -491,8 +493,8 @@ function CardView({
         )}
       </div>
 
-      {/* A note asked through a connection is the answer, so its title waits for the answer. */}
-      {(exercise !== 'relate' || revealed) && (
+      {/* The title can be the answer, unless the card asks with it. */}
+      {(revealed || exercise === 'recall' || exercise === 'explain') && (
         <button type="button" className="session-source" onClick={onEdit}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6 3h9l4 4v14H6z" />
@@ -575,11 +577,12 @@ function RelateFace({
   revealed: boolean;
 }) {
   const cue = noteTitle(neighbour);
+  const question = relateQuestion(connection, note.id, cue);
   const reason = connection.reason?.trim();
   return (
     <>
-      <p className="session-cue">{cue}</p>
-      <p className="session-prompt">{relateQuestion(connection, note.id, cue)}</p>
+      {!namesTitle(question, cue) && <p className="session-cue">{cue}</p>}
+      <p className="session-prompt">{question}</p>
       {!revealed && <p className="session-card-hint">Recall the note it asks for, then show it to compare.</p>}
       {revealed && (
         <>
@@ -607,15 +610,18 @@ function SessionComplete({
   tally,
   comingBack,
   startedAt,
+  today,
   forgotButton,
 }: {
   tally: Tally;
   comingBack: Tally;
   startedAt: number;
+  today: Date;
   forgotButton: boolean;
 }) {
   const userId = useAuth().user!.id;
   const dates = useQuery('reviewDates', userId).data;
+  const stillDue = useQuery('notesDueToday', userId, today).data?.length ?? 0;
   const [finishedAt] = useState(() => new Date());
   const revised = tally.Forgot + tally.Hard + tally.Easy;
   const minutes = Math.max(1, Math.round((finishedAt.getTime() - startedAt) / 60_000));
@@ -640,6 +646,7 @@ function SessionComplete({
       <div className="session-complete-text">
         <h1 id="session-complete-title">Session complete</h1>
         <p>{[`${notes(revised)} revised in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`, marked].filter(Boolean).join(' ')}</p>
+        {stillDue > 0 && <p>{`${notes(stillDue)} ${stillDue === 1 ? 'is' : 'are'} still due today.`}</p>}
       </div>
       {streak > 0 && <span className="session-streak">{`${streak}-day streak`}</span>}
       <Link to="/" className="session-home">

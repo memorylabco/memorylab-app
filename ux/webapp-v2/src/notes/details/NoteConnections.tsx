@@ -1,4 +1,4 @@
-import { connectionSentence, fold, RELATION_NAMES } from '@memorylab/core';
+import { connectionSentence, fold, holdsWords, RELATION_NAMES, searchTerms } from '@memorylab/core';
 import { findRelatedNotes, type ConnectionCandidate, type ListedConnection } from '@memorylab/storage';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -8,6 +8,7 @@ import { authorisedFetch } from '../../auth/authorisedFetch';
 import { contentApiUrl } from '../../auth/config';
 import { Combobox } from '../../components/Combobox';
 import { Popover } from '../../components/Popover';
+import { useToast } from '../../components/Toast';
 import { useOnline } from '../../frame/frameData';
 import { titleMatches } from '../../linkPicker/notes';
 import { useQuery, useStorage } from '../../storage/StorageProvider';
@@ -26,6 +27,7 @@ type Props = {
 /** The note's applied connections, each with its type and reason, which a person can remove or add to. */
 export function NoteConnections({ userId, id, title, onFailed }: Props) {
   const storage = useStorage();
+  const removeConnection = useRemoveConnection(userId);
   const { data: listed } = useQuery('listedConnections', userId, id);
   const [open, setOpen] = useState(false);
 
@@ -49,7 +51,7 @@ export function NoteConnections({ userId, id, title, onFailed }: Props) {
             key={connection.id}
             connection={connection}
             title={title}
-            onRemove={() => write(storage.write('removeConnection', userId, connection.id))}
+            onRemove={() => write(removeConnection(connection))}
           />
         ))}
       </ul>
@@ -68,6 +70,27 @@ export function NoteConnections({ userId, id, title, onFailed }: Props) {
       </Popover>
     </section>
   );
+}
+
+/** Removes a connection and offers Undo, which puts it back as it was. Resolves once it is removed. */
+export function useRemoveConnection(userId: string) {
+  const storage = useStorage();
+  const toast = useToast();
+  const restore = (id: string) =>
+    storage
+      .write('restoreConnection', userId, id)
+      .catch(() => toast.show({ title: 'Memory Lab couldn’t bring the connection back. Try again.' }));
+  return (connection: { id: string; title: string }) =>
+    storage.write('removeConnection', userId, connection.id).then(() =>
+      toast.show({
+        title: (
+          <>
+            Removed the connection to <strong>{connection.title}</strong>
+          </>
+        ),
+        action: { label: 'Undo', onClick: () => void restore(connection.id) },
+      }),
+    );
 }
 
 /** A connection to open the note at its other end from, and to remove; `title` is the note at this end. */
@@ -152,14 +175,18 @@ function Candidates({
   );
   const { data: notes } = useQuery('allNotes', userId);
   const { data: byMeaning } = useQuery('connectionCandidates', userId, id, related);
-  const wanted = fold(query.trim());
-  const meaning = (byMeaning ?? []).filter((note) => fold(note.title).includes(wanted));
+  const terms = searchTerms(query, fold);
+  const meaning = (byMeaning ?? []).filter((note) => holdsWords(fold(note.title), terms));
   const shown = new Set(meaning.map((note) => note.id));
   const matches = notes ? titleMatches(notes, query, BY_TITLE + (listed?.length ?? 0) + 1 + shown.size).map((note) => note.id) : [];
   const { data: byTitle } = useQuery('connectionCandidates', userId, id, matches);
   // Until the matches are read, the last read is of what was typed before.
   const current = new Set(matches);
   const titled = (byTitle ?? []).filter((note) => current.has(note.id) && !shown.has(note.id)).slice(0, BY_TITLE);
+
+  const linked = new Set([id, ...(listed ?? []).map((connection) => connection.noteId)]);
+  // The matches are read before the notes they name, so a match still to show isn't none.
+  const none = notes !== undefined && listed !== undefined && matches.every((match) => linked.has(match));
 
   return (
     <Combobox
@@ -176,7 +203,7 @@ function Candidates({
       filter={null}
       query={query}
       onQueryChange={setQuery}
-      empty="No notes match"
+      empty={none && (query.trim() ? 'No notes match' : 'No other notes to connect.')}
       onChoose={onChoose}
     />
   );

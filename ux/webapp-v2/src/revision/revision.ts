@@ -120,17 +120,6 @@ export function clozeParts(text: string): ClozePart[] {
   return parts;
 }
 
-export function gapLabel(days: number) {
-  if (days <= 1) return 'Tomorrow';
-  if (days < 30) return `Next in ${days} days`;
-  if (days < 365) {
-    const months = Math.round(days / 30);
-    return `Next in ${months} ${months === 1 ? 'month' : 'months'}`;
-  }
-  const years = Math.round(days / 365);
-  return `Next in ${years} ${years === 1 ? 'year' : 'years'}`;
-}
-
 export function notes(count: number) {
   return `${count} ${count === 1 ? 'note' : 'notes'}`;
 }

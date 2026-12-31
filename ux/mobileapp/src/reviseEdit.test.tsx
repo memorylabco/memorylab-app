@@ -379,6 +379,7 @@ describe('a plain note', () => {
     await waitFor(() => expect(screen.getByRole('header', { name: 'Mitochondria, the powerhouse' })).toBeVisible());
     await press('More options');
     await press('Show as flashcard');
+    await press('Show answer');
 
     expect(screen.getByTestId('note-title')).toHaveTextContent('Mitochondria, the powerhouse');
   });

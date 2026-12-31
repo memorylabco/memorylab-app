@@ -7,6 +7,8 @@ export * from './connectionGraph';
 export { mergedNote, mergedNotes, sameWriting, type MergedNote } from './merges';
 export { fold } from './fold';
 export { placeNames, type NoteToName, type PlacedName } from './graphNames';
+export * from './search';
+export { gapNames } from './gapNames';
 export * from './graphScene';
 export type { ContentDocument } from './contentDocument';
 export type { Checkpoint, PullResponse, SyncStatus } from './syncModels';

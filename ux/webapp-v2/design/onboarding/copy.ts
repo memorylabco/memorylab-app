@@ -13,7 +13,7 @@ const connectNew: Feature = {
 const reviseNew: Feature = {
   icon: 'revise',
   title: 'Revision that sticks',
-  text: 'Each note comes back just before you’d forget it, timed by FSRS. You recall it, explain it, or say how it connects to another.',
+  text: 'Each note comes back just before you’d forget it. You recall it, explain it, or say how it connects to another.',
 };
 
 const connectExisting: Feature = {
@@ -40,6 +40,7 @@ export const copy = {
   // The phone's sign-in line today is “Write notes, turn them into cards, and revise them at the right time.”
   phoneSignIn: 'Write down what you learn. Memory Lab connects it, and brings it back before you forget it.',
   skip: 'Skip setup',
+  back: 'Back',
 
   phoneApp: { title: 'On your phone too.', text: 'Capture by voice and revise anywhere. Everything syncs.' },
 

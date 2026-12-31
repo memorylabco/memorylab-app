@@ -469,6 +469,50 @@ describe('the approval card', () => {
       actions: [{ label: 'VMs ...and 1 more', payload: { notes: 'VMs ...and 1 more', deckTitle: 'New deck' }, before: { deckTitle: 'Old deck' } }],
     });
   });
+
+  it('lists every note moved, with the deck each one leaves', async () => {
+    const from = seedDeck('Old deck');
+    const to = seedDeck('New deck');
+    const noteIds = ['A', 'B', 'C', 'D', 'E', 'F'].map((title) => seedNote({ title, topicId: from }));
+
+    const review = await proposal(await startThread(), 'move_note', { noteIds: [...noteIds, seedNote({ title: 'Loose' }), 'missing'], deckId: to });
+
+    expect(actionsOf(review)[0]!.payload!.list).toEqual([
+      ...['A', 'B', 'C', 'D', 'E', 'F'].map((title) => ({ title, deckTitle: 'Old deck' })),
+      { title: 'Loose' },
+      { title: 'Note missing (not found)' },
+    ]);
+  });
+
+  it('marks a note already in the deck it moves to, and not one in another deck of the same name', async () => {
+    const from = seedDeck('Week 1');
+    const to = seedDeck('Week 1');
+    const noteIds = [seedNote({ title: 'Moves', topicId: from }), seedNote({ title: 'Stays', topicId: to })];
+
+    const review = await proposal(await startThread(), 'move_note', { noteIds, deckId: to });
+
+    expect(actionsOf(review)[0]!.payload!.list).toEqual([
+      { title: 'Moves', deckTitle: 'Week 1' },
+      { title: 'Stays', deckTitle: 'Week 1', stays: true },
+    ]);
+  });
+
+  it('lists every note a bulk change makes', async () => {
+    const titles = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const noteIds = titles.map((title) => seedNote({ title }));
+
+    const review = await proposal(await startThread(), 'bulk_update_notes', { noteIds, addTags: ['cloud'] });
+
+    expect(actionsOf(review)[0]!.payload!.list).toEqual(titles.map((title) => ({ title })));
+  });
+
+  it('shows the text of a note it would delete', async () => {
+    const id = seedNote({ title: 'VMs', content: 'Virtual machines.' });
+
+    const review = await proposal(await startThread(), 'delete_note', { id });
+
+    expect(actionsOf(review)[0]).toMatchObject({ payload: { id }, before: { content: 'Virtual machines.' } });
+  });
 });
 
 describe("the approval card for another user's note", () => {
@@ -494,6 +538,33 @@ describe("the approval card for another user's note", () => {
     expect(review).not.toContain('Theirs');
     expect(review).not.toContain('Their old deck');
     expect(review).not.toContain('Their deck');
+  });
+});
+
+describe('update_note through the approval step', () => {
+  async function approveEdited(args: Record<string, unknown>, edits: Record<string, unknown>) {
+    const threadId = await startThread();
+    const [action] = actionsOf(await proposal(threadId, 'update_note', args));
+    reply('/ai/completion/stream', streamReply({ content: 'Updated.' }));
+    await agent.resume(threadId, { approvedActions: [{ ...action!, payload: { ...action!.payload, ...edits } }] });
+  }
+
+  it('writes the title and text the user edited before approving', async () => {
+    const id = seedNote({ title: 'VMs', content: 'Old text.' });
+
+    await approveEdited({ id, content: 'Proposed text.' }, { title: 'Virtual machines', content: 'Edited text.' });
+
+    expect(stored(id)).toMatchObject({ title: 'Virtual machines', content: 'Edited text.' });
+  });
+
+  it('writes to the note reviewed, whatever id the approval carries', async () => {
+    const id = seedNote({ title: 'VMs', content: 'Old text.' });
+    const other = seedNote({ title: 'Disks', content: 'Storage.' });
+
+    await approveEdited({ id, content: 'Proposed text.' }, { id: other });
+
+    expect(stored(id)).toMatchObject({ content: 'Proposed text.' });
+    expect(stored(other)).toMatchObject({ content: 'Storage.' });
   });
 });
 

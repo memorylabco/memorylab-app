@@ -33,7 +33,7 @@ describe('the deck picker', () => {
 
     await picker();
     expect(screen.getByRole('navigation', { name: 'Main', hidden: true })).toBeInTheDocument();
-    expect(summary()).toHaveTextContent('3 notes');
+    expect(summary()).toHaveTextContent(/^3 notes\s*About 2 min$/);
     expect(deckBox(/Cell Biology/)).toBeChecked();
     expect(deckBox(/Spanish verbs/)).toBeChecked();
     expect(deckBox(/Genetics/)).toBeDisabled();
@@ -113,7 +113,6 @@ describe('the deck picker', () => {
     const first = app.open('/revision');
 
     await picker();
-    expect(summary()).toHaveTextContent('10 notes');
     await user.click(screen.getByRole('button', { name: /^Start/ }));
     expect(await progress()).toHaveTextContent('1 of 10');
     first.unmount();
@@ -121,9 +120,22 @@ describe('the deck picker', () => {
     app.settings({ revisionNotesCount: 5 });
     app.open('/revision');
     await picker();
-    expect(summary()).toHaveTextContent('5 notes');
     await user.click(screen.getByRole('button', { name: /^Start/ }));
     expect(await progress()).toHaveTextContent('1 of 5');
+  });
+
+  it('says how many of the notes due in the ticked decks the session takes, and that the rest wait', async () => {
+    const user = userEvent.setup();
+    const { app } = library();
+    app.settings({ revisionNotesCount: 2 });
+    app.open('/revision');
+
+    await picker();
+    expect(summary()).toHaveTextContent('2 of 3 notes');
+    expect(summary()).toHaveTextContent('The rest wait for your next session.');
+
+    await user.click(deckBox(/Spanish verbs/));
+    expect(summary()).toHaveTextContent(/^2 notes\s*About 1 min$/);
   });
 
   it('starts on Enter', async () => {

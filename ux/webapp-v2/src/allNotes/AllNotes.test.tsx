@@ -117,6 +117,24 @@ describe('All notes', () => {
 
     await waitFor(async () => expect(await rowTitles()).toEqual(['Sleep', 'Mitochondria']));
   });
+
+  it('keeps the notes that hold every word typed in Filter notes, in any order, with either apostrophe', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    noteAt(app, at(1), { title: 'Working memory', content: 'A few seconds.' });
+    noteAt(app, at(2), { title: 'Memory', content: 'Baddeley’s working model.' });
+    noteAt(app, at(3), { title: 'Working hours', content: 'Nine to five.' });
+    app.open('/notes');
+    await table();
+    const filter = screen.getByRole('searchbox', { name: 'Filter notes' });
+
+    await user.type(filter, 'memory working');
+    await waitFor(async () => expect(await rowTitles()).toEqual(['Memory', 'Working memory']));
+
+    await user.clear(filter);
+    await user.type(filter, "baddeley's");
+    await waitFor(async () => expect(await rowTitles()).toEqual(['Memory']));
+  });
 });
 
 describe('All notes with nothing to list', () => {
@@ -138,6 +156,7 @@ describe('All notes with nothing to list', () => {
 
     await tab(none);
     expect(await message()).toEqual(['Nothing matches “#exam”']);
+    expect(await table()).toHaveAttribute('aria-rowcount', String(within(await table()).getAllByRole('row').length));
   });
 
   it.each([

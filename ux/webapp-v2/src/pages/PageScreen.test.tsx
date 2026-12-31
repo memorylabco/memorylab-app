@@ -9,6 +9,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AuthProvider } from '../auth/AuthProvider';
+import { ToastProvider } from '../components/Toast';
 import { routes } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { putCaretAtEnd } from '../test/caret';
@@ -47,9 +48,11 @@ function openApp(url: string, pages: Seed = {}) {
   const view = render(
     <StrictMode>
       <StorageProvider storage={storage}>
-        <AuthProvider services={testAuthServices(firebase)}>
-          <RouterProvider router={router} />
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider services={testAuthServices(firebase)}>
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </ToastProvider>
       </StorageProvider>
     </StrictMode>,
   );
@@ -140,6 +143,17 @@ describe('a page', () => {
 
     expect(app.sent.filter((write) => write.name === 'savePageText')).toEqual([]);
     expect(app.page('p1')?.content).toEqual(list);
+  });
+
+  it('saves its title as one line, going to the start of the text on Enter', async () => {
+    const app = openApp('/pages/p1', { p1: { title: 'Week 3', content: doc(paragraph('ATP')) } });
+    const user = userEvent.setup();
+
+    await user.click(await title());
+    await user.paste(':\nEnergy');
+    await user.keyboard('{Enter}Makes ');
+
+    await waitFor(() => expect(app.page('p1')).toMatchObject({ title: 'Week 3: Energy', content: doc(paragraph('Makes ATP')) }), saved);
   });
 
   it('keeps its topicId and its parent when it saves', async () => {
@@ -355,6 +369,60 @@ describe('archiving and deleting a page', () => {
     await waitFor(() => expect(app.path()).toBe('/pages/thesis'));
     for (const id of ['week-3', 'questions', 'mitchell', 'figures']) expect(app.row(id)?.deleted, id).toBe(true);
     expect(app.row('thesis')?.deleted).toBe(false);
+  });
+});
+
+describe('an archived page', () => {
+  it('says it is archived, and offers Restore in place of Archive page', async () => {
+    openApp('/pages/mitchell', family);
+
+    expect(await screen.findByText('This page is archived.')).toBeInTheDocument();
+    expect(main().getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+    await openOptions();
+    expect(await screen.findByRole('menuitem', { name: /^Restore page/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /^Archive page/ })).not.toBeInTheDocument();
+  });
+
+  it('is restored with its sub-pages by Restore, and stays open', async () => {
+    const app = openApp('/pages/mitchell', family);
+    const user = userEvent.setup();
+    await screen.findByText('This page is archived.');
+
+    await user.click(main().getByRole('button', { name: 'Restore' }));
+
+    await waitFor(() => expect(app.row('mitchell')?.archived).toBe(false));
+    expect(app.row('figures')?.archived).toBe(false);
+    await waitFor(() => expect(screen.queryByText('This page is archived.')).not.toBeInTheDocument());
+    expect(app.path()).toBe('/pages/mitchell');
+  });
+
+  it('is restored by Restore page in its options', async () => {
+    const app = openApp('/pages/mitchell', family);
+    const user = await openOptions();
+
+    await user.click(await screen.findByRole('menuitem', { name: /^Restore page/ }));
+
+    await waitFor(() => expect(app.row('mitchell')?.archived).toBe(false));
+    expect(app.path()).toBe('/pages/mitchell');
+  });
+
+  it('says so when it could not be restored, and stays archived', async () => {
+    const app = openApp('/pages/mitchell', family);
+    const user = userEvent.setup();
+    await screen.findByText('This page is archived.');
+    app.refuseNext('unarchivePage');
+
+    await user.click(main().getByRole('button', { name: 'Restore' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This page couldn’t be restored.');
+    expect(app.row('mitchell')?.archived).toBe(true);
+  });
+
+  it('is not said of a page that is not archived', async () => {
+    openApp('/pages/week-3', family);
+    await editor();
+
+    expect(screen.queryByText('This page is archived.')).not.toBeInTheDocument();
   });
 });
 

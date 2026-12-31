@@ -14,9 +14,11 @@ import { CheckIcon, PageIcon, PlusIcon } from '../components/icons';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
 import { showDocument } from '../editor/noteMarkdown';
 import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameData';
+import { ArchivedNotice } from '../notes/ArchivedNotice';
 import { ConflictNotice } from '../notes/ConflictNotice';
 import { AfterDrafts, type AdoptedDraft } from '../notes/drafts';
 import { statusLabel, Toolbar } from '../notes/NoteScreen';
+import { TitleField } from '../notes/TitleField';
 import { useNoteSaver, type NoteText } from '../notes/useNoteSaver';
 import type { CallResult } from '../storage/calls';
 import { useQuery, useStorage } from '../storage/StorageProvider';
@@ -254,7 +256,9 @@ function PageForm({
     setDialog(null);
     attempt(() => storage.write('movePage', userId, id, target || null), () => undefined, 'This page couldn’t be moved.');
   };
+  const archived = page?.isArchived === true;
   const archive = () => attempt(() => storage.write('archivePage', userId, id), leave, 'This page couldn’t be archived.');
+  const restore = () => attempt(() => storage.write('unarchivePage', userId, id), () => undefined, 'This page couldn’t be restored.');
   const remove = () => {
     setDialog(null);
     attempt(() => storage.write('deletePage', userId, id), leave, 'This page couldn’t be deleted.');
@@ -267,29 +271,26 @@ function PageForm({
     <div className="note-screen page-screen">
       <div className="note-column">
         <div className="page-head">
-          <div className="page-heading">
-            <span className="page-meta">
-              {parent && (
-                <>
-                  In <Link to={`/pages/${parent.id}`}>{parent.title}</Link>
-                  {meta && ' · '}
-                </>
-              )}
-              {meta}
-            </span>
-            <input
-              className="note-title page-title"
-              type="text"
-              aria-label="Page title"
-              placeholder="Untitled"
-              value={title}
-              onChange={(event) => {
-                titleRef.current = event.target.value;
-                setTitle(event.target.value);
-                changed();
-              }}
-            />
-          </div>
+          <span className="page-meta">
+            {parent && (
+              <>
+                In <Link to={`/pages/${parent.id}`}>{parent.title}</Link>
+                {meta && ' · '}
+              </>
+            )}
+            {meta}
+          </span>
+          <TitleField
+            label="Page title"
+            placeholder="Untitled"
+            value={title}
+            onChange={(next) => {
+              titleRef.current = next;
+              setTitle(next);
+              changed();
+            }}
+            editor={editor}
+          />
           {page ? (
             <Link to={`/pages/${id}/new`} className="ml-button" data-variant="secondary" data-size="md">
               <PlusIcon size={16} strokeWidth="2.4" />
@@ -313,10 +314,12 @@ function PageForm({
             </MenuItem>
             <MenuItem onClick={() => setDialog('move')}>Move to…</MenuItem>
             <MenuSeparator />
-            <MenuItem onClick={archive}>
+            <MenuItem onClick={archived ? restore : archive}>
               <span className="page-option">
-                Archive page
-                <span className="page-option-detail">Its sub-pages are archived with it.</span>
+                {archived ? 'Restore page' : 'Archive page'}
+                <span className="page-option-detail">
+                  {archived ? 'Its sub-pages are restored with it.' : 'Its sub-pages are archived with it.'}
+                </span>
               </span>
             </MenuItem>
             <MenuItem danger onClick={() => setDialog('delete')}>
@@ -324,6 +327,8 @@ function PageForm({
             </MenuItem>
           </Menu>
         </div>
+
+        {archived && <ArchivedNotice onRestore={restore}>This page is archived.</ArchivedNotice>}
 
         {failure && (
           <p role="alert" className="page-failure">

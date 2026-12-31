@@ -43,11 +43,12 @@ export function saveText(
 type Entry = { key: string; userId: string; noteId: string; tab: string };
 
 const prefix = 'memorylab-draft/';
-const tab = crypto.randomUUID();
+export const tab = crypto.randomUUID();
 const tabLock = (id: string) => `memorylab-tab/${id}`;
-const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+export const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
 
-let client: string | undefined;
+/** The lock manager's id for this page, once known. */
+export let client: string | undefined;
 
 // Held for the page's life, so another tab can tell this one's drafts were left behind. A tab restoring them holds
 // it too, so only the page's own client holding it means the page is open.
@@ -57,6 +58,12 @@ void locks?.request(tabLock(tab), () => {
   });
   return new Promise<void>(() => {});
 });
+
+/** Whether the page that wrote a draft is open, given the locks held: another tab restoring its drafts holds its lock too. */
+export function isOpen(held: LockInfo[], owner: string, ownerClient: string | undefined) {
+  const holder = held.find((lock) => lock.name === tabLock(owner));
+  return holder !== undefined && (!ownerClient || !holder.clientId || holder.clientId === ownerClient);
+}
 
 const keyOf = (userId: string, noteId: string, owner: string) =>
   `${prefix}${encodeURIComponent(userId)}/${encodeURIComponent(noteId)}/${owner}`;
@@ -69,7 +76,7 @@ function parse(key: string | null): Entry | undefined {
 }
 
 // localStorage throws where site data is blocked, and an edit then has only its save.
-function attempt<T>(run: () => T): T | undefined {
+export function attempt<T>(run: () => T): T | undefined {
   try {
     return run();
   } catch {
@@ -173,8 +180,7 @@ export async function restoreDrafts(storage: Storage, userId: string, noteId?: s
   if (locks && owners.size > 0) {
     const { held = [] } = await locks.query();
     for (const [owner, ownerClient] of owners) {
-      const holder = held.find((lock) => lock.name === tabLock(owner));
-      if (holder && (!ownerClient || !holder.clientId || holder.clientId === ownerClient)) watch(storage, owner, userId);
+      if (isOpen(held, owner, ownerClient)) watch(storage, owner, userId);
       else waits.push(afterTab(storage, owner, userId, noteId));
     }
   }
