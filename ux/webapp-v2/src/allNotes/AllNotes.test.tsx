@@ -93,6 +93,24 @@ describe('All notes', () => {
     expect(rows[2]!.querySelector('.all-notes-swatch')).toHaveStyle({ backgroundColor: '#9CC3A3' });
   });
 
+  it('previews each note as its own screen shows it, wherever the preview is cut', async () => {
+    const app = revisionApp();
+    const id = 'f7a3b2c1-4a5b-4c6d-8e9f-123456789abc';
+    noteAt(app, at(5), { title: 'Pasted', content: '\\- bullet\\_b with snake\\_case\n\n\\# x is a hash\n\n4 \\= 24\n\n\\<b>tags\\</b>' });
+    noteAt(app, at(4), { title: 'Unmarked', content: 'snake_case in *a* word' });
+    noteAt(app, at(3), { title: 'Cut in an id', content: `${'word '.repeat(45)}[[${id}|Glycolysis]]` });
+    noteAt(app, at(2), { title: 'Cut in a name', content: `${'word '.repeat(38)}[[${id}|Glycolysis and the rest of respiration]]` });
+    app.open('/notes');
+    await table();
+
+    const preview = (title: string) =>
+      screen.getByRole('checkbox', { name: `Select ${title}` }).closest('tr')!.querySelector('.all-notes-snippet')!.textContent;
+    expect(preview('Pasted')).toBe('- bullet_b with snake_case # x is a hash 4 = 24 <b>tags</b>');
+    expect(preview('Unmarked')).toBe('snake_case in a word');
+    expect(preview('Cut in an id')).toBe('word '.repeat(45).trim());
+    expect(preview('Cut in a name')).toMatch(/word Glyco[a-z ]*$/);
+  });
+
   it('opens a note from its title', async () => {
     const user = userEvent.setup();
     const app = revisionApp();

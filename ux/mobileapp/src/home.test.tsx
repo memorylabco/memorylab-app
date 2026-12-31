@@ -86,6 +86,20 @@ test('Home greets the user with the date and how many notes are due across how m
   expect(within(todaysRevision()).getByText('3 decks')).toBeVisible();
 });
 
+test('with no notes, Home asks for a first note and opens where + does', async () => {
+  deck('cells', 'Cell Biology');
+
+  await openHome();
+
+  const revision = screen.getByLabelText('Today’s revision');
+  expect(within(revision).getByText('Write your first note')).toBeVisible();
+  expect(within(revision).queryByText('notes due')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Start revision' })).toBeNull();
+  await fireEvent.press(within(revision).getByRole('button', { name: 'Write a note' }));
+
+  expect(screen).toHavePathname('/study-ai');
+});
+
 test.each([
   ['00:30', 'Good morning'],
   ['11:59', 'Good morning'],

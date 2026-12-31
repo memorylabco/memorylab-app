@@ -302,3 +302,27 @@ test('signing in again after signing out syncs the account back and takes its ed
   await again.write('createNote', 'alice', 'n2', verbs);
   await expect.poll(() => !!api.server.get('n2')).toBe(true);
 });
+
+for (const offline of [true, false]) {
+  test(`the sign-out warning ${offline ? 'offline' : 'online'} has its three buttons on one row in a 1280 px window`, async ({ api, tabs }) => {
+    const a = await signedIn(tabs, '/settings');
+    await a.page.setViewportSize({ width: 1280, height: 800 });
+    api.offline = true;
+    await a.write('createNote', 'alice', 'n1', verbs);
+    await a.write('createNote', 'alice', 'n2', { ...verbs, title: 'Nouns' });
+    await expect.poll(() => a.unsent()).toBe(2);
+    if (offline) await a.page.context().setOffline(true);
+
+    await a.page.getByRole('button', { name: 'Sign out' }).click();
+
+    const dialog = a.page.getByRole('alertdialog');
+    await expect(dialog.getByRole('button')).toHaveCount(3);
+    // Measured at once, in the app's fonts, once the dialog has finished opening.
+    const tops = await dialog.evaluate(async (element) => {
+      await document.fonts.ready;
+      await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
+      return [...element.querySelectorAll('button')].map((button) => Math.round(button.getBoundingClientRect().top));
+    });
+    expect(new Set(tops).size).toBe(1);
+  });
+}

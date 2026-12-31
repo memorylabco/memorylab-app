@@ -1,5 +1,7 @@
+import { plainText } from '@memorylab/core';
+
 import { whenCaptured } from '../home/homeData';
-import type { NoteRow, NotesList } from './notesList';
+import { openingLength, type NoteRow, type NotesList } from './notesList';
 
 export const filters = ['all', 'ungrouped', 'due', 'no-cards'] as const;
 export type Filter = (typeof filters)[number];
@@ -17,7 +19,8 @@ export const filterFrom = (param: string | null): Filter =>
 export type ListedNote = {
   id: string;
   title: string;
-  snippet: string;
+  /** The start of the note's markdown, for `previewOf` to turn into text for the rows drawn. */
+  opening: unknown;
   /** Undefined when the note's deck id names no deck. */
   deck?: { title: string; color?: string };
   kinds: string;
@@ -30,18 +33,9 @@ export type NotesView = { notes: ListedNote[]; counts: Record<Filter, number>; t
 
 const titled = (title: unknown, fallback: string) => (typeof title === 'string' && title.trim() ? title : fallback);
 
-/** One line of the note's text, without its markdown. */
-export function snippetOf(markdown: unknown): string {
-  if (typeof markdown !== 'string') return '';
-  return markdown
-    .replace(/\[\[[^\]|]+\|([^\]]+)\]\]/g, '$1')
-    .replace(/\[\[([^\]]+)\]\]/g, '$1')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
-    .replace(/[*_~`]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+/** One line of the note's text, from the start of its markdown. */
+export const previewOf = (opening: unknown) =>
+  typeof opening === 'string' ? plainText(opening, { cut: opening.length >= openingLength }).replace(/\s+/g, ' ').trim() : '';
 
 function kindsOf(note: NoteRow): string {
   const kinds = [note.flashcard ? 'Flashcard' : '', note.cloze ? 'Cloze' : ''].filter(Boolean);
@@ -62,7 +56,7 @@ export function notesView(list: NotesList, now: Date, matching?: ReadonlySet<str
     return {
       id: note.id,
       title: titled(note.title, 'Untitled note'),
-      snippet: snippetOf(note.opening),
+      opening: note.opening,
       deck: deck && {
         title: titled(deck.title, 'Untitled deck'),
         ...(typeof deck.color === 'string' ? { color: deck.color } : {}),

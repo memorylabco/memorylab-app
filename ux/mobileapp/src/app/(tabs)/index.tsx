@@ -10,10 +10,11 @@ import type { Database } from '@memorylab/storage';
 import { FlameIcon, LogoMark, SearchIcon } from '@/components/icons';
 import { phoneTabBarHeight } from '@/components/TabBar';
 import { plural } from '@/decks/library';
-import { greeting, longDate, readHome, weekFromMonday, type HomeDeck } from '@/home/home';
+import { firstNoteText, greeting, longDate, readHome, weekFromMonday, type HomeDeck } from '@/home/home';
 import { LatestCaptureCard } from '@/home/LatestCaptureCard';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
+import { useNewNote } from '@/studyAi/newNote';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 
 export default function HomeScreen() {
@@ -68,6 +69,7 @@ export default function HomeScreen() {
         </View>
 
         <TodaysRevision
+          noNotes={home.notes === 0}
           due={home.due}
           decks={home.dueDecks}
           streak={home.streak}
@@ -110,6 +112,7 @@ export default function HomeScreen() {
 }
 
 function TodaysRevision({
+  noNotes,
   due,
   decks,
   streak,
@@ -117,6 +120,7 @@ function TodaysRevision({
   colors,
   onStart,
 }: {
+  noNotes: boolean;
   due: number;
   decks: number;
   streak: number;
@@ -124,21 +128,34 @@ function TodaysRevision({
   colors: Colors;
   onStart: () => void;
 }) {
+  const newNote = useNewNote();
   const dueLabel = due === 1 ? 'note due' : 'notes due';
   const decksLabel = plural(decks, 'deck');
+  const startLabel = noNotes ? 'Write a note' : 'Start revision';
   return (
     <View
-      accessibilityLabel={`Today’s revision, ${due} ${dueLabel}, ${decksLabel}`}
+      accessibilityLabel={noNotes ? 'Today’s revision' : `Today’s revision, ${due} ${dueLabel}, ${decksLabel}`}
       style={[styles.hero, { backgroundColor: colors.hero, borderColor: colors.heroBorder }]}
     >
       <View style={styles.heroTop}>
         <View style={styles.heroText}>
           <Text style={[styles.overline, { color: colors.onHeroSecondary }]}>Today’s revision</Text>
-          <View style={styles.countRow}>
-            <Text style={[styles.count, { color: colors.onHero }]}>{due}</Text>
-            <Text style={[styles.countLabel, { color: colors.onHero }]}>{dueLabel}</Text>
-          </View>
-          <Text style={[styles.heroDetail, { color: colors.onHeroSecondary }]}>{decksLabel}</Text>
+          {noNotes ? (
+            <>
+              <Text accessibilityRole="header" style={[styles.firstNoteTitle, { color: colors.onHero }]}>
+                Write your first note
+              </Text>
+              <Text style={[styles.heroDetail, { color: colors.onHeroSecondary }]}>{firstNoteText}</Text>
+            </>
+          ) : (
+            <>
+              <View style={styles.countRow}>
+                <Text style={[styles.count, { color: colors.onHero }]}>{due}</Text>
+                <Text style={[styles.countLabel, { color: colors.onHero }]}>{dueLabel}</Text>
+              </View>
+              <Text style={[styles.heroDetail, { color: colors.onHeroSecondary }]}>{decksLabel}</Text>
+            </>
+          )}
         </View>
         {streak > 0 && (
           <View
@@ -158,11 +175,11 @@ function TodaysRevision({
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Start revision"
-        onPress={onStart}
+        accessibilityLabel={startLabel}
+        onPress={noNotes ? newNote : onStart}
         style={[styles.start, { backgroundColor: colors.accent }]}
       >
-        <Text style={[styles.startText, { color: colors.onAccent }]}>Start revision</Text>
+        <Text style={[styles.startText, { color: colors.onAccent }]}>{startLabel}</Text>
         <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.onAccent} strokeWidth={2.2}>
           <Path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
@@ -283,6 +300,12 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 16,
   },
+  firstNoteTitle: {
+    fontFamily: fonts.display,
+    fontSize: 26,
+    lineHeight: 32,
+    letterSpacing: -0.5,
+  },
   heroTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -290,6 +313,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   heroText: {
+    flexShrink: 1,
     gap: 2,
   },
   streak: {
