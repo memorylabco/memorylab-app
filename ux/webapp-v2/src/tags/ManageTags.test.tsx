@@ -183,6 +183,21 @@ describe('Manage tags and the keyboard, away from the open row', () => {
     expect(screen.getByRole('dialog', { name: 'Tags' })).toBeInTheDocument();
   });
 
+  it('cancels removing a tag on Escape after its question is clicked, keeping the window open', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    app.note({ tags: ['exam', 'verbs'] });
+    app.open('/notes');
+    const dialog = await openTags(user);
+    await askToRemove(user, dialog, 'exam');
+
+    await user.click(within(dialog).getByText((_, el) => el?.textContent === 'Remove #exam from 1 note? The notes stay.'));
+    await user.keyboard('{Escape}');
+
+    expect(within(dialog).queryByRole('button', { name: 'Remove tag' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Tags' })).toBeInTheDocument();
+  });
+
   it('puts focus on Cancel when it asks to remove a tag, so Enter takes nothing away', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
