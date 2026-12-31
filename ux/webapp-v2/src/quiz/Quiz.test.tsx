@@ -1,7 +1,7 @@
 import { completionReply, fakeAiEndpoint, finishingReply, streamReply, type AiReply } from '@memorylab/agent/test/fakeAiEndpoint';
 import { initializeReviewData, type ContentDocument } from '@memorylab/core';
 import { documentsToPush, getDocument, reviews, storePull, type Database } from '@memorylab/storage';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -95,7 +95,7 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ce
   const userId = signedInId(firebase);
   ai = fakeAiEndpoint(contentApiUrl, (token) => firebase.verifyIdToken(token)?.id === userId);
   vi.stubGlobal('fetch', ai.fetch);
-  const { db, storage, refuseNextRead } = testStorage();
+  const { db, storage, refuseNext, refuseNextRead } = testStorage();
   seed(db, userId);
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
@@ -109,7 +109,7 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ce
       </StorageProvider>
     </StrictMode>,
   );
-  return { db, userId, router, refuseNextRead };
+  return { db, userId, router, refuseNext, refuseNextRead };
 }
 
 const option = (text: string, correct: boolean, noteId: string, why = '') => ({ text, correct, noteId, why });
@@ -510,6 +510,22 @@ describe('the keyboard', () => {
     expect(field).toHaveValue('More energy. For muscles.');
   });
 
+  it('sends an answer once for a held key, though Study AI couldn’t mark it', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, CRISTAE);
+    ai.reply(COMPLETION, { response: new Response('Overloaded', { status: 500 }), calls: [] });
+    const field = await within(quiz()).findByRole('textbox', { name: 'Your answer' });
+    await user.type(field, 'More energy.');
+
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+    await within(quiz()).findByText(/couldn’t check your answer/);
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true, repeat: true });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(sentWith('quiz-marking')).toHaveLength(1);
+  });
+
   it('tries again with Enter when the questions couldn’t be written', async () => {
     openApp('/decks/cells');
     const user = userEvent.setup();
@@ -583,6 +599,20 @@ describe('leaving a quiz', () => {
     const field = within(quiz()).getByRole('textbox', { name: 'Your answer' });
     expect(field).toHaveValue('More energy.');
     await waitFor(() => expect(field).toHaveFocus());
+  });
+
+  it('asks first from results that couldn’t be saved', async () => {
+    const { refuseNext } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    await questionNumber('Question 1 of 1');
+    refuseNext('createDocument');
+    await user.keyboard('1{Enter}');
+    await within(quiz()).findByText('The quiz couldn’t be saved to Study AI.');
+
+    await user.click(button('Done'));
+
+    expect(await asked()).toHaveTextContent('Your answer won’t be saved.');
   });
 
   it.each(leavings)('closes at once with %s before any answer', async (_, leave) => {

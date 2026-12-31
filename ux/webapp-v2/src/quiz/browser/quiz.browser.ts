@@ -171,6 +171,9 @@ test('a held Enter only answers, the next goes on, and Escape asks before the an
   await expect(page.getByRole('alertdialog', { name: 'End this quiz?' }).getByRole('button', { name: 'Keep going' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(quiz.getByRole('radiogroup', { name: 'Choices' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(quiz.getByText('Press 1–3 to choose')).toBeVisible();
   await page.keyboard.press('2');
   await page.keyboard.press('Enter');
   await expect(quiz.getByRole('heading', { name: /of 2 right/ })).toBeVisible();
