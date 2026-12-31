@@ -50,7 +50,7 @@ export const rules: { title: string; points: string[] }[] = [
     points: [
       'S6 is written in full as the model. The other articles have a title and one line here, and their text is written in the build.',
       'Every old docs address keeps working. create-note goes to Notes, link-notes to [[Links]], revise to Revision, spaced-repetition to When notes come back, flashcards and cloze to Flashcards and cloze cards, revision-reminders to Reminders, topics, decks and tags to Decks, topics and tags, ai-companion to Asking your notes, and progress to the docs’ index. Connections keeps its address.',
-      'The privacy policy and the terms keep their text. Someone should read both against v2 before launch: the terms describe paid plans and don’t mention a phone app.',
+      'The privacy policy and the terms keep their text. Both need reading against v2 before launch. The terms describe paid plans and don’t mention a phone app. The privacy policy describes passwords, which v2 doesn’t have, and says no cookies are used, while the website loads Google Analytics.',
     ],
   },
   {
