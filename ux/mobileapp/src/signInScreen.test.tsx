@@ -43,24 +43,35 @@ const opened = [
   ['the email link screen', '/email-link?oobCode=oob-code-1', 'Sign in'],
 ] as const;
 
-test.each([
-  ['the sign-in screen', '/sign-in', 'Continue with email'],
-  ...opened,
-] as const)('in light mode, the status bar is light on %s', async (_, url, button) => {
-  await renderRouter('./src/app', { initialUrl: url });
+// On iOS each screen gives its own style and React Native's status bar has no say; on Android it is the other way round.
+const statusText = (element: Element) =>
+  Platform.OS === 'ios' ? ancestors(element).find(({ props }) => 'statusBarStyle' in props)?.props.statusBarStyle : statusBar.style;
 
-  await screen.findByRole('button', { name: button });
+describe.each([
+  ['ios', 'light', undefined],
+  ['android', 'light-content', 'dark-content'],
+] as const)('in light mode, on %s', (os, light, following) => {
+  beforeEach(() => jest.replaceProperty(Platform, 'OS', os));
 
-  await waitFor(() => expect(statusBar.style).toBe('light-content'));
-});
+  test.each([
+    ['the sign-in screen', '/sign-in', 'Continue with email'],
+    ...opened,
+  ] as const)('the status bar is light on %s', async (_, url, name) => {
+    await renderRouter('./src/app', { initialUrl: url });
 
-test('after signing in, the status bar follows the theme', async () => {
-  await renderRouter('./src/app');
-  await fireEvent.press(await screen.findByRole('button', { name: 'Continue with Google' }));
+    const button = await screen.findByRole('button', { name });
 
-  expect(await screen.findByRole('header', { name: 'Memory Lab' })).toBeVisible();
+    await waitFor(() => expect(statusText(button)).toBe(light));
+  });
 
-  await waitFor(() => expect(statusBar.style).toBe('dark-content'));
+  test('after signing in, the status bar follows the theme', async () => {
+    await renderRouter('./src/app');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Continue with Google' }));
+
+    const home = await screen.findByRole('header', { name: 'Memory Lab' });
+
+    await waitFor(() => expect(statusText(home)).toBe(following));
+  });
 });
 
 describe.each(opened)('on %s', (_, url, name) => {
