@@ -117,7 +117,8 @@ test('a draft shows all of a long text and the hint of its card before it is sav
     expect(card.getByText(line)).toBeVisible();
     expect(card.getByText(line).props.numberOfLines).toBeUndefined();
   }
-  expect(card.getByText('Hint: Think of air')).toBeVisible();
+  expect(card.getByText('Hint:')).toBeVisible();
+  expect(card.getByText('Think of air')).toBeVisible();
 });
 
 test('a draft with a cloze shows the cloze with its blanks hidden', async () => {
@@ -149,6 +150,20 @@ test('a draft shows the markdown of its text and its card formatted', async () =
   expect(card.getByText('second')).toBeVisible();
   expect(card.getByText('force')).toHaveStyle({ fontStyle: 'italic' });
   expect(card.queryByText(/\*|\||\$/)).toBeNull();
+});
+
+test.each([
+  ['a table', '| A | B |\n| --- | --- |\n| Y | Z |', ['A', 'B', 'Y', 'Z']],
+  ['a nested list', '- A\n  - B', ['•', 'A', '◦', 'B']],
+])('a draft shows a hint that is %s as one', async (_, hint, shown) => {
+  model(() => [{ ...ubiquitous, flashcard: { ...ubiquitous.flashcard, hint } }]);
+  await openStudyAi();
+
+  await send('Add the word ubiquitous');
+
+  const card = await draft('Ubiquitous');
+  expect(card.getByText('Hint:')).toBeVisible();
+  for (const text of shown) expect(card.getByText(text)).toBeVisible();
 });
 
 test('a draft with a cloze that opens a line with a blank keeps it, and its formula', async () => {
