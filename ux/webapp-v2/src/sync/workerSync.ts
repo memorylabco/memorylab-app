@@ -69,7 +69,7 @@ export function workerSync(
     (signal: AbortSignal): Request =>
     async (path, init) => {
       const send = async (refresh: boolean) => {
-        waitFor(requestWaitMs + String(init.body ?? '').length / slowestBytesPerMs);
+        waitFor(requestWaitMs + new TextEncoder().encode(String(init.body ?? '')).length / slowestBytesPerMs);
         const headers = new Headers(init.headers);
         headers.set('X-USER-AUTH', await unlessAborted(host.token(refresh), signal));
         // Firefox otherwise keeps each answer, and the notes in it, on disk past signing out.
