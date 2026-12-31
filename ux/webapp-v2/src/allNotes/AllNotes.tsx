@@ -106,7 +106,7 @@ export function AllNotes({ deckSuggestion, suggestionHint, headerActions }: Prop
             )}
             <NotesTable
               notes={shown}
-              filter={filter}
+              empty={matching.data?.query && typed ? `Nothing matches “${matching.data.query}”` : emptyMessages[filter]}
               picked={picked}
               selectedCount={selected.length}
               toggle={toggle}
@@ -141,7 +141,7 @@ const emptyMessages: Record<Filter, string> = {
 
 function NotesTable({
   notes,
-  filter,
+  empty,
   picked,
   selectedCount,
   toggle,
@@ -149,7 +149,7 @@ function NotesTable({
   deckSuggestion,
 }: {
   notes: ListedNote[];
-  filter: Filter;
+  empty: string;
   picked: ReadonlySet<string>;
   selectedCount: number;
   toggle: (id: string) => void;
@@ -190,7 +190,7 @@ function NotesTable({
           {notes.length === 0 && (
             <tr>
               <td colSpan={5} className="all-notes-empty">
-                {emptyMessages[filter]}
+                {empty}
               </td>
             </tr>
           )}
