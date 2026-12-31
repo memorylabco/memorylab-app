@@ -28,14 +28,15 @@ export const rules: { title: string; points: string[] }[] = [
   {
     title: 'Skipping and leaving',
     points: [
-      '“Skip setup” completes onboarding at once. Without a choice of mode, the account gets Autopilot. No decks are made, and the reminder stays off.',
-      'Each choice is saved when the person moves on. Someone who leaves before the end sees onboarding again on their next open, from its first step, with what they chose already picked.',
+      '“Skip setup” completes onboarding at once. It keeps a mode the person already saved; with none saved, it saves Autopilot. No decks are made, and the reminder stays off.',
+      'Each choice is saved when the person moves on from its screen. Someone who leaves before the end sees onboarding again on their next open, from its first step, with what they saved already picked.',
     ],
   },
   {
     title: 'Autopilot or Copilot',
     points: [
-      'Autopilot is picked when the screen opens, for everyone. The choice covers a new note’s deck and tags only, and only notes made after it: the screen says so.',
+      'The screen opens with the mode saved on an earlier pass through onboarding that wasn’t finished; otherwise with Autopilot, for every account. The choice covers a new note’s deck and tags only, and only notes made after it: the screen says so.',
+      'Onboarding always saves the mode, Autopilot included, because an account with no mode saved reads as Copilot, as the content API reads it today.',
       'The screen also says what never depends on it: AI always connects notes, and always asks before a merge.',
     ],
   },
