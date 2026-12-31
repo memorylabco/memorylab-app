@@ -11,16 +11,18 @@ export type AlertDialogProps = {
   trigger?: ReactElement;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** What takes the focus once it closes, in place of what had it before. */
+  finalFocus?: () => HTMLElement | null;
 };
 
-export function AlertDialog({ title, description, children, actions, trigger, open, onOpenChange }: AlertDialogProps) {
+export function AlertDialog({ title, description, children, actions, trigger, open, onOpenChange, finalFocus }: AlertDialogProps) {
   return (
     <BaseAlertDialog.Root open={open} onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}>
       {trigger && <BaseAlertDialog.Trigger render={trigger} />}
       <BaseAlertDialog.Portal>
         <BaseAlertDialog.Backdrop className="ml-dialog-backdrop" />
         <BaseAlertDialog.Viewport className="ml-dialog-viewport ml-alert-dialog-viewport">
-          <BaseAlertDialog.Popup className="ml-dialog ml-alert-dialog">
+          <BaseAlertDialog.Popup finalFocus={finalFocus} className="ml-dialog ml-alert-dialog">
             <BaseAlertDialog.Title className="ml-alert-dialog-title">{title}</BaseAlertDialog.Title>
             <BaseAlertDialog.Description className="ml-alert-dialog-description">{description}</BaseAlertDialog.Description>
             {children}

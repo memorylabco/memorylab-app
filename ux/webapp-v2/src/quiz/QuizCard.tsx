@@ -1,6 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 
+import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
+import { Button } from '../components/Button';
 import { CloseIcon } from '../components/icons';
 import { useOnline } from '../frame/frameData';
 import { useStorage } from '../storage/StorageProvider';
@@ -104,10 +106,12 @@ function Summary({
   onAskWhy,
   onAgain,
   saveFailed,
+  headingRef,
 }: {
   questions: QuizQuestion[];
   answers: Answer[];
   online: boolean;
+  headingRef: Ref<HTMLHeadingElement>;
   onAskWhy: () => void;
   onAgain: () => void;
   saveFailed: boolean;
@@ -120,7 +124,7 @@ function Summary({
   return (
     <div className="quiz-summary">
       <div className="quiz-summary-head">
-        <h3>{`${right} of ${questions.length} right`}</h3>
+        <h3 ref={headingRef} tabIndex={-1}>{`${right} of ${questions.length} right`}</h3>
         <span>{(strong.length ? `Strong on ${strong.join(' and ')}. ` : '') + gapLine}</span>
       </div>
       {gaps.length > 0 && (
@@ -223,7 +227,15 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   const [recordId] = useState(() => crypto.randomUUID());
   const latest = useRef<Answer[]>([]);
   const saved = useRef<Promise<string> | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const choicesRef = useRef<HTMLDivElement>(null);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
+  const resultsRef = useRef<HTMLHeadingElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
   const answerField = useId();
+  const questionText = useId();
   const modeLabel = useId();
 
   useEffect(() => {
@@ -290,6 +302,25 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   const format = question && answer ? formatOf(question, mode, answer) : 'choices';
   const off = !online;
 
+  // On what the keyboard does next. The choices take it as a group, so Enter alone chooses none of them.
+  const keyboardPlace = () => {
+    const place = summary
+      ? resultsRef.current
+      : marked
+        ? nextRef.current
+        : asking
+          ? (format === 'typed' ? fieldRef : choicesRef).current
+          : retryRef.current;
+    return place && !place.matches(':disabled') ? place : popupRef.current;
+  };
+
+  useEffect(() => {
+    if (!leaving) keyboardPlace()?.focus();
+  }, [questions, failed, index, summary, answer?.outcome, answer?.choicesShown, answer?.marking, off]);
+
+  const given = summary ? 0 : answers.filter((each) => each.outcome || each.typed.trim()).length;
+  const leave = () => (given > 0 ? setLeaving(true) : onClose());
+
   const pick = (i: number) => {
     if (!question || !answer || !asking || off) return;
     const correct = question.options[i]!.correct;
@@ -319,6 +350,8 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Held down, Enter would press the next button the keyboard is put on too.
+    if (event.key === 'Enter' && event.repeat && !(event.target instanceof HTMLTextAreaElement)) return event.preventDefault();
     if (!asking || format !== 'choices' || event.target instanceof HTMLTextAreaElement) return;
     const key = Number(event.key);
     if (Number.isInteger(key) && key >= 1 && key <= (question?.options.length ?? 0)) {
@@ -331,11 +364,11 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   const done = answers.filter((a) => a.outcome).length;
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root open onOpenChange={(open) => !open && leave()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="quiz-backdrop" />
         <Dialog.Viewport className="quiz-viewport">
-          <Dialog.Popup className="quiz" onKeyDown={onKeyDown}>
+          <Dialog.Popup ref={popupRef} initialFocus={popupRef} className="quiz" onKeyDown={onKeyDown}>
             <div className="quiz-header">
               <span className="quiz-badge">
                 <svg
@@ -377,7 +410,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
               <div className="quiz-empty">
                 <p role="alert">Study AI couldn’t write a quiz from these notes. Try again in a moment.</p>
                 <div className="quiz-actions">
-                  <button type="button" className="quiz-button quiz-primary" disabled={off} onClick={onRetry}>
+                  <button ref={retryRef} type="button" className="quiz-button quiz-primary" disabled={off} onClick={onRetry}>
                     Try again
                   </button>
                 </div>
@@ -422,6 +455,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                     answers={answers}
                     online={online}
                     saveFailed={saveFailed}
+                    headingRef={resultsRef}
                     onAskWhy={() => saved.current?.then(onAskWhy, () => setSaveFailed(true))}
                     onAgain={onAgain}
                   />
@@ -435,13 +469,20 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                             : 'Multiple choice'
                           : 'In your own words'}
                       </span>
-                      <p className="quiz-question-text" data-marked={marked || undefined}>
+                      <p id={questionText} className="quiz-question-text" data-marked={marked || undefined}>
                         {question.question}
                       </p>
                     </div>
 
                     {format === 'choices' && (
-                      <div role="radiogroup" aria-label="Choices" className="quiz-options">
+                      <div
+                        ref={choicesRef}
+                        tabIndex={-1}
+                        role="radiogroup"
+                        aria-label="Choices"
+                        aria-describedby={questionText}
+                        className="quiz-options"
+                      >
                         {question.options.map((option, i) => {
                           const state = marked ? (option.correct ? 'right' : answer.picked === i ? 'wrong' : 'other') : undefined;
                           return (
@@ -474,10 +515,13 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                           Your answer
                         </label>
                         <textarea
+                          ref={fieldRef}
                           id={answerField}
+                          aria-describedby={questionText}
                           rows={3}
                           value={answer.typed}
-                          disabled={off || answer.marking}
+                          disabled={off}
+                          readOnly={answer.marking}
                           onChange={(event) => change(index, { typed: event.target.value })}
                           onKeyDown={(event) => {
                             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -573,7 +617,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                         </button>
                       )}
                       {marked && (
-                        <button type="button" className="quiz-button quiz-primary" onClick={next}>
+                        <button ref={nextRef} type="button" className="quiz-button quiz-primary" onClick={next}>
                           {index < questions.length - 1 ? 'Next question' : 'See results'}
                         </button>
                       )}
@@ -585,6 +629,21 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
           </Dialog.Popup>
         </Dialog.Viewport>
       </Dialog.Portal>
+      <AlertDialog
+        open={leaving}
+        onOpenChange={setLeaving}
+        finalFocus={keyboardPlace}
+        title="End this quiz?"
+        description={given === 1 ? 'Your answer won’t be saved.' : `Your ${given} answers won’t be saved.`}
+        actions={
+          <>
+            <AlertDialogClose>Keep going</AlertDialogClose>
+            <Button variant="danger" size="lg" onClick={onClose}>
+              End quiz
+            </Button>
+          </>
+        }
+      />
     </Dialog.Root>
   );
 }

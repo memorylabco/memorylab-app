@@ -31,6 +31,12 @@
   outline: none;
 }
 
+/* Each takes the focus for the keys to work, not to be pressed. */
+.quiz-options:focus,
+.quiz-summary-head h3:focus {
+  outline: none;
+}
+
 .quiz-header {
   display: flex;
   flex-wrap: wrap;

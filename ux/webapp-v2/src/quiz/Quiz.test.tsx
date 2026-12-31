@@ -528,7 +528,11 @@ describe('leaving a quiz', () => {
     ['End quiz', (user: ReturnType<typeof userEvent.setup>) => user.click(button('End quiz'))],
     ['Escape', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
   ] as const;
-  const asked = () => screen.findByRole('alertdialog', { name: 'End this quiz?' });
+  const asked = async () => {
+    const question = await screen.findByRole('alertdialog', { name: 'End this quiz?' });
+    await waitFor(() => expect(within(question).getByRole('button', { name: 'Keep going' })).toHaveFocus());
+    return question;
+  };
 
   it.each(leavings)('asks first with %s once a question is answered, and Enter then keeps the quiz going', async (_, leave) => {
     openApp('/decks/cells');
@@ -560,6 +564,7 @@ describe('leaving a quiz', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(documentsToPush(db, userId)).toEqual([]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Quiz me' })).toHaveFocus());
   });
 
   it('asks first when an answer is typed but not checked yet', async () => {
