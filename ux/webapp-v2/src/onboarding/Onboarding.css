@@ -58,6 +58,10 @@
   letter-spacing: -0.4px;
 }
 
+.ob-web-heading h1:focus {
+  outline: none;
+}
+
 .ob-web-heading p {
   margin: 0;
   font-size: var(--text-15);

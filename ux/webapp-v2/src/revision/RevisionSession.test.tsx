@@ -117,7 +117,7 @@ describe('a card’s question', () => {
   type App = ReturnType<typeof revisionApp>;
   const cards: [string, string, (app: App) => string][] = [
     ['Flashcard', 'What share must be immune?', (app) => app.note({ title: 'Measles', flashcard: { front: 'What share must be **immune**?', back: '93%' } })],
-    ['Cloze', 'Oxygen is [1] and hydrogen is [2].', (app) => app.note({ title: 'Elements', cloze: { text: 'Oxygen is {{O}} and hydrogen is {{H}}.' } })],
+    ['Cloze', 'Oxygen is [1] and hydrogen is [2]', (app) => app.note({ title: 'Elements', cloze: { text: 'Oxygen is {{O}} and hydrogen is {{H}}' } })],
     ['Note', 'Krebs cycle', (app) => app.note({ title: 'Krebs cycle', content: 'It turns twice for each glucose.' })],
     [
       'Explain',

@@ -189,12 +189,20 @@ function Steps({
 
   const skip = () => run((complete) => complete('skipOnboarding'));
 
+  const page = useRef<HTMLDivElement>(null);
+  const shown = useRef(index);
+  useEffect(() => {
+    if (shown.current === index) return;
+    shown.current = index;
+    page.current?.querySelector('h1')?.focus();
+  }, [index]);
+
   const step = steps[index];
   const error = failed && (
     <ErrorMessage>{failed === 'save' ? 'Couldn’t save your choice. Try again.' : 'Couldn’t finish setup. Try again.'}</ErrorMessage>
   );
   return (
-    <div className="ob-web">
+    <div ref={page} className="ob-web">
       <AuthLayout footer={false}>
         <div className="ob-web-top">
           {index > 0 && (
@@ -243,7 +251,7 @@ type StepProps = { busy: boolean; error: ReactNode };
 function Heading({ title, text }: { title: string; text: string }) {
   return (
     <div className="ob-web-heading">
-      <h1>{title}</h1>
+      <h1 tabIndex={-1}>{title}</h1>
       <p>{text}</p>
     </div>
   );
@@ -498,7 +506,6 @@ function Decks({
           placeholder="Add your own, such as Organic chemistry"
           value={typed}
           disabled={locked}
-          autoFocus
           onChange={(event) => setTyped(event.target.value)}
         />
         <Button type="submit" size="lg" disabled={locked}>
