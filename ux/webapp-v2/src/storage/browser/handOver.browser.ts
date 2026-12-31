@@ -28,19 +28,36 @@ test('closing the holding tab hands the database to another tab, losing no write
   expect(await present(b, 'from-b')).toBe(true);
 });
 
-test('a write sent as the holding tab closes is saved by the next holder', async ({ tabs }) => {
-  const a = await tabs.open();
-  await a.holds();
-  const b = await tabs.open({ hidden: true });
-  const writer = await tabs.open({ hidden: true });
+/** Waits until so many tabs are in line for the database, so the first of them is known to be next. */
+const inLine = (tab: Tab, database: string, count: number) =>
+  expect
+    .poll(() =>
+      tab.page.evaluate(async (lock) => {
+        const { pending = [] } = await navigator.locks.query();
+        return pending.filter(({ name }) => name === lock).length;
+      }, `${database}-database`),
+    )
+    .toBe(count);
 
-  await writer.fire('as-it-closed', 'createNote', 'alice', 'as-it-closed', note('As it closed'));
-  await a.close();
+for (const next of ['another tab', 'the tab that sent it'] as const) {
+  test(`a write sent as the holding tab closes is saved by the next holder, ${next}, and read from both`, async ({ tabs }) => {
+    const a = await tabs.open();
+    await a.holds();
+    const first = await tabs.open({ hidden: true });
+    await inLine(a, tabs.name, 1);
+    const second = await tabs.open({ hidden: true });
+    await inLine(a, tabs.name, 2);
+    const [writer, other] = next === 'another tab' ? [second, first] : [first, second];
 
-  expect(await writer.settled('as-it-closed')).toMatchObject({ ok: true });
-  await b.holds();
-  expect(await present(b, 'as-it-closed')).toBe(true);
-});
+    await writer.fire('as-it-closed', 'createNote', 'alice', 'as-it-closed', note('As it closed'));
+    await a.close();
+
+    expect(await writer.settled('as-it-closed')).toMatchObject({ ok: true });
+    await first.holds();
+    expect(await present(writer, 'as-it-closed')).toBe(true);
+    expect(await present(other, 'as-it-closed')).toBe(true);
+  });
+}
 
 test('a write the holder took but had not answered when it closed is saved by the next holder', async ({ tabs }) => {
   const a = await tabs.open();
