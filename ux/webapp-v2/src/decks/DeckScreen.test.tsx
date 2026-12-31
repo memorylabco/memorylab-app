@@ -331,6 +331,21 @@ describe('a deck that is not open to revise', () => {
     expect(counts()['Due today']).toBe('0');
   });
 
+  it('saves a note started with its Note button in the archived deck, and says the deck is archived', async () => {
+    const user = userEvent.setup();
+    home.deck('old', 'Old deck', { isArchived: true });
+    await openDeck('old');
+
+    await user.click(within(main()).getByRole('link', { name: 'Note' }));
+    expect(await screen.findByRole('button', { name: 'Deck: Old deck (archived)' })).toBeInTheDocument();
+    await user.type(await screen.findByRole('textbox', { name: 'Title' }), 'Kept note');
+
+    await waitFor(() => expect(currentPath()).toMatch(/^\/notes\/(?!new)/));
+    const id = currentPath().replace('/notes/', '');
+    await waitFor(() => expect(getDocument(home.db, home.userId, id)?.topicId).toBe('old'));
+    expect(await screen.findByRole('button', { name: 'Deck: Old deck (archived)' })).toBeEnabled();
+  });
+
   it('says a deleted deck was deleted', async () => {
     home.deck('gone', 'Gone deck');
     deleteDocument(home.db, home.userId, 'gone');
