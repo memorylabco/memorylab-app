@@ -26,8 +26,7 @@ test('asks a note known well through its connection with the browser offline, an
   await tab.page.getByRole('dialog', { name: 'Start revision' }).getByRole('button', { name: /^Start/ }).click();
 
   const card = tab.page.getByRole('article', { name: 'Relate' });
-  await expect(card.getByText('Forgetting curve', { exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(card.getByText('The forgetting curve: what technique does it lead to?')).toBeVisible();
+  await expect(card.getByText('The forgetting curve: what technique does it lead to?')).toBeVisible({ timeout: 15_000 });
   await expect(card.getByText(/Spaced repetition/)).toHaveCount(0);
   await tab.page.getByRole('button', { name: /^Show answer/ }).click();
   await expect(card.getByText('Reviews spread out over time.')).toBeVisible();

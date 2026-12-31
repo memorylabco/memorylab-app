@@ -65,10 +65,8 @@ function Picker({ decks, only, sessionLimit }: { decks: DueDeck[]; only?: string
   );
   const picked = decks.filter((d) => !skipped.has(d.key));
   const due = decks.reduce((n, d) => n + d.due, 0);
-  const count = sessionSize(
-    picked.reduce((n, d) => n + d.due, 0),
-    sessionLimit,
-  );
+  const available = picked.reduce((n, d) => n + d.due, 0);
+  const count = sessionSize(available, sessionLimit);
   const allPicked = picked.length === decks.length;
 
   const toggle = (key: string) =>
@@ -110,7 +108,9 @@ function Picker({ decks, only, sessionLimit }: { decks: DueDeck[]; only?: string
         ))}
       </View>
       {sessionLimit !== noSessionLimit && (
-        <Text style={[styles.small, { color: colors.secondary }]}>{`Sessions hold up to ${notes(sessionLimit)}.`}</Text>
+        <Text style={[styles.small, { color: colors.secondary }]}>
+          {`Sessions hold up to ${notes(sessionLimit)}.${count < available ? ' The rest wait for your next session.' : ''}`}
+        </Text>
       )}
       {count > 0 ? (
         <Pressable

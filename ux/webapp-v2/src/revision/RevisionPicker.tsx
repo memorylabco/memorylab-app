@@ -93,10 +93,11 @@ export function RevisionPicker() {
       footer={
         <div className="picker-footer">
           <output className="picker-summary">
-            <span className="picker-count">{notes(count)}</span>
+            <span className="picker-count">{count < available ? `${count} of ${notes(available)}` : notes(count)}</span>
             <span className="picker-minutes">
               {count === 0 ? (allDue === 0 ? 'Nothing is due right now' : 'Pick at least one deck') : `About ${minutesFor(count)} min`}
             </span>
+            {count < available && <span className="picker-minutes">The rest wait for your next session.</span>}
           </output>
           <span className="picker-actions">
             <Button onClick={close}>Cancel</Button>
