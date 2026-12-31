@@ -1,4 +1,5 @@
 import {
+  fold,
   isRevising,
   ratingGaps,
   relateQuestion,
@@ -435,11 +436,14 @@ function CardView({
             <Text style={[styles.footer, { color: colors.secondary }]}>This note has no cards yet.</Text>
           )
         ) : (
-          <View style={[styles.source, { borderTopColor: colors.divider }]}>
-            <Text style={[styles.footer, { color: colors.secondary }]}>
-              From note: <Text testID="note-title">{title}</Text>
-            </Text>
-          </View>
+          // The title can be the answer.
+          revealed && (
+            <View style={[styles.source, { borderTopColor: colors.divider }]}>
+              <Text style={[styles.footer, { color: colors.secondary }]}>
+                From note: <Text testID="note-title">{title}</Text>
+              </Text>
+            </View>
+          )
         )}
       </View>
 
@@ -544,13 +548,15 @@ function blanksHint(count: number, revealed: boolean) {
 
 function ClozeBody({ note, revealed, colors }: { note: ContentDocument; revealed: boolean; colors: Colors }) {
   const parts = clozeParts(note.cloze.text);
-  const blanks = parts.filter((part) => 'answer' in part).length;
-  const hint = blanksHint(blanks, revealed);
+  const answers = parts.flatMap((part) => ('answer' in part ? [fold(part.answer.trim())] : []));
+  const hint = blanksHint(answers.length, revealed);
+  const title: string = note.cloze.title || '';
+  const titleTells = answers.some((answer) => answer && fold(title).includes(answer));
 
   return (
     <View style={styles.centredBody}>
-      {note.cloze.title ? (
-        <Text style={[styles.clozeTitle, { color: colors.secondary }]}>{note.cloze.title}</Text>
+      {title && (revealed || !titleTells) ? (
+        <Text style={[styles.clozeTitle, { color: colors.secondary }]}>{title}</Text>
       ) : null}
       <Text style={[styles.clozeText, { color: colors.ink }]}>
         {parts.map((part, i) =>
