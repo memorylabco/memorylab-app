@@ -8,7 +8,14 @@ import { holdingSome, subjectWords, wordsIn } from './looseSearch';
 
 const SEARCH_LIMIT = 5;
 
-const preview = (doc: ContentDocument) => stripNoteLinks(String(doc.content ?? '')).slice(0, 500);
+const PREVIEW_LENGTH = 500;
+
+/** The start of a note's text, saying so when the note goes on. */
+function preview(doc: ContentDocument): { content: string; cut?: string } {
+  const content = stripNoteLinks(String(doc.content ?? ''));
+  if (content.length <= PREVIEW_LENGTH) return { content };
+  return { content: content.slice(0, PREVIEW_LENGTH), cut: 'Only the start of the note. get_notes_by_id gives it whole.' };
+}
 
 const includeContent = boolean('Include note content — set true when text is needed (e.g. quiz, summarisation)');
 
@@ -57,7 +64,7 @@ export function readTools(context: AgentContext) {
         id: doc.id,
         title: doc.title,
         deckId: doc.topicId ?? null,
-        ...(includeContent ? { content: preview(doc) } : {}),
+        ...(includeContent ? preview(doc) : {}),
       });
 
       const terms = searchTerms(query ?? '');
@@ -165,7 +172,7 @@ export function readTools(context: AgentContext) {
         id: doc.id,
         title: doc.title,
         deckId: doc.topicId,
-        ...(withContent ? { content: preview(doc) } : {}),
+        ...(withContent ? preview(doc) : {}),
       })),
     );
 

@@ -570,6 +570,7 @@ describe("the approval card for another user's note", () => {
 describe('update_note through the approval step', () => {
   async function approveEdited(args: Record<string, unknown>, edits: Record<string, unknown>) {
     const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_0', name: 'get_notes_by_id', arguments: JSON.stringify({ noteId: args.id }) }] }));
     const [action] = actionsOf(await proposal(threadId, 'update_note', args));
     reply('/ai/completion/stream', streamReply({ content: 'Updated.' }));
     await agent.resume(threadId, { approvedActions: [{ ...action!, payload: { ...action!.payload, ...edits } }] });
