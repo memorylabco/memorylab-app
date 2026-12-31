@@ -132,8 +132,8 @@ export function Combobox<Item>(props: ComboboxProps<Item>) {
     >
       {entry.kind === 'create' ? (
         <>
-          <PlusIcon />
-          {create?.label(entry.query)}
+          <PlusIcon className="ml-combobox-create-icon" />
+          <span className="ml-combobox-create-label">{create?.label(entry.query)}</span>
         </>
       ) : (
         (renderItem?.(entry.item) ?? entry.label)

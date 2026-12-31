@@ -75,6 +75,15 @@ a.ml-combobox-item {
   font-size: var(--text-14);
 }
 
+.ml-combobox-create-icon {
+  flex-shrink: 0;
+}
+
+.ml-combobox-create-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .ml-combobox-empty:empty {
   display: none;
 }

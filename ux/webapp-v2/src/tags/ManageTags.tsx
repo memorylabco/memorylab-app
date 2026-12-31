@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
@@ -12,11 +12,14 @@ import type { ListedTag, TagChange } from './tagList';
 import './ManageTags.css';
 
 export function ManageTags() {
+  // Escape takes back a rename or a question first, wherever focus is in the window, and closes the window only after.
+  const escape = useRef<() => boolean>(() => false);
   return (
     <Dialog
       title="Tags"
       description="Renaming or deleting a tag changes it on every note."
       size="lg"
+      onEscape={() => escape.current()}
       trigger={
         <button type="button" className="tags-open">
           <TagIcon />
@@ -24,7 +27,7 @@ export function ManageTags() {
         </button>
       }
     >
-      <TagManager />
+      <TagManager escape={escape} />
     </Dialog>
   );
 }
@@ -33,7 +36,7 @@ type Open = { kind: 'rename' | 'remove'; key: string; name: string };
 
 const gone = (name: string) => `No note has #${name} any more, so nothing was changed.`;
 
-function TagManager() {
+function TagManager({ escape }: { escape: RefObject<() => boolean> }) {
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const storage = useStorage();
@@ -44,6 +47,11 @@ function TagManager() {
   const [open, setOpen] = useState<Open | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  escape.current = () => {
+    if (!open) return false;
+    setOpen(null);
+    return true;
+  };
 
   const openTag = open && tags?.find((tag) => folded(tag.name) === open.key);
   // A write in another tab can take away the tag being renamed or removed; while ours runs, it is ours that does.
@@ -119,24 +127,27 @@ function TagManager() {
             return (
               <li key={folded(tag.name)} className="tags-row" data-open={kind !== undefined || undefined}>
                 {kind === 'rename' ? (
-                  <RenameForm tag={tag} tags={tags!} busy={busy} onCancel={() => setOpen(null)} onRename={rename} />
+                  <RenameForm key="rename" tag={tag} tags={tags!} busy={busy} onCancel={() => setOpen(null)} onRename={rename} />
                 ) : kind === 'remove' ? (
-                  <div className="tags-confirm">
+                  // Its own key, so its buttons are new ones and Cancel takes the focus.
+                  <div key="remove" className="tags-confirm">
                     <span className="tags-confirm-text">
                       Remove <strong>#{tag.name}</strong> from {plural(tag.notes, 'note')}? The notes stay.
                     </span>
-                    <Button onClick={() => setOpen(null)}>Cancel</Button>
+                    <Button autoFocus onClick={() => setOpen(null)}>
+                      Cancel
+                    </Button>
                     <Button variant="danger" disabled={busy} onClick={() => void remove(tag)}>
                       Remove tag
                     </Button>
                   </div>
                 ) : (
-                  <div className="tags-plain">
+                  <div key="plain" className="tags-plain">
                     <span className="tags-row-label">
                       <span className="tags-row-name">{`#${tag.name}`}</span>
                       <span className="tags-row-count">{plural(tag.notes, 'note')}</span>
                     </span>
-                    <Button size="sm" disabled={busy} onClick={() => start('rename', tag)}>
+                    <Button size="sm" aria-label={`Rename tag ${tag.name}`} disabled={busy} onClick={() => start('rename', tag)}>
                       Rename
                     </Button>
                     <Button

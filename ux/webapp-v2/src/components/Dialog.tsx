@@ -15,9 +15,11 @@ export type DialogProps = {
   size?: 'md' | 'lg';
   /** Makes the body and footer one form, so Enter in a field submits it, as the footer's submit button does. */
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
+  /** Asked first when Escape would close the dialog; returning true keeps it open, as when Escape cancelled a step in it. */
+  onEscape?: () => boolean;
 };
 
-export function Dialog({ title, description, children, footer, trigger, open, onOpenChange, size = 'md', onSubmit }: DialogProps) {
+export function Dialog({ title, description, children, footer, trigger, open, onOpenChange, size = 'md', onSubmit, onEscape }: DialogProps) {
   const popup = useRef<HTMLDivElement>(null);
   const content = (
     <>
@@ -26,7 +28,16 @@ export function Dialog({ title, description, children, footer, trigger, open, on
     </>
   );
   return (
-    <BaseDialog.Root open={open} onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}>
+    <BaseDialog.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && details.reason === 'escape-key' && onEscape?.()) {
+          details.cancel();
+          return;
+        }
+        onOpenChange?.(next);
+      }}
+    >
       {trigger && <BaseDialog.Trigger render={trigger} />}
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className="ml-dialog-backdrop" />
