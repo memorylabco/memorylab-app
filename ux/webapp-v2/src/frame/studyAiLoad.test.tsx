@@ -37,10 +37,17 @@ it('counts a question typed before its code failed to load as text a reload woul
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Study AI couldn’t load.');
   expect(typedText()).toBe('lost');
+  expect(screen.getByRole('complementary', { name: 'Study AI' })).not.toHaveAttribute('aria-busy');
+  await user.clear(screen.getByRole('textbox', { name: 'Ask Study AI' }));
+  expect(typedText()).toBe('kept');
+  await user.type(screen.getByRole('textbox', { name: 'Ask Study AI' }), 'Why cristae?');
   await user.click(within(screen.getByRole('complementary', { name: 'Study AI' })).getByRole('button', { name: 'Close Study AI' }));
   expect(typedText()).toBe('lost');
   await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
   expect(typedText()).toBe('lost');
+
+  await user.clear(screen.getByRole('textbox', { name: 'Ask Study AI' }));
+  expect(typedText()).toBe('kept');
 });
 
 it("says Study AI couldn't load, and keeps the rest of the app, when its code can't be fetched", async () => {
