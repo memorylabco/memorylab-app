@@ -386,6 +386,33 @@ describe('changes in one turn to the same note', () => {
   });
 });
 
+describe('a change to a note the same turn renames', () => {
+  it.each([
+    ['delete_note', (id: string) => ({ id })],
+    ['archive_note', (id: string) => ({ id })],
+    ['update_note', (id: string) => ({ id, addTags: ['new'] })],
+    ['bulk_update_notes', (id: string) => ({ noteIds: [id], addTags: ['new'] })],
+    ['move_note', (id: string) => ({ noteIds: [id], deckId: 'deck' })],
+  ])('names the note as the user has it now (%s)', async (name, args) => {
+    seedDeck('Immunology', { id: 'deck' });
+    seedNote({ title: 'B' });
+    const id = seedNote({ title: 'A' });
+    reply(STREAM, streamReply({
+      toolCalls: [
+        { id: 'call_1', name: 'update_note', arguments: JSON.stringify({ id, title: 'B', content: 'Rewritten.' }) },
+        { id: 'call_2', name, arguments: JSON.stringify(args(id)) },
+      ],
+    }));
+    let review: InterruptPayload | undefined;
+
+    await agent.sendMessage('Do it', await startThread(), { onInterrupt: (payload) => (review = payload) });
+
+    const action = review?.type === 'operation-review' ? review.plans![1]!.actions[0]! : undefined;
+    expect(action!.label).toBe('A');
+    expect(JSON.stringify(action)).not.toMatch(/"B"|Rewritten/);
+  });
+});
+
 describe('a change that would do nothing after one the user declines', () => {
   async function declineFirst(...calls: [string, Record<string, unknown>][]) {
     const threadId = await startThread();
