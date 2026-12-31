@@ -464,3 +464,33 @@ test('a note merged elsewhere under another open note leaves that note open, and
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
   await waitFor(() => expect(screen).toHavePathname('/note/older'));
 });
+
+test('a change undone after Merge… saved it is saved again by the next Merge…', async () => {
+  seedRepeat();
+  await openNote('newer');
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Spacing effect, renamed');
+  await startMerge();
+  await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+  expect(getDocument(db, user.id, 'newer')!.title).toBe('Spacing effect, renamed');
+
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Spacing effect');
+  await startMerge();
+
+  expect(getDocument(db, user.id, 'newer')!.title).toBe('Spacing effect');
+  expect(within(merging()!).queryByText(/renamed/)).toBeNull();
+});
+
+test('a note merged elsewhere after Merge… saved it, with nothing typed since, opens the note it was merged into', async () => {
+  seedRepeat();
+  await openNote('newer');
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Spacing effect, renamed');
+  await startMerge();
+  await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+
+  await act(async () => {
+    mergeNotes(db, user.id, offerId());
+    contentChanged();
+  });
+
+  await waitFor(() => expect(screen).toHavePathname('/note/older'));
+});
