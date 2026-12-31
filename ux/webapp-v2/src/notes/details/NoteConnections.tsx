@@ -161,6 +161,10 @@ function Candidates({
   const current = new Set(matches);
   const titled = (byTitle ?? []).filter((note) => current.has(note.id) && !shown.has(note.id)).slice(0, BY_TITLE);
 
+  const linked = new Set([id, ...(listed ?? []).map((connection) => connection.noteId)]);
+  // The matches are read before the notes they name, so a match still to show isn't none.
+  const none = notes !== undefined && listed !== undefined && matches.every((match) => linked.has(match));
+
   return (
     <Combobox
       label="Find a note"
@@ -176,7 +180,7 @@ function Candidates({
       filter={null}
       query={query}
       onQueryChange={setQuery}
-      empty="No notes match"
+      empty={none && (query.trim() ? 'No notes match' : 'No other notes to connect.')}
       onChoose={onChoose}
     />
   );

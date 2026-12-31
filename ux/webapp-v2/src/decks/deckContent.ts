@@ -113,16 +113,19 @@ function deckRows(db: Database, userId: string, deckId: string, now: Date, archi
     }));
 }
 
-/** The ids of the deck's notes whose title and markdown hold every word of `search`, or null with no search. */
-export function deckSearch(db: Database, userId: string, deckId: string, search: string): string[] | null {
+export type DeckSearch = { search: string; ids: string[] };
+
+/** The ids of the deck's notes whose title and markdown hold every word of `search`, and `search` trimmed, or null with no search. */
+export function deckSearch(db: Database, userId: string, deckId: string, search: string): DeckSearch | null {
   const terms = searchTerms(search);
   if (!terms.phrase) return null;
-  return db
+  const ids = db
     .select({ id: content.id })
     .from(content)
     .where(and(ofDeck(userId, deckId), columnsHoldWords([content.titleLower, content.contentLower], terms)))
     .all()
     .map((row) => row.id);
+  return { search: search.trim(), ids };
 }
 
 const countOf = (counts: { deckId: string | null; count: number }[], deckId: string) =>

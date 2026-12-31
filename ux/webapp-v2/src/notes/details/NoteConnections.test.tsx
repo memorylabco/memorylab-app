@@ -200,6 +200,22 @@ describe('connecting a note', () => {
     expect(storedConnections(app.db, app.userId)).toEqual([]);
   });
 
+  it('says there is no other note to connect, before anything is typed, when every other note is connected', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    fakeRelatedNotes(app.firebase, () => []);
+    app.note({ id: 'n1', title: 'Mitochondria' });
+    app.note({ id: 'n2', title: 'Krebs cycle' });
+    saveConnection(app.db, app.userId, { fromNoteId: 'n1', toNoteId: 'n2', ...describedByAi });
+    app.open('/notes/n1');
+
+    const picker = await openPicker(user);
+
+    expect(await within(picker).findByText('No other notes to connect.')).toBeInTheDocument();
+    await user.type(within(picker).getByRole('combobox', { name: 'Find a note' }), 'azzz');
+    expect(await within(picker).findByText('No notes match')).toBeInTheDocument();
+  });
+
   it('asks for related notes other than those connected, when opened before they are read', async () => {
     const user = userEvent.setup();
     const app = connectionsApp();

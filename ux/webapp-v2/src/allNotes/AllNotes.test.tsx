@@ -156,6 +156,7 @@ describe('All notes with nothing to list', () => {
 
     await tab(none);
     expect(await message()).toEqual(['Nothing matches “#exam”']);
+    expect(await table()).toHaveAttribute('aria-rowcount', String(within(await table()).getAllByRole('row').length));
   });
 
   it.each([

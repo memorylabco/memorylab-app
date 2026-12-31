@@ -196,6 +196,50 @@ describe('a deck', () => {
     expect(screen.getByText('Showing 2 of 3 notes')).toBeInTheDocument();
   });
 
+  it('names the text searched for when no note in the deck holds it, whichever filter is chosen', async () => {
+    const user = userEvent.setup();
+    home.note('a', { title: 'Mitochondria', content: 'Powerhouse', topicId: 'cells' });
+    home.note('b', { title: 'Osmosis elsewhere', topicId: 'verbs' });
+    await openDeck('cells');
+    await waitFor(() => expect(shownNotes()).toEqual(['Mitochondria']));
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search this deck' }), ' Osmosis ');
+
+    expect(await screen.findByRole('cell', { name: 'Nothing matches “Osmosis”' })).toBeInTheDocument();
+    expect(notesTable()).toHaveAttribute('aria-rowcount', String(within(notesTable()).getAllByRole('row').length));
+    await user.click(within(filters()).getByRole('tab', { name: /^No cards/ }));
+    expect(screen.getByRole('cell', { name: 'Nothing matches “Osmosis”' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Due', 'No notes are due today.', { flashcard: { front: 'a', back: 'b' }, reviewData: { nextReviewDate: '2999-01-01T00:00:00.000Z' } }],
+    ['Has cards', 'No notes have a card yet.', {}],
+    ['No cards', 'Every note has a card.', { flashcard: { front: 'a', back: 'b' } }],
+  ])('says why %s is empty: %s', async (tab, says, fields) => {
+    const user = userEvent.setup();
+    home.note('a', { title: 'Mitochondria', topicId: 'cells', ...fields });
+    await openDeck('cells');
+    await waitFor(() => expect(shownNotes()).toEqual(['Mitochondria']));
+
+    await user.click(within(filters()).getByRole('tab', { name: new RegExp(`^${tab}`) }));
+
+    expect(await screen.findByRole('cell', { name: says })).toBeInTheDocument();
+  });
+
+  it('keeps its notes listed until the first search is answered', async () => {
+    const user = userEvent.setup();
+    home.note('a', { title: 'Mitochondria', topicId: 'cells' });
+    await openDeck('cells');
+    await waitFor(() => expect(shownNotes()).toEqual(['Mitochondria']));
+    const release = home.holdReads('deckSearch');
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search this deck' }), 'zzz');
+
+    expect(shownNotes()).toEqual(['Mitochondria']);
+    release();
+    expect(await screen.findByRole('cell', { name: 'Nothing matches “zzz”' })).toBeInTheDocument();
+  });
+
   it('searches for every word typed, in any order', async () => {
     const user = userEvent.setup();
     home.note('a', { title: 'Mitochondria', content: 'Powerhouse', topicId: 'cells' });
