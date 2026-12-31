@@ -33,6 +33,9 @@ jobs:
       - name: Test the area rules
         run: bash .github/scripts/ci-areas.test.sh
 
+      - name: Test the web app deploy's check of its build
+        run: bash .github/scripts/webapp-dist.test.sh
+
       - name: Work out which jobs this change needs
         id: areas
         env:
