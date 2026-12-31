@@ -60,6 +60,7 @@ export default function TagsScreen() {
         </Pressable>
       </View>
       <FlatList
+        testID="tags"
         data={shown}
         keyExtractor={(tag) => foldedTag(tag.name)}
         keyboardShouldPersistTaps="handled"

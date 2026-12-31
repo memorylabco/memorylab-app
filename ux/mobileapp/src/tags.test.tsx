@@ -184,6 +184,38 @@ test('a tag that goes from every note while it is being renamed says so', async 
   expect(screen.queryByLabelText('Tag name')).toBeNull();
 });
 
+test('All notes is not narrowed again when another tag later takes the name of the one it was narrowed to', async () => {
+  seedTags();
+  await renderRouter('./src/app', { initialUrl: '/all-notes' });
+  await press('Tags');
+  await press('#databases');
+  await press('Tags');
+  await press('Manage tags');
+  await press('Remove tag databases');
+  await press('Remove tag');
+  await press('Back to all notes');
+  await press('Tags');
+  await press('Manage tags');
+
+  await rename('exam-1', 'databases');
+  await press('Back to all notes');
+
+  expect(screen.getByRole('link', { name: 'golgi' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '#databases' })).toBeNull();
+});
+
+test('what went wrong is said outside the list, so it shows however far down the list is', async () => {
+  seedTags();
+  await openTags();
+  db.run(sql`create trigger full_disk before update on content when new.id = 'old' begin select raise(fail, 'database or disk is full'); end`);
+
+  await rename('latin', 'greek');
+
+  let above = screen.getByRole('alert').parent;
+  for (; above; above = above.parent) expect(above.props.testID).not.toBe('tags');
+  expect(within(screen.getByTestId('tags')).queryByRole('alert')).toBeNull();
+});
+
 test('All notes narrowed to a tag shows every note again once that tag is renamed', async () => {
   seedTags();
   await renderRouter('./src/app', { initialUrl: '/all-notes' });
