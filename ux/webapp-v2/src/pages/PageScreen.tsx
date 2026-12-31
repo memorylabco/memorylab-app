@@ -205,8 +205,8 @@ function PageForm({
   const parentId = page ? parentOf(page.parentId) : openedIn;
   const stored = page && pageTextOf(page);
   const storedReadable = useMemo(() => !stored || readable(stored.content), [stored?.content]);
-  const named = stored && !storedReadable ? stored.title : title;
-  useScreenTitle(page ? pageName(named) : named.trim() || 'New page');
+  const titleShown = stored && !storedReadable ? stored.title : title;
+  useScreenTitle(page ? pageName(titleShown) : titleShown.trim() || 'New page');
 
   const [read] = useState(() => () => ({
     title: titleRef.current,
