@@ -281,7 +281,7 @@ const openers: Record<string, Opener> = {
   },
   'a change Study AI proposes': {
     reach: async (tab, ai) => {
-      ai.callTools([{ id: 'call_1', name: 'create_note', arguments: JSON.stringify({ title: 'Spindles', content: 'Bursts.' }) }]);
+      ai.callTools([{ id: 'call_1', name: 'create_note', arguments: JSON.stringify({ title: 'Spindles', content: 'Bursts.', deckId: null, deckTitle: null }) }]);
       await button(tab, 'Open Study AI').click();
       await field(tab, 'Ask Study AI').fill('Add spindles');
       await field(tab, 'Ask Study AI').press('Enter');
