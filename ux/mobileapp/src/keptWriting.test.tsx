@@ -213,6 +213,18 @@ describe('changes to a note, once the app is closed half-way', () => {
     });
   });
 
+  test('come back with the note moved out of its deck', async () => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await press('Deck: Cell Biology');
+    await press('Ungrouped');
+
+    await killApp(db);
+    await openForm('/note/n-mito');
+
+    expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
+  });
+
   test('come back with the card being edited', async () => {
     seedNote();
     await openForm('/note/n-mito');
