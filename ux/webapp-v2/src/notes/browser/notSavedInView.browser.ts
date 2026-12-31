@@ -268,3 +268,23 @@ for (const stopped of [false, true]) {
     }
   });
 }
+
+test('Shift+Tab back into the text shows the line with the caret, clear of the tools held at the top', async ({ tabs }) => {
+  const tab = await tabs.openApp('/notes/long');
+  await tab.holds();
+  await kinds[0]!.seed(tab, 80);
+  await tab.page.setViewportSize({ width: 860, height: 600 });
+  const last = tab.editor.getByText('Line 80');
+  await last.click();
+  await expect.poll(() => tab.page.evaluate(() => getSelection()?.anchorNode?.textContent)).toBe('Line 80');
+  await tab.page.keyboard.press('Tab');
+  await expect(tab.page.getByRole('button', { name: /^Deck: / })).toBeFocused();
+  await tab.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+  await tab.page.keyboard.press('Shift+Tab');
+
+  await expect(tab.editor).toBeFocused();
+  const held = (await tab.page.locator('.note-held').boundingBox())!;
+  expect((await last.boundingBox())!.y).toBeGreaterThanOrEqual(held.y + held.height);
+  await expect(last).toBeInViewport({ ratio: 1 });
+});
