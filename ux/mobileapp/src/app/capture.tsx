@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 
 import { noteChoices } from '@/capture/choices';
 import { emptyDraft } from '@/capture/draft';
@@ -11,15 +11,17 @@ import { useContent, useWrite } from '@/storage/useContent';
 
 export default function CaptureScreen() {
   const router = useRouter();
-  const stored = useContent(noteChoices);
+  const { deck } = useLocalSearchParams<{ deck?: string }>();
+  const stored = useContent(useCallback((db, userId) => noteChoices(db, userId, deck), [deck]));
   const write = useWrite();
   const [id] = useState(randomUUID);
+  const deckId = stored.decks.find((option) => option.id === deck)?.id ?? null;
 
   return (
     <NoteForm
       heading="New note"
       noteId={id}
-      initial={emptyDraft}
+      initial={{ ...emptyDraft, deckId }}
       suggestions
       decks={stored.decks}
       knownTags={stored.tags}

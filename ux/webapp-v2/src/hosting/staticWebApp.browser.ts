@@ -14,6 +14,8 @@ import { profileDir } from '../storage/browser/fixtures';
 
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
 const reportPath = '/test-csp-report';
+/** A page at the web app's address that isn't the app. */
+const otherPage = '/test-other-page';
 
 type Reply = { status: number; headers?: OutgoingHttpHeaders; body?: string | Buffer };
 type Request = { method: string; url: URL; headers: IncomingMessage['headers']; body: Buffer };
@@ -64,6 +66,7 @@ function staticWebApp(dist: string, violations: unknown[]): Host {
       violations.push(JSON.parse(body.toString()));
       return { status: 204 };
     }
+    if (url.pathname === otherPage) return { status: 200, headers: { 'Content-Type': 'text/html' }, body: '<!doctype html><h1>Another page</h1>' };
     const fallback = config.navigationFallback;
     const served =
       file(url.pathname) ??
@@ -175,7 +178,13 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
   let closing = false;
   const https = createHttpsServer(certificate, async (req, res) => {
     const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk as Buffer);
+    try {
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+    } catch (error) {
+      // A page that is left cuts off what it was sending.
+      if (req.destroyed) return;
+      throw error;
+    }
     const url = new URL(req.url ?? '/', `https://${req.headers.host}`);
     const host = hosts[url.hostname];
     if (!host) unexpected.push(url.href);
@@ -192,6 +201,8 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
     unexpected.push(req.url ?? '');
     res.writeHead(404).end();
   });
+  // Node no longer counts a tunnel as the proxy's connection, and the proxy closes only once every tunnel has.
+  const tunnels = new Set<() => void>();
   proxy.on('connect', (_req, client, head) => {
     const { port } = https.address() as AddressInfo;
     const server = connect(port, '127.0.0.1', () => {
@@ -202,9 +213,12 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
     const end = () => {
       server.destroy();
       client.destroy();
+      tunnels.delete(end);
     };
+    tunnels.add(end);
     server.on('error', end);
     client.on('error', end);
+    client.on('close', end);
   });
   const listen = (server: Server) => new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   await Promise.all([listen(https), listen(proxy)]);
@@ -216,6 +230,7 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
     proxy: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
     close: () => {
       closing = true;
+      for (const end of tunnels) end();
       return Promise.all([close(https), close(proxy)]);
     },
   };
@@ -433,8 +448,10 @@ test.describe('setup', () => {
 
   test("moves between its steps with the browser's buttons, starts again on a reload, and is left behind once finished", async ({ site }) => {
     const { origin, page } = site;
-    const before = `https://${production.apiHost}${connectorPage}`;
+    // At the same address, as Playwright's WebKit can crash going forward from one site to another.
+    const before = `${origin}${otherPage}`;
     await signInWithGoogle(site);
+    await expect(page.getByRole('heading', welcome)).toBeVisible({ timeout: 15_000 });
     await page.goto(before);
     await page.goto(`${origin}/notes`);
     await expect(page.getByRole('heading', welcome)).toBeVisible({ timeout: 15_000 });

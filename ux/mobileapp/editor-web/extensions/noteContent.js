@@ -1,4 +1,4 @@
-import { withItemsOpeningWithParagraphs, withParagraphFirst, withTableOnFirstLine, writeNoteMarkdown } from '@memorylab/core';
+import { followsBlankLine, numberedListTokenizer, withItemsOpeningWithParagraphs, withParagraphFirst, writeNoteMarkdown } from '@memorylab/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Bold } from '@tiptap/extension-bold';
 import { CodeBlock } from '@tiptap/extension-code-block';
@@ -11,7 +11,8 @@ import { Markdown } from '@tiptap/markdown';
 import { NoteLink, NoteLinkBracket } from './NoteLink';
 import { MarkupAsText } from './MarkupAsText';
 import { EscapedCharacter } from './EscapedCharacter';
-import { DefinitionAsSource, ImageAsText, MarkdownSource, TableSourceAsSource } from './MarkdownSource';
+import { DefinitionAsSource, ImageAsText, MarkdownSource } from './MarkdownSource';
+import { TypedMarkdown } from './TypedMarkdown';
 import { preprocessNoteLinks } from './custom';
 
 const longestFence = (code) => Math.max(0, ...[...code.matchAll(/^ {0,3}(`+)/gm)].map((match) => match[1].length));
@@ -30,8 +31,12 @@ const FencedCodeBlock = CodeBlock.extend({
 // TipTap's list item numbers itself from 1, whatever the list's start. TipTap reads a numbered list's items itself,
 // without the list item's reader.
 const NumberedFromItsStart = OrderedList.extend({
+  markdownTokenizer: {
+    ...OrderedList.config.markdownTokenizer,
+    tokenize: numberedListTokenizer(OrderedList.config.markdownTokenizer.tokenize),
+  },
   parseMarkdown: (token, helpers) => {
-    const parsed = OrderedList.config.parseMarkdown({ ...token, items: token.items?.map(withTableOnFirstLine) }, helpers);
+    const parsed = OrderedList.config.parseMarkdown(token, helpers);
     return parsed && !Array.isArray(parsed) ? withItemsOpeningWithParagraphs(parsed) : parsed;
   },
   // Each item is told its number, which sets how far its blocks are indented.
@@ -42,9 +47,6 @@ const NumberedFromItsStart = OrderedList.extend({
       .join('\n');
   },
 });
-
-// Markdown pasted as plain text stays text, as it does when typed. Typing it still formats it.
-const withoutPasteRules = { addPasteRules: () => [] };
 
 const TASK_BOX = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+(\[[ xX]\] )/;
 
@@ -85,15 +87,12 @@ const NoteListItem = ListItem.extend({
     const [first, ...rest] = node.content ?? [];
     const opening = first ? helpers.renderChildren([first]) : '';
     const output = [opening || rest.length === 0 ? `${marker} ${opening}` : marker];
-    for (const child of rest) {
+    for (const [index, child] of rest.entries()) {
       const written = helpers.renderChildren([child]);
       if (!written) continue;
-      // A table or a definition is indented the marker's width, or markdown reads it as the item's text.
-      const source = child.type === 'markdownSource';
-      const indent = (line) => (source ? `${' '.repeat(marker.length + 1)}${line}` : helpers.indent(line));
-      // A paragraph after a blank line stays a paragraph of its own, but a blank line after the marker alone ends the item.
-      if (child.type === 'paragraph' || (source && opening)) output.push('');
-      output.push(...written.split('\n').map((line) => (line ? indent(line) : line)));
+      if (followsBlankLine(node, index + 1)) output.push('');
+      // An item's blocks are indented its marker's width, or markdown reads them as outside it.
+      output.push(...written.split('\n').map((line) => (line ? `${' '.repeat(marker.length + 1)}${line}` : line)));
     }
     return output.join('\n');
   },
@@ -158,9 +157,9 @@ export const noteContentExtensions = ({ noteLink = NoteLink, editing = [] } = {}
     paragraph: false,
   }),
   NoteParagraph,
-  Bold.extend(withoutPasteRules),
-  Italic.extend(withoutPasteRules),
-  Strike.extend(withoutPasteRules),
+  Bold,
+  Italic,
+  Strike,
   FencedCodeBlock,
   NumberedFromItsStart,
   NoteListItem,
@@ -169,9 +168,9 @@ export const noteContentExtensions = ({ noteLink = NoteLink, editing = [] } = {}
   ...MarkupAsText,
   ImageAsText,
   MarkdownSource,
-  TableSourceAsSource,
   DefinitionAsSource,
   EscapedCharacter,
+  TypedMarkdown,
   ...editing,
   noteLink,
   NoteLinkBracket,

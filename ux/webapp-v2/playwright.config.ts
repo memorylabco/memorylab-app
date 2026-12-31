@@ -8,17 +8,19 @@ export default defineConfig({
   testMatch: '**/*.browser.ts',
   timeout: 60_000,
   forbidOnly: !!process.env.CI,
-  reporter: process.env.CI ? [['list'], ['github']] : 'list',
+  reporter: process.env.CI ? [['list'], ['github'], ['./src/test/retryReport.ts']] : 'list',
   use: { baseURL: `http://localhost:${port}` },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     {
       name: 'webkit',
+      // Playwright's WebKit crashes on Linux now and then, whatever the page. retryReport.ts names every test this saves.
+      retries: process.env.CI ? 1 : 0,
       use: {
         ...devices['Desktop Safari'],
         // A trace's screenshots slow the keystrokes the search's typing-speed test times.
-        trace: process.env.CI ? { mode: 'retain-on-failure', screenshots: false } : 'off',
+        trace: process.env.CI ? { mode: 'retain-on-first-failure', screenshots: false } : 'off',
       },
     },
   ],

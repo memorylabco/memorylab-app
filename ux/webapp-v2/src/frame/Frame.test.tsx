@@ -8,6 +8,7 @@ import { routes, screens } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { asDrawn } from '../test/asDrawn';
 import { signedInServices } from '../test/renderApp';
+import { studyAiLoaded } from '../test/studyAiLoaded';
 import { testStorage } from '../test/testStorage';
 import { Frame } from './Frame';
 import type { FrameData } from './frameData';
@@ -341,7 +342,7 @@ describe('Study AI', () => {
     expect(screen.queryByRole('complementary', { name: 'Study AI' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
-    await screen.findByRole('textbox', { name: 'Ask Study AI' }, { timeout: 15_000 });
+    await studyAiLoaded();
     await user.click(within(screen.getByRole('complementary', { name: 'Study AI' })).getByRole('button', { name: 'Close Study AI' }));
     expect(screen.queryByRole('complementary', { name: 'Study AI' })).not.toBeInTheDocument();
   }, 30_000);

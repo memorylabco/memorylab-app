@@ -42,5 +42,5 @@ it("says Study AI couldn't load, and keeps the rest of the app, when its code ca
   await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Close Study AI' }));
   await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
 
-  expect(await screen.findByRole('textbox', { name: 'Ask Study AI' }, { timeout: 15_000 })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Start a new thread' }, { timeout: 15_000 })).toBeInTheDocument();
 }, 30_000);

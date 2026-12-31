@@ -1,12 +1,12 @@
 import type { Draft } from '@memorylab/agent';
-import { plainText } from '@memorylab/core';
 import { useCallback, useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 
-import { clozePreview, type NoteDraft } from '@/capture/draft';
+import type { NoteDraft } from '@/capture/draft';
 import { NoteForm } from '@/capture/NoteForm';
 import { PillButton } from '@/capture/parts';
 import { CheckIcon } from '@/components/icons';
+import { Cloze, Markdown } from '@/markdown/Markdown';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { draftChoices, noteDraftOf, shownNote, toSave } from './draftNotes';
@@ -115,20 +115,25 @@ function DraftCard({ draft, note, replaced, deck, disabled, failed, onSave, onEd
       <Text style={[styles.title, { color: colors.ink }]}>{note.title}</Text>
       {!setAside && (
         <>
-          <Text style={[styles.content, { color: colors.body }]}>{plainText(note.content)}</Text>
+          <Markdown text={note.content} style={[styles.content, { color: colors.body }]} />
           {(note.flashcard || note.cloze) && (
             <View style={[styles.flashcard, { backgroundColor: colors.sunken }]}>
               <Text style={[styles.kind, { color: colors.secondary }]}>{note.flashcard ? 'Flashcard' : 'Cloze'}</Text>
               {note.flashcard ? (
                 <>
-                  <Text style={[styles.front, { color: colors.ink }]}>{note.flashcard.front}</Text>
-                  <Text style={[styles.back, { color: colors.secondary }]}>{note.flashcard.back}</Text>
+                  <Markdown text={note.flashcard.front} style={[styles.front, { color: colors.ink }]} />
+                  <Markdown text={note.flashcard.back} style={[styles.back, { color: colors.secondary }]} />
                   {note.flashcard.hint.trim() !== '' && (
-                    <Text style={[styles.back, { color: colors.secondary }]}>Hint: {note.flashcard.hint}</Text>
+                    <View style={styles.hint}>
+                      <Text style={[styles.back, { color: colors.secondary }]}>Hint:</Text>
+                      <View style={styles.hintText}>
+                        <Markdown text={note.flashcard.hint} style={[styles.back, { color: colors.secondary }]} />
+                      </View>
+                    </View>
                   )}
                 </>
               ) : (
-                <Text style={[styles.front, { color: colors.ink }]}>{clozePreview(note.cloze?.text ?? '')}</Text>
+                <Cloze text={note.cloze?.text ?? ''} blanks="lines" style={[styles.front, { color: colors.ink }]} />
               )}
             </View>
           )}
@@ -234,6 +239,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 14,
     lineHeight: 20,
+  },
+  hint: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  hintText: {
+    flex: 1,
   },
   failed: {
     fontFamily: fonts.body,

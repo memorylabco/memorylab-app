@@ -2,6 +2,7 @@ import { Extension, getMarkRange, type Editor, type Range } from '@tiptap/core';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
+import { focusNow } from './focusNow';
 import { wrapWithBrackets } from './noteLink';
 
 /** The `[[` being typed and the text after it, up to the caret. */
@@ -107,9 +108,7 @@ export function linkTo(editor: Editor, query: LinkQuery, note: { id: string; tit
   // v1 names the link to an untitled note this way.
   const title = note.title.trim() ? note.title : 'Untitled';
   const typed = editor.state.doc.textBetween(query.from, query.to);
-  editor
-    .chain()
-    .focus()
+  focusNow(editor)
     .insertContentAt({ from: query.from, to: query.to }, wrapWithBrackets([{ type: 'text', text: title }], note.id))
     .run();
 
@@ -136,7 +135,7 @@ export function linkTo(editor: Editor, query: LinkQuery, note: { id: string; tit
       text.to === range.to - 2 &&
       doc.textBetween(range.from, range.from + 2) === '[[' &&
       doc.textBetween(range.to - 2, range.to) === ']]';
-    if (intact) editor.chain().focus().insertContentAt(range, { type: 'text', text: typed }).run();
+    if (intact) focusNow(editor).insertContentAt(range, { type: 'text', text: typed }).run();
     return intact;
   };
 }
@@ -146,5 +145,5 @@ export function startNoteLink(editor: Editor) {
   const { from, to } = editor.state.selection;
   const selected = editor.state.doc.textBetween(from, to, ' ');
   // As text, so nothing in it is read as HTML.
-  editor.chain().focus().insertContentAt({ from, to }, { type: 'text', text: `[[${selected}` }).run();
+  focusNow(editor).insertContentAt({ from, to }, { type: 'text', text: `[[${selected}` }).run();
 }

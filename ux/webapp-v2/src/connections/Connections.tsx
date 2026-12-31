@@ -10,6 +10,7 @@ import { Select, type SelectItem } from '../components/Select';
 import { Switch } from '../components/Switch';
 import { useFrameData, type DeckGroup } from '../frame/frameData';
 import { useVisit, useVisitState } from '../frame/visits';
+import { toWrite } from '../notes/newNote';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { ConnectionsGraph } from './ConnectionsGraph';
 import './Connections.css';
@@ -107,7 +108,7 @@ function WriteNote({ userId, title, onClose }: { userId: string; title: string; 
     const id = crypto.randomUUID();
     try {
       await storage.write('writeLinkedNote', userId, id, title);
-      navigate(`/notes/${id}`);
+      navigate(`/notes/${id}`, { state: toWrite });
     } catch {
       setFailed(true);
       sending.current = false;

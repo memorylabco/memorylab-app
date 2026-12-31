@@ -137,6 +137,7 @@ function DraftCard({ draft, extraction }: { draft: KeptDraft; extraction: Extrac
               className="note-card-input"
               disabled={extraction.saving}
               value={draft.title}
+              autoFocus
               onChange={(event) => extraction.change(draft.id, { title: event.target.value, content: draft.content })}
             />
           </label>

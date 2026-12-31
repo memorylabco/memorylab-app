@@ -17,7 +17,8 @@
     "src/**/*.ts",
     "../../node_modules/ts-fsrs/dist/**/*.d.mts",
     "../../node_modules/@open-spaced-repetition/srs-kit/dist/esm/**/*.d.ts",
-    "../../node_modules/@types/d3-force/index.d.ts"
+    "../../node_modules/@types/d3-force/index.d.ts",
+    "../../node_modules/marked/lib/marked.d.ts"
   ],
   "exclude": ["src/**/*.test.ts"]
 }

@@ -2,3 +2,4 @@ dist
 dist-harness
 test-results
 playwright-report
+.retry-report-*

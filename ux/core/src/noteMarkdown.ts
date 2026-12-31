@@ -122,17 +122,6 @@ export function markdownTable(rows: string[][]): string {
   return [line(header), `| ${Array.from({ length: width }, () => '---').join(' | ')} |`, ...body.map(line)].join('\n');
 }
 
-/**
- * A table's or a definition's markdown as the editor keeps it. TipTap's reader of a numbered list strips two spaces
- * from the lines of an item's blocks, which leaves those after a block's first line indented by the rest.
- */
-export function markdownSourceText(raw: string): string {
-  const [first = '', ...rest] = raw.replace(/\n+$/, '').split('\n');
-  const indent = Math.min(...rest.filter((line) => line.trim()).map((line) => line.length - line.trimStart().length));
-  if (/^\s/.test(first) || !Number.isFinite(indent) || indent === 0) return [first, ...rest].join('\n');
-  return [first, ...rest.map((line) => line.slice(Math.min(indent, line.length - line.trimStart().length)))].join('\n');
-}
-
 /** A list item as the editor's schema holds one: opening with a paragraph, an empty one where it opens with a block. */
 export function withParagraphFirst(item: NoteNode): NoteNode {
   const content = item.content ?? [];
@@ -145,35 +134,142 @@ export const withItemsOpeningWithParagraphs = (list: NoteNode): NoteNode => ({
   content: list.content?.map((item) => (item.type === 'listItem' ? withParagraphFirst(item) : item)),
 });
 
+/**
+ * Whether the block at `index` in a list item is written after a blank line, without which a reader of markdown takes
+ * it as part of the block above.
+ */
+export function followsBlankLine(item: NoteNode, index: number): boolean {
+  const [opening, ...rest] = item.content ?? [];
+  const block = rest[index - 1];
+  const above = rest[index - 2];
+  if (block?.type === 'paragraph' || above?.type === 'orderedList') return true;
+  // A blank line after the marker alone ends the item.
+  if (block?.type === 'markdownSource') return above !== undefined || !isEmptyParagraph(opening);
+  // Only a list numbered from 1 can break into a paragraph, unless it is the item's first.
+  return block?.type === 'orderedList' && above !== undefined && (block.attrs?.start ?? 1) !== 1;
+}
+
 /** A token of marked's, as TipTap's readers pass them. */
-export type MarkdownToken = { type?: string; raw?: string; tokens?: MarkdownToken[] };
+export type MarkdownToken = { type?: string; raw?: string; tokens?: MarkdownToken[]; items?: MarkdownToken[] };
+
+type Lexer = { inlineTokens: (src: string) => MarkdownToken[]; blockTokens: (src: string) => MarkdownToken[] };
+type Tokenize = (src: string, tokens: MarkdownToken[], lexer: Lexer) => MarkdownToken | undefined;
 
 // An escaped pipe is part of a cell's text.
 const cells = (line: string) => line.replace(/\\\|/g, '').replace(/^\|/, '').replace(/\|$/, '').split('|');
 const DELIMITER_CELL = /^[ \t]*:?-+:?[ \t]*$/;
 
-/**
- * A numbered list's item with a table written on its first line read as a `tableSource` token, which holds only the
- * table's markdown. TipTap's reader of a numbered list
- * reads those lines as the item's text: TipTap 3.24's as one paragraph, 3.13's as one of the first line and one of the rest.
- */
-export function withTableOnFirstLine(item: MarkdownToken): MarkdownToken {
-  const lines = (item.raw ?? '').replace(/^[ \t]*\d{1,9}[.)][ \t]+/, '').split('\n').map((line) => line.trim());
-  const [header = '', delimiter = ''] = lines;
-  const columns = cells(delimiter);
-  if (!header.includes('|') || !columns.every((cell) => DELIMITER_CELL.test(cell)) || cells(header).length !== columns.length) return item;
-  let end = 2;
-  while (end < lines.length && lines[end]!.includes('|')) end += 1;
-  const table = lines.slice(0, end);
-  const tokens = item.tokens ?? [];
-  let covered = 0;
-  let taken = 0;
-  while (covered < table.length && (tokens[taken]?.type === 'paragraph' || tokens[taken]?.type === 'text')) {
-    const read = (tokens[taken]!.raw ?? '').trim().split('\n').map((line) => line.trim());
-    if (read.join('\n') !== table.slice(covered, covered + read.length).join('\n')) return item;
-    covered += read.length;
-    taken += 1;
-  }
-  if (covered !== table.length) return item;
-  return { ...item, tokens: [{ type: 'tableSource', raw: table.join('\n') }, ...tokens.slice(taken)] };
+function startsTable(header = '', delimiter = '') {
+  const columns = cells(delimiter.trim());
+  return header.includes('|') && columns.every((cell) => DELIMITER_CELL.test(cell)) && cells(header.trim()).length === columns.length;
 }
+
+const NUMBER = /^\d+\.\s+/;
+// Two spaces would put the number in a bullet above it.
+const NUMBER_BELOW = /^ ?\d+\.\s+/;
+const HEADING = /^#{1,6}\s/;
+const BLOCK_START = /^(?:[-+*]\s|>|#{1,6}\s|```|~~~)/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+const NUMBER_ALONE = /^\s*\d+\.$/;
+
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+function withoutSharedIndent(lines: string[]) {
+  const indent = Math.min(...lines.filter((line) => line.trim()).map(indentOf));
+  return lines.map((line) => line.slice(Math.min(indent, indentOf(line))));
+}
+
+/**
+ * A table's or a definition's markdown as the editor keeps it, without the indent of the item it is in, which its
+ * first line may already have lost.
+ */
+export function markdownSourceText(raw: string): string {
+  const [first = '', ...rest] = raw.replace(/\n+$/, '').split('\n');
+  return (indentOf(first) ? withoutSharedIndent([first, ...rest]) : [first, ...withoutSharedIndent(rest)]).join('\n');
+}
+
+// A number with nothing after it is an item where it holds what is below it, or counts on from the item above it, and
+// otherwise ends a sentence.
+function withNumbersAloneAsItems(lines: string[]): string[] {
+  const last = new Map<number, number>();
+  return lines.map((line, index) => {
+    const number = Number(/^\s*(\d+)\.(?:\s|$)/.exec(line)?.[1] ?? NaN);
+    if (Number.isNaN(number)) return line;
+    const indent = indentOf(line);
+    const next = lines[index + 1] ?? '';
+    const alone = NUMBER_ALONE.test(line);
+    if (alone && last.get(indent) !== number - 1 && !(next.trim() && indentOf(next) > indent)) return line;
+    last.set(indent, number);
+    return alone ? `${line} ` : line;
+  });
+}
+
+/**
+ * The lines below an item's text, as markdown of their own: without the indent they share, whatever its width, and
+ * with a blank line where markdown would run a line on into the text or the numbered list above it.
+ */
+function blocksBelow(lines: string[]): string {
+  const written: string[] = [];
+  let fence: string | null = null;
+  let inNumbers = false;
+  const own = withoutSharedIndent(lines);
+  const items = withNumbersAloneAsItems(own);
+  for (const [index, line] of own.entries()) {
+    const [, mark] = FENCE.exec(line) ?? [];
+    const numbered = !fence && NUMBER_BELOW.test(items[index]!);
+    if (fence) {
+      if (mark?.startsWith(fence) && line.trim() === mark) fence = null;
+    } else {
+      const starts = BLOCK_START.test(line);
+      if (numbered ? !inNumbers : inNumbers && starts) written.push('');
+      inNumbers = numbered || (inNumbers && !starts);
+      if (mark) fence = mark;
+    }
+    written.push(numbered ? items[index]! : line);
+  }
+  // A space after the last number is all that makes it an item.
+  return written.join('\n').replace(/^\s+/, '').replace(/\n\s*$/, '');
+}
+
+const readsNothing: Lexer = { inlineTokens: () => [], blockTokens: () => [] };
+
+/**
+ * TipTap's tokenizer of numbered lists, with each item's blocks read again from its own lines. TipTap takes two
+ * spaces off those lines, which loses text or misplaces blocks indented by any other width, and every number below
+ * an item as a list of the item's own.
+ */
+export const numberedListTokenizer =
+  (tokenize: Tokenize): Tokenize =>
+  (src, tokens, lexer) => {
+    // TipTap leaves out the items before the first one that isn't indented.
+    if (!/^\d+\.(?:\s|$)/.test(src)) return undefined;
+    const lines = src.split('\n');
+    // TipTap reads a number with nothing after it as text.
+    const numbered = withNumbersAloneAsItems(lines);
+    const list = tokenize(numbered.join('\n'), tokens, readsNothing);
+    if (!list?.items) return undefined;
+
+    const taken = (list.raw ?? '').split('\n').length;
+    const starts = numbered.slice(0, taken).flatMap((line, index) => (NUMBER.test(line) ? [index] : []));
+    const items = list.items.map((item, index) => {
+      const own = lines.slice(starts[index], starts[index + 1] ?? taken);
+      const content = own.map((line, at) => (at === 0 ? line.replace(/^\d+\.\s*/, '') : line));
+      const [opening] = item.tokens ?? [];
+      const text = content[0] && opening?.type === 'paragraph' ? (opening.raw ?? '').split('\n') : [];
+      // TipTap reads a heading or a table right below the text as more of it.
+      const block = text.findIndex((_, at) => startsTable(content[at], content[at + 1]) || (at > 0 && HEADING.test(content[at]!.trimStart())));
+      const textLines = block < 0 ? text.length : block;
+      const above = text.slice(0, textLines).join('\n').trim();
+      const below = content.slice(textLines);
+      return {
+        ...item,
+        raw: own.join('\n'),
+        tokens: [
+          ...(above ? [{ type: 'paragraph', raw: above, tokens: lexer.inlineTokens(above) }] : []),
+          ...(below.some((line) => line.trim()) ? lexer.blockTokens(blocksBelow(below)) : []),
+        ],
+      };
+    });
+    return { ...list, items, raw: lines.slice(0, taken).join('\n') };
+  };

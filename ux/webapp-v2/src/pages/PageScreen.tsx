@@ -2,7 +2,6 @@ import { pageContentOf, pageContentText, pagePlainText, type ContentDocument } f
 import { generateJSON, getSchema, type Content, type JSONContent } from '@tiptap/core';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
@@ -13,8 +12,9 @@ import { Dialog } from '../components/Dialog';
 import { CheckIcon, PageIcon, PlusIcon } from '../components/icons';
 import { months } from '../decks/deckRows';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
-import { useToast } from '../components/Toast';
+import { shortTitle, useToast } from '../components/Toast';
 import { showDocument } from '../editor/noteMarkdown';
+import { drawAtOnce, DrawAtOnceLink } from '../frame/DrawAtOnceLink';
 import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameData';
 import { useScreenTitle } from '../frame/screenTitle';
 import { ArchivedNotice } from '../notes/ArchivedNotice';
@@ -32,11 +32,10 @@ import { ExtractPanel } from './extract/ExtractPanel';
 import { wholeText } from './extract/pageText';
 import { SelectionTools } from './extract/SelectionTools';
 import { useExtraction } from './extract/useExtraction';
+import { pageExtensions } from './pageExtensions';
 import '../notes/NoteScreen.css';
 import './PageScreen.css';
 
-// v1's page editor reads and writes this schema, so whatever is written here opens there.
-const pageExtensions = [StarterKit];
 const pageSchema = getSchema(pageExtensions);
 
 // Content outside the schema would open as an empty page, and the first save would write that over it.
@@ -273,7 +272,7 @@ function PageForm({
   const archived = page?.isArchived === true;
   const named = () => titleRef.current.trim() || 'Untitled page';
   const archive = () => {
-    const name = named();
+    const name = shortTitle(named());
     let taken: unknown;
     attempt(
       async () => (taken = await storage.write('archivePage', userId, id)),
@@ -300,7 +299,7 @@ function PageForm({
   const restore = () => attempt(() => storage.write('unarchivePage', userId, id), () => undefined, 'This page couldn’t be restored.');
   const remove = () => {
     setDialog(null);
-    const name = named();
+    const name = shortTitle(named());
     attempt(
       () => storage.write('deletePage', userId, id),
       () => {
@@ -338,12 +337,13 @@ function PageForm({
               changed();
             }}
             editor={editor}
+            autoFocus={isNew}
           />
           {page ? (
-            <Link to={`/pages/${id}/new`} className="ml-button" data-variant="secondary" data-size="md">
+            <DrawAtOnceLink to={`/pages/${id}/new`} className="ml-button" data-variant="secondary" data-size="md">
               <PlusIcon size={16} strokeWidth="2.4" />
               Sub-page
-            </Link>
+            </DrawAtOnceLink>
           ) : (
             <Button disabled>
               <PlusIcon size={16} strokeWidth="2.4" />
@@ -357,7 +357,7 @@ function PageForm({
               </Button>
             }
           >
-            <MenuItem icon={<PlusIcon size={18} />} onClick={() => navigate(`/pages/${id}/new`)}>
+            <MenuItem icon={<PlusIcon size={18} />} onClick={() => navigate(`/pages/${id}/new`, drawAtOnce)}>
               Add sub-page
             </MenuItem>
             <MenuItem onClick={() => setDialog('move')}>Move to…</MenuItem>

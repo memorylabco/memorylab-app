@@ -118,7 +118,7 @@ function TagManager({ escape }: { escape: RefObject<() => boolean> }) {
         <label className="ml-visually-hidden" htmlFor={findId}>
           Find a tag
         </label>
-        <input id={findId} type="search" placeholder="Find a tag" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input id={findId} type="search" placeholder="Find a tag" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} />
         {shown && <span className="tags-find-count">{plural(shown.length, 'tag')}</span>}
       </div>
       {shown && (

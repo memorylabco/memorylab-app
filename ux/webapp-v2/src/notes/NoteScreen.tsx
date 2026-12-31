@@ -1,11 +1,12 @@
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { useToast } from '../components/Toast';
 import { Gone } from '../components/Gone';
+import { focusNow } from '../editor/focusNow';
 import { ImagesLeftOut } from '../editor/imagesLeftOut';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
@@ -28,6 +29,7 @@ import { NoteDetails } from './details/NoteDetails';
 import { NoteOptions, RevisionState } from './NoteOptions';
 import { QuizMe } from './details/QuizMe';
 import { AfterDrafts, type AdoptedDraft } from './drafts';
+import { isToWrite } from './newNote';
 import { TitleField } from './TitleField';
 import { AskAiIcon, BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
 import { useNoteSaver, type NoteText, type SaveStatus } from './useNoteSaver';
@@ -63,12 +65,13 @@ function useSession(): Session {
 export function NoteScreen() {
   const { user } = useAuth();
   const session = useSession();
+  const { state } = useLocation();
   if (!user) return null;
   return session.isNew ? (
     <NoteForm key={session.key} userId={user.id} id={session.id} isNew deckId={session.deckId} initial={{ title: '', content: '' }} />
   ) : (
     <AfterDrafts key={session.key} userId={user.id} noteId={session.id}>
-      {(adopted) => <SavedNote userId={user.id} id={session.id} adopted={adopted} />}
+      {(adopted) => <SavedNote userId={user.id} id={session.id} adopted={adopted} toWrite={isToWrite(state)} />}
     </AfterDrafts>
   );
 }
@@ -99,12 +102,14 @@ function SavedNote({
   userId,
   id,
   adopted,
+  toWrite,
   flush,
   readOnly,
 }: {
   userId: string;
   id: string;
   adopted: AdoptedDraft | undefined;
+  toWrite?: boolean;
   flush?: RefObject<Flush | null>;
   readOnly?: boolean;
 }) {
@@ -117,7 +122,7 @@ function SavedNote({
   if (!initial && note) {
     setInitial(adopted?.draft.text ?? { title: text(note.title), content: text(note.content) });
   }
-  if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} adopted={adopted} flush={flush} readOnly={readOnly} />;
+  if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} adopted={adopted} toWrite={toWrite} flush={flush} readOnly={readOnly} />;
   // A link can still name a note merged since into another.
   if (!flush && mergedInto) return <Navigate to={`/notes/${mergedInto}`} replace />;
   if (!flush && (state === 'deleted' || state === 'missing')) return <Gone what="note" deleted={state === 'deleted'} />;
@@ -149,6 +154,7 @@ function NoteForm({
   deckId,
   initial,
   adopted,
+  toWrite = false,
   flush,
   readOnly = false,
 }: {
@@ -159,6 +165,8 @@ function NoteForm({
   deckId?: string;
   initial: NoteText;
   adopted?: AdoptedDraft;
+  /** Opens with the cursor in the text, while there is none. */
+  toWrite?: boolean;
   /** Set when the form is embedded in another screen, which shows no details and saves through it. */
   flush?: RefObject<Flush | null>;
   /** Stops the note's text taking edits; the embedding screen disables the title and toolbar. */
@@ -235,6 +243,9 @@ function NoteForm({
   });
   editorRef.current = editor;
   if (flush) flush.current = save;
+  useLayoutEffect(() => {
+    if (toWrite && editor.isEmpty) editor.view.focus();
+  }, [editor, toWrite]);
   // Not an edit, so it mustn't count as one.
   useEffect(() => editor.setEditable(!readOnly && !mergedAway, false), [editor, readOnly, mergedAway]);
   // Edits the merge didn't take can only be copied: storage no longer holds the note.
@@ -343,7 +354,7 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
       codeBlock: current.isActive('codeBlock'),
     }),
   });
-  const command = (run: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () => run(editor.chain().focus()).run();
+  const command = (run: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () => run(focusNow(editor)).run();
 
   const tool = (label: string, pressed: boolean, onClick: () => void, icon: ReactNode) => (
     <button type="button" className="note-tool" aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>

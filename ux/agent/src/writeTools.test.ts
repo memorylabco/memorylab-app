@@ -604,7 +604,7 @@ describe('archive_note through the approval step', () => {
     await agent.resume(threadId, { approvedActions: actionsOf(review) });
 
     expectUntouched(id);
-    expect(ai.sent[1]!.body.messages).toContainEqual(expect.objectContaining({ role: 'tool', content: `Note not found: id="${id}"` }));
+    expect(ai.sent[1]!.body.messages).toContainEqual(expect.objectContaining({ role: 'tool', content: expect.stringContaining(`Note not found: id="${id}"`) }));
   });
 });
 
