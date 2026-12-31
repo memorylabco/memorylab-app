@@ -498,6 +498,24 @@ describe('closing a quiz', () => {
     expect(studyAiThreads(db, user.id)).toEqual([]);
   });
 
+  test.each([
+    ['End quiz', () => press('End quiz')],
+    ['Android’s back button', pressBack],
+  ])('%s asks first about words still being heard, and stops listening', async (_, leave) => {
+    await startQuiz(CRISTAE);
+    await press('Dictate');
+    await waitFor(() => expect(speech.listening).toBe(true));
+    await act(async () => speech.say('It has more membrane', false));
+
+    await leave();
+
+    expect(asking()).toBeVisible();
+    expect(screen.getByText('Your answer won’t be saved.')).toBeVisible();
+    await waitFor(() => expect(speech.listening).toBe(false));
+    await press('Keep going');
+    expect(answerField()).toHaveDisplayValue('It has more membrane');
+  });
+
   test('asks first about an answer typed and not checked yet', async () => {
     await startQuiz(CRISTAE);
     await fireEvent.changeText(answerField(), 'It has more membrane');
