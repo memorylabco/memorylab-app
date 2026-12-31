@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 
 import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
@@ -315,8 +315,8 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
     return place && !place.matches(':disabled') ? place : popupRef.current;
   };
 
-  // The question about leaving would give the focus to the first choice, not to the choices as a group.
-  useEffect(() => {
+  // It moves before the dialog sees that what had the focus is gone, or the dialog would take it.
+  useLayoutEffect(() => {
     if (!leaving) keyboardPlace()?.focus();
   }, [questions, failed, index, summary, answer?.outcome, answer?.choicesShown, answer?.marking, off, leaving]);
 
@@ -634,6 +634,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
       <AlertDialog
         open={leaving}
         onOpenChange={setLeaving}
+        // It would give the focus to the first choice, not to the choices as a group.
         finalFocus={() => ending.current}
         title="End this quiz?"
         description={given === 1 ? 'Your answer won’t be saved.' : `Your ${given} answers won’t be saved.`}
