@@ -57,6 +57,8 @@ const asDocument = (text: string): JSONContent => {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const parentOf = (value: unknown) => (typeof value === 'string' ? value : null);
+const pageName = (title: string) => title.trim() || 'Untitled page';
+
 const pageTextOf = (page: ContentDocument): NoteText => ({ title: text(page.title), content: pageContentText(page.content) });
 
 type Family = CallResult<'pageFamily'>;
@@ -122,7 +124,9 @@ function SavedPage({ userId, id, adopted }: { userId: string; id: string; adopte
   if (!initial && page?.contentType === 'page' && (family.data || family.error)) {
     setInitial(adopted?.draft.text ?? pageTextOf(page));
   }
-  if (initial && !readable(initial.content)) return <Unreadable />;
+  const unreadable = initial !== null && !readable(initial.content);
+  useScreenTitle(unreadable ? pageName(text(page?.title)) : undefined);
+  if (unreadable) return <Unreadable />;
   if (initial) {
     return (
       <PageForm
@@ -200,8 +204,9 @@ function PageForm({
   const [failure, setFailure] = useState<string | null>(null);
   const parentId = page ? parentOf(page.parentId) : openedIn;
   const stored = page && pageTextOf(page);
-  useScreenTitle(title.trim() || (page ? 'Untitled page' : 'New page'));
   const storedReadable = useMemo(() => !stored || readable(stored.content), [stored?.content]);
+  const named = stored && !storedReadable ? stored.title : title;
+  useScreenTitle(page ? pageName(named) : named.trim() || 'New page');
 
   const [read] = useState(() => () => ({
     title: titleRef.current,
