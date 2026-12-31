@@ -26,6 +26,7 @@ import { messagePlace, newNotePlace, threadsWithDraftsLeft, writingLeft } from '
 import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
 import { Drafts } from './Drafts';
 import { replacedDrafts } from './draftNotes';
+import { Sources } from './Sources';
 import { ThreadList } from './ThreadList';
 import { useStudyAi, type StudyAi } from './useStudyAi';
 
@@ -147,7 +148,7 @@ export function StudyAiScreen() {
               }}
             />
           ) : started ? (
-            <Conversation ai={ai} beforeEdit={dictation.stop} />
+            <Conversation ai={ai} beforeLeave={dictation.stop} />
           ) : (
             <Welcome disabled={!canSend} onChoose={(example) => canSend && ai.send(example)} />
           )}
@@ -261,21 +262,23 @@ function ThreadTitle({
   );
 }
 
-function Conversation({ ai, beforeEdit }: { ai: StudyAi; beforeEdit(): void }) {
+/** `beforeLeave` is called as a note, or a draft's form, opens over it. */
+function Conversation({ ai, beforeLeave }: { ai: StudyAi; beforeLeave(): void }) {
   const colors = useColors();
   const replaced = replacedDrafts(ai.history);
   return (
     <View accessibilityLabel="Conversation" style={styles.conversation}>
-      {ai.history.map((message, index) =>
-        message.role === 'assistant' && message.drafts ? (
-          <View key={index} style={styles.drafted}>
+      {ai.history.map((message, index) => {
+        if (message.role !== 'assistant') return <Said key={index} message={message} />;
+        const { drafts } = message;
+        return (
+          <View key={index} style={styles.answer}>
             <Said message={message} />
-            <Drafts threadId={ai.threadId!} drafts={message.drafts} replaced={replaced} ai={ai} beforeEdit={beforeEdit} />
+            {(!drafts || message.read) && <Sources answer={message} beforeOpen={beforeLeave} />}
+            {drafts && <Drafts threadId={ai.threadId!} drafts={drafts} replaced={replaced} ai={ai} beforeEdit={beforeLeave} />}
           </View>
-        ) : (
-          <Said key={index} message={message} />
-        ),
-      )}
+        );
+      })}
       {ai.sending && (
         <>
           <Said message={{ role: 'user', content: ai.sending.message }} />
@@ -397,7 +400,7 @@ const styles = StyleSheet.create({
   conversation: {
     gap: 14,
   },
-  drafted: {
+  answer: {
     gap: 10,
   },
   user: {
