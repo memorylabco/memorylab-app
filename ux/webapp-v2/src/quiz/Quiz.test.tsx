@@ -15,6 +15,7 @@ import { StorageProvider } from '../storage/StorageProvider';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { testAuthServices } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
+import { typedText } from '../update/typedText';
 
 const STREAM = '/ai/completion/stream';
 const COMPLETION = '/ai/completion';
@@ -431,6 +432,18 @@ describe('answering', () => {
     await user.click(mode('Mixed'));
     expect(choice('The matrix')).toBeInTheDocument();
   });
+});
+
+it('counts an answer typed in a quiz as text to lose, though its question now shows choices', async () => {
+  openApp('/decks/cells');
+  const user = userEvent.setup();
+  await startDeckQuiz(user, CRISTAE, KREBS);
+  await user.type(await within(quiz()).findByRole('textbox', { name: 'Your answer' }), 'More energy.');
+
+  await user.click(within(within(quiz()).getByRole('radiogroup', { name: 'Questions' })).getByRole('radio', { name: 'Quick check' }));
+
+  expect(within(quiz()).queryByRole('textbox', { name: 'Your answer' })).not.toBeInTheDocument();
+  expect(typedText()).toBe('lost');
 });
 
 const cardButton = () => within(quiz()).queryByRole('button', { name: /card/i });

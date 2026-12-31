@@ -8,6 +8,7 @@ import { finishFirstSync } from '../sync/syncStatus';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, currentPath, findApp, openApp, queryApp } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
+import { typedText } from '../update/typedText';
 import { v1Browser, v1GuestSession } from '../test/v1Browser';
 
 const welcome = 'Welcome to Memory Lab';
@@ -577,6 +578,21 @@ test('counts a subject still typed as added, and makes its deck', async () => {
 
   await findApp();
   await waitFor(() => expect(sidebarDecks().sort()).toEqual(['Biology', 'Organic chemistry']));
+});
+
+test('counts a subject added in setup as text to lose, on any step, until its deck is made', async () => {
+  const browser = newBrowser();
+  const user = await openDecks(browser);
+  await user.type(screen.getByRole('textbox', { name: 'Add a subject' }), 'Organic chemistry{Enter}');
+  expect(typedText()).toBe('lost');
+  await user.click(button('Back'));
+  await heading(mode);
+  expect(typedText()).toBe('lost');
+
+  await user.click(button('Continue'));
+  await user.click(await screen.findByRole('button', { name: 'Create 1 deck' }));
+  await findApp();
+  expect(typedText()).toBe('kept');
 });
 
 test('counts a subject typed that is already picked once', async () => {

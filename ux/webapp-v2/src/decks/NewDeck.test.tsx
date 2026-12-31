@@ -1,5 +1,5 @@
 import { deckSwatches } from '@memorylab/core';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -61,7 +61,7 @@ describe('New deck', () => {
     expect(screen.queryByRole('dialog', { name: 'New deck' })).not.toBeInTheDocument();
   });
 
-  it('counts a topic’s name as text to lose while the dialog holds it out of sight, and none of it once saved', async () => {
+  it('counts a topic’s name as text to lose while the dialog holds it out of sight, whatever else is saved meanwhile', async () => {
     const user = userEvent.setup();
     const app = deckApp();
     await openNewDeck(app, user);
@@ -69,6 +69,7 @@ describe('New deck', () => {
     await user.type(screen.getByRole('textbox', { name: 'New topic name' }), 'Health');
 
     await pickTopic(user, 'No topic');
+    await act(() => app.storage.write('createNote', app.userId, 'note-1', { title: 'Health', content: '' }));
     expect(typedText()).toBe('lost');
 
     await pickTopic(user, 'New topic…');

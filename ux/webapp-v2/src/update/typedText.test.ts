@@ -1,6 +1,7 @@
+import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { savedText, typedText, watchTyping } from './typedText';
+import { typedText, useUnsavedText, watchTyping } from './typedText';
 
 let stop = () => {};
 
@@ -33,33 +34,35 @@ test('text in a field that keeps no draft would be lost, however long ago it was
   expect(typedText()).toBe('kept');
 });
 
-test('text whose field has gone would still be lost, as a screen can hold it, until storage has it', () => {
-  type('<input>', ' Latin ').remove();
-  expect(typedText()).toBe('lost');
+test('text goes with its field, unless a screen says it holds it', () => {
+  type('<input>', 'Latin').remove();
+  expect(typedText()).toBe('kept');
 
-  savedText(['uid-1', { id: 'deck-1', title: 'Latin verbs' }]);
+  const { rerender, unmount } = renderHook(({ holds }) => useUnsavedText(holds), { initialProps: { holds: true } });
   expect(typedText()).toBe('lost');
-
-  savedText(['uid-1', { id: 'deck-1', title: 'Latin' }]);
+  rerender({ holds: false });
+  expect(typedText()).toBe('kept');
+  rerender({ holds: true });
+  unmount();
   expect(typedText()).toBe('kept');
 });
 
-test('text changed since it was saved would be lost', () => {
-  const field = type('<input>', 'Latin') as HTMLInputElement;
-  field.value = 'Latin verbs';
+test('removed fields and editors cost nothing as someone goes on typing', () => {
+  const read = vi.fn(() => 'Krebs cycle');
+  for (let n = 0; n < 1000; n++) {
+    const note = type('<div contenteditable data-note-text></div>', 'Krebs cycle');
+    const field = type('<textarea></textarea>', 'Latin');
+    for (const gone of [note, field]) {
+      gone.remove();
+      Object.defineProperty(gone, 'textContent', { get: read });
+      Object.defineProperty(gone, 'value', { get: read });
+    }
+  }
 
-  savedText([{ title: 'Latin' }]);
+  type('<input>', 'Greek');
+  typedText();
 
-  expect(typedText()).toBe('lost');
-});
-
-test('what a search box held is no loss once the box has gone', () => {
-  const field = type('<input type="search">', 'krebs');
-  expect(typedText()).toBe('lost');
-
-  field.remove();
-
-  expect(typedText()).toBe('kept');
+  expect(read).not.toHaveBeenCalled();
 });
 
 test('text kept as a draft is only in the way while it is being typed', () => {

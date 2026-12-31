@@ -23,6 +23,7 @@ import {
   STREAM,
 } from './test/studyAiApp';
 import { nodeStorage } from '../test/nodeStorage';
+import { typedText } from '../update/typedText';
 
 // The panel and the agent load when the panel first opens; compiling them once here keeps that out of each test's time.
 beforeAll(async () => {
@@ -665,6 +666,27 @@ describe('changes it proposes', () => {
     await act(() => storage.write('updateDocument', userId, 'sleep', { content: 'Typed since by hand.' }));
 
     await waitFor(() => expect(within(review).getByRole('group', { name: 'Text it replaces' })).toHaveTextContent('Typed since by hand.'));
+  });
+
+  it('counts edits to a change as text to lose while it is unticked, until they are applied', async () => {
+    openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'Every night you pass through four phases.' }]));
+    await ask(user, 'Rewrite my note on sleep');
+    const review = await card('1 change to review');
+    await user.click(within(review).getByRole('button', { name: 'Edit' }));
+    await user.type(within(review).getByRole('textbox', { name: 'Text' }), ' REM is last.');
+
+    await user.click(within(review).getByRole('checkbox'));
+    expect(within(review).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(typedText()).toBe('lost');
+
+    await user.click(within(review).getByRole('checkbox'));
+    ai.reply(STREAM, streamReply({ content: 'Rewritten.' }));
+    await user.click(within(review).getByRole('button', { name: 'Apply 1 change' }));
+    await within(panel()).findByText('Rewritten.');
+    await waitFor(() => expect(typedText()).toBe('kept'));
   });
 
   it('applies a rewrite with its title and text as edited', async () => {

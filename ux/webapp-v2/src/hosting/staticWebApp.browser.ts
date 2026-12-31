@@ -545,6 +545,13 @@ test.describe('a database a later release has opened', () => {
   const deckNames = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('region', { name: 'Decks' }).getByRole('link');
   // Headless browsers show every page as visible, and only the change tells a page that its tab was picked.
   const comeBackTo = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  // The name of the lock only the worker holding the database holds too.
+  const holder = (page: Page) =>
+    page.evaluate(async () => {
+      const { held = [] } = await navigator.locks.query();
+      const client = held.find((lock) => lock.name === 'memorylab-database')?.clientId;
+      return held.find((lock) => lock.clientId === client && lock.name?.startsWith('memorylab-database-'))?.name;
+    });
   const scriptOf = (page: Page) => page.evaluate(() => document.querySelector<HTMLScriptElement>('script[type=module]')!.src);
 
   /** Signs in on this release with a note open, then opens a later release in a second tab, which changes the database. */
@@ -554,9 +561,13 @@ test.describe('a database a later release has opened', () => {
     await signInWithGoogle(site);
     await page.goto(`${origin}/notes/${note.id}`);
     await expect(title(page)).toHaveValue(note.title, { timeout: 15_000 });
+    const before = await holder(page);
     site.deploy(later);
     const second = await context.newPage();
-    await second.goto(`${origin}/notes/${note.id}`);
+    await second.goto(`${origin}/notes`);
+    // Until it holds the database, the first tab can answer for it, from a database not yet changed.
+    await expect.poll(async () => ((await holder(second)) ?? before) !== before, { timeout: 15_000 }).toBe(true);
+    await second.getByRole('link', { name: note.title }).first().click();
     await expect(title(second)).toHaveValue(note.title, { timeout: 15_000 });
     return second;
   }
@@ -751,14 +762,15 @@ test.describe('a database a later release has opened', () => {
     const second = await context.newPage();
     await second.goto(`${origin}/login`);
     await expect(second.getByRole('textbox', { name: 'Email' })).toBeVisible({ timeout: 15_000 });
-    // A read, so the later release has the database open and changed.
-    await second.waitForTimeout(1000);
     site.deploy(before);
-    await second.close();
 
-    await comeBackTo(page);
-
-    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+    // Nothing on this page says when the later release has opened the database, so each tab takes it in turn.
+    await expect(async () => {
+      await comeBackTo(second);
+      await second.waitForTimeout(500);
+      await comeBackTo(page);
+      await expect(updated(page)).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
     await expect(email).toHaveValue('alex@example.com');
   });
 

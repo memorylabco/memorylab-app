@@ -35,6 +35,15 @@ test('a write is refused more than an hour after it was sent', () => {
   expect(applied).toBe(0);
 });
 
+test('a write sent again once its result is gone is refused, not answered with nothing', () => {
+  applyOnce(db, call(), write, sentAt);
+  openAppliedWrites(db, sentAt + 3 * hour);
+
+  expect(() => applyOnce(db, call(), write, sentAt + 3 * hour)).toThrow('too old');
+
+  expect(applied).toBe(1);
+});
+
 test('a write kept through a reload is applied up to 30 days after it was sent', () => {
   expect(() => applyOnce(db, call(true), write, sentAt + 30 * day + 1)).toThrow('too old');
 
