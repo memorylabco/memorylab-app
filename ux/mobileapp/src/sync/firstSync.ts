@@ -1,9 +1,12 @@
 import type { Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
+
+// Always one row, since drivers differ in how they answer a query that finds none.
+const exists = (db: Database, query: SQL) => db.get<{ found: number }>(sql`select exists (${query}) as found`).found === 1;
 
 export function createFirstSyncTable(db: Database) {
-  if (db.get(sql`select 1 from sqlite_master where type = 'table' and name = 'first_syncs'`) !== undefined) return;
+  if (exists(db, sql`select 1 from sqlite_master where type = 'table' and name = 'first_syncs'`)) return;
   db.transaction((tx) => {
     tx.run(sql`create table first_syncs (user_id text primary key)`);
     // Builds before this one recorded no first syncs, so each account they had pulled counts as synced.
@@ -21,7 +24,7 @@ export function forgetFirstSync(db: Database, userId: string) {
 }
 
 export function firstSyncFinished(db: Database, userId: string): boolean {
-  return db.get(sql`select 1 from first_syncs where user_id = ${userId}`) !== undefined;
+  return exists(db, sql`select 1 from first_syncs where user_id = ${userId}`);
 }
 
 /** How many of the account's documents this phone holds: the running count of a first sync. */
