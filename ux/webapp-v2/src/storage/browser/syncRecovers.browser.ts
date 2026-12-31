@@ -53,6 +53,7 @@ test('an edit is sent once the server answers again after going silent, and the 
   api.neverAnswer('/sync/push');
   api.neverAnswer('/sync/pull');
   await a.write('createNote', 'alice', 'n1', note('Written into the silence'));
+  await expect(bar).toContainText('Syncing…');
   await watchBar(a);
   await expect(bar).toContainText('Can’t sync');
   expect(await said(a)).not.toContain('Synced');
