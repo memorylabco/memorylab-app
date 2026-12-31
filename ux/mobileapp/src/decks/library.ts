@@ -3,17 +3,18 @@ import {
   archivedDecks,
   createDocument,
   decks,
-  deleteDeck as deleteStoredDeck,
   getDocument,
   noteCountsByDeck,
   notesByDeck,
   notesDueToday,
   notesDueTodayByDeck,
   pageOutlines,
+  removeDeck,
   topics,
   updateDocument,
   type Database,
   type DeckCount,
+  type DeckNotes,
 } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 import { cardKinds } from '@/notes/notes';
@@ -182,6 +183,6 @@ export const archiveDeck =
     updateDocument(db, userId, deckId, { isArchived });
 
 export const deleteDeck =
-  (deckId: string): Change<void> =>
+  (deckId: string, notes: DeckNotes): Change<number> =>
   (db, userId) =>
-    deleteStoredDeck(db, userId, deckId);
+    removeDeck(db, userId, deckId, notes);

@@ -1,8 +1,10 @@
 import { deckColor, type ContentDocument } from '@memorylab/core';
+import type { DeckNotes } from '@memorylab/storage';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Choices, type Choice } from '@/components/Choices';
 import { ArchiveIcon, ChevronIcon, FolderIcon, PencilIcon, TrashIcon } from '@/components/icons';
 import { stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
@@ -46,8 +48,8 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
     write(archiveDeck(deck.id, !archived));
     onClose();
   };
-  const remove = () => {
-    write(deleteDeck(deck.id));
+  const remove = (itsNotes: DeckNotes) => {
+    write(deleteDeck(deck.id, itsNotes));
     onDeleted();
   };
 
@@ -75,25 +77,13 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
         />
         {view === 'delete' ? (
           <View style={styles.centre} pointerEvents="box-none">
-            <View accessibilityRole="alert" style={[styles.alert, { backgroundColor: colors.card }]}>
-              <ScrollView style={styles.scroll} contentContainerStyle={styles.sheetBody}>
-                <View style={[styles.alertIcon, { backgroundColor: colors.dangerTint }]}>
-                  <TrashIcon color={colors.danger} size={24} />
-                </View>
-                <Text accessibilityRole="header" style={[styles.alertTitle, { color: colors.ink }]}>
-                  Delete “{title}”?
-                </Text>
-                <Text style={[styles.alertBody, { color: colors.onChip }]}>
-                  The deck goes away, but nothing you wrote does. Its{' '}
-                  <Text style={styles.strong}>{plural(notes, 'note')}</Text> and their cards move to{' '}
-                  <Text style={styles.strong}>Ungrouped</Text> and stay on your revision schedule.
-                </Text>
-              </ScrollView>
-              <View style={styles.alertButtons}>
-                <Button label="Delete deck" variant="danger" onPress={remove} />
-                <Button label="Cancel" variant="outline" onPress={() => setView('menu')} />
-              </View>
-            </View>
+            <DeleteDeck
+              title={title}
+              notes={notes}
+              onDelete={remove}
+              onArchive={archived ? undefined : toggleArchive}
+              onCancel={() => setView('menu')}
+            />
           </View>
         ) : (
           <SafeAreaView
@@ -190,6 +180,67 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
         )}
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+type DeleteProps = {
+  title: string;
+  notes: number;
+  onDelete(notes: DeckNotes): void;
+  /** Left out for a deck already archived. */
+  onArchive?(): void;
+  onCancel(): void;
+};
+
+const noteChoices: Choice<DeckNotes>[] = [
+  { value: 'keep', label: 'Keep them', description: 'They move to Ungrouped, with their cards and revision dates.' },
+  { value: 'delete', label: 'Delete them too', description: 'The notes and their cards are deleted on every device.' },
+];
+
+function DeleteDeck({ title, notes, onDelete, onArchive, onCancel }: DeleteProps) {
+  const colors = useColors();
+  const [chosen, setChosen] = useState<DeckNotes>('keep');
+  const [failed, setFailed] = useState(false);
+  const itsNotes = notes > 0 ? chosen : 'keep';
+
+  const remove = () => {
+    try {
+      onDelete(itsNotes);
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  return (
+    <View accessibilityRole="alert" style={[styles.alert, { backgroundColor: colors.card }]}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.sheetBody}>
+        <View style={[styles.alertIcon, { backgroundColor: colors.dangerTint }]}>
+          <TrashIcon color={colors.danger} size={24} />
+        </View>
+        <Text accessibilityRole="header" style={[styles.alertTitle, { color: colors.ink }]}>
+          Delete “{title}”?
+        </Text>
+        {failed && (
+          <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+            Memory Lab couldn’t delete this deck. Nothing was changed. Try again.
+          </Text>
+        )}
+        <Text style={[styles.alertBody, { color: colors.onChip }]}>
+          {notes > 0 ? `What happens to its ${plural(notes, 'note')}?` : 'It has no notes.'}
+        </Text>
+        {notes > 0 && <Choices label="Its notes" choices={noteChoices} chosen={chosen} onChoose={setChosen} />}
+        {onArchive && (
+          <Text style={[styles.meta, styles.hint, { color: colors.secondary }]}>
+            To keep the deck but stop revising it, archive it instead.
+          </Text>
+        )}
+      </ScrollView>
+      <View style={styles.alertButtons}>
+        <Button label={itsNotes === 'delete' ? 'Delete deck and notes' : 'Delete deck'} variant="danger" onPress={remove} />
+        {onArchive && <Button label="Archive instead" variant="outline" onPress={onArchive} />}
+        <Button label="Cancel" variant="outline" onPress={onCancel} />
+      </View>
+    </View>
   );
 }
 
@@ -347,8 +398,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 23,
   },
-  strong: {
-    fontFamily: fonts.bodyBold,
+  failed: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    padding: 12,
+    borderRadius: 12,
+  },
+  hint: {
+    lineHeight: 18,
   },
   alertButtons: {
     gap: 10,

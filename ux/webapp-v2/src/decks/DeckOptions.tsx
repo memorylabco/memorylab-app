@@ -1,3 +1,4 @@
+import type { DeckNotes } from '@memorylab/storage';
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -11,7 +12,7 @@ import { shortTitle, useToast } from '../components/Toast';
 import { plural } from '../home/homeData';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { ColourPicker } from './ColourPicker';
-import { topicChoices, type DeckNotes, type TopicPick } from './deckWrites';
+import { topicChoices, type TopicPick } from './deckWrites';
 import './DeckOptions.css';
 
 export type DeckSummary = {

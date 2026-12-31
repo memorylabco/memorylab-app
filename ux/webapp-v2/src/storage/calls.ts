@@ -20,7 +20,6 @@ import {
   decks,
   decksByTopic,
   deleteAgentThread,
-  deleteDeck,
   deleteDocument,
   documentsToPush,
   dueNotes,
@@ -47,6 +46,7 @@ import {
   readingConnections,
   recordReviewDay,
   removeConnection,
+  removeDeck,
   restoreConnection,
   removeUserData,
   resumeRevising,
@@ -76,7 +76,7 @@ import {
 import { archiveContent } from '../archive/archiveContent';
 import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNotes, unarchiveNotes } from '../allNotes/notesList';
 import { deckContent, deckSearch } from '../decks/deckContent';
-import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck } from '../decks/deckWrites';
+import { archiveDeck, colourDeck, createDeck, moveDeck, renameDeck } from '../decks/deckWrites';
 import { frameContent } from '../frame/frameContent';
 import { noteState } from '../notes/noteState';
 import { saveNoteText } from '../notes/noteText';
@@ -167,7 +167,6 @@ export const writes = {
   createNote,
   createOnboardingDecks,
   deleteAgentThread,
-  deleteDeck,
   deleteDocument,
   deleteNotes,
   deletePage,
