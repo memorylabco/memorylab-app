@@ -92,7 +92,15 @@ function TagManager() {
   const shown = tags?.filter((tag) => folded(tag.name).includes(typed));
 
   return (
-    <div className="tags">
+    <div
+      className="tags"
+      onKeyDown={(event) => {
+        // Escape takes back a rename or a question first, wherever focus is, and closes the window only after.
+        if (!open || event.key !== 'Escape') return;
+        event.stopPropagation();
+        setOpen(null);
+      }}
+    >
       {error && (
         <p role="alert" className="tags-problem">
           Memory Lab couldn’t read your tags. {error.message}
@@ -117,21 +125,12 @@ function TagManager() {
           {shown.map((tag) => {
             const kind = openTag === tag ? open!.kind : undefined;
             return (
-              <li
-                key={folded(tag.name)}
-                className="tags-row"
-                data-open={kind !== undefined || undefined}
-                onKeyDown={(event) => {
-                  // Escape takes back the rename or the question first, and closes the window only after.
-                  if (kind === undefined || event.key !== 'Escape') return;
-                  event.stopPropagation();
-                  setOpen(null);
-                }}
-              >
+              <li key={folded(tag.name)} className="tags-row" data-open={kind !== undefined || undefined}>
                 {kind === 'rename' ? (
-                  <RenameForm tag={tag} tags={tags!} busy={busy} onCancel={() => setOpen(null)} onRename={rename} />
+                  <RenameForm key="rename" tag={tag} tags={tags!} busy={busy} onCancel={() => setOpen(null)} onRename={rename} />
                 ) : kind === 'remove' ? (
-                  <div className="tags-confirm">
+                  // Its own key, so its buttons are new ones and Cancel takes the focus.
+                  <div key="remove" className="tags-confirm">
                     <span className="tags-confirm-text">
                       Remove <strong>#{tag.name}</strong> from {plural(tag.notes, 'note')}? The notes stay.
                     </span>
@@ -143,7 +142,7 @@ function TagManager() {
                     </Button>
                   </div>
                 ) : (
-                  <div className="tags-plain">
+                  <div key="plain" className="tags-plain">
                     <span className="tags-row-label">
                       <span className="tags-row-name">{`#${tag.name}`}</span>
                       <span className="tags-row-count">{plural(tag.notes, 'note')}</span>
