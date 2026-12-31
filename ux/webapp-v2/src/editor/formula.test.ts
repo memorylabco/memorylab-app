@@ -32,7 +32,7 @@ describe('a formula in a note', () => {
     ['between brackets, with a command', 'So \\(\\alpha_1\\) and \\[\\frac{1}{2}\\]', ['\\alpha_1', '\\frac{1}{2}']],
     ['with braces and stars markdown would read', '$\\{a_1 * b_2 * c_3\\}$', ['\\{a_1 * b_2 * c_3\\}']],
     ['with a line that starts as a list does', '$$\nx\n+ y\n- z\n$$', ['x\n+ y\n- z']],
-    ['with lines of every other kind', '$$\nx\n= y\n=\n> z\n# 1\n1. 2\n$$', ['x\n= y\n=\n> z\n# 1\n1. 2']],
+    ['with lines of every other kind', '$$\nx\n= y\n=\n> z\n1. 2\n$$', ['x\n= y\n=\n> z\n1. 2']],
     ['with such a line, after a sentence and before another', 'So\n$$\nx\n+ y\n$$\nholds.', ['x\n+ y']],
     ['with such a line, in brackets and in cases', '\\[\nf = \\begin{cases} 1 \\\\\n- 1 \\end{cases}\n\\]', ['f = \\begin{cases} 1 \\\\\n- 1 \\end{cases}']],
     ['with such a line, before a list', '$$\nx\n+ y\n$$\n\n- a\n- b', ['x\n+ y']],

@@ -76,10 +76,11 @@ export type FormulaPlace = { from: number; to: number; tex: string; display: boo
 export function formulasIn(text: string): FormulaPlace[] {
   if (!/\$|\\[[(]/.test(text)) return [];
   const [, inline] = formulaTokenizers(true);
+  // Nothing in code starts a formula, though one can hold backticks of its own.
   const readable = withCodeBlank(text);
   const found: FormulaPlace[] = [];
   for (let at = 0; at < readable.length; ) {
-    const formula = /^(?:\$|\\[[(])/.test(readable.slice(at, at + 2)) ? inline!.tokenize(readable.slice(at), [{ raw: readable.slice(0, at) }]) : undefined;
+    const formula = /^(?:\$|\\[[(])/.test(readable.slice(at, at + 2)) ? inline!.tokenize(text.slice(at), [{ raw: text.slice(0, at) }]) : undefined;
     if (formula) {
       found.push({ from: at, to: at + formula.raw.length, tex: formula.tex, display: formula.display });
       at += formula.raw.length;
@@ -87,6 +88,31 @@ export function formulasIn(text: string): FormulaPlace[] {
     } else at += readable[at] === '\\' ? 2 : 1;
   }
   return found;
+}
+
+// What markdown starts another block at, or makes a heading of the line above.
+const OTHER_BLOCK = /^ {0,3}(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#{1,6}(?:\s|$)|>|`{3}|~{3}|[=-]+\s*$|<)/;
+
+/**
+ * The paragraph `src` starts with, where a formula in it has a line markdown would read as another block, such as
+ * `+ y`. Undefined for any other paragraph, which markdown reads as it is.
+ */
+export function formulaParagraph(src: string): string | undefined {
+  const [upToBlank] = /^[^\n]*(?:\n(?![ \t]*(?:\n|$))[^\n]*)*/.exec(src)!;
+  if (OTHER_BLOCK.test(upToBlank)) return undefined;
+  const formulas = formulasIn(upToBlank).filter(({ tex }) => tex.includes('\n'));
+  if (!formulas.length) return undefined;
+  let guarded = false;
+  let end = upToBlank.length;
+  for (const { index } of upToBlank.matchAll(/\n/g)) {
+    if (!OTHER_BLOCK.test(upToBlank.slice(index + 1))) continue;
+    if (formulas.some(({ from, to }) => from <= index && index < to)) guarded = true;
+    else {
+      end = index;
+      break;
+    }
+  }
+  return guarded ? upToBlank.slice(0, end) : undefined;
 }
 
 const closesItsBrackets = (tex: string) => {

@@ -1,4 +1,4 @@
-import { formulasIn, withBarsInFormulas, type FormulaPlace } from './formulas';
+import { formulaParagraph, formulasIn, withBarsInFormulas, type FormulaPlace } from './formulas';
 import { listLines } from './listLines';
 
 /** A note's document in the editor's JSON, as TipTap's `getJSON()` gives it. */
@@ -405,7 +405,9 @@ export const numberedListTokenizer =
       const text = content[0] && opening?.type === 'paragraph' ? (opening.raw ?? '').split('\n') : [];
       // TipTap reads a heading or a table right below the text as more of it.
       const block = text.findIndex((_, at) => startsTable(content[at], content[at + 1]) || (at > 0 && HEADING.test(content[at]!.trimStart())));
-      const textLines = block < 0 ? text.length : block;
+      // Nor does it know a formula, which can have a line that starts as another block does.
+      const formula = formulaParagraph(withoutSharedIndent(content.slice(1)).reduce((all, line) => `${all}\n${line}`, content[0]!));
+      const textLines = formula ? 0 : block < 0 ? text.length : block;
       const above = text.slice(0, textLines).join('\n').trim();
       const below = content.slice(textLines);
       return {
