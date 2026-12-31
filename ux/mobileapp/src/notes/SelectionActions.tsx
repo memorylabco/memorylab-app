@@ -227,7 +227,7 @@ function PickTag({ count, onPick, onCancel }: PickProps<string>) {
     <Sheet title={`Tag ${notes(count)}`} onCancel={onCancel}>
       <TextField
         accessibilityLabel="New tag"
-        placeholder={known.length ? 'Find a tag, or type a new one' : 'Type a tag'}
+        placeholder={known.length ? 'Find or type a tag' : 'Type a tag'}
         placeholderTextColor={colors.secondary}
         autoCapitalize="none"
         returnKeyType="done"
