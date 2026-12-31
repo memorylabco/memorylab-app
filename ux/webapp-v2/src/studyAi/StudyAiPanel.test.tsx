@@ -490,6 +490,28 @@ describe('tables, formulas and lists in an answer', () => {
     expect(within(answer).getByRole('table')).toBe(table);
   });
 
+  it('keeps the table and the formula it was writing when it wrote something before looking in the notes too', async () => {
+    openApp('/', (db, userId) => {
+      createNote(db, userId, 'krebs', { title: 'Krebs cycle', content: 'In the matrix.', tags: [], topicId: null });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ content: 'I will look.\n\n', toolCalls: [{ id: 'call_1', name: 'search_notes', arguments: '{"query":"krebs"}' }] }));
+    const { reply, finish } = finishingReply('| A | B |\n| --- | --- |\n| 1 | 2 |\n\n$$ F = ma $$\n\nDone.');
+    ai.reply(STREAM, reply);
+    await ask(user, 'Compare them');
+    const table = await within(panel()).findByRole('table');
+    const formula = await within(panel()).findByRole('math');
+    expect(within(panel()).getByText('I will look.')).toBeInTheDocument();
+
+    finish();
+
+    const answer = await within(panel()).findByRole('group', { name: 'Answer' });
+    expect(within(answer).getByRole('table')).toBe(table);
+    expect(within(answer).getByRole('math')).toBe(formula);
+    expect(within(panel()).getAllByText('I will look.')).toHaveLength(1);
+  });
+
   it('reads the same while it is being written, holding back a formula or a table not yet begun in full', async () => {
     openApp('/');
     const user = userEvent.setup();
