@@ -95,6 +95,8 @@ function Routes() {
   return (
     <ReminderOfferProvider value={reminderOffer}>
       <ThemeProvider value={navigationTheme(scheme)}>
+        {/* Before the screens, as the status bar mounted last wins and sign-in has its own. */}
+        <StatusBar style="auto" />
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Protected guard={stage === 'app'}>
             <Stack.Screen name="(tabs)" />
@@ -134,7 +136,6 @@ function Routes() {
         </Stack>
         {status === 'signedIn' && <ContentSync />}
         <DailyReminders />
-        <StatusBar style="auto" />
       </ThemeProvider>
     </ReminderOfferProvider>
   );

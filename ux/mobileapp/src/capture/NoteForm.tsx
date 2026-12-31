@@ -41,6 +41,7 @@ import { linkedNotes } from './linkSuggestions';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
 import { useAiGate, useAskOnPause, type Left } from './useAskOnPause';
+import { TitleField } from './TitleField';
 import { useCardDictation } from './useDictation';
 import { useLinkSuggestions } from './useLinkSuggestions';
 
@@ -411,14 +412,7 @@ export function NoteForm({
               </View>
             )}
 
-            <TextField
-              accessibilityLabel="Title"
-              placeholder="Title"
-              placeholderTextColor={colors.secondary}
-              value={draft.title}
-              onChangeText={(title) => update({ title })}
-              style={[styles.title, { color: colors.ink }]}
-            />
+            <TitleField value={draft.title} onChangeText={(title) => update({ title })} onNext={() => editor.current?.focus()} />
 
             <View style={styles.editor}>
               <NoteEditor ref={editor} markdown={opened.draft.content} onChange={(content) => update({ content })} />
@@ -771,11 +765,6 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: fonts.bodySemiBold,
     fontSize: 13,
-  },
-  title: {
-    fontFamily: fonts.display,
-    fontSize: 26,
-    padding: 0,
   },
   editor: {
     height: 240,
