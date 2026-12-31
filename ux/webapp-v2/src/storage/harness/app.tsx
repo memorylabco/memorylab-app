@@ -65,6 +65,7 @@ const services: AuthServices = {
   firebase,
   extensionFirebase: () => firebase,
   leavePage: () => {},
+  replacePage: () => {},
   closeTab: () => {},
   sendToExtension: () => {},
 };

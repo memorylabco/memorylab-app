@@ -21,6 +21,8 @@ export type AuthServices = {
   // An Auth instance whose sign-ins last only for the page, and never touch the web app's session.
   extensionFirebase(): FirebaseAuth;
   leavePage(url: string): void;
+  // Leaves the page without keeping it in the tab's history.
+  replacePage(url: string): void;
   closeTab(): void;
   sendToExtension(message: ExtensionMessage): void;
 };

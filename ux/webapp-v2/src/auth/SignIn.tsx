@@ -30,6 +30,17 @@ function extensionLinkTarget() {
   }
 }
 
+// Firebase opens the Claude and ChatGPT connector's sign-in links here, not at the connector's page that sent them.
+function connectorLinkTarget(link: string) {
+  const connectorPage = `${import.meta.env.VITE_CONTENT_API_URL}/oauth/sign-in/`;
+  const params = new URL(link).searchParams;
+  const code = params.get('oobCode');
+  const continueUrl = params.get('continueUrl');
+  // The code signs the person in, so any other site that got it could take over their account.
+  if (!code || !continueUrl?.startsWith(connectorPage) || !/^[A-Za-z0-9_-]+$/.test(continueUrl.slice(connectorPage.length))) return null;
+  return `${continueUrl}?oobCode=${encodeURIComponent(code)}`;
+}
+
 export function SignIn() {
   const { status, services } = useAuth();
   const navigate = useNavigate();
@@ -76,6 +87,12 @@ export function SignIn() {
   useEffect(() => {
     if (handled.current) return;
     handled.current = true;
+
+    const connectorTarget = link && connectorLinkTarget(link);
+    if (connectorTarget) {
+      services.replacePage(connectorTarget);
+      return;
+    }
 
     const back = providerReturn();
     if (back) {

@@ -28,6 +28,7 @@ export function testAuthServices(
     firebase,
     extensionFirebase: () => firebase.separate(),
     leavePage: (target) => browser.left.push(target),
+    replacePage: (target) => browser.left.push(target),
     closeTab: () => {
       browser.closed = true;
     },

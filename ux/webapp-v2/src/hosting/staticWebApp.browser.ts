@@ -116,11 +116,19 @@ function firebase(customToken: string, userId: string) {
   return { identityToolkit, secureToken, first, refreshed };
 }
 
-/** The content API: Google's sign-in hands back a custom token, and sync goes to the test's content API. */
+const connectorPage = '/api/oauth/sign-in/AAAAAAAA_AAAAAAA-AAAAA';
+
+/**
+ * The content API: Google's sign-in hands back a custom token, the connector's sign-in page is a page of its own, and
+ * sync goes to the test's content API.
+ */
 function contentApi(api: ContentApi, customToken: string): Host {
   return async ({ method, url, headers, body }) => {
     if (url.pathname === '/api/google/authenticate/start') {
       return { status: 302, headers: { Location: `${url.searchParams.get('state')}#customToken=${customToken}` } };
+    }
+    if (url.pathname === connectorPage) {
+      return { status: 200, headers: { 'Content-Type': 'text/html' }, body: '<!doctype html><h1>Connect to Memory Lab</h1>' };
     }
     const response = await fetch(`${api.url}${url.pathname.replace(/^\/api/, '')}`, {
       method,
@@ -368,6 +376,28 @@ test('blocks a script and a connection its content security policy does not name
   expect(ran).toBe(false);
   expect(connected).toBe(false);
 });
+
+for (const [name, environment] of Object.entries({ production, staging })) {
+  test.describe(`a connector email link on ${name}`, () => {
+    test.use({ environment });
+
+    test('goes back to the connector with its code, leaving no page behind that would send it again', async ({ site }) => {
+      const { origin, page } = site;
+      const connector = `https://${environment.apiHost}${connectorPage}`;
+      const link = new URL(`${origin}/login?mode=signIn&oobCode=code-1&apiKey=key-1&lang=en`);
+      link.searchParams.set('continueUrl', connector);
+      await page.goto(connector);
+
+      // Leaving /login can interrupt its load.
+      await page.goto(link.href).catch(() => {});
+
+      await expect(page).toHaveURL(`${connector}?oobCode=code-1`, { timeout: 15_000 });
+      await page.goBack();
+      await expect(page).toHaveURL(connector);
+      expectWithinPolicy(site);
+    });
+  });
+}
 
 test.describe('built for staging', () => {
   test.use({ environment: staging });

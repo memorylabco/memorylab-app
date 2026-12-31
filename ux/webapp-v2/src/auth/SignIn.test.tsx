@@ -14,6 +14,7 @@ beforeEach(() => {
 
 afterEach(() => {
   closeApps();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
@@ -192,5 +193,86 @@ describe('signing in with an email link', () => {
     expect(target.searchParams.get('email')).toBe('ada@example.com');
     expect(firebase.isEmailLink(target.toString())).toBe(true);
     expect(firebase.signedIn).toBeNull();
+  });
+});
+
+describe('opening a link the Claude and ChatGPT connector sent', () => {
+  const id = 'AAAAAAAA_AAAAAAA-AAAAA';
+
+  // Firebase opens every link at the web app's /login, and names the page it was sent for.
+  function linkFor(firebase: FakeFirebase, continueUrl: string) {
+    const link = new URL(firebase.issueEmailLink('ada@example.com', loginUrl()));
+    link.searchParams.set('continueUrl', continueUrl);
+    return link;
+  }
+
+  describe.each([
+    { site: 'production', host: 'sync.memorylab.co', otherHost: 'sync.staging.memorylab.co' },
+    { site: 'staging', host: 'sync.staging.memorylab.co', otherHost: 'sync.memorylab.co' },
+  ])('on $site', ({ host, otherHost }) => {
+    const page = `https://${host}/api/oauth/sign-in/`;
+
+    beforeEach(() => {
+      vi.stubEnv('VITE_CONTENT_API_URL', `https://${host}/api`);
+    });
+
+    it.each([
+      ['signed out', undefined],
+      ['already signed in to the web app', 'grace@example.com'],
+    ])('goes back to the connector with its code when %s', async (_, signedInAs) => {
+      const firebase = new FakeFirebase({ signedInAs });
+      const api = fakeContentApi(firebase);
+      localStorage.setItem('emailForSignIn', 'ada@example.com');
+      const link = linkFor(firebase, page + id);
+      const app = openApp(link.toString(), firebase);
+
+      await vi.waitFor(() => expect(app.browser.left).toEqual([`${page}${id}?oobCode=${link.searchParams.get('oobCode')}`]));
+      expect(firebase.signedIn).toBe(signedInAs ?? null);
+      expect(api.users).toEqual(new Set());
+      expect(app.painted.app).toBe(false);
+    });
+
+    it.each([
+      `https://${host}.evil.example/api/oauth/sign-in/${id}`,
+      `https://evil.${host}/api/oauth/sign-in/${id}`,
+      `https://${host}@evil.example/api/oauth/sign-in/${id}`,
+      `https://ada:secret@${host}/api/oauth/sign-in/${id}`,
+      `https://${host}:8443/api/oauth/sign-in/${id}`,
+      `http://${host}/api/oauth/sign-in/${id}`,
+      `//${host}/api/oauth/sign-in/${id}`,
+      `https://${otherHost}/api/oauth/sign-in/${id}`,
+      `https://${host}/api/oauth/sign-in-other/${id}`,
+      `https://${host}/elsewhere/api/oauth/sign-in/${id}`,
+      `https://${host}/api/oauth/sign-in/`,
+      `https://${host}/api/oauth/sign-in/../../health`,
+      `https://${host}/api/oauth/sign-in/%2e%2e/%2e%2e/health`,
+      `https://${host}/api/oauth/sign-in/..%2f..%2fhealth`,
+      `https://${host}/api/oauth/sign-in/..\\..\\health`,
+      `https://${host}/api/oauth/sign-in/${id}%2Fhealth`,
+      `https://${host}/api/oauth/sign-in/${id}/health`,
+      `https://${host}/api/oauth/sign-in/${id}/`,
+      `https://${host}/api/oauth/sign-in/${id}?next=1`,
+      `https://${host}/api/oauth/sign-in/${id}#next`,
+      `https://${host}/api/oauth/sign-in/${id}\n`,
+      `https://${host}/api/oauth/sign-in/${id}é`,
+    ])('keeps the code from %j, and asks for the email', async (continueUrl) => {
+      const firebase = new FakeFirebase();
+      fakeContentApi(firebase);
+      const app = openApp(linkFor(firebase, continueUrl).toString(), firebase);
+
+      expect(await screen.findByRole('heading', { name: 'Confirm your email' })).toBeInTheDocument();
+      expect(app.browser.left).toEqual([]);
+    });
+
+    it('keeps the code of a link that is not for signing in', async () => {
+      const firebase = new FakeFirebase();
+      fakeContentApi(firebase);
+      const link = linkFor(firebase, page + id);
+      link.searchParams.set('mode', 'resetPassword');
+      const app = openApp(link.toString(), firebase);
+
+      expect(await screen.findByRole('heading', { name: 'Sign in to Memory Lab' })).toBeInTheDocument();
+      expect(app.browser.left).toEqual([]);
+    });
   });
 });
