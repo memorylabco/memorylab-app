@@ -3,7 +3,7 @@ import { Extension } from '@tiptap/core';
 import type { Slice } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
 
-type ImagesLeftOutOptions = { onLeftOut: ((message: string) => void) | null };
+type ImagesLeftOutOptions = { place: 'Notes' | 'Pages'; onLeftOut: ((message: string) => void) | null };
 
 const hasText = (slice: Slice) => slice.content.textBetween(0, slice.content.size, ' ', ' ').trim() !== '';
 
@@ -19,16 +19,16 @@ function holdsImage(document: Document, html: string) {
   return template.content.querySelector(`img:not(${FORMULA_IMAGE})`) !== null;
 }
 
-/** Says what a note left out of something pasted or dropped into it that held images, which a note can't hold. */
+/** Says what a note or a page left out of something pasted or dropped into it that held images, which it can't hold. */
 export const ImagesLeftOut = Extension.create<ImagesLeftOutOptions>({
   name: 'imagesLeftOut',
 
-  addOptions: () => ({ onLeftOut: null }),
+  addOptions: () => ({ place: 'Notes', onLeftOut: null }),
 
   addProseMirrorPlugins() {
     const { options } = this;
     const say = (text: boolean) =>
-      options.onLeftOut?.(text ? 'Notes can’t hold images, so only the text was pasted.' : 'Notes can’t hold images.');
+      options.onLeftOut?.(`${options.place} can’t hold images${text ? ', so only the text was pasted' : ''}.`);
     // HTML put in by the editor's `pasteHTML` comes with no clipboard, so it is seen on its way in.
     let pastedHtml = '';
     // A drop's images are seen before the editor reads it, and said once it knows what went in.

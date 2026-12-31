@@ -1,6 +1,5 @@
-// Runs a script on Hermes as React Native's bridgeless runtime hosts it: with timers and queueMicrotask as host
-// functions, and the microtask queue drained after each task. Its crypto stands in for the one the app installs from
-// expo-crypto, which is native.
+// Runs scripts on Hermes as React Native's bridgeless runtime hosts it: with timers and queueMicrotask as host
+// functions, and the microtask queue drained after each task. Its __randomness stands in for expo-crypto's native half.
 #include <hermes/hermes.h>
 #include <jsi/jsi.h>
 
@@ -63,12 +62,9 @@ jsi::Function hostFunction(jsi::Runtime &rt, const char *name, jsi::HostFunction
 
 int main(int argc, char **argv) {
   if (argc < 2) {
-    std::cerr << "usage: hermes-host <script.js>" << std::endl;
+    std::cerr << "usage: hermes-host <script.js>..." << std::endl;
     return 2;
   }
-  std::ifstream file(argv[1], std::ios::binary);
-  std::stringstream source;
-  source << file.rdbuf();
 
   auto config = ::hermes::vm::RuntimeConfig::Builder().withMicrotaskQueue(true).build();
   auto runtime = facebook::hermes::makeHermesRuntime(config);
@@ -98,8 +94,8 @@ int main(int argc, char **argv) {
   global.setProperty(rt, "clearTimeout", hostFunction(rt, "clearTimeout", clear));
   global.setProperty(rt, "clearInterval", hostFunction(rt, "clearInterval", clear));
 
-  jsi::Object crypto(rt);
-  crypto.setProperty(rt, "getRandomValues", hostFunction(rt, "getRandomValues", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t) {
+  jsi::Object randomness(rt);
+  randomness.setProperty(rt, "getRandomValues", hostFunction(rt, "getRandomValues", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t) {
     auto array = args[0].asObject(rt);
     auto buffer = array.getProperty(rt, "buffer").asObject(rt).getArrayBuffer(rt);
     auto offset = (size_t)array.getProperty(rt, "byteOffset").getNumber();
@@ -107,7 +103,7 @@ int main(int argc, char **argv) {
     arc4random_buf(buffer.data(rt) + offset, length);
     return jsi::Value(rt, args[0]);
   }));
-  crypto.setProperty(rt, "randomUUID", hostFunction(rt, "randomUUID", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
+  randomness.setProperty(rt, "randomUUID", hostFunction(rt, "randomUUID", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) {
     unsigned char b[16];
     arc4random_buf(b, sizeof b);
     b[6] = (b[6] & 0x0f) | 0x40;
@@ -116,15 +112,15 @@ int main(int argc, char **argv) {
     snprintf(id, sizeof id, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
     return jsi::Value(jsi::String::createFromAscii(rt, id));
   }));
-  global.setProperty(rt, "crypto", crypto);
+  global.setProperty(rt, "__randomness", randomness);
 
   try {
-    // React Native's own JavaScript asks for native modules, of which this host has none, and its performance is native.
-    rt.evaluateJavaScript(std::make_shared<jsi::StringBuffer>(
-                              "globalThis.RN$Bridgeless = true; globalThis.__turboModuleProxy = () => null; "
-                              "globalThis.nativeModuleProxy = {}; globalThis.performance = { now: () => Date.now() };"),
-                          "host");
-    rt.evaluateJavaScript(std::make_shared<jsi::StringBuffer>(source.str()), argv[1]);
+    for (int i = 1; i < argc; i++) {
+      std::ifstream file(argv[i], std::ios::binary);
+      std::stringstream source;
+      source << file.rdbuf();
+      rt.evaluateJavaScript(std::make_shared<jsi::StringBuffer>(source.str()), argv[i]);
+    }
     rt.drainMicrotasks();
     while (timers.runNext(rt)) rt.drainMicrotasks();
   } catch (const jsi::JSError &error) {

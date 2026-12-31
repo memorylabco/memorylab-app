@@ -2,6 +2,7 @@ import { openDatabase, type Database } from '@memorylab/storage';
 
 import { authConfig, productionContentApiUrl } from '@/auth/config';
 import { createFirstSyncTable } from '@/sync/firstSync';
+import { createKeptWritingTable } from '@/writing/keptWriting';
 import { openDriver } from './driver';
 
 const withoutTrailingSlash = (url: string) => url.replace(/\/+$/, '');
@@ -20,6 +21,7 @@ export const appDatabaseName = databaseName(authConfig.contentApiUrl);
 async function open() {
   const db = openDatabase(openDriver(appDatabaseName));
   createFirstSyncTable(db);
+  createKeptWritingTable(db);
   return db;
 }
 

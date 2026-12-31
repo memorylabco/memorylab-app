@@ -170,6 +170,14 @@ function startsTable(header = '', delimiter = '') {
   return header.includes('|') && columns.every((cell) => DELIMITER_CELL.test(cell)) && cells(header.trim()).length === columns.length;
 }
 
+/** How many of the lines from `at` are a markdown table, or 0. */
+export function tableLength(lines: string[], at: number): number {
+  if (!startsTable(lines[at], lines[at + 1])) return 0;
+  let end = at + 2;
+  while (lines[end]?.includes('|')) end += 1;
+  return end - at;
+}
+
 const NUMBER = /^\d+\.\s+/;
 // Two spaces would put the number in a bullet above it.
 const NUMBER_BELOW = /^ ?\d+\.\s+/;

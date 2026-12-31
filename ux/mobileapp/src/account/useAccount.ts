@@ -4,6 +4,7 @@ import { removeUserData } from '@memorylab/storage';
 import { useWrite } from '@/storage/useContent';
 import { forgetFirstSync } from '@/sync/firstSync';
 import { haltSync, resumeSync } from '@/sync/useContentSync';
+import { forgetAllWriting } from '@/writing/keptWriting';
 
 export function useAccount() {
   const auth = useAuth();
@@ -13,10 +14,13 @@ export function useAccount() {
   async function signOut() {
     if (!userId) return;
     void haltSync();
-    write((db) => {
-      removeUserData(db, userId);
-      forgetFirstSync(db, userId);
-    });
+    write((db) =>
+      db.transaction((tx) => {
+        removeUserData(tx, userId);
+        forgetFirstSync(tx, userId);
+        forgetAllWriting(tx, userId);
+      }),
+    );
     try {
       await auth.signOut(userId);
     } catch (error) {

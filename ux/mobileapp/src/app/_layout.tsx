@@ -1,4 +1,4 @@
-import '@/webCrypto';
+import '@/webGlobals';
 
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';

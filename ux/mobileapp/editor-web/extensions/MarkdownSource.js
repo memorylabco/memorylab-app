@@ -1,4 +1,4 @@
-import { markdownSourceText, markdownTable, tableRows } from '@memorylab/core';
+import { markdownSourceText, markdownTable, tableLength, tableRows } from '@memorylab/core';
 import { Extension, Node } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
@@ -21,6 +21,11 @@ const tableContent = (table, schema) => {
   return rows.length ? Fragment.from(schema.text(markdownTable(rows))) : Fragment.empty;
 };
 
+function isWhole({ textContent }) {
+  const lines = textContent.split('\n');
+  return tableLength(lines, 0) === lines.length || /^\[[^\]]+\]:/.test(textContent);
+}
+
 /** A table or a link's definition, which the note editor shows and saves as the markdown it was written in. */
 export const MarkdownSource = Node.create({
   name: 'markdownSource',
@@ -30,17 +35,19 @@ export const MarkdownSource = Node.create({
   code: true,
   defining: true,
   parseHTML: () => [
-    { tag: 'p[data-markdown-source]', preserveWhitespace: 'full' },
+    // Ahead of the paragraph's own rule, or one copied from a note goes in as text.
+    { tag: 'p[data-markdown-source]', priority: 60, preserveWhitespace: 'full' },
     // A table pasted from a page or a document.
     { tag: 'table', getContent: (table, schema) => tableContent(table, schema) },
   ],
   renderHTML: () => ['p', { 'data-markdown-source': '' }, 0],
-  // A table pasted at either end of what is pasted stays a block of its own, not joined to the text around it.
+  // A table pasted at either end of what is pasted stays a block of its own, not joined to the text around it. Part of
+  // one copied from the editor goes in as text does.
   addProseMirrorPlugins: () => [
     new Plugin({
       props: {
         transformPasted: (slice) => {
-          const isSource = (node) => node?.type.name === 'markdownSource';
+          const isSource = (node) => node?.type.name === 'markdownSource' && isWhole(node);
           const { content } = slice;
           return new Slice(content, isSource(content.firstChild) ? 0 : slice.openStart, isSource(content.lastChild) ? 0 : slice.openEnd);
         },
