@@ -1,4 +1,4 @@
-import type { Draft, DraftMark, Message } from '@memorylab/agent';
+import type { Draft, DraftMark, InterruptPayload, Message, RunCallbacks } from '@memorylab/agent';
 import type { OpenDocument } from '@memorylab/agent/screenContext';
 import { followRun, starting, type Working } from '@memorylab/agent/steps';
 import { getDocument, type NoteFields } from '@memorylab/storage';
@@ -11,8 +11,19 @@ import { noteDraftOf, withMarks } from './draftNotes';
 import { readOpenDocument } from './openDocument';
 import type { StudyAiSession } from './session';
 
-/** A message on its way, and how far its answer has got. */
-export type Sending = { message: string; working: Working };
+/** A message on its way, or an answer to a question when it is null, and how far its reply has got. */
+export type Sending = { message: string | null; working: Working };
+
+/** A question Study AI stopped to ask. */
+export type Asked = Extract<InterruptPayload, { type: 'clarification' }>;
+
+const askedIn = (stop: InterruptPayload | undefined) => (stop?.type === 'clarification' ? stop : null);
+
+/** A thread's messages, and the question it waits on. */
+async function readThread({ agent }: StudyAiSession, id: string) {
+  const [messages, stop] = await Promise.all([agent.threadHistory(id), agent.pendingQuestion(id).catch(() => undefined)]);
+  return { messages, asked: askedIn(stop) };
+}
 
 /**
  * Study AI's conversation on the screen: one thread, started by the first message, or `goOnIn` if the user still has
@@ -27,12 +38,19 @@ export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument
   const [history, setHistory] = useState<Message[]>([]);
   const [opened, setOpened] = useState(!goOnIn);
   const [sending, setSending] = useState<Sending | null>(null);
-  // The message whose reply failed.
+  const [question, setQuestion] = useState<Asked | null>(null);
+  // The message, or answer, whose reply failed.
   const [failed, setFailed] = useState<string | null>(null);
   // A draft being saved, removed or put back.
   const [marking, setMarking] = useState(false);
   // The draft that couldn't be saved or changed, and what to say.
   const [draftFailed, setDraftFailed] = useState<{ id: string; text: string } | null>(null);
+  // The thread on screen, for a run that made it to read.
+  const current = useRef<string | null>(null);
+  const goTo = (id: string) => {
+    current.current = id;
+    setThreadId(id);
+  };
   const open = useRef(true);
   // One message at a time: the agent shares its callbacks and its abort between runs.
   const inFlight = useRef(false);
@@ -51,12 +69,12 @@ export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument
     open.current = true;
     setSession(started);
     if (goOnIn && getDocument(appDatabase(), userId, goOnIn)) {
-      void started.agent
-        .threadHistory(goOnIn)
-        .then((messages) => {
+      void readThread(started, goOnIn)
+        .then(({ messages, asked }) => {
           if (!open.current || !messages.length) return;
-          setThreadId(goOnIn);
+          goTo(goOnIn);
           setHistory(messages);
+          setQuestion(asked);
         })
         .finally(() => setOpened(true));
     } else setOpened(true);
@@ -70,21 +88,9 @@ export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument
   function sendMessage(text: string) {
     const message = text.trim();
     if (!message || !session || !opened || inFlight.current) return false;
-    inFlight.current = true;
-    shown.current++;
-    setFailed(null);
-    setSending({ message, working: starting });
-    void run(session, message).finally(() => {
-      inFlight.current = false;
-    });
-    return true;
-  }
-
-  async function run(session: StudyAiSession, message: string) {
-    let id = threadId;
-    let ok = true;
-    try {
+    start(message, message, async (callbacks) => {
       const context = over && (await readOpenDocument(userId!, over).catch(() => null));
+      let id = threadId;
       if (!id) {
         id = await session.agent.createThread('New thread');
         if (!open.current) {
@@ -92,21 +98,50 @@ export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument
           await session.dropThread(id);
           return;
         }
-        setThreadId(id);
+        goTo(id);
         session.nameThread(id, message).catch(() => {});
       }
-      const { onToken, onStatus, onToolEnd } = followRun((working) => setSending({ message, working }));
-      await session.agent.sendMessage(message, id, { onToken, onStatus, onToolEnd, attachments: context?.attachments });
-    } catch (error) {
-      console.error('Study AI couldn’t answer.', error);
-      ok = false;
-    }
-    const messages = id ? await session.agent.threadHistory(id).catch(() => null) : null;
-    if (!open.current) return;
-    // The thread holds at least the message sent, unless it couldn't be read.
-    if (messages?.length) setHistory(messages);
-    if (!ok) setFailed(message);
-    setSending(null);
+      await session.agent.sendMessage(message, id, { ...callbacks, attachments: context?.attachments });
+    });
+    return true;
+  }
+
+  /** Answers the question Study AI waits on, unless a message is on its way, and says whether the answer was taken. */
+  function answer(text: string) {
+    const given = text.trim();
+    if (!given || !session || !threadId || !question || inFlight.current) return false;
+    start(null, given, async (callbacks) => {
+      await session.agent.resume(threadId, question.value.map(() => given), { ...callbacks, question });
+    });
+    return true;
+  }
+
+  /** Shows `message` on its way as `run` sends it, then the thread as that left it. `text` is written again if it fails. */
+  function start(message: string | null, text: string, run: (callbacks: RunCallbacks) => Promise<void>) {
+    inFlight.current = true;
+    shown.current++;
+    setFailed(null);
+    setQuestion(null);
+    setSending({ message, working: starting });
+    const { onToken, onStatus, onToolEnd } = followRun((working) => setSending({ message, working }));
+    void (async () => {
+      let ok = true;
+      try {
+        await run({ onToken, onStatus, onToolEnd });
+      } catch (error) {
+        console.error('Study AI couldn’t answer.', error);
+        ok = false;
+      }
+      const id = current.current;
+      const thread = id && session ? await readThread(session, id).catch(() => null) : null;
+      inFlight.current = false;
+      if (!open.current) return;
+      // The thread holds at least the message sent, unless it couldn't be read.
+      if (thread?.messages.length) setHistory(thread.messages);
+      setQuestion(thread?.asked ?? null);
+      if (!ok) setFailed(text);
+      setSending(null);
+    })();
   }
 
   /**
@@ -116,10 +151,11 @@ export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument
   async function openThread(id: string) {
     if (!session || inFlight.current) return false;
     const opening = ++shown.current;
-    const messages = await session.agent.threadHistory(id);
+    const { messages, asked } = await readThread(session, id);
     if (!open.current || opening !== shown.current) return false;
-    setThreadId(id);
+    goTo(id);
     setHistory(messages);
+    setQuestion(asked);
     setFailed(null);
     return true;
   }
@@ -176,8 +212,10 @@ export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument
     threadId,
     history,
     sending,
+    question,
     failed,
     send: sendMessage,
+    answer,
     openThread,
     /** A message or a change to a draft is on its way. */
     busy: sending !== null || marking,

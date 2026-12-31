@@ -138,6 +138,7 @@ test('it asks under the phone-agent preset, offering the tools that read notes a
         'get_notes_by_id',
         'get_tags',
         'find_related_notes',
+        'ask_user',
         'draft_note',
       ],
       messages: [expect.objectContaining({ role: 'user', content: 'What is photosynthesis?' })],

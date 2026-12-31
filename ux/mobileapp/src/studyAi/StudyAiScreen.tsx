@@ -28,6 +28,7 @@ import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
 import { Drafts } from './Drafts';
 import { replacedDrafts } from './draftNotes';
 import { messagePlaceOver, useOpenDocument } from './openDocument';
+import { Question } from './Question';
 import { Sources } from './Sources';
 import { ThreadList } from './ThreadList';
 import { useStudyAi, type StudyAi } from './useStudyAi';
@@ -46,7 +47,7 @@ function ownExample(db: Database, userId: string): string[] {
   return title ? [`What do my notes say about ${title}?`] : [];
 }
 
-type MessageWriting = { threadId: string | null; text: string };
+type MessageWriting = { threadId: string | null; text: string; answer?: string };
 
 const noteLeft = (db: Database, userId: string) => writingLeft(db, userId, newNotePlace) !== undefined;
 
@@ -70,17 +71,30 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const [text, setText] = useState(left?.text ?? '');
   const [listing, setListing] = useState(false);
-  const dictation = useDictation((heard) => setText((current) => appendWords(current, heard)));
+  const [answer, setAnswer] = useState(left?.answer ?? '');
+  // Which field takes what is heard.
+  const hearing = useRef<'message' | 'answer'>('message');
+  const dictation = useDictation((heard) =>
+    (hearing.current === 'answer' ? setAnswer : setText)((current) => appendWords(current, heard)),
+  );
+  const dictationFor = (field: 'message' | 'answer') => ({
+    ...dictation,
+    start: () => {
+      hearing.current = field;
+      return dictation.start();
+    },
+  });
   // A message on its way is kept too, as its reply can fail to come.
   const writing = text.trim() ? text : (ai.sending?.message ?? '');
   const threadId = ai.ready ? ai.threadId : (goOnIn ?? null);
-  useKeepWriting(place, writing ? { threadId, text: writing } : null);
+  const answering = !ai.ready || ai.question ? answer : '';
+  useKeepWriting(place, writing || answering.trim() ? { threadId, text: writing, answer: answering } : null);
   const started = ai.history.length > 0 || ai.sending !== null;
   // A draft saved or removed changes the conversation's height too, but only new messages, or another thread, scroll it.
   const shownMessages = useRef('');
   const followNewMessages = () => {
     if (!started || listing) return;
-    const shown = `${ai.threadId}:${ai.history.length}`;
+    const shown = `${ai.threadId}:${ai.history.length}:${ai.question?.call ?? ''}`;
     if (ai.sending || shown !== shownMessages.current) scroll.current?.scrollToEnd();
     shownMessages.current = shown;
   };
@@ -94,6 +108,9 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const sendField = () => {
     if (canSend && ai.send(text)) setText('');
   };
+  const sendAnswer = () => {
+    if (canSend && ai.answer(answer)) setAnswer('');
+  };
 
   const openSource = ({ id, page }: ReadSource) => {
     if (dictation.listening) dictation.stop();
@@ -104,7 +121,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
 
   // A message whose reply failed goes back in the field to send again, unless the user has started another.
   useEffect(() => {
-    if (ai.failed) setText((current) => (current.trim() ? current : ai.failed!));
+    if (ai.failed) (ai.question ? setAnswer : setText)((current) => (current.trim() ? current : ai.failed!));
   }, [ai.failed]);
 
   return (
@@ -162,11 +179,25 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
               current={ai.threadId}
               onChoose={async (id) => {
                 // The composer comes back only once the conversation chosen is the one a message continues.
-                if (await ai.openThread(id)) setListing(false);
+                if (!(await ai.openThread(id))) return;
+                setAnswer('');
+                setListing(false);
               }}
             />
           ) : started ? (
-            <Conversation ai={ai} beforeEdit={dictation.stop} onOpenSource={openSource} />
+            <>
+              <Conversation ai={ai} beforeEdit={dictation.stop} onOpenSource={openSource} />
+              {ai.question && (
+                <Question
+                  question={ai.question}
+                  answer={answer}
+                  onChange={setAnswer}
+                  dictation={dictationFor('answer')}
+                  disabled={!canSend}
+                  onAnswer={sendAnswer}
+                />
+              )}
+            </>
           ) : (
             <Welcome over={over} disabled={!canSend} onChoose={(example) => canSend && ai.send(example)} />
           )}
@@ -194,7 +225,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
                 style={[styles.field, large && styles.shorterField, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
               />
               <View style={styles.actions}>
-                <DictateButton dictation={dictation} />
+                <DictateButton dictation={dictationFor('message')} />
                 {!over && (
                   <PillButton
                     {...barText}
@@ -321,7 +352,7 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
       })}
       {ai.sending && (
         <>
-          <Said message={{ role: 'user', content: ai.sending.message }} />
+          {ai.sending.message !== null && <Said message={{ role: 'user', content: ai.sending.message }} />}
           <Steps working={ai.sending.working} />
           {ai.sending.working.text !== '' && <Said message={{ role: 'assistant', content: ai.sending.working.text }} writing />}
         </>
@@ -354,6 +385,13 @@ function Said({ message, writing }: { message: Message; writing?: boolean }) {
       <View style={[styles.user, { backgroundColor: colors.plus }]}>
         <Text style={[styles.message, { color: colors.onPlus }]}>{message.content}</Text>
       </View>
+    );
+  }
+  if (message.role === 'clarification-result') {
+    return (
+      <Text style={[styles.message, { color: colors.secondary }]}>
+        {message.question} <Text style={[styles.bold, { color: colors.ink }]}>{message.answer}</Text>
+      </Text>
     );
   }
   if (message.role === 'quiz-summary') return <QuizResult record={message.record} />;

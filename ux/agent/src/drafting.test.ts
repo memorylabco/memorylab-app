@@ -56,6 +56,7 @@ describe('an agent made for drafting', () => {
       'get_notes_by_id',
       'get_tags',
       'find_related_notes',
+      'ask_user',
       'draft_note',
     ]);
   });
