@@ -339,6 +339,28 @@ describe('a request that is never answered', () => {
     expect(failing()).toBe(false);
   });
 
+  it('is given up on when its answer stops half-way', async () => {
+    await open();
+    server.save({ id: 'n1', title: 'From the phone' });
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+      const half = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"documents":['));
+          init.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+        },
+      });
+      return new Response(half);
+    });
+    sync.sync();
+    await pass(1000);
+    vi.stubGlobal('fetch', real);
+
+    await pass(minute);
+
+    expect(getDocument(db, 'ada', 'n1')?.title).toBe('From the phone');
+  });
+
   it('is given up on as soon as the browser comes back online', async () => {
     await open();
     status = 'silent';
@@ -410,10 +432,8 @@ describe('a request that is slow', () => {
     server.save({ id: 'n1', title: 'From the phone', content: 'x'.repeat(6000) });
     status = 'slow';
     sync.sync();
-    await pass(1000);
-    status = 'up';
 
-    await pass(3 * minute);
+    await pass(3 * minute + 1000);
 
     expect(getDocument(db, 'ada', 'n1')?.title).toBe('From the phone');
   });
