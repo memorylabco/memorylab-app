@@ -1,7 +1,7 @@
 import { connectionId, connectionType, mergedNote, type ContentDocument, type SavedConnection } from '@memorylab/core';
 
 import { noteConnections, saveConnection } from './connections';
-import { allNotes, archivedNotes, deleteDocument, getDocument, reviews, updateDocument } from './content';
+import { allNotes, amendDocument, archivedNotes, deleteDocument, getDocument, reviews, updateDocument } from './content';
 import type { Database } from './database';
 
 export type MergeOffer = {
@@ -55,11 +55,12 @@ function moveConnections(db: Database, userId: string, { connection, kept, merge
   }
 }
 
+// Not an edit, so writing another device did in the note before it wins, and keeps its link to the merged note.
 function pointLinks(db: Database, userId: string, from: string, to: string) {
   const link = `[[${from}|`;
   for (const note of [...allNotes(db, userId), ...archivedNotes(db, userId)]) {
     if (typeof note.content === 'string' && note.content.includes(link)) {
-      updateDocument(db, userId, note.id, { content: note.content.split(link).join(`[[${to}|`) });
+      amendDocument(db, userId, note.id, { content: note.content.split(link).join(`[[${to}|`) });
     }
   }
 }
