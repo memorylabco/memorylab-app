@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import { Fragment, type Ref } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../components/Button';
 import {
@@ -78,18 +78,26 @@ export function TopBar({
           {crumbs.map((crumb, index) => {
             const last = index === crumbs.length - 1;
             return (
-              <li key={`${index}-${crumb.label}`}>
-                {index > 0 && <ChevronRightIcon size={14} strokeWidth="2.2" className="top-bar-separator" />}
-                {last ? (
-                  <span aria-current="page" className="top-bar-current">
-                    {crumb.label}
-                  </span>
-                ) : crumb.to ? (
-                  <Link to={crumb.to}>{crumb.label}</Link>
-                ) : (
-                  <span>{crumb.label}</span>
+              <Fragment key={`${index}-${crumb.label}`}>
+                <li className={index > 0 && !last ? 'top-bar-between' : undefined}>
+                  {index > 0 && <ChevronRightIcon size={14} strokeWidth="2.2" className="top-bar-separator" />}
+                  {last ? (
+                    <span aria-current="page" className="top-bar-current">
+                      {crumb.label}
+                    </span>
+                  ) : crumb.to ? (
+                    <Link to={crumb.to}>{crumb.label}</Link>
+                  ) : (
+                    <span>{crumb.label}</span>
+                  )}
+                </li>
+                {index === 0 && crumbs.length > 2 && (
+                  <li className="top-bar-more" aria-hidden="true">
+                    <ChevronRightIcon size={14} strokeWidth="2.2" className="top-bar-separator" />
+                    <span>…</span>
+                  </li>
                 )}
-              </li>
+              </Fragment>
             );
           })}
         </ol>
@@ -111,7 +119,7 @@ export function TopBar({
         ) : (
           <span className="top-bar-synced">
             <SyncedIcon />
-            <span>Synced</span>
+            <span className="top-bar-synced-label">Synced</span>
           </span>
         )}
         <Button

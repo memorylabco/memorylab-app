@@ -32,11 +32,14 @@
 }
 
 .top-bar-crumbs {
+  container-type: inline-size;
   flex: 1 1 0;
   min-width: 0;
 }
 
 .top-bar-crumbs ol {
+  --between: flex;
+  --more: none;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -53,6 +56,15 @@
   gap: var(--space-6);
   color: var(--color-secondary);
   font-weight: var(--weight-semibold);
+}
+
+.top-bar-crumbs .top-bar-between {
+  display: var(--between);
+}
+
+.top-bar-crumbs .top-bar-more {
+  flex-shrink: 0;
+  display: var(--more);
 }
 
 /* The page's own name shortens before the path to it does, as its heading has it whole. */
@@ -74,6 +86,38 @@
   white-space: nowrap;
 }
 
+/* The crumbs between the first and the last give way to … where there is no room to read them all. */
+.top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 8)) {
+  --between: none;
+  --more: flex;
+}
+
+@container (max-width: 700px) {
+  .top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 5)) {
+    --between: none;
+    --more: flex;
+  }
+}
+
+@container (max-width: 440px) {
+  .top-bar-crumbs ol:has(.top-bar-between) {
+    --between: none;
+    --more: flex;
+  }
+}
+
+/* Less than the first, the … and a readable part of the last need. */
+@container (max-width: 210px) {
+  .top-bar-crumbs li:not(:last-child),
+  .top-bar-crumbs li:last-child .top-bar-separator {
+    display: none;
+  }
+
+  .top-bar-crumbs li:last-child {
+    min-width: 0;
+  }
+}
+
 .top-bar-crumbs a {
   color: var(--color-secondary);
   text-decoration: none;
@@ -91,29 +135,6 @@
 .top-bar-separator {
   flex-shrink: 0;
   color: var(--color-secondary);
-}
-
-/* With no room for the whole path, … stands for the crumbs between the first and the last. */
-@container (max-width: 560px) {
-  .top-bar-crumbs li:nth-child(n + 3):not(:last-child),
-  .top-bar-crumbs li:nth-child(2):not(:last-child) > :is(a, span) {
-    display: none;
-  }
-
-  .top-bar-crumbs li:nth-child(2):not(:last-child) {
-    flex-shrink: 0;
-  }
-
-  .top-bar-crumbs li:nth-child(2):not(:last-child)::after {
-    content: '…';
-  }
-}
-
-@container (max-width: 440px) {
-  .top-bar-crumbs li:not(:last-child),
-  .top-bar-crumbs li:last-child .top-bar-separator {
-    display: none;
-  }
 }
 
 .top-bar-actions {
@@ -146,8 +167,23 @@
   font-weight: var(--weight-bold);
 }
 
-@container (max-width: 640px) {
+@container (max-width: 860px) {
   .top-bar-saved {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container (max-width: 440px) {
+  .top-bar-study-ai span {
+    display: none;
+  }
+
+  .top-bar-synced-label {
     position: absolute;
     width: 1px;
     height: 1px;

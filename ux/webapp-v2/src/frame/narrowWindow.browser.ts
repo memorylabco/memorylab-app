@@ -79,10 +79,11 @@ for (const { width, sidebar } of [
   { width: 600, sidebar: true },
 ]) {
   test(`every crumb can be read and none lies under another in a ${width} px window ${sidebar ? 'with' : 'without'} the sidebar`, async ({ tabs }) => {
-    for (const path of ['/pages/p5', '/pages/p1', '/decks/d1']) {
+    for (const [i, path] of ['/pages/p5', '/pages/p1', '/decks/d1'].entries()) {
       const page = await openAt(tabs, path, width);
       const bar = page.getByRole('banner');
-      if (!sidebar) await page.getByRole('button', { name: 'Hide sidebar' }).click();
+      // Each tab opens with the sidebar as the last one left it.
+      if (!sidebar && i === 0) await page.getByRole('button', { name: 'Hide sidebar' }).click();
       const crumbs = bar.getByRole('navigation', { name: 'Breadcrumb' });
       await expect(crumbs.locator('[aria-current=page]')).toHaveText(path === '/pages/p5' ? chapter : path === '/pages/p1' ? parents[1]! : deckName);
 
@@ -95,8 +96,8 @@ for (const { width, sidebar } of [
           return { parts: parts.filter((part) => part.width > 0), actions: box(element.lastElementChild!).left };
         });
         const where = `${path}, ${offline ? 'offline' : 'online'}`;
-        for (const [i, part] of drawn.parts.entries()) {
-          expect(part.right, `${where}: ${part.text}`).toBeLessThanOrEqual(drawn.parts[i + 1]?.left ?? drawn.actions);
+        for (const [at, part] of drawn.parts.entries()) {
+          expect(part.right, `${where}: ${part.text}`).toBeLessThanOrEqual(drawn.parts[at + 1]?.left ?? drawn.actions);
           if (part.text && part.text !== '…') expect(part.width, `${where}: ${part.text}`).toBeGreaterThan(24);
         }
       }
