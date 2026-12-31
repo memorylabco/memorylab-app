@@ -275,7 +275,6 @@ function NoteForm({
         >
           <div className="note-tools">
             <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} disabled={mergedAway !== undefined} />
-            <span className="note-tools-gap" />
             <span className="note-status" role="status">
               {copyOnly ? 'Not saved' : statusLabel(status, online)}
             </span>

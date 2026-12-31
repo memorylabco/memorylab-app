@@ -403,7 +403,6 @@ function PageForm({
         >
           <div className="note-tools">
             <Toolbar editor={editor} />
-            <span className="note-tools-gap" />
             <span className="note-status" role="status">
               {statusLabel(status, online)}
             </span>

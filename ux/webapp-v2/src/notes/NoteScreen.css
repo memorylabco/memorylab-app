@@ -51,11 +51,10 @@
   gap: var(--space-10);
 }
 
-.note-tools-gap {
-  flex-grow: 1;
-}
-
+/* A width of its own, so what it says never moves the tools beside it. */
 .note-status {
+  flex: 1 1 52px;
+  text-align: right;
   font-size: var(--text-13);
   color: var(--color-secondary);
 }
