@@ -38,6 +38,39 @@ test('a formula is drawn, and a click in it shows its source to edit', async ({ 
   await expect.poll(() => saved(tab)).toBe('The area is $\\pi + 1 r^2$ always.\n\n$$\nF = ma\n$$');
 });
 
+test('the arrow keys reach a formula that is alone in its paragraph', async ({ tabs }) => {
+  const { tab, page, note } = await openNote(tabs, 'A\n\n$$F=ma$$\n\nB\n\n$x$\n\nC');
+  const formulas = note.locator('.note-formula .katex-html');
+  await expect(formulas).toHaveCount(2);
+  const block = (at: number) => note.locator('p').nth(at);
+
+  await note.getByText('A', { exact: true }).click();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(formulas).toHaveCount(1);
+  await expect(block(1)).toHaveText('$$F=ma$$');
+  for (const [key, shown] of [
+    ['ArrowDown', 2],
+    ['ArrowDown', 1],
+    ['ArrowDown', 2],
+    ['ArrowUp', 1],
+    ['ArrowUp', 2],
+    ['ArrowUp', 1],
+    ['ArrowUp', 2],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(formulas).toHaveCount(shown);
+  }
+
+  await note.getByText('C', { exact: true }).click();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(formulas).toHaveCount(1);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('^2');
+  await expect.poll(() => saved(tab)).toBe('A\n\n$$F=ma$$\n\nB\n\n$x^2$\n\nC');
+});
+
 test('KaTeX is fetched only once a note holds a formula, and money stays text', async ({ tabs }) => {
   const { page, note } = await openNote(tabs, 'From $5 to $10.');
   const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').filter(({ name }) => /\/tex-[^/]*\.js/.test(name)).length);
