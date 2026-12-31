@@ -346,6 +346,50 @@ describe('archiving and deleting a page', () => {
     expect(app.row('thesis')?.archived).toBe(false);
   });
 
+  it('says it archived the page and its sub-pages, and Undo brings back only what it archived', async () => {
+    const app = openApp('/pages/week-3', family);
+    const user = await openOptions();
+    await user.click(await screen.findByRole('menuitem', { name: /^Archive page/ }));
+
+    expect(await screen.findByText('Week 3 — Energy and its 2 sub-pages archived.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => expect(app.row('week-3')?.archived).toBe(false));
+    for (const id of ['questions', 'figures']) expect(app.row(id)?.archived, id).toBe(false);
+    expect(app.row('mitchell')?.archived).toBe(true);
+  });
+
+  it('names only the page it archived when it has no sub-pages', async () => {
+    openApp('/pages/trip', family);
+    const user = await openOptions();
+
+    await user.click(await screen.findByRole('menuitem', { name: /^Archive page/ }));
+
+    expect(await screen.findByText('Spanish trip prep archived.')).toBeInTheDocument();
+  });
+
+  it('says so when Undo could not bring the archived page back', async () => {
+    const app = openApp('/pages/trip', family);
+    const user = await openOptions();
+    await user.click(await screen.findByRole('menuitem', { name: /^Archive page/ }));
+    app.refuseNext('restorePages');
+
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    expect(await screen.findByText('Memory Lab couldn’t bring Spanish trip prep back. Try again.')).toBeInTheDocument();
+    expect(app.row('trip')?.archived).toBe(true);
+  });
+
+  it('says it deleted the page', async () => {
+    openApp('/pages/week-3', family);
+    const user = await openOptions();
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete page…' }));
+
+    await user.click(within(await screen.findByRole('alertdialog', { name: 'Delete this page?' })).getByRole('button', { name: 'Delete page' }));
+
+    expect(await screen.findByText('Week 3 — Energy deleted.')).toBeInTheDocument();
+  });
+
   it('asks before deleting it, and keeps it when you cancel', async () => {
     const app = openApp('/pages/week-3', family);
     const user = await openOptions();

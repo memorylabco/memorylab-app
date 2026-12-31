@@ -76,6 +76,14 @@ describe('archiving a page', () => {
     expect(app.row('figures')?.archived).toBe(true);
   });
 
+  it('says which pages it archived, leaving out a sub-page archived before', async () => {
+    const app = setUp({ ...fourLevels, mitchell: { parentId: 'week-3', isArchived: true } });
+
+    const archived = await app.storage.write('archivePage', userId, 'thesis');
+
+    expect([...archived].sort()).toEqual(['figures', 'thesis', 'week-3']);
+  });
+
   it('archives nothing when a sub-page fails to save', async () => {
     const app = setUp();
     app.failSavingOf('mitchell');
@@ -134,6 +142,28 @@ describe('unarchiving a page', () => {
     for (const id of ['week-3', 'mitchell', 'figures']) expect(app.row(id)?.archived, id).toBe(false);
     expect(getDocument(app.db, userId, 'week-3')?.parentId).toBe('thesis');
     expect(app.pushed()).toEqual(['figures', 'mitchell', 'week-3']);
+  });
+});
+
+describe('bringing back pages just archived', () => {
+  it('restores only the pages named, leaving a sub-page archived before archived', async () => {
+    const app = setUp({ ...fourLevels, mitchell: { parentId: 'week-3', isArchived: true } });
+    const archived = await app.storage.write('archivePage', userId, 'thesis');
+
+    await app.storage.write('restorePages', userId, archived);
+
+    for (const id of ['thesis', 'week-3', 'figures']) expect(app.row(id)?.archived, id).toBe(false);
+    expect(app.row('mitchell')?.archived).toBe(true);
+  });
+
+  it('restores nothing but pages', async () => {
+    const app = setUp();
+    createNote(app.db, userId, 'n1', { title: 'ATP', content: 'ATP synthase', topicId: null });
+    await app.storage.write('archiveNote', userId, 'n1');
+
+    await app.storage.write('restorePages', userId, ['n1']);
+
+    expect(app.row('n1')?.archived).toBe(true);
   });
 });
 
