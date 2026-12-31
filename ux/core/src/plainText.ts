@@ -1,5 +1,8 @@
 type Options = {
-  /** The markdown was cut at a length, so a mark, a link or an escape at its end may have lost its other half. */
+  /**
+   * The markdown was cut at a length, so a link, an escape or a mark near its end may have lost its other half. A
+   * single `*`, `_` or backtick with no other half stays, as it may be ordinary text.
+   */
   cut?: boolean;
 };
 
@@ -9,13 +12,10 @@ const AUTOLINK = /<([A-Za-z][A-Za-z\d+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>@]+\.[^
 const TAG = /<(?:[A-Za-z][\w-]*(?:\s(?:"[^"]*"|'[^']*'|[^<>"'])*)?\/?|\/[A-Za-z][\w-]*\s*|!--[\s\S]*?--)>/y;
 const ADDRESS_START = /(?:^|[^A-Za-z\d])(?:https?:\/\/|www\.)[^\s]*$/;
 const ADDRESS_REST = /[^\s\\<*`~[\])]+/y;
-const NOTE_LINK = /\[\[(?:[^\]|]{1,1000}\|)?([^\]|][^\]]{0,1000})\]\]/y;
-const CUT_NOTE_LINK = /\[\[(?:[^\]|]{0,1000}$|[^\]|]{1,1000}\|([^\]]{0,1000})\]?$)/y;
 const TARGET = /\(\s*(?:<(?:\\.|[^\\<>\n])*>|(?:\\.|[^\s\\()]|\((?:\\.|[^\s\\()])*\))*)(?:\s+(?:"(?:\\.|[^\\"])*"|'(?:\\.|[^\\'])*'|\((?:\\.|[^\\()])*\)))?\s*\)/y;
 const CUT_TARGET = /\((?:<[^>\n]*|[^\s)]*(?:\s+["'(][^\n]*)?)$/y;
 
 const UNDERLINED = /\+\+([\s\S]+?)\+\+/y;
-const CUT_UNDERLINED = /\+\+(?=\S|$)/y;
 const REFERENCE = /\[([^[\]]*)\]/y;
 const BACKTICKS = /`+/y;
 
@@ -31,6 +31,13 @@ const at = (pattern: RegExp, text: string, index: number) => {
 
 const characterAt = (text: string, index: number) => (index >= 0 && index < text.length ? String.fromCodePoint(text.codePointAt(index)!) : '');
 const characterBefore = (text: string, index: number) => characterAt(text, /[\uDC00-\uDFFF]/.test(text[index - 1] ?? '') ? index - 2 : index - 1);
+
+/** The name a note link holds between its brackets, or undefined where the editor reads no link. */
+function linkedName(body: string): string | undefined {
+  const bar = body.indexOf('|');
+  if (bar === -1) return body || undefined;
+  return bar > 0 && bar < body.length - 1 ? body.slice(bar + 1) : undefined;
+}
 
 type Run = { char: string; piece: number; count: number; length: number; opens: boolean; closes: boolean };
 
@@ -87,6 +94,30 @@ function inline(text: string, links: ReadonlySet<string>, cut: boolean): string 
   const runs: Run[] = [];
   const brackets: { piece: number; runs: number; index: number }[] = [];
   let index = 0;
+  let bracket = -1;
+  let underlining = false;
+
+  // Looked for again only once passed, so a run of [[ isn't read to its end from each one.
+  const closingBracket = () => {
+    if (bracket !== Infinity && bracket < index) {
+      const found = text.indexOf(']', index);
+      bracket = found === -1 ? Infinity : found;
+    }
+    return bracket;
+  };
+
+  /** The note link at the index, its name shown and how long it is. Where the cut took its name, the name is empty. */
+  const noteLink = (): { name: string; length: number; cut: boolean } | undefined => {
+    if (!text.startsWith('[[', index)) return undefined;
+    const close = closingBracket();
+    if (text[close + 1] === ']') {
+      const name = linkedName(text.slice(index + 2, close));
+      return name === undefined ? undefined : { name, length: close + 2 - index, cut: false };
+    }
+    if (!cut || close < text.length - 1) return undefined;
+    const body = text.slice(index + 2, close);
+    return { name: body.includes('|') ? (linkedName(body) ?? '') : '', length: text.length - index, cut: true };
+  };
 
   const take = (piece: string, length: number) => {
     pieces.push(piece);
@@ -97,6 +128,7 @@ function inline(text: string, links: ReadonlySet<string>, cut: boolean): string 
     const char = text[index]!;
     const next = text[index + 1] ?? '';
     let match: RegExpExecArray | null;
+    let link: ReturnType<typeof noteLink>;
 
     if (char === '\\') {
       if (next === '\n') take('\n', 2);
@@ -108,17 +140,15 @@ function inline(text: string, links: ReadonlySet<string>, cut: boolean): string 
     } else if (char === '`') {
       const marks = at(BACKTICKS, text, index)![0];
       const close = closingBackticks(text, index + marks.length, marks.length);
-      if (close === undefined) take(cut ? '' : marks, marks.length);
+      if (close === undefined) take(marks, marks.length);
       else take(text.slice(index + marks.length, close).replace(/\n/g, ' '), close + marks.length - index);
     } else if (char === '<') {
       if ((match = at(AUTOLINK, text, index))) take(match[1]!, match[0].length);
       else if ((match = at(TAG, text, index))) take(match[0], match[0].length);
       else take(char, 1);
-    } else if (char === '[' && (match = at(NOTE_LINK, text, index))) {
-      take(inline(match[1]!, links, false), match[0].length);
-    } else if (char === '[' && cut && (match = at(CUT_NOTE_LINK, text, index))) {
-      take(inline(match[1] ?? '', links, true), match[0].length);
-    } else if (char === '[' || (char === '!' && next === '[' && !at(NOTE_LINK, text, index + 1))) {
+    } else if (char === '[' && (link = noteLink())) {
+      take(inline(link.name, links, link.cut), link.length);
+    } else if (char === '[' || (char === '!' && next === '[' && text[index + 2] !== '[')) {
       const mark = char === '!' ? '![' : '[';
       brackets.push({ piece: pieces.length, runs: runs.length, index: index + mark.length });
       take(mark, mark.length);
@@ -133,8 +163,10 @@ function inline(text: string, links: ReadonlySet<string>, cut: boolean): string 
       } else take(char, 1);
     } else if (char === '+') {
       if ((match = at(UNDERLINED, text, index))) take(inline(match[1]!, links, false), match[0].length);
-      else if (cut && (match = at(CUT_UNDERLINED, text, index))) take('', 2);
-      else take(char, 1);
+      else if (cut && next === '+' && isSpace(characterBefore(text, index)) && !isSpace(text[index + 2] ?? '')) {
+        take('', 2);
+        underlining = true;
+      } else take(underlining && next === '' ? '' : char, 1);
     } else if (char === '*' || char === '_' || char === '~') {
       let end = index + 1;
       while (text[end] === char) end += 1;
@@ -159,10 +191,7 @@ function inline(text: string, links: ReadonlySet<string>, cut: boolean): string 
     }
   }
 
-  // A link's name may have been cut before its closing bracket.
-  const unnamed = cut ? brackets.pop() : undefined;
-  if (unnamed) pieces[unnamed.piece] = '';
-  const unclosed = new Set(runs.filter((run) => run.opens && !run.closes));
+  const unclosed = new Set(runs.filter((run) => run.length > 1 && run.opens && !run.closes));
   pair(runs);
   for (const run of runs) pieces[run.piece] = cut && unclosed.has(run) ? '' : run.char.repeat(run.count);
 

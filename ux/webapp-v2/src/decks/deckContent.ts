@@ -45,6 +45,8 @@ const openingLimit = 400;
 // A code fence, a rule, or a line of only quote, heading, list or task marks, has no text of its own.
 const textless = /^\s*(```|~~~|([-*_]\s*){3,}$|(>\s*|#{1,6}(\s+|$)|([-*+]|\d+[.)])(\s+|$)|\[[ xX]\](\s+|$))*$)/;
 
+const linkDefinition = /^[ \t>]*\[[^\]\n]+\]:/m;
+
 // Every write in any tab reads the deck again, and plain text is slow over thousands of long lines.
 const longOpenings = new Map<string, { markdown: string; text: string }>();
 const longOpeningsKept = 10_000;
@@ -70,8 +72,10 @@ function openingOf(noteId: string, markdown: string): Opening {
     if (last || !textless.test(markdown.slice(start, end))) {
       const blank = last ? -1 : markdown.slice(end).search(/\n[ \t]*\n/);
       const opening = blank === -1 ? markdown : markdown.slice(0, end + blank);
-      if (opening.length <= openingLimit) return { markdown: opening };
-      return { text: longOpening(noteId, opening) };
+      // A link by reference needs its address, which can be anywhere in the note.
+      const read = linkDefinition.test(markdown) ? markdown : opening;
+      if (read.length <= openingLimit) return { markdown: read };
+      return { text: longOpening(noteId, read) };
     }
     start = end + 1;
   }
