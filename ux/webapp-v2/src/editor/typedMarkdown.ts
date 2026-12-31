@@ -8,7 +8,7 @@ import {
   type InputRule,
 } from '@tiptap/core';
 import { closeHistory, redo, undo } from '@tiptap/pm/history';
-import type { Node as ProseMirrorNode, Schema } from '@tiptap/pm/model';
+import type { Node as ProseMirrorNode, Schema, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 
@@ -99,6 +99,13 @@ function giveBack(view: EditorView, { typed }: Applied): boolean {
   return false;
 }
 
+// What has been typed straight after the formatting, where that is all that has changed since.
+function textSince(state: EditorState, { formatted, end }: Applied): Slice | null {
+  const { $from } = state.selection;
+  if ($from.pos <= end || !state.doc.resolve(end).sameParent($from)) return null;
+  return state.tr.delete(end, $from.pos).doc.eq(formatted) ? state.doc.slice(end, $from.pos) : null;
+}
+
 const TypedMarkdownKeys = Extension.create({
   name: 'typedMarkdownKeys',
   // Ahead of the editor's own keys.
@@ -143,8 +150,7 @@ export const TypedMarkdown = Extension.create({
             if (set) return set;
             if (!applied || (!tr.docChanged && !tr.selectionSet)) return applied;
             const { from, empty } = state.selection;
-            const typedOn = tr.docChanged && empty && from > applied.end && tr.mapping.map(applied.end, -1) === applied.end;
-            return typedOn ? applied : null;
+            return tr.docChanged && empty && from > applied.end && textSince(state, applied) ? applied : null;
           },
         },
         props: {
@@ -163,9 +169,9 @@ export const TypedMarkdown = Extension.create({
               setTimeout(() => {
                 if (view.isDestroyed || view.composing) return;
                 const applied = key.getState(view.state);
-                const { from } = view.state.selection;
-                const text = applied?.format && from > applied.end ? view.state.doc.textBetween(applied.end, from) : '';
-                if (applied?.format && runsOn(applied.format, text) && giveBack(view, applied)) view.dispatch(view.state.tr.insertText(text));
+                const since = applied && textSince(view.state, applied);
+                const runs = since && applied.format && runsOn(applied.format, since.content.textBetween(0, since.content.size));
+                if (runs && giveBack(view, applied)) view.dispatch(view.state.tr.replaceSelection(since));
                 format(view);
               });
               return false;

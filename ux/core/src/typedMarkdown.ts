@@ -16,7 +16,7 @@ const MARKS = [
   { marker: '`', mark: 'code' },
 ] as const;
 
-const FACTOR_BEFORE = /(?:^|[\s(=+\-*/^])(?:[\d.,]*\d|[\p{Script=Latin}\p{Script=Greek}]|\S*\))\s+$/u;
+const FACTOR_BEFORE = /(?:^|[\s(=+\-*/^$|{[])(?:[\d.,]*\d|[\p{Script=Latin}\p{Script=Greek}]|\S*\))\s+$/u;
 const FACTOR_FIRST = /^[-+]?(?:\d|\(|[\p{Script=Latin}\p{Script=Greek}](?![\p{L}\p{M}]))/u;
 const WORD_CHARACTER = /^[\p{L}\p{M}\p{N}_]/u;
 // What closes a list of arguments or a clause, or joins two values, isn't the first or last thing someone stresses.
