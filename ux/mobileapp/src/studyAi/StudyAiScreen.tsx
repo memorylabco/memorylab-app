@@ -13,6 +13,7 @@ import { goBack } from '@/components/goBack';
 import { ChevronDownIcon, CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { useContent } from '@/storage/useContent';
+import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
 import { Drafts } from './Drafts';
 import { replacedDrafts } from './draftNotes';
@@ -225,7 +226,7 @@ function Conversation({ ai, beforeEdit }: { ai: StudyAi; beforeEdit(): void }) {
         <>
           <Said message={{ role: 'user', content: ai.sending.message }} />
           {ai.sending.reply ? (
-            <Said message={{ role: 'assistant', content: ai.sending.reply }} />
+            <Said message={{ role: 'assistant', content: ai.sending.reply }} writing />
           ) : (
             <Text accessibilityRole="progressbar" style={[styles.thinking, { color: colors.secondary }]}>
               Thinking…
@@ -237,7 +238,7 @@ function Conversation({ ai, beforeEdit }: { ai: StudyAi; beforeEdit(): void }) {
   );
 }
 
-function Said({ message }: { message: Message }) {
+function Said({ message, writing }: { message: Message; writing?: boolean }) {
   const colors = useColors();
   if (message.role === 'user') {
     return (
@@ -247,7 +248,7 @@ function Said({ message }: { message: Message }) {
     );
   }
   if (message.role !== 'assistant' || !message.content) return null;
-  return <Text style={[styles.message, styles.reply, { color: colors.ink }]}>{message.content}</Text>;
+  return <Markdown answer writing={writing} text={message.content} style={[styles.message, { color: colors.ink }]} />;
 }
 
 const styles = StyleSheet.create({
@@ -344,9 +345,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 15,
     lineHeight: 22,
-  },
-  reply: {
-    alignSelf: 'flex-start',
   },
   thinking: {
     fontFamily: fonts.body,

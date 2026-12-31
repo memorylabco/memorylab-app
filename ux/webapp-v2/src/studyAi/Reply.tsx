@@ -1,6 +1,6 @@
-import { outsideCode } from '../revision/code';
+import { outsideCode, withoutBegun } from '@memorylab/core/formulas';
+
 import { Formatted } from '../revision/Formatted';
-import { withoutBegun } from '../revision/formulas';
 
 /**
  * Study AI answers from the user's notes, so a web address in a reply is the model's own and is dropped: a markdown

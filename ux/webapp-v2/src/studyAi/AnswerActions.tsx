@@ -1,5 +1,6 @@
 import type { Message, ReadSource } from '@memorylab/agent';
 import { deckColor, type ContentDocument } from '@memorylab/core';
+import { formulasForNote } from '@memorylab/core/formulas';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
@@ -10,7 +11,6 @@ import { Button } from '../components/Button';
 import { useToast } from '../components/Toast';
 import { draftMarkdown } from '../pages/extract/draftMarkdown';
 import { extractNotes } from '../pages/extract/extractNotes';
-import { formulasForNote } from '../revision/formulas';
 import { useQuery } from '../storage/StorageProvider';
 import { suggestForCapture } from '../suggestions/captureSuggest';
 import { useUnsavedText } from '../update/typedText';

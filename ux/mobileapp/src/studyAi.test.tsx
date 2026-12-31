@@ -88,6 +88,34 @@ test('a typed message starts a thread, which syncs, and the reply streams into t
   await waitFor(() => expect(server.get(thread.id)).toMatchObject({ contentType: 'thread', name: 'The word ubiquitous' }));
 });
 
+test('a reply shows its markdown formatted: a table, a formula, a divider and a list', async () => {
+  model(() => ({
+    tokens: ['**Compare** \\(F = ma\\), at [a map](https://example.com):\n\n| War | Years |\n| --- | --- |\n| First | 23 |\n\n---\n\n- Rome won'],
+  }));
+  await openStudyAi();
+
+  await send('Compare them');
+
+  expect(await screen.findByRole('img', { name: 'F = ma' })).toBeVisible();
+  expect(screen.getByText('Compare')).toBeVisible();
+  expect(screen.getAllByRole('columnheader')).toHaveLength(2);
+  expect(screen.getAllByRole('cell')).toHaveLength(2);
+  expect(screen.getByRole('separator')).toBeVisible();
+  expect(screen.getByText('Rome won')).toBeVisible();
+  expect(screen.queryByText(/\*\*|---|\||\\|example\.com/)).toBeNull();
+});
+
+test('a formula or a table’s row being written shows once it is whole', async () => {
+  const reply = held();
+  model(() => ({ tokens: ['It cost $5. Compare $x = \\frac{1}'], until: reply.until }));
+  await openStudyAi();
+
+  await send('Compare them');
+
+  expect(await screen.findByText(/^It cost \$5\. Compare\s*$/)).toBeVisible();
+  await act(async () => reply.release());
+});
+
 test('Study AI only drafts notes: it asks under the capture-agent preset, offering only decks, tags and draft_note', async () => {
   model(() => ({ tokens: ['For now I can add notes.'] }));
   await openStudyAi();

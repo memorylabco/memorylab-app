@@ -28,9 +28,9 @@ import { CloseIcon, PencilIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { plural } from '@/decks/library';
 import { deckTitle, deckTitles, titleOf } from '@/notes/notes';
-import { Inline, Markdown } from '@/revise/Markdown';
+import { clozeParts } from '@/markdown/cloze';
+import { Cloze, Markdown } from '@/markdown/Markdown';
 import {
-  clozeParts,
   comingUp,
   exercisesOf,
   minutesFor,
@@ -548,8 +548,7 @@ function blanksHint(count: number, revealed: boolean) {
 }
 
 function ClozeBody({ note, revealed, colors }: { note: ContentDocument; revealed: boolean; colors: Colors }) {
-  const parts = clozeParts(note.cloze.text);
-  const answers = parts.flatMap((part) => ('answer' in part ? [fold(part.answer.trim())] : []));
+  const answers = clozeParts(note.cloze.text).flatMap((part) => ('answer' in part ? [fold(part.answer.trim())] : []));
   const hint = blanksHint(answers.length, revealed);
   const title: string = note.cloze.title || '';
   const titleTells = answers.some((answer) => answer && fold(title).includes(answer));
@@ -559,32 +558,7 @@ function ClozeBody({ note, revealed, colors }: { note: ContentDocument; revealed
       {title && (revealed || !titleTells) ? (
         <Text style={[styles.clozeTitle, { color: colors.secondary }]}>{title}</Text>
       ) : null}
-      <Text style={[styles.clozeText, { color: colors.ink }]}>
-        {parts.map((part, i) =>
-          !('answer' in part) ? (
-            <Inline key={i} text={part.text} />
-          ) : revealed ? (
-            <Text key={i} style={{ backgroundColor: colors.accentTint, color: colors.onAccentTint }}>
-              {part.answer}
-            </Text>
-          ) : (
-            <View
-              key={i}
-              accessibilityLabel={`Blank ${part.blank}`}
-              style={[
-                styles.blank,
-                {
-                  width: 24 + Math.max(2, Math.min(10, part.answer.trim().length)) * 11,
-                  backgroundColor: colors.chip,
-                  borderColor: colors.radio,
-                },
-              ]}
-            >
-              <Text style={[styles.blankNumber, { color: colors.secondary }]}>{part.blank}</Text>
-            </View>
-          ),
-        )}
-      </Text>
+      <Cloze text={note.cloze.text} blanks={revealed ? 'answers' : 'numbered'} style={[styles.clozeText, { color: colors.ink }]} />
       {hint && <Text style={[styles.helper, { color: colors.secondary }]}>{hint}</Text>}
     </View>
   );
@@ -1034,18 +1008,6 @@ const styles = StyleSheet.create({
     fontSize: 23,
     lineHeight: 40,
     letterSpacing: -0.3,
-  },
-  blank: {
-    height: 30,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  blankNumber: {
-    fontFamily: fonts.bodyBold,
-    fontSize: 13,
   },
   noteBody: {
     flexGrow: 1,

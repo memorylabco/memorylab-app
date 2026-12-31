@@ -113,10 +113,12 @@ test('a draft shows all of a long text and the hint of its card before it is sav
   await send('Add the word ubiquitous');
 
   const card = await draft('Ubiquitous');
-  const text = card.getByText(/^Fact 1\./);
-  expect(text).toHaveTextContent(/Fact 12\.$/);
-  expect(text.props.numberOfLines).toBeUndefined();
-  expect(card.getByText('Hint: Think of air')).toBeVisible();
+  for (const line of lines) {
+    expect(card.getByText(line)).toBeVisible();
+    expect(card.getByText(line).props.numberOfLines).toBeUndefined();
+  }
+  expect(card.getByText('Hint:')).toBeVisible();
+  expect(card.getByText('Think of air')).toBeVisible();
 });
 
 test('a draft with a cloze shows the cloze with its blanks hidden', async () => {
@@ -126,6 +128,54 @@ test('a draft with a cloze shows the cloze with its blanks hidden', async () => 
   await send('Add the word sanguine');
 
   expect((await draft('Sanguine')).getByText('A _____ person stays hopeful.')).toBeVisible();
+});
+
+test('a draft shows the markdown of its text and its card formatted', async () => {
+  model(() => [
+    {
+      title: 'Force',
+      content: 'Newton’s **second** law:\n\n| Symbol | Unit |\n| --- | --- |\n| $F$ | newton |',
+      flashcard: { front: 'What is *force*?', back: '$$F = ma$$', hint: 'Has $m$ in it' },
+    },
+  ]);
+  await openStudyAi();
+
+  await send('Add force');
+
+  const card = await draft('Force');
+  expect(await card.findByRole('img', { name: 'F = ma' })).toBeVisible();
+  expect(card.getByRole('img', { name: 'F' })).toBeVisible();
+  expect(card.getByRole('img', { name: 'm' })).toBeVisible();
+  expect(card.getAllByRole('columnheader')).toHaveLength(2);
+  expect(card.getByText('second')).toBeVisible();
+  expect(card.getByText('force')).toHaveStyle({ fontStyle: 'italic' });
+  expect(card.queryByText(/\*|\||\$/)).toBeNull();
+});
+
+test.each([
+  ['a table', '| A | B |\n| --- | --- |\n| Y | Z |', ['A', 'B', 'Y', 'Z']],
+  ['a nested list', '- A\n  - B', ['•', 'A', '◦', 'B']],
+])('a draft shows a hint that is %s as one', async (_, hint, shown) => {
+  model(() => [{ ...ubiquitous, flashcard: { ...ubiquitous.flashcard, hint } }]);
+  await openStudyAi();
+
+  await send('Add the word ubiquitous');
+
+  const card = await draft('Ubiquitous');
+  expect(card.getByText('Hint:')).toBeVisible();
+  for (const text of shown) expect(card.getByText(text)).toBeVisible();
+});
+
+test('a draft with a cloze that opens a line with a blank keeps it, and its formula', async () => {
+  model(() => [{ title: 'Force', content: 'Force.', cloze: { text: '{{Force}}\n\nis $F = ma$, in {{newtons}}.' } }]);
+  await openStudyAi();
+
+  await send('Add force');
+
+  const card = await draft('Force');
+  expect(await card.findByRole('img', { name: 'F = ma' })).toBeVisible();
+  expect(card.getByText('_____')).toBeVisible();
+  expect(card.getByText(/^is .*_____\.$/)).toBeVisible();
 });
 
 test('Save saves the draft as a note, due tomorrow, and the draft shows it is saved', async () => {

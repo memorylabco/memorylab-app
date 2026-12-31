@@ -670,7 +670,7 @@ test('a plain note keeps asterisks that are not emphasis', async () => {
 });
 
 test('an escaped asterisk inside emphasis stays in the emphasis', async () => {
-  note('Escapes', { content: 'See *a \\* b* and **c \\** d**.' });
+  note('Escapes', { content: 'See *a \\* b* and **c \\*\\* d**.' });
 
   await openRevise();
   await startSession();
