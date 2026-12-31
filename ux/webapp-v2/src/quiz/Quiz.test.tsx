@@ -365,7 +365,7 @@ describe('answering', () => {
 
     expect(within(quiz()).getByText('Not quite')).toBeInTheDocument();
     expect(choice(/The cristae/)).toHaveTextContent('The cristae hold the electron transport chain.');
-    expect(within(quiz()).getByText(/its enzymes sit in the matrix/)).toBeInTheDocument();
+    expect(within(quiz()).getByText(/Its enzymes sit in the matrix/)).toBeInTheDocument();
   });
 
   it('asks why in the user’s own words, has Study AI mark the answer, and takes “I was right”', async () => {
@@ -384,7 +384,7 @@ describe('answering', () => {
     await user.click(within(quiz()).getByRole('button', { name: 'Check answer' }));
 
     expect(await within(quiz()).findByText('Partly right')).toBeInTheDocument();
-    expect(within(quiz()).getByText('the membrane holds the electron transport chain.')).toBeInTheDocument();
+    expect(within(quiz()).getByText('The membrane holds the electron transport chain.')).toBeInTheDocument();
     const sent = JSON.parse(sentWith('quiz-marking').at(-1)!.body.messages[0]!.content!);
     expect(sent).toMatchObject({ question: CRISTAE.question, answer: CRISTAE.answer, response: 'Muscles need more energy.' });
     expect(sent.note).toMatchObject({ title: 'Mitochondria' });
@@ -541,7 +541,70 @@ describe('the keyboard', () => {
   });
 });
 
+describe('the quiz’s wording', () => {
+  it('names the formats the Questions switch chose over the first question', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    await questionNumber('Question 1 of 1');
+    const mode = (name: string) => within(within(quiz()).getByRole('radiogroup', { name: 'Questions' })).getByRole('radio', { name });
+    const line = () => within(quiz()).getByText('Question 1 of 1').nextElementSibling;
+    expect(line()).toHaveTextContent('Mixed formats');
+
+    await user.click(mode('Quick check'));
+    expect(line()).toHaveTextContent('Multiple choice');
+
+    await user.click(mode('Own words'));
+    expect(line()).toHaveTextContent('Your own words');
+  });
+
+  it('says each label once, and starts what the model wrote with a capital', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    const wrong = [
+      option('The cristae', false, 'etc', 'wrong: this describes the electron transport chain.'),
+      option('The intermembrane space', false, 'etc', 'mRNA is not made there.'),
+    ];
+    await startDeckQuiz(user, { ...KREBS, explanation: 'right: the enzymes sit in the matrix.', options: [KREBS.options[0], ...wrong] }, CRISTAE);
+    await user.click(await within(quiz()).findByRole('radio', { name: 'The cristae' }));
+
+    expect(within(quiz()).getByText('This describes the electron transport chain.')).toBeInTheDocument();
+    expect(within(quiz()).getByText('The answer:').parentElement).toHaveTextContent(/^The answer: The enzymes sit in the matrix\.$/);
+
+    ai.reply(COMPLETION, marked('partly', [{ kind: 'got', text: 'Got it: muscle cells need more ATP.' }, { kind: 'missed', text: 'pH falls too.' }]));
+    await user.click(button('Next question'));
+    await user.keyboard('More energy.{Meta>}{Enter}{/Meta}');
+
+    expect((await within(quiz()).findByText('Got it:')).parentElement).toHaveTextContent(/^Got it: Muscle cells need more ATP\.$/);
+    expect(within(quiz()).getByText('Missed:').parentElement).toHaveTextContent(/^Missed: pH falls too\.$/);
+  });
+
+  it.each([
+    ['MacIntel', '⌘ ↵ to check'],
+    ['Win32', 'Ctrl ↵ to check'],
+  ])('names the key that checks a typed answer on %s', async (platform, hint) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, CRISTAE);
+
+    expect(await within(quiz()).findByText(hint)).toBeInTheDocument();
+  });
+});
+
 describe('leaving a quiz', () => {
+  it('doesn’t start a new note behind it with N', async () => {
+    const { router } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    await questionNumber('Question 1 of 1');
+
+    await user.keyboard('n1n{Enter}n');
+    expect(await within(quiz()).findByRole('heading', { name: /of 1 right$/ })).toBeInTheDocument();
+
+    expect(router.state.location.pathname).toBe('/decks/cells');
+  });
+
   const leavings = [
     ['End quiz', (user: ReturnType<typeof userEvent.setup>) => user.click(button('End quiz'))],
     ['Escape', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
