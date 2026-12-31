@@ -119,6 +119,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
     const { x, y, k } = scene.view;
     // While notes move, no more names appear, or they would flicker as the notes pass each other.
     const shows = (body: GraphBody) => marked(body) || (k >= namesFrom && (!settling || named.has(body.id)));
+    if (!scene.bodies.some(shows)) return named.clear();
     const inView = scene.bodies
       .map((body) => ({ body, x: x + body.x * k, y: y + body.y * k }))
       .filter((at) => at.x >= 0 && at.x <= size.width && at.y >= 0 && at.y <= size.height)
