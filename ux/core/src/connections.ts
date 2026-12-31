@@ -7,8 +7,11 @@ export const CONNECTION_RELATIONS = ['prerequisite', 'exampleOf', 'partOf', 'cau
 
 export type ConnectionRelation = (typeof CONNECTION_RELATIONS)[number];
 
-/** A removed connection is kept, so AI never proposes its pair again. */
-export type ConnectionState = 'applied' | 'toCheck' | 'outdated' | 'removed';
+/**
+ * A removed connection is kept, so AI never proposes its pair again. A `toMerge` connection offers to merge its `from`
+ * note into its `to` note, which it repeats.
+ */
+export type ConnectionState = 'applied' | 'toCheck' | 'outdated' | 'removed' | 'toMerge';
 
 export type Connection = Pick<ContentDocument, 'id' | 'userId' | 'contentType'> & {
   fromNoteId: string;
