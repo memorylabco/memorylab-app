@@ -4,7 +4,7 @@ import { contentServer } from '@memorylab/storage/test/contentServer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { frameContent } from '../frame/frameContent';
-import { createAccountTables } from '../storage/accounts';
+import { createAccountTables, removeAccount, signInAccount } from '../storage/accounts';
 import { nodeStorage } from '../test/nodeStorage';
 import { createSyncTables } from './syncStatus';
 import { workerSync } from './workerSync';
@@ -274,5 +274,25 @@ describe('a sync that fails', () => {
 
     expect(requests - before).toBeGreaterThanOrEqual(5);
     expect(requests - before).toBeLessThanOrEqual(6);
+  });
+});
+
+describe('a sync asked for as another ends', () => {
+  const microtasks = async (count: number) => {
+    for (let i = 0; i < count; i++) await Promise.resolve();
+  };
+
+  // One of these falls between the last sync looking for another request and its being over.
+  it.each(Array.from({ length: 12 }, (_, i) => i))('is run, asked for %i steps into the other', async (steps) => {
+    removeAccount(db, 'ada');
+    createDocument(db, { id: 'n1', userId: 'ada', contentType: 'note', title: 'Written as it ended' });
+    const end = vi.waitFor(() => expect(server.get('n1')).toBeDefined(), { timeout: 1000, interval: 10 });
+    sync.setUser('ada');
+
+    await microtasks(steps);
+    signInAccount(db, 'ada', Date.now(), []);
+    sync.sync();
+
+    await end;
   });
 });
