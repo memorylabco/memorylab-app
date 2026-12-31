@@ -73,6 +73,23 @@ function holdRemoved(browser: Browser) {
   return { browser: { ...browser, storage: { ...browser.storage, onRemoved } }, tell: () => heard.splice(0).forEach((each) => each()) };
 }
 
+/** The same browser as a page sees it that is suspended with an answer on its way, which arrives once delivered. */
+function holdAnswers(browser: Browser) {
+  let held: (() => void)[] = [];
+  const read = (async (name: string, ...args: unknown[]) => {
+    const answer = await (browser.storage.read as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args);
+    if (name === 'signedOutAccounts') await new Promise<void>((resolve) => held.push(resolve));
+    return answer;
+  }) as Browser['storage']['read'];
+  const deliver = async () => {
+    await settle();
+    for (const each of held) each();
+    held = [];
+    await settle();
+  };
+  return { browser: { ...browser, storage: { ...browser.storage, read } }, deliver, waiting: () => held.length };
+}
+
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
 // Each test is a page of its own, which knows of no account that left.
@@ -164,6 +181,26 @@ describe('signing out', () => {
 
     expect(late.user()?.id).toBe(id);
     expect(left(id)).toHaveLength(kinds.length);
+  });
+
+  it.each(['a note', 'a flashcard'])('clears only what it knew of, not %s written since, when the answer that the account left comes late', async (kind) => {
+    const browser = testStorage();
+    const answers = holdAnswers(browser);
+    const app = open(answers.browser);
+    const { id } = app.user()!;
+    write[kind]!(id);
+    const newer = Object.fromEntries(Object.keys(hide(id)).map((key) => [`${key}-newer`, 'Written since.']));
+    writeAll(id);
+    await answers.deliver();
+
+    await act(() => browser.storage.removeAccount(id));
+    await waitFor(() => expect(answers.waiting()).toBeGreaterThan(0));
+    signInElsewhere(browser, id);
+    for (const [key, value] of Object.entries(newer)) localStorage.setItem(key, value);
+    await answers.deliver();
+    await settle();
+
+    expect(left(id)).toEqual(Object.keys(newer));
   });
 
   it('keeps what the same account writes once it signs in again', async () => {
