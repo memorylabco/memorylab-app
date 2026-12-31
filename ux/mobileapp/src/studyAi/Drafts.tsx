@@ -1,11 +1,12 @@
 import type { Draft } from '@memorylab/agent';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, StyleSheet, Text, View } from 'react-native';
+import { Modal, StyleSheet, View } from 'react-native';
 
 import type { NoteDraft } from '@/capture/draft';
 import { NoteForm, type NoteFormHandle } from '@/capture/NoteForm';
 import { PillButton } from '@/capture/parts';
 import { CheckIcon } from '@/components/icons';
+import { Text } from '@/components/Text';
 import { Cloze, Markdown } from '@/markdown/Markdown';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId } from '@/storage/useContent';
@@ -165,14 +166,12 @@ function DraftCard({ draft, note, replaced, deck, disabled, failed, onSave, onEd
         <View style={styles.footer}>
           <CheckIcon color={colors.link} />
           <Text style={[styles.status, { color: colors.ink }]}>Saved · first review tomorrow</Text>
-          <View style={styles.spacer} />
-          <PillButton label="Undo" variant="plain" disabled={disabled} onPress={onUndo} />
+          <PillButton label="Undo" variant="plain" disabled={disabled} onPress={onUndo} style={styles.last} />
         </View>
       ) : draft.status === 'removed' ? (
         <View style={styles.footer}>
           <Text style={[styles.status, { color: colors.secondary }]}>Removed</Text>
-          <View style={styles.spacer} />
-          <PillButton label="Undo" variant="plain" disabled={disabled} onPress={onUndo} />
+          <PillButton label="Undo" variant="plain" disabled={disabled} onPress={onUndo} style={styles.last} />
         </View>
       ) : replaced ? (
         <Text style={[styles.status, { color: colors.secondary }]}>Changed in a later reply</Text>
@@ -180,8 +179,7 @@ function DraftCard({ draft, note, replaced, deck, disabled, failed, onSave, onEd
         <View style={styles.footer}>
           <PillButton label="Save" disabled={disabled} onPress={onSave} />
           <PillButton label="Edit" variant="outline" disabled={disabled} onPress={onEdit} />
-          <View style={styles.spacer} />
-          <PillButton label="Remove" variant="plain" disabled={disabled} onPress={onRemove} />
+          <PillButton label="Remove" variant="plain" disabled={disabled} onPress={onRemove} style={styles.last} />
         </View>
       )}
     </View>
@@ -224,6 +222,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   chipText: {
+    flexShrink: 1,
     fontFamily: fonts.bodySemiBold,
     fontSize: 12,
   },
@@ -274,16 +273,18 @@ const styles = StyleSheet.create({
   },
   footer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
     marginTop: 2,
   },
   status: {
+    flexShrink: 1,
     fontFamily: fonts.bodySemiBold,
     fontSize: 13,
   },
-  spacer: {
-    flex: 1,
+  last: {
+    marginLeft: 'auto',
   },
   saveAll: {
     alignSelf: 'flex-end',

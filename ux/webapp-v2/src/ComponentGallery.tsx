@@ -1,4 +1,4 @@
-import { deckSwatches } from '@memorylab/core';
+import { deckSwatches, type PageNode } from '@memorylab/core';
 import { useState } from 'react';
 import { AlertDialog, AlertDialogClose } from './components/AlertDialog';
 import { Button } from './components/Button';
@@ -11,7 +11,7 @@ import { Select } from './components/Select';
 import { Switch } from './components/Switch';
 import { Tabs } from './components/Tabs';
 import { useToast } from './components/Toast';
-import type { DeckGroup, PageNode } from './frame/frameData';
+import type { DeckGroup } from './frame/frameData';
 import { Sidebar } from './frame/Sidebar';
 import { TopBar } from './frame/TopBar';
 import { ThemeToggle } from './theme/ThemeToggle';

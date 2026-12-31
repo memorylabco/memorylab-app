@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { HttpError } from '../auth/api';
 import { useAuth } from '../auth/AuthProvider';
 import { failureMessages, signInFailure, type SignInFailure } from '../auth/failure';
