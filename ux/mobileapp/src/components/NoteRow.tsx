@@ -10,6 +10,8 @@ import { stacked, useLargeText } from './largeText';
 export type NoteRowData = {
   id: string;
   title: string;
+  /** What a screen reader calls it, when that is more than its title. */
+  label?: string;
   snippet: string;
   meta: string;
   edited?: string;
@@ -42,7 +44,7 @@ export function NoteRow({ note, place, query = '', snippetLines = 2 }: Props) {
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={note.title}
+      accessibilityLabel={note.label ?? note.title}
       onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
       style={[styles.row, cardRow(place, colors)]}
     >
