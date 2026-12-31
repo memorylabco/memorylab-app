@@ -14,6 +14,7 @@ import { months } from '../decks/deckRows';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { showDocument } from '../editor/noteMarkdown';
+import { drawAtOnce, DrawAtOnceLink } from '../frame/DrawAtOnceLink';
 import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameData';
 import { useScreenTitle } from '../frame/screenTitle';
 import { ArchivedNotice } from '../notes/ArchivedNotice';
@@ -336,12 +337,13 @@ function PageForm({
               changed();
             }}
             editor={editor}
+            autoFocus={isNew}
           />
           {page ? (
-            <Link to={`/pages/${id}/new`} className="ml-button" data-variant="secondary" data-size="md">
+            <DrawAtOnceLink to={`/pages/${id}/new`} className="ml-button" data-variant="secondary" data-size="md">
               <PlusIcon size={16} strokeWidth="2.4" />
               Sub-page
-            </Link>
+            </DrawAtOnceLink>
           ) : (
             <Button disabled>
               <PlusIcon size={16} strokeWidth="2.4" />
@@ -355,7 +357,7 @@ function PageForm({
               </Button>
             }
           >
-            <MenuItem icon={<PlusIcon size={18} />} onClick={() => navigate(`/pages/${id}/new`)}>
+            <MenuItem icon={<PlusIcon size={18} />} onClick={() => navigate(`/pages/${id}/new`, drawAtOnce)}>
               Add sub-page
             </MenuItem>
             <MenuItem onClick={() => setDialog('move')}>Move to…</MenuItem>

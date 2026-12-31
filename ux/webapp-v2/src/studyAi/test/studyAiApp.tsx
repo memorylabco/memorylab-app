@@ -13,6 +13,7 @@ import { routes } from '../../routes';
 import { StorageProvider } from '../../storage/StorageProvider';
 import { FakeFirebase } from '../../test/fakeFirebase';
 import { testAuthServices } from '../../test/renderApp';
+import { studyAiLoaded } from '../../test/studyAiLoaded';
 import { testStorage } from '../../test/testStorage';
 
 export const STREAM = '/ai/completion/stream';
@@ -55,7 +56,7 @@ export const panel = () => screen.getByRole('complementary', { name: 'Study AI' 
 
 export async function openStudyAi(user: User) {
   await user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
-  await screen.findByRole('textbox', { name: 'Ask Study AI' });
+  await studyAiLoaded();
   return panel();
 }
 

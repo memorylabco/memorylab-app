@@ -498,6 +498,7 @@ function Decks({
           placeholder="Add your own, such as Organic chemistry"
           value={typed}
           disabled={locked}
+          autoFocus
           onChange={(event) => setTyped(event.target.value)}
         />
         <Button type="submit" size="lg" disabled={locked}>

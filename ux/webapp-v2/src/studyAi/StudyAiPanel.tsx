@@ -1,5 +1,5 @@
 import type { InterruptPayload, Message } from '@memorylab/agent';
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
@@ -10,10 +10,12 @@ import { QuizResult } from '../quiz/QuizResult';
 import { useQuiz } from '../quiz/QuizProvider';
 import { useQuery } from '../storage/StorageProvider';
 import { Answer } from './AnswerActions';
+import { Composer } from './Composer';
 import { Reply } from './Reply';
 import { useScreenContext, type ScreenContext } from './screenContext';
 import type { ThreadOutline } from './threads';
 import { ProposedChanges, ReviewedChanges } from './ChangesCard';
+import { focusUnlessTyping, takeEarlyText, type Early } from './StudyAiLoading';
 import { useMainSelection } from './useMainSelection';
 import { selectedIn, useStudyAi, type Explaining, type Level, type StudyAi, type Unanswered } from './useStudyAi';
 import './StudyAi.css';
@@ -36,22 +38,6 @@ function NoteIcon({ size = 14 }: { size?: number }) {
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M6 3h9l4 4v14H6z" />
       <path d="M14 3v5h5" />
-    </svg>
-  );
-}
-
-function SendIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 19V5M6 11l6-6 6 6" />
-    </svg>
-  );
-}
-
-function StopIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <rect x="5" y="5" width="14" height="14" rx="2" />
     </svg>
   );
 }
@@ -373,58 +359,13 @@ function Offline({ threads, onOpen }: { threads: ThreadOutline[]; onOpen: (id: s
   );
 }
 
-function Composer({ ai, online, placeholder, boxRef }: { ai: StudyAi; online: boolean; placeholder: string; boxRef: RefObject<HTMLTextAreaElement | null> }) {
-  const field = useId();
-  const off = !online || ai.loadFailed;
-  const submit = () => {
-    const box = boxRef.current;
-    if (!box || off || ai.busy || !box.value.trim()) return;
-    if (ai.send(box.value)) box.value = '';
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      submit();
-    }
-  };
-  let footer: ReactNode = 'Uses your notes and general knowledge, so check what matters.';
-  if (ai.busy) footer = 'Stop keeps what’s written so far.';
-  return (
-    <div className="study-ai-composer">
-      <div className="study-ai-field" data-off={!online || undefined}>
-        <label htmlFor={field} className="ml-visually-hidden">
-          Ask Study AI
-        </label>
-        {/* It keeps its own text: a render as Study AI loads, given the text before a key, would wipe that key in Safari. */}
-        <textarea
-          ref={boxRef}
-          id={field}
-          rows={2}
-          disabled={off}
-          placeholder={!online ? 'Study AI is offline' : placeholder}
-          onKeyDown={onKeyDown}
-        />
-        {ai.busy ? (
-          <Button variant="primary" iconOnly aria-label="Stop" onClick={ai.stop}>
-            <StopIcon />
-          </Button>
-        ) : (
-          <Button variant="accent" iconOnly aria-label="Send" disabled={off} onClick={submit}>
-            <SendIcon />
-          </Button>
-        )}
-      </div>
-      {online && <span className="study-ai-hint">{footer}</span>}
-    </div>
-  );
-}
-
 /** The Study AI panel beside the screen, which reads what the screen shows. */
 export function StudyAiPanel({
   place,
   online,
   thread,
   question,
+  early,
   onClose,
 }: {
   place: Place;
@@ -433,6 +374,8 @@ export function StudyAiPanel({
   thread?: { id: string } | null;
   /** A question to ask in a new thread, a new object each time it should be asked. */
   question?: { text: string } | null;
+  /** What was typed and selected while this panel loaded. */
+  early: RefObject<Early>;
   onClose: () => void;
 }) {
   const { user } = useAuth();
@@ -440,25 +383,26 @@ export function StudyAiPanel({
   const ai = useStudyAi({ place, online, thread, question });
   const quiz = useQuiz();
   const context = useScreenContext(userId, place);
-  const selection = useMainSelection(JSON.stringify(place));
+  const selection = useMainSelection(JSON.stringify(place), early.current.selection)?.text;
   const threads = useQuery('studyAiThreads', userId).data ?? [];
   const current = threads.find((thread) => thread.id === ai.threadId);
   const title = current?.name ?? (ai.threadId ? 'New thread' : online ? 'New thread' : 'Study AI');
   const showOffline = !online && !ai.threadId;
 
   const box = useRef<HTMLTextAreaElement>(null);
-  // Opening the panel, or one of its threads from elsewhere, puts the cursor in its box, unless the user is typing by then.
-  useEffect(() => {
-    const focus = () => {
-      const active = document.activeElement;
-      if (active && active !== document.body && active.matches('input, textarea, [contenteditable="true"]')) return;
-      box.current?.focus();
-    };
-    focus();
+  useLayoutEffect(() => {
+    early.current.selection = null;
+    takeEarlyText(early, box.current!);
+  }, [early]);
+  // A thread chosen from the panel's own menu, a new object each time.
+  const [chosen, setChosen] = useState<{ id: string } | null>(null);
+  // Opening the panel or one of its threads puts the cursor in its box, before the browser hands over the next key.
+  useLayoutEffect(() => {
+    focusUnlessTyping(box.current);
     // A dialog it was opened from gives the focus back as it closes.
-    const later = setTimeout(focus);
+    const later = setTimeout(() => focusUnlessTyping(box.current));
     return () => clearTimeout(later);
-  }, [thread, question]);
+  }, [thread, question, chosen]);
 
   // The conversation follows what is added to it while the reader is at its end, and from every new message.
   const body = useRef<HTMLDivElement>(null);
@@ -509,7 +453,14 @@ export function StudyAiPanel({
             }
           >
             {threads.map((thread) => (
-              <MenuItem key={thread.id} onClick={() => void ai.openThread(thread.id)}>
+              <MenuItem
+                key={thread.id}
+                onClick={() => {
+                  void ai.openThread(thread.id);
+                  // Its item takes the focus after this, so the box takes it once the panel is drawn.
+                  setChosen({ id: thread.id });
+                }}
+              >
                 <span className="study-ai-menu-thread">
                   <span>{thread.name}</span>
                   <span className="study-ai-thread-day">{day(thread.updatedAt)}</span>
@@ -586,7 +537,15 @@ export function StudyAiPanel({
           )}
         </div>
       )}
-      <Composer ai={ai} online={online} placeholder={ai.explaining ? 'Ask a follow-up' : 'Ask about your notes, or ask for a quiz'} boxRef={box} />
+      <Composer
+        online={online}
+        off={ai.loadFailed}
+        busy={ai.busy}
+        placeholder={ai.explaining ? 'Ask a follow-up' : undefined}
+        onSend={ai.send}
+        onStop={ai.stop}
+        boxRef={box}
+      />
     </aside>
   );
 }

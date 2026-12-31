@@ -1,7 +1,7 @@
 import type { ContentDocument } from '@memorylab/core';
 import { createDocument, deleteDocument, getDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { and, eq } from 'drizzle-orm';
 import { StrictMode } from 'react';
@@ -309,6 +309,29 @@ describe('a new page', () => {
     expect(app.page(id)).toMatchObject({ contentType: 'page', parentId: null });
     expect(await editor()).toBe(body);
     expect(body).toHaveFocus();
+  });
+
+  it.each([{ metaKey: true }, { ctrlKey: true }, { button: 1 }])('leaves a click on Sub-page with %o to the browser, which opens another tab', async (click) => {
+    const app = openApp('/pages/week-3', family);
+    await opened();
+
+    const left = fireEvent.click(await main().findByRole('link', { name: 'Sub-page' }), click);
+
+    expect(left).toBe(true);
+    expect(app.path()).toBe('/pages/week-3');
+  });
+
+  it('is where the cursor starts, which a saved page leaves nowhere', async () => {
+    const app = openApp('/pages/week-3', family);
+    const user = userEvent.setup();
+    await opened();
+    const subPage = await main().findByRole('link', { name: 'Sub-page' });
+    expect(document.body).toHaveFocus();
+
+    await user.click(subPage);
+
+    await waitFor(() => expect(app.path()).toBe('/pages/week-3/new'));
+    expect(screen.getByRole('textbox', { name: 'Page title' })).toHaveFocus();
   });
 
   it('is started inside the open page from Sub-page, and created there', async () => {

@@ -2,10 +2,12 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { NewDeck } from '../decks/NewDeck';
-import { newNoteOptions, newNotePath } from '../notes/newNote';
+import { newNotePath } from '../notes/newNote';
 import { QuizProvider } from '../quiz/QuizProvider';
 import { SearchDialog } from '../search/SearchDialog';
+import { StudyAiLoading, type Early } from '../studyAi/StudyAiLoading';
 import { crumbsFor, kindOf } from './crumbs';
+import { drawAtOnce } from './DrawAtOnceLink';
 import type { FrameData } from './frameData';
 import { usePlace } from './place';
 import { useKindTitle } from './screenTitle';
@@ -67,6 +69,7 @@ export function Frame({ data }: { data: FrameData }) {
   const [studyAiThread, setStudyAiThread] = useState<{ id: string } | null>(null);
   // A question to ask in a new thread, such as the search's; cleared when the panel closes, so it's asked once.
   const [studyAiQuestion, setStudyAiQuestion] = useState<{ text: string } | null>(null);
+  const early = useRef<Early>({ text: '', selection: null });
   // The visit the sidebar was shown over, so going anywhere closes it.
   const [shownOver, setShownOver] = useState<string | null>(null);
   const visit = useLocation().key;
@@ -125,7 +128,7 @@ export function Frame({ data }: { data: FrameData }) {
     search: () => openDialog('search'),
     newNote: () => {
       // The sidebar shown over the screen is a dialog, and says N starts a note.
-      if (!somethingOpen(overRef.current)) navigate(newNotePath(), newNoteOptions);
+      if (!somethingOpen(overRef.current)) navigate(newNotePath(), drawAtOnce);
     },
   });
 
@@ -162,7 +165,7 @@ export function Frame({ data }: { data: FrameData }) {
       onHide={toggleFromButton}
       onSearch={() => openDialog('search')}
       onNewDeck={() => openDialog('new-deck')}
-      onNewPage={() => navigate('/pages/new')}
+      onNewPage={() => navigate('/pages/new', drawAtOnce)}
     />
   );
 
@@ -214,15 +217,22 @@ export function Frame({ data }: { data: FrameData }) {
               <StudyAiBoundary
                 onFail={() => {
                   studyAiPanelFailed = true;
+                  // Closing the panel to try again drops the question, so it goes back in the box.
+                  early.current.text ||= studyAiQuestion?.text ?? '';
                 }}
                 onClose={closeStudyAi}
               >
-                <Suspense fallback={<aside aria-label="Study AI" aria-busy="true" />}>
+                <Suspense
+                  fallback={
+                    <StudyAiLoading place={place} online={data.sync !== 'offline'} early={early} question={studyAiQuestion?.text} onAsk={askStudyAi} />
+                  }
+                >
                   <StudyAiPanel
                     place={place}
                     online={data.sync !== 'offline'}
                     thread={studyAiThread}
                     question={studyAiQuestion}
+                    early={early}
                     onClose={closeStudyAi}
                   />
                 </Suspense>

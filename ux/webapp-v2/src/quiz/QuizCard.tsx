@@ -326,7 +326,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   // It moves before the dialog sees that what had the focus is gone, or the dialog would take it.
   useLayoutEffect(() => {
     if (!leaving) keyboardPlace()?.focus();
-  }, [questions, failed, index, summary, answer?.outcome, answer?.choicesShown, answer?.marking, off, leaving]);
+  }, [questions, failed, index, format, summary, answer?.outcome, answer?.choicesShown, answer?.marking, off, leaving]);
 
   const given = summary && !saveFailed ? 0 : answers.filter((each) => each.outcome || each.typed.trim()).length;
   const leave = () => (given > 0 ? setLeaving(true) : onClose());

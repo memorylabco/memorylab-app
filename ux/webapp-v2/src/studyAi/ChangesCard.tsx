@@ -1,5 +1,5 @@
 import type { InterruptPayload, Message, OperationAction, OperationDecision, OperationPlan } from '@memorylab/agent';
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from '../components/Button';
 import { CheckIcon } from '../components/icons';
@@ -122,6 +122,11 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
   const [sent, setSent] = useState(false);
   useUnsavedText(!sent && Object.keys(drafts).length > 0);
   const title = useId();
+  const list = useRef<HTMLUListElement>(null);
+  // Not as a field shows, or ticking a change again would take the focus from its box.
+  useLayoutEffect(() => {
+    if (editing) list.current?.querySelector<HTMLElement>('.study-ai-answer')?.focus();
+  }, [editing]);
   const chosen = ticked.filter(Boolean).length;
   const off = disabled || sent;
 
@@ -144,7 +149,7 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
         <span id={title} className="study-ai-changes-title">
           {count(plans.length, 'change')} to review
         </span>
-        <ul className="study-ai-change-list">
+        <ul ref={list} className="study-ai-change-list">
           {plans.map((plan, i) => {
             const action = plan.actions[0];
             if (!action) return null;

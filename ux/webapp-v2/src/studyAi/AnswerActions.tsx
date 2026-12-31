@@ -140,13 +140,15 @@ function DraftCard({
   const { flashcard } = draft;
   const deck = decks.find((candidate) => candidate.id === draft.deckId);
   const ready = draft.title.trim() && (flashcard ? flashcard.front.trim() && flashcard.back.trim() : draft.content.trim());
+  // A flashcard is drafted only later, when the person may be typing elsewhere.
+  const opensOnPress = !flashcard;
   const field = (label: string, value: string, change: (value: string) => void, rows?: number) => (
     <label className="study-ai-draft-field">
       {label}
       {rows ? (
         <textarea className="study-ai-answer study-ai-change-content" rows={rows} value={value} disabled={saving} onChange={(event) => change(event.target.value)} />
       ) : (
-        <input className="study-ai-answer" value={value} disabled={saving} onChange={(event) => change(event.target.value)} />
+        <input className="study-ai-answer" value={value} disabled={saving} autoFocus={opensOnPress} onChange={(event) => change(event.target.value)} />
       )}
     </label>
   );
@@ -285,6 +287,7 @@ function useMaking(ai: StudyAi, online: boolean) {
       )}
       {(making?.step === 'checking' || making?.step === 'saving') && (
         <DraftCard
+          key={making.draft.flashcard ? 'flashcard' : 'note'}
           draft={making.draft}
           decks={decks}
           saving={making.step === 'saving'}

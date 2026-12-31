@@ -8,6 +8,7 @@ import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
 import { Button } from '../components/Button';
 import { useToast } from '../components/Toast';
+import { focusNow } from '../editor/focusNow';
 import { useOnline } from '../frame/frameData';
 import { shortcutKeyLabel, withShortcutKey } from '../frame/shortcuts';
 import { askWritingAssistant, MAKE_A_LIST, quickActions } from './askAi';
@@ -71,7 +72,7 @@ export function WritingAssist({ editor, context, readOnly = false }: WritingAssi
     if (kept && range) followRange(editor, range, false);
     else stopFollowing(editor);
     close();
-    if (range) editor.chain().focus().setTextSelection(range).run();
+    if (range) focusNow(editor).setTextSelection(range).run();
     discarded.current = closeToast;
     const session = opens.current;
     return kept && range ? () => showAgain(session, opened.asked.text, kept) : undefined;
