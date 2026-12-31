@@ -77,6 +77,7 @@ function Quiz({ scope, material, onAgain }: { scope: QuizScope; material: QuizMa
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [ending, setEnding] = useState(false);
   const { questions, answers, index, finished, losing } = quiz;
+  const askThen = (leave: () => void) => (losing ? setLeaving(() => leave) : leave());
 
   usePreventRemove(losing !== undefined && !ending, ({ repeat }) => setLeaving(() => repeat));
 
@@ -87,7 +88,7 @@ function Quiz({ scope, material, onAgain }: { scope: QuizScope; material: QuizMa
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="End quiz"
-            onPress={() => (losing ? setLeaving(() => close) : close())}
+            onPress={() => askThen(close)}
             style={[styles.close, { backgroundColor: colors.card, borderColor: colors.border }]}
           >
             <CloseIcon color={colors.ink} />
@@ -114,7 +115,7 @@ function Quiz({ scope, material, onAgain }: { scope: QuizScope; material: QuizMa
         ) : (
           <>
             {finished ? (
-              <QuizResults quiz={quiz} questions={questions} offline={offline} onAgain={onAgain} onDone={() => (losing ? setLeaving(() => close) : close())}>
+              <QuizResults quiz={quiz} questions={questions} offline={offline} onAgain={() => askThen(onAgain)} onDone={() => askThen(close)}>
                 <Progress answers={answers} index={index} label="Quiz complete" tally={quizProgress(answers, index).tally} />
               </QuizResults>
             ) : (
