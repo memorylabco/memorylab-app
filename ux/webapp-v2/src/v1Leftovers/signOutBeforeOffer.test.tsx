@@ -242,18 +242,43 @@ test('leaves someone else’s notes when deleting this person’s fails part-way
   expect(await inIndexedDB()).toMatch(/hola.*bobs|bobs.*hola/s);
 });
 
-test('asks without a number when v1’s notes can’t be read', async () => {
+test('leaves someone else’s notes when v1’s database fails to open just as this person’s are deleted', async () => {
+  const v2 = await gettingNotes(async (v1) => {
+    v1GuestSession('guest-1');
+    await guestNote(v1, 'hola');
+    await v1.insert({ id: 'bobs', userId: 'bob', contentType: 'note', title: 'Bob’s, never sent', content: '' });
+  });
+  await v2.signOut();
+  const button = await screen.findByRole('button', { name: 'Delete it and sign out' });
+  const failing = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+    throw new DOMException('Try again', 'UnknownError');
+  });
+
+  await v2.user.click(button);
+
+  await screen.findByText('Couldn’t sign out. Try again.');
+  failing.mockRestore();
+  expect(v2.firebase.signedIn).not.toBeNull();
+  expect(await inIndexedDB()).toMatch(/hola.*bobs|bobs.*hola/s);
+});
+
+test('asks to delete everything v1 left when its notes can’t be read, whoever’s they are, and then does', async () => {
   const v2 = await gettingNotes(async (v1) => {
     v1GuestSession('guest-1');
     await guestNote(v1, 'hola');
   });
-  vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+  const damaged = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
     throw new DOMException('The database is damaged', 'UnknownError');
   });
 
   await v2.signOut();
 
-  expect(await screen.findByRole('alertdialog', { name: 'Some notes may be only in this browser' })).toBeInTheDocument();
+  const question = await screen.findByRole('alertdialog', { name: 'Notes from the old Memory Lab can’t be read' });
+  expect(question).toHaveAccessibleDescription(/delete everything it left in this browser, whoever wrote it/);
+  await v2.user.click(within(question).getByRole('button', { name: 'Delete everything and sign out' }));
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  damaged.mockRestore();
+  expect(await databaseNames()).toEqual([]);
 });
 
 test.each<[string, (v1: V1, ada: string) => Promise<void>]>([
