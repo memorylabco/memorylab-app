@@ -224,6 +224,27 @@ test('saves a table pasted into a note as a markdown table, with the text around
   );
 }, 15000);
 
+test('keeps a table pasted alone into a paragraph as a block of its own', async () => {
+  const editor = createRef<NoteEditorHandle>();
+  const onChange = jest.fn();
+  await render(<NoteEditor ref={editor} markdown="hello world" onChange={onChange} />);
+  await editor.current!.getMarkdown();
+  const [page] = openPages;
+  const { editor: pageEditor } = page.document.querySelector('.ProseMirror') as unknown as { editor: Editor };
+
+  await act(async () => {
+    pageEditor.commands.setTextSelection(6);
+    pageEditor.view.pasteHTML(
+      '<table><tr><td>A</td><td>B</td></tr><tr><td>X</td><td>Y</td></tr></table>',
+      new page.Event('paste') as ClipboardEvent,
+    );
+  });
+
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('hello\n\n| A | B |\n| --- | --- |\n| X | Y |\n\nworld'), {
+    timeout: 5000,
+  });
+}, 15000);
+
 test.each([
   { last: 'a list', markdown: 'Verbs:\n\n- ser\n- estar' },
   { last: 'a numbered list', markdown: 'Verbs:\n\n1. ser\n2. estar' },

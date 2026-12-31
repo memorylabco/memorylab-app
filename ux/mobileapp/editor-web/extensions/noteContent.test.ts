@@ -122,3 +122,16 @@ describe.each([
     },
   );
 });
+
+// TipTap 3.13's marked reads a block after a task's box as the block it is.
+test.each(['- [x] > Complete', '- [x] # Heading', '- [ ] | A | B |\n  | - | - |\n  | X | Y |'])(
+  'keeps the box of a task that opens with a block, in a document the editor can hold: %s',
+  (markdown) => {
+    const note = opened(markdown);
+    const once = note.getMarkdown();
+
+    expect(() => note.state.doc.check()).not.toThrow();
+    expect(note.getText()).toMatch(/^\[[ x]\]/);
+    expect(saved(once)).toBe(once);
+  },
+);

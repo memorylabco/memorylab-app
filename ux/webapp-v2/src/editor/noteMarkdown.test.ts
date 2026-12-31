@@ -226,6 +226,14 @@ describe('text the user pastes', () => {
     expect(writeNoteMarkdown(note)).toBe('*italic* and **bold**');
   });
 
+  it('keeps a table pasted alone into a paragraph as a block of its own', () => {
+    const note = opened('hello world');
+    note.commands.setTextSelection(6);
+    note.view.pasteHTML('<table><tr><td>A</td><td>B</td></tr><tr><td>X</td><td>Y</td></tr></table>', new Event('paste') as ClipboardEvent);
+
+    expect(writeNoteMarkdown(note)).toBe('hello\n\n| A | B |\n| --- | --- |\n| X | Y |\n\nworld');
+  });
+
   it('keeps the rows and cells of a table, as a markdown table', () => {
     const note = editor('');
     note.view.pasteHTML(pastedTable, new Event('paste') as ClipboardEvent);
