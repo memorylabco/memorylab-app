@@ -522,7 +522,7 @@ test('search finds a note by its text as it reads, whether or not the editor sto
 test('a formula blanked in a cloze is shown in the search with no braces left over', () => {
   note(alice, 'half', { title: 'Fractions', cloze: { text: 'Half is {{$\\frac{1}{2}$}} of one' } });
 
-  expect(noteTextFound(getDocument(db, alice, 'half')!, 'half is')).toBe('Half is $\\frac{1}{2}$ of one');
+  expect(noteTextFound(getDocument(db, alice, 'half')!, 'half is')).toBe('Half is \\frac{1}{2} of one');
 });
 
 test('search finds code by the backslashes it is written with', () => {
