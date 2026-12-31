@@ -129,7 +129,8 @@ test('"Sign out anyway" deletes unsent edits, and leaves nothing of the account 
   expect(await a.read('agentCheckpoint', 'alice', 't1', 'quiz:1')).toBeUndefined();
   expect(await a.read('agentCheckpointWrites', 'alice', 't1', 'cp-1')).toEqual([]);
   expect(await a.read('syncStatus', 'alice')).toEqual({ received: 0, finished: false, unsent: 0, failing: false });
-  expect(await a.drafts()).toEqual([]);
+  // Safari shows a tab another's writes late, and takes them out then.
+  await expect.poll(() => a.drafts()).toEqual([]);
 });
 
 test('signing out in one tab signs out every tab, and a write another tab sends afterwards brings nothing back', async ({
@@ -147,7 +148,7 @@ test('signing out in one tab signs out every tab, and a write another tab sends 
   await expect.poll(() => a.path()).toBe('/login');
   await wait(1000);
   expect(await a.read('allNotes', 'alice')).toEqual([]);
-  expect(await b.drafts()).toEqual([]);
+  await expect.poll(() => b.drafts()).toEqual([]);
 });
 
 test('a sign-in another tab sent before the sign-out, answered only after it, lets no write in', async ({ tabs }) => {
@@ -285,7 +286,7 @@ test('after one account signs out, the next to sign in on the browser sees none 
   await expect(bob.page.getByText('Verbs')).toHaveCount(0);
   await expect(bob.page.getByText('Hola')).toHaveCount(0);
   expect(await bob.read('allNotes', 'alice')).toEqual([]);
-  expect(await bob.drafts()).toEqual([]);
+  await expect.poll(() => bob.drafts()).toEqual([]);
 });
 
 test('signing in again after signing out syncs the account back and takes its edits', async ({ api, tabs }) => {
