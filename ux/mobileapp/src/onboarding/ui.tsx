@@ -19,28 +19,30 @@ export function Step({ step, of, onSkip, actions, children }: StepProps) {
   const colors = useColors();
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={styles.top}>
-        <View accessible accessibilityLabel={`Step ${step} of ${of}`} style={styles.dots}>
-          {Array.from({ length: of }, (_, index) => (
-            <View key={index} style={[styles.dot, { backgroundColor: index < step ? colors.accent : colors.sunken }]} />
-          ))}
+      <View style={styles.column}>
+        <View style={styles.top}>
+          <View accessible accessibilityLabel={`Step ${step} of ${of}`} style={styles.dots}>
+            {Array.from({ length: of }, (_, index) => (
+              <View key={index} style={[styles.dot, { backgroundColor: index < step ? colors.accent : colors.sunken }]} />
+            ))}
+          </View>
+          {onSkip && (
+            <Pressable accessibilityRole="button" hitSlop={12} onPress={onSkip}>
+              <Text style={[styles.skip, { color: colors.secondary }]}>Skip setup</Text>
+            </Pressable>
+          )}
         </View>
-        {onSkip && (
-          <Pressable accessibilityRole="button" hitSlop={12} onPress={onSkip}>
-            <Text style={[styles.skip, { color: colors.secondary }]}>Skip setup</Text>
-          </Pressable>
-        )}
+        <ScrollView
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          style={styles.scroll}
+        >
+          {children}
+        </ScrollView>
+        <View style={styles.actions}>{actions}</View>
       </View>
-      <ScrollView
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        style={styles.scroll}
-      >
-        {children}
-      </ScrollView>
-      <View style={styles.actions}>{actions}</View>
     </SafeAreaView>
   );
 }
@@ -143,6 +145,7 @@ export function Features({ items }: { items: readonly Feature[] }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
+  column: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
   top: { height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dots: { flexDirection: 'row', gap: 6 },
   dot: { width: 22, height: 6, borderRadius: 3 },
