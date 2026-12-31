@@ -47,9 +47,7 @@
 }
 
 .top-bar-crumbs li {
-  /* The crumbs before the current one shorten first. */
-  flex: 0 4 auto;
-  min-width: 28px;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-6);
@@ -57,8 +55,14 @@
   font-weight: var(--weight-semibold);
 }
 
+/* The page's own name shortens before the path to it does, as its heading has it whole. */
 .top-bar-crumbs li:last-child {
-  flex-shrink: 1;
+  flex-shrink: 100;
+  min-width: 80px;
+}
+
+.top-bar-crumbs li:first-child:not(:last-child) {
+  flex-shrink: 0;
 }
 
 .top-bar-crumbs li > a,
@@ -87,6 +91,29 @@
 .top-bar-separator {
   flex-shrink: 0;
   color: var(--color-secondary);
+}
+
+/* With no room for the whole path, … stands for the crumbs between the first and the last. */
+@container (max-width: 560px) {
+  .top-bar-crumbs li:nth-child(n + 3):not(:last-child),
+  .top-bar-crumbs li:nth-child(2):not(:last-child) > :is(a, span) {
+    display: none;
+  }
+
+  .top-bar-crumbs li:nth-child(2):not(:last-child) {
+    flex-shrink: 0;
+  }
+
+  .top-bar-crumbs li:nth-child(2):not(:last-child)::after {
+    content: '…';
+  }
+}
+
+@container (max-width: 440px) {
+  .top-bar-crumbs li:not(:last-child),
+  .top-bar-crumbs li:last-child .top-bar-separator {
+    display: none;
+  }
 }
 
 .top-bar-actions {

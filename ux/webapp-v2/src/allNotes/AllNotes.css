@@ -280,9 +280,7 @@
 }
 
 .all-notes-deck {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
+  display: block;
   font-size: var(--text-13);
   font-weight: var(--weight-semibold);
   white-space: nowrap;
@@ -291,9 +289,10 @@
 }
 
 .all-notes-swatch {
+  display: inline-block;
   width: 10px;
   height: 10px;
-  flex-shrink: 0;
+  margin-right: var(--space-8);
   border-radius: var(--radius-3);
   background: var(--color-strong-border);
 }
