@@ -1,5 +1,5 @@
-import type { ContentDocument } from '@memorylab/core';
-import { createDocument, deleteDocument } from '@memorylab/storage';
+import { connection, type ConnectionFields, type ContentDocument } from '@memorylab/core';
+import { connections, createDocument, deleteDocument } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -74,8 +74,8 @@ function openPage({
   const { db, storage, sent, ...control } = testStorage();
   createDocument(db, { id: 'week-3', userId, contentType: 'page', title: 'Week 3 — Energy', content: page });
   for (const note of notes) {
-    const id = crypto.randomUUID();
-    createDocument(db, { id, userId, contentType: 'note', content: '', ...note });
+    const id = note.id ?? crypto.randomUUID();
+    createDocument(db, { userId, contentType: 'note', content: '', ...note, id });
     // A new document is never stored deleted.
     if (note._deleted) deleteDocument(db, userId, id);
   }
@@ -97,7 +97,17 @@ function openPage({
       .where(and(eq(content.userId, userId), eq(content.contentType, 'note')))
       .all();
   const writes = (name: string) => sent.filter((write) => write.name === name);
-  return { ...view, ...control, db, userId, router, ai, notesSaved, writes };
+  // As the content API's graph writes them, arriving with the next sync.
+  const syncConnections = (...made: ConnectionFields[]) =>
+    act(() =>
+      storage.write(
+        'storePull',
+        userId,
+        made.map((fields) => ({ ...connection(userId, { madeBy: 'ai', ...fields }), createdAt: Date.now(), updatedAt: Date.now(), _deleted: false })),
+        { token: crypto.randomUUID() },
+      ),
+    );
+  return { ...view, ...control, db, userId, router, ai, notesSaved, writes, syncConnections };
 }
 
 const aside = async () => within(await screen.findByRole('complementary', { name: 'Notes from this page' }));
@@ -419,5 +429,77 @@ describe('Already saved from this page', () => {
     openPage();
 
     expect((await aside()).queryByRole('region', { name: /Already saved/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('Connects to what you read', () => {
+  const fromPage = { referenceId: 'week-3', topicId: null };
+  const earlier = [
+    { id: 'pmf', referenceId: 'week-2', title: 'Proton-motive force' },
+    { id: 'heat', referenceId: 'week-1', title: 'Brown fat' },
+    { id: 'quick', title: 'ATP is the cell’s currency' },
+  ];
+  const connectsTo = async () => within(await (await aside()).findByRole('region', { name: 'Connects to what you read' }));
+  const shown = async () =>
+    (await connectsTo()).getAllByRole('listitem').map((item) => within(item).getByRole('link').textContent);
+
+  it('shows, once a saved note’s connections sync, the notes from other sources it connects to, with each type and reason', async () => {
+    const user = userEvent.setup();
+    const app = openPage({ notes: earlier });
+    await extractFromPage(user);
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Save note' }));
+    await (await aside()).findByRole('region', { name: 'Already saved from this page · 1' });
+    const saved = app.notesSaved().find((note) => note.document.title === 'Chemiosmotic theory')!.document.id;
+
+    await app.syncConnections({
+      fromNoteId: 'pmf',
+      toNoteId: saved,
+      relation: 'prerequisite',
+      reason: 'The proton gradient is what the chain builds.',
+      confidence: 0.8,
+    });
+
+    const [item] = (await connectsTo()).getAllByRole('listitem');
+    expect(item).toHaveTextContent('Prerequisite');
+    expect(item).toHaveTextContent('Proton-motive force is a prerequisite of Chemiosmotic theory');
+    expect(item).toHaveTextContent('The proton gradient is what the chain builds.');
+    await user.click(within(item!).getByRole('link', { name: 'Proton-motive force' }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe('/notes/pmf'));
+  });
+
+  it('shows the five surest, and none to a note from this page', async () => {
+    const others = Array.from({ length: 6 }, (_, i) => ({ id: `other-${i}`, referenceId: `week-${i + 4}`, title: `Other ${i}` }));
+    const app = openPage({
+      notes: [{ ...fromPage, id: 'etc', title: 'Electron transport chain' }, { ...fromPage, id: 'atp', title: 'ATP synthase' }, ...others],
+    });
+    await (await aside()).findByRole('region', { name: 'Already saved from this page · 2' });
+
+    await app.syncConnections(
+      { fromNoteId: 'etc', toNoteId: 'atp', confidence: 1 },
+      ...others.map((other, i) => ({ fromNoteId: i % 2 ? 'etc' : 'atp', toNoteId: other.id, confidence: i / 10 })),
+    );
+
+    await waitFor(async () => expect(await shown()).toEqual(['Other 5', 'Other 4', 'Other 3', 'Other 2', 'Other 1']));
+  });
+
+  it('takes away a connection removed with ×, kept as removed for the AI not to propose again', async () => {
+    const user = userEvent.setup();
+    const app = openPage({ notes: [{ ...fromPage, id: 'etc', title: 'Electron transport chain' }, ...earlier] });
+    await app.syncConnections({ fromNoteId: 'etc', toNoteId: 'pmf', confidence: 0.9 }, { fromNoteId: 'quick', toNoteId: 'etc', confidence: 0.4 });
+    await waitFor(async () => expect(await shown()).toEqual(['Proton-motive force', 'ATP is the cell’s currency']));
+
+    await user.click((await connectsTo()).getByRole('button', { name: 'Remove connection to Proton-motive force' }));
+
+    await waitFor(async () => expect(await shown()).toEqual(['ATP is the cell’s currency']));
+    expect(connections(app.db, app.userId).find((each) => each.toNoteId === 'pmf')).toMatchObject({ state: 'removed' });
+  });
+
+  it('is left out while the page’s notes connect to nothing, as with no graph', async () => {
+    const app = openPage({ notes: [{ ...fromPage, id: 'etc', title: 'Electron transport chain' }, ...earlier] });
+    await (await aside()).findByRole('region', { name: 'Already saved from this page · 1' });
+
+    await app.syncConnections({ fromNoteId: 'quick', toNoteId: 'heat', confidence: 0.9 });
+
+    expect((await aside()).queryByRole('region', { name: 'Connects to what you read' })).not.toBeInTheDocument();
   });
 });
