@@ -6,8 +6,9 @@ import Svg, { Path } from 'react-native-svg';
 
 import { phoneTabBarHeight } from '@/components/TabBar';
 import { comingReminders, useDailyReminder, whenReminded } from '@/reminders/dailyReminder';
-import { comingUp, dueDecks, minutesFor, notes, revisionSettings, sessionSize, type DueDeck } from '@/revise/revision';
+import { comingUp, dueDecks, minutesFor, notes, revisionSettings, type DueDeck } from '@/revise/revision';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
+import { noSessionLimit, sessionSize } from '@memorylab/core';
 import type { Database } from '@memorylab/storage';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
@@ -108,7 +109,7 @@ function Picker({ decks, only, sessionLimit }: { decks: DueDeck[]; only?: string
           />
         ))}
       </View>
-      {sessionLimit > 0 && (
+      {sessionLimit !== noSessionLimit && (
         <Text style={[styles.small, { color: colors.secondary }]}>{`Sessions hold up to ${notes(sessionLimit)}.`}</Text>
       )}
       {count > 0 ? (
