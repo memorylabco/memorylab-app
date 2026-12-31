@@ -438,19 +438,23 @@ describe('a request that is slow', () => {
     expect(getDocument(db, 'ada', 'n1')?.title).toBe('From the phone');
   });
 
-  it('gets longer to send more', async () => {
+  // Each sends at 11 kB a second. A character of Chinese is three bytes.
+  it.each([
+    ['English', 'x'.repeat(1_000_000), 91_000],
+    ['Chinese', '忆'.repeat(500_000), 137_000],
+  ])('gets longer to send more, in %s', async (_, text, takes) => {
     await open();
     const real = globalThis.fetch;
-    // A megabyte takes a minute and a half on a slow connection.
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-      const large = String(init.body).length > 1_000_000;
-      if (large) await Promise.race([new Promise((resolve) => setTimeout(resolve, 1.5 * minute)), unanswered(init.signal)]);
+      if (String(init.body).length >= text.length) {
+        await Promise.race([new Promise((resolve) => setTimeout(resolve, takes)), unanswered(init.signal)]);
+      }
       return real(url, init);
     });
-    write('n1', 'x'.repeat(1_000_000));
+    write('n1', text);
     sync.sync();
 
-    await pass(1.5 * minute + 1000);
+    await pass(takes + 1000);
 
     expect(server.get('n1')).toBeDefined();
   });
