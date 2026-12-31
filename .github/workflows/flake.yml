@@ -1,0 +1,26 @@
+name: Flake runs
+on:
+  push:
+    branches: ['flake/**']
+permissions:
+  contents: read
+jobs:
+  repeat:
+    name: ${{ matrix.project }} at ${{ matrix.ref }} (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ["22e36629a7d5e428c955f0afc854a9500feaa0ae","9bf2f1b940cf2ce7766497ac84acdb943e59fe3a"]
+        project: ["chromium"]
+        shard: [1,2,3,4]
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --workspace=ux/webapp-v2
+      - run: ${{ matrix.project == 'unit' && 'true' || format('npx playwright install --with-deps {0}', matrix.project) }}
+      - run: |
+          npm run test:browser --workspace=ux/webapp-v2 -- --project=${{ matrix.project }} --workers=100% --retries=0 tables.browser -g "edited with the keyboard" --repeat-each=100
+        timeout-minutes: 40
