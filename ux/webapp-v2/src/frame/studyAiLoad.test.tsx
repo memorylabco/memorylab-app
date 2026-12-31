@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { expect, it, vi } from 'vitest';
@@ -8,10 +8,39 @@ import { routes } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { signedInServices } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
+import { typedText } from '../update/typedText';
 
 // As the browser fails to fetch the panel's code, offline before it was ever loaded.
 vi.doMock('../studyAi/StudyAiPanel', () => {
   throw new TypeError('Failed to fetch dynamically imported module');
+});
+
+it('counts a question typed before its code failed to load as text a reload would lose, though the panel is closed', async () => {
+  let fail!: () => void;
+  const failed = new Promise<void>((resolve) => (fail = resolve));
+  vi.doMock('../studyAi/StudyAiPanel', async () => {
+    await failed;
+    throw new TypeError('Failed to fetch dynamically imported module');
+  });
+  const user = userEvent.setup();
+  render(
+    <StorageProvider storage={testStorage().storage}>
+      <AuthProvider services={signedInServices()}>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />
+      </AuthProvider>
+    </StorageProvider>,
+  );
+  await user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
+  await user.keyboard('Why cristae?{Enter}');
+
+  await act(async () => fail());
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Study AI couldn’t load.');
+  expect(typedText()).toBe('lost');
+  await user.click(within(screen.getByRole('complementary', { name: 'Study AI' })).getByRole('button', { name: 'Close Study AI' }));
+  expect(typedText()).toBe('lost');
+  await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
+  expect(typedText()).toBe('lost');
 });
 
 it("says Study AI couldn't load, and keeps the rest of the app, when its code can't be fetched", async () => {
