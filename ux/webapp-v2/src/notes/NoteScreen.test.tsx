@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ContentDocument } from '@memorylab/core';
 import { allNotes, createDocument, createNote, getDocument, type Database } from '@memorylab/storage';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -315,7 +315,54 @@ describe('a note opened and not edited', () => {
   });
 });
 
+describe('a note’s title', () => {
+  it('is not where the cursor starts in a saved note, nor is its text', async () => {
+    openApp('/notes/n1', aNote('ser'));
+
+    expect(await title()).not.toHaveFocus();
+    expect(await editor()).not.toHaveFocus();
+  });
+
+  it('moves the cursor to the start of the text on Enter', async () => {
+    const app = openApp('/notes/n1', aNote('ser\n\nestar'));
+    const user = userEvent.setup();
+
+    await user.type(await title(), ' and nouns{Enter}');
+    await user.keyboard('To be: ');
+
+    await waitFor(() => expect(app.note('n1')).toMatchObject({ title: 'Verbs and nouns', content: 'To be: ser\n\nestar' }), saved);
+  });
+
+  it('keeps the cursor when Enter picks a word from an input method', async () => {
+    openApp('/notes/n1', aNote('ser'));
+    const field = await title();
+    await userEvent.setup().click(field);
+
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+
+    expect(field).toHaveFocus();
+  });
+});
+
 describe('a new note', () => {
+  it.each([
+    ['N', (user: UserEvent) => user.keyboard('n')],
+    [
+      'the New note button',
+      (user: UserEvent) => user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: /^New note/ })),
+    ],
+  ])('takes what is typed next as its title, and after Enter as its text, when opened with %s', async (_, open) => {
+    const app = openApp('/');
+    await screen.findByRole('navigation', { name: 'Main' });
+    const user = userEvent.setup();
+
+    await open(user);
+    await title();
+    await user.keyboard('Krebs cycle{Enter}Makes ATP');
+
+    await waitFor(() => expect(app.notes()).toMatchObject([{ title: 'Krebs cycle', content: 'Makes ATP' }]), saved);
+  });
+
   it('is not created by opening it', async () => {
     const app = openApp('/notes/new');
     await editor();
