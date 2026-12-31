@@ -446,6 +446,18 @@ describe('archiving and deleting a page', () => {
     );
   });
 
+  it('says its sub-pages go with it when the pages beneath it could not be read', async () => {
+    const app = openApp('/pages/trip', family);
+    app.refuseReadsOf('pageFamily');
+    const user = await openOptions();
+
+    expect(await screen.findByRole('menuitem', { name: /^Archive page/ })).toHaveTextContent('Its sub-pages are archived with it.');
+    await user.click(screen.getByRole('menuitem', { name: 'Delete page…' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Delete this page?' })).toHaveTextContent(
+      'Its sub-pages are deleted too. Notes you saved from it stay in their decks.',
+    );
+  });
+
   it('says its sub-pages go with it when it has some', async () => {
     openApp('/pages/week-3', family);
     const user = await openOptions();
