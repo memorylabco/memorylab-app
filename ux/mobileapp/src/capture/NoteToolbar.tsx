@@ -4,6 +4,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg';
 
 import { KeyboardDownIcon } from '@/components/icons';
+import { useLargeText } from '@/components/largeText';
 import type { NoteEditorHandle, NoteFormat } from '@/editor/NoteEditor';
 import { useColors } from '@/theme';
 import { DictateButton } from './parts';
@@ -32,6 +33,7 @@ type Props = {
 
 export function NoteToolbar({ editor, formats, dictation }: Props) {
   const colors = useColors();
+  const large = useLargeText();
   const { isKeyboardUp } = useKeyboard();
 
   const hideKeyboard = () => {
@@ -57,7 +59,7 @@ export function NoteToolbar({ editor, formats, dictation }: Props) {
           </ToolButton>
         ))}
       </ScrollView>
-      <DictateButton dictation={dictation} />
+      <DictateButton dictation={dictation} short={isKeyboardUp || large} />
       {isKeyboardUp && (
         <Pressable
           accessibilityRole="button"
