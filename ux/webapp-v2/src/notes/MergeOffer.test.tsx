@@ -133,6 +133,23 @@ describe('a note that repeats an older note', () => {
     await waitFor(() => expect(app.stored('older')?.content).toContain('Spreading reviews out beats cramming. Every time.'));
   });
 
+  it('is not merged when what was just typed into it can’t be saved', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    app.open('/notes/newer');
+    const body = await screen.findByRole('textbox', { name: 'Note' });
+    await user.click(body);
+    putCaretAtEnd(body.lastElementChild ?? body);
+    await user.keyboard(' Every time.');
+    app.refuseNext('saveNoteText');
+
+    await user.click(within(await offer()).getByRole('button', { name: 'Merge' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Memory Lab couldn’t save this note, so it can’t be merged yet. Try again.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(app.stored('newer')).toBeDefined();
+  });
+
   it('connects the two as the same idea when both are kept', async () => {
     const user = userEvent.setup();
     const app = mergeApp();
