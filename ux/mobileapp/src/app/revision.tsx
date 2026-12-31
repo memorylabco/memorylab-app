@@ -11,9 +11,18 @@ import {
   type ReviewRating,
   type SavedConnection,
 } from '@memorylab/core';
-import { archivedDecks, cardExercises, getDocument, stopRevising, updateDocument, type Database } from '@memorylab/storage';
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import {
+  archivedDecks,
+  archiveNote,
+  cardExercises,
+  getDocument,
+  stopRevising,
+  updateDocument,
+  type Database,
+  type ExerciseCard,
+} from '@memorylab/storage';
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -24,7 +33,7 @@ import { cardChanged, draftOf, ontoCards, storedCloze, type CardKind, type CardW
 import { NoteTextEditor } from '@/capture/NoteTextEditor';
 import { useCardDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
-import { CloseIcon, PencilIcon } from '@/components/icons';
+import { CloseIcon, MoreIcon, PencilIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
@@ -51,7 +60,7 @@ import {
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useToday } from '@/revise/useToday';
 import { appDatabase } from '@/storage/appDatabase';
-import { useContent, useWrite } from '@/storage/useContent';
+import { useContent, useUserId, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 import { forgetWriting, revisionPlace } from '@/writing/keptWriting';
 import { useWritingLeft } from '@/writing/useKeptWriting';
@@ -60,9 +69,34 @@ import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
 // The note at a connection's other end is the cue for the card's note.
 type Relate = { connection: SavedConnection; neighbour: ContentDocument };
 // An edit replaces note, so the review the card was shown with is kept apart.
-type Card = { note: ContentDocument; shown: ShownReview; deck?: string; exercise?: ExerciseKind; relate?: Relate };
+type Card = {
+  note: ContentDocument;
+  shown: ShownReview;
+  deck?: string;
+  exercise?: ExerciseKind;
+  relate?: Relate;
+  /** Counts the times its note came back asking something else, each of which starts the card afresh. */
+  round?: number;
+};
 // A single card is one opened from search, so answering it goes back there.
 type Session = { cards: Card[]; settings: RevisionSettings; startedAt: number; single?: boolean };
+
+const cardOf = (asked: ExerciseCard, titles: Map<string, string>): Card => ({
+  note: asked.note,
+  shown: shownReview(asked.note),
+  deck: deckTitle(asked.note, titles),
+  exercise: asked.exercise.kind,
+  relate: 'connection' in asked ? { connection: asked.connection, neighbour: asked.neighbour } : undefined,
+});
+
+/** The card for a note that was opened from it, as the note is now. One asking the same keeps its place. */
+function cardAgain(card: Card, now: Card, single = false): Card {
+  // Stopping and resuming moves when the note is due, but only a review elsewhere leaves this card nothing to rate.
+  const shown = card.shown.last === now.shown.last ? now.shown : card.shown;
+  const same = single || (card.exercise === now.exercise && card.relate?.connection.id === now.relate?.connection.id);
+  if (!same) return { ...now, shown, round: (card.round ?? 0) + 1 };
+  return { ...card, note: now.note, deck: now.deck, relate: card.relate && now.relate, shown };
+}
 
 export default function RevisionScreen() {
   const { decks, note: noteId, card } = useLocalSearchParams<{ decks?: string; note?: string; card?: string }>();
@@ -79,15 +113,7 @@ export default function RevisionScreen() {
     }
     if (typeof decks !== 'string' || !decks) return null;
     const noteIds = sessionNotes(db, userId, new Set(decks.split(',')), settings.sessionLimit).map((note) => note.id);
-    const cards = cardExercises(db, userId, noteIds).map(
-      (asked): Card => ({
-        note: asked.note,
-        shown: shownReview(asked.note),
-        deck: deckTitle(asked.note, titles),
-        exercise: asked.exercise.kind,
-        relate: 'connection' in asked ? { connection: asked.connection, neighbour: asked.neighbour } : undefined,
-      }),
-    );
+    const cards = cardExercises(db, userId, noteIds).map((asked) => cardOf(asked, titles));
     return cards.length ? { cards, settings, startedAt: Date.now() } : null;
   });
 
@@ -113,6 +139,8 @@ const asNote = (exercise: ExerciseKind): exercise is 'recall' | 'explain' | 'rel
 
 function RevisionSession({ cards: sessionCards, settings, startedAt, single }: Session) {
   const colors = useColors();
+  const router = useRouter();
+  const userId = useUserId();
   const endSession = useEndSession();
   const write = useWrite();
   const aboveKeyboard = useKeyboardLift();
@@ -121,16 +149,22 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
   const [tally, setTally] = useState<Record<ReviewRating, number>>({ Forgot: 0, Hard: 0, Easy: 0 });
   const [editing, setEditing] = useState<Editing | null>(null);
   const paused = useContent(archivedDeckIds);
-  const stoppedIds = useCallback(
+  const goneIds = useCallback(
     (db: Database, userId: string) =>
       sessionCards
-        .map((shown) => getDocument(db, userId, shown.note.id))
-        .filter((note) => note && !isRevising(note))
-        .map((note) => note!.id)
+        .filter((shown) => {
+          const note = getDocument(db, userId, shown.note.id);
+          // A card opened from search can be of a note out of revision.
+          return !note || note.isArchived === true || (!single && !isRevising(note));
+        })
+        .map((shown) => shown.note.id)
         .join(','),
-    [sessionCards],
+    [sessionCards, single],
   );
-  const stopped = useContent(stoppedIds);
+  const gone = useContent(goneIds);
+  const opened = useRef<string | null>(null);
+  const [away, setAway] = useState(false);
+  const ending = useRef(false);
 
   // A deck archived during a session, as by a sync, takes its cards not yet answered with it.
   useEffect(() => {
@@ -142,16 +176,37 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
     });
   }, [paused]);
 
-  // A note taken out of revision elsewhere, as by a sync, takes its card with it if it hasn't been answered, once
-  // any edit open on it is closed.
+  // A note archived, deleted or taken out of revision, as by a sync or on its own screen, takes its card with it if it
+  // hasn't been answered, once any edit open on it, or the note opened from it, is closed. It can be put back until then.
   useEffect(() => {
-    if (single || !stopped || editing) return;
-    const ids = new Set(stopped.split(','));
+    if (single || !gone || editing || away) return;
+    const ids = new Set(gone.split(','));
     setCards((current) => {
       const kept = current.filter((card, at) => at < index || !ids.has(card.note.id));
       return kept.length === current.length ? current : kept;
     });
-  }, [stopped, editing]);
+  }, [gone, editing, away]);
+
+  // Only in view, as going back would otherwise close the note opened over it.
+  useFocusEffect(
+    useCallback(() => {
+      if (single && gone && !editing && !ending.current) endSession();
+    }, [gone, editing]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      const id = opened.current;
+      opened.current = null;
+      setAway(false);
+      if (!id) return;
+      const db = appDatabase();
+      const [asked] = cardExercises(db, userId, [id]);
+      if (!asked) return;
+      const now = cardOf(asked, deckTitles(db, userId));
+      setCards((current) => current.map((card) => (card.note.id === id ? cardAgain(card, now, single) : card)));
+    }, [userId]),
+  );
 
   if (index >= cards.length) return <SessionComplete {...tally} forgotButton={settings.forgotButton} startedAt={startedAt} />;
 
@@ -164,10 +219,21 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
     else setIndex((current) => current + 1);
   };
 
-  const stop = () => {
-    write((db, userId) => stopRevising(db, userId, card.note.id));
+  const takeOut = (change: (db: Database, userId: string, id: string) => unknown) => {
+    ending.current = single === true;
+    try {
+      write((db, userId) => change(db, userId, card.note.id));
+    } catch (error) {
+      ending.current = false;
+      throw error;
+    }
     if (single) endSession();
-    else setCards((current) => current.filter((_, at) => at !== index));
+    else setCards((current) => current.filter(({ note }) => note.id !== card.note.id));
+  };
+  const openNote = () => {
+    opened.current = card.note.id;
+    setAway(true);
+    router.push({ pathname: '/note/[id]', params: { id: card.note.id } });
   };
 
   const saveEdit = (noteId: string, place: string, changes: Partial<ContentDocument>) => {
@@ -193,11 +259,13 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
         >
           <Progress position={index + 1} total={cards.length} />
           <CardView
-            key={card.note.id}
+            key={`${card.note.id} ${card.round ?? 0}`}
             card={card}
             settings={settings}
             onAnswer={answer}
-            onStopRevising={stop}
+            onOpenNote={openNote}
+            onStopRevising={() => takeOut(stopRevising)}
+            onArchive={() => takeOut(archiveNote)}
             onEdit={(exercise) => setEditing({ note: card.note, exercise })}
           />
         </View>
@@ -359,13 +427,17 @@ function CardView({
   card,
   settings,
   onAnswer,
+  onOpenNote,
   onStopRevising,
+  onArchive,
   onEdit,
 }: {
   card: Card;
   settings: RevisionSettings;
   onAnswer: (rating: ReviewRating, exercise: AskedExercise) => void;
+  onOpenNote: () => void;
   onStopRevising: () => void;
+  onArchive: () => void;
   onEdit: (exercise: ExerciseKind) => void;
 }) {
   const { note, deck, relate } = card;
@@ -373,20 +445,26 @@ function CardView({
   const isTablet = useIsTablet();
   const large = useLargeText();
   const exercises = exercisesOf(note);
-  const [exercise, setExercise] = useState<ExerciseKind>(card.exercise ?? exercises[0]);
+  const [picked, setPicked] = useState<ExerciseKind>(card.exercise ?? exercises[0]);
   const [revealed, setRevealed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [stopFailed, setStopFailed] = useState(false);
+  const [failed, setFailed] = useState<'stop revising' | 'archive'>();
   // The kind picked for the card stays on offer once another is shown.
-  const kinds: ExerciseKind[] = card.exercise && !exercises.some((e) => e === card.exercise) ? [card.exercise, ...exercises] : exercises;
+  const kinds: ExerciseKind[] = card.exercise === 'explain' || card.exercise === 'relate' ? [card.exercise, ...exercises] : exercises;
+  const exercise = kinds.includes(picked) ? picked : kinds[0];
+  // The note lost the card shown while it was open, and the answer seen was that card's.
+  if (exercise !== picked) {
+    setPicked(exercise);
+    setRevealed(false);
+  }
   const others = kinds.filter((e) => e !== exercise);
   const revising = isRevising(note);
   const title = titleOf(note);
   const width = isTablet ? styles.tabletWidth : styles.phoneWidth;
 
   const show = (next: ExerciseKind) => {
-    setExercise(next);
+    setPicked(next);
     setRevealed(false);
     setMenuOpen(false);
   };
@@ -402,11 +480,11 @@ function CardView({
       setSaveFailed(true);
     }
   };
-  const stop = () => {
+  const attempt = (action: 'stop revising' | 'archive', change: () => void) => {
     try {
-      onStopRevising();
+      change();
     } catch {
-      setStopFailed(true);
+      setFailed(action);
     }
   };
 
@@ -422,7 +500,7 @@ function CardView({
             {deck && <Text style={[styles.deck, { color: colors.secondary }]}>{deck}</Text>}
           </View>
           <View style={styles.topActions}>
-            {revealed ? (
+            {revealed && (
               <>
                 <Pressable accessibilityRole="button" accessibilityLabel={editLabel} onPress={edit} style={styles.topAction}>
                   <PencilIcon color={colors.secondary} />
@@ -433,37 +511,46 @@ function CardView({
                   </Pressable>
                 )}
               </>
-            ) : (
-              (others.length > 0 || revising) && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="More options"
-                  onPress={() => setMenuOpen((open) => !open)}
-                  style={styles.topAction}
-                >
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill={colors.secondary}>
-                    <Path d="M5 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z" />
-                  </Svg>
-                </Pressable>
-              )
             )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="More options"
+              accessibilityState={{ expanded: menuOpen }}
+              onPress={() => setMenuOpen((open) => !open)}
+              style={styles.topAction}
+            >
+              <MoreIcon color={colors.secondary} />
+            </Pressable>
           </View>
         </View>
         {menuOpen && (
           <View style={[styles.menu, { borderColor: colors.border }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setMenuOpen(false);
+                onOpenNote();
+              }}
+              style={styles.menuItem}
+            >
+              <Text style={[styles.menuText, { color: colors.ink }]}>Open note</Text>
+            </Pressable>
             {others.map((other) => (
               <Pressable key={other} accessibilityRole="button" onPress={() => show(other)} style={styles.menuItem}>
                 <Text style={[styles.menuText, { color: colors.ink }]}>{`Show as ${showAsNames[other]}`}</Text>
               </Pressable>
             ))}
             {revising && (
-              <Pressable accessibilityRole="button" onPress={stop} style={styles.menuItem}>
+              <Pressable accessibilityRole="button" onPress={() => attempt('stop revising', onStopRevising)} style={styles.menuItem}>
                 <Text style={[styles.menuText, { color: colors.ink }]}>Stop revising</Text>
               </Pressable>
             )}
-            {revising && stopFailed && (
+            <Pressable accessibilityRole="button" onPress={() => attempt('archive', onArchive)} style={styles.menuItem}>
+              <Text style={[styles.menuText, { color: colors.ink }]}>Archive</Text>
+            </Pressable>
+            {failed && (
               <Text accessibilityRole="alert" style={[styles.alert, styles.inMenu, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-                Memory Lab couldn’t stop revising this note. Try again.
+                {`Memory Lab couldn’t ${failed} this note. Try again.`}
               </Text>
             )}
           </View>

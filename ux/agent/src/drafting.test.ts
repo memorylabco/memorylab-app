@@ -40,7 +40,7 @@ const answerTo = (id: string) =>
 const notes = () => db.select().from(schema.content).all().filter((row) => row.contentType === 'note');
 
 describe('an agent made for drafting', () => {
-  it('offers the model draft_note and the tools that read, none that changes notes, under the phone-agent preset', async () => {
+  it('offers the model draft_note, start_quiz and the tools that read, none that changes notes, under the phone-agent preset', async () => {
     reply(STREAM, streamReply({ content: 'Plants make sugar from light.' }));
 
     await drafter().sendMessage('What is photosynthesis?', await startThread());
@@ -57,6 +57,7 @@ describe('an agent made for drafting', () => {
       'get_tags',
       'find_related_notes',
       'draft_note',
+      'start_quiz',
     ]);
   });
 

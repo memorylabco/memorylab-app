@@ -1,7 +1,6 @@
-import { plainText } from '@memorylab/core';
+import { plainText, sameTag } from '@memorylab/core';
 
 import { whenCaptured } from '../home/homeData';
-import { sameTag } from '../notes/details/fields';
 import { openingLength, type NoteRow, type NotesList } from './notesList';
 
 export const filters = ['all', 'ungrouped', 'due', 'no-cards'] as const;

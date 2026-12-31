@@ -68,7 +68,7 @@ export function QuizProvider({ children, onOpenThread }: { children: ReactNode; 
         const onScreen = id ? textOnScreen(id) : undefined;
         let material: QuizMaterial | null;
         try {
-          material = await storage.read('quizMaterial', user.id, scope, onScreen && id ? { id, ...onScreen } : undefined);
+          material = await storage.read('quizMaterial', user.id, scope, onScreen && id ? [{ id, ...onScreen }] : []);
         } catch (error) {
           if (options.quiet) throw error;
           if (ticket === latest.current) setUnopened({ scope, failed: true });

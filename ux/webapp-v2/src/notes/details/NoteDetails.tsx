@@ -1,4 +1,14 @@
-import { fileNewNote, nextReview, nothingSettled, type ContentDocument, type NewNoteFiling, type SettledFiling } from '@memorylab/core';
+import {
+  fileNewNote,
+  nextReview,
+  nothingSettled,
+  sameTag,
+  tagsOf,
+  withTag,
+  type ContentDocument,
+  type NewNoteFiling,
+  type SettledFiling,
+} from '@memorylab/core';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
@@ -14,7 +24,7 @@ import { forgetForm, keepForm, takeForm } from '../unsavedForms';
 import { CardForm } from './CardForm';
 import { archivedChoice, DeckChoices, deckChoices, Swatch, TagChoices, ungrouped, type DeckChoice } from './choices';
 import { CardText } from './CardText';
-import { clozeOf, flashcardOf, sameTag, storedCard, tagsOf, withTag, type CardKind, type Cloze, type Flashcard } from './fields';
+import { clozeOf, flashcardOf, storedCard, type CardKind, type Cloze, type Flashcard } from './fields';
 import type { PanelSuggestions } from './suggestions';
 import { NoteConnections } from './NoteConnections';
 import { useNoteDetails } from './useNoteDetails';

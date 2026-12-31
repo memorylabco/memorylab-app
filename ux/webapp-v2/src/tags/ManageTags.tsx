@@ -1,3 +1,5 @@
+import { foldedTag, type ListedTag } from '@memorylab/core';
+import type { TagChange } from '@memorylab/storage';
 import { useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { Link } from 'react-router';
 
@@ -7,10 +9,7 @@ import { Dialog } from '../components/Dialog';
 import { SearchIcon } from '../components/icons';
 import { useToast } from '../components/Toast';
 import { plural } from '../home/homeData';
-import { folded } from '../notes/details/fields';
 import { useQuery, useStorage } from '../storage/StorageProvider';
-import type { ListedTag } from './listTags';
-import type { TagChange } from './tagList';
 import './ManageTags.css';
 
 export function ManageTags() {
@@ -55,7 +54,7 @@ function TagManager({ escape }: { escape: RefObject<() => boolean> }) {
     return true;
   };
 
-  const openTag = open && tags?.find((tag) => folded(tag.name) === open.key);
+  const openTag = open && tags?.find((tag) => foldedTag(tag.name) === open.key);
   // A write in another tab can take away the tag being renamed or removed; while ours runs, it is ours that does.
   if (open && tags && !openTag && !busy) {
     setOpen(null);
@@ -64,7 +63,7 @@ function TagManager({ escape }: { escape: RefObject<() => boolean> }) {
 
   const start = (kind: Open['kind'], tag: ListedTag) => {
     setProblem(null);
-    setOpen({ kind, key: folded(tag.name), name: tag.name });
+    setOpen({ kind, key: foldedTag(tag.name), name: tag.name });
   };
 
   const act = async (name: string, failure: string, write: () => Promise<TagChange>, done: (changed: string[]) => string) => {
@@ -98,8 +97,8 @@ function TagManager({ escape }: { escape: RefObject<() => boolean> }) {
       (changed) => `#${tag.name} removed from ${plural(changed.length, 'note')}.`,
     );
 
-  const typed = folded(query.trim());
-  const shown = tags?.filter((tag) => folded(tag.name).includes(typed));
+  const typed = foldedTag(query.trim());
+  const shown = tags?.filter((tag) => foldedTag(tag.name).includes(typed));
 
   return (
     <div className="tags">
@@ -127,7 +126,7 @@ function TagManager({ escape }: { escape: RefObject<() => boolean> }) {
           {shown.map((tag) => {
             const kind = openTag === tag ? open!.kind : undefined;
             return (
-              <li key={folded(tag.name)} className="tags-row" data-open={kind !== undefined || undefined}>
+              <li key={foldedTag(tag.name)} className="tags-row" data-open={kind !== undefined || undefined}>
                 {kind === 'rename' ? (
                   <RenameForm key="rename" tag={tag} tags={tags!} busy={busy} onCancel={() => setOpen(null)} onRename={rename} />
                 ) : kind === 'remove' ? (
@@ -206,7 +205,7 @@ function RenameForm({
   const inputId = useId();
   const [typed, setTyped] = useState(tag.name);
   const to = typed.trim();
-  const into = tags.find((other) => other !== tag && folded(other.name) === folded(to));
+  const into = tags.find((other) => other !== tag && foldedTag(other.name) === foldedTag(to));
   const canSave = to !== '' && to !== tag.name && !busy;
   const submit = (event: FormEvent) => {
     event.preventDefault();

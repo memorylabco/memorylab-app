@@ -32,6 +32,7 @@ export { pageContentOf, pageContentText, pagePlainText } from './pageContent';
 export {
   canDrawTable,
   followsBlankLine,
+  formulasInContent,
   markdownSourceText,
   markdownTable,
   numberedListTokenizer,
@@ -50,3 +51,4 @@ export { listLines } from './listLines';
 export { plainText } from './plainText';
 export { runsOn, typedBlocks, typedFormat, type TypedFormat } from './typedMarkdown';
 export { withoutEscapes } from './escapes';
+export { distinctTags, foldedTag, listTags, sameTag, tagsOf, withTag, type ListedTag, type Tagging } from './tagNames';
