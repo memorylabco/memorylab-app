@@ -192,6 +192,23 @@ describe('typed in a note', () => {
     });
   });
 
+  test.each([
+    ['_snake_', 'case', '<p>_snake_case</p>'],
+    ['_word_\n', '東京', '<p><em>word</em></p><p>東京</p>'],
+  ])('puts markers back only where composed text runs on from them: %j then %s', async (typed, composed, html) => {
+    await inOneNote(() => {
+      cleared();
+      typeIn(editor, typed);
+      editor.view.dispatch(editor.state.tr.insertText(composed));
+      const { CompositionEvent } = editor.view.dom.ownerDocument.defaultView!;
+      editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { data: composed, bubbles: true }));
+    });
+
+    // The editor reads what was composed in a task of its own.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(editor.getHTML()).toBe(html);
+  });
+
   test('is formatted as the web formats it', async () => {
     await inOneNote(() => {
       for (const { typed, saved } of formats) {
