@@ -66,6 +66,7 @@ describe('emphasis', () => {
     ['**[a *b* c](https://example.com)**', 'a b c'],
     ['**two lines\nof one paragraph**', 'two lines of one paragraph'],
     ['[[n1|**bold** name]]', 'bold name'],
+    ['C\\+\\+ is ++not++ C', 'C++ is not C'],
     ['a*b, 5 * 3 * 2 and * alone', 'a*b, 5 * 3 * 2 and * alone'],
   ])('%s loses its marks', (markdown, text) => {
     expect(plainText(markdown)).toBe(text);
@@ -79,6 +80,8 @@ describe('links', () => {
     ['<https://example.com/a_b_c>', 'https://example.com/a_b_c'],
     ['https://example.com/_next_/a and _x_', 'https://example.com/_next_/a and x'],
     ['![A *cell*](cell.png)', 'A cell'],
+    ['See [the source][1], [Oxygen][] and [Oxygen].\n\n[1]: https://a.example\n\n[oxygen]: https://b.example', 'See the source, Oxygen and Oxygen.\n[1]: https://a.example\n[oxygen]: https://b.example'],
+    ['[a][2] and [b]', '[a][2] and [b]'],
   ])('%s keeps only what shows', (markdown, text) => {
     expect(plainText(markdown)).toBe(text);
   });
@@ -108,6 +111,8 @@ describe('markdown cut short', () => {
     ['A **bold phrase*', 'A bold phrase'],
     ['An ~~old and *new', 'An old and new'],
     ['Escaped \\', 'Escaped'],
+    ['An ++underlined wor', 'An underlined wor'],
+    ['# A **bold head', 'A bold head'],
   ])('%s shows no mark and no note id', (markdown, text) => {
     expect(cut(markdown)).toBe(text);
   });

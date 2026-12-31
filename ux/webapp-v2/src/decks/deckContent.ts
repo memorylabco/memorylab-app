@@ -1,10 +1,9 @@
-import { searchTerms } from '@memorylab/core';
+import { plainText, searchTerms } from '@memorylab/core';
 import { columnsHoldWords, notesDueTodayByDeck, noteCountsByDeck, topics, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { and, eq } from 'drizzle-orm';
 
 import { topicPaths } from '../frame/topicPaths';
-import { plainText } from './plainText';
 
 /** The start of a note, as markdown, or as plain text when its first line is long. */
 export type Opening = { markdown: string } | { text: string };
@@ -60,8 +59,8 @@ function longOpening(noteId: string, markdown: string) {
 }
 
 /**
- * The note's markdown up to its first line of text, for the page to turn into plain text. A longer first line is
- * turned into plain text here, before it is cut, so no link, emphasis or code span is cut in half.
+ * The note's markdown up to the end of its first block with text, for the page to turn into plain text. A longer one
+ * is turned into plain text here, before it is cut, so no link, emphasis or code span is cut in half.
  */
 function openingOf(noteId: string, markdown: string): Opening {
   let start = 0;
@@ -69,7 +68,8 @@ function openingOf(noteId: string, markdown: string): Opening {
     const end = markdown.indexOf('\n', start);
     const last = end === -1;
     if (last || !textless.test(markdown.slice(start, end))) {
-      const opening = last ? markdown : markdown.slice(0, end);
+      const blank = last ? -1 : markdown.slice(end).search(/\n[ \t]*\n/);
+      const opening = blank === -1 ? markdown : markdown.slice(0, end + blank);
       if (opening.length <= openingLimit) return { markdown: opening };
       return { text: longOpening(noteId, opening) };
     }

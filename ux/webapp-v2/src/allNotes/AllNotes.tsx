@@ -7,7 +7,7 @@ import { Tabs } from '../components/Tabs';
 import { plural } from '../home/homeData';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
-import { filterFrom, filterLabels, filters, notesView, type Filter, type ListedNote } from './allNotesView';
+import { filterFrom, filterLabels, filters, notesView, previewOf, type Filter, type ListedNote } from './allNotesView';
 import { failures, SelectionBar, useActions } from './SelectionBar';
 import { useWindowedRows } from './useWindowedRows';
 import './AllNotes.css';
@@ -241,7 +241,7 @@ const NoteRowView = memo(function NoteRowView({
       <td>
         <Link to={`/notes/${encodeURIComponent(note.id)}`} className="all-notes-note">
           <span className="all-notes-title">{note.title}</span>
-          <span className="all-notes-snippet">{note.snippet}</span>
+          <span className="all-notes-snippet">{previewOf(note.opening)}</span>
         </Link>
       </td>
       <td>
