@@ -1,5 +1,5 @@
 import { deleteDocument, type RelatedNotesQuery } from '@memorylab/storage';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -498,6 +498,31 @@ describe('a new note you leave before it is filed', () => {
 
     await waitFor(() => expect(app.stored(noteId)).toMatchObject({ topicId: cells, tags: ['membranes', 'energy'] }));
     expect(ai.sent).toHaveLength(1);
+  });
+
+  it('is asked about again when its first ask was dropped for text since undone', async () => {
+    const user = setup();
+    const { app, ai, cells, newNote } = autopilot();
+    const release = ai.hold();
+    const { id } = newNote();
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(ai.sent).toHaveLength(1));
+    const noteId = id();
+    const body = await screen.findByRole('textbox', { name: 'Note' });
+    await user.click(body);
+    putCaretAtEnd(body.lastElementChild ?? body);
+    await user.paste(more);
+    await waitFor(() => expect(body).toHaveTextContent('chloroplast'));
+    fireEvent.keyDown(body, { key: 'z', code: 'KeyZ', ctrlKey: true });
+    await waitFor(() => expect(body).not.toHaveTextContent('chloroplast'));
+    release();
+
+    await leave(user);
+
+    await waitFor(() => expect(app.stored(noteId)?.topicId).toBe(cells));
+    expect(ai.sent).toHaveLength(2);
+    expect(ai.sent[1]!.content).toBe('Mitochondria have two membranes and cristae.');
   });
 
   it('is not filed or asked about under Copilot', async () => {
