@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core';
 
-import { codeIn, outsideCode } from './code';
+import { outsideCode, withCodeBlank } from './code';
 
 type Found = { raw: string; tex: string; display: boolean };
 
@@ -78,17 +78,45 @@ const closesItsBrackets = (tex: string) => {
   return open === 0;
 };
 
+const DELIMITER_ROW = /^[\s>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+// A formula within one cell, which comes before one that a bar could be part of.
+const IN_A_CELL = /(^|[^A-Za-z\d\\$])(\$(?![\s$|])(?=[^|$]*[A-Za-z\d])(?:\\.|[^\\$|])*[^\s\\$|]\$)(?!\d)/g;
+const IN_A_ROW = /\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|(^|[^A-Za-z\d\\$])\$(?![\s$])(?:\\.|[^\\$])*[^\s\\$]\$(?!\d)/g;
+
+// An amount and then the bar that ends its cell.
+const isAmount = (tex: string) => /^\d[\d.,]*\s*\|/.test(tex) && tex.split('|').length % 2 === 0;
+
+/** Where the bars in a table row's formulas are. */
+function barsIn(row: string): number[] {
+  const line = row.replace(IN_A_CELL, (_, before: string, formula: string) => before + ' '.repeat(formula.length));
+  const bars: number[] = [];
+  const pattern = new RegExp(IN_A_ROW);
+  for (let match = pattern.exec(line); match; match = pattern.exec(line)) {
+    const start = match.index + (match[1]?.length ?? 0);
+    const formula = line.slice(start, pattern.lastIndex);
+    if (closesItsBrackets(formula.replace(/\\[()]/g, '')) && !isAmount(formula.slice(1))) {
+      for (const bar of formula.matchAll(/\\.|\|/g)) if (bar[0] === '|') bars.push(start + bar.index);
+    } else pattern.lastIndex = start + 1;
+  }
+  return bars;
+}
+
 /** Escapes the bars in the formulas of a table's rows, where a bar otherwise ends the cell. */
-export const withBarsInFormulas = (markdown: string) =>
-  outsideCode(markdown, (text) =>
-    text.replace(/^[ \t]*\|.*$/gm, (row) =>
-      row.replace(/\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|(^|[^A-Za-z\d\\$])\$(?![\s$])(?:\\.|[^\\$])*[^\s\\$]\$(?!\d)/g, (found: string, before = '') => {
-        const formula = found.slice(before.length);
-        const whole = closesItsBrackets(formula.replace(/\\[()]/g, ''));
-        return before + (whole ? formula.replace(/(\\.)|\|/g, (_, escaped?: string) => escaped ?? '\\|') : formula);
-      }),
-    ),
-  );
+export function withBarsInFormulas(markdown: string): string {
+  if (!markdown.includes('|')) return markdown;
+  const lines = withCodeBlank(markdown).split('\n');
+  const bars: number[] = [];
+  let start = 0;
+  let inTable = false;
+  lines.forEach((line, at) => {
+    const next = lines[at + 1];
+    if (!line.replace(/^[\s>]+/, '')) inTable = false;
+    else if (line.includes('|') && next?.includes('|') && DELIMITER_ROW.test(next)) inTable = true;
+    if (inTable) bars.push(...barsIn(line).map((bar) => start + bar));
+    start += line.length + 1;
+  });
+  return bars.reduceRight((text, bar) => `${text.slice(0, bar)}\\${text.slice(bar)}`, markdown);
+}
 
 /** Writes the formulas an answer puts in `\[ \]` and `\( \)` between dollar signs, which a note reads as formulas for certain. */
 export const formulasForNote = (markdown: string) =>
@@ -98,13 +126,27 @@ export const formulasForNote = (markdown: string) =>
       .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex: string) => `$${tex.trim().replace(/\s*\n\s*/g, ' ')}$`),
   );
 
+const blank = (text: string) => ' '.repeat(text.length);
+
+/** Where a formula between single dollar signs has begun on the last line, which money such as $5 has not. */
+function dollarBegun(masked: string): number {
+  const line = masked.lastIndexOf('\n') + 1;
+  for (const { index } of masked.slice(line).matchAll(/\$/g)) {
+    const tex = masked.slice(line + index + 1);
+    if (/[A-Za-z\d\\$]$/.test(masked.slice(line, line + index)) || /^[\s$]/.test(tex) || tex.includes('$') || isProse(tex)) continue;
+    if (/^\d/.test(tex) ? /[\\^_=]/.test(tex) : tex) return line + index;
+  }
+  return -1;
+}
+
 /** An answer still being written, without a formula or a table's row that has only begun. */
 export function withoutBegun(markdown: string): string {
-  const blank = (text: string) => ' '.repeat(text.length);
-  let masked = markdown;
-  for (const [start, end] of codeIn(markdown)) masked = masked.slice(0, start) + blank(masked.slice(start, end)) + masked.slice(end);
-  masked = masked.replace(/\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$\$[\s\S]+?\$\$/g, blank);
+  const masked = withCodeBlank(markdown)
+    .replace(/\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$\$[\s\S]+?\$\$/g, blank)
+    .replace(/\$(?![\s$])(?:\\.|[^\\$\n])*[^\s\\$]\$(?!\d)/g, (found) => (isProse(found.slice(1, -1)) ? found : blank(found)));
   // A formula has no blank line in it, so an opening left behind by one stays as text.
-  const begun = /(?:\\[[(]|\$\$)(?:(?!\n\s*\n)[\s\S])*$|\\$|(?:^|\n)[ \t]*\|[^\n]*(?:\n[ \t]*[|:-][\s:|-]*)?$/.exec(masked);
-  return begun ? markdown.slice(0, begun.index) : markdown;
+  const begun = /(?:\\[[(]|\$\$)(?:(?!\n\s*\n)[\s\S])*$|\\$|(?:^|\n)[ \t]*\|[^\n]*(?:\n[ \t]*[|:-][\s:|-]*)?$/.exec(masked)?.index ?? -1;
+  const dollar = dollarBegun(masked);
+  const cut = [begun, dollar].filter((at) => at >= 0);
+  return cut.length ? markdown.slice(0, Math.min(...cut)) : markdown;
 }

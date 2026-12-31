@@ -50,11 +50,9 @@ export function Formula({ tex, display }: { tex: string; display: boolean }) {
       {tex}
     </code>
   );
-  return display ? (
-    <Scroller as="span" className="formula">
+  return (
+    <Scroller as="span" className={display ? 'formula' : 'formula-inline'}>
       {shown}
     </Scroller>
-  ) : (
-    shown
   );
 }

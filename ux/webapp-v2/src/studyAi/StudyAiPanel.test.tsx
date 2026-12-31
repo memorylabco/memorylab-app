@@ -367,6 +367,23 @@ describe('tables, formulas and lists in an answer', () => {
     expect(third!.querySelector('annotation')).toHaveTextContent('|x|');
   });
 
+  it.each([
+    ['|$10|$x+3$|', ['$10', 'x+3']],
+    ['|$10|$|x|$|', ['$10', '|x|']],
+    ['|$|a|$,$|b|$|$P(A|B)$|', ['|a|,|b|', 'P(A|B)']],
+    ['| `code` with $|x|$ | result |', ['code with |x|', 'result']],
+  ])('keeps the cells of the row %s apart', async (row, cells) => {
+    const answer = await answered(`| A | B |\n|---|---|\n${row}`);
+
+    await waitFor(() => expect(within(answer).getAllByRole('math')).not.toHaveLength(0));
+    const read = (cell: HTMLElement) => {
+      const copy = cell.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('.formula-inline').forEach((formula) => formula.replaceWith(formula.querySelector('annotation')!.textContent!));
+      return copy.textContent;
+    };
+    expect(within(answer).getAllByRole('cell').map(read)).toEqual(cells);
+  });
+
   it('shows an indented code block as written, and still cuts web addresses from a nested list', async () => {
     const answer = await answered('Type:\n\n    [[red|x]] and https://test.test\n\n1. Read\n    - See https://example.com/x first');
 

@@ -72,7 +72,12 @@
 
 .formatted-scroller {
   max-width: 100%;
+}
+
+/* Only once it is wide, as a box that scrolls sits above its line of text. */
+.formatted-scroller[tabindex] {
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .formatted-scroller:focus-visible {
@@ -108,9 +113,17 @@
   padding: 0.2em 0;
 }
 
+.formula-inline {
+  display: inline-block;
+}
+
+.formula-inline[tabindex] {
+  padding: 0.2em 0;
+  vertical-align: middle;
+}
+
 .formatted .katex {
   font-size: 1.1em;
-  white-space: nowrap;
 }
 
 .formatted .katex-display {
