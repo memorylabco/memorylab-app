@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { searchRanges, type ContentDocument } from '@memorylab/core';
 import { archivedDecks, decks, type Database } from '@memorylab/storage';
 
 import { plainText } from './plainText';
@@ -53,36 +53,13 @@ export function editedLabel(updatedAt: number, now: number): string {
   return date.getFullYear() === new Date(now).getFullYear() ? dayMonth : `${dayMonth} ${date.getFullYear()}`;
 }
 
-// Lowercasing can lengthen a letter, and a final sigma's depends on its neighbours, so matches are found in the whole lowered text and mapped back.
-function ranges(text: string, query: string): { start: number; end: number }[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return [];
-  const starts: number[] = [];
-  const ends: number[] = [];
-  let at = 0;
-  for (const letter of text) {
-    for (let unit = 0; unit < letter.toLowerCase().length; unit++) {
-      starts.push(at);
-      ends.push(at + letter.length);
-    }
-    at += letter.length;
-  }
-  const whole = text.toLowerCase();
-  const lower = whole.length === starts.length ? whole : [...text].map((letter) => letter.toLowerCase()).join('');
-  const found = [];
-  for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + needle.length)) {
-    found.push({ start: starts[at], end: ends[at + needle.length - 1] });
-  }
-  return found;
-}
-
 const lead = 40;
 const length = 200;
 
 // Starts the snippet a little before the first match, so the match shows in two lines.
 export function snippet(text: string, query: string): string {
   const flat = text.replace(/\n/g, ' ');
-  const at = ranges(flat, query)[0]?.start ?? -1;
+  const at = searchRanges(flat, query)[0]?.start ?? -1;
   if (at <= lead) return flat.slice(0, length);
   const space = flat.indexOf(' ', at - lead);
   const start = space >= 0 && space < at ? space + 1 : at;
@@ -92,7 +69,7 @@ export function snippet(text: string, query: string): string {
 export function matches(text: string, query: string): { text: string; match: boolean }[] {
   const parts = [];
   let from = 0;
-  for (const { start, end } of ranges(text, query)) {
+  for (const { start, end } of searchRanges(text, query)) {
     if (start > from) parts.push({ text: text.slice(from, start), match: false });
     parts.push({ text: text.slice(start, end), match: true });
     from = end;

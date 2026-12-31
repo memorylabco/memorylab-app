@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -267,6 +267,125 @@ describe('Study AI', () => {
     await user.click(within(screen.getByRole('complementary', { name: 'Study AI' })).getByRole('button', { name: 'Close Study AI' }));
     expect(screen.queryByRole('complementary', { name: 'Study AI' })).not.toBeInTheDocument();
   }, 30_000);
+});
+
+describe('Study AI in a window too narrow for the sidebar, the screen and the panel', () => {
+  const resizeTo = (width: number) =>
+    act(() => {
+      vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(width);
+      window.dispatchEvent(new Event('resize'));
+    });
+  const panel = () => screen.queryByRole('complementary', { name: 'Study AI' });
+
+  async function openStudyAi(width: number, table = framed(screens)) {
+    onPlatform('MacIntel');
+    const user = userEvent.setup();
+    resizeTo(width);
+    const view = await openApp('/', table);
+    await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
+    return { user, ...view };
+  }
+
+  it('hides the sidebar while the panel is open, and brings it back once the panel closes', async () => {
+    const { user } = await openStudyAi(1279);
+    expect(panel()).toBeInTheDocument();
+    expect(sidebar()).not.toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Close Study AI' }));
+
+    expect(sidebar()).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show sidebar' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the sidebar beside the panel in a window wide enough for both, following the window as it changes', async () => {
+    await openStudyAi(1280);
+    expect(sidebar()).toBeInTheDocument();
+
+    resizeTo(1000);
+    expect(sidebar()).not.toBeInTheDocument();
+
+    resizeTo(1280);
+    expect(sidebar()).toBeInTheDocument();
+    expect(panel()).toBeInTheDocument();
+  });
+
+  it('shows the sidebar over the screen until you follow one of its links, keeping the panel open', async () => {
+    const { user, router } = await openStudyAi(1024);
+
+    await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
+    const over = await screen.findByRole('dialog', { name: 'Sidebar' });
+    await user.click(within(over).getByRole('link', { name: 'Archive' }));
+
+    expect(router.state.location.pathname).toBe('/archive');
+    await waitFor(() => expect(sidebar()).not.toBeInTheDocument());
+    expect(panel()).toBeInTheDocument();
+  });
+
+  it('closes the sidebar shown over the screen with Escape, Hide sidebar and ⌘\\, giving focus back to Show sidebar', async () => {
+    const { user } = await openStudyAi(1024);
+    const closings = [
+      () => user.keyboard('{Escape}'),
+      () => user.click(screen.getByRole('button', { name: 'Hide sidebar' })),
+      () => user.keyboard('{Meta>}\\{/Meta}'),
+    ];
+
+    for (const close of closings) {
+      await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
+      expect(await screen.findByRole('dialog', { name: 'Sidebar' })).toBeInTheDocument();
+      await close();
+      await waitFor(() => expect(sidebar()).not.toBeInTheDocument());
+      expect(screen.getByRole('button', { name: 'Show sidebar' })).toHaveFocus();
+    }
+    expect(panel()).toBeInTheDocument();
+  });
+
+  it('gives focus back to the text you were typing in when ⌘\\ shows the sidebar and hides it again', async () => {
+    const { user } = await openStudyAi(1024, withFixtureScreen());
+    await user.click(screen.getByRole('textbox', { name: 'Title' }));
+
+    await user.keyboard('{Meta>}\\{/Meta}');
+    expect(await screen.findByRole('dialog', { name: 'Sidebar' })).toBeInTheDocument();
+    await user.keyboard('{Meta>}\\{/Meta}');
+    await waitFor(() => expect(sidebar()).not.toBeInTheDocument());
+
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus();
+  });
+
+  it('leaves the cursor where the screen its link opens puts it', async () => {
+    const opened = { path: 'archive', element: <input aria-label="First field" autoFocus /> };
+    const { user } = await openStudyAi(1024, framed([{ index: true, element: null }, opened]));
+    await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
+
+    await user.click(within(await screen.findByRole('dialog', { name: 'Sidebar' })).getByRole('link', { name: 'Archive' }));
+    await waitFor(() => expect(sidebar()).not.toBeInTheDocument());
+
+    expect(screen.getByRole('textbox', { name: 'First field' })).toHaveFocus();
+  });
+
+  it('opens search from the sidebar shown over the screen, with the cursor in it', async () => {
+    const { user } = await openStudyAi(1024);
+    await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
+    const over = await screen.findByRole('dialog', { name: 'Sidebar' });
+
+    await user.click(within(over).getByRole('button', { name: /^Search/ }));
+
+    const search = await screen.findByRole('dialog', { name: 'Search' });
+    await waitFor(() => expect(sidebar()).not.toBeInTheDocument());
+    expect(within(search).getByRole('combobox', { name: 'Search notes, decks and pages' })).toHaveFocus();
+  });
+
+  it('leaves the sidebar hidden once the panel closes if you had hidden it', async () => {
+    const { user } = await openStudyAi(1280);
+    await user.click(screen.getByRole('button', { name: 'Hide sidebar' }));
+    resizeTo(1024);
+    await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
+    await user.keyboard('{Escape}');
+
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Close Study AI' }));
+
+    expect(sidebar()).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show sidebar' })).toBeInTheDocument();
+  });
 });
 
 const fixture: FrameData = {

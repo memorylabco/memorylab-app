@@ -84,6 +84,7 @@ test(`search stays quick to type into over ${count} notes and ${pageCount} pages
   const first = await timeReads(page, 'glacier', 1);
   const every = await timeReads(page, 'note');
   const one = await timeReads(page, 'note 4999');
+  const apart = await timeReads(page, 'length link says note');
   const nothing = await timeReads(page, 'zzzz');
   const pages = await timeReads(page, 'moraines');
 
@@ -167,6 +168,7 @@ test(`search stays quick to type into over ${count} notes and ${pageCount} pages
     'first search, page texts not yet kept (ms)': Math.round(first.times[0]!),
     'search matching every note, median of 5 (ms)': Math.round(median(every.times)),
     'search matching one note, median of 5 (ms)': Math.round(median(one.times)),
+    'search matching every note on words apart, median of 5 (ms)': Math.round(median(apart.times)),
     'search matching nothing, median of 5 (ms)': Math.round(median(nothing.times)),
     'search matching every page, median of 5 (ms)': Math.round(median(pages.times)),
     'reply for every note (bytes)': every.size,

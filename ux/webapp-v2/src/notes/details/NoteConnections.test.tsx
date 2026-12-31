@@ -152,6 +152,21 @@ describe('connecting a note', () => {
     await waitFor(() => expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Krebs, the man']));
   });
 
+  it('finds notes, related by meaning or not, whose titles hold every word typed, in any order', async () => {
+    const user = userEvent.setup();
+    const app = connectionsApp();
+    fakeRelatedNotes(app.firebase, () => ['n2', 'n4']);
+    app.note({ id: 'n5', title: 'The cycle Krebs found' });
+    app.open('/notes/n1');
+
+    const picker = await openPicker(user);
+    await waitFor(() => expect(offered(picker, 'Related by meaning')).toEqual(['Krebs cycle', 'Glycolysis']));
+    await user.type(within(picker).getByRole('combobox', { name: 'Find a note' }), 'cycle krebs');
+
+    await waitFor(() => expect(offered(picker, 'Notes')).toEqual(['The cycle Krebs found']));
+    expect(offered(picker, 'Related by meaning')).toEqual(['Krebs cycle']);
+  });
+
   it('connects again a pair whose connection was removed', async () => {
     const user = userEvent.setup();
     const app = connectionsApp();

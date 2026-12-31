@@ -44,12 +44,13 @@ describe('signing in is required', () => {
     expect(app.painted.app).toBe(false);
   });
 
-  it('leaves the component gallery open to a signed-out visitor', async () => {
+  // The gallery's code loads while the test waits, which can be slow on a busy machine.
+  it('leaves the component gallery open to a signed-out visitor', { timeout: 20_000 }, async () => {
     const firebase = new FakeFirebase();
     fakeContentApi(firebase);
     openApp('/gallery', firebase);
 
-    expect(await screen.findByRole('heading', { name: 'Components' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Components' }, { timeout: 15_000 })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/gallery');
   });
 

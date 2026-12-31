@@ -93,6 +93,17 @@ describe('the [[ link picker', () => {
     ]);
   });
 
+  it('lists the notes whose titles hold every word typed, in any order, with each word marked', async () => {
+    openNote();
+
+    await typeInNote(` ${brackets}chain elec`);
+
+    const [match, ...others] = within(await group('Title matches')).getAllByRole('option');
+    expect(others).toEqual([]);
+    expect(match).toHaveTextContent(/^Electron transport chain/);
+    expect([...match!.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual(['Elec', 'chain']);
+  });
+
   it('narrows the list as typing goes on', async () => {
     openNote();
 

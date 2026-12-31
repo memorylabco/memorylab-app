@@ -22,3 +22,16 @@ test('starts a long snippet shortly before the match, after letters that grow wh
 
   expect(snippet(text, 'match')).toBe('…lead words before the match here');
 });
+
+test('highlights each word where the text does not hold them together', () => {
+  expect(highlighted('Working memory', 'memory working')).toEqual(['Working', 'memory']);
+  expect(highlighted('Working memory', 'working memory')).toEqual(['Working memory']);
+});
+
+test('highlights words that overlap as one', () => {
+  expect(highlighted('Mitochondria', 'chondria mitoch')).toEqual(['Mitochondria']);
+});
+
+test('highlights either apostrophe by the other', () => {
+  expect(highlighted("The cell's wall", 'cell’s')).toEqual(["cell's"]);
+});
