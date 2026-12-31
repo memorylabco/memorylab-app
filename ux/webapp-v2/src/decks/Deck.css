@@ -214,18 +214,18 @@
   white-space: nowrap;
 }
 
-.deck-table th:not(:first-child) {
-  box-sizing: border-box;
-  min-width: 120px;
-}
-
 /* The note takes the room the other columns leave, and is cut to it. */
-.deck-table th:first-child {
+.deck-note-heading {
   width: 100%;
 }
 
-.deck-table td:first-child {
+.deck-note-cell {
   max-width: 0;
+}
+
+.deck-column {
+  box-sizing: border-box;
+  min-width: 120px;
 }
 
 .deck-table td {
@@ -332,14 +332,17 @@
 }
 
 @container (max-width: 760px) {
-  .deck-table :is(th, td):nth-child(3),
-  .deck-table :is(th, td):nth-child(5) {
+  .deck-tags-heading,
+  .deck-tags,
+  .deck-edited-heading,
+  .deck-edited {
     display: none;
   }
 }
 
 @container (max-width: 560px) {
-  .deck-table :is(th, td):nth-child(2) {
+  .deck-kinds-heading,
+  .deck-kinds {
     display: none;
   }
 }

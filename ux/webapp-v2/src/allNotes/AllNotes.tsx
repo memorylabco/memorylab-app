@@ -189,9 +189,15 @@ function NotesTable({
                 onChange={() => setPicked(all ? new Set() : new Set(notes.map((note) => note.id)))}
               />
             </th>
-            <th scope="col">Note</th>
-            <th scope="col">Deck</th>
-            <th scope="col">Cards</th>
+            <th scope="col" className="all-notes-note-heading">
+              Note
+            </th>
+            <th scope="col" className="all-notes-deck-cell">
+              Deck
+            </th>
+            <th scope="col" className="all-notes-kinds-heading">
+              Cards
+            </th>
             <th scope="col" className="all-notes-created">
               Created
             </th>
@@ -249,13 +255,13 @@ const NoteRowView = memo(function NoteRowView({
       <td className="all-notes-check">
         <input type="checkbox" aria-label={`Select ${note.title}`} checked={checked} onChange={() => toggle(note.id)} />
       </td>
-      <td>
+      <td className="all-notes-note-cell">
         <Link to={`/notes/${encodeURIComponent(note.id)}`} className="all-notes-note">
           <span className="all-notes-title">{note.title}</span>
           <span className="all-notes-snippet">{note.snippet}</span>
         </Link>
       </td>
-      <td>
+      <td className="all-notes-deck-cell">
         {suggestion ??
           (note.deck ? (
             <span className="all-notes-deck">
