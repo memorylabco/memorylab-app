@@ -1,6 +1,7 @@
 import { useAuth } from '@/auth/AuthProvider';
 import { HttpError } from '@/auth/api';
 import { removeUserData } from '@memorylab/storage';
+import { clearFiles } from '@/storage/appDatabase';
 import { useWrite } from '@/storage/useContent';
 import { forgetFirstSync } from '@/sync/firstSync';
 import { haltSync, resumeSync } from '@/sync/useContentSync';
@@ -14,13 +15,14 @@ export function useAccount() {
   async function signOut() {
     if (!userId) return;
     void haltSync();
-    write((db) =>
+    write((db) => {
       db.transaction((tx) => {
         removeUserData(tx, userId);
         forgetFirstSync(tx, userId);
         forgetAllWriting(tx, userId);
-      }),
-    );
+      });
+      clearFiles(db);
+    });
     try {
       await auth.signOut(userId);
     } catch (error) {

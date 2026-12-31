@@ -58,7 +58,8 @@ function FirstSyncScreen({ received, email }: { received: number; email: string 
         )}
         <div className="ml-first-sync-account">
           {email && <span>Signed in as {email}.</span>}
-          <SignOutButton look="link" />
+          {/* Notes v1 left in this browser are offered only after this screen. */}
+          <SignOutButton look="link" deletes="the notes downloaded so far" />
         </div>
       </div>
     </AuthLayout>

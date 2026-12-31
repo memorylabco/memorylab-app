@@ -15,9 +15,15 @@ const couldntSignOut = 'Couldn’t sign out. Try again.';
 
 /**
  * Signs out at once when every edit has reached the server, and otherwise warns first, offering to send them or to
- * sign out anyway. `link` draws it as a link, for a line of text.
+ * sign out anyway. `link` draws it as a link, for a line of text, and `deletes` names what signing out deletes.
  */
-export function SignOutButton({ look = 'button' }: { look?: 'button' | 'link' }) {
+export function SignOutButton({
+  look = 'button',
+  deletes = 'this browser’s copy of your notes',
+}: {
+  look?: 'button' | 'link';
+  deletes?: string;
+}) {
   const account = useAccount();
   const online = useOnline();
   const toast = useToast();
@@ -84,7 +90,7 @@ export function SignOutButton({ look = 'button' }: { look?: 'button' | 'link' })
     <>
       {trigger}
       {step?.name === 'ask' && (
-        <Ask count={live > 0 ? live : step.count} online={online} busy={busy} onClose={close} onAnyway={() => run(account.signOut)} onSend={sendThenSignOut} />
+        <Ask deletes={deletes} count={live > 0 ? live : step.count} online={online} busy={busy} onClose={close} onAnyway={() => run(account.signOut)} onSend={sendThenSignOut} />
       )}
       {step?.name === 'waiting' && (
         <Waiting
@@ -103,6 +109,7 @@ export function SignOutButton({ look = 'button' }: { look?: 'button' | 'link' })
 }
 
 function Ask({
+  deletes,
   count,
   online,
   busy,
@@ -110,6 +117,7 @@ function Ask({
   onAnyway,
   onSend,
 }: {
+  deletes: string;
   count: number;
   online: boolean;
   busy: boolean;
@@ -126,11 +134,11 @@ function Ask({
       description={
         count === 1
           ? online
-            ? 'Signing out deletes this browser’s copy of your notes. Wait a moment and it’ll be sent first, or sign out and lose it.'
-            : 'You’re offline, so it can’t be sent yet. Signing out deletes this browser’s copy of your notes, and this edit with it.'
+            ? `Signing out deletes ${deletes}. Wait a moment and it’ll be sent first, or sign out and lose it.`
+            : `You’re offline, so it can’t be sent yet. Signing out deletes ${deletes}, and this edit with it.`
           : online
-            ? 'Signing out deletes this browser’s copy of your notes. Wait a moment and they’ll be sent first, or sign out and lose them.'
-            : 'You’re offline, so they can’t be sent yet. Signing out deletes this browser’s copy of your notes, and these edits with it.'
+            ? `Signing out deletes ${deletes}. Wait a moment and they’ll be sent first, or sign out and lose them.`
+            : `You’re offline, so they can’t be sent yet. Signing out deletes ${deletes}, and these edits with it.`
       }
       actions={
         <>

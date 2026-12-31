@@ -26,6 +26,7 @@ import {
 import { and, asc, count, desc, eq, inArray, isNull, lt, lte, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 
+import { markUncleared } from './clearing';
 import type { Database } from './database';
 import { agentCheckpoints, agentCheckpointWrites, content, syncCheckpoints } from './schema';
 import { bestFirst, columnsHoldWords } from './search';
@@ -178,6 +179,7 @@ export function documentsToPush(db: Database, userId: string): ContentDocument[]
 
 export function removeUserData(db: Database, userId: string): void {
   db.transaction((tx) => {
+    markUncleared(tx as unknown as Database);
     tx.delete(content).where(eq(content.userId, userId)).run();
     tx.delete(syncCheckpoints).where(eq(syncCheckpoints.userId, userId)).run();
     tx.delete(agentCheckpoints).where(eq(agentCheckpoints.userId, userId)).run();

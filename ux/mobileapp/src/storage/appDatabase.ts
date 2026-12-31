@@ -1,4 +1,4 @@
-import { openDatabase, type Database } from '@memorylab/storage';
+import { clearRemoved, openDatabase, type Database } from '@memorylab/storage';
 
 import { authConfig, productionContentApiUrl } from '@/auth/config';
 import { createFirstSyncTable } from '@/sync/firstSync';
@@ -18,10 +18,20 @@ function databaseName(contentApiUrl: string) {
 
 export const appDatabaseName = databaseName(authConfig.contentApiUrl);
 
+/** Clears removed accounts' text from the database's file, or leaves it for the next launch where the phone can't. */
+export function clearFiles(db: Database) {
+  try {
+    clearRemoved(db);
+  } catch {
+    // A full phone has no room to write the file afresh.
+  }
+}
+
 async function open() {
   const db = openDatabase(openDriver(appDatabaseName));
   createFirstSyncTable(db);
   createKeptWritingTable(db);
+  clearFiles(db);
   return db;
 }
 

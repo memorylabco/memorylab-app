@@ -1,4 +1,4 @@
-import { changedByLaterRelease, openDatabase, type Database } from '@memorylab/storage';
+import { changedByLaterRelease, markCleared, needsClearing, openDatabase, type Database } from '@memorylab/storage';
 import type { SAHPoolUtil } from '@sqlite.org/sqlite-wasm';
 import { sql } from 'drizzle-orm';
 
@@ -10,7 +10,7 @@ import { createAccountTables, haltAccount, isHalted, removeAccount, resumeAccoun
 import { applyOnce, openAppliedWrites } from './appliedWrites';
 import { reads, unseenWrites, writes } from './calls';
 import type { Broadcast, Call, Reply, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
-import { fillPool, installPool, openDriver, type WasmDriver } from './wasmDriver';
+import { fillPool, installPool, keepRows, openFile, replaceFile, type WasmDriver } from './wasmDriver';
 
 // One of these runs for each tab. The one holding the database's Web Lock opens the file and answers every tab's calls.
 
@@ -211,7 +211,7 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
     letGo();
     return undefined;
   }
-  const driver = openDriver(pool, file);
+  const driver = openFile(pool, file);
   if (changedByLaterRelease(driver)) {
     driver.$client.close();
     leaveToLaterRelease(held);
@@ -223,7 +223,23 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
   createAccountTables(opened);
   createV1LeftoversTables(opened);
   db = opened;
+  clearRemoved();
+  if (!db) throw new Error('The database could not be opened again');
   return db;
+}
+
+/** Deletes the files that can hold a removed account's text. A try that fails is made again when the database next opens. */
+function clearRemoved() {
+  if (!db || !pool || !needsClearing(db)) return;
+  try {
+    keepRows(pool, db);
+    db.$client.close();
+    db = undefined;
+    db = replaceFile(pool, file);
+    markCleared(db);
+  } catch {
+    // The account has already gone from the database, so its tabs must still sign out.
+  }
 }
 
 function letGo() {
@@ -294,6 +310,7 @@ async function answer(held: Hold, call: Call): Promise<Reply | undefined> {
     const result = execute(database, call);
     if (removes(call, result)) {
       const userId = call.args[0] as string;
+      clearRemoved();
       changed();
       sync?.removed(userId);
       broadcast({ type: 'removed', userId });

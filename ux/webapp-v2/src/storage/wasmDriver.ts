@@ -57,6 +57,30 @@ export async function fillPool(pool: SAHPoolUtil) {
   await pool.reserveMinimumCapacity(capacity);
 }
 
+// What a clearing keeps of the database, until it is the database.
+const keptFile = '/kept.db';
+
+/** Opens the database, first finishing a clearing that a closed tab left half done. */
+export function openFile(pool: SAHPoolUtil, file: string): WasmDriver {
+  const files = pool.getFileNames();
+  // The database is deleted only once the kept copy is whole.
+  if (!files.includes(file) && files.includes(keptFile)) pool.importDb(file, pool.exportFile(keptFile));
+  pool.unlink(keptFile);
+  return openDriver(pool, file);
+}
+
+/** Copies the rows the database still has to a new file, without the text its own file holds of rows deleted from it. */
+export function keepRows(pool: SAHPoolUtil, driver: WasmDriver) {
+  pool.unlink(keptFile);
+  driver.run(sql`vacuum into ${keptFile}`);
+}
+
+/** Deletes the closed database's file, and opens the copy `keepRows` made in its place. */
+export function replaceFile(pool: SAHPoolUtil, file: string): WasmDriver {
+  pool.unlink(file);
+  return openFile(pool, file);
+}
+
 type Row = unknown[];
 type RunResult = { changes: number };
 type Config = { type: 'sync'; run: RunResult; all: unknown; get: unknown; values: Row[]; execute: unknown };
