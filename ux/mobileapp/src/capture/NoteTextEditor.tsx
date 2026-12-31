@@ -28,6 +28,11 @@ type Props = {
   onClose(): void;
 };
 
+/** The page's answer, or undefined if it gives none in time, as when the phone has closed the page. */
+function answerWithin(ms: number, answer: Promise<string> | undefined): Promise<string | undefined> {
+  return Promise.race([answer, new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms))]).catch(() => undefined);
+}
+
 /** Edits a note's title and text alone. */
 export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
   const colors = useColors();
@@ -46,15 +51,30 @@ export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
 
   const draft = { ...initial, title, content };
   const changed = draftChanged(draft, initial) || dictation.heard.trim() !== '';
-  const writing: TextWriting = { from: initial, draft, clashes: opened.clashes };
-  const unsaved = useUnsavedWriting(place, changed ? writing : null, {
+  const writingOf = (draft: NoteDraft): TextWriting => ({ from: initial, draft, clashes: opened.clashes });
+  const unsaved = useUnsavedWriting(place, changed ? writingOf(draft) : null, {
     discards: 'changes',
     onAsk: () => {
       if (dictation.listening) dictation.stop();
     },
   });
 
-  useAndroidBack(dictation.listening ? dictation.stop : onClose);
+  const edited = useRef(false);
+  const closing = useRef(false);
+  const latest = useRef(draft);
+  latest.current = draft;
+
+  // The page may hold words it hasn't reported yet, such as the last ones dictated.
+  const closeKeeping = async () => {
+    if (closing.current || saving) return;
+    closing.current = true;
+    const markdown = await answerWithin(1000, editor.current?.getMarkdown());
+    // Save or Cancel has closed it meanwhile.
+    if (!editor.current) return;
+    const last = edited.current && markdown !== undefined ? { ...latest.current, content: markdown } : latest.current;
+    unsaved.closeKeeping(draftChanged(last, initial) ? writingOf(last) : null, onClose);
+  };
+  useAndroidBack(dictation.listening ? dictation.stop : closeKeeping);
 
   const save = async () => {
     if (!editor.current || saving) return;
@@ -98,7 +118,7 @@ export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
           style={[styles.title, { color: colors.ink }]}
         />
         <View style={styles.editor}>
-          <NoteEditor ref={editor} markdown={opened.draft.content} onChange={setContent} />
+          <NoteEditor ref={editor} markdown={opened.draft.content} onChange={setContent} onEdit={() => (edited.current = true)} />
         </View>
       </View>
       <DictationBar dictation={dictation} />
