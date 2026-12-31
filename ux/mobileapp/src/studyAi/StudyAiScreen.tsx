@@ -1,5 +1,7 @@
 import type { Message } from '@memorylab/agent';
-import { getDocument, type Database } from '@memorylab/storage';
+import type { Working } from '@memorylab/agent/steps';
+import { editedAtOf } from '@memorylab/core';
+import { allNotes, getDocument, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
@@ -10,13 +12,14 @@ import { DictateButton, DictationBar, PillButton } from '@/capture/parts';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { useDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
-import { ChevronDownIcon, CloseIcon } from '@/components/icons';
+import { CheckIcon, ChevronDownIcon, CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, useLargeText } from '@/components/largeText';
 import { Notices } from '@/components/Notices';
 import { largestScale, Text } from '@/components/Text';
 import { QuizResult } from '@/quiz/QuizResult';
-import { useContent } from '@/storage/useContent';
+import { appDatabase } from '@/storage/appDatabase';
+import { useContent, useUserId } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
 import { messagePlace, newNotePlace, threadsWithDraftsLeft, writingLeft } from '@/writing/keptWriting';
@@ -26,7 +29,19 @@ import { replacedDrafts } from './draftNotes';
 import { ThreadList } from './ThreadList';
 import { useStudyAi, type StudyAi } from './useStudyAi';
 
-const EXAMPLES = ['Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine', 'How vaccines train the immune system'];
+const EXAMPLES = ['How do vaccines train the immune system?', 'Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine'];
+
+// A longer title makes a button too long to read at a glance.
+const LONGEST_TITLE = 32;
+
+/** A question about the note edited last, whose answer is the user's own, or none until they have one to ask about. */
+function ownExample(db: Database, userId: string): string[] {
+  const titles = allNotes(db, userId)
+    .sort((a, b) => editedAtOf(b) - editedAtOf(a))
+    .map((note) => String(note.title ?? '').trim());
+  const title = titles.find((title) => title && title.length <= LONGEST_TITLE);
+  return title ? [`What do my notes say about ${title}?`] : [];
+}
 
 type MessageWriting = { threadId: string | null; text: string };
 
@@ -35,7 +50,7 @@ const noteLeft = (db: Database, userId: string) => writingLeft(db, userId, newNo
 const threadWithDraftLeft = (db: Database, userId: string) =>
   threadsWithDraftsLeft(db, userId).find((id) => getDocument(db, userId, id));
 
-/** Study AI opened from +, which drafts notes from what the user tells it. */
+/** Study AI opened from +, which answers questions from the user's notes, and drafts notes from what they tell it. */
 export function StudyAiScreen() {
   const colors = useColors();
   const large = useLargeText();
@@ -107,7 +122,7 @@ export function StudyAiScreen() {
         {offline && (
           <Notices>
             <Text {...barText} accessibilityRole="alert" style={[styles.offline, { color: colors.ink, backgroundColor: colors.chip }]}>
-              <Text style={styles.bold}>Offline.</Text> AI drafting is off. Write the note yourself, and it syncs when you’re
+              <Text style={styles.bold}>Offline.</Text> Study AI needs a connection. Write a note yourself, and it syncs when you’re
               back online.
             </Text>
           </Notices>
@@ -134,24 +149,7 @@ export function StudyAiScreen() {
           ) : started ? (
             <Conversation ai={ai} beforeEdit={dictation.stop} />
           ) : (
-            <View style={styles.welcome}>
-              <Text style={[styles.question, { color: colors.ink }]}>What do you want to remember?</Text>
-              <Text style={[styles.lead, { color: colors.secondary }]}>
-                Tell me a word, a fact or an idea. I’ll draft the note and its card, and nothing is added to your notes until you save it.
-              </Text>
-              <View style={styles.examples}>
-                {EXAMPLES.map((example) => (
-                  <PillButton
-                    key={example}
-                    label={example}
-                    variant="outline"
-                    disabled={!canSend}
-                    onPress={() => canSend && ai.send(example)}
-                    style={styles.example}
-                  />
-                ))}
-              </View>
-            </View>
+            <Welcome disabled={!canSend} onChoose={(example) => canSend && ai.send(example)} />
           )}
         </ScrollView>
 
@@ -168,7 +166,7 @@ export function StudyAiScreen() {
             <View style={[styles.composer, { borderColor: colors.border }]}>
               <TextInput
                 accessibilityLabel="Message"
-                placeholder="Tell Study AI what to remember"
+                placeholder="Ask, or say what to remember"
                 placeholderTextColor={colors.secondary}
                 multiline
                 maxFontSizeMultiplier={largestScale(styles.field)}
@@ -194,6 +192,34 @@ export function StudyAiScreen() {
         )}
       </View>
     </SafeAreaView>
+  );
+}
+
+function Welcome({ disabled, onChoose }: { disabled: boolean; onChoose: (example: string) => void }) {
+  const colors = useColors();
+  const userId = useUserId();
+  // Read once, as finding it reads every note.
+  const [own] = useState(() => ownExample(appDatabase(), userId));
+  return (
+    <View style={styles.welcome}>
+      <Text style={[styles.question, { color: colors.ink }]}>What do you want to ask or remember?</Text>
+      <Text style={[styles.lead, { color: colors.secondary }]}>
+        Ask about your notes, or anything you’re studying. Or tell me a word, a fact or an idea to remember: I’ll draft
+        the note and its card, and nothing is added to your notes until you save it.
+      </Text>
+      <View style={styles.examples}>
+        {[...own, ...EXAMPLES].map((example) => (
+          <PillButton
+            key={example}
+            label={example}
+            variant="outline"
+            disabled={disabled}
+            onPress={() => onChoose(example)}
+            style={styles.example}
+          />
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -253,15 +279,27 @@ function Conversation({ ai, beforeEdit }: { ai: StudyAi; beforeEdit(): void }) {
       {ai.sending && (
         <>
           <Said message={{ role: 'user', content: ai.sending.message }} />
-          {ai.sending.reply ? (
-            <Said message={{ role: 'assistant', content: ai.sending.reply }} writing />
-          ) : (
-            <Text accessibilityRole="progressbar" style={[styles.thinking, { color: colors.secondary }]}>
-              Thinking…
-            </Text>
-          )}
+          <Steps working={ai.sending.working} />
+          {ai.sending.working.text !== '' && <Said message={{ role: 'assistant', content: ai.sending.working.text }} writing />}
         </>
       )}
+    </View>
+  );
+}
+
+function Steps({ working }: { working: Working }) {
+  const colors = useColors();
+  return (
+    <View accessibilityLiveRegion="polite" style={styles.steps}>
+      {working.steps.map((step, index) => (
+        <View key={index} style={styles.step}>
+          <CheckIcon color={colors.secondary} size={14} />
+          <Text style={[styles.stepText, { color: colors.secondary }]}>{step}</Text>
+        </View>
+      ))}
+      <Text accessibilityRole="progressbar" style={[styles.stepText, { color: colors.secondary }]}>
+        {working.current}…
+      </Text>
     </View>
   );
 }
@@ -375,7 +413,16 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
   },
-  thinking: {
+  steps: {
+    gap: 6,
+  },
+  step: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stepText: {
+    flexShrink: 1,
     fontFamily: fonts.body,
     fontSize: 14,
   },

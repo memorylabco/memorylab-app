@@ -7,7 +7,7 @@ import * as schema from '@memorylab/storage/schema';
 import { drizzle } from 'drizzle-orm/sql-js';
 import initSqlJs from 'sql.js/dist/sql-asm.js';
 
-import { createStudyAgent, databaseStorage, type ApiFetch, type InterruptPayload, type Message } from '../src';
+import { createStudyAgent, databaseStorage, WRITE_TOOLS, type ApiFetch, type InterruptPayload, type Message } from '../src';
 import { aiClient } from '../src/ai';
 import { changeText } from '../src/changeLines';
 import { textEdits } from '../src/textEdits';
@@ -153,30 +153,46 @@ async function turn() {
 
 async function draft(db: Database, userId: string) {
   const draft = { title: 'Ubiquitous', content: 'Found everywhere.', deckId: 'deck-1', flashcard: { front: 'Ubiquitous?', back: 'Found everywhere', hint: '' } };
+  createDocument(db, { id: 'note-osmosis', userId, contentType: 'note', title: 'Osmosis', content: 'Water crosses a membrane.', tags: [] });
   fakeContentApi([
     {
-      preset: 'capture-agent',
+      preset: 'phone-agent',
+      calls: ['search_notes'],
+      chunks: streamed([{ __tool_calls: [{ id: 'call_4', name: 'search_notes', arguments: JSON.stringify({ query: 'why osmosis works' }) }] }]),
+    },
+    {
+      preset: 'phone-agent',
+      expects: (body) => toolAnswer(body, 'call_4')?.includes('Water crosses a membrane.') ?? false,
+      chunks: streamed(['Water crosses ', 'a membrane.']),
+    },
+    {
+      preset: 'phone-agent',
       calls: ['draft_note'],
-      expects: (body) => JSON.stringify(body.tools?.map((tool) => tool.name)) === '["get_decks","get_tags","draft_note"]',
+      expects: (body) => !body.tools?.some((tool) => WRITE_TOOLS.has(tool.name)),
       chunks: streamed([{ __tool_calls: [{ id: 'call_3', name: 'draft_note', arguments: JSON.stringify(draft) }] }]),
     },
-    { preset: 'capture-agent', chunks: streamed(['Drafted ', 'ubiquitous.']) },
+    { preset: 'phone-agent', chunks: streamed(['Drafted ', 'ubiquitous.']) },
   ]);
   const agent = createStudyAgent({ storage: databaseStorage(db), userId: () => userId, ai: aiClient(send), api: send }, { drafting: true });
   const threadId = await agent.createThread('Hermes drafting');
   const notesBefore = db.select().from(schema.content).all().filter((row) => row.contentType === 'note').length;
 
+  const answered = await agent.sendMessage('What do my notes say about osmosis?', threadId);
+  check(answered === 'Water crosses a membrane.', "answers from the user's notes, which it searches");
+  const looked = (await agent.threadHistory(threadId)).at(-1);
+  check(looked?.role === 'assistant' && looked.read?.[0]?.id === 'note-osmosis', 'says which notes the answer read');
+
   const answer = await agent.sendMessage('Add the word ubiquitous', threadId);
-  check(answer === 'Drafted ubiquitous.', 'drafts a note under the capture-agent preset, offered only the drafting tools');
+  check(answer === 'Drafted ubiquitous.', 'drafts a note under the phone-agent preset, offered no tool that changes notes');
   const notesAfter = db.select().from(schema.content).all().filter((row) => row.contentType === 'note').length;
   check(notesAfter === notesBefore, 'saves nothing for a draft');
 
-  const reply = (await agent.threadHistory(threadId)).find((message) => message.role === 'assistant');
+  const reply = (await agent.threadHistory(threadId)).at(-1);
   const made = reply?.role === 'assistant' ? reply.drafts?.[0] : undefined;
   check(made?.title === 'Ubiquitous' && made.deckId === 'deck-1' && made.status === 'drafted', 'shows the draft in its reply');
 
   await agent.markDraft(threadId, made!.id, { status: 'saved', noteId: 'note-1' });
-  const saved = (await agent.threadHistory(threadId)).find((message) => message.role === 'assistant');
+  const saved = (await agent.threadHistory(threadId)).at(-1);
   check(saved?.role === 'assistant' && saved.drafts?.[0]?.status === 'saved', 'keeps the draft saved in the thread');
 }
 

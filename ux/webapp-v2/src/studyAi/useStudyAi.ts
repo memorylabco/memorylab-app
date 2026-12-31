@@ -1,6 +1,7 @@
 import type { InterruptPayload, Message } from '@memorylab/agent';
 import type { AppliedChange } from '@memorylab/agent/changes';
 import type { QuizScope } from '@memorylab/agent/quiz';
+import { followRun, starting, type Working } from '@memorylab/agent/steps';
 import type { NoteFields } from '@memorylab/storage';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
@@ -20,27 +21,11 @@ export type Level = 'Simpler' | 'Standard' | 'Deeper';
 /** `sourceId` is the note or page the quote was selected in. */
 export type Explaining = { quote: string; source: string; sourceId?: string; level: Level };
 
-/** The run in flight: what it has written of its answer, and before it, between its tools, and the steps it has taken. */
-export type Working = { before: string; text: string; steps: string[]; current: string };
-
 // Text the thread keeps no copy of, such as a stopped answer or a quiz answer's feedback, shown after the message it follows.
 // `partial` is an answer a lost connection cut off, which asking again replaces.
 type Kept = { after: number; text: string; partial?: boolean };
 
 type Callbacks = NonNullable<Parameters<Session['agent']['resume']>[2]>;
-
-const DONE: Record<string, string> = {
-  'Searching notes...': 'Searched your notes',
-  'Fetching topics...': 'Read your topics',
-  'Fetching decks...': 'Read your decks',
-  'Fetching pages...': 'Read your pages',
-  'Fetching notes...': 'Read your notes',
-  'Fetching note...': 'Read a note',
-  'Fetching tags...': 'Read your tags',
-  'Finding related notes...': 'Found related notes',
-};
-
-const present = (status: string) => status.replace(/\.\.\.$/, '');
 
 const AGAIN: Record<Level, string> = {
   Simpler: 'Explain it again more simply, for someone new to it.',
@@ -72,8 +57,6 @@ const afterOtherRuns = <T>(threadId: string, signal: AbortSignal, run: () => Pro
 const isRunning = async (threadId: string) => !!(await locks?.query())?.held?.some((lock) => lock.name === runLock(threadId));
 
 const questionsIn = (messages: Message[]) => messages.filter((message) => message.role === 'user').length;
-
-const starting: Working = { before: '', text: '', steps: [], current: 'Thinking' };
 
 /** What a quiz asked for in chat covers when the model names no notes and no page: the screen beside the panel. */
 function screenScope(place: Place, total: number): QuizScope | null {
@@ -337,38 +320,13 @@ export function useStudyAi({
     if (!current()) return;
     // A question waiting for its answer stays on screen until another run starts.
     setQuestion(null);
-    // Text written before the agent's last turn, such as a quiz answer's feedback, which the thread doesn't keep.
-    let earlier = '';
-    let text = '';
     let asked = false;
-    const steps: string[] = [];
-    let step = 'Thinking';
-    let tool = '';
-    const update = () => setWorking({ before: earlier, text, steps: [...steps], current: step });
+    const following = followRun(setWorking);
     try {
       await go({
-        onToken: (token) => {
-          text += token;
-          step = 'Writing the answer';
-          update();
-        },
-        onStatus: (status) => {
-          if (status === 'Thinking...') {
-            earlier += text;
-            text = '';
-            step = 'Thinking';
-          } else {
-            tool = status;
-            step = present(status);
-          }
-          update();
-        },
-        onToolEnd: (_name, ok) => {
-          const done = DONE[tool];
-          if (ok && done && steps.at(-1) !== done) steps.push(done);
-          step = 'Thinking';
-          update();
-        },
+        onToken: following.onToken,
+        onStatus: following.onStatus,
+        onToolEnd: following.onToolEnd,
         onInterrupt: (payload) => {
           asked = true;
           setQuestion(payload);
@@ -396,6 +354,8 @@ export function useStudyAi({
       if (shown.current === id) {
         const messages = await session!.agent.threadHistory(id);
         if (shown.current === id) {
+          // Text written before the agent's last turn, such as a quiz answer's feedback, isn't kept in the thread.
+          const { before: earlier, text } = following.now();
           const unsaved = stopped || asked;
           const partial = stopped && cutOff.current !== null;
           const keep = earlier + (unsaved && !partial ? text : '');
