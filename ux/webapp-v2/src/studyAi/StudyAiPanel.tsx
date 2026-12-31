@@ -15,7 +15,7 @@ import { useScreenContext, type ScreenContext } from './screenContext';
 import type { ThreadOutline } from './threads';
 import { ProposedChanges, ReviewedChanges } from './ChangesCard';
 import { useMainSelection } from './useMainSelection';
-import { selectedIn, useStudyAi, type Explaining, type Level, type StudyAi } from './useStudyAi';
+import { selectedIn, useStudyAi, type Explaining, type Level, type StudyAi, type Unanswered } from './useStudyAi';
 import './StudyAi.css';
 
 // Less than the gap between messages, so none of the one before shows.
@@ -204,8 +204,28 @@ function Question({ question, onAnswer, disabled }: { question: InterruptPayload
   );
 }
 
+function NoAnswer({ unanswered, online }: { unanswered: Unanswered; online: boolean }) {
+  return (
+    <>
+      {unanswered.text && <div className="study-ai-user">{unanswered.text}</div>}
+      <div role="alert" className="study-ai-unanswered">
+        <p className="study-ai-failed">
+          {unanswered.saving
+            ? 'Study AI was cut off as it saved your changes. Check your notes before you ask again.'
+            : 'Study AI couldn’t answer.'}
+        </p>
+        {unanswered.again && (
+          <Button size="sm" disabled={!online} onClick={unanswered.again}>
+            Try again
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
 function Conversation({ answering }: { answering: Answering }) {
-  const { ai } = answering;
+  const { ai, online } = answering;
   const keptAfter = (count: number) => ai.kept.filter((entry) => entry.after === count);
   // While a selection is explained, its latest explanation is the thread's last answer.
   const explanationAt = ai.explaining ? ai.history.findLastIndex((message) => message.role === 'assistant') : -1;
@@ -232,11 +252,7 @@ function Conversation({ answering }: { answering: Answering }) {
       {ai.sentText !== null && ai.history.at(-1)?.content !== ai.sentText && <div className="study-ai-user">{ai.sentText}</div>}
       {ai.working && <Steps working={ai.working} />}
       {ai.working?.text && <Reply writing markdown={ai.working.text} />}
-      {ai.failed && (
-        <p role="alert" className="study-ai-failed">
-          Study AI couldn’t answer. Try again.
-        </p>
-      )}
+      {ai.unanswered && !ai.busy && <NoAnswer unanswered={ai.unanswered} online={online} />}
     </div>
   );
 }

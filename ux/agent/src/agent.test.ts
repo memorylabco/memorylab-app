@@ -25,6 +25,7 @@ import {
   seedNoteOfAnotherUser,
   signIn,
   startThread,
+  storage,
   useAgentHarness,
   userId,
 } from './test/harness';

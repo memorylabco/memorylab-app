@@ -14,6 +14,7 @@ import {
   ask,
   COMPLETION,
   goOffline,
+  goOnline,
   lastSent,
   lastUserMessage,
   openApp,
@@ -686,17 +687,25 @@ describe('a question left without an answer', () => {
     expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
-  it('can only be asked again online', async () => {
+  it('can be asked again only online, in a thread opened offline too', async () => {
     openApp('/');
     const user = userEvent.setup();
     await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Cristae'));
     ai.reply(STREAM, failed());
     await ask(user, 'Why do cristae matter?');
-    const again = await within(panel()).findByRole('button', { name: 'Try again' });
-
+    await within(panel()).findByRole('button', { name: 'Cristae' });
+    await user.click(within(panel()).getByRole('button', { name: 'Start a new thread' }));
     goOffline();
-
+    await user.click(await within(panel()).findByRole('button', { name: /Cristae/ }));
+    const again = await within(panel()).findByRole('button', { name: 'Try again' });
     expect(again).toBeDisabled();
+
+    goOnline();
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(again);
+
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
   });
 });
 

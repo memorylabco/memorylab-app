@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { contentApiUrl } from '../auth/config';
 import type { Place } from '../frame/place';
 import { useQuiz } from '../quiz/QuizProvider';
+import { locks } from '../notes/drafts';
 import { onQuizSaved } from '../quiz/record';
 import type { QuizScope } from '../quiz/types';
 import { useStorage } from '../storage/StorageProvider';
@@ -49,6 +50,20 @@ const shortQuote = (quote: string) => {
   const words = quote.trim().split(/\s+/);
   return words.length > 4 ? `${words.slice(0, 4).join(' ')}…` : words.join(' ');
 };
+
+/**
+ * A question left without an answer. `text` is the question when the thread doesn't hold it, `again` asks it again, and
+ * `saving` says the run ended as it saved approved changes, which asking again could make twice.
+ */
+export type Unanswered = { text?: string; again?: () => void; saving?: boolean };
+
+// Held while a thread's run is under way, so another tab doesn't take its question as left without an answer.
+const runLock = (threadId: string) => `memorylab-study-ai-run/${threadId}`;
+
+const whileRunning = <T>(threadId: string, run: () => Promise<T>): Promise<T> =>
+  locks ? (locks.request(runLock(threadId), { mode: 'shared' }, run) as Promise<T>) : run();
+
+const isRunning = async (threadId: string) => !!(await locks?.query())?.held?.some((lock) => lock.name === runLock(threadId));
 
 const starting: Working = { text: '', steps: [], current: 'Thinking' };
 
@@ -97,7 +112,7 @@ export function useStudyAi({
   const [working, setWorking] = useState<Working | null>(null);
   const [running, setRunning] = useState(false);
   const [question, setQuestion] = useState<InterruptPayload | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [unanswered, setUnanswered] = useState<Unanswered | null>(null);
   const [explaining, setExplaining] = useState<Explaining | null>(null);
   const stopping = useRef(false);
   const shown = useRef<string | null>(null);
@@ -195,13 +210,43 @@ export function useStudyAi({
     if (shown.current !== id) return;
     setHistory(messages);
     setQuestion(asked ?? null);
+    // The run just left, or another tab's, can still be under way.
+    await runEnded.current;
+    if (await isRunning(id).catch(() => false)) return;
+    const left = await leftUnanswered(id);
+    if (shown.current === id && !inFlight.current) setUnanswered(left);
+  }
+
+  async function leftUnanswered(id: string): Promise<Unanswered | null> {
+    const left = await agent.current?.unanswered(id).catch(() => undefined);
+    return left ? (left.canRetry ? { again: () => latest.current.retry(id) } : { saving: true }) : null;
+  }
+
+  /** What to show of a run that failed: a question the thread doesn't hold stays on screen, and `resend` asks it again. */
+  async function failure(sent: string | null, resend?: () => void): Promise<Unanswered> {
+    const id = shown.current;
+    if (id) {
+      const left = await leftUnanswered(id);
+      if (left) return left;
+      const waiting = await agent.current?.pendingQuestion(id).catch(() => undefined);
+      if (waiting) {
+        setQuestion(waiting);
+        return {};
+      }
+    }
+    return { ...(sent ? { text: sent } : {}), again: resend };
+  }
+
+  function retry(id: string) {
+    exclusive(null, (current) => run(id, current, (callbacks) => session!.agent.retry(id, callbacks)));
   }
 
   /**
    * Starts `work` unless another run is in flight, showing the run as working from the start, and says whether it
-   * started. A cancelled run stays in flight until it has finished cleaning up.
+   * started. A cancelled run stays in flight until it has finished cleaning up. `resend` starts it over if it fails
+   * before its thread holds the question.
    */
-  function exclusive(sent: string | null, work: (current: () => boolean) => Promise<void>): boolean {
+  function exclusive(sent: string | null, work: (current: () => boolean) => Promise<void>, resend?: () => void): boolean {
     if (inFlight.current || !session || !online) return false;
     inFlight.current = true;
     let ended!: () => void;
@@ -209,14 +254,17 @@ export function useStudyAi({
     setRunning(true);
     const ticket = ++generation.current;
     stopping.current = false;
-    setFailed(false);
+    setUnanswered(null);
     setSentText(sent);
     setWorking(starting);
     void (async () => {
       try {
         await work(() => generation.current === ticket);
       } catch {
-        if (!stopping.current) setFailed(true);
+        if (!stopping.current) {
+          const left = await failure(sent, resend);
+          if (generation.current === ticket) setUnanswered(left);
+        }
       } finally {
         inFlight.current = false;
         ended();
@@ -241,7 +289,7 @@ export function useStudyAi({
     let tool = '';
     const update = () => setWorking({ text: earlier + text, steps: [...steps], current: step });
     try {
-      await go({
+      await whileRunning(id, () => go({
         onToken: (token) => {
           text += token;
           step = 'Writing the answer';
@@ -284,7 +332,7 @@ export function useStudyAi({
               : screenScope(place, total);
           return scope && quiz ? quiz.start(scope, { threadId: id, after: runEnded.current, quiet: true }) : null;
         },
-      });
+      }));
     } finally {
       // A Stop pressed after the run ended, while its history is read, stopped nothing.
       const stopped = stopping.current;
@@ -343,7 +391,7 @@ export function useStudyAi({
       }
       const thread = id;
       await run(thread, current, (callbacks) => session!.agent.sendMessage(text, thread, { ...callbacks, attachments: sent }));
-    });
+    }, () => latest.current.sendIn(shown.current, text));
   }
 
   function explain(quote: string) {
@@ -359,7 +407,7 @@ export function useStudyAi({
       setHistory([]);
       setKept([]);
       await run(id, current, (callbacks) => session!.agent.sendMessage(message, id, { ...callbacks, attachments: sent }));
-    });
+    }, () => latest.current.explain(quote));
   }
 
   function changeLevel(level: Level) {
@@ -368,7 +416,7 @@ export function useStudyAi({
     return exclusive(AGAIN[level], async (current) => {
       setExplaining({ ...explaining, level });
       await run(id, current, (callbacks) => session!.agent.sendMessage(AGAIN[level], id, callbacks));
-    });
+    }, () => latest.current.changeLevel(level));
   }
 
   function answer(value: unknown) {
@@ -409,6 +457,10 @@ export function useStudyAi({
     return batch;
   }
 
+  // Try again can be pressed long after its question failed, when the connection or the screen has changed.
+  const latest = useRef({ retry, sendIn, explain, changeLevel });
+  latest.current = { retry, sendIn, explain, changeLevel };
+
   function leave(next: string | null) {
     if (busy) stop();
     generation.current++;
@@ -419,7 +471,7 @@ export function useStudyAi({
     setHistory([]);
     setKept([]);
     setQuestion(null);
-    setFailed(false);
+    setUnanswered(null);
     setExplaining(null);
   }
 
@@ -441,7 +493,7 @@ export function useStudyAi({
     sentText,
     working,
     question,
-    failed,
+    unanswered,
     explaining,
     busy,
     send,

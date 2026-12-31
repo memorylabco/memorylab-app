@@ -47,8 +47,6 @@ export type RunCallbacks = {
 export type SendOptions = RunCallbacks & {
   attachments?: MessageAttachment[];
   tags?: string[];
-  /** Runs the thread again from its last checkpoint, without a new message. */
-  isRetry?: boolean;
 };
 
 export type ResumeOptions = RunCallbacks & {
@@ -513,6 +511,17 @@ export function createStudyAgent(
     return questionOf(state.tasks.flatMap((task) => task.interrupts)[0] as Interrupt<InterruptPayload> | undefined);
   }
 
+  async function unanswered(threadId: string): Promise<{ canRetry: boolean } | undefined> {
+    const { next, tasks, values } = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
+    if (!next.length || tasks.some((task) => task.interrupts.length > 0)) return undefined;
+    const { messages, pendingDeclinedIds = [] } = values as AgentStateType;
+    // The changes are saved before the thread keeps that they were, so running this step again could make them twice.
+    const saving =
+      next.includes('tools') &&
+      ((messages.at(-1) as AIMessage).tool_calls ?? []).some((call) => WRITE_TOOLS.has(call.name) && !pendingDeclinedIds.includes(call.id!));
+    return { canRetry: !saving };
+  }
+
   const requireThread = (threadId: string) => {
     if (!threadId?.trim()) throw new Error('threadId must not be empty');
   };
@@ -529,20 +538,37 @@ export function createStudyAgent(
     async sendMessage(message: string, threadId: string, options: SendOptions = {}): Promise<string> {
       if (!message?.trim()) throw new Error('Message must not be empty');
       requireThread(threadId);
-      const input = options.isRetry
-        ? null
-        : {
-            messages: [
-              new HumanMessage({
-                content: message.trim(),
-                additional_kwargs: options.attachments?.length ? { attachments: options.attachments } : {},
-              }),
-            ],
-          };
+      const input = {
+        messages: [
+          new HumanMessage({
+            content: message.trim(),
+            additional_kwargs: options.attachments?.length ? { attachments: options.attachments } : {},
+          }),
+        ],
+      };
       const result = await run(input, threadId, options.tags ?? [], options);
       const reply = await finish(threadId, result, options.onToken);
       if (reply === undefined) throw new Error('Agent failed to generate a response');
       return reply;
+    },
+
+    /**
+     * Whether the thread's last message was left without an answer, by a failure or a closed page, and if so whether
+     * `retry` can go on with it.
+     */
+    async unanswered(threadId: string): Promise<{ canRetry: boolean } | undefined> {
+      if (!threadId?.trim()) return undefined;
+      return unanswered(threadId);
+    },
+
+    /** Goes on with a message left without an answer from where its run ended, and returns the reply, or '' if it can't. */
+    async retry(threadId: string, options: RunCallbacks = {}): Promise<string> {
+      requireThread(threadId);
+      const controller = (abortController = new AbortController());
+      const left = await unanswered(threadId);
+      if (!left?.canRetry || controller.signal.aborted) return '';
+      const result = await run(null, threadId, [], options, controller);
+      return (await finish(threadId, result, options.onToken)) ?? '';
     },
 
     /** Answers what the agent stopped to ask, and returns its reply. */
