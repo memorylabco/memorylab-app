@@ -51,8 +51,8 @@ function findQuery(state: EditorState): LinkQuery | null {
  */
 export const NoteLinkTrigger = Extension.create<Record<string, never>, TriggerStorage>({
   name: 'noteLinkTrigger',
-  // Ahead of the editor's own keys, such as Enter in a list.
-  priority: 1000,
+  // Ahead of the editor's own keys, such as Enter in a list or a table's cell.
+  priority: 1002,
 
   addStorage: () => ({ onKeyDown: null }),
 

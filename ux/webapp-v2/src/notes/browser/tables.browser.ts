@@ -185,5 +185,5 @@ test('Enter in the link picker links a note in a cell, and after Escape goes dow
   await page.keyboard.type('?');
 
   await expect.poll(() => saved(tab)).toContain('| First? | 264 |');
-  expect(await saved(tab)).toContain('Hannibal]]! \\[\\[Hanni | Years |');
+  expect(await saved(tab)).toContain('Hannibal]]! [[Hanni | Years |');
 });
