@@ -1,3 +1,6 @@
+import { formulaParagraph, formulaTokenizers, withBarsInFormulas, withoutBegun } from './formulas';
+import { tableCells, tableLength } from './noteMarkdown';
+
 type Options = {
   /**
    * The markdown was cut at a length, so a link, an escape or a mark near its end may have lost its other half. A
@@ -7,7 +10,7 @@ type Options = {
 };
 
 const ESCAPABLE = /[!-/:-@[-`{-~]/;
-const PLAIN = /[^\\`<[\]!*_~+\n]+/y;
+const PLAIN = /[^\\`<[\]!*_~+$\n]+/y;
 const AUTOLINK = /<([A-Za-z][A-Za-z\d+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/y;
 const TAG = /<(?:[A-Za-z][\w-]*(?:\s(?:"[^"]*"|'[^']*'|[^<>"'])*)?\/?|\/[A-Za-z][\w-]*\s*|!--[\s\S]*?--)>/y;
 const ADDRESS_START = /(?:^|[^A-Za-z\d])(?:https?:\/\/|www\.)[^\s]*$/;
@@ -37,6 +40,20 @@ function linkedName(body: string): string | undefined {
   const bar = body.indexOf('|');
   if (bar === -1) return body || undefined;
   return bar > 0 && bar < body.length - 1 ? body.slice(bar + 1) : undefined;
+}
+
+const [formulaBlock, formulaInline] = formulaTokenizers(true);
+
+const oneLine = (tex: string) => tex.replace(/\s*\n\s*/g, ' ');
+
+/** The formula at the index, and how long it is with its marks. */
+function formulaAt(text: string, index: number, cut: boolean): { tex: string; length: number } | undefined {
+  const before = characterBefore(text, index);
+  const rest = text.slice(index);
+  const found = formulaInline!.tokenize(rest, [{ raw: before }]);
+  if (found) return { tex: oneLine(found.tex), length: found.raw.length };
+  if (!cut || rest[0] !== '$' || /[A-Za-z\d]/.test(before) || withoutBegun(rest) !== '') return undefined;
+  return { tex: oneLine(rest.replace(/^\$\$?/, '')).trim(), length: rest.length };
 }
 
 type Run = { char: string; piece: number; count: number; length: number; opens: boolean; closes: boolean };
@@ -130,8 +147,11 @@ function inline(text: string, links: ReadonlySet<string>, cut: boolean): string 
     const next = text[index + 1] ?? '';
     let match: RegExpExecArray | null;
     let link: ReturnType<typeof noteLink>;
+    let formula: ReturnType<typeof formulaAt>;
 
-    if (char === '\\') {
+    if ((char === '$' || (char === '\\' && (next === '(' || next === '['))) && (formula = formulaAt(text, index, cut))) {
+      take(formula.tex, formula.length);
+    } else if (char === '\\') {
       if (next === '\n') take('\n', 2);
       else if (ESCAPABLE.test(next)) take(next, 2);
       else take(cut && next === '' ? '' : char, 1);
@@ -179,7 +199,7 @@ function inline(text: string, links: ReadonlySet<string>, cut: boolean): string 
         runs.push(run);
         take('', length);
       }
-    } else if (char === '!') {
+    } else if (char === '!' || char === '$') {
       take(char, 1);
     } else {
       const plain = at(PLAIN, text, index)![0];
@@ -214,8 +234,9 @@ const DEFINITION = /^[\s>]*\[((?:\\.|[^[\]\\])+)\]:\s*(?:<[^<>\n]*>|[^\s<]\S*)(?
 const INDENTED = /^(?: {4}|\t)/;
 
 /**
- * A note's markdown as the text its own screen shows, one line for each block, and without the marks. It reads
- * markdown as the editor does: formatting, links to notes and pages, and every character the editor escapes.
+ * A note's markdown as the text its own screen shows, one line for each block or row of a table, and without the
+ * marks. It reads markdown as the editor does: formatting, links to notes and pages, and every character the editor
+ * escapes. A formula is its TeX.
  */
 export function plainText(markdown: string, { cut = false }: Options = {}): string {
   const links = new Set([...markdown.matchAll(DEFINITION)].map((match) => linkName(match[1]!)));
@@ -232,7 +253,20 @@ export function plainText(markdown: string, { cut = false }: Options = {}): stri
   };
 
   const sources = markdown.split('\n');
-  for (const [number, source] of sources.entries()) {
+  /** The lines from `number` on, outside the quotes the first is in, up to a blank one. */
+  const linesFrom = (number: number, line: string, quotes: number, most = Infinity) => {
+    const lines = [line];
+    for (let at = number + 1; at < sources.length && lines.length < most; at += 1) {
+      let next = sources[at]!;
+      for (let quote = 0; quote < quotes; quote += 1) next = next.replace(QUOTE, '');
+      if (!next.trim()) break;
+      lines.push(next);
+    }
+    return lines;
+  };
+
+  for (let number = 0; number < sources.length; number += 1) {
+    const source = sources[number]!;
     let line = source;
     if (fence) {
       for (let quotes = 0; quotes < fence.quotes; quotes += 1) line = line.replace(QUOTE, '');
@@ -245,6 +279,14 @@ export function plainText(markdown: string, { cut = false }: Options = {}): stri
       end();
       quoted = false;
       continue;
+    }
+    if (block.length === 0 && (line.includes('$$') || line.includes('\\['))) {
+      const formula = formulaBlock!.tokenize(sources.slice(number).join('\n'), []);
+      if (formula) {
+        lines.push(oneLine(formula.tex));
+        number += formula.raw.replace(/\n$/, '').split('\n').length - 1;
+        continue;
+      }
     }
     if (block.length > 0 && UNDERLINE.test(line)) {
       end();
@@ -285,6 +327,26 @@ export function plainText(markdown: string, { cut = false }: Options = {}): stri
       fence = { marks: opened[1]!, quotes };
       continue;
     }
+    const under = sources[number + 1] ?? '';
+    if (under.includes('-') && (under.includes('|') || line.includes('|'))) {
+      const top = linesFrom(number, line, quotes, 2);
+      // The cut can fall in the row of dashes.
+      const headed = cut && number + 2 === sources.length && line.includes('|') && /^[\s|:-]*$/.test(top[1] ?? '-');
+      if (headed || tableLength(top, 0) > 0) {
+        end();
+        const rows = linesFrom(number, line, quotes);
+        const length = tableLength(rows, 0) || 2;
+        const table = tableCells(withBarsInFormulas(rows.slice(0, length).join('\n')));
+        const last = number + length === sources.length;
+        for (const [at, row] of table.entries()) {
+          const cells = row.map((cell, column) => inline(cell, links, cut && last && at === table.length - 1 && column === row.length - 1));
+          const text = cells.filter(Boolean).join(' ');
+          if (text) lines.push(text);
+        }
+        number += length - 1;
+        continue;
+      }
+    }
     if (HEADING.test(line)) {
       end();
       block = [line.replace(HEADING, '').replace(/(?:^|\s+)#+\s*$/, '')];
@@ -298,7 +360,13 @@ export function plainText(markdown: string, { cut = false }: Options = {}): stri
         continue;
       }
     }
-    block.push(line.trimStart());
+    const written = block.length === 0 && /\$|\\[[(]/.test(line) ? formulaParagraph(linesFrom(number, line, quotes).join('\n')) : undefined;
+    if (written === undefined) block.push(line.trimStart());
+    else {
+      block = [written];
+      number += written.split('\n').length - 1;
+      end(number === sources.length - 1);
+    }
   }
   end(true);
   return lines.join('\n');
