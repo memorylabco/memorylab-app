@@ -17,10 +17,12 @@ function withoutIds(text: string, from: number, whole: string): string {
   );
 }
 
-/** The words an edit changes, with the text around them, or null when it changes too many to compare. */
-export function wordEdits(before: string, after: string): Edit[] | null {
+/** The words an edit changes, with the text around them, or null when it changes too many to compare, or keeps less than `leastKept` of the text. */
+export function wordEdits(before: string, after: string, leastKept = 0): Edit[] | null {
   const parts = diffWordsWithSpace(before, after, { maxEditLength: MOST_CHANGED });
   if (!parts) return null;
+  const kept = parts.reduce((sum, part) => sum + (part.added || part.removed ? 0 : part.value.length), 0);
+  if (kept < leastKept * Math.min(before.length, after.length)) return null;
   const edits: Edit[] = [];
   let removed = '';
   let added = '';
@@ -53,11 +55,7 @@ export function wordEdits(before: string, after: string): Edit[] | null {
 }
 
 /** The words an edit changes, for a card to mark in the text, or null when it changes too much to mark word by word. */
-export function textEdits(before: string, after: string): Edit[] | null {
-  const edits = wordEdits(before, after);
-  const kept = edits?.reduce((sum, { kind, text }) => sum + (kind === 'same' ? text.length : 0), 0) ?? 0;
-  return kept < LEAST_KEPT * Math.min(before.length, after.length) ? null : edits;
-}
+export const textEdits = (before: string, after: string) => wordEdits(before, after, LEAST_KEPT);
 
 // Written without spaces between words, so each character counts as one.
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
