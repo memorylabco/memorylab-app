@@ -204,6 +204,56 @@ describe('a whole table copied', () => {
     expect(note.getMarkdown()).toBe(`start\n\n${table}\n\nend`);
   });
 
+  const aligned = '| War | Years | Won by |\n| :--- | ---: | :---: |\n| First | 264 | Rome |';
+
+  it.each([
+    ['a note into a page', () => inNote(aligned), inPage],
+    ['a page into a note', () => opened(doc(code(aligned))), () => inNote('startend')],
+    ['a note into a note', () => inNote(aligned), () => inNote('startend')],
+  ])('from %s keeps how its columns are aligned', async (_, from, to) => {
+    const into = copied(await from(), 'War', 'Rome', await to());
+
+    expect(withTablesAsCode(into.getJSON()).content?.[1]).toEqual(code(aligned));
+  });
+
+  it('from a web page takes no alignment', async () => {
+    const page = await inPage();
+    page.view.pasteHTML('<table><tr><td style="text-align: left">A</td></tr><tr><td style="text-align: left">B</td></tr></table>', new Event('paste') as ClipboardEvent);
+
+    expect(savedBlocks(page)).toContain('| A |\n| --- |\n| B |');
+  });
+
+  const linked = '| War | Won by |\n| --- | ---: |\n| First | [[n2\\|Rome]] |\n| Second | [[Rome]] |';
+
+  it.each([
+    ['its text selected', 'text'],
+    ['its cells selected', 'cells'],
+  ])('from a note with %s keeps its links to notes, as code', async (_, selected) => {
+    const { CellSelection } = await import('@tiptap/pm/tables');
+    const note = await inNote(`Rome.\n\n${linked}`);
+    const found: number[] = [];
+    note.state.doc.descendants((node, pos) => void (/^table(Header|Cell)$/.test(node.type.name) && found.push(pos)));
+    const slice = selected === 'cells' ? CellSelection.create(note.state.doc, found[0]!, found.at(-1)!).content() : note.state.doc.slice(found[0]! + 2, found.at(-1)! + note.state.doc.nodeAt(found.at(-1)!)!.nodeSize - 2, true);
+    const page = await inPage();
+    caretAt(page, 'start');
+    page.view.pasteHTML(note.view.serializeForClipboard(slice).dom.innerHTML, new Event('paste') as ClipboardEvent);
+
+    expect(saved(page).content?.slice(0, 3)).toEqual([paragraph('start'), code(linked), paragraph('end')]);
+  });
+
+  it('from a note with a link to a note goes into the cells it is put over in a page’s table', async () => {
+    const note = await inNote(linked);
+    const { CellSelection } = await import('@tiptap/pm/tables');
+    const found: number[] = [];
+    note.state.doc.descendants((node, pos) => void (/^table(Header|Cell)$/.test(node.type.name) && found.push(pos)));
+    const { dom } = note.view.serializeForClipboard(CellSelection.create(note.state.doc, found[0]!, found.at(-1)!).content());
+    const page = await opened(doc(code(table)));
+    caretAt(page, 'War');
+    page.view.pasteHTML(dom.innerHTML, new Event('paste') as ClipboardEvent);
+
+    expect(cells(page)).toEqual(['War', 'Won by', 'First', '[[Rome]]', 'Second', '[[Rome]]']);
+  });
+
   it('that can’t be drawn goes from a note into a page as it is', async () => {
     const page = copied(await inNote(undrawn), '| A', '3 |', await inPage());
 
@@ -242,5 +292,22 @@ describe('the text notes are extracted from', () => {
     });
     editor.commands.setTextSelection({ from: 1, to: end });
     expect(selectedText(editor)).toBe(`Rome.\n\n${table}`);
+  });
+
+  it.each([
+    ['ends just before its first word', 'Start', 0, 'War', 0, 'Start'],
+    ['starts just after its last word', '264', 3, 'End', 3, 'End'],
+  ])('leaves out a table the selection only touches, where it %s', (_, first, after, last, upTo, expected) => {
+    // The table tools move such a selection once they load.
+    const editor = new Editor({ element: document.createElement('div'), extensions: pageExtensions, content: withTablesDrawn(doc(paragraph('Start'), code(table), paragraph('End'))) });
+    editors.push(editor);
+    const at = (text: string) => {
+      let found = -1;
+      editor.state.doc.descendants((node, pos) => void (node.text === text && (found = pos)));
+      return found;
+    };
+    editor.commands.setTextSelection({ from: at(first) + after, to: at(last) + upTo });
+
+    expect(selectedText(editor)).toBe(expected);
   });
 });
