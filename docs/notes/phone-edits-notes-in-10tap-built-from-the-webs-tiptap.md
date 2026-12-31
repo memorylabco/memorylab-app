@@ -1,6 +1,6 @@
 ---
 settles: "which editor the phone uses for notes, how note markdown gets in and out of it, and what note markdown does not survive a save and reload"
-issue: [67, 58, 330]
+issue: [67, 58, 330, 149]
 recorded: 2026-12-20
 versions: { "@10play/tentap-editor": 1.1.0, "@tiptap/*": 3.13.0, "react-native-webview": 14.0.1, react: 19.3.0, expo: 58 }
 recheck-when: 10tap upgrades, the web upgrades TipTap, or v1's InlineEditor.jsx or noteContent.js gains an extension with a schema or markdown rules
@@ -17,7 +17,7 @@ recheck-when: 10tap upgrades, the web upgrades TipTap, or v1's InlineEditor.jsx 
 ## Decisions
 
 - **Use 10tap with a custom WebView page, built from 10tap's source.** 10tap 1.1 runs TipTap 3, so `@tiptap/markdown` loads in its WebView. Its published web entry, `@10play/tentap-editor/web`, has its own copy of TipTap built in. A second copy beside the web's breaks the editor, so the page is built from 10tap's source against the one TipTap the web uses.
-- **Build the page's schema from `noteContentExtensions()` in `ux/mobileapp/editor-web/extensions/noteContent.js`, a copy of v1's.** v1's `InlineEditor.jsx` builds from the original, so the phone reads and writes markdown as v1 does while the two stay alike. The one exception: the phone writes no empty paragraphs at a note's end, and v1 writes them as a trailing blank line (unverified). 10tap's bridges are kept for their commands but lose their own TipTap extensions in the page.
+- **Build the page's schema from `noteContentExtensions()` in `ux/mobileapp/editor-web/extensions/noteContent.js`, a copy of v1's.** v1's `InlineEditor.jsx` builds from the original, so the phone reads and writes markdown as v1 does while the two stay alike. Two exceptions: the phone writes no empty paragraphs at a note's end, and v1 writes them as a trailing blank line (unverified). The phone escapes markdown characters the user typed as text, and v1 writes them unescaped, so they reopen there as formatting. 10tap's bridges are kept for their commands but lose their own TipTap extensions in the page.
 - **Pass markdown in as `initialContent` and get it back with the `MarkdownBridge`.** The page loads `toNoteEditorContent(initialContent)` with `contentType: 'markdown'`. `getMarkdown()` asks the page for `editor.getMarkdown()`. `NoteEditor` exposes it as a ref and calls `onChange(markdown)` on every edit.
 - **Keep every `@tiptap/*` package at the web's version, pinned exactly in `ux/mobileapp/package.json`.** Left to npm, 10tap's ranges pulled in TipTap 3.35 and newer ProseMirror for the web as well.
 
@@ -33,7 +33,8 @@ Nothing.
 - Fixtures: `ux/mobileapp/editor-web/extensions/__fixtures__/note-markdown/`, recorded from v1's extensions. Each `<name>.md` is what v1 saves for a case. A `<name>.reloaded.md` is what v1 saves after reloading a lossy case. The phone test expects the same.
 - Shared fixtures: `ux/core/fixtures/note-markdown/`. The web and the phone save each byte for byte, as v2 does.
 - `noteContentExtensions()` replaces StarterKit's code block and ordered list. TipTap 3.13's own write every code block with a three-backtick fence and every ordered list from `1.`.
-- Not round-tripped, on the web or the phone: empty paragraphs, which collapse to one blank line.
+- `getMarkdown()` writes with `writeNoteMarkdown` from `ux/core`, as v2 does. It writes escapes it loaded back as they were, and escapes text the user typed only in the blocks where markdown would otherwise read it as formatting.
+- Not round-tripped, on the web or the phone: empty paragraphs, which collapse to one blank line; spaces and tabs at a block's start or end; brackets in a web link's text.
 - Empty paragraphs at a note's end come from TipTap's `TrailingNode`, which adds one after a last list, code block, quote or rule on the first transaction, even a focus.
 
 ## Limits
