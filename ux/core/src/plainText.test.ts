@@ -134,3 +134,72 @@ describe('markdown cut short', () => {
     expect(cut(markdown)).toBe(markdown);
   });
 });
+
+describe('tables', () => {
+  const wars = '| War | Years |\n| :--- | ---: |\n| First *Punic* | 264\u2013241 |\n| Second | 218 |';
+
+  it.each([
+    ['a table', wars, 'War Years\nFirst Punic 264\u2013241\nSecond 218'],
+    ['a table between paragraphs', `Rome fought.\n\n${wars}\n\nCarthage lost.`, 'Rome fought.\nWar Years\nFirst Punic 264\u2013241\nSecond 218\nCarthage lost.'],
+    ['a table right under text', `Rome fought.\n${wars}`, 'Rome fought.\nWar Years\nFirst Punic 264\u2013241\nSecond 218'],
+    ['a table without outer bars', 'War | Years\n--- | ---\nFirst | 264', 'War Years\nFirst 264'],
+    ['a table of one column', '| War |\n| --- |\n| First |', 'War\nFirst'],
+    ['a table in a quote', '> | War | Years |\n> | --- | --- |\n> | First | 264 |', 'War Years\nFirst 264'],
+    ['a table in a list item', '- Wars\n\n  | War | Years |\n  | --- | --- |\n  | First | 264 |', 'Wars\nWar Years\nFirst 264'],
+    ['empty cells', '|  | Years |\n| --- | --- |\n| First |  |', 'Years\nFirst'],
+    ['a link to a note', '| War | Note |\n| --- | --- |\n| First | [[n2\\|Rome]] |', 'War Note\nFirst Rome'],
+    ['a bar in a cell', '| Or | And |\n| --- | --- |\n| a \\| b | c |', 'Or And\na | b c'],
+    ['a formula with bars in a cell', '| Size | Of |\n| --- | --- |\n| $|x|$ | x |', 'Size Of\n|x| x'],
+  ])('%s reads as its cells\u2019 text', (_what, markdown, text) => {
+    expect(plainText(markdown)).toBe(text);
+  });
+
+  it.each([
+    ['text with a bar in it', 'Read | write', 'Read | write'],
+    ['bars over two lines', 'a | b\nc | d', 'a | b c | d'],
+    ['a table in code', '```\n| a | b |\n| --- | --- |\n```', '| a | b |\n| --- | --- |'],
+  ])('%s stays as it is', (_what, markdown, text) => {
+    expect(plainText(markdown)).toBe(text);
+  });
+});
+
+describe('formulas', () => {
+  it.each([
+    ['Inline $E = mc^2$ and $\\sqrt{x}$.', 'Inline E = mc^2 and \\sqrt{x}.'],
+    ['With $a_1 * b_2 * c$ in *it*', 'With a_1 * b_2 * c in it'],
+    ['$\\{1, 2\\}$ is a set', '\\{1, 2\\} is a set'],
+    ['**So $x$** and [see $y$](https://example.com)', 'So x and see y'],
+    ['In brackets \\(\\frac{1}{2}\\) too', 'In brackets \\frac{1}{2} too'],
+    ['Then:\n\n$$\nx = 1\n+ y\n$$\n\nDone', 'Then:\nx = 1 + y\nDone'],
+    ['Then $$a\n- b$$ here', 'Then a - b here'],
+  ])('%s reads without what marks the formula', (markdown, text) => {
+    expect(plainText(markdown)).toBe(text);
+  });
+
+  it.each([
+    'It costs $5 to $10.',
+    'US$5 and US$6',
+    'Between $20 and more than $30 a year',
+    'From $5, then $ 6 $',
+    'A \u201c$HOME\u201d folder',
+  ])('%s stays as it is', (text) => {
+    expect(plainText(text)).toBe(text);
+  });
+
+  it('keeps dollar signs in code, and ones the editor escaped', () => {
+    expect(plainText('`$a$` and \\$a\\$')).toBe('$a$ and $a$');
+  });
+});
+
+describe('a table or a formula cut short', () => {
+  it.each([
+    ['in a link to a note', '| War | Note |\n| --- | --- |\n| First | [[n2\\|Krebs cyc', 'War Note\nFirst Krebs cyc'],
+    ['in the id of one', '| War | Note |\n| --- | --- |\n| First | [[dcde84b4-dc', 'War Note\nFirst'],
+    ['in the row of dashes', '| War | Note |\n| --- | -', 'War Note'],
+    ['in a formula', 'So $E = mc^', 'So E = mc^'],
+    ['in a formula of its own', 'So:\n\n$$\n\\frac{1}', 'So:\n\\frac{1}'],
+    ['after a price', 'It costs $5 or', 'It costs $5 or'],
+  ])('%s', (_where, markdown, text) => {
+    expect(plainText(markdown, { cut: true })).toBe(text);
+  });
+});
