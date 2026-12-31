@@ -1,7 +1,7 @@
 import type { ContentDocument } from '@memorylab/core';
 import { archivedNotes, getDocument, restoreNote, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { PillButton } from '@/capture/parts';
@@ -42,15 +42,27 @@ export function ArchivedNotes({ children }: { children: ReactNode }) {
   const write = useWrite();
   const today = useToday();
   const notes = useContent(read);
-  // What the last restore did, and the row it shows above.
-  const [said, setSaid] = useState<{ text: string; at: number } | null>(null);
+  // The last note Restore was pressed for, and the row that says how it went shows above.
+  const [last, setLast] = useState<{ id: string; title: string; at: number; failed: boolean } | null>(null);
+  const said = useContent(
+    useCallback(
+      (db: Database, userId: string) => {
+        if (!last) return null;
+        if (last.failed) return { text: `Memory Lab couldn’t restore ${last.title}. Try again.`, at: last.at };
+        const note = getDocument(db, userId, last.id);
+        if (!note || note.isArchived === true) return null;
+        return { text: `${last.title} restored ${restoredTo(deckOf(db, userId, note))}`, at: last.at };
+      },
+      [last],
+    ),
+  );
 
-  const restore = ({ id, title, deck }: (typeof notes)[number], at: number) => {
+  const restore = ({ id, title }: (typeof notes)[number], at: number) => {
     try {
       write((db, userId) => restoreNote(db, userId, id));
-      setSaid({ text: `${title} restored ${restoredTo(deck)}`, at });
+      setLast({ id, title, at, failed: false });
     } catch {
-      setSaid({ text: `Memory Lab couldn’t restore ${title}. Try again.`, at });
+      setLast({ id, title, at, failed: true });
     }
   };
 

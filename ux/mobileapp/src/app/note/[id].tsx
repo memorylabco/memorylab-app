@@ -35,13 +35,13 @@ export default function NoteScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const write = useWrite();
-  // What a restore did, shown beside the button that was pressed.
-  const [said, setSaid] = useState<{ text: string; by: 'notice' | 'actions' } | null>(null);
+  // The button a restore was pressed on, which says beside it how it went.
+  const [restored, setRestored] = useState<{ by: 'notice' | 'actions'; failed: boolean } | null>(null);
   const stored = useContent(
     useCallback(
       (db: Database, userId: string) => {
         const note = getDocument(db, userId, id);
-        if (note?.contentType === 'note') return { note, ...noteChoices(db, userId, note.topicId) };
+        if (note?.contentType === 'note') return { note, deck: deckOf(db, userId, note), ...noteChoices(db, userId, note.topicId) };
         const keptId = noteMergedInto(db, userId, id);
         const kept = keptId ? getDocument(db, userId, keptId) : undefined;
         return { mergedInto: kept ? { id: kept.id, title: titleOf(kept) } : undefined };
@@ -62,8 +62,13 @@ export default function NoteScreen() {
 
   const archived = last.note.isArchived === true;
   const restore = (by: 'notice' | 'actions') => {
-    const deck = write((db, userId) => deckOf(db, userId, restoreNote(db, userId, id)));
-    setSaid({ text: `Restored ${restoredTo(deck)}`, by });
+    write((db, userId) => restoreNote(db, userId, id));
+    setRestored({ by, failed: false });
+  };
+  const said = (by: 'notice' | 'actions') => {
+    if (restored?.by !== by) return null;
+    if (restored.failed) return 'Memory Lab couldn’t restore this note. Try again.';
+    return archived ? null : `Restored ${restoredTo(last.deck)}`;
   };
 
   return (
@@ -94,12 +99,12 @@ export default function NoteScreen() {
           <>
             <ArchivedNotice
               archived={archived}
-              said={said?.by === 'notice' ? said.text : null}
+              said={said('notice')}
               onRestore={() => {
                 try {
                   restore('notice');
                 } catch {
-                  setSaid({ text: 'Memory Lab couldn’t restore this note. Try again.', by: 'notice' });
+                  setRestored({ by: 'notice', failed: true });
                 }
               }}
             />
@@ -118,7 +123,7 @@ export default function NoteScreen() {
                 write((db, userId) => (revising ? resumeRevising(db, userId, id) : stopRevising(db, userId, id)))
               }
               archived={archived}
-              restored={said?.by === 'actions' ? said.text : null}
+              restored={said('actions')}
               onArchived={(archive) => {
                 if (!archive) return restore('actions');
                 write((db, userId) => archiveNote(db, userId, id));

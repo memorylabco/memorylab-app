@@ -77,7 +77,7 @@ export function NoteActions({ title, revising, onRevising, archived, restored, o
         <Text style={[styles.label, { color: colors.ink }]}>{fileLabel}</Text>
       </Pressable>
       {failure(file)}
-      {restored && !archived && (
+      {restored && (
         <Text accessibilityRole="alert" style={[styles.said, { color: colors.ink, backgroundColor: colors.accentTint }]}>
           {restored}
         </Text>
