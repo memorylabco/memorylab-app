@@ -1,4 +1,4 @@
-import { act, fireEvent, renderRouter, screen } from './test/router';
+import { act, fireEvent, renderRouter, screen, within } from './test/router';
 
 import { clearSession, saveSession } from './auth/session';
 import {
@@ -151,6 +151,22 @@ describe('search', () => {
 
     await search("memory baddeley's");
     expect(result('Baddeley’s model')).toBeVisible();
+  });
+
+  test('finds a note by its tag, with or without the #, and says which tag', async () => {
+    await seed(note('exam', 'Glycolysis', { topicId: 'cell', tags: ['exam-1', 'energy'] }), note('loose', 'Osmosis', { tags: ['Exam-1'] }));
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('#exam');
+
+    expect(await screen.findByText('Notes · 2')).toBeVisible();
+    expect(within(result('Glycolysis')!).getByText('Cell Biology · #exam-1')).toBeVisible();
+    expect(within(result('Osmosis')!).getByText('Ungrouped · #Exam-1')).toBeVisible();
+
+    await search('exam-1 glyc');
+
+    expect(await screen.findByText('Notes · 1')).toBeVisible();
+    expect(result('Glycolysis')).toBeVisible();
   });
 
   test('ignores case', async () => {

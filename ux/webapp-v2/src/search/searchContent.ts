@@ -7,6 +7,7 @@ import {
   searchRanges,
   searchTerms,
   searchText,
+  tagsFound,
   type ContentDocument,
   type SearchTerms,
 } from '@memorylab/core';
@@ -26,6 +27,8 @@ export type SearchHit = {
   context: string;
   /** Plain text around the first match, or the start of the text. */
   snippet: string;
+  /** The note's tags that hold words its text doesn't, each after a #. */
+  tags?: string[];
   color?: string;
   archived: boolean;
 };
@@ -86,7 +89,7 @@ const isNotDeleted = (userId: string, contentType: string) =>
 // The best match first, then active before archived, then the latest edited.
 const ranked = (best: SQL[]) => [...best, asc(content.archived), desc(field('$.updatedAt')), asc(content.id)];
 
-const noteColumns = [content.titleLower, content.contentLower, content.frontLower, content.backLower, content.clozeLower];
+const noteColumns = [content.titleLower, content.contentLower, content.frontLower, content.backLower, content.clozeLower, content.tagsLower];
 
 function searchNotes(db: Database, userId: string, terms: SearchTerms, decks: Map<string, DeckInfo>): SearchGroup {
   const rows = db
@@ -100,12 +103,14 @@ function searchNotes(db: Database, userId: string, terms: SearchTerms, decks: Ma
     total: rows[0]?.total ?? 0,
     hits: rows.map(({ document: note, archived }) => {
       const deck = typeof note.topicId === 'string' ? decks.get(note.topicId) : undefined;
+      const tags = tagsFound(note.tags, [note.title, note.content, note.flashcard?.front, note.flashcard?.back, note.cloze?.text], terms.phrase);
       return {
         kind: 'note',
         id: note.id,
         title: titled(note.title, 'Untitled note'),
         context: deck?.title ?? '',
         snippet: noteSnippet(note, terms),
+        ...(tags.length > 0 ? { tags } : {}),
         ...(deck?.color ? { color: deck.color } : {}),
         archived,
       };
@@ -262,7 +267,7 @@ const none: SearchGroup = { total: 0, hits: [] };
 
 /**
  * The notes, decks and pages, archived ones too, that hold every word of the query, best matches first, as much of
- * each as the dialog shows. A note matches on its markdown, as storage's search does, and a page on its text.
+ * each as the dialog shows. A note matches on its markdown and tags, as storage's search does, and a page on its text.
  */
 export function search(db: Database, userId: string, query: string): SearchResults {
   const terms = searchTerms(query);

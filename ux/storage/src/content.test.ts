@@ -558,6 +558,37 @@ test('a note stored before search left out backslashes is found by its text, and
   expect(documentsToPush(db, alice)).toEqual([]);
 });
 
+test('search finds a note by its tags, with or without the #, in any case and with words of its text', () => {
+  note(alice, 'krebs', { title: 'Krebs cycle', tags: ['Exam-1', 'cell biology'] });
+  note(alice, 'umlaut', { title: 'Verbs', tags: ['ÜBUNG'] });
+  note(alice, 'none', { title: 'Sleep' });
+
+  expect(ids(searchNotes(db, alice, 'exam-1'))).toEqual(['krebs']);
+  expect(ids(searchNotes(db, alice, '#exam'))).toEqual(['krebs']);
+  expect(ids(searchNotes(db, alice, 'krebs #cell biology'))).toEqual(['krebs']);
+  expect(ids(searchNotes(db, alice, '#übung'))).toEqual(['umlaut']);
+  expect(ids(searchNotes(db, alice, '#biology'))).toEqual([]);
+
+  updateDocument(db, alice, 'krebs', { tags: ['done'] });
+  expect(ids(searchNotes(db, alice, '#exam'))).toEqual([]);
+});
+
+test('a note stored before search read tags is found by its tag, and is not pushed again', async () => {
+  const name = 'before-tag-search.db';
+  const before = openDriver(name);
+  migrate(before, { ...migrations, journal: { ...migrations.journal, entries: migrations.journal.entries.slice(0, 6) } });
+  const stored = { id: 'old', userId: alice, contentType: 'note', title: 'Krebs', content: '', tags: ['exam'], createdAt: 1, updatedAt: 1, _deleted: false };
+  before.run(sql`
+    insert into content (user_id, id, document, content_type, deleted, archived, topic_id, next_review_date, title_lower, content_lower, front_lower, back_lower, cloze_lower, pending_push)
+    values (${alice}, 'old', ${JSON.stringify(stored)}, 'note', 0, 0, null, null, 'krebs', '', '', '', '', 0)
+  `);
+
+  const db = await openDatabase(name);
+
+  expect(searchNotes(db, alice, '#exam')).toEqual([stored]);
+  expect(documentsToPush(db, alice)).toEqual([]);
+});
+
 test('a search for nothing returns all notes', () => {
   note(alice, 'a');
   note(alice, 'b');

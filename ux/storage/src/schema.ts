@@ -25,6 +25,8 @@ export const content = sqliteTable(
     frontLower: text('front_lower'),
     backLower: text('back_lower'),
     clozeLower: text('cloze_lower'),
+    // Each tag after a #, one to a line.
+    tagsLower: text('tags_lower'),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.id] }),

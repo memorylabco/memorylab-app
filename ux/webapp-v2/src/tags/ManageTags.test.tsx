@@ -88,8 +88,28 @@ describe('Manage tags', () => {
     const dialog = await openTags(user);
 
     expect(within(dialog).getByText('Renaming or deleting a tag changes it on every note.')).toBeInTheDocument();
-    await waitFor(async () => expect(await rows(dialog)).toEqual(['#biology 3 notes', '#cells 2 notes', '#sleep 1 note']));
+    await waitFor(async () => expect(await rows(dialog)).toEqual(['#biology 3 notes', '#cells 2 notes', '#sleep 1 archived']));
     expect(within(dialog).getByText('3 tags')).toBeInTheDocument();
+  });
+
+  it('opens All notes at a tag’s notes from its count, leaving out the archived ones it names beside it', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    app.note({ title: 'Krebs cycle', tags: ['exam 1'] });
+    app.note({ title: 'Mitosis', tags: ['Exam 1'] });
+    app.note({ title: 'Old', tags: ['exam 1'], isArchived: true });
+    app.note({ title: 'Sleep' });
+    const { path } = app.open('/notes?filter=no-cards');
+    const dialog = await openTags(user);
+    expect(await rows(dialog)).toEqual(['#exam 1 2 notes · 1 archived']);
+
+    await user.click(within(await row(dialog, 'exam 1')).getByRole('link', { name: '2 notes with #exam 1' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tags' })).not.toBeInTheDocument());
+    expect(path()).toBe('/notes?tag=exam+1');
+    const table = within(await screen.findByRole('table', { name: 'Notes' }));
+    await waitFor(() => expect(table.getAllByRole('link')).toHaveLength(2));
+    expect(table.queryByText('Sleep')).not.toBeInTheDocument();
   });
 
   it('names a tag by the spelling most notes use, counting each note under every spelling it has', async () => {
@@ -230,7 +250,7 @@ describe('Renaming a tag', () => {
     expect(tagsOn(app, other, deleted)).toEqual([['cells'], ['membranes']]);
     expect(pendingPush(app, live, archived, other, deleted)).toEqual([true, true, false, false]);
     expect(await screen.findByText('#membranes renamed to #Lipid bilayer.')).toBeInTheDocument();
-    expect(await rows(dialog)).toEqual(['#cells 2 notes', '#Lipid bilayer 2 notes']);
+    expect(await rows(dialog)).toEqual(['#cells 2 notes', '#Lipid bilayer 1 note · 1 archived']);
   });
 
   it('changes only the case when renamed to itself in another case, leaving each note with one tag', async () => {
