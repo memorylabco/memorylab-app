@@ -1,7 +1,7 @@
 import type { InterruptPayload, Message } from '@memorylab/agent';
 import type { UndoState } from '@memorylab/agent/changeParts';
 import type { AppliedChange } from '@memorylab/agent/changes';
-import type { QuizScope } from '@memorylab/agent/quiz';
+import { askedScope, onQuizSaved } from '@memorylab/agent/quiz';
 import { followRun, starting, type Working } from '@memorylab/agent/steps';
 import type { NoteFields } from '@memorylab/storage';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
@@ -11,10 +11,9 @@ import { contentApiUrl } from '../auth/config';
 import type { Place } from '../frame/place';
 import { useQuiz } from '../quiz/QuizProvider';
 import { locks } from '../notes/drafts';
-import { onQuizSaved } from '../quiz/record';
 import { useStorage } from '../storage/StorageProvider';
 import { useUnsavedText } from '../update/typedText';
-import { screenNow, type AskedOn, type EarlyQuestion } from './screenContext';
+import { openIn, screenNow, type AskedOn, type EarlyQuestion } from './screenContext';
 import type { Session } from './session';
 
 export type Level = 'Simpler' | 'Standard' | 'Deeper';
@@ -58,14 +57,6 @@ const afterOtherRuns = <T>(threadId: string, signal: AbortSignal, run: () => Pro
 const isRunning = async (threadId: string) => !!(await locks?.query())?.held?.some((lock) => lock.name === runLock(threadId));
 
 const questionsIn = (messages: Message[]) => messages.filter((message) => message.role === 'user').length;
-
-/** What a quiz asked for in chat covers when the model names no notes and no page: the screen beside the panel. */
-function screenScope(place: Place, total: number): QuizScope | null {
-  if (place.screen === 'note') return { kind: 'note', noteId: place.noteId, total };
-  if (place.screen === 'deck') return { kind: 'deck', deckId: place.deckId, total };
-  if (place.screen === 'page') return { kind: 'page', pageId: place.pageId, total };
-  return null;
-}
 
 /** The note or page a selection on `place` was made in. */
 export const selectedIn = (place: Place): { sourceId?: string } =>
@@ -333,17 +324,8 @@ export function useStudyAi({
         onApplied: (batch) => {
           batches.set(batch.id, { userId, changes: batch.changes, undo: { status: 'ready' } });
         },
-        onQuiz: async ({ topic, notes, pageId, total }) => {
-          const scope: QuizScope | null = notes?.length
-            ? {
-                kind: 'notes',
-                topic,
-                notes: notes.map((note) => ({ ...(note.id ? { id: note.id } : {}), title: note.title })),
-                total,
-              }
-            : pageId
-              ? { kind: 'page', pageId, total }
-              : screenScope(askedOn, total);
+        onQuiz: async (request) => {
+          const scope = askedScope(request, openIn(askedOn));
           return scope && quiz ? quiz.start(scope, { threadId: id, after: runEnded.current, quiet: true }) : null;
         },
       });

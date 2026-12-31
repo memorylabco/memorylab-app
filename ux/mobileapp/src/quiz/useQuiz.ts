@@ -21,9 +21,10 @@ import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { runEnd } from '@/studyAi/runs';
 
-/** A quiz on the material: its questions asked for once it opens, its answers, and its result saved when it ends. */
-export function useQuiz(scope: QuizScope, material: QuizMaterial) {
+/** A quiz on the material: its questions asked for once it opens, its answers, and its result saved when it ends, in `threadId` if given. */
+export function useQuiz(scope: QuizScope, material: QuizMaterial, threadId: string | undefined) {
   const { user, authorizedFetch } = useAuth();
   const send = useRef(authorizedFetch);
   const [ai] = useState(() => aiClient((path, init) => send.current(path, init)));
@@ -77,6 +78,7 @@ export function useQuiz(scope: QuizScope, material: QuizMaterial) {
         const { startStudyAi } = require('../studyAi/session') as typeof import('../studyAi/session');
         return startStudyAi(user!.id, (path, init) => send.current(path, init)).agent;
       },
+      ...(threadId ? { threadId, after: runEnd(threadId) } : {}),
     });
     thread.save(quizRecord({ id: randomUUID(), material, scope, mode, questions, answers })).catch((error) => {
       console.error('The quiz couldn’t be saved.', error);

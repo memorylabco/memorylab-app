@@ -1,15 +1,20 @@
 import { outcomeSaid, outcomesSaid, quizLabel, rightCount, sentence, type QuizRecord } from '@memorylab/agent/quiz';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { PillButton } from '@/capture/parts';
+import { useConnectivity } from '@/capture/useConnectivity';
 import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { outcomeColor } from './outcomeColor';
+import { quizOn } from './quizOn';
 
 /** A finished quiz in its Study AI conversation. */
 export function QuizResult({ record }: { record: QuizRecord }) {
   const colors = useColors();
+  const router = useRouter();
+  const offline = useConnectivity() === 'offline';
   const [open, setOpen] = useState(false);
   return (
     <View style={[styles.result, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -35,6 +40,7 @@ export function QuizResult({ record }: { record: QuizRecord }) {
       )}
       <View style={styles.actions}>
         <PillButton label={open ? 'Hide answers' : 'Review answers'} variant="outline" onPress={() => setOpen(!open)} />
+        <PillButton label="Quiz again" variant="outline" disabled={offline} onPress={() => router.push(quizOn(record.scope))} />
       </View>
     </View>
   );

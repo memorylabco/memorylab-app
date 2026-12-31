@@ -118,7 +118,7 @@ test('a formula or a table’s row being written shows once it is whole', async 
 
 const call = (name: string, args: Record<string, unknown>) => [{ id: 'call_1', name, arguments: JSON.stringify(args) }];
 
-test('it asks under the phone-agent preset, offering the tools that read notes, draft_note, and those that change notes but create_note', async () => {
+test('it asks under the phone-agent preset, offering the tools that read notes, draft_note, start_quiz, and those that change notes but create_note', async () => {
   model(() => ({ tokens: ['Plants make sugar from light.'] }));
   await openStudyAi();
 
@@ -140,6 +140,7 @@ test('it asks under the phone-agent preset, offering the tools that read notes, 
         'find_related_notes',
         'ask_user',
         'draft_note',
+        'start_quiz',
         'update_note',
         'move_note',
         'bulk_update_notes',

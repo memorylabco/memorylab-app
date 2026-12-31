@@ -1,6 +1,7 @@
 import type { Draft, DraftMark, InterruptPayload, Message, OperationDecision, RunCallbacks } from '@memorylab/agent';
 import type { UndoState } from '@memorylab/agent/changeParts';
 import type { AppliedChange } from '@memorylab/agent/changes';
+import { askedScope, onQuizSaved, type QuizScope } from '@memorylab/agent/quiz';
 import type { OpenDocument } from '@memorylab/agent/screenContext';
 import { followRun, starting, type Working } from '@memorylab/agent/steps';
 import { getDocument, type NoteFields } from '@memorylab/storage';
@@ -8,9 +9,11 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { noteFields } from '@/capture/draft';
+import { covered } from '@/quiz/covered';
 import { appDatabase } from '@/storage/appDatabase';
 import { noteDraftOf, withMarks } from './draftNotes';
 import { readOpenDocument } from './openDocument';
+import { followEnd } from './runs';
 import type { StudyAiSession } from './session';
 
 /** A message on its way, or an answer to a question when it is null, and how far its reply has got. */
@@ -34,9 +37,14 @@ async function readThread({ agent }: StudyAiSession, id: string) {
 
 /**
  * Study AI's conversation on the screen: one thread, started by the first message, or `goOnIn` if the user still has
- * that one. Each message is sent with the document it is `over`, if any, as that is then.
+ * that one. Each message is sent with the document it is `over`, if any, as that is then. `openQuiz` opens a quiz the
+ * model starts, whose result goes in the thread given.
  */
-export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument | null) {
+export function useStudyAi(
+  goOnIn: string | null | undefined,
+  over: OpenDocument | null,
+  openQuiz: (scope: QuizScope, threadId: string) => void,
+) {
   const auth = useAuth();
   const userId = auth.user?.id ?? null;
   const send = useRef(auth.authorizedFetch);
@@ -64,6 +72,8 @@ export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument
   const inFlight = useRef(false);
   // Moves on with each thread opened or message sent, so an older read of a thread's history isn't shown.
   const shown = useRef(0);
+  // Settles once the run in flight has ended.
+  const runEnded = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     send.current = auth.authorizedFetch;
@@ -92,6 +102,22 @@ export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument
     };
   }, [userId]);
 
+  // A quiz saved in the thread shown; a run in flight reads the thread itself as it ends.
+  useEffect(
+    () =>
+      onQuizSaved((id) => {
+        if (id !== threadId || !session || inFlight.current) return;
+        const showing = shown.current;
+        session.agent.threadHistory(id).then(
+          (messages) => {
+            if (open.current && showing === shown.current && messages.length) setHistory(messages);
+          },
+          () => {},
+        );
+      }),
+    [session, threadId],
+  );
+
   /** Sends a message unless one is on its way, and says whether it was taken. */
   function sendMessage(text: string) {
     const message = text.trim();
@@ -114,6 +140,16 @@ export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument
       await session.agent.sendMessage(message, id, { ...callbacks, attachments: context?.attachments });
     });
     return true;
+  }
+
+  /** Opens the quiz the model asks for in a thread and gives its title, or null when there is nothing to quiz on. */
+  async function startQuiz(request: Parameters<typeof askedScope>[0], threadId: string) {
+    const scope = askedScope(request, over);
+    const material = scope && (await covered(userId!, scope));
+    if (!material || !open.current) return null;
+    followEnd(threadId, runEnded.current);
+    openQuiz(scope, threadId);
+    return material.title;
   }
 
   /** Answers the question Study AI waits on, unless a message is on its way, and says whether the answer was taken. */
@@ -163,10 +199,12 @@ export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument
     const onApplied: RunCallbacks['onApplied'] = ({ id, changes }) => {
       if (userId) batches.set(id, { userId, changes, undo: { status: 'ready' } });
     };
-    void (async () => {
+    // The run made or found its thread before the model could ask for a quiz.
+    const onQuiz: RunCallbacks['onQuiz'] = (request) => startQuiz(request, current.current!);
+    runEnded.current = (async () => {
       let ok = true;
       try {
-        await run({ onToken, onStatus, onToolEnd, onApplied });
+        await run({ onToken, onStatus, onToolEnd, onApplied, onQuiz });
       } catch (error) {
         console.error('Study AI couldn’t answer.', error);
         ok = false;
