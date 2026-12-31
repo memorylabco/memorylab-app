@@ -45,6 +45,16 @@ function holding(notes: number, decksHeld = 0) {
   });
 }
 
+// Holds the phone's requests to the path until the returned release, each request waiting on the hold it arrived under.
+function hold(path: string) {
+  let release = () => {};
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  network.heldPath = { path, until };
+  return () => act(async () => release());
+}
+
 async function open() {
   await renderRouter('./src/app');
   await waitFor(() => expect(welcome() ?? whatsNew()).toBeVisible());
@@ -69,6 +79,23 @@ test('an account that completed onboarding on another device opens Home once its
 
   expect(await home()).toBeVisible();
   expect(welcome()).toBeNull();
+});
+
+test('a first sync that pulls the completed flag, then a later copy of the settings without it, shows onboarding', async () => {
+  forgetFirstSync(db, user.id);
+  server.pageSize = 1;
+  server.save({ id: 'settings-v1', contentType: 'settings', onboardingCompleted: true });
+  server.save({ id: settingsId, contentType: 'settings', aiMode: 'copilot' });
+  const releaseFirst = hold('/sync/pull');
+  await renderRouter('./src/app');
+  const releaseSecond = hold('/sync/pull');
+  await releaseFirst();
+  await waitFor(() => expect(onboardingCompleted(db, user.id)).toBe(true));
+
+  await releaseSecond();
+
+  expect(await screen.findByRole('header', { name: 'Welcome to Memory Lab' })).toBeVisible();
+  expect(onboardingCompleted(db, user.id)).toBe(false);
 });
 
 test('a sync that drops the completed flag leaves the app open, and onboarding shows at the next launch', async () => {
@@ -209,6 +236,18 @@ test('the mode opens on Autopilot when none is saved, and a screen reader reads 
   );
   expect(within(screen.getByRole('radio', { name: 'Autopilot' })).getByText('Filed')).toBeVisible();
   expect(within(screen.getByRole('radio', { name: 'Copilot' })).getByText('Change')).toBeVisible();
+});
+
+test('the mode opens on the one another device saved while the steps before it showed', async () => {
+  await open();
+
+  await act(async () => {
+    changeAiMode(db, user.id, 'copilot');
+    contentChanged();
+  });
+  await press('Get started');
+
+  expect(screen.getByRole('radio', { name: 'Copilot' })).toBeChecked();
 });
 
 test('the mode opens on the one saved', async () => {
