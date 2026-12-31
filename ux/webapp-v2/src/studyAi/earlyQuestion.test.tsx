@@ -109,3 +109,23 @@ it('keeps a key pressed at the moment Study AI finishes loading', async () => {
   expect(log()).toHaveTextContent('Why?');
   expect(box).toHaveValue('');
 });
+
+it.each([
+  ['typed once Study AI could not load', '', 'Why cristae?', 'Why cristae?'],
+  ['sent before Study AI could not load, and what was typed since', 'Why cristae?{Enter}', 'And then?', 'Why cristae?\n\nAnd then?'],
+])('has what was %s in the box when it is closed and opened again', async (_what, before, after, kept) => {
+  const agent = slowAgent();
+  openApp('/');
+  const user = userEvent.setup();
+  await openStudyAi(user);
+  if (before) await user.keyboard(before);
+  await act(async () => agent.fail());
+  expect(await within(panel()).findByRole('alert')).toHaveTextContent('Study AI couldn’t load.');
+  await user.keyboard(after);
+
+  await user.click(within(panel()).getByRole('button', { name: 'Close Study AI' }));
+  expect(typedText()).toBe('lost');
+  await openStudyAi(user);
+
+  expect(within(panel()).getByRole('textbox', { name: 'Ask Study AI' })).toHaveValue(kept);
+});
