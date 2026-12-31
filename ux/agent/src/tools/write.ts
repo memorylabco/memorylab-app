@@ -50,7 +50,10 @@ export function writeTools(context: AgentContext) {
           'Id of the deck to file the note in, from get_decks or a preceding create_deck call. ' +
             "null puts the note in no deck: for when the user wants none, or named none and none is on the note's subject",
         ),
-        deckTitle: stringOrNull('The deck as the user named it, even if get_decks does not list it, or null if they named none'),
+        deckTitle: stringOrNull(
+          'What the user asked to put the note in, in their words, whether or not it is a deck: "Biology" for "add a note on cells to Biology". ' +
+            'null if they named nothing',
+        ),
         tags: strings(`Tag strings to attach — ${tagGuidance}`),
       },
       required: ['title', 'content', 'deckId', 'deckTitle'],
@@ -196,7 +199,8 @@ export function writeTools(context: AgentContext) {
 
   const createDeck = defineTool<{ title: string; topicId: string; description?: string; second?: boolean }>(
     'create_deck',
-    'Create a new deck within a topic, once get_decks shows the user has none by that name. Returns its id for use in subsequent create_note or bulk_update_notes calls.',
+    'Create a new deck within a topic. When the user has a deck by that name already, use it instead, ' +
+      'unless they ask for a second or another deck: then create it, with second set to true. Returns its id for use in subsequent create_note or bulk_update_notes calls.',
     {
       type: 'object',
       properties: {
