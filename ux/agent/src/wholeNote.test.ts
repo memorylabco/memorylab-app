@@ -3,7 +3,7 @@ import { updateDocument } from '@memorylab/storage';
 import { describe, expect, it } from 'vitest';
 
 import { streamReply } from './test/fakeAiEndpoint';
-import { agent, ai, db, reply, seedNote, startThread, stored, useAgentHarness, userId } from './test/harness';
+import { agent, ai, context, db, reply, seedNote, startThread, stored, useAgentHarness, userId } from './test/harness';
 import type { InterruptPayload, MessageAttachment, OperationAction } from './types';
 
 useAgentHarness();
@@ -84,6 +84,91 @@ describe('new text for a note the model has read only the start of', () => {
 
     expect(await send(await startThread())).toBeUndefined();
     expect(told()).toMatch(/^Tool error: .*get_notes_by_id/);
+  });
+});
+
+describe('an addition to a note', () => {
+  // The completion endpoint ends an answer at 4,000 tokens, which is about 16,000 characters.
+  const long = `${'The Krebs cycle runs in the matrix of the mitochondrion. '.repeat(500)}${end}`;
+  const sentence = 'Hans Krebs described it in 1937.';
+  const put = async (id: string, add: Record<string, unknown>) => {
+    reply(STREAM, calls(['update_note', { id, add }]));
+    return (await send(await startThread()))?.payload?.content;
+  };
+
+  it('goes at the end of a note longer than the model can write out, and leaves the rest as it was', async () => {
+    const id = krebs(long);
+    const threadId = await startThread();
+    reply(STREAM, calls(['search_notes', { query: 'Krebs cycle' }]));
+    reply(STREAM, calls(['update_note', { id, add: { text: sentence } }]));
+    const action = await send(threadId);
+    expect(action).toMatchObject({ payload: { content: `${long} ${sentence}` }, before: { content: long } });
+    reply(STREAM, streamReply({ content: 'Added.' }));
+
+    await agent.resume(threadId, { approvedActions: [action!] });
+
+    expect(stored(id)).toMatchObject({ content: `${long} ${sentence}` });
+  });
+
+  it.each([
+    ['a sentence after a sentence', 'Runs in the matrix.', sentence, `Runs in the matrix. ${sentence}`],
+    ['a sentence before the line breaks a note ends with', 'Runs in the matrix.\n', sentence, `Runs in the matrix. ${sentence}\n`],
+    ['a sentence after a list', 'Acids:\n\n- citrate', sentence, `Acids:\n\n- citrate\n\n${sentence}`],
+    ['an item after a list', 'Acids:\n\n- citrate', '- malate', 'Acids:\n\n- citrate\n- malate'],
+    ['a list after a sentence', 'Acids:', '- citrate\n- malate', 'Acids:\n\n- citrate\n- malate'],
+    ['a paragraph the model starts itself', 'Runs in the matrix.', `\n\n${sentence}`, `Runs in the matrix.\n\n${sentence}`],
+    ['the first words of an empty note', '', sentence, sentence],
+  ])('puts %s on its own terms', async (_, before, text, after) => {
+    expect(await put(krebs(before), { text })).toBe(after);
+  });
+
+  it('goes after the words it names', async () => {
+    const id = krebs('Runs in the matrix. Makes ATP.\n\nNamed after Krebs.');
+
+    expect(await put(id, { text: 'It needs oxygen.', after: 'Makes ATP.' })).toBe('Runs in the matrix. Makes ATP. It needs oxygen.\n\nNamed after Krebs.');
+    expect(await put(id, { text: '- citrate', after: 'Runs in the matrix.' })).toBe('Runs in the matrix.\n\n- citrate\n\nMakes ATP.\n\nNamed after Krebs.');
+  });
+
+  it.each([
+    ['are not in the note', { text: sentence, after: 'Makes glucose.' }, /not in the note/],
+    ['are in it more than once', { text: sentence, after: 'the' }, /more than once/],
+  ])('is not put to the user when the words it goes after %s', async (_, add, why) => {
+    const id = krebs('Runs in the matrix of the cell.');
+    reply(STREAM, calls(['update_note', { id, add }]));
+    reply(STREAM, streamReply({ content: 'Sorry.' }));
+
+    expect(await send(await startThread())).toBeUndefined();
+    expect(told()).toMatch(why);
+  });
+
+  it('is not put to the user beside new text for the whole note', async () => {
+    const id = krebs();
+    reply(STREAM, calls(['update_note', { id, content: whole, add: { text: sentence } }]));
+    reply(STREAM, streamReply({ content: 'Sorry.' }));
+
+    expect(await send(await startThread())).toBeUndefined();
+    expect(told()).toMatch(/^Tool error: .*not both/);
+  });
+});
+
+describe('a note edited while its change is being worked out', () => {
+  it('is not put to the user without that edit', async () => {
+    const other = seedNote({ title: 'Glycolysis' });
+    const id = krebs('Runs in the matrix.');
+    const { read } = context.storage;
+    // The note is edited as the new text's link is looked up.
+    context.storage.read = (async (name: string, ...args: unknown[]) => {
+      if (name === 'getDocument' && args[1] === other) updateDocument(db, userId!, id, { content: 'Runs in the matrix. Typed since by hand.' });
+      return (read as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args);
+    }) as typeof read;
+    const threadId = await startThread();
+    reply(STREAM, calls(['update_note', { id, content: `Runs in the matrix. It follows [[${other}|glycolysis]].` }]));
+    reply(STREAM, streamReply({ content: 'Added.' }));
+
+    const action = await send(threadId);
+    if (action) await agent.resume(threadId, { approvedActions: [action] });
+
+    expect(stored(id)!.content).toContain('Typed since by hand.');
   });
 });
 

@@ -62,6 +62,20 @@ describe('a change in words', () => {
     expect((await worded('update_note', { id: 'sleep', content: after }, 'sleep')).detail).toBe(`Change its text${removing}`);
   });
 
+  it('is quick for a rewrite of a long note, as a card says it again at each letter typed', () => {
+    const action = {
+      type: 'update_note',
+      label: 'Sleep',
+      payload: { content: 'one two three four five '.repeat(2000) },
+      before: { content: 'alpha beta gamma delta epsilon '.repeat(2000) },
+    };
+    changeText(action);
+    const started = performance.now();
+    for (let i = 0; i < 10; i++) expect(changeLines.update_note!({ ...action, payload: { content: `${action.payload.content}${i}` } }).detail).toBe('Change its text, removing 10000 words');
+
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('has words for every tool that changes notes', () => {
     expect(Object.keys(changeLines).sort()).toEqual([...WRITE_TOOLS].sort());
   });
