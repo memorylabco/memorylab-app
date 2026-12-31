@@ -16,7 +16,7 @@ export type UnsavedWriting = {
   close(leave: () => void): void;
   /** Forgets the writing, then closes by calling `leave`. */
   discard(leave: () => void): void;
-  /** The writing is saved, or its note is gone, so the screen can close without asking. */
+  /** The writing is being saved, so the screen can close without asking. */
   finish(): void;
   /** Saving failed, so the writing is kept and asked about again. */
   resume(): void;

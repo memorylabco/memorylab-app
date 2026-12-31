@@ -58,9 +58,28 @@ export type CardWriting = { kind: 'flashcard' | 'cloze'; flashcard: Flashcard; c
 
 const differs = (one: unknown, other: unknown) => JSON.stringify(one) !== JSON.stringify(other);
 
-/** Whether a card's editor holds anything its note's cards don't. */
-export const cardChanged = ({ flashcard, cloze }: CardWriting, on: Pick<NoteDraft, 'flashcard' | 'cloze'>) =>
-  differs(flashcard, on.flashcard ?? emptyFlashcard) || differs(cloze, on.cloze ?? emptyCloze);
+type Cards = Pick<NoteDraft, 'flashcard' | 'cloze'>;
+
+const cardsOf = ({ flashcard, cloze }: Cards) => ({ flashcard: flashcard ?? emptyFlashcard, cloze: cloze ?? emptyCloze });
+
+/** The kinds a card's editor holds writing for that its note's cards don't. */
+export const kindsChanged = (writing: CardWriting, on: Cards) =>
+  (['flashcard', 'cloze'] as const).filter((kind) => differs(writing[kind], cardsOf(on)[kind]));
+
+export const cardChanged = (writing: CardWriting, on: Cards) => kindsChanged(writing, on).length > 0;
+
+/**
+ * Puts what a card's editor changed in its note's cards onto those cards as they are now, and says whether one it
+ * changed has been changed since.
+ */
+export function ontoCards(writing: CardWriting, from: Cards, now: Cards): { card: CardWriting; clashes: boolean } {
+  const changed = kindsChanged(writing, from);
+  const cards = cardsOf(now);
+  return {
+    card: { ...writing, ...cards, ...Object.fromEntries(changed.map((kind) => [kind, writing[kind]])) },
+    clashes: changed.some((kind) => differs(cardsOf(from)[kind], cards[kind]) && differs(writing[kind], cards[kind])),
+  };
+}
 
 export const draftChanged = (draft: NoteDraft, from: NoteDraft) => differs(noteFields(draft), noteFields(from));
 

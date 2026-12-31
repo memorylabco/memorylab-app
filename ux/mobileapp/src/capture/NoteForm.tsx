@@ -22,7 +22,9 @@ import {
   cardChanged,
   draftChanged,
   hasWriting,
+  kindsChanged,
   noteFields,
+  ontoCards,
   ontoNote,
   withTag,
   type CardWriting,
@@ -45,8 +47,6 @@ export type NoteFormState = {
   fields(): Promise<NoteFields | undefined>;
   /** Tells the form the fields it last gave were saved, so changes count from them. */
   saved(): void;
-  /** Tells the form its note is gone, so it closes without asking about its changes. */
-  finish(): void;
 };
 
 /** What a form left on the phone held. */
@@ -60,17 +60,27 @@ type FormWriting = {
   settled: SettledFiling;
   /** Whether the note was changed somewhere else in a field the draft changes too. */
   clashes: boolean;
+  /** The same of a card being written. */
+  cardClashes: boolean;
 };
 
+type Opened = Pick<FormWriting, 'saved' | 'draft' | 'card' | 'clashes' | 'cardClashes'>;
+
 /** Puts what a form left onto the note as it is now. */
-function restored(left: FormWriting, note: NoteDraft, decks: DeckOption[]): Pick<FormWriting, 'saved' | 'draft' | 'clashes'> {
-  const { card, saved } = left;
+function restored(left: FormWriting, note: NoteDraft, decks: DeckOption[]): Opened {
+  const { saved } = left;
   const inDeck = (draft: NoteDraft) =>
     draft.deckId === null || decks.some((deck) => deck.id === draft.deckId) ? draft : { ...draft, deckId: note.deckId };
-  if (!draftChanged(note, left.opened)) return { saved, draft: inDeck(left.draft), clashes: left.clashes };
+  if (!draftChanged(note, left.opened)) return { ...left, draft: inDeck(left.draft) };
   const { draft, clashes } = ontoNote(left.draft, saved, note);
-  const cardClashes = card !== null && draftChanged({ ...saved, [card.kind]: note[card.kind] }, saved);
-  return { saved: note, draft: inDeck(draft), clashes: left.clashes || clashes || cardClashes };
+  const { card, clashes: cardClashes } = left.card ? ontoCards(left.card, left.draft, draft) : { card: null, clashes: false };
+  return {
+    saved: note,
+    draft: inDeck(draft),
+    card,
+    clashes: left.clashes || clashes,
+    cardClashes: left.cardClashes || cardClashes,
+  };
 }
 
 export type NoteFormHandle = {
@@ -98,7 +108,7 @@ type Props = {
   /** Keeps Save disabled, as for a note deleted while it was open. */
   saveDisabled?: boolean;
   /** Shown below the cards, such as an existing note's archive and delete. */
-  footer?: (form: NoteFormState) => ReactNode;
+  footer?: ReactNode;
   /** Files a new note in a deck and tags it as the AI suggests while online, asking first under Copilot, suggests links, and says when AI is off. */
   suggestions?: boolean;
 };
@@ -127,7 +137,9 @@ export function NoteForm({
   const left = useWritingLeft<FormWriting>(place);
   const [opened] = useState(() => ({
     note: initial,
-    ...(left ? restored(left, initial, decks) : { saved: initial, draft: initial, clashes: false }),
+    ...(left
+      ? restored(left, initial, decks)
+      : { saved: initial, draft: initial, card: null, clashes: false, cardClashes: false }),
   }));
   const [draft, setDraft] = useState(opened.draft);
   // What the form last saved or opened with: a note synced while open changes `initial`, not what the form holds.
@@ -142,17 +154,29 @@ export function NoteForm({
   const [settled, setSettled] = useState(left?.settled ?? nothingSettled);
   const mode = useContent(aiMode);
   const [typingTag, setTypingTag] = useState<string | null>(null);
-  const [card, setCard] = useState<CardKind | null>(left?.card?.kind ?? null);
-  const [cardWriting, setCardWriting] = useState<CardWriting | null>(left?.card ?? null);
+  const [card, setCard] = useState<CardKind | null>(opened.card?.kind ?? null);
+  const [cardWriting, setCardWriting] = useState<CardWriting | null>(opened.card);
+  // Each opening of the card editor, which starts afresh when one card added leads on to the other.
+  const [cardOpened, setCardOpened] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
 
   const { dictation, onDictationTarget } = useCardDictation((text) => editor.current?.insertDictation(text));
 
   const changed = draftChanged(draft, saved);
-  const alsoWritten = (cardWriting !== null && cardChanged(cardWriting, draft)) || dictation.heard.trim() !== '';
+  const cardWritten = cardWriting !== null && cardChanged(cardWriting, draft);
+  const alsoWritten = cardWritten || dictation.heard.trim() !== '';
   const written = (discards === 'note' ? hasWriting(draft) : changed) || alsoWritten;
-  const writing: FormWriting = { opened: opened.note, saved, draft, card: cardWriting, deckChosen, settled, clashes: opened.clashes };
+  const writing: FormWriting = {
+    opened: opened.note,
+    saved,
+    draft,
+    card: cardWritten ? cardWriting : null,
+    deckChosen,
+    settled,
+    clashes: opened.clashes,
+    cardClashes: opened.cardClashes,
+  };
   const unsaved = useUnsavedWriting(place, written ? writing : null, {
     discards,
     onAsk: () => {
@@ -165,6 +189,7 @@ export function NoteForm({
   const closeCard = () => {
     setCard(null);
     setCardWriting(null);
+    setCardOpened((count) => count + 1);
   };
 
   const update = (changes: Partial<NoteDraft>) => setDraft((current) => ({ ...current, ...changes }));
@@ -238,6 +263,13 @@ export function NoteForm({
   };
 
   const missing = (['flashcard', 'cloze'] as const).filter((kind) => !draft[kind]);
+  const cardKinds = (['flashcard', 'cloze'] as const).filter(
+    (kind) =>
+      kind === card ||
+      (card !== null && !draft[card] && !draft[kind]) ||
+      // One left half-written stays within reach, though another device has added that kind since.
+      (cardWriting !== null && kindsChanged(cardWriting, draft).includes(kind)),
+  );
   const form: NoteFormState = {
     edited: changed || alsoWritten || dictation.listening,
     fields: async () => {
@@ -248,7 +280,6 @@ export function NoteForm({
     saved: () => {
       if (given.current) setSaved(given.current);
     },
-    finish: unsaved.finish,
   };
 
   return (
@@ -463,7 +494,7 @@ export function NoteForm({
                 ))}
               </View>
             </View>
-            {footer?.(form)}
+            {footer}
           </ScrollView>
 
           <DictationBar dictation={card === null ? dictation : { ...dictation, problem: null, listening: false }} />
@@ -476,21 +507,27 @@ export function NoteForm({
             style={[StyleSheet.absoluteFill, { bottom: aboveKeyboard.lift }]}
           >
             <CardEditor
+              key={cardOpened}
               kind={card}
-              kinds={draft[card] ? [card] : missing}
+              kinds={cardKinds}
               flashcard={draft.flashcard}
               cloze={draft.cloze}
               left={cardWriting}
+              clashes={opened.cardClashes && cardOpened === 0}
               dictation={dictation}
               onDictationTarget={onDictationTarget}
               onWriting={setCardWriting}
               onAdd={(added) => {
                 update(added);
-                closeCard();
+                const other = 'flashcard' in added ? 'cloze' : 'flashcard';
+                if (!cardWriting || !kindsChanged(cardWriting, draft).includes(other)) return closeCard();
+                setCard(other);
+                setCardWriting({ ...cardWriting, ...added, kind: other });
+                setCardOpened((count) => count + 1);
               }}
               onDiscard={closeCard}
-              onRemove={() => {
-                update({ [card]: undefined });
+              onRemove={(kind) => {
+                update({ [kind]: undefined });
                 closeCard();
               }}
             />

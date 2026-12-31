@@ -82,7 +82,7 @@ export default function NoteScreen() {
           <MergeOffer noteId={id} form={form} onMerged={open} />
         )
       }
-      footer={(form) =>
+      footer={
         !mergedInto && (
           <>
             <NoteConnections noteId={id} title={titleOf(last.note)} />
@@ -103,7 +103,6 @@ export default function NoteScreen() {
                     forgetWriting(tx, userId, notePlace(id));
                   }),
                 );
-                form.finish();
                 close();
               }}
             />

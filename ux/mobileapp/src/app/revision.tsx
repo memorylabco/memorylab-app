@@ -20,7 +20,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { CardEditor, type CardKind } from '@/capture/CardEditor';
-import { cardChanged, draftOf, storedCloze, type CardWriting } from '@/capture/draft';
+import { cardChanged, draftOf, ontoCards, storedCloze, type CardWriting, type NoteDraft } from '@/capture/draft';
 import { NoteTextEditor } from '@/capture/NoteTextEditor';
 import { useCardDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
@@ -222,6 +222,9 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
   );
 }
 
+/** What a card's editor left on the phone held, and the note it was opened on. */
+type EditWriting = { from: NoteDraft; card: CardWriting; clashes: boolean };
+
 function EditCard({
   place,
   note,
@@ -237,11 +240,17 @@ function EditCard({
 }) {
   const { dictation, onDictationTarget } = useCardDictation();
   const [saveFailed, setSaveFailed] = useState(false);
-  const { flashcard, cloze } = draftOf(note);
-  const left = useWritingLeft<CardWriting>(place);
-  const [writing, setWriting] = useState(left);
-  const changed = (writing && cardChanged(writing, { flashcard, cloze })) || dictation.heard.trim() !== '';
-  const unsaved = useUnsavedWriting(place, changed && writing ? writing : null, {
+  const from = draftOf(note);
+  const left = useWritingLeft<EditWriting>(place);
+  const [opened] = useState(() => {
+    if (!left) return { card: null, clashes: false };
+    const { card, clashes } = ontoCards(left.card, left.from, from);
+    return { card, clashes: left.clashes || clashes };
+  });
+  const [card, setCard] = useState<CardWriting | null>(opened.card);
+  const changed = (card && cardChanged(card, from)) || dictation.heard.trim() !== '';
+  const writing: EditWriting | null = changed && card ? { from, card, clashes: opened.clashes } : null;
+  const unsaved = useUnsavedWriting(place, writing, {
     discards: 'changes',
     onAsk: () => {
       if (dictation.listening) dictation.stop();
@@ -252,12 +261,13 @@ function EditCard({
       <CardEditor
         kind={kind}
         kinds={[kind]}
-        flashcard={flashcard}
-        cloze={cloze}
-        left={left}
+        flashcard={from.flashcard}
+        cloze={from.cloze}
+        left={opened.card}
+        clashes={opened.clashes}
         dictation={dictation}
         onDictationTarget={onDictationTarget}
-        onWriting={setWriting}
+        onWriting={setCard}
         saveFailed={saveFailed}
         onAdd={(card) => {
           unsaved.finish();

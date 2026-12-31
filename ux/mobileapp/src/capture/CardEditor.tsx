@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 
 import { TrashIcon } from '@/components/icons';
 import { fonts, useColors } from '@/theme';
+import { ChangedElsewhere } from './ChangedElsewhere';
 import {
   appendWords,
   canAddCloze,
@@ -29,6 +30,8 @@ type Props = {
   cloze?: Cloze;
   /** What the editor held when it was left, which it opens with. */
   left?: CardWriting | null;
+  /** Whether a card it was left with changes to has been changed on another device since. */
+  clashes?: boolean;
   dictation: Dictation;
   /** Where dictated words go while this editor is open. */
   onDictationTarget(target: ((text: string) => void) | null): void;
@@ -37,7 +40,7 @@ type Props = {
   onAdd(card: { flashcard: Flashcard } | { cloze: Cloze }): void;
   /** Closes the editor, leaving the card as it was when the editor opened. */
   onDiscard(): void;
-  onRemove?(): void;
+  onRemove?(kind: CardKind): void;
   saveFailed?: boolean;
 };
 
@@ -52,7 +55,7 @@ export function CardEditor(props: Props) {
   const [field, setField] = useState<Field>(kind === 'flashcard' ? 'front' : 'text');
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const { onDictationTarget } = props;
-  const written = (props.kind === 'flashcard' ? props.flashcard : props.cloze) !== undefined;
+  const written = props[kind] !== undefined;
 
   useEffect(() => {
     onDictationTarget((text) => {
@@ -99,6 +102,7 @@ export function CardEditor(props: Props) {
         </Text>
       </View>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        {props.clashes && <ChangedElsewhere to="card" />}
         {props.saveFailed && (
           <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
             Memory Lab couldn’t save this card. Try again.
@@ -162,7 +166,7 @@ export function CardEditor(props: Props) {
             accessibilityLabel="Remove card"
             accessibilityState={{ disabled: props.dictation.listening }}
             disabled={props.dictation.listening}
-            onPress={props.onRemove}
+            onPress={() => props.onRemove?.(kind)}
             style={[
               styles.remove,
               { backgroundColor: colors.dangerTint, borderColor: colors.dangerBorder },
