@@ -81,6 +81,34 @@ describe('a note v2 opens and saves after an edit elsewhere', () => {
   });
 });
 
+// Lists as v1, v2 and the phone saved them, with nested items two spaces in under any marker.
+const savedLists: { name: string; saved: string; shows: string[]; savesAs: string }[] = JSON.parse(
+  readFileSync(resolve(__dirname, '../../../core/fixtures/lists-saved-two-spaces-in/lists.json'), 'utf8'),
+);
+
+// Each block of text, with how many lists deep it is.
+function depths(note: Editor) {
+  const shown: string[] = [];
+  note.state.doc.descendants((block, pos) => {
+    if (!block.isTextblock) return true;
+    const $pos = note.state.doc.resolve(pos);
+    const items = Array.from({ length: $pos.depth + 1 }, (_, depth) => $pos.node(depth)).filter((node) => node.type.name === 'listItem');
+    if (items.length) shown.push(`${items.length}: ${block.textContent}`);
+    return false;
+  });
+  return shown;
+}
+
+describe('a note saved with its nested lists two spaces in', () => {
+  it.each(savedLists)('opens nested, and saves as markdown reads it nested, for $name', ({ saved: before, shows, savesAs }) => {
+    const note = opened(before);
+
+    expect(depths(note)).toEqual(shows);
+    expect(note.getMarkdown()).toBe(savesAs);
+    expect(depths(opened(savesAs))).toEqual(shows);
+  });
+});
+
 describe('a note with backslash escapes', () => {
   it('shows each escaped character without its backslash', () => {
     expect(shownText('2 \\* 3 = 6 in C:\\\\Users, \\# one and \\[x\\](y)')).toEqual(['2 * 3 = 6 in C:\\Users, # one and [x](y)']);
