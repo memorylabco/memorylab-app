@@ -1,8 +1,10 @@
 name: Deploy to production
 
 # Run by hand from the Actions tab, choosing the branch, tag or commit to release:
-#   website      https://www.memorylab.co       (Static Web App memorylab-website-test)
-#   webapp       https://memorylab.co           (Static Web App neuronizeweb, web app v2)
+#   website          https://www.memorylab.co       (Static Web App memorylab-website-test)
+#   webapp           https://memorylab.co           (Static Web App neuronizeweb, web app v2)
+#   webapp-staging   https://staging.memorylab.co   (Static Web App memorylab-webapp-staging, web app v2 on staging's
+#                                                    content API, https://sync.staging.memorylab.co)
 
 on:
   workflow_dispatch:
@@ -13,6 +15,7 @@ on:
         options:
           - website
           - webapp
+          - webapp-staging
         default: website
       ref:
         description: Tag or commit to deploy. Empty deploys the branch chosen above, as it was when the run started
@@ -83,5 +86,22 @@ jobs:
     uses: ./.github/workflows/deploy-webapp.yml
     with:
       sha: ${{ needs.resolve.outputs.sha }}
+      mode: production
+      token_name: AZURE_STATIC_WEB_APPS_API_TOKEN_PURPLE_SMOKE_0A7723100
     secrets:
       azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_PURPLE_SMOKE_0A7723100 }}
+
+  webapp-staging:
+    name: Deploy web app to staging
+    needs: resolve
+    if: inputs.target == 'webapp-staging'
+    concurrency:
+      group: deploy-staging-webapp
+      cancel-in-progress: false
+    uses: ./.github/workflows/deploy-webapp.yml
+    with:
+      sha: ${{ needs.resolve.outputs.sha }}
+      mode: staging
+      token_name: AZURE_STATIC_WEB_APPS_API_TOKEN_STAGING
+    secrets:
+      azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_STAGING }}

@@ -13,4 +13,5 @@ description: "Creating a branch, committing, opening a pull request, or deployin
   close its issue with `Closes memorylabco/mono#<n>`.
 - **Get every pull request check green.**
 - **Release the website and web app v2 with `deploy-production.yml`,** from the
-  Actions tab, choosing the `website` or `webapp` target.
+  Actions tab, choosing the `website` or `webapp` target. `webapp-staging`
+  deploys v2 to staging, built from `ux/webapp-v2/.env.staging`.

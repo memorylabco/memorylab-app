@@ -1,7 +1,7 @@
 name: Deploy web app
 
-# Builds web app v2 at one commit and uploads it to a Static Web App. Deploy to production calls it for each target
-# that serves v2, passing that Static Web App's deployment token.
+# Builds web app v2 at one commit, for one place it's deployed, and uploads it to that place's Static Web App. Deploy to
+# production calls it for each target that serves v2, passing the mode and that Static Web App's deployment token.
 
 on:
   workflow_call:
@@ -10,10 +10,19 @@ on:
         description: Commit to build and deploy
         type: string
         required: true
+      mode:
+        description: The Vite mode to build in, production or staging, which picks the .env file the build reads
+        type: string
+        required: true
+      token_name:
+        description: The name of the secret passed as the deployment token, for the error when it's empty
+        type: string
+        required: true
     secrets:
       azure_static_web_apps_api_token:
         description: The deployment token of the Static Web App to upload to
-        required: true
+        # Not required, so a missing secret reaches the check below, which names it.
+        required: false
 
 permissions:
   contents: read
@@ -23,6 +32,16 @@ jobs:
     name: Build and deploy web app v2
     runs-on: ubuntu-latest
     steps:
+      - name: Check the deployment token is set
+        env:
+          TOKEN: ${{ secrets.azure_static_web_apps_api_token }}
+          TOKEN_NAME: ${{ inputs.token_name }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::The repository secret $TOKEN_NAME is empty or missing. Add the Static Web App's deployment token under Settings, Secrets and variables, Actions."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.sha }}
@@ -35,13 +54,12 @@ jobs:
       - name: Install dependencies
         run: npm ci --workspace=ux/webapp-v2
 
-      # Firebase's settings come from ux/webapp-v2/.env.production.
+      # The content API's address and Firebase's settings come from ux/webapp-v2/.env.<mode>. The build writes
+      # staticwebapp.config.json into dist.
       - name: Build web app v2
-        run: npm run build --workspace=ux/webapp-v2
-
-      # The fallback and headers live beside the app's source, not in public/, so the build leaves them out of dist.
-      - name: Add Static Web Apps config
-        run: cp ux/webapp-v2/staticwebapp.config.json ux/webapp-v2/dist/
+        env:
+          MODE: ${{ inputs.mode }}
+        run: npm run build --workspace=ux/webapp-v2 -- --mode "$MODE"
 
       - name: Deploy
         uses: Azure/static-web-apps-deploy@v1
