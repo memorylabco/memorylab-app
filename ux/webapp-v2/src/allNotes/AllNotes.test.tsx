@@ -211,6 +211,20 @@ describe("All notes' tag filter", () => {
     expect(await within(await table()).findByText('Nothing with #shelved matches “sleep”')).toBeInTheDocument();
   });
 
+  it('tells a tag stored with a space after it from the one without', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    noteAt(app, at(1), { title: 'Plain', tags: ['exam'] });
+    noteAt(app, at(2), { title: 'Spaced', tags: ['exam '] });
+    app.open('/notes');
+
+    await user.click(await filterButton('Filter by tag'));
+    const picker = within(await screen.findByRole('dialog', { name: 'Filter by tag' }));
+    await user.click(picker.getAllByRole('option').find((option) => option.textContent === '#exam 1')!);
+
+    await waitFor(async () => expect(await rowTitles()).toEqual(['Spaced']));
+  });
+
   it('lists a note whose tags another app stored as something else than a list, taking no tag from them', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
