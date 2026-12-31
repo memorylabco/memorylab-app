@@ -1,11 +1,11 @@
-import { fileNewNote, type SuggestedFiling } from '@memorylab/core';
+import { fileNewNote, type SettledFiling, type SuggestedFiling } from '@memorylab/core';
 import { aiMode, getDocument, tags as knownTags, updateDocument, type Database } from '@memorylab/storage';
 
 import { tagsOf } from '../notes/details/fields';
 import { changedSubstantially, noteWords, type NoteText } from './noteWords';
 
 /** What the person decided about a new note's filing while it was open. */
-export type Decided = { deckChosen: boolean; settled: { deckIds: string[]; tags: string[] } };
+export type Decided = { deckChosen: boolean; settled: SettledFiling };
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 

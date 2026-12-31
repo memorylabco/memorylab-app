@@ -11,13 +11,13 @@ const broad = [
 
 export const foldedTag = (tag: string) => tag.trim().toLowerCase();
 
-/** The tag without the case, Latin accents, spaces and punctuation one word can be written with. */
+/** The tag without the case, Latin accents, spaces, hyphens and apostrophes one word can be written with. */
 const letters = (tag: string) =>
   foldedTag(tag)
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .normalize('NFC')
-    .replace(/[\s\-_/.'’#]+/g, '');
+    .replace(/[\s\-_'’]+/g, '');
 
 const isPluralOf = (plural: string, word: string) =>
   word.length >= 3 &&
@@ -46,42 +46,62 @@ function isSpelledAlmostAs(a: string, b: string): boolean {
   );
 }
 
-const isBroad = (tag: string) => tag.split(' ').every((word) => broad.some((other) => isSameWord(word, other)));
+const isNearCopyOf = (a: string, b: string) => isSameWord(a, b) || isSpelledAlmostAs(a, b);
 
-const written = (tag: string) => tag.trim().replace(/^#+/, '').trim().replace(/\s+/g, ' ').toLowerCase();
+const words = (tag: string) => tag.split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => word !== '');
 
-const isUsable = (tag: string) =>
-  letters(tag) !== '' && [...tag].length <= mostCharacters && tag.split(' ').length <= mostWords && !isBroad(tag);
+const isBroad = (tag: string) => words(tag).every((word) => broad.some((other) => isSameWord(word, other)));
+
+const written = (tag: string) =>
+  tag
+    .trim()
+    .replace(/^#+/, '')
+    .replace(/[\s.,:;!?]+$/, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+
+const canBeMade = (tag: string) => [...tag].length <= mostCharacters && words(tag).length <= mostWords && !isBroad(tag);
 
 /**
  * The tags to suggest for a new note: those of the person's that fit it or, when none does, up to two new ones.
- * `decided` holds the tags applied to the note, declined for it or removed from it.
+ * `decided` holds the tags applied to the note, declined for it or removed from it, and `offered` the new tags on offer
+ * when the first of those was decided. Returns the new tags to remember as offered too.
  */
 export function tagsToSuggest({
   suggested,
   knownTags,
   noteTags,
   decided,
+  offered,
 }: {
   suggested: { tags: string[]; newTags: string[] };
   knownTags: string[];
   noteTags: string[];
   decided: string[];
-}): string[] {
+  offered: string[];
+}): { tags: string[]; offered: string[] } {
+  const settled = [...noteTags, ...decided].map(foldedTag);
+  const before = settled.length > 0 ? offered : [];
+
   const fitting = suggested.tags.filter((tag) => knownTags.includes(tag));
-  if (fitting.length > 0) return fitting;
+  if (fitting.length > 0) return { tags: fitting, offered: before };
 
-  const usable = suggested.newTags.map(written).filter(isUsable);
-  // A new tag the note was just given is known too, and must not stand in for the others suggested with it.
-  const others = knownTags.filter((tag) => !noteTags.includes(tag));
-  const owned = usable.flatMap((tag) => others.find((other) => isSameWord(tag, other)) ?? []);
-  if (owned.length > 0) return owned;
+  const named = suggested.newTags.map(written).filter((tag) => words(tag).length > 0);
+  // A new tag the note was just given is known too, and must not stand in for the other offered with it.
+  const others = knownTags.filter((tag) => !before.includes(foldedTag(tag)));
+  const owned = named.flatMap((tag) => others.find((other) => isSameWord(tag, other)) ?? []);
+  if (owned.length > 0) return { tags: owned, offered: before };
 
-  const made = usable
-    .filter((tag) => !others.some((other) => isSpelledAlmostAs(tag, other)))
-    .reduce<string[]>((kept, tag) => (kept.some((other) => isSameWord(tag, other) || isSpelledAlmostAs(tag, other)) ? kept : [...kept, tag]), [])
+  // Any tag but those offered means the person's own tags fit the note, or that they tagged it themselves.
+  if (settled.length > 0) {
+    const onlyOffered = settled.every((tag) => before.includes(tag));
+    return { tags: onlyOffered ? named.filter((tag) => before.includes(tag)) : [], offered: before };
+  }
+
+  const made = named
+    .filter((tag) => canBeMade(tag) && !others.some((other) => isSpelledAlmostAs(tag, other)))
+    .reduce<string[]>((kept, tag) => (kept.some((other) => isNearCopyOf(tag, other)) ? kept : [...kept, tag]), [])
     .slice(0, mostNewTags);
-  const isMade = (tag: string) => made.includes(foldedTag(tag));
-  // Any other tag means the person's own tags fit, or that the note has had its new tags.
-  return [...noteTags, ...decided].every(isMade) ? made : [];
+  return { tags: made, offered: made };
 }

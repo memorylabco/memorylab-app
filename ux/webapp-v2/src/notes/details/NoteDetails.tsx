@@ -1,4 +1,4 @@
-import { fileNewNote, type ContentDocument } from '@memorylab/core';
+import { fileNewNote, nothingSettled, type ContentDocument, type NewNoteFiling, type SettledFiling } from '@memorylab/core';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
@@ -156,10 +156,6 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
   );
 }
 
-type Settled = { deckIds: string[]; tags: string[] };
-
-const none: Settled = { deckIds: [], tags: [] };
-
 /**
  * The deck and tags the AI suggests for a new note, applied under Autopilot and asked about under Copilot. A deck or
  * tag Autopilot applied, or the person declined or removed, is never offered again, nor a deck once the person picks one.
@@ -175,19 +171,12 @@ function useFiling(
 ) {
   const { data: mode } = useQuery('aiMode', userId);
   const [deckChosen, setDeckChosen] = useState(false);
-  const [settled, setSettled] = useState(none);
+  const [settled, setSettled] = useState(nothingSettled);
   // The effect can run again before the state it set is rendered.
   const settledNow = useRef(settled);
-  const settle = (more: Partial<Settled>) => {
-    const { deckIds, tags } = settledNow.current;
-    settledNow.current = { deckIds: [...deckIds, ...(more.deckIds ?? [])], tags: [...tags, ...(more.tags ?? [])] };
-    setSettled(settledNow.current);
-    if (decided) decided.current.settled = settledNow.current;
-  };
-
   const tags = tagsOf(note);
   const suggestedDeck = choices.find((choice) => choice.id !== null && choice.id === shown?.deckId)?.id ?? null;
-  const filing =
+  const filing: NewNoteFiling =
     mode && note && knownTags
       ? fileNewNote({
           mode,
@@ -197,7 +186,18 @@ function useFiling(
           settled,
           knownTags,
         })
-      : { apply: { tags: [] }, ask: { tags: [] } };
+      : { apply: { tags: [] }, ask: { tags: [] }, newTags: settled.newTags };
+
+  const settle = (more: Partial<Pick<SettledFiling, 'deckIds' | 'tags'>>) => {
+    const { deckIds, tags } = settledNow.current;
+    settledNow.current = {
+      deckIds: [...deckIds, ...(more.deckIds ?? [])],
+      tags: [...tags, ...(more.tags ?? [])],
+      newTags: filing.newTags,
+    };
+    setSettled(settledNow.current);
+    if (decided) decided.current.settled = settledNow.current;
+  };
 
   const applying = filing.apply;
   const applyingKey = JSON.stringify(applying);
@@ -221,6 +221,7 @@ function useFiling(
       void change({ topicId: deckId });
     },
     addTag(tag: string) {
+      settle({});
       void change({ tags: withTag(tags, tag) });
     },
   };

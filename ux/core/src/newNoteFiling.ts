@@ -11,13 +11,22 @@ export type SuggestedFiling = Filing & { newTags: string[] };
 export type NewNoteFiling = {
   apply: { deckId?: string; tags: string[] };
   ask: { deckId?: string; tags: string[] };
+  /** The new tags on offer, to keep in `settled` as the person or Autopilot decides on anything. */
+  newTags: string[];
 };
 
 /**
+ * The decks and tags already applied to a new note, declined for it or removed from it, and the new tags that were on
+ * offer as they were.
+ */
+export type SettledFiling = { deckIds: string[]; tags: string[]; newTags: string[] };
+
+export const nothingSettled: SettledFiling = { deckIds: [], tags: [], newTags: [] };
+
+/**
  * What becomes of the deck and tags the AI suggests for a new note: Autopilot applies them and Copilot asks first.
- * `deckChosen` is whether the person picked the note's deck themselves, and `settled` holds the decks and tags already
- * applied, declined or removed from the note, none of which is offered again. A tag not in `knownTags` is offered only
- * as a new one, when none of those fits.
+ * `deckChosen` is whether the person picked the note's deck themselves, and nothing in `settled` is offered again. A tag
+ * not in `knownTags` is offered only as a new one, when none of those fits.
  */
 export function fileNewNote({
   mode,
@@ -31,7 +40,7 @@ export function fileNewNote({
   suggested: SuggestedFiling;
   note: Filing;
   deckChosen: boolean;
-  settled: { deckIds: string[]; tags: string[] };
+  settled: SettledFiling;
   knownTags: string[];
 }): NewNoteFiling {
   const deckId =
@@ -39,12 +48,20 @@ export function fileNewNote({
       ? suggested.deckId
       : undefined;
   const taken = new Set([...note.tags, ...settled.tags].map(foldedTag));
-  const tags = tagsToSuggest({ suggested, knownTags, noteTags: note.tags, decided: settled.tags }).filter((tag) => {
+  const suggestion = tagsToSuggest({
+    suggested,
+    knownTags,
+    noteTags: note.tags,
+    decided: settled.tags,
+    offered: settled.newTags,
+  });
+  const tags = suggestion.tags.filter((tag) => {
     if (taken.has(foldedTag(tag))) return false;
     taken.add(foldedTag(tag));
     return true;
   });
   const offered = { ...(deckId === undefined ? {} : { deckId }), tags };
   const none = { tags: [] };
-  return mode === 'autopilot' ? { apply: offered, ask: none } : { apply: none, ask: offered };
+  const newTags = suggestion.offered;
+  return mode === 'autopilot' ? { apply: offered, ask: none, newTags } : { apply: none, ask: offered, newTags };
 }

@@ -1,4 +1,4 @@
-import type { NoteRef } from '@memorylab/core';
+import { nothingSettled, type NoteRef } from '@memorylab/core';
 import type { RelatedNote } from '@memorylab/storage';
 import { useMemo, useRef, useState } from 'react';
 
@@ -44,7 +44,7 @@ export function useNoteSuggestions({
   const { data: topics } = useQuery('topics', userId);
   const { data: knownTags } = useQuery('tags', userId);
   const { data: mode } = useQuery('aiMode', userId);
-  const decided = useRef<Decided>({ deckChosen: false, settled: { deckIds: [], tags: [] } });
+  const decided = useRef<Decided>({ deckChosen: false, settled: nothingSettled });
 
   const sentDecks = useMemo(
     () =>
