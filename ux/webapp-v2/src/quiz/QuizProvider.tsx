@@ -1,15 +1,18 @@
 import { aiClient, type Ai } from '@memorylab/agent/ai';
 import { writeQuestions, type QuizMaterial, type QuizQuestion, type QuizScope } from '@memorylab/agent/quiz';
-import { createContext, lazy, Suspense, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
+import { useToast } from '../components/Toast';
 import { useStorage } from '../storage/StorageProvider';
 import { textOnScreen } from '../studyAi/onScreen';
+import { fetchedPart } from '../update/fetchedPart';
+import { unfetched } from '../update/unfetched';
 
-const QuizCard = lazy(() => import('./QuizCard').then((module) => ({ default: module.QuizCard })));
-const NoQuiz = lazy(() => import('./QuizCard').then((module) => ({ default: module.NoQuiz })));
+const QuizCard = fetchedPart(() => import('./QuizCard').then((module) => module.QuizCard));
+const NoQuiz = fetchedPart(() => import('./QuizCard').then((module) => module.NoQuiz));
 
 export type StartOptions = {
   /** The Study AI thread that asked for the quiz, which keeps its result. */
@@ -53,6 +56,7 @@ const shownId = (scope: QuizScope) =>
 /** Runs one quiz at a time, in a card over the page. `onOpenThread` opens Study AI on a quiz's thread. */
 export function QuizProvider({ children, onOpenThread }: { children: ReactNode; onOpenThread: (threadId: string) => void }) {
   const storage = useStorage();
+  const toast = useToast();
   const { user } = useAuth();
   const [open, setOpen] = useState<OpenQuiz | null>(null);
   // A start that opened no quiz: on nothing to ask about, or on notes that couldn't be read.
@@ -99,35 +103,39 @@ export function QuizProvider({ children, onOpenThread }: { children: ReactNode; 
     [storage, user],
   );
 
+  // Where a new release took the card away, the notice over the app says so.
+  const notFetched = () => {
+    setUnopened(null);
+    setOpen(null);
+    void unfetched().then((replaced) => !replaced && toast.show({ title: 'The quiz couldn’t load. Check your connection and try again.' }));
+  };
+
   return (
     <QuizContext.Provider value={quiz}>
       {children}
       {unopened && (
-        <Suspense fallback={null}>
-          <NoQuiz failed={unopened.failed} onClose={() => setUnopened(null)} onAgain={() => void quiz.start(unopened.scope)} />
-        </Suspense>
+        <NoQuiz failed={unopened.failed} onClose={() => setUnopened(null)} onAgain={() => void quiz.start(unopened.scope)} onUnfetched={notFetched} />
       )}
       {open && user && (
-        <Suspense fallback={null}>
-          <QuizCard
-            key={open.key}
-            quiz={open}
-            userId={user.id}
-            idToken={user.idToken}
-            onClose={() => setOpen(null)}
-            onAgain={() => void quiz.start(open.scope)}
-            onRetry={() =>
-              void quiz.start(open.scope, {
-                ...(open.threadId ? { threadId: open.threadId } : {}),
-                ...(open.after ? { after: open.after } : {}),
-              })
-            }
-            onAskWhy={(threadId) => {
-              setOpen(null);
-              onOpenThread(threadId);
-            }}
-          />
-        </Suspense>
+        <QuizCard
+          key={open.key}
+          onUnfetched={notFetched}
+          quiz={open}
+          userId={user.id}
+          idToken={user.idToken}
+          onClose={() => setOpen(null)}
+          onAgain={() => void quiz.start(open.scope)}
+          onRetry={() =>
+            void quiz.start(open.scope, {
+              ...(open.threadId ? { threadId: open.threadId } : {}),
+              ...(open.after ? { after: open.after } : {}),
+            })
+          }
+          onAskWhy={(threadId) => {
+            setOpen(null);
+            onOpenThread(threadId);
+          }}
+        />
       )}
     </QuizContext.Provider>
   );

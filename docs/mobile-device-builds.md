@@ -90,7 +90,7 @@ For the store builds, use `--channel production --environment production`.
 
 A build downloads the update the next time it starts, and runs it from the start after that. Close the app fully, by swiping it away, and open it again. Builds made before `expo-updates` was added never check for updates.
 
-**Never go back to an update from before a database migration.** The older code would open a database it doesn't know. Publish a newer update that fixes the fault instead. This lists the migrations added since an older commit:
+**Never go back to an update from before a database migration.** The older code can't open the newer database, so the app shows "Memory Lab needs an update" in place of people's notes until a newer update arrives. An update from before that screen was added opens the database anyway, and can misread or damage it. Publish a newer update that fixes the fault instead. This lists the migrations added since an older commit:
 
 ```
 git log --oneline <older commit>..<commit last published> -- ../storage/drizzle

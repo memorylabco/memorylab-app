@@ -17,6 +17,7 @@ import { useScreenContext, type EarlyQuestion, type ScreenContext } from './scre
 import type { ThreadOutline } from './threads';
 import { ProposedChanges, ReviewedChanges } from './ChangesCard';
 import { useBoxFocus } from './useBoxFocus';
+import { NotFetched } from './StudyAiBoundary';
 import { selectedIn, useStudyAi, type Explaining, type Level, type StudyAi, type Unanswered } from './useStudyAi';
 import './StudyAi.css';
 
@@ -498,9 +499,7 @@ export function StudyAiPanel({ place, online, thread, question, selection, box, 
               </div>
             )}
             {ai.loadFailed && (
-              <p role="alert" className="study-ai-failed">
-                Study AI couldn’t load. Check your connection and open it again.
-              </p>
+              <NotFetched />
             )}
           </>
         )}

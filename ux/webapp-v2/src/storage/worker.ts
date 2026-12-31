@@ -10,7 +10,7 @@ import { createAccountTables, haltAccount, isHalted, removeAccount, resumeAccoun
 import { applyOnce, openAppliedWrites } from './appliedWrites';
 import { reads, unseenWrites, writes } from './calls';
 import type { Broadcast, Call, Reply, SyncSettings, TestAction, ToPage, ToWorker } from './protocol';
-import { fillPool, installPool, openDriver, type WasmDriver } from './wasmDriver';
+import { fillPool, installPool, openDriver, SqliteUnfetched, type WasmDriver } from './wasmDriver';
 
 // One of these runs for each tab. The one holding the database's Web Lock opens the file and answers every tab's calls.
 
@@ -193,6 +193,9 @@ function leaveToLaterRelease(held: Hold) {
 }
 
 /** Opens the database file, once the tab that held it before has let go of it. */
+// Kept across holds, as another tab can take the database before this one's next try.
+let unfetched = false;
+
 async function openFor(held: Hold): Promise<WasmDriver | undefined> {
   clearIdle();
   if (db) return db;
@@ -202,9 +205,15 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
       if (!pool) pool = await installPool(name);
       else await pool.unpauseVfs();
       await fillPool(pool);
+      if (unfetched) post({ kind: 'databaseCode', fetched: true });
+      unfetched = false;
       break;
-    } catch {
-      await delay(Math.min(25 * 2 ** attempt, 500));
+    } catch (error) {
+      if (error instanceof SqliteUnfetched) {
+        post({ kind: 'databaseCode', fetched: false });
+        unfetched = true;
+        await delay(5000);
+      } else await delay(Math.min(25 * 2 ** attempt, 500));
     }
   }
   if (held.lost || !pool) {

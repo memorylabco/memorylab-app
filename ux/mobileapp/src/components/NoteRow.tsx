@@ -5,6 +5,7 @@ import { Text } from '@/components/Text';
 import { matches } from '@/notes/notes';
 import { fonts, useColors } from '@/theme';
 import { cardRow, type Place } from './cardRow';
+import { CheckIcon } from './icons';
 import { stacked, useLargeText } from './largeText';
 
 export type NoteRowData = {
@@ -34,20 +35,36 @@ export function Highlighted({ text, query, lines, style }: { text: string; query
   );
 }
 
-type Props = { note: NoteRowData; place: Place; query?: string; snippetLines?: number };
+type Props = {
+  note: NoteRowData;
+  place: Place;
+  query?: string;
+  snippetLines?: number;
+  onLongPress?(): void;
+  /** Makes the row one to tick, rather than a link to its note. */
+  tick?: { on: boolean; onToggle(): void };
+};
 
-export function NoteRow({ note, place, query = '', snippetLines = 2 }: Props) {
+export function NoteRow({ note, place, query = '', snippetLines = 2, onLongPress, tick }: Props) {
   const colors = useColors();
   const router = useRouter();
   const large = useLargeText();
 
   return (
     <Pressable
-      accessibilityRole="link"
+      accessibilityRole={tick ? 'checkbox' : 'link'}
       accessibilityLabel={note.label ?? note.title}
-      onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
-      style={[styles.row, cardRow(place, colors)]}
+      accessibilityState={tick && { checked: tick.on }}
+      onPress={tick ? tick.onToggle : () => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
+      // Without one, the end of the long press that made the row one to tick would count as a press, and untick it.
+      onLongPress={tick ? tick.onToggle : onLongPress}
+      style={[styles.row, cardRow(place, colors), tick && styles.ticked, tick?.on && { backgroundColor: colors.picked }]}
     >
+      {tick && (
+        <View style={[styles.tick, tick.on ? { backgroundColor: colors.ink } : { borderWidth: 2, borderColor: colors.radio }]}>
+          {tick.on && <CheckIcon color={colors.background} size={14} />}
+        </View>
+      )}
       <View style={[styles.titleLine, large && stacked]}>
         <Highlighted text={note.title} query={query} lines={large ? 3 : 2} style={[styles.title, { color: colors.ink }]} />
         {note.edited && <Text style={[styles.edited, { color: colors.secondary }]}>{note.edited}</Text>}
@@ -65,6 +82,19 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
     gap: 4,
+  },
+  ticked: {
+    paddingLeft: 52,
+  },
+  tick: {
+    position: 'absolute',
+    left: 16,
+    top: 14,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   titleLine: {
     flexDirection: 'row',
