@@ -333,12 +333,15 @@ describe('a note’s title', () => {
     await waitFor(() => expect(app.note('n1')).toMatchObject({ title: 'Verbs and nouns', content: 'To be: ser\n\nestar' }), saved);
   });
 
-  it('keeps the cursor when Enter picks a word from an input method', async () => {
+  it.each([
+    ['most browsers', { isComposing: true }],
+    ['Safari', { isComposing: false, keyCode: 229 }],
+  ])('keeps the cursor when Enter picks a word from an input method, as %s reports it', async (_, reported) => {
     openApp('/notes/n1', aNote('ser'));
     const field = await title();
     await userEvent.setup().click(field);
 
-    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(field, { key: 'Enter', ...reported });
 
     expect(field).toHaveFocus();
   });
