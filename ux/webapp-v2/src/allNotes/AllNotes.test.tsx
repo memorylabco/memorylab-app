@@ -100,6 +100,9 @@ describe('All notes', () => {
     noteAt(app, at(4), { title: 'Unmarked', content: 'snake_case in *a* word' });
     noteAt(app, at(3), { title: 'Cut in an id', content: `${'word '.repeat(45)}[[${id}|Glycolysis]]` });
     noteAt(app, at(2), { title: 'Cut in a name', content: `${'word '.repeat(38)}[[${id}|Glycolysis and the rest of respiration]]` });
+    noteAt(app, at(1), { title: 'Tabled', content: `| War | Note |\n| --- | --- |\n| First | [[${id}\\|Rome]] |` });
+    noteAt(app, new Date(at(1).getTime() - 1), { title: 'Cut in a table', content: `| War | Note |\n| --- | --- |\n| ${'word '.repeat(31)}| [[${id}\\|Rome and the rest of the wars]] |` });
+    noteAt(app, new Date(at(1).getTime() - 2), { title: 'Formulas', content: 'Inline $E = mc^2$ and $\\sqrt{x}$, for $5 to $10' });
     app.open('/notes');
     await table();
 
@@ -107,6 +110,9 @@ describe('All notes', () => {
       screen.getByRole('checkbox', { name: `Select ${title}` }).closest('tr')!.querySelector('.all-notes-snippet')!.textContent;
     expect(preview('Pasted')).toBe('- bullet_b with snake_case # x is a hash 4 = 24 <b>tags</b>');
     expect(preview('Unmarked')).toBe('snake_case in a word');
+    expect(preview('Tabled')).toBe('War Note First Rome');
+    expect(preview('Cut in a table')).toMatch(/^War Note word .*word Rome[a-z ]*$/);
+    expect(preview('Formulas')).toBe('Inline E = mc^2 and \\sqrt{x}, for $5 to $10');
     expect(preview('Cut in an id')).toBe('word '.repeat(45).trim());
     expect(preview('Cut in a name')).toMatch(/word Glyco[a-z ]*$/);
   });

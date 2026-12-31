@@ -248,6 +248,23 @@ describe('search', () => {
     expect(screen.getByLabelText('Title')).toHaveDisplayValue('CAP theorem');
   });
 
+  test('a note with a table or a formula shows as their text, in the search and in All notes', async () => {
+    await seed(
+      note('wars', 'Wars', { content: '| War | Note |\n| --- | --- |\n| Punic | [[n2\\|Rome]] |' }),
+      note('mass', 'Mass', { content: 'Punicum: $E = mc^2$ costs $5' }),
+    );
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    expect(await screen.findByText('War Note Punic Rome')).toBeVisible();
+    expect(screen.getByText('Punicum: E = mc^2 costs $5')).toBeVisible();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Search notes' }));
+    await search('punic');
+
+    expect(await screen.findByText(/^War Note/)).toHaveTextContent('War Note Punic Rome');
+    expect(screen.getByText(/^(?:Punic)?um: E|^Punicum/)).toHaveTextContent('Punicum: E = mc^2 costs $5');
+  });
+
   test('Cancel goes back to where search was opened from', async () => {
     await renderRouter('./src/app', { initialUrl: '/all-notes' });
 
