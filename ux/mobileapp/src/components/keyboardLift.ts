@@ -15,33 +15,41 @@ export function keyboardLift(keyboard: KeyboardMetrics | null, windowHeight: num
   return Math.max(covered - below, 0);
 }
 
-/** Lifts a view's content above the iPhone keyboard as `paddingBottom`. Android resizes the window instead. */
+/** Lifts a view's content above the keyboard as `paddingBottom`. */
 export function useKeyboardLift() {
   const [lift, setLift] = useState(0);
   const measured = useRef({ keyboard: null as KeyboardMetrics | null, container: null as Box | null, view: null as Box | null });
 
   const update = useCallback(() => {
     const { keyboard, container, view } = measured.current;
-    setLift(container && view ? keyboardLift(keyboard, Dimensions.get('window').height, container, view) : 0);
+    if (!container || !view) return setLift(0);
+    if (!keyboard || Platform.OS === 'ios') return setLift(keyboardLift(keyboard, Dimensions.get('window').height, container, view));
+    // The height Android reports leaves out the navigation bar under the keyboard.
+    const covered = { ...keyboard, height: container.height - keyboard.screenY };
+    setLift(keyboardLift(covered, container.height, container, view));
   }, []);
 
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
     let shown = false;
     const show = (event: KeyboardEvent) => {
       shown = true;
       measured.current.keyboard = event.endCoordinates;
       update();
     };
-    const subscriptions = [
-      Keyboard.addListener('keyboardWillShow', show),
-      Keyboard.addListener('keyboardWillChangeFrame', (event) => shown && show(event)),
-      Keyboard.addListener('keyboardWillHide', () => {
-        shown = false;
-        measured.current.keyboard = null;
-        update();
-      }),
-    ];
+    const hide = () => {
+      shown = false;
+      measured.current.keyboard = null;
+      update();
+    };
+    // Android says only once the keyboard has moved.
+    const subscriptions =
+      Platform.OS === 'ios'
+        ? [
+            Keyboard.addListener('keyboardWillShow', show),
+            Keyboard.addListener('keyboardWillChangeFrame', (event) => shown && show(event)),
+            Keyboard.addListener('keyboardWillHide', hide),
+          ]
+        : [Keyboard.addListener('keyboardDidShow', show), Keyboard.addListener('keyboardDidHide', hide)];
     return () => subscriptions.forEach((subscription) => subscription.remove());
   }, [update]);
 

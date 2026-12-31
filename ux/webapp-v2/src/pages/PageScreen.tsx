@@ -1,4 +1,5 @@
 import {
+  months,
   pageContentOf,
   pageContentText,
   pagePlainText,
@@ -18,7 +19,6 @@ import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
 import { CheckIcon, PageIcon, PlusIcon } from '../components/icons';
-import { months } from '../decks/deckRows';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
 import { shortTitle, useToast } from '../components/Toast';
 import { ImagesLeftOut } from '../editor/imagesLeftOut';

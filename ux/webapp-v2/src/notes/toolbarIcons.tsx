@@ -46,6 +46,12 @@ export const NumberedListIcon = () => (
   </Icon>
 );
 
+export const TableIcon = () => (
+  <Icon>
+    <path d="M4 5h16v14H4zM4 10h16M4 14.5h16M12 5v14" />
+  </Icon>
+);
+
 export const CodeIcon = () => (
   <Icon>
     <path d="M8 8l-4 4 4 4M16 8l4 4-4 4" />

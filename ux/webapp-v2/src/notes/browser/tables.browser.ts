@@ -1,0 +1,100 @@
+import { expect, test, type AppTab, type Tabs } from '../../storage/browser/fixtures';
+
+const wars = 'Rome fought.\n\n| War | Years |\n|:--|--:|\n| First | 264 |\n\nCarthage lost.';
+
+async function openNote(tabs: Tabs, content: string) {
+  const seed = await tabs.openApp('/');
+  await seed.holds();
+  await seed.write('createNote', 'alice', 'n1', { title: 'Punic Wars', content, tags: [], topicId: null });
+  await seed.close();
+  const tab = await tabs.openApp('/notes/n1');
+  await tab.holds();
+  const note = tab.page.getByRole('textbox', { name: 'Note' });
+  return { tab, page: tab.page, note };
+}
+
+const saved = async (tab: AppTab) => (await tab.read('getDocument', 'alice', 'n1'))?.content;
+
+test('a table is edited with the keyboard, and the note saves markdown', async ({ tabs }) => {
+  const { tab, page, note } = await openNote(tabs, wars);
+  await expect(note.getByRole('columnheader')).toHaveText(['War', 'Years']);
+
+  await note.getByRole('cell', { name: 'First' }).click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('264-241 BC');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Second');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('218');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Then ');
+
+  await expect
+    .poll(() => saved(tab))
+    .toBe('Rome fought.\n\n| War | Years |\n| :--- | ---: |\n| First | 264-241 BC |\n| Second | 218 |\n\nThen Carthage lost.');
+});
+
+test('the Table menu changes the table and gives the note the caret back', async ({ tabs }) => {
+  const { tab, page, note } = await openNote(tabs, wars);
+  await expect(page.getByRole('button', { name: 'Table', exact: true })).toHaveCount(0);
+
+  await note.getByRole('cell', { name: 'First' }).click();
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Add column right' }).click();
+  await expect(note.getByRole('columnheader')).toHaveCount(3);
+  await expect(note).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Sicily');
+
+  await expect.poll(() => saved(tab)).toBe('Rome fought.\n\n| War |  | Years |\n| :--- | --- | ---: |\n| First | Sicily | 264 |\n\nCarthage lost.');
+  await page.getByRole('button', { name: 'Table', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: 'Delete table' }).press('Enter');
+  await expect.poll(() => saved(tab)).toBe('Rome fought.\n\nCarthage lost.');
+});
+
+test('undo gives a pasted table and an edited cell back as they were', async ({ tabs }) => {
+  const { tab, page, note } = await openNote(tabs, 'Rome fought.');
+  await note.getByText('Rome fought.').click();
+  await page.keyboard.press('ControlOrMeta+ArrowRight');
+  // The browser tells the editor where the caret went in a task of its own.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<table><tr><th>War</th><th>Years</th></tr><tr><td><b>First</b></td><td>264</td></tr></table>');
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+    // Firefox leaves out a clipboard given to the event's constructor.
+    Object.defineProperty(event, 'clipboardData', { value: data });
+    document.querySelector('.ProseMirror')!.dispatchEvent(event);
+  });
+  const table = '| War | Years |\n| --- | --- |\n| **First** | 264 |';
+  await expect.poll(() => saved(tab)).toBe(`Rome fought.\n\n${table}`);
+
+  await note.getByRole('cell', { name: '264' }).click();
+  await page.keyboard.type('!');
+  await expect.poll(() => saved(tab)).toContain('264!');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => saved(tab)).toBe(`Rome fought.\n\n${table}`);
+});
+
+test('cells selected by dragging are cleared together, and the table keeps its shape', async ({ tabs }) => {
+  const { tab, page, note } = await openNote(tabs, '| A | B |\n| --- | --- |\n| one | two |\n| three | four |');
+  await note.getByRole('cell', { name: 'one' }).click();
+  await note.getByRole('cell', { name: 'one' }).hover();
+  await page.mouse.down();
+  await note.getByRole('cell', { name: 'three' }).hover();
+  await page.mouse.up();
+  await expect(note.locator('.selectedCell')).toHaveCount(2);
+  await page.keyboard.press('Backspace');
+
+  await expect.poll(() => saved(tab)).toBe('| A | B |\n| --- | --- |\n|  | two |\n|  | four |');
+});
+
+test('a table wider than the note scrolls by itself', async ({ tabs }) => {
+  const cells = (text: string) => `| ${Array.from({ length: 12 }, (_, at) => `${text} ${at}`).join(' | ')} |`;
+  const { page, note } = await openNote(tabs, `${cells('Column')}\n${`| ${Array(12).fill('---').join(' | ')} |`}\n${cells('Cell')}`);
+  await expect(note.getByRole('table')).toBeVisible();
+  const box = note.locator('.note-table');
+  expect(await box.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

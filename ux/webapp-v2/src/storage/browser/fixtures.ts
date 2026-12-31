@@ -131,6 +131,8 @@ type OpenOptions = {
   syncEveryMs?: number;
   /** How long a sign-out waits for a request already sent. */
   lastRequestWaitMs?: number;
+  /** How long a request goes unanswered before sync gives up on it. */
+  requestWaitMs?: number;
 };
 
 type Fixtures = {
@@ -156,6 +158,7 @@ type Fixtures = {
         token?: string;
         syncEveryMs?: number;
         lastRequestWaitMs?: number;
+        requestWaitMs?: number;
         /** How long syncing fails before the top bar says so. */
         failingAfterMs?: number;
       },
@@ -190,7 +193,7 @@ export const test = base.extend<Fixtures>({
     const name = `test-${testInfo.testId}-${Date.now()}`;
     await use({
       name,
-      async open({ hidden = false, user, token, syncEveryMs, lastRequestWaitMs } = {}) {
+      async open({ hidden = false, user, token, syncEveryMs, lastRequestWaitMs, requestWaitMs } = {}) {
         const page = await context.newPage();
         const query = new URLSearchParams({ db: name, ...(user ? { user } : {}) });
         if (hidden) query.set('hidden', '');
@@ -200,11 +203,12 @@ export const test = base.extend<Fixtures>({
         }
         if (syncEveryMs) query.set('syncEveryMs', String(syncEveryMs));
         if (lastRequestWaitMs) query.set('lastRequestWaitMs', String(lastRequestWaitMs));
+        if (requestWaitMs) query.set('requestWaitMs', String(requestWaitMs));
         await page.goto(`/src/storage/harness/harness.html?${query}`);
         await page.waitForFunction(() => 'harness' in window);
         return tabOf(page);
       },
-      async openApp(path, { hidden = false, onboarding = false, user, draftsFull = false, token, syncEveryMs, lastRequestWaitMs, failingAfterMs } = {}) {
+      async openApp(path, { hidden = false, onboarding = false, user, draftsFull = false, token, syncEveryMs, lastRequestWaitMs, requestWaitMs, failingAfterMs } = {}) {
         const page = await context.newPage();
         if (draftsFull) await page.addInitScript(fillDrafts);
         const query = new URLSearchParams({ db: name, path, ...(user ? { user } : {}) });
@@ -216,6 +220,7 @@ export const test = base.extend<Fixtures>({
         }
         if (syncEveryMs) query.set('syncEveryMs', String(syncEveryMs));
         if (lastRequestWaitMs) query.set('lastRequestWaitMs', String(lastRequestWaitMs));
+        if (requestWaitMs) query.set('requestWaitMs', String(requestWaitMs));
         if (failingAfterMs) query.set('failingAfterMs', String(failingAfterMs));
         await page.goto(`/src/storage/harness/app.html?${query}`);
         await page.waitForFunction(() => 'app' in window);

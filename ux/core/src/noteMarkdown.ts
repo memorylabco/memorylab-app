@@ -104,7 +104,7 @@ function withoutTrailingEmptyParagraphs(doc: NoteNode): NoteNode {
  * markdown would otherwise read it as formatting.
  */
 export function writeNoteMarkdown(shown: NoteNode, codec: NoteMarkdownCodec): string {
-  const doc = withoutTrailingEmptyParagraphs(shown);
+  const doc = withTablesAsRead(withoutTrailingEmptyParagraphs(shown), codec);
   const wanted = blocks(doc);
   const escaping = new Map<NoteNode, Escaping>();
 
@@ -119,6 +119,56 @@ export function writeNoteMarkdown(shown: NoteNode, codec: NoteMarkdownCodec): st
     if (raised.length === 0) return markdown;
     for (const node of raised) escaping.set(node, ((escaping.get(node) ?? 0) + 1) as Escaping);
   }
+}
+
+// What a reader sees of a drawn table: each cell's text with formatting, and how its columns are aligned.
+const tableKey = (table: NoteNode | undefined) =>
+  JSON.stringify((table?.content ?? []).map((row) => (row.content ?? []).map((cell) => [cell.attrs?.align ?? null, inlineKey(cell.content?.[0]?.content)])));
+
+const textOf = (node: NoteNode): string => node.text ?? (node.content ?? []).map(textOf).join('');
+
+// The addresses a note gives below its text, which a link in a table can go by.
+const addressesIn = (node: NoteNode): string[] =>
+  node.type === 'markdownSource' ? [textOf(node)].filter((text) => /^\[[^\]]+\]:/.test(text)) : (node.content ?? []).flatMap(addressesIn);
+
+// Marks each drawn table that still says what its markdown does, to be written as it was.
+function withTablesAsRead(doc: NoteNode, codec: NoteMarkdownCodec): NoteNode {
+  const addresses = addressesIn(doc);
+  const marked = (node: NoteNode): NoteNode => {
+    if (node.type !== 'table') return node.content ? { ...node, content: node.content.map(marked) } : node;
+    const { source } = node.attrs ?? {};
+    if (typeof source !== 'string' || tableKey(codec.read([source, ...addresses].join('\n\n')).content?.[0]) !== tableKey(node)) return node;
+    return { ...node, attrs: { ...node.attrs, asRead: true } };
+  };
+  return marked(doc);
+}
+
+type Align = 'left' | 'center' | 'right' | null;
+
+/** A table's cells, each as markdown, as a markdown table. The first row is its header, whose alignment its columns take. */
+export function writeTable(rows: { text: string; align: Align }[][]): string {
+  const width = Math.max(1, ...rows.map((row) => row.length));
+  // A bar ends a cell unless an odd number of backslashes comes before it.
+  const cell = (text = '') => text.replace(/\s*\n\s*/g, ' ').trim().replace(/(\\*)\|/g, (bar, before: string) => (before.length % 2 ? bar : `${before}\\|`));
+  const line = (cells: string[]) => `| ${cells.join(' | ')} |`;
+  const columns = Array.from({ length: width }, (_, column) => column);
+  const written = rows.map((row) => line(columns.map((column) => cell(row[column]?.text))));
+  const rule = { left: ':---', center: ':---:', right: '---:' };
+  const delimiter = line(columns.map((column) => rule[rows[0]?.[column]?.align as keyof typeof rule] ?? '---'));
+  return [written[0] ?? line(columns.map(() => '')), delimiter, ...written.slice(1)].join('\n');
+}
+
+// Not an address between angle brackets, nor a sign.
+const TAG = /(?:^|[^\\])<\/?[a-z][a-z\d-]*(?:\s[^<>]*)?\/?>/i;
+
+/**
+ * Whether an editor can draw a markdown table and lose nothing: markdown drops a cell past the header's last, and a
+ * tag in a cell, such as a line break or a list, needs more than the one line of text a drawn cell holds.
+ */
+export function canDrawTable(markdown: string): boolean {
+  const [header = '', , ...rows] = markdown.split('\n').map((line) => line.trim());
+  const width = cells(header).length;
+  return rows.every((row) => cells(row).length <= width) && ![header, ...rows].some((row) => cells(row).some((cell) => TAG.test(cell)));
 }
 
 /** A table's rows of cell text as a markdown table, with its first row as the header. */
@@ -152,7 +202,7 @@ export function followsBlankLine(item: NoteNode, index: number): boolean {
   const above = rest[index - 2];
   if (block?.type === 'paragraph' || above?.type === 'orderedList') return true;
   // A blank line after the marker alone ends the item.
-  if (block?.type === 'markdownSource') return above !== undefined || !isEmptyParagraph(opening);
+  if (block?.type === 'markdownSource' || block?.type === 'table') return above !== undefined || !isEmptyParagraph(opening);
   // Only a list numbered from 1 can break into a paragraph, unless it is the item's first.
   return block?.type === 'orderedList' && above !== undefined && (block.attrs?.start ?? 1) !== 1;
 }
@@ -163,8 +213,20 @@ export type MarkdownToken = { type?: string; raw?: string; tokens?: MarkdownToke
 type Lexer = { inlineTokens: (src: string) => MarkdownToken[]; blockTokens: (src: string) => MarkdownToken[] };
 type Tokenize = (src: string, tokens: MarkdownToken[], lexer: Lexer) => MarkdownToken | undefined;
 
-// An escaped pipe is part of a cell's text.
-const cells = (line: string) => line.replace(/\\\|/g, '').replace(/^\|/, '').replace(/\|$/, '').split('|');
+// A bar is part of a cell's text only after an odd number of backslashes.
+function cells(row: string): string[] {
+  const line = row.trim();
+  const found = [''];
+  let escaped = false;
+  for (const character of line) {
+    if (character === '|' && !escaped) found.push('');
+    else found[found.length - 1] += character;
+    escaped = character === '\\' && !escaped;
+  }
+  if (found.length > 1 && !found[0]!.trim()) found.shift();
+  if (found.length > 1 && !found[found.length - 1]!.trim()) found.pop();
+  return found;
+}
 const DELIMITER_CELL = /^[ \t]*:?-+:?[ \t]*$/;
 
 function startsTable(header = '', delimiter = '') {
@@ -190,16 +252,7 @@ export const tableCells = (table: string): string[][] =>
   table
     .split('\n')
     .filter((_, row) => row !== 1)
-    .map((row) =>
-      row
-        .trim()
-        // An escaped bar is part of a cell.
-        .replace(/\\\|/g, '\u0000')
-        .replace(/^\|/, '')
-        .replace(/\|$/, '')
-        .split('|')
-        .map((cell) => cell.replace(/\u0000/g, '|').trim()),
-    );
+    .map((row) => cells(row).map((cell) => cell.replace(/\\\|/g, '|').trim()));
 
 const NUMBER = /^\d+\.\s+/;
 // Two spaces would put the number in a bullet above it.

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DashIcon, FolderIcon, PlusIcon, SearchIcon } from '@/components/icons';
@@ -55,7 +55,7 @@ export function TopicPicker({ current, deck, onPick, onCancel }: Props) {
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={[styles.screen, { backgroundColor: colors.background }]}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
+      <KeyboardAvoidingView behavior="padding" style={styles.screen}>
         <View style={[styles.header, { backgroundColor: colors.card, borderBottomColor: colors.divider }]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onCancel} style={styles.headerSide}>
             <Text {...barText} style={[styles.cancel, { color: colors.ink }]}>Cancel</Text>

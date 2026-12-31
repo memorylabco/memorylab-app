@@ -3,6 +3,8 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { useRouter } from 'expo-router';
+
 import { useAuth } from '@/auth/AuthProvider';
 import { CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
@@ -11,9 +13,11 @@ import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
-import { fileNewNote, nothingSettled, type NewNoteFiling, type NoteText, type SettledFiling } from '@memorylab/core';
+import { fileNewNote, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText, type SettledFiling } from '@memorylab/core';
 import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
-import { useContent, useWrite } from '@/storage/useContent';
+import { linkTarget } from '@/notes/linkTarget';
+import { appDatabase } from '@/storage/appDatabase';
+import { useContent, useUserId, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
@@ -41,6 +45,7 @@ import { linkedNotes } from './linkSuggestions';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
 import { useAiGate, useAskOnPause, type Left } from './useAskOnPause';
+import { TitleField } from './TitleField';
 import { useCardDictation } from './useDictation';
 import { useLinkSuggestions } from './useLinkSuggestions';
 
@@ -126,6 +131,8 @@ type Props = {
   footer?: ReactNode;
   /** Files a new note in a deck and tags it as the AI suggests while online, asking first under Copilot, suggests links, and says when AI is off. */
   suggestions?: boolean;
+  /** Leaves links to other notes as text, as where the form covers the screen a note would open on. */
+  linksAsText?: boolean;
 };
 
 /** The note form capture opens, and an opened note is edited in. */
@@ -144,11 +151,14 @@ export function NoteForm({
   saveDisabled = false,
   footer,
   suggestions = false,
+  linksAsText = false,
 }: Props) {
   const colors = useColors();
   const large = useLargeText();
   const auth = useAuth();
   const write = useWrite();
+  const router = useRouter();
+  const userId = useUserId();
   const editor = useRef<NoteEditorHandle>(null);
   const aboveKeyboard = useKeyboardLift();
   const left = useWritingLeft<FormWriting>(place);
@@ -178,6 +188,7 @@ export function NoteForm({
   const [cardClashes, setCardClashes] = useState(opened.cardClashes);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [deadLink, setDeadLink] = useState<string | null>(null);
 
   const { dictation, onDictationTarget } = useCardDictation((text) => editor.current?.insertDictation(text));
 
@@ -298,6 +309,20 @@ export function NoteForm({
     setSaving(false);
   };
 
+  const openLink = (link: NoteRef) => {
+    if (link.id === noteId) return;
+    const target = linkTarget(appDatabase(), userId, link.id);
+    if (typeof target === 'string') {
+      setDeadLink(`“${link.title}” ${target === 'archived' ? 'is archived.' : 'was deleted, or isn’t on this phone yet.'}`);
+      return;
+    }
+    setDeadLink(null);
+    // Dictation still starting has to be stopped too, or it would write in this note from the one opened.
+    dictation.stop();
+    editor.current?.blur();
+    router.push({ pathname: '/note/[id]', params: { id: target.id } });
+  };
+
   const missing = (['flashcard', 'cloze'] as const).filter((kind) => !draft[kind]);
   const cardKinds = (['flashcard', 'cloze'] as const).filter(
     (kind) =>
@@ -416,17 +441,15 @@ export function NoteForm({
               </View>
             )}
 
-            <TextField
-              accessibilityLabel="Title"
-              placeholder="Title"
-              placeholderTextColor={colors.secondary}
-              value={draft.title}
-              onChangeText={(title) => update({ title })}
-              style={[styles.title, { color: colors.ink }]}
-            />
+            <TitleField value={draft.title} onChangeText={(title) => update({ title })} onNext={() => editor.current?.focus()} />
 
             <View style={styles.editor}>
-              <NoteEditor ref={editor} markdown={opened.draft.content} onChange={(content) => update({ content })} />
+              <NoteEditor
+                ref={editor}
+                markdown={opened.draft.content}
+                onChange={(content) => update({ content })}
+                onOpenLink={linksAsText ? undefined : ({ noteId: id, title }) => openLink({ id, title })}
+              />
             </View>
 
             <View style={[styles.section, { borderColor: colors.border }]}>
@@ -495,15 +518,17 @@ export function NoteForm({
                 <Text style={[styles.label, { color: colors.secondary }]}>Linked notes</Text>
                 <View style={styles.chips}>
                   {linked.map((note) => (
-                    <View
+                    <Pressable
                       key={note.id}
-                      accessible
+                      accessibilityRole={linksAsText ? undefined : 'link'}
+                      disabled={linksAsText}
                       accessibilityLabel={`Linked to ${note.title}`}
+                      onPress={() => openLink(note)}
                       style={[styles.linked, { backgroundColor: colors.chip }]}
                     >
                       <LinkIcon color={colors.ink} />
                       <Text style={[styles.chipText, { color: colors.ink }]}>{note.title}</Text>
-                    </View>
+                    </Pressable>
                   ))}
                   {unlinked.map((note) => (
                     <PillButton
@@ -545,6 +570,16 @@ export function NoteForm({
             {footer}
           </ScrollView>
 
+          {deadLink && (
+            <View style={[styles.deadLink, { backgroundColor: colors.accentTint }]}>
+              <Text accessibilityRole="alert" style={[styles.deadLinkText, { color: colors.onAccentTint }]}>
+                {deadLink}
+              </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={12} onPress={() => setDeadLink(null)}>
+                <CloseIcon color={colors.onAccentTint} size={18} />
+              </Pressable>
+            </View>
+          )}
           <DictationBar dictation={card === null ? dictation : { ...dictation, problem: null, listening: false }} />
           <NoteToolbar editor={editor} dictation={dictation} />
         </View>
@@ -685,6 +720,21 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 14,
   },
+  deadLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    marginHorizontal: 12,
+    marginBottom: 8,
+    borderRadius: 12,
+  },
+  deadLinkText: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+  },
   offline: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -776,11 +826,6 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: fonts.bodySemiBold,
     fontSize: 13,
-  },
-  title: {
-    fontFamily: fonts.display,
-    fontSize: 26,
-    padding: 0,
   },
   editor: {
     height: 240,
