@@ -430,6 +430,34 @@ test.each(['before', 'after'])('a version in conflict in one tab is named though
   expect(rows()).toEqual(['krebsYour changes to the note']);
 });
 
+test('draft notes sent to be saved count only while they aren’t stored', async () => {
+  const app = await allSent();
+  const draft = (id: string) => ({ id, title: id, content: 'x', submitted: true });
+  await act(() => app.storage.write('saveExtractedNotes', app.userId, 'week', [{ id: 'd1', title: 'd1', content: 'x' }, { id: 'd2', title: 'd2', content: 'x' }]));
+  await app.send('d1');
+  await app.send('d2');
+  await act(() => app.storage.write('deleteDocument', app.userId, 'd2'));
+  keepForm(app.userId, 'week', 'extracted-notes', { from: 'page', drafts: [draft('d1'), draft('d2'), draft('d3')] });
+
+  await app.user.click(signOutButton());
+
+  await warned('1 thing you wrote isn’t saved');
+  expect(rows()).toEqual(['Week 31 draft note']);
+});
+
+test('draft notes all stored since they were sent to be saved stop nothing', async () => {
+  const app = await allSent();
+  await act(() => app.storage.write('saveExtractedNotes', app.userId, 'week', [{ id: 'd1', title: 'd1', content: 'x' }]));
+  await app.send('d1');
+  keepForm(app.userId, 'week', 'extracted-notes', { from: 'page', drafts: [{ id: 'd1', title: 'd1', content: 'x', submitted: true }] });
+  const seen = watchForWarning();
+
+  await app.user.click(signOutButton());
+
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(seen.ever).toBe(false);
+});
+
 test('a draft whose text is stored and an empty card stop nothing', async () => {
   const app = await allSent();
   writeDraft(app.userId, 'krebs', mine('krebs', { text: { title: 'krebs', content: 'ser' } }));

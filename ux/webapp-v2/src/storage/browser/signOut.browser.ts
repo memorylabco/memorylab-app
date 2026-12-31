@@ -378,3 +378,37 @@ test('a version of a note in conflict stops Sign out, which leads back to it, an
   await expect.poll(() => b.path()).toBe('/login');
   expect(await b.drafts()).toEqual([]);
 });
+
+test('what another open tab holds unsaved is named as in that tab, where alone it can be saved', async ({ tabs }) => {
+  const a = await signedIn(tabs, '/notes/n1');
+  await a.write('createNote', 'alice', 'n1', verbs);
+  await expect(a.editor).toHaveText('ser');
+  const b = await tabs.openApp('/notes/n1', { hidden: true, token: 'token-b' });
+  await expect(b.editor).toHaveText('ser');
+  await b.page.getByRole('button', { name: 'Add flashcard' }).click();
+  await b.page.getByRole('textbox', { name: 'Front' }).fill('Which verb?');
+  await b.test('freeze');
+  await typeAtEnd(b, ' o estar');
+  await typeAtEnd(a, ' y haber');
+  await expect(a.status).toHaveText('Saved');
+  await b.test('thaw');
+  await expect(b.page.getByRole('alert')).toContainText('This note was changed somewhere else while you were editing it.');
+  await expect.poll(() => a.unsent()).toBe(0);
+
+  await a.page.getByRole('link', { name: 'Profile and settings' }).click();
+  await a.page.getByRole('button', { name: 'Sign out', exact: true }).click();
+
+  const warning = a.page.getByRole('alertdialog', { name: '2 things you wrote aren’t saved' });
+  await expect(warning).toContainText('Signing out deletes them. To keep them, save them in the tab they’re open in.');
+  await expect(warning.getByRole('listitem')).toHaveText(['VerbsYour changes to the note, in another tab', 'VerbsA flashcard, in another tab']);
+  await expect(warning.getByRole('link')).toHaveCount(0);
+  await expect(warning.getByRole('button')).toHaveText(['Cancel', 'Sign out anyway']);
+
+  await b.close();
+  await warning.getByRole('button', { name: 'Cancel' }).click();
+  await a.page.getByRole('button', { name: 'Sign out', exact: true }).click();
+
+  await warning.getByRole('link', { name: 'Verbs' }).first().click();
+  await expect(a.page.getByRole('button', { name: 'Keep my version' })).toBeVisible();
+  await expect(a.page.getByRole('textbox', { name: 'Front' })).toHaveValue('Which verb?');
+});
