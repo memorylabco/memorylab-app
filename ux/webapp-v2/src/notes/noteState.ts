@@ -2,7 +2,7 @@ import { noteMergedInto, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { and, eq } from 'drizzle-orm';
 
-export type NoteState = { state: 'here' } | { state: 'merged'; into: string } | { state: 'deleted' } | { state: 'missing' };
+export type NoteState = 'here' | 'merged' | 'deleted' | 'missing';
 
 /** Whether storage holds a note, and if not, what became of it. */
 export function noteState(db: Database, userId: string, noteId: string): NoteState {
@@ -11,8 +11,7 @@ export function noteState(db: Database, userId: string, noteId: string): NoteSta
     .from(content)
     .where(and(eq(content.userId, userId), eq(content.id, noteId)))
     .get();
-  if (!row) return { state: 'missing' };
-  if (!row.deleted) return { state: 'here' };
-  const into = noteMergedInto(db, userId, noteId);
-  return into ? { state: 'merged', into } : { state: 'deleted' };
+  if (!row) return 'missing';
+  if (!row.deleted) return 'here';
+  return noteMergedInto(db, userId, noteId) ? 'merged' : 'deleted';
 }
