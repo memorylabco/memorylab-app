@@ -1,4 +1,4 @@
-import type { Ai } from './ai';
+import type { Ai, ApiFetch } from './ai';
 import type { AgentStorage } from './storage';
 
 export type { AgentStorage } from './storage';
@@ -8,6 +8,7 @@ export type AgentContext = {
   /** The signed-in user's id, or null once they have signed out. */
   userId(): string | null;
   ai: Ai;
+  api: ApiFetch;
 };
 
 export class NoteNotFoundError extends Error {

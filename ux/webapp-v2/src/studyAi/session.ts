@@ -8,9 +8,10 @@ export type SessionOptions = { storage: AgentStorage; userId: string; baseUrl: s
 
 /** The Study AI for the signed-in user, loaded only once the panel opens: LangChain is most of the app's JavaScript. */
 export function startSession({ storage, userId, baseUrl, idToken }: SessionOptions) {
-  const ai = aiClient(authorisedFetch(baseUrl, idToken));
+  const api = authorisedFetch(baseUrl, idToken);
+  const ai = aiClient(api);
   // A change the model proposed with no card for it could not be reviewed.
-  const agent = createStudyAgent({ storage, userId: () => userId, ai }, { writes: Object.keys(changeLines) });
+  const agent = createStudyAgent({ storage, userId: () => userId, ai, api }, { writes: Object.keys(changeLines) });
   return { agent, title: (message: string) => threadTitle(ai, message) };
 }
 

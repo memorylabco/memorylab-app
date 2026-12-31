@@ -45,7 +45,7 @@ async function threadDraftedOnThePhone() {
   const phoneAi = fakeAiEndpoint('https://phone.test/api', 'phone-token');
   const send = (path: string, init: RequestInit) =>
     phoneAi.fetch(`https://phone.test/api${path}`, { ...init, headers: { ...(init.headers as Record<string, string>), 'X-USER-AUTH': 'phone-token' } });
-  const agent = createStudyAgent({ storage, userId: () => userId, ai: aiClient(send) }, { drafting: true });
+  const agent = createStudyAgent({ storage, userId: () => userId, ai: aiClient(send), api: send }, { drafting: true });
   const threadId = await agent.createThread('Ubiquitous');
   const draft = { title: 'Ubiquitous', content: 'Found everywhere.', flashcard: { front: 'Ubiquitous?', back: 'Found everywhere', hint: '' } };
   phoneAi.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'draft_note', arguments: JSON.stringify(draft) }] }));
