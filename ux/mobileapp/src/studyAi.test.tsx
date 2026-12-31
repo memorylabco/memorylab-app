@@ -240,7 +240,7 @@ test('+ pressed twice while the phone says whether it is online opens one screen
   expect(screen).toHavePathname('/decks');
 });
 
-test('offline, + opens the note form, saying AI drafting is off', async () => {
+test('offline, + opens the note form, saying AI suggestions are off', async () => {
   setOffline(true);
   await render('/');
   await act(async () => {});

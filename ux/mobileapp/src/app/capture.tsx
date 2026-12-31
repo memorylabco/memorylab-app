@@ -19,7 +19,6 @@ export default function CaptureScreen() {
       heading="New note"
       noteId={id}
       initial={emptyDraft}
-      drafts
       suggestions
       decks={stored.decks}
       knownTags={stored.tags}
