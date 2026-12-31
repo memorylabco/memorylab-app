@@ -198,14 +198,26 @@ export function NoteForm({
   const [saveFailed, setSaveFailed] = useState(false);
   const [deadLink, setDeadLink] = useState<string | null>(null);
 
-  const { dictation, onDictationTarget } = useCardDictation((text) => editor.current?.insertDictation(text));
+  // Whether the editor holds dictated words it hasn't told the form of.
+  const untold = useRef(false);
+  const { dictation, onDictationTarget } = useCardDictation((text) => {
+    untold.current = true;
+    editor.current?.insertDictation(text);
+  });
+  const [taken, setTaken] = useState<{ kept(): void } | null>(null);
 
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
   useShownOnScreen(noteId, async () => {
     await dictation.finish();
+    const tooLong = new Promise<undefined>((resolve) => setTimeout(resolve, LONGEST_READ));
     // The editor tells the form of its text a moment after it changes.
-    const content = await Promise.race([editor.current?.getMarkdown(), new Promise<undefined>((resolve) => setTimeout(resolve, LONGEST_READ))]);
+    const content = await Promise.race([editor.current?.getMarkdown(), tooLong]);
+    // The form can open again right after this, with only what is kept on the phone.
+    if (untold.current && content !== undefined) {
+      update({ content });
+      await Promise.race([new Promise<void>((kept) => setTaken({ kept })), tooLong]);
+    }
     return { title: latestDraft.current.title, content: content ?? latestDraft.current.content };
   });
 
@@ -237,6 +249,8 @@ export function NoteForm({
       if (dictation.listening) dictation.stop();
     },
   });
+  // After the effect that keeps the writing.
+  useEffect(() => taken?.kept(), [taken]);
   const close = () => unsaved.close(onClose);
   useImperativeHandle(ref, () => ({ close }));
   const closeCard = () => {
@@ -473,7 +487,10 @@ export function NoteForm({
               <NoteEditor
                 ref={editor}
                 markdown={opened.draft.content}
-                onChange={(content) => update({ content })}
+                onChange={(content) => {
+                  untold.current = false;
+                  update({ content });
+                }}
                 onFormats={setFormats}
                 onOpenLink={linksAsText ? undefined : ({ noteId: id, title }) => openLink({ id, title })}
               />

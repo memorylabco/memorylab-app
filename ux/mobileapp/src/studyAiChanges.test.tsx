@@ -396,7 +396,10 @@ describe('changes to the note Study AI was opened from', () => {
     let end = () => {};
     speech.endHeld = new Promise((resolve) => (end = resolve));
     await act(async () => router.push('/note/n-naps'));
-    await editorPage();
+    // A phone's editor takes a moment to answer.
+    const bridge = (await editorPage()).ReactNativeWebView!;
+    const answer = bridge.postMessage;
+    bridge.postMessage = (data) => void setTimeout(() => answer(data), 50);
     await press('Dictate');
     await waitFor(() => expect(speech.listening).toBe(true));
     await act(async () => speech.say('Twenty minutes.', false));

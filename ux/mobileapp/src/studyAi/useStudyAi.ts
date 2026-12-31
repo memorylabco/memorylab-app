@@ -13,7 +13,7 @@ import { covered } from '@/quiz/covered';
 import { appDatabase } from '@/storage/appDatabase';
 import { noteDraftOf, withMarks } from './draftNotes';
 import { readOpenDocument } from './openDocument';
-import { shownOnScreen } from './onScreen';
+import { formsSettled } from './onScreen';
 import { followEnd } from './runs';
 import type { StudyAiSession } from './session';
 
@@ -181,8 +181,7 @@ export function useStudyAi(
   function resume(waiting: Stop, value: unknown, text: string) {
     if (!session || !threadId || inFlight.current) return false;
     start(null, text, async (callbacks) => {
-      // Applying changes opens the note's form again, which must have the last words dictated into it by then.
-      if (over?.contentType === 'note') await shownOnScreen(over.id)?.catch(() => {});
+      await formsSettled();
       if (!open.current) return;
       await session.agent.resume(threadId, value, { ...callbacks, question: waiting });
     });
@@ -194,13 +193,16 @@ export function useStudyAi(
     return applied?.userId === userId ? applied.undo : undefined;
   };
 
-  function undo(batch: string) {
+  async function undo(batch: string) {
     const applied = batches.get(batch);
-    if (!session || applied?.userId !== userId || applied?.undo.status === 'undone') return;
+    if (!session || !applied || applied.userId !== userId || applied.undo.status === 'undoing' || applied.undo.status === 'undone') return;
+    applied.undo = { status: 'undoing' };
+    batchesChanged();
+    await formsSettled();
     try {
-      applied!.undo = { status: 'undone', ...session.undoChanges(applied!.changes) };
+      applied.undo = { status: 'undone', ...session.undoChanges(applied.changes) };
     } catch {
-      applied!.undo = { status: 'failed' };
+      applied.undo = { status: 'failed' };
     }
     batchesChanged();
   }

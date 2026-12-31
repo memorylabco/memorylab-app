@@ -346,7 +346,7 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
         const index = turn.last;
         if ('results' in turn) {
           const batch = turn.results.find((result) => result.batch)?.batch;
-          return <ReviewedChanges key={index} results={turn.results} undo={ai.undoState(batch)} onUndo={() => batch && ai.undo(batch)} />;
+          return <ReviewedChanges key={index} results={turn.results} undo={ai.undoState(batch)} onUndo={() => void (batch && ai.undo(batch))} />;
         }
         const { message } = turn;
         if (message.role !== 'assistant') return <Said key={index} message={message} />;
