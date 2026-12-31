@@ -5,6 +5,7 @@ import { aiMode, changeAiMode } from './aiMode';
 import { connections, noteConnections, removeConnection, saveConnection } from './connections';
 import { allNotes, createNote, documentsToPush, editNote, recordReviewDay, reviewDates } from './content';
 import type { Database } from './database';
+import { onboardingCompleted, skipOnboarding } from './onboarding';
 import { openDatabase } from './test/nodeDatabase';
 import { syncContent } from './sync';
 
@@ -188,4 +189,22 @@ test('a mode chosen on a second client before its first sync wins over a new acc
   expect(aiMode(first, userId)).toBe('copilot');
   expect(aiMode(second, userId)).toBe('copilot');
   expect(documentsToPush(second, userId)).toEqual([]);
+});
+
+test('onboarding skipped on one client reads as completed on a second, which keeps the mode chosen there', async () => {
+  const first = await phone();
+  const second = await phone();
+  await sync(first);
+  await sync(second);
+  changeAiMode(second, userId, 'copilot');
+  await sync(second);
+  await sync(first);
+
+  skipOnboarding(first, userId);
+  await sync(first);
+  await sync(second);
+
+  expect(onboardingCompleted(second, userId)).toBe(true);
+  expect(aiMode(second, userId)).toBe('copilot');
+  expect(documentsToPush(first, userId)).toEqual([]);
 });
