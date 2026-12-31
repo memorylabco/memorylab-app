@@ -4,7 +4,7 @@ import { Button } from '../components/Button';
 import { useAuth } from './AuthProvider';
 import { providerName, sendEmailLink, type Provider } from './contentApi';
 import { isUsedOrExpired, pageParams, providerReturn, signInWithEmailLink, startProvider } from './flows';
-import { forgetReturn, pendingEmail, rememberReturn, returnPath } from './remembered';
+import { accountDeleted, forgetReturn, pendingEmail, rememberReturn, returnPath } from './remembered';
 import type { ReturnState } from './RequireSignIn';
 import { errorCode } from './services';
 import { AuthLayout, ClockIcon, couldntSend, EmailForm, ErrorMessage, LinkSent, Notice, ProviderButton, Working } from './SignInParts';
@@ -51,6 +51,8 @@ export function SignIn() {
     link || window.location.hash.includes('customToken') ? { name: 'completing' } : { name: 'start' },
   );
   const [error, setError] = useState<string | null>(null);
+  const [deleted] = useState(accountDeleted.get);
+  useEffect(() => accountDeleted.forget(), []);
   const [busy, setBusy] = useState(false);
   const handled = useRef(false);
 
@@ -152,6 +154,11 @@ export function SignIn() {
             <h1>Sign in to Memory Lab</h1>
             <p className="ml-signin-text">Capture notes anywhere, and revise each one just before you’d forget it.</p>
           </div>
+          {deleted && (
+            <p role="status" className="ml-signin-done">
+              Your account and everything in it was deleted.
+            </p>
+          )}
           {error && <ErrorMessage>{error}</ErrorMessage>}
           <div className="ml-signin-stack">
             <ProviderButton provider="apple" onClick={() => signInWith('apple')} />
