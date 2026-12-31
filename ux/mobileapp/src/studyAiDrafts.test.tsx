@@ -105,6 +105,20 @@ test('a request gets a reply with a draft note: its title, content, card, deck a
   expect(notes().map((note) => note.id)).toEqual(['n-old']);
 });
 
+test('a draft shows all of a long text and the hint of its card before it is saved', async () => {
+  const lines = Array.from({ length: 12 }, (_, i) => `Fact ${i + 1}.`);
+  model(() => [{ ...ubiquitous, content: lines.join('\n\n'), flashcard: { ...ubiquitous.flashcard, hint: 'Think of air' } }]);
+  await openStudyAi();
+
+  await send('Add the word ubiquitous');
+
+  const card = await draft('Ubiquitous');
+  const text = card.getByText(/^Fact 1\./);
+  expect(text).toHaveTextContent(/Fact 12\.$/);
+  expect(text.props.numberOfLines).toBeUndefined();
+  expect(card.getByText('Hint: Think of air')).toBeVisible();
+});
+
 test('a draft with a cloze shows the cloze with its blanks hidden', async () => {
   model(() => [{ title: 'Sanguine', content: 'Hopeful.', cloze: { text: 'A {{sanguine}} person stays hopeful.' } }]);
   await openStudyAi();

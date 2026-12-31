@@ -610,6 +610,149 @@ describe('changes it proposes', () => {
     expect(getDocument(db, userId, 'naps')).toMatchObject({ tags: ['rest'] });
   });
 
+  it('shows the text a rewrite gives a note, and the text it replaces, before Apply', async () => {
+    const { db, userId } = openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'Every night you pass through **four** phases.\n\n- N1\n- REM' }]));
+    await ask(user, 'Rewrite my note on sleep');
+
+    const review = await card('1 change to review');
+
+    const after = within(review).getByRole('group', { name: 'New text' });
+    expect(after).toHaveTextContent('Every night you pass through four phases.');
+    expect(within(after).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['N1', 'REM']);
+    expect(within(review).getByRole('group', { name: 'Text it replaces' })).toHaveTextContent('Stages of sleep.');
+    expect(getDocument(db, userId, 'sleep')).toMatchObject({ content: 'Stages of sleep.' });
+  });
+
+  it('marks the words a small edit changes in a note', async () => {
+    openApp('/', (db, userId) => {
+      createNote(db, userId, 'sleep', { title: 'Sleep', content: 'A night has three stages, and each lasts about ninety minutes.', tags: [], topicId: null });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'A night has four stages, and each lasts about ninety minutes.' }]));
+    await ask(user, 'Fix the number of stages');
+
+    const review = await card('1 change to review');
+
+    expect(within(review).getByRole('deletion')).toHaveTextContent(/^three$/);
+    expect(within(review).getByRole('insertion')).toHaveTextContent(/^four$/);
+    expect(within(review).getByRole('group', { name: 'Changes to its text' })).toHaveTextContent('about ninety minutes.');
+  });
+
+  it('shows what a rewrite replaces as the note is now, after an edit made while the review waits', async () => {
+    const { storage, userId } = openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'Every night you pass through four phases.' }]));
+    await ask(user, 'Rewrite my note on sleep');
+    const review = await card('1 change to review');
+
+    await act(() => storage.write('updateDocument', userId, 'sleep', { content: 'Typed since by hand.' }));
+
+    await waitFor(() => expect(within(review).getByRole('group', { name: 'Text it replaces' })).toHaveTextContent('Typed since by hand.'));
+  });
+
+  it('applies a rewrite with its title and text as edited', async () => {
+    const { db, userId } = openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'Every night you pass through four phases.' }]));
+    await ask(user, 'Rewrite my note on sleep');
+    const review = await card('1 change to review');
+
+    await user.click(within(review).getByRole('button', { name: 'Edit' }));
+    const title = within(review).getByRole('textbox', { name: 'Title' });
+    expect(title).toHaveValue('Sleep');
+    await user.type(title, ' stages');
+    const text = within(review).getByRole('textbox', { name: 'Text' });
+    expect(text).toHaveValue('Every night you pass through four phases.');
+    await user.type(text, ' REM is last.');
+    ai.reply(STREAM, streamReply({ content: 'Rewritten.' }));
+    await user.click(within(review).getByRole('button', { name: 'Apply 1 change' }));
+
+    await within(panel()).findByText('Rewritten.');
+    expect(getDocument(db, userId, 'sleep')).toMatchObject({
+      title: 'Sleep stages',
+      content: 'Every night you pass through four phases. REM is last.',
+    });
+  });
+
+  it('shows the text, tags and web addresses of a new note without pressing Edit', async () => {
+    openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(
+      STREAM,
+      toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in **N2**. See [a guide](https://example.com/n2).', tags: ['brain', 'waves'] }]),
+    );
+    await ask(user, 'Add a note on spindles');
+
+    const review = await card('1 change to review');
+
+    expect(within(review).getByRole('group', { name: 'Text' })).toHaveTextContent('Bursts in N2. See a guide (https://example.com/n2).');
+    expect(review).toHaveTextContent('#brain, #waves');
+  });
+
+  it('shows the text of a note it would delete', async () => {
+    openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['delete_note', { id: 'sleep' }]));
+    await ask(user, 'Delete my note on sleep');
+
+    const review = await card('1 change to review');
+
+    expect(within(review).getByRole('group', { name: 'Text it deletes' })).toHaveTextContent('Stages of sleep.');
+  });
+
+  it('names every note it would move, with the deck each one leaves', async () => {
+    const titles = ['N1', 'N2', 'N3', 'REM', 'Spindles', 'K-complexes'];
+    openApp('/', (db, userId) => {
+      createDocument(db, { id: 'rest', userId, contentType: 'deck', title: 'Rest' });
+      createDocument(db, { id: 'brain', userId, contentType: 'deck', title: 'Brain' });
+      for (const title of titles) createNote(db, userId, title, { title, content: '', tags: [], topicId: 'brain' });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['move_note', { noteIds: titles, deckId: 'rest' }]));
+    await ask(user, 'File my sleep notes');
+
+    const review = await card('1 change to review');
+
+    const list = within(review).getByRole('list', { name: 'Notes to move' });
+    expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual(titles.map((title) => `${title} from Brain`));
+  });
+
+  it('names every note a bulk change would make', async () => {
+    const titles = ['N1', 'N2', 'N3', 'REM', 'Spindles', 'K-complexes'];
+    openApp('/', (db, userId) => {
+      for (const title of titles) createNote(db, userId, title, { title, content: '', tags: [], topicId: null });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['bulk_update_notes', { noteIds: titles, addTags: ['sleep'] }]));
+    await ask(user, 'Tag my sleep notes');
+
+    const list = within(await card('1 change to review')).getByRole('list', { name: 'Notes to change' });
+
+    expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual(titles);
+  });
+
+  it('shows the description of a deck it would create', async () => {
+    openApp('/', (db, userId) => {
+      createDocument(db, { id: 'health', userId, contentType: 'topic', title: 'Health' });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['create_deck', { title: 'Naps', topicId: 'health', description: 'Short sleep in the day' }]));
+    await ask(user, 'Make a deck on naps');
+
+    expect(await card('1 change to review')).toHaveTextContent('Short sleep in the day');
+  });
+
   it('applies only the changes left ticked, with the new note as edited', async () => {
     const { db, userId } = openApp('/', seedSleep);
     const user = userEvent.setup();

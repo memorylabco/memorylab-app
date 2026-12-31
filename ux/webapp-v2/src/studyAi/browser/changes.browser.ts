@@ -141,3 +141,25 @@ test('Apply in a second tab, after the first applied, applies nothing and shows 
   expect(await titled(second, 'Spindles')).toHaveLength(0);
   expect(ai.stream()).toHaveLength(2);
 });
+
+test('a long rewrite opens at its first line, and Show all shows the rest', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.holds();
+  const lines = (word: string) => Array.from({ length: 60 }, (_, i) => `${word} paragraph ${i + 1}.`).join('\n\n');
+  await tab.write('createNote', 'alice', 'naps', { title: 'Naps', content: lines('Earlier'), tags: [], topicId: null, isArchived: false });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  ai.callTools([call('call_1', 'update_note', { id: 'naps', content: lines('Rewritten and clearer') })]);
+  await ask(tab.page, 'Rewrite naps');
+  const review = card(tab.page, '1 change to review');
+  const after = review.getByRole('group', { name: 'New text' });
+
+  await expect(after.getByText('Rewritten and clearer paragraph 1.')).toBeInViewport();
+  await expect(after.getByText('Rewritten and clearer paragraph 60.')).not.toBeInViewport();
+  await after.getByRole('button', { name: 'Show all' }).click();
+  await expect(after.getByText('Rewritten and clearer paragraph 1.')).toBeInViewport();
+  const last = after.getByText('Rewritten and clearer paragraph 60.');
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+});

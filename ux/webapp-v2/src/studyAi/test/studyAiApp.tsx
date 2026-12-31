@@ -48,7 +48,7 @@ export function openApp(path: string, seed: (db: Database, userId: string) => vo
       </StorageProvider>
     </StrictMode>,
   );
-  return { db, userId, router, hold, holdReads, refuseNext };
+  return { db, userId, router, storage, hold, holdReads, refuseNext };
 }
 
 export const panel = () => screen.getByRole('complementary', { name: 'Study AI' });
