@@ -1,5 +1,5 @@
-import { deckSwatches } from '@memorylab/core';
-import { createDocument, deleteDocument, getDocument } from '@memorylab/storage';
+import { deckSwatches, schedulingSettings } from '@memorylab/core';
+import { createDocument, deleteDocument, getDocument, saveRating } from '@memorylab/storage';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -147,6 +147,15 @@ describe('a deck', () => {
       ['Cytoskeleton', 'Flashcard', '—', 'In 2 days', '2 weeks ago'],
       ['Golgi apparatus', 'No cards', '—', 'In 5 days', '3 days ago'],
     ]);
+  });
+
+  it('keeps when a note was edited as it is rated', async () => {
+    noteEditedAt(at(5), 'golgi', { ...due(at(26)), title: 'Golgi apparatus', topicId: 'cells' });
+    saveRating(home.db, home.userId, 'golgi', 'Easy', { kind: 'recall' }, schedulingSettings(), now);
+
+    await openDeck('cells');
+
+    expect(rows().map((row) => row.at(-1))).toEqual(['3 weeks ago']);
   });
 
   it('opens a note from its row', async () => {

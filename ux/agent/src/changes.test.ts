@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { editNote, syncContent, type Database } from '@memorylab/storage';
+import { schedulingSettings } from '@memorylab/core';
+import { editNote, saveRating, syncContent, updateDocument, type Database } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest, type ContentServer } from '@memorylab/storage/test/contentServer';
 import { and, eq, sql } from 'drizzle-orm';
@@ -291,6 +292,37 @@ describe('Undo', () => {
     expect(await undo(batch!)).toEqual({ kept: 1 });
 
     expect(stored(created)).toMatchObject({ content: 'Bursts in N2, 11–16 Hz.', _deleted: false });
+  });
+
+  it('deletes a note it created that was only saved again as it was, or archived and restored', async () => {
+    const threadId = await startThread();
+    const review = await propose(
+      threadId,
+      ['create_note', { title: 'Spindles', content: 'Bursts in N2.' }],
+      ['create_note', { title: 'Slow waves', content: 'Deep sleep.' }],
+    );
+    const batch = await apply(threadId, review);
+    const [saved, restored] = [notesTitled('Spindles')[0]!.id, notesTitled('Slow waves')[0]!.id];
+    editNote(db, userId!, saved, { title: 'Spindles', content: 'Bursts in N2.' });
+    updateDocument(db, userId!, restored, { isArchived: true });
+    updateDocument(db, userId!, restored, { isArchived: false });
+
+    expect(await undo(batch!)).toEqual({ kept: 0 });
+
+    expect(stored(saved)).toMatchObject({ _deleted: true });
+    expect(stored(restored)).toMatchObject({ _deleted: true });
+  });
+
+  it('counts no newer edit on a note only rated since', async () => {
+    const a = seedNote({ title: 'Sleep' });
+    const threadId = await startThread();
+    const review = await propose(threadId, ['archive_note', { id: a }]);
+    const batch = await apply(threadId, review);
+    saveRating(db, userId!, a, 'Easy', { kind: 'recall' }, schedulingSettings(), new Date(Date.now() + 1000));
+
+    expect(await undo(batch!)).toEqual({ kept: 0 });
+
+    expect(stored(a)).toMatchObject({ isArchived: false });
   });
 
   it('changes nothing when a write fails part-way through', async () => {

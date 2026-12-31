@@ -49,8 +49,9 @@ export function applyStudyAiChanges(db: Database, userId: string, writes: Staged
   return [...before].map(([id, was]) => ({ id, before: was, after: storedDocument(db, userId, id)! }));
 }
 
-// Every write sets updatedAt, and a sync can change only the ETag.
-const compared = (field: string) => field !== 'updatedAt' && field !== 'serverEtag' && (!field.startsWith('_') || field === '_deleted');
+// Every write sets updatedAt, one that isn't an edit sets lastEdit, and a sync can change only the ETag.
+const uncompared = ['updatedAt', 'lastEdit', 'serverEtag'];
+const compared = (field: string) => !uncompared.includes(field) && (!field.startsWith('_') || field === '_deleted');
 
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;

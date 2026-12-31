@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { editedAtOf, type ContentDocument } from '@memorylab/core';
 import { allNotes, tags, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -14,7 +14,7 @@ import { cardsLabel, deckTitle, deckTitles, editedLabel, snippet, textOf, titleO
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
-type Row = { note: ContentDocument; ungrouped: boolean; tags: unknown[]; sortTitle: string; createdAt: number; updatedAt: number };
+type Row = { note: ContentDocument; ungrouped: boolean; tags: unknown[]; sortTitle: string; createdAt: number; editedAt: number };
 
 function rows(db: Database, userId: string): { notes: Row[]; now: number } {
   const titles = deckTitles(db, userId);
@@ -25,26 +25,26 @@ function rows(db: Database, userId: string): { notes: Row[]; now: number } {
       tags: Array.isArray(note.tags) ? note.tags : [],
       sortTitle: typeof note.title === 'string' ? note.title : '',
       createdAt: note.createdAt || 0,
-      updatedAt: note.updatedAt || 0,
+      editedAt: editedAtOf(note) || 0,
     })),
     now: Date.now(),
   };
 }
 
-function rowData({ note, updatedAt }: Row, now: number): NoteRowData {
+function rowData({ note, editedAt }: Row, now: number): NoteRowData {
   return {
     id: note.id,
     title: titleOf(note),
     snippet: snippet(textOf(note), ''),
     meta: cardsLabel(note),
-    edited: editedLabel(updatedAt, now),
+    edited: editedLabel(editedAt, now),
   };
 }
 
 // The web's six sort options, named for the phone.
 const sorts = [
-  { label: 'Recently edited', compare: (a: Row, b: Row) => b.updatedAt - a.updatedAt },
-  { label: 'Least recently edited', compare: (a: Row, b: Row) => a.updatedAt - b.updatedAt },
+  { label: 'Recently edited', compare: (a: Row, b: Row) => b.editedAt - a.editedAt },
+  { label: 'Least recently edited', compare: (a: Row, b: Row) => a.editedAt - b.editedAt },
   { label: 'Newest first', compare: (a: Row, b: Row) => b.createdAt - a.createdAt },
   { label: 'Oldest first', compare: (a: Row, b: Row) => a.createdAt - b.createdAt },
   { label: 'Title A–Z', compare: (a: Row, b: Row) => a.sortTitle.localeCompare(b.sortTitle) },

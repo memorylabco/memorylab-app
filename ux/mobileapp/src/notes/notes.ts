@@ -41,9 +41,9 @@ function startOfDay(time: number) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
-export function editedLabel(updatedAt: number, now: number): string {
-  const days = Math.round((startOfDay(now) - startOfDay(updatedAt)) / 86_400_000);
-  const date = new Date(updatedAt);
+export function editedLabel(editedAt: number, now: number): string {
+  const days = Math.round((startOfDay(now) - startOfDay(editedAt)) / 86_400_000);
+  const date = new Date(editedAt);
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
   if (days < 7) return weekdays[date.getDay()];

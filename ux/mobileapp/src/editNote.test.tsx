@@ -198,7 +198,7 @@ test('an archived note is kept but leaves its deck', async () => {
 
   await waitFor(() => expect(screen).toHavePathname('/deck/d-cell'));
   expect(screen.queryByRole('link', { name: 'Mitochondria' })).toBeNull();
-  expect(storedNote()).toEqual({ ...mitochondria, isArchived: true, updatedAt: expect.any(Number) });
+  expect(storedNote()).toEqual({ ...mitochondria, isArchived: true, updatedAt: expect.any(Number), lastEdit: expect.anything() });
   expect(documentsToPush(db, user.id).map((doc) => doc.id)).toContain('n-mito');
 });
 
@@ -229,7 +229,7 @@ test('stopping revision keeps the note open, and everything in it but its due da
   await fireEvent.press(screen.getByRole('button', { name: 'Stop revising' }));
 
   await waitFor(() => expect(storedNote()?.reviewData).toEqual(stoppedReviewData));
-  expect(storedNote()).toEqual({ ...mitochondria, reviewData: stoppedReviewData, updatedAt: expect.any(Number) });
+  expect(storedNote()).toEqual({ ...mitochondria, reviewData: stoppedReviewData, updatedAt: expect.any(Number), lastEdit: expect.anything() });
   expect(documentsToPush(db, user.id).map((doc) => doc.id)).toContain('n-mito');
   expect(screen).toHavePathname('/note/n-mito');
   expect(screen.getByRole('button', { name: 'Resume revising' })).toBeVisible();
@@ -315,7 +315,7 @@ test('archiving that fails to save says so, keeps the note open and unarchived, 
   await fireEvent.press(screen.getByRole('button', { name: 'Archive note' }));
 
   await waitFor(() => expect(screen).toHavePathname('/deck/d-cell'));
-  expect(storedNote()).toEqual({ ...mitochondria, isArchived: true, updatedAt: expect.any(Number) });
+  expect(storedNote()).toEqual({ ...mitochondria, isArchived: true, updatedAt: expect.any(Number), lastEdit: expect.anything() });
 });
 
 test('deleting that fails to save says so, keeps the note open and stored, and deletes it on the next confirmed delete', async () => {
@@ -335,7 +335,7 @@ test('deleting that fails to save says so, keeps the note open and stored, and d
   await fireEvent.press(screen.getByRole('button', { name: 'Delete note' }));
 
   await waitFor(() => expect(screen).toHavePathname('/deck/d-cell'));
-  expect(storedNote()).toEqual({ ...mitochondria, _deleted: true, updatedAt: expect.any(Number) });
+  expect(storedNote()).toEqual({ ...mitochondria, _deleted: true, updatedAt: expect.any(Number), lastEdit: expect.anything() });
 });
 
 test('a deleted note is marked _deleted, as the web deletes one, and leaves its deck', async () => {
@@ -350,7 +350,7 @@ test('a deleted note is marked _deleted, as the web deletes one, and leaves its 
 
   await waitFor(() => expect(screen).toHavePathname('/deck/d-cell'));
   expect(screen.queryByRole('link', { name: 'Mitochondria' })).toBeNull();
-  expect(storedNote()).toEqual({ ...mitochondria, _deleted: true, updatedAt: expect.any(Number) });
+  expect(storedNote()).toEqual({ ...mitochondria, _deleted: true, updatedAt: expect.any(Number), lastEdit: expect.anything() });
   expect(documentsToPush(db, user.id).map((doc) => doc.id)).toContain('n-mito');
 });
 

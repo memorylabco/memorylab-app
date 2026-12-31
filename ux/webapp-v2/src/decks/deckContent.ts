@@ -1,4 +1,4 @@
-import { plainText, searchTerms } from '@memorylab/core';
+import { editedAtOf, plainText, searchTerms } from '@memorylab/core';
 import { columnsHoldWords, notesDueTodayByDeck, noteCountsByDeck, topics, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { and, eq } from 'drizzle-orm';
@@ -17,7 +17,7 @@ export type DeckNoteRow = {
   cloze: boolean;
   tags: unknown;
   nextReview: string | null;
-  updatedAt: unknown;
+  editedAt: unknown;
   dueToday: boolean;
   dueThisWeek: boolean;
 };
@@ -111,7 +111,7 @@ function deckRows(db: Database, userId: string, deckId: string, now: Date, archi
       cloze: Boolean(note.cloze?.text),
       tags: note.tags,
       nextReview,
-      updatedAt: note.updatedAt,
+      editedAt: editedAtOf(note),
       dueToday: !archived && nextReview !== null && nextReview < today,
       dueThisWeek: !archived && nextReview !== null && nextReview < week,
     }));
