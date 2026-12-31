@@ -1,5 +1,4 @@
 import { Navigate, type RouteObject } from 'react-router';
-import { ComponentGallery } from './ComponentGallery';
 import { Archive } from './archive/Archive';
 import { ExtensionSignIn } from './auth/ExtensionSignIn';
 import { RequireSignIn } from './auth/RequireSignIn';
@@ -21,6 +20,11 @@ import { NoStorageBanner } from './storageScreens/NoStorageBanner';
 import { AllNotesWithSuggestions } from './suggestions/DeckSuggestion';
 import { ManageTags } from './tags/ManageTags';
 import { V1Leftovers } from './v1Leftovers/V1Leftovers';
+
+// Imported on demand, as a stylesheet imported at the top stays in a build that never uses it.
+const developmentPages: RouteObject[] = import.meta.env.DEV
+  ? [{ path: '/gallery', lazy: async () => ({ Component: (await import('./ComponentGallery')).ComponentGallery }) }]
+  : [];
 
 const at = (screen: PlainScreen): PlaceHandle => ({ place: () => ({ screen }) });
 
@@ -92,7 +96,7 @@ export const routes: RouteObject[] = [
           },
         ],
       },
-      { path: '/gallery', element: <ComponentGallery /> },
+      ...developmentPages,
     ],
   },
 ];
