@@ -58,5 +58,17 @@
     "saved": "1. a\n\n   | A | B |\n   | - | - |\n   | X | Y |\n\n  more\n2. b",
     "shows": ["1: a", "1: | A | B |\n| - | - |\n| X | Y |", "1: more", "1: b"],
     "savesAs": "1. a\n\n   | A | B |\n   | - | - |\n   | X | Y |\n\n   more\n2. b"
+  },
+  {
+    "name": "a number left empty under a number",
+    "saved": "1. a\n  1. b\n  2. \n2. d",
+    "shows": ["1: a", "2: b", "2: ", "1: d"],
+    "savesAs": "1. a\n   1. b\n   2. \n2. d"
+  },
+  {
+    "name": "a number without text above another",
+    "saved": "1. a\n  1.\n    1. c\n2. d",
+    "shows": ["1: a", "2: ", "3: c", "1: d"],
+    "savesAs": "1. a\n   1.\n      1. c\n2. d"
   }
 ]
