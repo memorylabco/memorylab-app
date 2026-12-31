@@ -31,6 +31,7 @@ export function ExtractPanel({
   const { state, online, saving, saveFailed } = extraction;
   const headingId = useId();
   const drafts = state.kind === 'drafts' ? state.drafts : [];
+  const { data: saved } = useQuery('notesFromPage', userId, pageId);
 
   return (
     <aside className="note-details" aria-label="Notes from this page">
@@ -101,8 +102,8 @@ export function ExtractPanel({
           Extract from the whole page
         </Button>
       </section>
-      <SavedFromThisPage userId={userId} pageId={pageId} />
-      <ConnectsToWhatYouRead userId={userId} pageId={pageId} />
+      <SavedFromThisPage userId={userId} saved={saved} />
+      <ConnectsToWhatYouRead userId={userId} saved={saved} />
     </aside>
   );
 }
@@ -168,9 +169,8 @@ const kindsOf = (note: SavedFromPage) => {
 const titleOf = (note: SavedFromPage) =>
   typeof note.title === 'string' && note.title.trim() ? note.title : 'Untitled note';
 
-function SavedFromThisPage({ userId, pageId }: { userId: string; pageId: string }) {
+function SavedFromThisPage({ userId, saved }: { userId: string; saved: SavedFromPage[] | undefined }) {
   const headingId = useId();
-  const { data: saved } = useQuery('notesFromPage', userId, pageId);
   const { data: decks } = useQuery('decks', userId);
   if (!saved || saved.length === 0) return null;
   const deckOf = new Map(decks?.map((deck) => [deck.id, deck]));
@@ -204,11 +204,10 @@ function SavedFromThisPage({ userId, pageId }: { userId: string; pageId: string 
 }
 
 /** The surest connections from the notes saved from the page to notes from other sources, left out while there are none. */
-function ConnectsToWhatYouRead({ userId, pageId }: { userId: string; pageId: string }) {
+function ConnectsToWhatYouRead({ userId, saved }: { userId: string; saved: SavedFromPage[] | undefined }) {
   const headingId = useId();
   const storage = useStorage();
   const [removeFailed, setRemoveFailed] = useState(false);
-  const { data: saved } = useQuery('notesFromPage', userId, pageId);
   const { data: connections } = useQuery('readingConnections', userId, saved?.map((note) => note.id) ?? []);
   const shown = connections?.slice(0, CONNECTIONS_SHOWN) ?? [];
   if (shown.length === 0) return null;
