@@ -24,7 +24,7 @@ import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
-import { newNotePlace, threadsWithDraftsLeft, writingLeft } from '@/writing/keptWriting';
+import { newNotePlace, threadsWithWritingLeft, writingLeft } from '@/writing/keptWriting';
 import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
 import { Drafts } from './Drafts';
 import { replacedDrafts } from './draftNotes';
@@ -48,12 +48,12 @@ function ownExample(db: Database, userId: string): string[] {
   return title ? [`What do my notes say about ${title}?`] : [];
 }
 
-type MessageWriting = { threadId: string | null; text: string; answer?: string };
+type MessageWriting = { threadId: string | null; text: string };
 
 const noteLeft = (db: Database, userId: string) => writingLeft(db, userId, newNotePlace) !== undefined;
 
-const threadWithDraftLeft = (db: Database, userId: string) =>
-  threadsWithDraftsLeft(db, userId).find((id) => getDocument(db, userId, id));
+const threadWithWritingLeft = (db: Database, userId: string) =>
+  threadsWithWritingLeft(db, userId).find((id) => getDocument(db, userId, id));
 
 /** Study AI, which answers questions from the user's notes, and drafts notes from what they tell it. Opened over a note, a deck or a page, it reads that too. */
 export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
@@ -62,8 +62,8 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const router = useRouter();
   const place = messagePlaceOver(over);
   const left = useWritingLeft<MessageWriting>(place);
-  const draftLeftIn = useContent(threadWithDraftLeft);
-  const [goOnIn] = useState((over ? undefined : draftLeftIn) ?? left?.threadId);
+  const leftIn = useContent(threadWithWritingLeft);
+  const [goOnIn] = useState((over ? undefined : leftIn) ?? left?.threadId);
   const ai = useStudyAi(goOnIn, over, (scope, thread) => {
     Keyboard.dismiss();
     router.push(quizOn(scope, thread));
@@ -75,13 +75,11 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const [text, setText] = useState(left?.text ?? '');
   const [listing, setListing] = useState(false);
-  const [answer, setAnswer] = useState(left?.answer ?? '');
-  // Which field takes what is heard.
-  const hearing = useRef<'message' | 'answer'>('message');
-  const dictation = useDictation((heard) =>
-    (hearing.current === 'answer' ? setAnswer : setText)((current) => appendWords(current, heard)),
-  );
-  const dictationFor = (field: 'message' | 'answer') => ({
+  const intoMessage = (heard: string) => setText((current) => appendWords(current, heard));
+  // The field that takes what is heard: the one whose Dictate was pressed.
+  const hearing = useRef(intoMessage);
+  const dictation = useDictation((heard) => hearing.current(heard));
+  const dictateInto = (field: (heard: string) => void) => ({
     ...dictation,
     start: () => {
       hearing.current = field;
@@ -91,8 +89,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   // A message on its way is kept too, as its reply can fail to come.
   const writing = text.trim() ? text : (ai.sending?.message ?? '');
   const threadId = ai.ready ? ai.threadId : (goOnIn ?? null);
-  const answering = !ai.ready || ai.question ? answer : '';
-  useKeepWriting(place, writing || answering.trim() ? { threadId, text: writing, answer: answering } : null);
+  useKeepWriting(place, writing ? { threadId, text: writing } : null);
   const started = ai.history.length > 0 || ai.sending !== null;
   // A draft saved or removed changes the conversation's height too, but only new messages, or another thread, scroll it.
   const shownMessages = useRef('');
@@ -112,9 +109,6 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const sendField = () => {
     if (canSend && ai.send(text)) setText('');
   };
-  const sendAnswer = () => {
-    if (canSend && ai.answer(answer)) setAnswer('');
-  };
 
   const openSource = ({ id, page }: ReadSource) => {
     dictation.stop();
@@ -125,7 +119,8 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
 
   // A message whose reply failed goes back in the field to send again, unless the user has started another.
   useEffect(() => {
-    if (ai.failed) (ai.question ? setAnswer : setText)((current) => (current.trim() ? current : ai.failed!));
+    // An answer to a question that still waits is still in its own field.
+    if (ai.failed && !ai.question) setText((current) => (current.trim() ? current : ai.failed!));
   }, [ai.failed]);
 
   return (
@@ -183,9 +178,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
               current={ai.threadId}
               onChoose={async (id) => {
                 // The composer comes back only once the conversation chosen is the one a message continues.
-                if (!(await ai.openThread(id))) return;
-                setAnswer('');
-                setListing(false);
+                if (await ai.openThread(id)) setListing(false);
               }}
             />
           ) : started ? (
@@ -193,12 +186,12 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
               <Conversation ai={ai} beforeEdit={dictation.stop} onOpenSource={openSource} />
               {ai.question && (
                 <Question
+                  key={ai.question.id}
+                  threadId={ai.threadId!}
                   question={ai.question}
-                  answer={answer}
-                  onChange={setAnswer}
-                  dictation={dictationFor('answer')}
+                  dictateInto={dictateInto}
                   disabled={!canSend}
-                  onAnswer={sendAnswer}
+                  onAnswer={ai.answer}
                 />
               )}
             </>
@@ -229,7 +222,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
                 style={[styles.field, large && styles.shorterField, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
               />
               <View style={styles.actions}>
-                <DictateButton dictation={dictationFor('message')} />
+                <DictateButton dictation={dictateInto(intoMessage)} />
                 {!over && (
                   <PillButton
                     {...barText}

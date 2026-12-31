@@ -1,8 +1,9 @@
 import { createStudyAgent, databaseStorage } from '@memorylab/agent';
-import { type Database } from '@memorylab/storage';
+import { getDocument, openDatabase, storePull, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
+import { openDriver } from './storage/nodeDriver';
 import { acceptIdToken, network, speech, user, type AgentRequest } from './test/fakes';
 import { act, configure, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { signedIn } from './test/signedIn';
@@ -116,15 +117,17 @@ test('a question still waiting shows again when its conversation is opened again
   expect(await screen.findByText(/^Heard: .*Biology/)).toBeVisible();
 });
 
-test('a question asked on the web can be answered on the phone', async () => {
+test('a question asked on the web can be answered on the phone, which has only what syncs', async () => {
+  const webDb = openDatabase(openDriver('the-web.db'));
   const web = createStudyAgent({
-    storage: databaseStorage(db),
+    storage: databaseStorage(webDb),
     userId: () => user.id,
     ai: { complete: async () => '', stream: async () => ({ content: '', toolCalls: question('Which topic?') }) },
     api: async () => new Response(null, { status: 404 }),
   });
   const id = await web.createThread('From the web');
   await web.sendMessage('Make a deck', id);
+  storePull(db, user.id, [{ ...getDocument(webDb, user.id, id)!, serverEtag: '"1"' }], { token: 'save-1' });
   model();
   await openStudyAi();
 

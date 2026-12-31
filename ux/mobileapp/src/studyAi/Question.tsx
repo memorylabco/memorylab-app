@@ -1,25 +1,32 @@
+import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
+import { appendWords } from '@/capture/draft';
 import { DictateButton, PillButton } from '@/capture/parts';
 import type { Dictation } from '@/capture/useDictation';
 import { barText } from '@/components/largeText';
 import { largestScale, Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
+import { answerPlace } from '@/writing/keptWriting';
+import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
 import type { Asked } from './useStudyAi';
 
 type Props = {
+  threadId: string;
   question: Asked;
-  answer: string;
-  onChange(answer: string): void;
-  /** Dictates into the answer. */
-  dictation: Dictation;
+  /** The screen's dictation, for the field that takes what it hears. */
+  dictateInto(field: (heard: string) => void): Dictation;
   disabled: boolean;
-  onAnswer(): void;
+  onAnswer(answer: string): void;
 };
 
-/** What Study AI stopped to ask, with a field for the answer. */
-export function Question({ question, answer, onChange, dictation, disabled, onAnswer }: Props) {
+/** What Study AI stopped to ask, with a field for the answer, which is kept with its question until that is answered. */
+export function Question({ threadId, question, dictateInto, disabled, onAnswer }: Props) {
   const colors = useColors();
+  const place = answerPlace(threadId, question.id!);
+  const left = useWritingLeft<{ answer: string }>(place);
+  const [answer, setAnswer] = useState(left?.answer ?? '');
+  useKeepWriting(place, answer.trim() ? { answer } : null);
   return (
     <View style={[styles.question, { backgroundColor: colors.card, borderColor: colors.border }]}>
       {question.value.map((asked, index) => (
@@ -34,12 +41,12 @@ export function Question({ question, answer, onChange, dictation, disabled, onAn
         maxFontSizeMultiplier={largestScale(styles.field)}
         multiline
         value={answer}
-        onChangeText={onChange}
+        onChangeText={setAnswer}
         style={[styles.field, { color: colors.ink, backgroundColor: colors.background, borderColor: colors.border }]}
       />
       <View style={styles.actions}>
-        <DictateButton dictation={dictation} />
-        <PillButton {...barText} label="Answer" disabled={disabled || !answer.trim()} onPress={onAnswer} style={styles.send} />
+        <DictateButton dictation={dictateInto((heard) => setAnswer((current) => appendWords(current, heard)))} />
+        <PillButton {...barText} label="Answer" disabled={disabled || !answer.trim()} onPress={() => onAnswer(answer)} style={styles.send} />
       </View>
     </View>
   );

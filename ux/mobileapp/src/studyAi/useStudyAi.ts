@@ -22,10 +22,20 @@ export type Asked = Extract<InterruptPayload, { type: 'clarification' }>;
 
 const askedIn = (stop: InterruptPayload | undefined) => (stop?.type === 'clarification' ? stop : null);
 
-/** A thread's messages, and the question it waits on. */
-async function readThread({ agent }: StudyAiSession, id: string) {
-  const [messages, stop] = await Promise.all([agent.threadHistory(id), agent.pendingQuestion(id).catch(() => undefined)]);
-  return { messages, asked: askedIn(stop) };
+/** A thread's messages, and the question it waits on. An answer half-written to any other of its questions is forgotten. */
+async function readThread({ agent, forgetOldAnswers }: StudyAiSession, id: string) {
+  const [messages, asked] = await Promise.all([
+    agent.threadHistory(id),
+    agent.pendingQuestion(id).then(
+      (stop) => {
+        const question = askedIn(stop);
+        forgetOldAnswers(id, question?.id);
+        return question;
+      },
+      () => null,
+    ),
+  ]);
+  return { messages, asked };
 }
 
 /**
