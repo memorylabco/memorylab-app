@@ -122,7 +122,7 @@ describe('an answer', () => {
 
     const answer = await askAndWait(user, 'Why do cristae matter?', ANSWER);
 
-    expect(answer).toHaveTextContent('Study AI read these for this answer. Anything not in them is general knowledge.');
+    expect(answer).toHaveTextContent('Study AI read these for this answer. Anything else in it isn’t from your notes.');
     await waitFor(() =>
       expect(within(answer).getAllByRole('link').map((link) => link.textContent)).toEqual(['Mitochondria — structure', 'Electron transport chain']),
     );
@@ -173,6 +173,24 @@ describe('an answer', () => {
     const [first, second] = within(panel()).getAllByRole('group', { name: 'Answer' });
     expect(first).toHaveTextContent('Study AI read these for this answer.');
     expect(second).toHaveTextContent('Study AI read nothing new for this answer. It can use what it read earlier in this thread, and general knowledge.');
+  });
+
+  it('says an answer that read more notes also has those read earlier in the thread', async () => {
+    openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_1', name: 'get_notes_by_id', arguments: '{"noteId":"etc"}' }] }));
+    await askAndWait(user, 'What does the chain do?', 'It pumps protons.');
+
+    ai.reply(STREAM, streamReply({ toolCalls: [{ id: 'call_2', name: 'get_notes_by_id', arguments: '{"noteId":"mito"}' }] }));
+    ai.reply(STREAM, streamReply({ content: 'Across the cristae.' }));
+    await ask(user, 'Where to?');
+
+    await waitFor(() => expect(within(panel()).getAllByRole('group', { name: 'Answer' })).toHaveLength(2));
+    const second = within(panel()).getAllByRole('group', { name: 'Answer' })[1]!;
+    expect(second).toHaveTextContent('Study AI read these for this answer, and has what it read earlier in this thread. Anything else in it isn’t from your notes.');
+    expect(within(second).getByText('Mitochondria — structure')).toBeInTheDocument();
+    expect(within(second).queryByText('Electron transport chain')).not.toBeInTheDocument();
   });
 
   it('still names a note it read that has been deleted since, without a link', async () => {
