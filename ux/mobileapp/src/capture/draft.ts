@@ -38,6 +38,9 @@ export const emptyCloze: Cloze = { title: '', text: '' };
 
 export const clozePreview = (text: string) => fillBlanks(text, () => '_____');
 
+/** A cloze as written, but for a blank that holds braces, as a formula's can, which shows as what it holds. */
+export const clozeAsShown = (text: string) => fillBlanks(text, (answer) => (/[{}]/.test(answer) ? answer : `{{${answer}}}`));
+
 export const storedCloze = (cloze: Cloze) => ({ ...cloze, answers: clozeAnswers(cloze.text) });
 
 export const canAddFlashcard = (card: Flashcard) => card.front.trim() !== '' && card.back.trim() !== '';
