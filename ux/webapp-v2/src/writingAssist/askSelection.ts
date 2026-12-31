@@ -323,7 +323,11 @@ function blocksOf(state: EditorState, range: Range, answer: string): { blocks: B
   };
   const blocks: Block[] = [];
   const changed: string[][][] = [];
-  const repeats = (source: string, at: number) => source.split('\n').every((line, below) => line.trim() === lines[at + below]?.trim());
+  const repeats = (source: string, at: number) => {
+    const written = source.split('\n');
+    const length = isAddress(source) ? written.length : Math.max(written.length, tableLength(lines, at));
+    return length === written.length && written.every((line, below) => line.trim() === lines[at + below]?.trim());
+  };
   for (let at = 0; at < lines.length; ) {
     if (!lines[at]!.trim()) {
       at += 1;
