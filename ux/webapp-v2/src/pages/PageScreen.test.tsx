@@ -35,10 +35,20 @@ type Seed = Record<string, Partial<ContentDocument>>;
 const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const doc = (...blocks: unknown[]) => ({ type: 'doc', content: blocks });
 
-function openApp(url: string, pages: Seed = {}) {
+/** With `olderBuild`, the database is held by a tab on a build whose archive answers nothing. */
+function openApp(url: string, pages: Seed = {}, { olderBuild = false } = {}) {
   const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
   const userId = signedInId(firebase);
-  const { db, storage, sent, ...control } = testStorage();
+  const { db, storage: current, sent, ...control } = testStorage();
+  const storage: typeof current = olderBuild
+    ? {
+        ...current,
+        write: ((name: string, ...args: unknown[]) =>
+          (current.write as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args).then((result) =>
+            name === 'archivePage' ? null : result,
+          )) as typeof current.write,
+      }
+    : current;
   for (const [id, fields] of Object.entries(pages)) {
     createDocument(db, { id, userId, contentType: 'page', title: id, content: doc(paragraph(id)), ...fields });
     // A new document is never stored deleted.
@@ -377,6 +387,17 @@ describe('archiving and deleting a page', () => {
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
 
     expect(await screen.findByText('Memory Lab couldn’t bring Spanish trip prep back. Try again.')).toBeInTheDocument();
+    expect(app.row('trip')?.archived).toBe(true);
+  });
+
+  it('says it archived the page, offering no Undo, when a tab on an older build archived it', async () => {
+    const app = openApp('/pages/trip', family, { olderBuild: true });
+    const user = await openOptions();
+
+    await user.click(await screen.findByRole('menuitem', { name: /^Archive page/ }));
+
+    expect(await screen.findByText('Spanish trip prep archived.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
     expect(app.row('trip')?.archived).toBe(true);
   });
 
