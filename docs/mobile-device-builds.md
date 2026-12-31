@@ -90,6 +90,21 @@ For the store builds, use `--channel production --environment production`.
 
 A build downloads the update the next time it starts, and runs it from the start after that. Close the app fully, by swiping it away, and open it again. Builds made before `expo-updates` was added never check for updates.
 
+## Email sign-in links
+
+A sign-in link asked for in the app opens the app only in a build made with `EXPO_PUBLIC_EMAIL_LINK_URL` set. Its value is `https://auth.memorylab.co/sign-in` in both `preview` and `production`:
+
+```
+npx eas-cli@latest env:set preview --name EXPO_PUBLIC_EMAIL_LINK_URL --value https://auth.memorylab.co/sign-in --visibility plaintext
+npx eas-cli@latest env:set production --name EXPO_PUBLIC_EMAIL_LINK_URL --value https://auth.memorylab.co/sign-in --visibility plaintext
+```
+
+1. **Deploy the content API first**, with [memorylab-api#38](https://github.com/memorylabco/memorylab-api/pull/38) in it. It recognises the phone by this value's host, and an older one sends a link that opens the web app.
+2. **Give Firebase the app's Apple team ID and the SHA-256 of each Android signing key**, EAS's and Play App Signing's. Firebase lists the app in the domain's [iOS file](https://auth.memorylab.co/.well-known/apple-app-site-association) and [Android file](https://auth.memorylab.co/.well-known/assetlinks.json) from them, and a phone opens links in the app only if its file lists it. `auth.memorylab.co` also has to be one of Firebase Authentication's authorized domains.
+3. **Set the value, then build and install.** The value is part of the fingerprint, so an update can't bring it to an installed build, and updates published after it is set reach only builds made with it.
+
+On Android the app opens only that domain's `/__/auth/links` addresses, which are Firebase's links to apps. The domain's other pages, such as the web app's sign-in, stay in the browser.
+
 ## Point preview at staging
 
 Staging is a content API with its own database, at `https://sync.staging.memorylab.co/api`, for rehearsing a release on a copy of production's data. To point the `preview` builds at it, change `preview`'s content API address and publish an update, from a clean checkout:
