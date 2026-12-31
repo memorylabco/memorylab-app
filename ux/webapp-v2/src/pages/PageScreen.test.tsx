@@ -134,6 +134,15 @@ describe('a page', () => {
     expect(body.querySelector('strong')).toHaveTextContent('Mitchell');
   });
 
+  it('has its title as the screen’s heading, or Untitled page without one', async () => {
+    const { unmount } = openApp('/pages/lecture', { lecture: { title: 'Cell respiration' } });
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/^Cell respiration$/);
+    unmount();
+
+    openApp('/pages/new');
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/^Untitled page$/);
+  });
+
   it("saves its text as TipTap's JSON, which v1 reads", async () => {
     const app = openApp('/pages/p1', { p1: { content: doc(paragraph('ser')) } });
 

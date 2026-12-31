@@ -108,6 +108,21 @@ describe('a note', () => {
     expect(body.querySelector('strong')).toHaveTextContent('ser');
   });
 
+  it('has its title as the screen’s heading, following it as it is typed', async () => {
+    openApp('/notes/n1', aNote('ser'));
+    const user = userEvent.setup();
+    await user.type(await title(), ' and nouns');
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Verbs and nouns$/);
+  });
+
+  it('is headed New note until a new one is given a title', async () => {
+    openApp('/notes/new');
+    await title();
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^New note$/);
+  });
+
   it('saves the markdown once a pause follows a run of keystrokes', async () => {
     const app = openApp('/notes/n1', aNote('ser'));
 
