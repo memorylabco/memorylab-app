@@ -50,6 +50,19 @@ describe('a formula in a note', () => {
     expect(editor.getMarkdown()).toBe(markdown);
   });
 
+  it.each(['+ y', '- y', '* y', '+', '=', '==', '-', '---', '***', '> y', '1. y', '1) y', '< y', 'a | b\n--- | ---', '| a |\n| - |'])(
+    'keeps its bytes with a line of its own like %j, wherever that comes in it',
+    (line) => {
+      for (const inside of [line, `x\n${line}`, `${line}\ny`, `x\n${line}\ny`]) {
+        const markdown = `$$\n${inside}\n$$`;
+        const editor = opened(markdown);
+
+        expect(editor.getMarkdown()).toBe(markdown);
+        expect(editor.state.doc.childCount).toBe(1);
+      }
+    },
+  );
+
   it.each([
     ['amounts of money', 'From $5 to $10, or US$5 and $6'],
     ['an amount before a dollar sign on its own', 'Between $5 and US$ rates'],
