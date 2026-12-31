@@ -55,6 +55,7 @@ export type Colors = {
   heroChip: string;
   onHeroChip: string;
   heroDot: string;
+  success: string;
 };
 
 export const light: Colors = {
@@ -95,6 +96,7 @@ export const light: Colors = {
   heroChip: '#2E2A25',
   onHeroChip: '#FBA73B',
   heroDot: '#2E2A25',
+  success: '#2F6B3F',
 };
 
 export const dark: Colors = {
@@ -135,6 +137,7 @@ export const dark: Colors = {
   heroChip: '#3A2A14',
   onHeroChip: '#FBC57A',
   heroDot: '#3A3631',
+  success: '#6FBF86',
 };
 
 export function useColors(): Colors {

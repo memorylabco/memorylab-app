@@ -21,11 +21,11 @@ const webStored = JSON.parse(fs.readFileSync(path.join(fixtures, 'stored.json'),
 let db: Database;
 
 beforeEach(async () => {
-  await signedIn();
   acceptIdToken('stored-id-token');
   db = await openAppDatabase();
   db.run(sql`drop trigger if exists full_disk`);
   db.delete(content).run();
+  await signedIn();
 });
 
 afterEach(() => {

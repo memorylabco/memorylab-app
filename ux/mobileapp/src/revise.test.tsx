@@ -1,5 +1,6 @@
 import { localDate, rateNote, schedulingSettings, type ContentDocument } from '@memorylab/core';
 import {
+  changeSettings,
   createDocument,
   documentsToPush,
   getDocument,
@@ -259,7 +260,7 @@ test('with only an archived deck\'s notes due, Revise is all caught up and count
 });
 
 test('cards come oldest due first, and a session holds at most the notes the settings allow', async () => {
-  createDocument(db, { id: 'settings', userId: user.id, contentType: 'settings', revisionNotesCount: 2 });
+  changeSettings(db, user.id, { revisionNotesCount: 2 });
   note('a-newest', { reviewData: reviewData(daysAgo(1)) });
   note('b-oldest', { reviewData: reviewData(daysAgo(9)) });
   note('c-middle', { reviewData: reviewData(daysAgo(4)) });
@@ -308,7 +309,7 @@ test('a flashcard shows its question and hint, then its answer', async () => {
   expect(screen.getByText('How well did you remember it?')).toBeVisible();
 });
 
-const forgotOn = { id: 'settings', userId: user.id, contentType: 'settings', forgotButton: true };
+const forgotOn = { forgotButton: true };
 
 const daysBetween = (from: Date, to: Date) =>
   Math.round(
@@ -319,7 +320,7 @@ const daysBetween = (from: Date, to: Date) =>
 test.each(['Forgot', 'Hard', 'Easy'] as const)(
   '%s shows the gap it gives, stores the shared scheduler’s review data and keeps every other field',
   async (rating) => {
-    createDocument(db, { ...forgotOn, hardIntervalMultiplier: 0.5 });
+    changeSettings(db, user.id, { ...forgotOn, hardIntervalMultiplier: 0.5 });
     const stored = note('n1', {
       title: 'Mitochondria',
       content: 'Powerhouse',
@@ -355,7 +356,7 @@ const answers = () =>
     .map((label) => label.split(',')[0]);
 
 test('with the Forgot setting on, Forgot comes before Hard and Easy', async () => {
-  createDocument(db, forgotOn);
+  changeSettings(db, user.id, forgotOn);
   note('a');
 
   await openRevise();
@@ -769,7 +770,7 @@ test('finishing a session shows session complete, and Done goes back to Revise',
 });
 
 test('with the Forgot setting on, session complete counts the notes forgotten, and they come up tomorrow', async () => {
-  createDocument(db, forgotOn);
+  changeSettings(db, user.id, forgotOn);
   note('a', { flashcard: { front: 'Q1', back: 'A1' } });
   note('b', { flashcard: { front: 'Q2', back: 'A2' } });
 

@@ -12,12 +12,12 @@ import { signedIn } from './test/signedIn';
 let db: Database;
 
 beforeEach(async () => {
-  await signedIn();
   acceptIdToken('stored-id-token');
   db = await openAppDatabase();
   db.run(sql`drop trigger if exists full_disk`);
   db.run(sql`drop trigger if exists unreadable`);
   db.delete(content).run();
+  await signedIn();
   createDocument(db, { id: 'd-words', userId: user.id, contentType: 'deck', title: 'Words' });
   createDocument(db, { id: 'n-old', userId: user.id, contentType: 'note', title: 'Old', content: 'Old', tags: ['vocab'] });
 });

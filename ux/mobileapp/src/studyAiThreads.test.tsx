@@ -14,11 +14,11 @@ let db: Database;
 let server: ContentServer;
 
 beforeEach(async () => {
-  await signedIn();
   acceptIdToken('stored-id-token');
   db = await openAppDatabase();
   db.delete(content).run();
   db.delete(syncCheckpoints).run();
+  await signedIn();
   server = network.server = contentServer();
 });
 

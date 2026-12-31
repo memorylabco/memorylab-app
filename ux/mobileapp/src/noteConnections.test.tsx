@@ -12,11 +12,11 @@ import { signedIn } from './test/signedIn';
 let db: Database;
 
 beforeEach(async () => {
-  await signedIn();
   acceptIdToken('stored-id-token');
   db = await openAppDatabase();
   db.delete(content).run();
   db.delete(syncCheckpoints).run();
+  await signedIn();
 });
 
 function seedNote(id: string, title: string, fields: Record<string, unknown> = {}) {

@@ -9,6 +9,7 @@ import { Text, useColorScheme, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
+import { useOnboardingCompleted } from '@/onboarding/useOnboardingCompleted';
 import { DailyReminders } from '@/reminders/dailyReminder';
 import { openAppDatabase } from '@/storage/appDatabase';
 import { ContentSync } from '@/sync/useContentSync';
@@ -55,8 +56,9 @@ function Routes() {
   const theme = useThemeChoice();
   const ready = (fontsLoaded || fontError != null) && database !== 'opening' && status !== 'loading' && theme !== undefined;
   const firstSynced = useFirstSyncFinished(database === 'ready' ? user?.id : undefined);
+  const onboarded = useOnboardingCompleted(database === 'ready' && firstSynced ? user?.id : undefined);
   // Each stage after signing in opens only once the one before it has finished.
-  const stage = status !== 'signedIn' ? 'signedOut' : !firstSynced ? 'firstSync' : 'app';
+  const stage = status !== 'signedIn' ? 'signedOut' : !firstSynced ? 'firstSync' : !onboarded ? 'onboarding' : 'app';
 
   useEffect(() => {
     openAppDatabase().then(
@@ -105,6 +107,9 @@ function Routes() {
           <Stack.Screen name="all-notes" />
           <Stack.Screen name="note/[id]" dangerouslySingular />
           <Stack.Screen name="connect/[id]" options={{ presentation: 'modal' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={stage === 'onboarding'}>
+          <Stack.Screen name="onboarding" />
         </Stack.Protected>
         <Stack.Protected guard={stage === 'firstSync'}>
           <Stack.Screen name="first-sync" />

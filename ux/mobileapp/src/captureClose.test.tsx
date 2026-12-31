@@ -17,11 +17,11 @@ jest.mock('react-native/Libraries/Utilities/BackHandler', () =>
 let db: Database;
 
 beforeEach(async () => {
-  await signedIn();
   acceptIdToken('stored-id-token');
   db = await openAppDatabase();
   db.run(sql`drop trigger if exists full_disk`);
   db.delete(content).run();
+  await signedIn();
 });
 
 async function openCapture() {

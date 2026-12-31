@@ -1,0 +1,188 @@
+import type { AiMode } from '@memorylab/core';
+import {
+  changeAiMode,
+  completeOnboarding,
+  createOnboardingDecks,
+  onboardingMode,
+  onboardingSteps,
+  skipOnboarding,
+  type OnboardingStep,
+} from '@memorylab/storage';
+import { randomUUID } from 'expo-crypto';
+import { useRef, useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
+
+import { ModeChoices } from '@/onboarding/ModeChoices';
+import { SubjectPicker, subjects } from '@/onboarding/SubjectPicker';
+import { Features, Heading, Hint, PrimaryButton, SecondaryButton, Step, type Feature } from '@/onboarding/ui';
+import { appDatabase } from '@/storage/appDatabase';
+import { useUserId, useWrite, type Change } from '@/storage/useContent';
+import { fonts, useColors } from '@/theme';
+
+const capture: Feature = {
+  icon: 'capture',
+  title: 'Capture from +',
+  text: 'Tell Study AI what you want to remember, by typing or speaking, and it drafts the notes.',
+};
+
+const welcomeFeatures: Feature[] = [
+  capture,
+  {
+    icon: 'connect',
+    title: 'Notes that connect themselves',
+    text: 'AI links each note to related ones, so what you know grows into a graph. [[Links]] you add are your own.',
+  },
+  {
+    icon: 'revise',
+    title: 'Revision that sticks',
+    text: 'Each note comes back just before you’d forget it, timed by FSRS. You recall it, explain it, or say how it connects to another.',
+  },
+];
+
+const whatsNewFeatures: Feature[] = [
+  {
+    icon: 'connect',
+    title: 'Your notes connect themselves',
+    text: 'AI connects each of your notes to related ones, so what you know grows into a graph. See it in Connections. [[Links]] you made stay as they are.',
+  },
+  {
+    icon: 'revise',
+    title: 'Revision asks more',
+    text: 'As well as your flashcards, it asks you to recall a note, explain it, or say how it connects to another. Your due dates stay as they were.',
+  },
+  capture,
+];
+
+const counted = (count: number, one: string, many: string) => `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
+
+function heldLine(notes: number, decks: number) {
+  const held = decks ? `${counted(notes, 'note', 'notes')} and ${counted(decks, 'deck', 'decks')}` : counted(notes, 'note', 'notes');
+  return `Your ${held} are on this phone, with their tags and pages.`;
+}
+
+const sameSubject = (a: string, b: string) => a.toLocaleLowerCase('en') === b.toLocaleLowerCase('en');
+
+/** Shown in place of the tabs until the account has completed onboarding, from its first step each time it opens. */
+export default function OnboardingScreen() {
+  const colors = useColors();
+  const userId = useUserId();
+  const write = useWrite();
+  // Read once, as making decks changes which steps apply.
+  const [{ steps, notes, decks }] = useState(() => onboardingSteps(appDatabase(), userId));
+  const [index, setIndex] = useState(0);
+  const [mode, setMode] = useState<AiMode>(() => onboardingMode(appDatabase(), userId));
+  const [own, setOwn] = useState<string[]>([]);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [typed, setTyped] = useState('');
+  // Each subject keeps its deck's id, so a second tap of "Create" makes no second deck.
+  const deckIds = useRef(new Map<string, string>());
+
+  const step: OnboardingStep = steps[index];
+  const shown = [...own, ...subjects];
+  // One write, as a second change to the settings in the same millisecond can lose to the push of the first.
+  const next = (save?: Change<unknown>) => {
+    const last = index + 1 === steps.length;
+    if (save || last)
+      write((db, user) => {
+        save?.(db, user);
+        if (last) completeOnboarding(db, user);
+      });
+    if (last) return;
+    // Read as the mode opens, as another device can save one while the steps before it show.
+    if (steps[index + 1] === 'mode') setMode(onboardingMode(appDatabase(), userId));
+    setIndex(index + 1);
+  };
+  const skip = () => write(skipOnboarding);
+  const dots = { step: index + 1, of: steps.length };
+
+  const toggle = (subject: string) =>
+    setPicked((before) => {
+      const after = new Set(before);
+      if (!after.delete(subject)) after.add(subject);
+      return after;
+    });
+
+  const add = () => {
+    const subject = typed.trim();
+    if (!subject) return;
+    const existing = shown.find((one) => sameSubject(one, subject));
+    if (!existing) setOwn([subject, ...own]);
+    setPicked(new Set(picked).add(existing ?? subject));
+    setTyped('');
+  };
+
+  const createDecks = () => {
+    const chosen = shown.filter((subject) => picked.has(subject));
+    for (const subject of chosen) if (!deckIds.current.has(subject)) deckIds.current.set(subject, randomUUID());
+    next((db, user) => createOnboardingDecks(db, user, chosen.map((subject) => ({ id: deckIds.current.get(subject)!, subject }))));
+  };
+
+  // Keyed by step, so each opens scrolled to its top.
+  if (step === 'welcome' || step === 'whats-new') {
+    const welcome = step === 'welcome';
+    return (
+      <Step key={step} {...dots} onSkip={skip} actions={<PrimaryButton label={welcome ? 'Get started' : 'Continue'} onPress={() => next()} />}>
+        <Heading
+          logo
+          title={welcome ? 'Welcome to Memory Lab' : 'Welcome to the new Memory Lab'}
+          text={
+            welcome
+              ? 'Write down what you learn. Memory Lab connects it to what you know, and brings it back before you forget it.'
+              : heldLine(notes, decks)
+          }
+        />
+        <Features items={welcome ? welcomeFeatures : whatsNewFeatures} />
+      </Step>
+    );
+  }
+
+  if (step === 'mode') {
+    const title = 'How should AI file your new notes?';
+    return (
+      <Step
+        key={step}
+        {...dots}
+        onSkip={skip}
+        actions={
+          <>
+            <PrimaryButton
+              label="Continue"
+              onPress={() => next((db, user) => changeAiMode(db, user, mode))}
+            />
+            <Hint>Your choice applies to notes you add from now on. You can change it in Profile at any time.</Hint>
+          </>
+        }
+      >
+        <Heading title={title} text="When you add a note, AI can choose its deck and add tags." />
+        <ModeChoices label={title} chosen={mode} onChoose={setMode} />
+        <Text style={[styles.eitherWay, { color: colors.secondary }]}>
+          Either way, AI connects each new note to related ones, which is how your graph grows, and asks before merging two notes.
+        </Text>
+      </Step>
+    );
+  }
+
+  return (
+    <Step
+      key={step}
+      {...dots}
+      actions={
+        <>
+          <PrimaryButton
+            label={picked.size === 0 ? 'Create decks' : `Create ${counted(picked.size, 'deck', 'decks')}`}
+            disabled={picked.size === 0}
+            onPress={createDecks}
+          />
+          <SecondaryButton label="I’ll add decks later" onPress={() => next()} />
+        </>
+      }
+    >
+      <Heading title="What are you learning?" text="Each one becomes a deck for its notes. Pick a few, or add your own." />
+      <SubjectPicker shown={shown} picked={picked} onToggle={toggle} typed={typed} onType={setTyped} onAdd={add} />
+    </Step>
+  );
+}
+
+const styles = StyleSheet.create({
+  eitherWay: { fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
+});
