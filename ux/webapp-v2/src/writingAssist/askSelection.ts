@@ -414,34 +414,56 @@ const linksIn = (content: Fragment) =>
   content.content.filter((node) => node.marks.some((mark) => mark.type.name === 'link' || mark.type.name === 'noteLink')).map((node) => node.text ?? '');
 
 /**
- * A table as the AI wrote it over `original`: a cell whose text it kept keeps its formatting and links, the one in the
- * same place first, and a column its alignment. Also the links in the cells it didn't keep.
+ * Which of `before` each of `after` is, by which are most alike, and the nearest in place of those. One like none of
+ * them is the one in its own place, where `inPlace` says nothing was added or taken away.
+ */
+function matched<A, B>(after: A[], before: B[], alike: (a: A, b: B) => number, inPlace: boolean): (number | undefined)[] {
+  const pairs = after.flatMap((a, at) => before.map((b, from) => ({ at, from, like: alike(a, b) })));
+  pairs.sort((a, b) => b.like - a.like || Math.abs(a.at - a.from) - Math.abs(b.at - b.from) || a.at - b.at);
+  const found: (number | undefined)[] = after.map(() => undefined);
+  const used = new Set<number>();
+  for (const { at, from, like } of pairs) {
+    if (found[at] !== undefined || used.has(from) || !(like > 0 || (inPlace && at === from))) continue;
+    found[at] = from;
+    used.add(from);
+  }
+  return found;
+}
+
+/**
+ * A table as the AI wrote it over `original`: a cell whose text it kept keeps its formatting and links, and a column its
+ * alignment. Also the links in the cells it didn't keep.
  */
 function tableOf(schema: Schema, markdown: string, original: ProseMirrorNode | undefined): { table: ProseMirrorNode; lostLinks: string[] } {
   const { table, tableRow, tableHeader, tableCell, paragraph, codeBlock } = schema.nodes;
   if (!table) return { table: codeBlock!.create({ language: 'markdown' }, schema.text(markdown)), lostLinks: [] };
-  const drawn = original?.type === table ? original : null;
-  const unused = new Map<string, ProseMirrorNode>();
-  drawn?.forEach((row, _rowPos, at) => row.forEach((cell, _cellPos, column) => void unused.set(`${at} ${column}`, cell.firstChild!)));
+  const lines = original?.type === table ? original.content.content.map((row) => row.content.content.map((cell) => cell.firstChild!)) : [];
+  const headers = original?.type === table ? original.firstChild!.content.content : [];
   const rows = tableCells(markdown);
   const width = Math.max(...rows.map((row) => row.length));
   const written = rows.map((row) => Array.from({ length: width }, (_, column) => row[column] ?? ''));
-  const taken = new Map<string, Fragment>();
-  const take = (at: number, column: number, key: string | undefined) => {
-    if (key === undefined) return;
-    taken.set(`${at} ${column}`, unused.get(key)!.content);
-    unused.delete(key);
-  };
-  written.forEach((row, at) => row.forEach((text, column) => unused.get(`${at} ${column}`)?.textContent === text && take(at, column, `${at} ${column}`)));
-  written.forEach((row, at) =>
-    row.forEach((text, column) => {
-      if (text && !taken.has(`${at} ${column}`)) take(at, column, [...unused].find(([, line]) => line.textContent === text)?.[0]);
+  const columns = matched(written[0]!, headers.map((cell) => cell.textContent), (a, b) => (a === b ? 1 : 0), headers.length === width);
+  // A row goes with the one that has the most of its cells, so rows moved or left out keep their own links.
+  const inCommon = (row: string[], line: ProseMirrorNode[]) => row.filter((text, column) => text && line[columns[column] ?? -1]?.textContent === text).length;
+  const places = matched(written, lines, inCommon, false);
+  const unused = new Set(lines.flat());
+  const taken = written.map((row, at) =>
+    row.map((text, column) => {
+      const line = lines[places[at] ?? -1]?.[columns[column] ?? -1];
+      return line?.textContent === text && unused.delete(line) ? line.content : null;
     }),
   );
-  const headers = drawn ? drawn.firstChild!.content.content : [];
+  // A cell that moved keeps its own only where no other has its text.
+  written.forEach((row, at) =>
+    row.forEach((text, column) => {
+      if (!text || taken[at]![column]) return;
+      const same = [...unused].filter((line) => line.textContent === text);
+      if (same.length === 1 && unused.delete(same[0]!)) taken[at]![column] = same[0]!.content;
+    }),
+  );
   const delimiters = markdown.split('\n')[1]!.replace(/^\s*\||\|\s*$/g, '').split('|');
-  const aligned = written[0]!.map((text, column) => {
-    const same = headers.find((cell) => cell.textContent === text) ?? (headers.length === width ? headers[column] : undefined);
+  const aligned = written[0]!.map((_, column) => {
+    const same = headers[columns[column] ?? -1];
     return alignOf(delimiters[column]?.trim() ?? '') ?? (same?.attrs.align as Align | undefined) ?? null;
   });
   return {
@@ -451,12 +473,12 @@ function tableOf(schema: Schema, markdown: string, original: ProseMirrorNode | u
         tableRow!.create(
           null,
           row.map((text, column) =>
-            (at === 0 ? tableHeader! : tableCell!).create({ align: aligned[column] }, paragraph!.create(null, taken.get(`${at} ${column}`) ?? (text ? schema.text(text) : null))),
+            (at === 0 ? tableHeader! : tableCell!).create({ align: aligned[column] }, paragraph!.create(null, taken[at]![column] ?? (text ? schema.text(text) : null))),
           ),
         ),
       ),
     ),
-    lostLinks: [...unused.values()].flatMap((line) => linksIn(line.content)),
+    lostLinks: [...unused].flatMap((line) => linksIn(line.content)),
   };
 }
 
