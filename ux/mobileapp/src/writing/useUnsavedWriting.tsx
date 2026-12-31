@@ -33,7 +33,7 @@ export type UnsavedWriting = {
 export function useUnsavedWriting(
   place: string,
   writing: object | null,
-  { discards, onAsk }: { discards: keyof typeof questions; onAsk?: () => void },
+  { discards, inModal, onAsk }: { discards: keyof typeof questions; inModal?: boolean; onAsk?: () => void },
 ): UnsavedWriting {
   const colors = useColors();
   const kept = useKeepWriting(place, writing);
@@ -72,6 +72,7 @@ export function useUnsavedWriting(
         message={questions[discards].message}
         confirm="Discard"
         cancel="Keep editing"
+        inModal={inModal}
         onConfirm={() => discard(leaving)}
         onCancel={() => setLeaving(null)}
       />

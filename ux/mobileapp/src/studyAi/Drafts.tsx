@@ -72,6 +72,7 @@ export function Drafts({ threadId, drafts, replaced, ai, beforeEdit }: Props) {
             heading="New note"
             place={placeOf(editing)}
             discards="changes"
+            inModal
             initial={noteDraftOf(editing)}
             suggestions
             linksAsText

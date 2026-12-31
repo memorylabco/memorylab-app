@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -116,6 +116,8 @@ type Props = {
   place: string;
   /** What closing it without saving discards: a new note, once it has text or a card, or changes to one. */
   discards: 'note' | 'changes';
+  /** Whether the form is in a Modal over its screen, rather than a screen of its own. */
+  inModal?: boolean;
   /** The note's id, once it has one. */
   noteId?: string;
   initial: NoteDraft;
@@ -144,6 +146,7 @@ export function NoteForm({
   heading,
   place,
   discards,
+  inModal = false,
   noteId,
   initial,
   decks,
@@ -222,7 +225,13 @@ export function NoteForm({
   };
   const unsaved = useUnsavedWriting(place, written ? writing : null, {
     discards,
+    inModal,
     onAsk: () => {
+      if (inModal) {
+        // The keyboard would cover a question that has no Modal of its own.
+        editor.current?.blur();
+        Keyboard.dismiss();
+      }
       // Stopping settles the words heard so far into the note.
       if (dictation.listening) dictation.stop();
     },
@@ -619,8 +628,9 @@ export function NoteForm({
           </View>
         )}
 
-        {unsaved.question}
       </View>
+
+      {unsaved.question}
     </SafeAreaView>
   );
 }

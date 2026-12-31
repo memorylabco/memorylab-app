@@ -15,40 +15,46 @@ type Props = {
   backdropLabel?: string;
   onConfirm(): void;
   onCancel(): void;
+  /** Shown over a form that is in a Modal, without one of its own: iOS leaves a blank screen when two close together. */
+  inModal?: boolean;
   /** Shown below the message, such as what the action will leave. */
   children?: ReactNode;
 };
 
 /** Asks before a destructive action, which takes the danger button. */
-export function ConfirmDialog({ icon, title, message, confirm, cancel, backdropLabel, onConfirm, onCancel, children }: Props) {
+export function ConfirmDialog({ icon, title, message, confirm, cancel, backdropLabel, onConfirm, onCancel, inModal, children }: Props) {
   const colors = useColors();
-  return (
-    <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.centre}>
-        <Pressable
-          accessible={backdropLabel !== undefined}
-          accessibilityRole="button"
-          accessibilityLabel={backdropLabel}
-          importantForAccessibility={backdropLabel === undefined ? 'no' : 'auto'}
-          onPress={onCancel}
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
-        />
-        <View accessibilityRole="alert" style={[styles.alert, { backgroundColor: colors.card }]}>
-          {/* Long text scrolls, so the buttons stay on screen. */}
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-            <View style={[styles.icon, { backgroundColor: colors.dangerTint }]}>{icon}</View>
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-              {title}
-            </Text>
-            <Text style={[styles.message, { color: colors.onChip }]}>{message}</Text>
-            {children}
-          </ScrollView>
-          <View style={styles.buttons}>
-            <Button label={confirm} variant="danger" onPress={onConfirm} />
-            <Button label={cancel} variant="outline" onPress={onCancel} />
-          </View>
+  const dialog = (
+    <View accessibilityViewIsModal style={[styles.centre, inModal && StyleSheet.absoluteFill]}>
+      <Pressable
+        accessible={backdropLabel !== undefined}
+        accessibilityRole="button"
+        accessibilityLabel={backdropLabel}
+        importantForAccessibility={backdropLabel === undefined ? 'no' : 'auto'}
+        onPress={onCancel}
+        style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
+      />
+      <View accessibilityRole="alert" style={[styles.alert, { backgroundColor: colors.card }]}>
+        {/* Long text scrolls, so the buttons stay on screen. */}
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+          <View style={[styles.icon, { backgroundColor: colors.dangerTint }]}>{icon}</View>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+            {title}
+          </Text>
+          <Text style={[styles.message, { color: colors.onChip }]}>{message}</Text>
+          {children}
+        </ScrollView>
+        <View style={styles.buttons}>
+          <Button label={confirm} variant="danger" onPress={onConfirm} />
+          <Button label={cancel} variant="outline" onPress={onCancel} />
         </View>
       </View>
+    </View>
+  );
+  if (inModal) return dialog;
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
+      {dialog}
     </Modal>
   );
 }
