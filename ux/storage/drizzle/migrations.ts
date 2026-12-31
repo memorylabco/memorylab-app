@@ -31,6 +31,12 @@ export default {
         "when": 1795852574860,
         "tag": "0004_frame_counts",
         "breakpoints": true
+      },
+      {
+        "idx": 5,
+        "when": 1798709178563,
+        "tag": "0005_escaped_search",
+        "breakpoints": true
       }
     ]
   },
@@ -39,6 +45,7 @@ export default {
     "m0001": "CREATE TABLE `sync_checkpoints` (\n\t`user_id` text PRIMARY KEY NOT NULL,\n\t`checkpoint` text NOT NULL\n);\n",
     "m0002": "ALTER TABLE `content` ADD `front_lower` text;--> statement-breakpoint\nALTER TABLE `content` ADD `back_lower` text;--> statement-breakpoint\nALTER TABLE `content` ADD `cloze_lower` text;",
     "m0003": "CREATE TABLE `agent_checkpoint_writes` (\n\t`user_id` text NOT NULL,\n\t`thread_id` text NOT NULL,\n\t`checkpoint_id` text NOT NULL,\n\t`task_id` text NOT NULL,\n\t`idx` integer NOT NULL,\n\t`channel` text NOT NULL,\n\t`type` text NOT NULL,\n\t`value` text NOT NULL,\n\tPRIMARY KEY(`user_id`, `thread_id`, `checkpoint_id`, `task_id`, `idx`)\n);\n--> statement-breakpoint\nCREATE TABLE `agent_checkpoints` (\n\t`user_id` text NOT NULL,\n\t`thread_id` text NOT NULL,\n\t`namespace` text NOT NULL,\n\t`checkpoint_id` text NOT NULL,\n\t`checkpoint` text NOT NULL,\n\t`metadata` text NOT NULL,\n\tPRIMARY KEY(`user_id`, `thread_id`, `namespace`)\n);\n",
-    "m0004": "CREATE INDEX `content_counts` ON `content` (`user_id`,`content_type`,`deleted`,`archived`,`topic_id`,`next_review_date`);--> statement-breakpoint\nCREATE INDEX `content_by_push` ON `content` (`user_id`,`pending_push`);"
+    "m0004": "CREATE INDEX `content_counts` ON `content` (`user_id`,`content_type`,`deleted`,`archived`,`topic_id`,`next_review_date`);--> statement-breakpoint\nCREATE INDEX `content_by_push` ON `content` (`user_id`,`pending_push`);",
+    "m0005": "UPDATE `content` SET `front_lower` = NULL WHERE instr(`content_lower` || coalesce(`front_lower`, '') || coalesce(`back_lower`, '') || coalesce(`cloze_lower`, ''), '\\') > 0;\n"
   }
 };

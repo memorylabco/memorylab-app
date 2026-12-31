@@ -35,3 +35,4 @@ export {
   type NoteNode,
 } from './noteMarkdown';
 export { plainText } from './plainText';
+export { withoutEscapes } from './escapes';
