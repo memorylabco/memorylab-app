@@ -69,6 +69,25 @@ export const formulaExtensions = (inNote: boolean) => [
   }),
 ];
 
+const closesItsBrackets = (tex: string) => {
+  let open = 0;
+  for (const character of tex) {
+    if (character === '(') open += 1;
+    else if (character === ')' && --open < 0) return false;
+  }
+  return open === 0;
+};
+
+/** Escapes the bars in the formulas of a table's rows, where a bar otherwise ends the cell. */
+export const withBarsInFormulas = (markdown: string) =>
+  outsideCode(markdown, (text) =>
+    text.replace(/^[ \t]*\|.*$/gm, (row) =>
+      row.replace(/\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|(?<![A-Za-z\d\\$])\$(?![\s$])(?:\\.|[^\\$])*[^\s\\$]\$(?!\d)/g, (formula) =>
+        closesItsBrackets(formula.replace(/\\[()]/g, '')) ? formula.replace(/(\\.)|\|/g, (_, escaped?: string) => escaped ?? '\\|') : formula,
+      ),
+    ),
+  );
+
 /** Writes the formulas an answer puts in `\[ \]` and `\( \)` between dollar signs, which a note reads as formulas for certain. */
 export const formulasForNote = (markdown: string) =>
   outsideCode(markdown, (text) =>

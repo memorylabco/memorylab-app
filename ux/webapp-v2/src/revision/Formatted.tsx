@@ -6,7 +6,7 @@ import { Fragment, useMemo, type ReactNode } from 'react';
 
 import { noteExtensions } from '../editor/noteMarkdown';
 import { Formula } from './Formula';
-import { formulaExtensions } from './formulas';
+import { formulaExtensions, withBarsInFormulas } from './formulas';
 import { clozeParts } from './revision';
 import { Scroller } from './Scroller';
 import './Formatted.css';
@@ -202,13 +202,13 @@ export function Formatted({
   const isCloze = blank !== undefined;
   const { doc, answers } = useMemo((): { doc: JSONContent; answers: ReactNode[] } => {
     if (!isCloze) {
-      const doc = (answer ? answerReader : reader).parse(markdown);
+      const doc = (answer ? answerReader : reader).parse(withBarsInFormulas(markdown));
       return { doc: addresses ? withAddresses(doc) : doc, answers: [] };
     }
     const parts = clozeParts(markdown);
     const marked = parts.map((part) => ('answer' in part ? String.fromCharCode(FIRST_BLANK + part.blank - 1) : part.text));
     const answers = parts.flatMap((part) => ('answer' in part ? [inline(part.answer)] : []));
-    const doc = reader.parse(marked.join(''));
+    const doc = reader.parse(withBarsInFormulas(marked.join('')));
     const shown = textIn(doc);
     // Where markdown would hide a blank, the cloze shows as written, so no blank is lost.
     if (parts.some((part, at) => 'answer' in part && !shown.includes(marked[at]!))) {
