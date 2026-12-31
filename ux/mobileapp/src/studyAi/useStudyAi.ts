@@ -20,6 +20,9 @@ export type Sending = { message: string | null; working: Working };
 /** A question Study AI stopped to ask. */
 export type Asked = Extract<InterruptPayload, { type: 'clarification' }>;
 
+/** Tells a question from every other, as two asked in one turn share the id of their stop. */
+export const questionKey = ({ id, call }: Asked) => `${id}/${call ?? ''}`;
+
 const askedIn = (stop: InterruptPayload | undefined) => (stop?.type === 'clarification' ? stop : null);
 
 /** A thread's messages, and the question it waits on. An answer half-written to any other of its questions is forgotten. */
@@ -29,7 +32,7 @@ async function readThread({ agent, forgetOldAnswers }: StudyAiSession, id: strin
     agent.pendingQuestion(id).then(
       (stop) => {
         const question = askedIn(stop);
-        forgetOldAnswers(id, question?.id);
+        forgetOldAnswers(id, question ? questionKey(question) : undefined);
         return question;
       },
       () => null,
