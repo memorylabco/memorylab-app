@@ -31,6 +31,12 @@ export function removeConnection(db: Database, userId: string, id: string): Save
   return updateDocument(db, userId, id, { state: 'removed' }) as SavedConnection;
 }
 
+/** Puts a removed connection back as an applied one, with the rest of it as it was. */
+export function restoreConnection(db: Database, userId: string, id: string): SavedConnection {
+  if (getDocument(db, userId, id)?.contentType !== connectionType) throw new Error(`No connection ${id} for this user`);
+  return updateDocument(db, userId, id, { state: 'applied' }) as SavedConnection;
+}
+
 /** Every connection, in every state. */
 export function connections(db: Database, userId: string): SavedConnection[] {
   return stored(db, userId);

@@ -27,6 +27,22 @@ export const rules: { title: string; points: string[] }[] = [
     ],
   },
   {
+    title: 'Going back',
+    points: [
+      'Every step after the first has “Back”, which opens the step before it with what was picked, added or typed there still in place. On the web, the browser’s Back and Forward move between the steps in the same way. On Android, so does the phone’s own back.',
+      'From the first step, the browser’s Back and Android’s back leave Memory Lab. After onboarding is completed, neither opens it again. A reload starts again at the first step.',
+      'Going back undoes nothing already saved. On the phone, going back from the reminder (P7) shows the decks just made (P6) as picked and fixed: more can be picked, and with none picked “Continue” moves on.',
+      'The step dots sit in the middle of their row, so they stay still as “Back” and “Skip setup” come and go.',
+    ],
+  },
+  {
+    title: 'What are you learning?',
+    points: [
+      'A subject still in the field counts as added: the button counts it, and its deck is made (W7, P6).',
+      'A long subject’s chip grows to show all of it.',
+    ],
+  },
+  {
     title: 'Skipping and leaving',
     points: [
       '“Skip setup” completes onboarding at once. It keeps a mode the person already saved; with none saved, it saves Autopilot. No decks are made, and the reminder stays off.',

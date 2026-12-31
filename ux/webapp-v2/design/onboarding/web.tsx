@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { AuthLayout, EmailForm, ProviderButton } from '../../src/auth/SignInParts';
 import { Button } from '../../src/components/Button';
-import { CheckIcon, ConnectionsIcon, NotesIcon, ReviseIcon, StudyAIIcon } from '../../src/components/icons';
+import { CheckIcon, ChevronLeftIcon, ConnectionsIcon, NotesIcon, ReviseIcon, StudyAIIcon } from '../../src/components/icons';
 import { RadioGroup } from '../../src/components/RadioGroup';
 import '../../src/storageScreens/StorageScreens.css';
 import '../../src/v1Leftovers/V1Leftovers.css';
@@ -98,6 +98,11 @@ function Step({ step, of, skip = true, children }: { step: number; of: number; s
     <div className="ob-web">
       <AuthLayout footer={false}>
         <div className="ob-web-top">
+          {step > 1 && (
+            <Button variant="ghost" size="sm" className="ob-web-back">
+              <ChevronLeftIcon /> {copy.back}
+            </Button>
+          )}
           <span className="ob-dots" aria-label={`Step ${step} of ${of}`}>
             {Array.from({ length: of }, (_, index) => (
               <span key={index} data-on={index < step || undefined} />

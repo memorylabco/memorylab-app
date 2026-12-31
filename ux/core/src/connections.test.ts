@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { connection, relateQuestion, sourceOf, type ConnectionFields, type ConnectionRelation } from './connections';
+import { connection, namesTitle, relateQuestion, sourceOf, type ConnectionFields, type ConnectionRelation } from './connections';
 
 const causes = (fields: Partial<ConnectionFields> = {}) =>
   connection('uid-1', { fromNoteId: 'curve', toNoteId: 'spacing', relation: 'causes', ...fields });
@@ -65,5 +65,28 @@ describe('sourceOf', () => {
     expect(sourceOf({ id: 'n1' })).toBe('n1');
     expect(sourceOf({ id: 'n1', referenceId: '' })).toBe('n1');
     expect(sourceOf({ id: 'n1', referenceId: null })).toBe('n1');
+  });
+});
+
+describe('namesTitle', () => {
+  it.each([
+    ['Julius Caesar: who became the first emperor as his adopted heir?', 'Julius Caesar'],
+    ['The forgetting curve: what technique does it lead to?', 'Forgetting curve'],
+    ['What leads to Café culture?', 'Cafe culture'],
+    ['What is part of C++?', 'C++'],
+  ])('finds in "%s" the title %s', (question, title) => {
+    expect(namesTitle(question, title)).toBe(true);
+  });
+
+  it.each([
+    ['What explains why spaced reviews work?', 'Forgetting curve'],
+    ['What starts a relation between two sets?', 'Ion'],
+    ['What starts a relation between two sets?', '  '],
+  ])('does not find in "%s" the title %s', (question, title) => {
+    expect(namesTitle(question, title)).toBe(false);
+  });
+
+  it('finds a title after a longer word that holds it', () => {
+    expect(namesTitle('What relation does an ion have?', 'Ion')).toBe(true);
   });
 });

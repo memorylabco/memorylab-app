@@ -1,4 +1,4 @@
-import { localDate, reviewDocument, schedulingSettings, type ExerciseKind } from '@memorylab/core';
+import { localDate, ratingGaps, reviewDocument, schedulingSettings, type ExerciseKind } from '@memorylab/core';
 import { createDocument, deleteDocument, saveConnection, saveRating, updateDocument } from '@memorylab/storage';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -231,8 +231,8 @@ describe('a card asking through a connection', () => {
     app.open(`/revision/session?notes=${id}`);
 
     const relate = await screen.findByRole('article', { name: 'Relate' });
-    expect(within(relate).getByText('Forgetting curve')).toBeInTheDocument();
     expect(within(relate).getByText('The forgetting curve: what technique does it lead to?')).toBeInTheDocument();
+    expect(within(relate).getAllByText(/forgetting curve/i)).toHaveLength(1);
     expect(within(relate).queryByText(/Spaced repetition/)).not.toBeInTheDocument();
     expect(within(relate).queryByText('Reviews spread out over time.')).not.toBeInTheDocument();
     expect(within(relate).queryByText(/counters the forgetting/)).not.toBeInTheDocument();
@@ -246,6 +246,19 @@ describe('a card asking through a connection', () => {
     await screen.findByRole('heading', { name: 'Session complete' });
     expect(todaysReview(app, id)).toMatchObject({ rating: 'Easy', exercise: 'relate', connectionId });
     expect(app.stored(id)!.reviewData.lastReviewDate).toBeDefined();
+  });
+
+  it('shows the neighbour’s title above a question that doesn’t name it', async () => {
+    const app = revisionApp();
+    const id = app.note({ title: 'Spaced repetition' });
+    const neighbour = app.note({ title: 'Forgetting curve' });
+    saveConnection(app.db, app.userId, { fromNoteId: neighbour, toNoteId: id, relation: 'causes', toQuestion: 'What technique does it lead to?' });
+    knownWell(app, id);
+    app.open(`/revision/session?notes=${id}`);
+
+    const relate = await screen.findByRole('article', { name: 'Relate' });
+    expect(within(relate).getByText('Forgetting curve')).toBeInTheDocument();
+    expect(within(relate).getByText('What technique does it lead to?')).toBeInTheDocument();
   });
 
   it('moves only the due note’s schedule, not its neighbour’s', async () => {
@@ -391,14 +404,14 @@ describe('a card’s formatting', () => {
     expect(within(card).getByText('1. Argentina')).toBeInTheDocument();
   });
 
-  it('keeps a cloze’s table and its blanks, as text', async () => {
+  it('shows a cloze’s table as a table, with its blanks', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
     const id = app.note({ title: 'Elements', cloze: { text: 'Name | Symbol\n--- | ---\nOxygen | {{O}}\n\nAnd {{H}} too.' } });
     app.open(`/revision/session?notes=${id}`);
 
     const card = await screen.findByRole('article', { name: 'Cloze' });
-    expect(card).toHaveTextContent(/Name \| Symbol\s*Oxygen \| \[1\]/);
+    expect(within(card).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['Oxygen', '[1]']);
     expect(within(card).getByText('[2]')).toBeInTheDocument();
     await reveal(user);
     expect(within(card).getByText('O')).toBeInTheDocument();
@@ -417,7 +430,7 @@ describe('a card’s formatting', () => {
     expect(within(card).getByText('matrix')).toBeInTheDocument();
   });
 
-  it('keeps a note’s table and the lines markdown reads as link definitions, as text', async () => {
+  it('shows a note’s table as a table, and keeps the lines markdown reads as link definitions as text', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
     const id = app.note({ title: 'Elements', content: 'Name | Symbol\n--- | ---\nOxygen | **O**\n\nSee note[^1].\n\n[^1]: https://example.com/oxygen' });
@@ -425,9 +438,34 @@ describe('a card’s formatting', () => {
 
     const card = await screen.findByRole('article', { name: 'Note' });
     await reveal(user);
-    expect(card).toHaveTextContent(/Name \| Symbol\s*Oxygen \| O/);
+    expect(within(card).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Name', 'Symbol']);
+    expect(within(card).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['Oxygen', 'O']);
     expect(within(card).getByRole('strong')).toHaveTextContent('O');
     expect(card).toHaveTextContent('[^1]: https://example.com/oxygen');
+  });
+
+  it('shows a note’s formulas as maths, and brackets its writer typed as text', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Roots', content: 'Take $x_1$ and \\(\\sqrt{2}\\).\n\n$$ F = ma $$\n\nThis is \\[not a link\\] and \\(not a formula\\), for $5 to $10.' });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Note' });
+    await reveal(user);
+    await waitFor(() => expect(within(card).getAllByRole('math')).toHaveLength(3));
+    expect(card).toHaveTextContent('This is [not a link] and (not a formula), for $5 to $10.');
+  });
+
+  it('shows a cloze with a blank inside a formula as written, with its blank', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Force', cloze: { text: 'Newton: $F = {{ma}}$.' } });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    expect(within(card).getByText('[1]')).toBeInTheDocument();
+    await reveal(user);
+    expect(within(card).getByText('ma')).toBeInTheDocument();
   });
 
   it.each([
@@ -501,6 +539,24 @@ describe('rating', () => {
     expect(daysStored(app.stored(second)!.reviewData)).toBe(hard);
     expect(app.stored(`review-${first}-${localDate(new Date())}`)).toMatchObject({ noteId: first, rating: 'Easy' });
     expect(app.stored(`review-${second}-${localDate(new Date())}`)).toMatchObject({ noteId: second, rating: 'Hard' });
+  });
+
+  it('labels Hard and Easy apart when their gaps round to the same months', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 10, 28, 9, 0), toFake: ['Date'] });
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note();
+    for (const daysAgo of [30, 27, 20]) {
+      saveRating(app.db, app.userId, id, 'Easy', { kind: 'recall' }, schedulingSettings({}), new Date(Date.now() - daysAgo * day));
+    }
+    const { Hard, Easy } = ratingGaps(app.stored(id)!.reviewData, schedulingSettings({}));
+    expect(Math.round(Hard / 30)).toBe(Math.round(Easy / 30));
+    app.open(`/revision/session?notes=${id}`);
+
+    await reveal(user);
+    const gap = (rating: string) => /Next in .*/.exec(rateButton(rating).textContent ?? '')?.[0];
+    expect(gap('Hard')).toMatch(/^Next in \d+ (days|weeks)$/);
+    expect(gap('Hard')).not.toBe(gap('Easy'));
   });
 
   it('records in each review the exercise its card asked: the note as recall, or its flashcard or cloze', async () => {
@@ -985,5 +1041,34 @@ describe('Session complete', () => {
 
     await user.click(screen.getByRole('link', { name: 'Back to home' }));
     expect(path()).toBe('/');
+  });
+
+  it('says how many notes are still due today, when the session left some', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    app.settings({ revisionNotesCount: 1 });
+    app.note({ reviewData: dueAgo(3) });
+    app.note({ reviewData: dueAgo(2) });
+    app.note({ reviewData: dueAgo(1) });
+    app.note({ reviewData: dueAgo(-3) });
+    app.open('/revision/session?decks=none');
+    await progress();
+    await user.keyboard(' 2');
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    expect(await screen.findByText('2 notes are still due today.')).toBeInTheDocument();
+  });
+
+  it('says nothing of notes still due when none are', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    app.note();
+    app.open('/revision/session?decks=none');
+    await progress();
+    await user.keyboard(' 2');
+
+    await screen.findByRole('heading', { name: 'Session complete' });
+    await screen.findByText('1-day streak');
+    expect(screen.queryByText(/still due/)).not.toBeInTheDocument();
   });
 });

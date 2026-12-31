@@ -198,6 +198,53 @@ test.each(['*not italic*', '**not bold** and ~~not struck~~'])(
   15000,
 );
 
+test('saves a table pasted into a note as a markdown table, with the text around it as it was', async () => {
+  const editor = createRef<NoteEditorHandle>();
+  const onChange = jest.fn();
+  await render(<NoteEditor ref={editor} markdown="" onChange={onChange} />);
+  await editor.current!.getMarkdown();
+  const [page] = openPages;
+  const { editor: pageEditor } = page.document.querySelector('.ProseMirror') as unknown as { editor: Editor };
+
+  await act(async () =>
+    pageEditor.view.pasteHTML(
+      `<h2>Wars</h2><p>Rome fought <strong>three</strong> wars.</p>
+<table><tr><th>War</th><th>Years</th></tr><tr><td>First</td><td>264-241 BC</td></tr>
+<tr><td><a href="https://example.com">Second</a></td><td>218 | 201 BC</td></tr></table><ul><li>Carthage</li></ul>`,
+      new page.Event('paste') as ClipboardEvent,
+    ),
+  );
+
+  await waitFor(
+    () =>
+      expect(onChange).toHaveBeenLastCalledWith(
+        '## Wars\n\nRome fought **three** wars.\n\n| War | Years |\n| --- | --- |\n| First | 264-241 BC |\n| Second | 218 \\| 201 BC |\n\n- Carthage',
+      ),
+    { timeout: 5000 },
+  );
+}, 15000);
+
+test('keeps a table pasted alone over text in a paragraph as a block of its own', async () => {
+  const editor = createRef<NoteEditorHandle>();
+  const onChange = jest.fn();
+  await render(<NoteEditor ref={editor} markdown="hello world" onChange={onChange} />);
+  await editor.current!.getMarkdown();
+  const [page] = openPages;
+  const { editor: pageEditor } = page.document.querySelector('.ProseMirror') as unknown as { editor: Editor };
+
+  await act(async () => {
+    pageEditor.commands.setTextSelection({ from: 6, to: 7 });
+    pageEditor.view.pasteHTML(
+      '<table><tr><td>A</td><td>B</td></tr><tr><td>X</td><td>Y</td></tr></table>',
+      new page.Event('paste') as ClipboardEvent,
+    );
+  });
+
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('hello\n\n| A | B |\n| --- | --- |\n| X | Y |\n\nworld'), {
+    timeout: 5000,
+  });
+}, 15000);
+
 test.each([
   { last: 'a list', markdown: 'Verbs:\n\n- ser\n- estar' },
   { last: 'a numbered list', markdown: 'Verbs:\n\n1. ser\n2. estar' },

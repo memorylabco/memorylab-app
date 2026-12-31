@@ -38,6 +38,7 @@ export function deckApp() {
 
   return {
     ...storage,
+    firebase,
     userId,
     deck: (title: string, fields: Record<string, unknown> = {}) => seed({ contentType: 'deck', title, ...fields }),
     topic: (title: string, fields: Record<string, unknown> = {}) => seed({ contentType: 'topic', title, ...fields }),

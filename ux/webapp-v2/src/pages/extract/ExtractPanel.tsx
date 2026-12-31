@@ -4,8 +4,8 @@ import { Link } from 'react-router';
 
 import { Button } from '../../components/Button';
 import { OfflineIcon } from '../../components/icons';
-import { ConnectionCard } from '../../notes/details/NoteConnections';
-import { useQuery, useStorage } from '../../storage/StorageProvider';
+import { ConnectionCard, useRemoveConnection } from '../../notes/details/NoteConnections';
+import { useQuery } from '../../storage/StorageProvider';
 import type { Draft } from './extractNotes';
 import type { SavedFromPage } from './extractStore';
 import { savable, type Extraction } from './useExtraction';
@@ -206,15 +206,15 @@ function SavedFromThisPage({ userId, saved }: { userId: string; saved: SavedFrom
 /** The surest connections from the notes saved from the page to notes from other sources, left out while there are none. */
 function ConnectsToWhatYouRead({ userId, saved }: { userId: string; saved: SavedFromPage[] | undefined }) {
   const headingId = useId();
-  const storage = useStorage();
+  const removeConnection = useRemoveConnection(userId);
   const [removeFailed, setRemoveFailed] = useState(false);
   const { data: connections } = useQuery('readingConnections', userId, saved?.map((note) => note.id) ?? []);
   const shown = connections?.slice(0, CONNECTIONS_SHOWN) ?? [];
   if (shown.length === 0) return null;
   const titles = new Map(saved?.map((note) => [note.id, titleOf(note)]));
-  const remove = (id: string) => {
+  const remove = (connection: { id: string; title: string }) => {
     setRemoveFailed(false);
-    storage.write('removeConnection', userId, id).catch(() => setRemoveFailed(true));
+    removeConnection(connection).catch(() => setRemoveFailed(true));
   };
 
   return (
@@ -228,7 +228,7 @@ function ConnectsToWhatYouRead({ userId, saved }: { userId: string; saved: Saved
             key={connection.id}
             connection={connection}
             title={titles.get(connection.captureNoteId) ?? 'Untitled note'}
-            onRemove={() => remove(connection.id)}
+            onRemove={() => remove(connection)}
           />
         ))}
       </ul>

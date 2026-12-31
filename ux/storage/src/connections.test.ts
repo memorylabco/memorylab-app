@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { createDocument, deleteDocument, documentsToPush, removeUserData } from './content';
+import { createDocument, createNote, deleteDocument, documentsToPush, getDocument, removeUserData } from './content';
 import {
   connectionCandidates,
   connections,
@@ -8,6 +8,7 @@ import {
   noteConnections,
   readingConnections,
   removeConnection,
+  restoreConnection,
   saveConnection,
 } from './connections';
 import type { Database } from './database';
@@ -109,6 +110,31 @@ test('a removed connection stays stored as removed, and waits to be pushed as re
   expect(documentsToPush(db, alice)).toEqual([
     expect.objectContaining({ ...removed, updatedAt: Date.parse('2026-03-01T09:01:00.000Z') }),
   ]);
+});
+
+test('a removed connection is restored applied, with every other field it had, and waits to be pushed', () => {
+  const saved = saveConnection(db, alice, { ...aiConnection, state: 'applied' });
+  removeConnection(db, alice, saved.id);
+  vi.setSystemTime(new Date('2026-03-01T09:02:00.000Z'));
+
+  restoreConnection(db, alice, saved.id);
+
+  const restored = { ...aiConnection, id: saved.id, state: 'applied', _deleted: false };
+  expect(noteConnections(db, alice, 'forgetting-curve')).toEqual([expect.objectContaining(restored)]);
+  expect(documentsToPush(db, alice)).toEqual([
+    expect.objectContaining({ ...restored, updatedAt: Date.parse('2026-03-01T09:02:00.000Z') }),
+  ]);
+});
+
+test('only a connection can be restored, and only by its own user', () => {
+  const saved = saveConnection(db, bob, aiConnection);
+  removeConnection(db, bob, saved.id);
+  createNote(db, alice, 'n1', { title: 'Mitochondria', content: '', tags: [], topicId: null });
+
+  expect(() => restoreConnection(db, alice, saved.id)).toThrow();
+  expect(() => restoreConnection(db, alice, 'n1')).toThrow();
+  expect(noteConnections(db, bob, 'forgetting-curve')).toEqual([expect.objectContaining({ state: 'removed' })]);
+  expect(getDocument(db, alice, 'n1')).not.toHaveProperty('state');
 });
 
 test('a note cannot be connected to itself', () => {

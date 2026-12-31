@@ -497,6 +497,20 @@ describe('Connects to what you read', () => {
     expect(connections(app.db, app.userId).find((each) => each.toNoteId === 'pmf')).toMatchObject({ state: 'removed' });
   });
 
+  it('brings back a connection removed with x when Undo is clicked', async () => {
+    const user = userEvent.setup();
+    const app = openPage({ notes: [{ ...fromPage, id: 'etc', title: 'Electron transport chain' }, ...earlier] });
+    await app.syncConnections({ fromNoteId: 'etc', toNoteId: 'pmf', confidence: 0.9 }, { fromNoteId: 'quick', toNoteId: 'etc', confidence: 0.4 });
+    await waitFor(async () => expect(await shown()).toEqual(['Proton-motive force', 'ATP is the cell’s currency']));
+
+    await user.click((await connectsTo()).getByRole('button', { name: 'Remove connection to Proton-motive force' }));
+    await waitFor(async () => expect(await shown()).toEqual(['ATP is the cell’s currency']));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    await waitFor(async () => expect(await shown()).toEqual(['Proton-motive force', 'ATP is the cell’s currency']));
+    expect(connections(app.db, app.userId).find((each) => each.toNoteId === 'pmf')).toMatchObject({ state: 'applied', confidence: 0.9 });
+  });
+
   it('keeps a connection, and says so, when storage could not remove it', async () => {
     const user = userEvent.setup();
     const app = openPage({ notes: [{ ...fromPage, id: 'etc', title: 'Electron transport chain' }, ...earlier] });

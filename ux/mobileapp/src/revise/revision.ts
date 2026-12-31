@@ -112,16 +112,6 @@ export function clozeParts(text: string): ClozePart[] {
   return parts;
 }
 
-export function againIn(days: number) {
-  if (days < 30) return `Again in ${days} ${days === 1 ? 'day' : 'days'}`;
-  if (days < 365) {
-    const months = Math.round(days / 30);
-    return `Again in ${months} ${months === 1 ? 'month' : 'months'}`;
-  }
-  const years = Math.round(days / 365);
-  return `Again in ${years} ${years === 1 ? 'year' : 'years'}`;
-}
-
 export type ShownReview = { next: unknown; last: unknown };
 
 // Every rating sets both dates, so together they tell one review from another.
@@ -161,9 +151,11 @@ export function comingUp(db: Database, userId: string) {
   const now = new Date();
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const dayAfter = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2);
+  const due = dueNotes(db, userId, now).length;
   return {
+    due,
     tomorrow: dueBefore(db, userId, dayAfter) - dueBefore(db, userId, tomorrow),
-    week: dueNotes(db, userId, new Date(now.getTime() + 7 * day)).length - dueNotes(db, userId, now).length,
+    week: dueNotes(db, userId, new Date(now.getTime() + 7 * day)).length - due,
   };
 }
 

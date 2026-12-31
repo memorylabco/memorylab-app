@@ -151,6 +151,14 @@ export function ChevronRightIcon(props: IconProps) {
   );
 }
 
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <Icon size={12} strokeWidth="2.6" {...props}>
+      <path d="M15 6l-6 6 6 6" />
+    </Icon>
+  );
+}
+
 export function SyncedIcon(props: IconProps) {
   return (
     <Icon strokeWidth="2" {...props}>
