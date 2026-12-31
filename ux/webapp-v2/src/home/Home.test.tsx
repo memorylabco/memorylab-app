@@ -365,6 +365,16 @@ describe("Home's Notes you found hard", () => {
     expect(path()).toBe('/revision/session?notes=latest-hard,forgot');
   });
 
+  it('offers to practise the one note found hard', async () => {
+    home.note('only-hard', due(at(1)));
+    rate('only-hard', 'Hard', at(26));
+
+    const { path } = await home.openHome();
+
+    await userEvent.click(within(region('Notes you found hard')).getByRole('link', { name: 'Practise this note' }));
+    expect(path()).toBe('/revision/session?notes=only-hard');
+  });
+
   it('offers nothing to practise when no note was found hard', async () => {
     home.note('easy', due(at(1)));
     rate('easy', 'Easy', at(26));
