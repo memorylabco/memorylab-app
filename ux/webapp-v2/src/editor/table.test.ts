@@ -289,12 +289,16 @@ describe('a table pasted into a note', () => {
     expect(editor.getJSON().content).toEqual((await opened('Rome fought.')).getJSON().content);
   });
 
-  it('leaves the caret in the cell that cells were pasted over', async () => {
+  it.each([
+    ['text', (editor: Editor) => editor.view.pasteText(' Punic', new Event('paste') as ClipboardEvent)],
+    ['a page’s text', (editor: Editor) => editor.view.pasteHTML('<p> Punic</p>', new Event('paste') as ClipboardEvent)],
+  ])('leaves the caret in the cell %s was pasted into', async (_, paste) => {
     const editor = await opened(table);
     caretAt(editor, 'First');
-    editor.view.pasteHTML('<table><tr><td>Second</td><td>218</td></tr></table>', new Event('paste') as ClipboardEvent);
+    paste(editor);
+    type(editor, '!');
 
-    expect(editor.isActive('tableCell')).toBe(true);
+    expect(editor.getMarkdown()).toMatch(/\| First ?Punic! \| 264 \|$/);
   });
 });
 
