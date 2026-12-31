@@ -596,6 +596,110 @@ describe('while a question is on its way', () => {
   });
 });
 
+describe('a question left without an answer', () => {
+  const failed = () => ({ response: new Response('Server error', { status: 500 }), calls: [] });
+  const asked = (question: string) => within(screen.getByRole('log', { name: 'Conversation' })).getAllByText(question);
+
+  it('says so, and Try again asks it in the same thread without repeating it', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, failed());
+    await ask(user, 'Why do cristae matter?');
+
+    const alert = await within(panel()).findByRole('alert');
+    expect(alert).toHaveTextContent('Study AI couldn’t answer.');
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+    expect(lastSent().body.messages.filter((message) => message.role === 'user')).toHaveLength(1);
+    expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps Try again after it fails once more, and drops it for the next question', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, failed());
+    await ask(user, 'First');
+    ai.reply(STREAM, failed());
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
+    await within(panel()).findByRole('button', { name: 'Try again' });
+    expect(asked('First')).toHaveLength(1);
+
+    ai.reply(STREAM, streamReply({ content: 'Second answer.' }));
+    await ask(user, 'Second');
+
+    await within(panel()).findByText('Second answer.');
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('shows Try again in a thread opened later', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Cristae'));
+    ai.reply(STREAM, failed());
+    await ask(user, 'Why do cristae matter?');
+    await within(panel()).findByRole('button', { name: 'Cristae' });
+    await user.click(within(panel()).getByRole('button', { name: 'Start a new thread' }));
+    expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(within(panel()).getByRole('button', { name: 'New thread' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Cristae/ }));
+
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+  });
+
+  it('keeps the question on screen, and asks it again, when its thread could not be made', async () => {
+    const { refuseNext } = openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    refuseNext('createDocument');
+    await ask(user, 'Why do cristae matter?');
+
+    const again = await within(panel()).findByRole('button', { name: 'Try again' });
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(again);
+
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+  });
+
+  it('is not said of an answer the user stopped', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, generatingReply('Cristae are'));
+    await ask(user, 'Why do cristae matter?');
+    await within(panel()).findByText('Cristae are');
+
+    await user.click(within(panel()).getByRole('button', { name: 'Stop' }));
+
+    await within(panel()).findByRole('button', { name: 'Send' });
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('can only be asked again online', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, failed());
+    await ask(user, 'Why do cristae matter?');
+    const again = await within(panel()).findByRole('button', { name: 'Try again' });
+
+    goOffline();
+
+    expect(again).toBeDisabled();
+  });
+});
+
 describe('a question it asks', () => {
   it('shows the question, and carries on with the answer', async () => {
     openApp('/');

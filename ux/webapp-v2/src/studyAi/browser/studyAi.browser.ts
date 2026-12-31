@@ -167,3 +167,43 @@ test('a formula in a sentence wider than the panel scrolls by itself, and a shor
   expect(layout.wide[2]).toBe('0');
   expect(layout.apart).toBeLessThan(6);
 });
+
+test('a question cut off by a reload can be asked again, and not while another tab still answers it', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const open = async () => {
+    const tab = await tabs.openApp('/', { token: TOKEN });
+    await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+    return { tab, panel: tab.page.getByRole('complementary', { name: 'Study AI' }) };
+  };
+  // The thread is named after its first message, as the fake gives no title.
+  const openThread = async ({ tab, panel }: Awaited<ReturnType<typeof open>>) => {
+    await panel.getByRole('button', { name: 'New thread', exact: true }).click();
+    await tab.page.getByRole('menuitem', { name: /Why do cristae/ }).click();
+    await expect(panel.getByRole('log').getByText('Why do cristae matter?')).toBeVisible();
+  };
+  const first = await open();
+  const box = first.panel.getByRole('textbox', { name: 'Ask Study AI' });
+  await expect(box).toBeEnabled({ timeout: 15_000 });
+  ai.hold();
+  await box.fill('Why do cristae matter?');
+  await first.panel.getByRole('button', { name: 'Send' }).click();
+  await expect.poll(() => ai.stream().length).toBe(1);
+
+  const second = await open();
+  await openThread(second);
+  await expect(second.panel.getByRole('textbox', { name: 'Ask Study AI' })).toBeEnabled({ timeout: 15_000 });
+  await expect(second.panel.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await second.tab.close();
+
+  await first.tab.page.reload();
+  await first.tab.page.waitForFunction(() => 'app' in window);
+  await first.tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await openThread(first);
+  ai.reply('More room.');
+  await first.panel.getByRole('button', { name: 'Try again' }).click({ timeout: 15_000 });
+
+  await expect(first.panel).toContainText('More room.');
+  await expect(first.panel.getByRole('log').getByText('Why do cristae matter?')).toHaveCount(1);
+  expect(ai.stream()[1]!.body.messages).toEqual(ai.stream()[0]!.body.messages);
+});
