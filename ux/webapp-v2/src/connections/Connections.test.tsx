@@ -239,6 +239,16 @@ describe('Connections', () => {
     expect(await screen.findByText('No connections to display')).toBeInTheDocument();
   });
 
+  it('names the text typed in Find a note when no note has it in its title', async () => {
+    app.note({ title: 'Krebs cycle' });
+    await openConnections();
+    await waitFor(() => expect(listed()).toHaveLength(1));
+
+    await userEvent.setup().type(screen.getByRole('searchbox', { name: 'Find a note' }), ' osmosis ');
+
+    expect(await screen.findByText('Nothing matches “osmosis”')).toBeInTheDocument();
+  });
+
   it('opens a note when it is selected', async () => {
     const krebs = app.note({ title: 'Krebs cycle' });
     const view = await openConnections();
