@@ -1,6 +1,7 @@
 import { fireEvent, renderRouter, screen, waitFor } from './test/router';
 
 import { apple, env, google, googleErrors, network, secureStoreHolds } from './test/fakes';
+import { markReminderOffered } from './reminders/reminderOffered';
 import { onboardedServer } from './test/signedIn';
 
 const home = () => screen.findByRole('header', { name: 'Memory Lab' });
@@ -17,8 +18,9 @@ const refusals: Failure[] = [
   ['the content API fails', () => (network.contentApiDown = true), /503/],
 ];
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
+  await markReminderOffered();
   network.server = onboardedServer();
 });
 

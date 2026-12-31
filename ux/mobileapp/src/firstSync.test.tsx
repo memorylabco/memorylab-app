@@ -6,6 +6,7 @@ import { saveSession } from './auth/session';
 import { openAppDatabase } from './storage/appDatabase';
 import { forgetFirstSync } from './sync/firstSync';
 import { acceptIdToken, network, secureStoreHolds, secureStoreWrites, setOffline, user, type ContentServer } from './test/fakes';
+import { markReminderOffered } from './reminders/reminderOffered';
 import { onboardedServer, signedIn } from './test/signedIn';
 
 const gettingYourNotes = () => screen.queryByRole('header', { name: 'Getting your notes' });
@@ -51,6 +52,7 @@ beforeEach(async () => {
   db.delete(syncCheckpoints).run();
   forgetFirstSync(db, user.id);
   acceptIdToken('stored-id-token');
+  await markReminderOffered();
   server = network.server = onboardedServer();
 });
 

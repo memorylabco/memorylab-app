@@ -3,6 +3,7 @@ import { act, fireEvent, renderHook, renderRouter, screen, waitFor } from './tes
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { saveSession } from './auth/session';
 import { contentServer, network, secureStoreHolds, secureStoreReads, secureStoreWrites, user } from './test/fakes';
+import { markReminderOffered } from './reminders/reminderOffered';
 import { onboardedServer, signedIn } from './test/signedIn';
 
 const { NativeModulesProxy } = jest.requireActual<{
@@ -13,6 +14,7 @@ const { NativeModulesProxy } = jest.requireActual<{
 const anHourLater = () => jest.setSystemTime(Date.now() + 61 * 60 * 1000);
 
 async function signInWithGoogle() {
+  await markReminderOffered();
   network.server = onboardedServer();
   await renderRouter('./src/app');
   await fireEvent.press(await screen.findByRole('button', { name: 'Continue with Google' }));

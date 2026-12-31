@@ -36,7 +36,27 @@ export const secureStoreReads = {
 // A test can hold every write and delete until it resolves this promise, or make them fail.
 export const secureStoreWrites = { held: undefined as Promise<void> | undefined, failSets: false, failDeletes: false };
 
+// iOS's keychain accessibility, as expo-secure-store names it.
+const accessibility = {
+  AFTER_FIRST_UNLOCK: 0,
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
+  ALWAYS: 2,
+  WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 3,
+  ALWAYS_THIS_DEVICE_ONLY: 4,
+  WHEN_UNLOCKED: 5,
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 6,
+};
+const thisDeviceOnly = new Set([1, 3, 4, 6]);
+// Each key's accessibility as last written, WHEN_UNLOCKED unless the write said otherwise.
+const secureStoreAccessible = new Map<string, number>();
+
+/** Restores the phone's encrypted backup to a new iPhone, which keeps only the items not kept to the phone that wrote them. */
+export function restoreBackupToNewPhone() {
+  for (const key of [...secureStore.keys()]) if (thisDeviceOnly.has(secureStoreAccessible.get(key)!)) secureStore.delete(key);
+}
+
 export const fakeSecureStore = {
+  ...accessibility,
   getItemAsync: async (key: string) => {
     await secureStoreReads.held;
     if (secureStoreReads.heldKey?.key === key) {
@@ -48,10 +68,11 @@ export const fakeSecureStore = {
     if (secureStoreReads.fail || secureStoreReads.failKey === key) throw new Error('User interaction is not allowed.');
     return secureStore.get(key) ?? null;
   },
-  setItemAsync: async (key: string, value: string) => {
+  setItemAsync: async (key: string, value: string, options?: { keychainAccessible?: number }) => {
     await secureStoreWrites.held;
     if (secureStoreWrites.failSets) throw new Error('The Keychain could not save the item.');
     secureStore.set(key, value);
+    secureStoreAccessible.set(key, options?.keychainAccessible ?? accessibility.WHEN_UNLOCKED);
   },
   deleteItemAsync: async (key: string) => {
     await secureStoreWrites.held;
@@ -817,6 +838,7 @@ export const fakeFetch = async (
 
 export function resetFakes() {
   secureStore.clear();
+  secureStoreAccessible.clear();
   secureStoreReads.held = undefined;
   secureStoreReads.heldKey = undefined;
   secureStoreReads.fail = false;

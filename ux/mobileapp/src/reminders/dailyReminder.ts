@@ -26,6 +26,11 @@ async function readReminder(): Promise<DailyReminder> {
   return stored ? { ...defaultReminder, ...JSON.parse(stored) } : defaultReminder;
 }
 
+/** Whether someone has set the reminder on this phone, on or off, rather than it holding the default. */
+export async function reminderSet(): Promise<boolean> {
+  return (await SecureStore.getItemAsync(key)) !== null;
+}
+
 const allows = (settings: Notifications.NotificationPermissionsStatus) =>
   settings.granted || settings.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
 
@@ -127,7 +132,8 @@ let writes = 0;
 
 export async function saveReminder(reminder: DailyReminder): Promise<void> {
   writes += 1;
-  await SecureStore.setItemAsync(key, JSON.stringify(reminder));
+  // Kept to this phone, so an iPhone restored from its backup doesn't inherit a reminder it never offered.
+  await SecureStore.setItemAsync(key, JSON.stringify(reminder), { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
   tell({ reminder });
   reschedule();
 }
