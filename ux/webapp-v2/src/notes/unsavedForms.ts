@@ -20,20 +20,47 @@ const keysOf = (start: string) =>
 
 const read = (key: string) => attempt(() => JSON.parse(localStorage.getItem(key) ?? 'null') as Kept | null) ?? undefined;
 
+// The forms this tab last had no room to store.
+const unstored = new Map<string, unknown>();
+
+// The closed tab's form that each of this tab's came from, until this tab has stored its own copy.
+const sources = new Map<string, string>();
+
 const remove = (key: string) => attempt(() => localStorage.removeItem(key));
 
+function dropSource(key: string) {
+  const source = sources.get(key);
+  if (source) remove(source);
+  sources.delete(key);
+}
+
 export function keepForm(userId: string, documentId: string, form: FormName, value: unknown) {
+  const key = formKey(userId, documentId, form) + tab;
   const kept: Kept = { value, at: Date.now(), client };
-  attempt(() => localStorage.setItem(formKey(userId, documentId, form) + tab, JSON.stringify(kept)));
+  const stored = attempt(() => {
+    localStorage.setItem(key, JSON.stringify(kept));
+    return true;
+  });
+  if (!stored) {
+    unstored.set(key, value);
+    return;
+  }
+  unstored.delete(key);
+  dropSource(key);
 }
 
 export function forgetForm(userId: string, documentId: string, form: FormName) {
-  remove(formKey(userId, documentId, form) + tab);
+  const key = formKey(userId, documentId, form) + tab;
+  unstored.delete(key);
+  remove(key);
+  dropSource(key);
 }
 
 /** Forgets every form of a user's, in every tab. Signing out must call it, so they don't outlive the account here. */
 export function clearForms(userId: string) {
-  for (const key of keysOf(`${prefix}${encodeURIComponent(userId)}/`)) remove(key);
+  const start = `${prefix}${encodeURIComponent(userId)}/`;
+  for (const key of keysOf(start)) remove(key);
+  for (const key of [...unstored.keys()]) if (key.startsWith(start)) unstored.delete(key);
 }
 
 /** What this tab last kept of a form, or else the newest a closed tab left, which becomes this tab's. */
@@ -41,14 +68,14 @@ export async function takeForm(userId: string, documentId: string, form: FormNam
   const start = formKey(userId, documentId, form);
   const others = keysOf(start).filter((key) => key !== start + tab);
   const held = others.length > 0 ? (await locks?.query())?.held : undefined;
-  const own = read(start + tab);
-  if (own || !held) return own?.value;
+  const own = unstored.get(start + tab) ?? read(start + tab)?.value;
+  if (own || !held) return own;
   const left = others
     .map((key) => ({ key, kept: read(key) }))
     .filter(({ key, kept }) => kept && !isOpen(held, key.slice(start.length), kept.client))
     .sort((a, b) => b.kept!.at - a.kept!.at)[0];
   if (!left) return undefined;
+  sources.set(start + tab, left.key);
   keepForm(userId, documentId, form, left.kept!.value);
-  if (read(start + tab)) remove(left.key);
   return left.kept!.value;
 }
