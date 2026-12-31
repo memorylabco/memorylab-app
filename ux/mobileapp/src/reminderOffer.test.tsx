@@ -7,7 +7,17 @@ import { saveSession } from './auth/session';
 import { saveReminder } from './reminders/dailyReminder';
 import { openAppDatabase } from './storage/appDatabase';
 import { finishFirstSync, forgetFirstSync } from './sync/firstSync';
-import { acceptIdToken, contentServer, network, notifications, secureStoreReads, timePicker, user, type ContentServer } from './test/fakes';
+import {
+  acceptIdToken,
+  contentServer,
+  network,
+  notifications,
+  secureStoreReads,
+  secureStoreWrites,
+  timePicker,
+  user,
+  type ContentServer,
+} from './test/fakes';
 import { onboarded, signedIn } from './test/signedIn';
 
 // Monday 2 March 2026, 7:00 am on the phone's clock.
@@ -220,6 +230,22 @@ test.each(['ios', 'android'] as const)(
     expect(button('Reminder time, 6:30 pm')).toBeVisible();
   },
 );
+
+test.each(opens)('“Not now” tapped while “Remind me” is still saving the reminder %s changes nothing', async (_, open) => {
+  await open();
+  noteDue('due', at(-1, 9));
+  let release = () => {};
+  secureStoreWrites.held = new Promise<void>((resolve) => (release = resolve));
+
+  await press('Remind me at 8:00 am');
+  await press('Not now');
+
+  expect(reminderStep()).toBeVisible();
+  await act(async () => release());
+  expect(await home()).toBeVisible();
+  await waitFor(() => expect(reminders()).toHaveLength(7));
+  expect(await openProfile()).toBeChecked();
+});
 
 test('refusing notifications leaves the reminder off, and Profile shows it off', async () => {
   notifications.answer = 'denied';
