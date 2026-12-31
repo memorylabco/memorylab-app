@@ -1,5 +1,5 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg from 'react-native-svg';
 
@@ -31,6 +31,8 @@ export function ReminderStep({ step, of, onAnswer }: Props) {
   const [time, setTime] = useState<ReminderTime>({ hour: defaultReminder.hour, minute: defaultReminder.minute });
   // Android's time picker is a dialog, open while this is true.
   const [picking, setPicking] = useState(false);
+  // Set by the first answer, so the other does nothing while the phone asks for notifications or saves the reminder.
+  const answered = useRef(false);
   const shown = formatReminderTime(time);
 
   const answer = () => {
@@ -40,8 +42,16 @@ export function ReminderStep({ step, of, onAnswer }: Props) {
   };
 
   const remind = async () => {
+    if (answered.current) return;
+    answered.current = true;
     // Refused, or not kept by the phone, the reminder stays off, as Profile then shows.
     await turnReminderOn({ ...defaultReminder, ...time }).catch(() => {});
+    answer();
+  };
+
+  const notNow = () => {
+    if (answered.current) return;
+    answered.current = true;
     answer();
   };
 
@@ -57,7 +67,7 @@ export function ReminderStep({ step, of, onAnswer }: Props) {
       actions={
         <>
           <PrimaryButton label={`Remind me at ${shown}`} onPress={() => void remind()} />
-          <SecondaryButton label="Not now" onPress={answer} />
+          <SecondaryButton label="Not now" onPress={notNow} />
           <Hint>You can change it in Profile at any time.</Hint>
         </>
       }
