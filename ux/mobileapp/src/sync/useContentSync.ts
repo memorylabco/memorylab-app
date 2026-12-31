@@ -1,5 +1,5 @@
 import { syncContent } from '@memorylab/storage';
-import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
+import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from 'expo-network';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
@@ -12,6 +12,8 @@ import { contentChanged, onLocalWrite, useUserId } from '@/storage/useContent';
 
 const pollMs = 60_000;
 const failingAfterMs = 60_000;
+
+const connectionOf = (state: NetworkState) => `${connectivityOf(state)} ${state.type}`;
 
 // Each halt also ends the sync under way for good, so a resume starts again from what storage holds.
 type Runner = { halted: boolean; halts: number; running?: Promise<void> };
@@ -54,14 +56,19 @@ export function useContentSync() {
     // Nothing before this counts: the phone was asleep, or on another network.
     let countsFrom = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let connection: string | undefined;
     const startCounting = () => {
       countsFrom = Date.now();
       failingSince = undefined;
       clearTimeout(retry);
     };
     const failed = async (gotNowhereSince: number, halted: () => boolean) => {
-      const connectivity = await getNetworkStateAsync().then(connectivityOf, () => 'unknown');
-      if (halted() || connectivity === 'offline') return;
+      const network = await getNetworkStateAsync().catch(() => undefined);
+      if (halted()) return;
+      if (network) {
+        connection ??= connectionOf(network);
+        if (connectivityOf(network) === 'offline') return;
+      }
       failingSince ??= Math.max(gotNowhereSince, countsFrom);
       const left = failingSince + failingAfterMs - Date.now();
       clearTimeout(retry);
@@ -112,8 +119,12 @@ export function useContentSync() {
     const stopWatchingWrites = onLocalWrite(sync);
     // The phone may have been offline since before this listener was added.
     const network = addNetworkStateListener((state) => {
-      startCounting();
-      setSyncState({ failing: false });
+      // Android also reports a network that is as it was, as when its signal changes.
+      if (connectionOf(state) !== connection) {
+        connection = connectionOf(state);
+        startCounting();
+        setSyncState({ failing: false });
+      }
       if (state.isConnected && state.isInternetReachable !== false) sync();
     });
     const poll = setInterval(sync, pollMs);
