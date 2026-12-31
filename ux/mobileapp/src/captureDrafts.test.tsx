@@ -694,6 +694,22 @@ describe('a new note saved within a few seconds of its last word', () => {
     await waitFor(async () => expect((await saved()).topicId).toBe('genetics'));
   });
 
+  test('is asked about no more when it was filed before it was saved, though it was rewritten and put back meanwhile', async () => {
+    await openCapture();
+
+    await writeNote();
+    await pause(2000);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Deck: Cell Biology' })).toBeVisible());
+    await type('Mendel crossed peas and counted what each generation inherited.');
+    await type('Mitochondria have two membranes.');
+    await save();
+    await saved();
+    await settle();
+
+    expect(suggestCalls()).toHaveLength(1);
+    expect(await saved()).toMatchObject({ topicId: 'cells', tags: ['membranes'] });
+  });
+
   test('is not asked about or filed under Copilot', async () => {
     setMode('copilot');
     await openCapture();

@@ -8,14 +8,14 @@ import { CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
-import { fileNewNote, nothingSettled, type NewNoteFiling, type SettledFiling } from '@memorylab/core';
-import { aiMode, type NoteFields } from '@memorylab/storage';
-import { useContent } from '@/storage/useContent';
+import { fileNewNote, nothingSettled, type NewNoteFiling, type NoteText, type SettledFiling } from '@memorylab/core';
+import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
+import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
 import { CardEditor } from './CardEditor';
-import { suggestForCapture } from './captureSuggest';
+import { suggestForCapture, type CaptureSuggestion } from './captureSuggest';
 import { ChangedElsewhere } from './ChangedElsewhere';
 import {
   canSave,
@@ -37,7 +37,7 @@ import {
 import { linkedNotes } from './linkSuggestions';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
-import { useAiGate, useAskOnPause } from './useAskOnPause';
+import { useAiGate, useAskOnPause, type Left } from './useAskOnPause';
 import { useCardDictation } from './useDictation';
 import { useLinkSuggestions } from './useLinkSuggestions';
 
@@ -137,6 +137,7 @@ export function NoteForm({
 }: Props) {
   const colors = useColors();
   const auth = useAuth();
+  const write = useWrite();
   const editor = useRef<NoteEditorHandle>(null);
   const aboveKeyboard = useKeyboardLift();
   const left = useWritingLeft<FormWriting>(place);
@@ -215,9 +216,13 @@ export function NoteForm({
     setDeckChosen(true);
   };
 
-  const { answer: suggested, current } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, (note, signal) =>
-    suggestForCapture(auth.authorizedFetch, { noteId, ...note, decks, tags: knownTags }, signal),
-  );
+  const suggest = (note: NoteText, signal: AbortSignal) =>
+    suggestForCapture(auth.authorizedFetch, { noteId, ...note, decks, tags: knownTags }, signal);
+  const { answer: suggested, current, leave } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, suggest);
+  const fileSaved = async (id: string, { note, reply }: Left<CaptureSuggestion>) => {
+    const filed = await (reply ?? suggest(note, new AbortController().signal));
+    write((db, userId) => fileLeftNote(db, userId, id, note, filed, { deckChosen, settled }));
+  };
   const filing = suggested
     ? fileNewNote({
         mode,
@@ -267,8 +272,11 @@ export function NoteForm({
       const content = await editor.current.getMarkdown();
       const ready = { ...draft, content };
       if (canSave(ready)) {
+        const toFile = mode === 'autopilot' ? leave({ title: ready.title, content: ready.content }) : undefined;
         unsaved.finish();
         await onSave(noteFields(ready));
+        // Nobody is there to tell when it fails, and the note stays as saved.
+        if (toFile && noteId) void fileSaved(noteId, toFile).catch(() => {});
         return;
       }
     } catch {
