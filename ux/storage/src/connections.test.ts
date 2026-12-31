@@ -6,6 +6,7 @@ import {
   connections,
   listedConnections,
   noteConnections,
+  readingConnections,
   removeConnection,
   saveConnection,
 } from './connections';
@@ -219,4 +220,79 @@ test('a note can’t be connected to itself or to a note it is connected to, but
   saveConnection(db, alice, { ...aiConnection, fromNoteId: 'a', toNoteId: 'd', state: 'outdated' });
 
   expect(connectionCandidates(db, alice, 'a', ['a', 'b', 'c', 'd', 'e']).map(({ id }) => id)).toEqual(['c', 'd', 'e']);
+});
+
+const read = (noteIds: string[], userId = alice) =>
+  readingConnections(db, userId, noteIds).map(({ captureNoteId, noteId, title }) => [captureNoteId, noteId, title]);
+
+test('a capture’s notes are listed with the notes from other sources they connect to, and not with notes from their own source', () => {
+  seedNote(alice, 'krebs', 'Krebs cycle', { referenceId: 'page-1' });
+  seedNote(alice, 'atp', 'ATP', { referenceId: 'page-1' });
+  seedNote(alice, 'glycolysis', 'Glycolysis', { referenceId: 'page-1' });
+  seedNote(alice, 'mitochondria', 'Mitochondria', { referenceId: 'page-2' });
+  seedNote(alice, 'enzymes', 'Enzymes');
+  saveConnection(db, alice, { ...aiConnection, fromNoteId: 'krebs', toNoteId: 'mitochondria', relation: 'partOf', state: 'applied' });
+  saveConnection(db, alice, { fromNoteId: 'enzymes', toNoteId: 'atp', relation: 'causes', reason: 'Enzymes make ATP.' });
+  saveConnection(db, alice, { fromNoteId: 'krebs', toNoteId: 'glycolysis' });
+  saveConnection(db, alice, { fromNoteId: 'krebs', toNoteId: 'atp' });
+
+  expect(read(['krebs', 'atp'])).toEqual([
+    ['krebs', 'mitochondria', 'Mitochondria'],
+    ['atp', 'enzymes', 'Enzymes'],
+  ]);
+  expect(readingConnections(db, alice, ['krebs', 'atp'])[1]).toMatchObject({
+    fromNoteId: 'enzymes',
+    toNoteId: 'atp',
+    relation: 'causes',
+    reason: 'Enzymes make ATP.',
+  });
+  expect(read(['krebs', 'atp'], bob)).toEqual([]);
+});
+
+test('a note with no source, such as a Quick add, connects to another note with none', () => {
+  seedNote(alice, 'quick', 'Quick');
+  seedNote(alice, 'earlier', 'Earlier quick');
+  saveConnection(db, alice, { fromNoteId: 'quick', toNoteId: 'earlier' });
+
+  expect(read(['quick'])).toEqual([['quick', 'earlier', 'Earlier quick']]);
+});
+
+test('a capture with no connections, or none applied to a live note, lists none', () => {
+  for (const id of ['new', 'removed', 'outdated', 'to-check']) seedNote(alice, id, id, { referenceId: id });
+  seedNote(alice, 'archived', 'Archived', { isArchived: true });
+  seedNote(alice, 'deleted', 'Deleted');
+  deleteDocument(db, alice, 'deleted');
+
+  expect(read(['new'])).toEqual([]);
+
+  removeConnection(db, alice, saveConnection(db, alice, { fromNoteId: 'new', toNoteId: 'removed' }).id);
+  saveConnection(db, alice, { ...aiConnection, fromNoteId: 'new', toNoteId: 'outdated', state: 'outdated' });
+  saveConnection(db, alice, { ...aiConnection, fromNoteId: 'to-check', toNoteId: 'new', state: 'toCheck' });
+  for (const other of ['archived', 'deleted', 'missing']) saveConnection(db, alice, { fromNoteId: 'new', toNoteId: other });
+
+  expect(read(['new'])).toEqual([]);
+  expect(read([])).toEqual([]);
+});
+
+test('each other note is listed once, by its surest connection, the surest first and then by title', () => {
+  seedNote(alice, 'c1', 'C1', { referenceId: 'page-1' });
+  seedNote(alice, 'c2', 'C2', { referenceId: 'page-1' });
+  seedNote(alice, 'both', 'Both', { referenceId: 'page-2' });
+  seedNote(alice, 'sure', 'Sure', { referenceId: 'page-2' });
+  seedNote(alice, 'by-hand-b', 'B by hand', { referenceId: 'page-3' });
+  seedNote(alice, 'by-hand-a', 'A by hand', { referenceId: 'page-3' });
+  const ai = (fromNoteId: string, toNoteId: string, confidence: number) =>
+    saveConnection(db, alice, { ...aiConnection, fromNoteId, toNoteId, confidence, state: 'applied' });
+  ai('c1', 'both', 0.5);
+  ai('both', 'c2', 0.7);
+  ai('c1', 'sure', 0.9);
+  saveConnection(db, alice, { fromNoteId: 'c2', toNoteId: 'by-hand-b' });
+  saveConnection(db, alice, { fromNoteId: 'c1', toNoteId: 'by-hand-a' });
+
+  expect(read(['c1', 'c2'])).toEqual([
+    ['c1', 'sure', 'Sure'],
+    ['c2', 'both', 'Both'],
+    ['c1', 'by-hand-a', 'A by hand'],
+    ['c2', 'by-hand-b', 'B by hand'],
+  ]);
 });
