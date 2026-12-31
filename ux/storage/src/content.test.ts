@@ -413,6 +413,32 @@ test('search finds either apostrophe by the other', () => {
   expect(ids(searchNotes(db, alice, "layer cell's"))).toEqual(['curly']);
 });
 
+test('search finds a word typed twice wherever it is, the exact text first', () => {
+  note(alice, 'apart', { title: 'Very interesting, very useful' });
+  note(alice, 'once', { title: 'Very useful' });
+  note(alice, 'exact', { title: 'Praise', content: 'It is very very good.' });
+  note(alice, 'neither', { title: 'Useful' });
+  createDocument(db, { id: 'deck', userId: alice, contentType: 'deck', title: 'Very useful' });
+
+  const found = inOrder(searchNotes(db, alice, 'very very'));
+
+  expect(found[0]).toBe('exact');
+  expect(found.sort()).toEqual(['apart', 'exact', 'once']);
+  expect(ids(searchDecks(db, alice, 'very very'))).toEqual(['deck']);
+});
+
+test("search ranks a note's flashcard and cloze apart", () => {
+  note(alice, 'both', { title: 'n', flashcard: { front: 'membrane, inner', back: '' }, cloze: { text: 'The {{cell}} has an inner membrane' } });
+  note(alice, 'front', { title: 'n', flashcard: { front: 'The inner membrane', back: '' }, cloze: { text: 'A {{membrane}}, inner' } });
+
+  expect(searchCards(db, alice, 'inner membrane').map((match) => [match.note.id, match.card])).toEqual([
+    ['both', 'cloze'],
+    ['front', 'flashcard'],
+    ['both', 'flashcard'],
+    ['front', 'cloze'],
+  ]);
+});
+
 test('search takes a whole page pasted into it', () => {
   const pasted = Array.from({ length: 5000 }, (_, i) => `word${i}`).join(' ');
   note(alice, 'whole', { content: pasted });
