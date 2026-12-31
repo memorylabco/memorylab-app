@@ -165,7 +165,7 @@ function NotesTable({
 
   return (
     <div className="all-notes-table-frame">
-      <table className="all-notes-table" aria-label="Notes" aria-rowcount={notes.length + 1}>
+      <table className="all-notes-table" aria-label="Notes" aria-rowcount={Math.max(notes.length, 1) + 1}>
         <thead>
           <tr aria-rowindex={1}>
             <th scope="col" className="all-notes-check">
@@ -188,7 +188,7 @@ function NotesTable({
         </thead>
         <tbody ref={body}>
           {notes.length === 0 && (
-            <tr>
+            <tr aria-rowindex={2}>
               <td colSpan={5} className="all-notes-empty">
                 {empty}
               </td>

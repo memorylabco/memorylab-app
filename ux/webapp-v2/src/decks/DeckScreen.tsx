@@ -222,9 +222,10 @@ function Notes({
 
 function NotesTable({ rows, empty, now, archived }: { rows: DeckNoteRow[]; empty?: string; now: Date; archived: boolean }) {
   const [body, { start, end, rowHeight: drawnHeight }] = useWindowedRows(rows.length, rowHeight);
+  const message = rows.length === 0 ? empty : undefined;
   return (
     <div className="deck-table-frame">
-      <table className="deck-table" aria-label="Notes" aria-rowcount={rows.length + 1}>
+      <table className="deck-table" aria-label="Notes" aria-rowcount={rows.length + (message ? 2 : 1)}>
         <thead>
           <tr aria-rowindex={1}>
             <th scope="col">Note</th>
@@ -235,10 +236,10 @@ function NotesTable({ rows, empty, now, archived }: { rows: DeckNoteRow[]; empty
           </tr>
         </thead>
         <tbody ref={body}>
-          {rows.length === 0 && empty && (
-            <tr>
+          {message && (
+            <tr aria-rowindex={2}>
               <td colSpan={5} className="deck-none">
-                {empty}
+                {message}
               </td>
             </tr>
           )}
