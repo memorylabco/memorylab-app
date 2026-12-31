@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { notes } from '@/revise/revision';
-import { dueNotes, type Database } from '@memorylab/storage';
+import { notesDueToday, type Database } from '@memorylab/storage';
 import { appDatabase } from '@/storage/appDatabase';
 import { onContentChanged, useUserId } from '@/storage/useContent';
 
@@ -47,7 +47,7 @@ async function createChannel() {
 
 export type Reminder = { at: Date; due: number };
 
-/** Skips each of the coming days with no notes due by the reminder's time. */
+/** Skips each of the coming days with no notes due that day. */
 export function comingReminders(db: Database, userId: string, time: ReminderTime, now = new Date()): Reminder[] {
   const day = (offset: number) =>
     new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, time.hour, time.minute);
@@ -55,7 +55,7 @@ export function comingReminders(db: Database, userId: string, time: ReminderTime
   const reminders: Reminder[] = [];
   for (let offset = first; offset < first + comingDays; offset++) {
     const at = day(offset);
-    const due = dueNotes(db, userId, at).length;
+    const due = notesDueToday(db, userId, at).length;
     if (due > 0) reminders.push({ at, due });
   }
   return reminders;
@@ -235,5 +235,5 @@ export function whenReminded(at: Date, now = new Date()): string {
   const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const days = Math.round((midnight(at) - midnight(now)) / (24 * 60 * 60 * 1000));
   const time = formatReminderTime({ hour: at.getHours(), minute: at.getMinutes() });
-  return `at ${time} ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `on ${weekdays[at.getDay()]}`}`;
+  return `at ${time} ${days === 1 ? 'tomorrow' : `on ${weekdays[at.getDay()]}`}`;
 }

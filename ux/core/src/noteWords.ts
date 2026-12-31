@@ -1,5 +1,3 @@
-import { MIN_WORDS } from '../linkPicker/notes';
-
 export type NoteText = { title: string; content: string };
 
 /** The words of a note that decide its suggestions; links are left out, so adding one doesn't count as a change. */
@@ -9,6 +7,9 @@ export function noteWords({ title, content }: NoteText): string[] {
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 }
+
+/** The fewest words a note is sent to the AI with. */
+export const MIN_WORDS = 3;
 
 /** A change is substantial when at least a fifth of the words, and at least three, were added or removed. */
 export function changedSubstantially(before: string[], after: string[]): boolean {

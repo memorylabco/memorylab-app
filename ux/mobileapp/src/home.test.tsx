@@ -360,9 +360,25 @@ test('with no review yesterday or today, Today’s revision shows no streak and 
   ]);
 });
 
-test('a note falling due while Home is open is counted within a minute', async () => {
+test('a note due later today counts from the morning, on Home, its deck and Revise, and one due tomorrow does not', async () => {
   deck('cells', 'Cell Biology');
-  note('soon', { topicId: 'cells', reviewData: reviewData(new Date(now.getTime() + 30_000).toISOString()) });
+  note('tonight', { topicId: 'cells', reviewData: reviewData(new Date(2026, 10, 17, 23, 59).toISOString()) });
+  note('after-midnight', { topicId: 'cells', reviewData: reviewData(new Date(2026, 10, 18).toISOString()) });
+
+  await openHome();
+
+  expect(within(todaysRevision()).getByText('1')).toBeVisible();
+  expect(within(screen.getByRole('link', { name: /^Cell Biology/ })).getByText('1 due')).toBeVisible();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Revise' }));
+  expect(screen.getByText(/^1 note is due in 1 deck\./)).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Start · 1 note/ }));
+  expect(screen.getByText('tonight')).toBeVisible();
+});
+
+test('a note due tomorrow is counted within a minute of midnight while Home is open', async () => {
+  await setClock(new Date(2026, 10, 17, 23, 59, 30));
+  deck('cells', 'Cell Biology');
+  note('tomorrow', { topicId: 'cells', reviewData: reviewData(new Date(2026, 10, 18, 21, 0).toISOString()) });
 
   await openHome();
   expect(within(todaysRevision()).getByText('0')).toBeVisible();

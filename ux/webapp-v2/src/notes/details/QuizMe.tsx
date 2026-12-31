@@ -1,8 +1,8 @@
+import type { QuizScope } from '@memorylab/agent/quiz';
 import { useId } from 'react';
 
 import { useOnline } from '../../frame/frameData';
 import { useQuiz } from '../../quiz/QuizProvider';
-import type { QuizScope } from '../../quiz/types';
 
 const offlineReason = 'Quiz me needs a connection.';
 

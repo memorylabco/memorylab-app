@@ -6,6 +6,7 @@ import { openAppDatabase } from './storage/appDatabase';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { acceptIdToken, contentServer, network, notifications, secureStoreReads, timePicker, user } from './test/fakes';
 import { signedIn } from './test/signedIn';
+import { restoreTimeZone, setTimeZone } from './test/timeZone';
 
 // Monday 2 March 2026, 7:00 am on the phone's clock.
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 2, 2 + day, hour, minute);
@@ -22,6 +23,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  restoreTimeZone();
   jest.restoreAllMocks();
   jest.useRealTimers();
 });
@@ -88,11 +90,11 @@ test('reminders start off at 8:00 am, and the app asks nothing until they are tu
 });
 
 test.each(['ios', 'android'] as const)(
-  'on %s, turning the reminder on asks to notify, then reminds at 8:00 am on each of the coming 7 days with notes due by then, saying how many',
+  'on %s, turning the reminder on asks to notify, then reminds at 8:00 am on each of the coming 7 days with notes due that day, saying how many',
   async (os) => {
     jest.replaceProperty(Platform, 'OS', os);
-    note('tue-9am', at(1, 9));
-    note('wed-8.01am', at(2, 8, 1));
+    note('tue-9pm', at(1, 21));
+    note('thu-midnight', at(3, 0));
     note('thu-7am', at(3, 7));
     note('next-month', at(30, 8));
 
@@ -100,7 +102,7 @@ test.each(['ios', 'android'] as const)(
 
     await waitFor(() =>
       expect(reminders()).toEqual([
-        { at: at(2, 8), body: '1 note is due for revision.' },
+        ...days(1, 2).map((day) => ({ at: day, body: '1 note is due for revision.' })),
         ...days(3, 6).map((day) => ({ at: day, body: '3 notes are due for revision.' })),
       ]),
     );
@@ -231,6 +233,22 @@ test.each([
   await resume(comeBack);
 
   await waitFor(() => expect(reminders().map((r) => r.at)).toEqual(days(3, 9)));
+});
+
+test('coming back to the app in another time zone moves the reminders to its days and its 8:00 am', async () => {
+  setTimeZone('Europe/London');
+  jest.setSystemTime(new Date('2026-03-02T07:00:00.000Z'));
+  await signedIn();
+  const comeBack = appState();
+  // 11 pm on Tuesday in London, which is Wednesday in Tokyo.
+  note('late', new Date('2026-03-03T23:00:00.000Z'));
+  await turnOn();
+  await waitFor(() => expect(reminders()[0]?.at).toEqual(new Date('2026-03-03T08:00:00.000Z')));
+
+  setTimeZone('Asia/Tokyo');
+  await comeBack();
+
+  await waitFor(() => expect(reminders()[0]?.at).toEqual(new Date('2026-03-03T23:00:00.000Z')));
 });
 
 test('turning the reminder off cancels every reminder', async () => {
@@ -407,9 +425,8 @@ test('a reminder tapped while the app was closed opens it on Revise', async () =
 });
 
 test.each([
-  ['later today', at(0, 7, 30), 'Nothing is due right now. We’ll remind you at 8:00 am today.'],
-  ['tomorrow', at(1, 7), 'Nothing is due right now. We’ll remind you at 8:00 am tomorrow.'],
-  ['on Thursday after the reminder', at(3, 9), 'Nothing is due right now. We’ll remind you at 8:00 am on Friday.'],
+  ['tomorrow evening', at(1, 21), 'Nothing is due right now. We’ll remind you at 8:00 am tomorrow.'],
+  ['on Thursday after the reminder', at(3, 9), 'Nothing is due right now. We’ll remind you at 8:00 am on Thursday.'],
   ['next month', at(30, 7), 'Nothing is due right now.'],
 ])('with a note due %s, All caught up says when the reminder comes', async (_, due, said) => {
   note('later', due);
