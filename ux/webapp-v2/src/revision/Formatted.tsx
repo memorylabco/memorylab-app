@@ -45,7 +45,28 @@ const marks: Record<string, (inner: ReactNode) => ReactNode> = {
   strike: (inner) => <s>{inner}</s>,
   underline: (inner) => <u>{inner}</u>,
   code: (inner) => <code>{inner}</code>,
+  noteLink: (inner) => <span className="formatted-note-link">{inner}</span>,
 };
+
+const addressOf = (node: JSONContent | undefined) => node?.marks?.find((mark) => mark.type === 'link')?.attrs?.href as string | undefined;
+
+/** Writes each web link's address after its text, unless the text is the address. */
+function withAddresses(node: JSONContent): JSONContent {
+  if (!node.content) return node;
+  let linked = '';
+  return {
+    ...node,
+    content: node.content.flatMap((child, at) => {
+      const address = addressOf(child);
+      if (!address) return [withAddresses(child)];
+      linked += child.text ?? '';
+      if (addressOf(node.content![at + 1]) === address) return [child];
+      const shown = linked;
+      linked = '';
+      return shown === address ? [child] : [child, { type: 'text', text: ` (${address})` }];
+    }),
+  };
+}
 
 function draw(node: JSONContent, key: number, text: (value: string) => ReactNode): ReactNode {
   const inner = () => node.content?.map((child, at) => draw(child, at, text));
@@ -100,12 +121,25 @@ const textIn = (node: JSONContent): string => node.text ?? (node.content ?? []).
 
 /**
  * Markdown formatted as a note reads it, with each note link as its text. With `blank`, each `{{answer}}` in it is
- * a cloze's blank, which `blank` draws.
+ * a cloze's blank, which `blank` draws. With `addresses`, each web link shows where it goes.
  */
-export function Formatted({ markdown, className, blank }: { markdown: string; className: string; blank?: DrawBlank }) {
+export function Formatted({
+  markdown,
+  className,
+  blank,
+  addresses = false,
+}: {
+  markdown: string;
+  className: string;
+  blank?: DrawBlank;
+  addresses?: boolean;
+}) {
   const isCloze = blank !== undefined;
   const { doc, answers } = useMemo((): { doc: JSONContent; answers: ReactNode[] } => {
-    if (!isCloze) return { doc: reader.parse(markdown), answers: [] };
+    if (!isCloze) {
+      const doc = reader.parse(markdown);
+      return { doc: addresses ? withAddresses(doc) : doc, answers: [] };
+    }
     const parts = clozeParts(markdown);
     const marked = parts.map((part) => ('answer' in part ? String.fromCharCode(FIRST_BLANK + part.blank - 1) : part.text));
     const answers = parts.flatMap((part) => ('answer' in part ? [inline(part.answer)] : []));
@@ -117,7 +151,7 @@ export function Formatted({ markdown, className, blank }: { markdown: string; cl
       return { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: written }] }] }, answers };
     }
     return { doc, answers };
-  }, [markdown, isCloze]);
+  }, [markdown, isCloze, addresses]);
 
   const text = (value: string): ReactNode =>
     blank

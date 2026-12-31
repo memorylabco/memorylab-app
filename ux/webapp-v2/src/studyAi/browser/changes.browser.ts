@@ -147,19 +147,21 @@ test('a long rewrite opens at its first line, and Show all shows the rest', asyn
   const ai = await fakeAiRoute(context, TOKEN);
   const tab = await tabs.openApp('/', { token: TOKEN });
   await tab.holds();
-  const lines = (word: string) => Array.from({ length: 60 }, (_, i) => `${word} paragraph ${i + 1}.`).join('\n\n');
-  await tab.write('createNote', 'alice', 'naps', { title: 'Naps', content: lines('Earlier'), tags: [], topicId: null, isArchived: false });
+  const lines = (line: (n: number) => string) => Array.from({ length: 60 }, (_, i) => line(i + 1)).join('\n\n');
+  await tab.write('createNote', 'alice', 'naps', { title: 'Naps', content: lines((n) => `Jotted down in lecture ${n}`), tags: [], topicId: null, isArchived: false });
   await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
-  ai.callTools([call('call_1', 'update_note', { id: 'naps', content: lines('Rewritten and clearer') })]);
+  ai.callTools([call('call_1', 'update_note', { id: 'naps', content: lines((n) => `Point ${n}: rest restores attention.`) })]);
   await ask(tab.page, 'Rewrite naps');
   const review = card(tab.page, '1 change to review');
   const after = review.getByRole('group', { name: 'New text' });
 
-  await expect(after.getByText('Rewritten and clearer paragraph 1.')).toBeInViewport();
-  await expect(after.getByText('Rewritten and clearer paragraph 60.')).not.toBeInViewport();
+  await expect(review).toBeVisible({ timeout: 15_000 });
+  await expect(panel(tab.page).getByText('Nothing happens until you apply it.')).toBeInViewport({ ratio: 1 });
+  await expect(after.getByText('Point 1: rest restores attention.')).toBeInViewport();
+  await expect(after.getByText('Point 60: rest restores attention.')).not.toBeInViewport();
   await after.getByRole('button', { name: 'Show all' }).click();
-  await expect(after.getByText('Rewritten and clearer paragraph 1.')).toBeInViewport();
-  const last = after.getByText('Rewritten and clearer paragraph 60.');
+  await expect(after.getByText('Point 1: rest restores attention.')).toBeInViewport();
+  const last = after.getByText('Point 60: rest restores attention.');
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
 });

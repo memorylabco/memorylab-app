@@ -18,11 +18,12 @@ export const changeLines: Record<string, (action: OperationAction) => ChangeLine
     lead: 'Create note ',
     name: text(payload.title),
     tail: payload.deckTitle ? ` in ${text(payload.deckTitle)}` : undefined,
+    detail: hashtags(payload.tags) || undefined,
   }),
   update_note: ({ label, payload = {} }) => {
     const parts = [
       payload.title !== undefined ? `Rename to “${text(payload.title)}”` : '',
-      payload.content !== undefined ? 'Rewrite its text' : '',
+      payload.content !== undefined ? 'Change its text' : '',
       list(payload.addTags).length ? `Add ${hashtags(payload.addTags)}` : '',
       list(payload.removeTags).length ? `Remove ${hashtags(payload.removeTags)}` : '',
     ];
@@ -57,6 +58,7 @@ export const changeLines: Record<string, (action: OperationAction) => ChangeLine
     lead: 'Create deck ',
     name: text(payload.title),
     tail: payload.topicTitle ? ` in ${text(payload.topicTitle)}` : undefined,
+    detail: text(payload.description) || undefined,
   }),
 };
 

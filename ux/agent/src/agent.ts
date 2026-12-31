@@ -198,7 +198,6 @@ export function createStudyAgent(
       if (!approved) {
         declined.push(call.id!);
       } else if (call.name === 'create_note') {
-        // Only create_note's review payload has the tool's own argument names, so only its edits carry over.
         const edited = decision.approvedActions[0]?.payload;
         if (edited) {
           overrides[call.id!] = {
@@ -208,6 +207,12 @@ export function createStudyAgent(
           };
           finalPlan = { ...plan, actions: [{ ...plan.actions[0]!, ...decision.approvedActions[0] }] };
         }
+      } else if (call.name === 'update_note') {
+        const { title, content } = decision.approvedActions[0]?.payload ?? {};
+        const edited = { ...(typeof title === 'string' ? { title } : {}), ...(typeof content === 'string' ? { content } : {}) };
+        const [action] = plan.actions;
+        overrides[call.id!] = edited;
+        finalPlan = { ...plan, actions: [{ ...action!, payload: { ...action!.payload, ...edited } }] };
       }
       results.push(
         new HumanMessage({
