@@ -104,6 +104,34 @@ describe('the browser title', () => {
     }
   });
 
+  it('stops naming a deck once it is deleted in another tab, and takes the name it is given there', async () => {
+    const deck = app.deck('Cell Biology');
+    app.open(`/decks/${deck}`);
+    await titled('Cell Biology · Memory Lab');
+
+    await act(() => app.storage.write('updateDocument', app.userId, deck, { title: 'Cells' }));
+    await titled('Cells · Memory Lab');
+    await act(() => app.storage.write('deleteDocument', app.userId, deck));
+
+    await titled('Deck · Memory Lab');
+  });
+
+  it('names a page it can’t show, opened so or changed so in another tab', async () => {
+    const table = { type: 'doc', content: [{ type: 'table', content: [] }] };
+    const unshown = app.deck('Reading list', { contentType: 'page', content: table, parentId: null });
+    const page = app.deck('Week 3', { contentType: 'page', content: null, parentId: null });
+    const { router } = app.open(`/pages/${unshown}`);
+    await screen.findByText(/can’t be edited here/);
+    await titled('Reading list · Memory Lab');
+
+    await act(() => router.navigate(`/pages/${page}`));
+    await titled('Week 3 · Memory Lab');
+    await act(() => app.storage.write('updateDocument', app.userId, page, { title: 'Week 3, in a table', content: table }));
+
+    await screen.findByText(/can’t be edited here/);
+    await titled('Week 3, in a table · Memory Lab');
+  });
+
   it('names the first sync and setup', async () => {
     const first = testStorage({ firstSyncFinished: false });
     openApp('/', app.firebase, first.storage);
