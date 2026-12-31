@@ -22,9 +22,9 @@ paths:
   `ux/mobileapp/src/test/router.ts`, not `expo-router/testing-library`.** It
   loads every screen on import, which the first test would otherwise do within
   its timeout.
-- **When CI's WebKit names a test that passed only when tried again, read its
-  trace before calling it a crash.** A page that crashed or closed is
-  WebKit's. A failed expectation is ours until 100 repeats on CI pass with
-  `--retries=0`.
+- **Treat a test that CI's WebKit passed only when tried again as our fault,**
+  unless its first error or trace says `Page crashed`. A closed page or a
+  timeout isn't enough: our own races give the same errors. Clear it with 100
+  repeats on CI with `--retries=0`, beside the same steps without the change.
 - **Destroy every ProseMirror or TipTap editor a test creates.** ProseMirror
   flushes DOM changes on a timer, which can fire after jsdom is gone.

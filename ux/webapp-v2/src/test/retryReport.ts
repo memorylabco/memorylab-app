@@ -4,7 +4,7 @@ import { relative } from 'node:path';
 
 /**
  * Names each test that failed and then passed when tried again, with why it failed, in the job's summary and as a
- * warning on the run. The run passes, so nothing else would say so.
+ * warning on the run. Playwright's own GitHub reporter marks such a test with an error, as it does one that failed twice.
  */
 export default class RetryReport implements Reporter {
   private root = '';
