@@ -406,14 +406,14 @@ describe('a card’s formatting', () => {
   it('keeps a note’s table and the lines markdown reads as link definitions, as text', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
-    const id = app.note({ title: 'Elements', content: 'Name | Symbol\n--- | ---\nOxygen | **O**\n\nSee note[^1].\n\n[^1]: Discovered in 1774.' });
+    const id = app.note({ title: 'Elements', content: 'Name | Symbol\n--- | ---\nOxygen | **O**\n\nSee note[^1].\n\n[^1]: https://example.com/oxygen' });
     app.open(`/revision/session?notes=${id}`);
 
     const card = await screen.findByRole('article', { name: 'Note' });
     await reveal(user);
     expect(card).toHaveTextContent(/Name \| Symbol\s*Oxygen \| O/);
     expect(within(card).getByRole('strong')).toHaveTextContent('O');
-    expect(card).toHaveTextContent('[^1]: Discovered in 1774.');
+    expect(card).toHaveTextContent('[^1]: https://example.com/oxygen');
   });
 
   it.each([
