@@ -11,7 +11,8 @@ import { databaseStorage } from './storage';
 import { streamReply } from './test/fakeAiEndpoint';
 import phoneThread from './test/phoneThread.json';
 import { ai, context, db, reply, seedDeck, seedDeckOfAnotherUser, seedNote, signIn, startThread, useAgentHarness, userId } from './test/harness';
-import type { Message } from './types';
+import { WRITE_TOOLS } from './tools';
+import type { InterruptPayload, Message } from './types';
 
 useAgentHarness();
 
@@ -59,6 +60,37 @@ describe('an agent made for drafting', () => {
       'ask_user',
       'draft_note',
     ]);
+  });
+
+  it('is offered the tools that change notes it is given, and makes a change only once it is approved', async () => {
+    const id = seedNote({ title: 'Osmosis', tags: [] });
+    const agent = createStudyAgent(context, { drafting: true, writes: ['update_note'] });
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_tag', name: 'update_note', arguments: JSON.stringify({ id, addTags: ['cells'] }) }] }));
+    let review: InterruptPayload | undefined;
+    await agent.sendMessage('Tag osmosis', threadId, { onInterrupt: (stop) => (review = stop) });
+    expect(ai.sent[0]!.body.tools!.map((tool) => tool.name).filter((name) => WRITE_TOOLS.has(name))).toEqual(['update_note']);
+    expect(getDocument(db, userId!, id)!.tags).toEqual([]);
+    reply(STREAM, streamReply({ content: 'Tagged.' }));
+
+    await agent.resume(threadId, { approvedActions: review!.type === 'operation-review' ? review!.value.actions : [] });
+
+    expect(getDocument(db, userId!, id)!.tags).toEqual(['cells']);
+  });
+
+  it('makes a new note proposed on the web once it is approved, though it is not offered create_note', async () => {
+    const web = createStudyAgent(context);
+    const threadId = await startThread();
+    const args = { title: 'Spindles', content: 'Bursts.', deckId: null, deckTitle: null };
+    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_make', name: 'create_note', arguments: JSON.stringify(args) }] }));
+    await web.sendMessage('Add spindles', threadId);
+    const phone = createStudyAgent(context, { drafting: true, writes: ['update_note'] });
+    const review = await phone.pendingQuestion(threadId);
+    reply(STREAM, streamReply({ content: 'Added.' }));
+
+    await phone.resume(threadId, { approvedActions: review!.type === 'operation-review' ? review!.value.actions : [] }, { question: review });
+
+    expect(notes().map((row) => row.document.title)).toEqual(['Spindles']);
   });
 
   it("answers a question from the user's notes, and says which it read", async () => {
