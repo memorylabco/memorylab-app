@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -29,6 +29,7 @@ import {
   canSave,
   cardChanged,
   changedFields,
+  clozeAsShown,
   draftChanged,
   hasWriting,
   cardWritingFor,
@@ -116,6 +117,8 @@ type Props = {
   place: string;
   /** What closing it without saving discards: a new note, once it has text or a card, or changes to one. */
   discards: 'note' | 'changes';
+  /** Whether the form is in a Modal over its screen, rather than a screen of its own. */
+  inModal?: boolean;
   /** The note's id, once it has one. */
   noteId?: string;
   initial: NoteDraft;
@@ -144,6 +147,7 @@ export function NoteForm({
   heading,
   place,
   discards,
+  inModal = false,
   noteId,
   initial,
   decks,
@@ -222,7 +226,13 @@ export function NoteForm({
   };
   const unsaved = useUnsavedWriting(place, written ? writing : null, {
     discards,
+    inModal,
     onAsk: () => {
+      if (inModal) {
+        // The keyboard would cover a question that has no Modal of its own.
+        editor.current?.blur();
+        Keyboard.dismiss();
+      }
       // Stopping settles the words heard so far into the note.
       if (dictation.listening) dictation.stop();
     },
@@ -359,7 +369,12 @@ export function NoteForm({
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
-      <View style={[styles.screen, { paddingBottom: aboveKeyboard.lift }]} onLayout={aboveKeyboard.onLayout}>
+      <View
+        style={[styles.screen, { paddingBottom: aboveKeyboard.lift }]}
+        onLayout={aboveKeyboard.onLayout}
+        accessibilityElementsHidden={!!unsaved.question}
+        importantForAccessibility={unsaved.question ? 'no-hide-descendants' : 'auto'}
+      >
         <View
           style={styles.screen}
           accessibilityElementsHidden={card !== null}
@@ -565,7 +580,7 @@ export function NoteForm({
               {draft.flashcard && (
                 <CardRow kind="Flashcard" text={draft.flashcard.front} onPress={() => setCard('flashcard')} />
               )}
-              {draft.cloze && <CardRow kind="Cloze" text={draft.cloze.text} onPress={() => setCard('cloze')} />}
+              {draft.cloze && <CardRow kind="Cloze" text={clozeAsShown(draft.cloze.text)} onPress={() => setCard('cloze')} />}
               <View style={styles.chips}>
                 {missing.map((kind) => (
                   <PillButton
@@ -618,9 +633,9 @@ export function NoteForm({
             />
           </View>
         )}
-
-        {unsaved.question}
       </View>
+
+      {unsaved.question}
     </SafeAreaView>
   );
 }

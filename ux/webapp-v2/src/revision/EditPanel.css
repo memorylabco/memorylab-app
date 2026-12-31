@@ -66,6 +66,12 @@
   gap: var(--space-18);
 }
 
+/* It sticks over the panel's own padding, which text would show in. */
+.session-edit .note-held {
+  top: calc(-1 * var(--space-20));
+  background: var(--color-card);
+}
+
 .session-edit .note-sheet {
   min-height: 0;
   padding: 0;

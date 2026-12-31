@@ -248,6 +248,23 @@ describe('search', () => {
     expect(screen.getByLabelText('Title')).toHaveDisplayValue('CAP theorem');
   });
 
+  test('a note with a table or a formula shows as their text, in the search and in All notes', async () => {
+    await seed(
+      note('wars', 'Wars', { content: '| War | Note |\n| --- | --- |\n| Punic | [[n2\\|Rome]] |' }),
+      note('mass', 'Mass', { content: 'Punicum: $E = mc^2$ costs $5' }),
+    );
+    await renderRouter('./src/app', { initialUrl: '/all-notes' });
+
+    expect(await screen.findByText('War Note Punic Rome')).toBeVisible();
+    expect(screen.getByText('Punicum: E = mc^2 costs $5')).toBeVisible();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Search notes' }));
+    await search('punic');
+
+    expect(await screen.findByText(/^War Note/)).toHaveTextContent('War Note Punic Rome');
+    expect(screen.getByText(/^(?:Punic)?um: E|^Punicum/)).toHaveTextContent('Punicum: E = mc^2 costs $5');
+  });
+
   test('Cancel goes back to where search was opened from', async () => {
     await renderRouter('./src/app', { initialUrl: '/all-notes' });
 
@@ -321,6 +338,20 @@ describe('search for cards and decks', () => {
 
     await search('économie');
     expect(result('Économie')).toBeVisible();
+  });
+
+  test('a blanked formula, or a cloze that is all one blank, shows as a blank', async () => {
+    await seed(
+      note('half', 'Fractions', { cloze: { text: 'Half is {{$\\frac{1}{2}$}} of one' } }),
+      note('whole', 'Halves', { cloze: { text: '{{half}}' } }),
+    );
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('half');
+
+    expect(await screen.findByText('Cards · 2')).toBeVisible();
+    expect(result('Cloze: Half is ___ of one')).toBeVisible();
+    expect(result('Cloze: ___')).toBeVisible();
   });
 
   test('a % or _ in the query matches only itself in a card', async () => {

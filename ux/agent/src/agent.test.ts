@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { emptyCheckpoint } from '@langchain/langgraph-checkpoint';
-import { createDocument, getDocument, saveConnection, storePull, syncContent } from '@memorylab/storage';
+import { createDocument, getDocument, saveAgentCheckpointWrites, saveConnection, storePull, syncContent } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest } from '@memorylab/storage/test/contentServer';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { createStudyAgent } from './agent';
 import { threadTitle } from './ai';
 import { StorageCheckpointSaver } from './checkpointSaver';
 import extensionThread from './test/extensionThread.json';
+import secondQuestionThread from './test/secondQuestionThread.json';
 import { completionReply, generatingReply, streamReply } from './test/fakeAiEndpoint';
 import {
   agent,
@@ -280,6 +281,55 @@ describe('ask_user', () => {
   });
 });
 
+describe('two questions asked in one turn', () => {
+  const askUser = (id: string, question: string) => ({ id, name: 'ask_user', arguments: JSON.stringify({ question }) });
+
+  it('are asked one at a time, the model being told to ask the other next', async () => {
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1', 'Which deck?'), askUser('call_2', 'Which tag?')] }));
+    await agent.sendMessage('File my note', threadId);
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_3', 'Which tag?')] }));
+
+    await agent.resume(threadId, ['Azure'], { question: await agent.pendingQuestion(threadId) });
+
+    expect(await agent.pendingQuestion(threadId)).toMatchObject({ value: [{ question: 'Which tag?' }], call: 'call_3' });
+    expect(ai.sent[1]!.body.messages.slice(-3)).toEqual([
+      { role: 'tool', toolCallId: 'call_1', content: 'Azure' },
+      { role: 'tool', toolCallId: 'call_2', content: expect.stringMatching(/^Not asked/) },
+      { role: 'user', content: '[Clarification: "Which deck?" → "Azure"]' },
+    ]);
+  });
+
+  it('are both answered in a thread an earlier release left waiting on the second', async () => {
+    const { thread, writes } = secondQuestionThread;
+    storePull(db, userId!, [{ ...thread, userId: userId!, serverEtag: '"1"' } as never], { token: 'save-1' });
+    saveAgentCheckpointWrites(db, userId!, writes);
+    const question = await agent.pendingQuestion(thread.id);
+    expect(question).toMatchObject({ value: [{ question: 'Which tag?' }] });
+    reply('/ai/completion/stream', streamReply({ content: 'Filed.' }));
+
+    expect(await agent.resume(thread.id, ['cells'], { question })).toBe('Filed.');
+
+    expect(ai.sent[0]!.body.messages.slice(-2).map((message) => message.content)).toEqual([
+      '[Clarification: "Which deck?" → "Azure"]',
+      '[Clarification: "Which tag?" → "cells"]',
+    ]);
+  });
+
+  it('keep the first answer in the thread when the other is passed over', async () => {
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1', 'Which deck?'), askUser('call_2', 'Which tag?')] }));
+    await agent.sendMessage('File my note', threadId);
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_3', 'Which tag?')] }));
+    await agent.resume(threadId, ['Azure'], { question: await agent.pendingQuestion(threadId) });
+    reply('/ai/completion/stream', streamReply({ content: 'All right.' }));
+
+    await agent.sendMessage('Never mind', threadId);
+
+    expect(await agent.threadHistory(threadId)).toContainEqual({ role: 'clarification-result', content: '', question: 'Which deck?', answer: 'Azure' });
+  });
+});
+
 describe('a question waiting for an answer', () => {
   it('is still waiting when the thread opens in a page loaded afresh, and the answer carries the run on', async () => {
     const threadId = await startThread();
@@ -295,10 +345,11 @@ describe('a question waiting for an answer', () => {
     expect(await reloaded.pendingQuestion(threadId)).toBeUndefined();
   });
 
-  it('stays waiting when given the answer to an earlier question of the same turn, worded the same', async () => {
+  it('stays waiting when given the answer to an earlier question worded the same', async () => {
     const threadId = await startThread();
     const askUser = (id: string) => ({ id, name: 'ask_user', arguments: JSON.stringify({ question: 'Which deck?' }) });
-    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1'), askUser('call_2')] }));
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1')] }));
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_2')] }));
     let first: InterruptPayload | undefined;
     await agent.sendMessage('File my note', threadId, { onInterrupt: (payload) => (first = payload) });
     let second: InterruptPayload | undefined;
@@ -573,33 +624,6 @@ describe('a question left without an answer', () => {
 
     expect(ai.sent).toHaveLength(2);
     expect(await agent.pendingQuestion(threadId)).toMatchObject({ type: 'clarification' });
-  });
-
-  it('is never asked again once its approved changes may have been saved, so none is made twice', async () => {
-    let stopped = false;
-    // As a page closed once the changes are saved, before the thread keeps that they were.
-    const closing = {
-      read: storage.read,
-      write: (async (name: string, ...args: unknown[]) => {
-        if (stopped) throw new Error('The page closed');
-        const result = await (storage.write as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args);
-        if (name === 'applyStudyAiChanges') stopped = true;
-        return result;
-      }) as typeof storage.write,
-    };
-    const closed = createStudyAgent({ ...context, storage: closing });
-    const threadId = await startThread();
-    reply(STREAM, callTool('create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null, deckTitle: null }));
-    let review: InterruptPayload | undefined;
-    await closed.sendMessage('Add spindles', threadId, { onInterrupt: (payload) => (review = payload) });
-    await closed.resume(threadId, { approvedActions: (review!.value as OperationPlan).actions }).catch(() => {});
-    const spindles = async () => (await storage.read('allNotes', userId!)).filter((note) => note.title === 'Spindles');
-    expect(await spindles()).toHaveLength(1);
-
-    expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: false });
-    await agent.retry(threadId);
-
-    expect(await spindles()).toHaveLength(1);
   });
 });
 

@@ -1,3 +1,6 @@
+import { formulaTokenizers, withBarsInFormulas, withoutBegun } from './formulas';
+import { tableCells, tableLength } from './noteMarkdown';
+
 type Options = {
   /**
    * The markdown was cut at a length, so a link, an escape or a mark near its end may have lost its other half. A
@@ -7,7 +10,7 @@ type Options = {
 };
 
 const ESCAPABLE = /[!-/:-@[-`{-~]/;
-const PLAIN = /[^\\`<[\]!*_~+\n]+/y;
+const PLAIN = /[^\\`<[\]!*_~+$\n]+/y;
 const AUTOLINK = /<([A-Za-z][A-Za-z\d+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/y;
 const TAG = /<(?:[A-Za-z][\w-]*(?:\s(?:"[^"]*"|'[^']*'|[^<>"'])*)?\/?|\/[A-Za-z][\w-]*\s*|!--[\s\S]*?--)>/y;
 const ADDRESS_START = /(?:^|[^A-Za-z\d])(?:https?:\/\/|www\.)[^\s]*$/;
@@ -37,6 +40,38 @@ function linkedName(body: string): string | undefined {
   const bar = body.indexOf('|');
   if (bar === -1) return body || undefined;
   return bar > 0 && bar < body.length - 1 ? body.slice(bar + 1) : undefined;
+}
+
+const [, formulaInline] = formulaTokenizers(true);
+
+const oneLine = (tex: string) => tex.replace(/\s*\n\s*/g, ' ');
+
+const blanks = (text: string) => ' '.repeat(text.length);
+const CLOSED = /(`+)(?!`).*?[^`]\1(?!`)|\\\[.+?\\\]|\\\(.+?\\\)|\$\$.+?\$\$/g;
+const OPENED = /(?:^|[^\\])(?:\\\\)*(\$\$|\\\[|\\\()/;
+const CLOSER: Record<string, string> = { $$: '$$', '\\[': '\\]', '\\(': '\\)' };
+
+/** Where a formula opens on the line and doesn't close, and what would close it. */
+function opened(line: string): { at: number; closer: string } | undefined {
+  const match = OPENED.exec(line.replace(CLOSED, blanks));
+  return match ? { at: match.index + match[0].length - match[1]!.length, closer: CLOSER[match[1]!]! } : undefined;
+}
+
+// What ends a table's rows, besides a blank line.
+const OTHER_BLOCK = /^(?: {4}| {0,3}(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#{1,6}(?:\s|$)|>|`{3}|~{3}|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$))/;
+// Markdown would end a cell at the bar in a note's link, but the link's id is never shown.
+const LINK_BAR = /(\[\[[^[\]|\\]+)\|(?=[^[\]|]+(?:\]\]|\]?$))/g;
+
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+/** The formula at the index, and how long it is with its marks. */
+function formulaAt(text: string, index: number, cut: boolean): { tex: string; length: number } | undefined {
+  const before = characterBefore(text, index);
+  const rest = text.slice(index);
+  const found = formulaInline!.tokenize(rest, [{ raw: before }]);
+  if (found) return { tex: oneLine(found.tex), length: found.raw.length };
+  if (!cut || rest[0] !== '$' || /[A-Za-z\d]/.test(before) || withoutBegun(rest) !== '') return undefined;
+  return { tex: oneLine(rest.replace(/^\$\$?/, '')).trim(), length: rest.length };
 }
 
 type Run = { char: string; piece: number; count: number; length: number; opens: boolean; closes: boolean };
@@ -130,8 +165,11 @@ function inline(text: string, links: ReadonlySet<string>, cut: boolean): string 
     const next = text[index + 1] ?? '';
     let match: RegExpExecArray | null;
     let link: ReturnType<typeof noteLink>;
+    let formula: ReturnType<typeof formulaAt>;
 
-    if (char === '\\') {
+    if ((char === '$' || (char === '\\' && (next === '(' || next === '['))) && (formula = formulaAt(text, index, cut))) {
+      take(formula.tex, formula.length);
+    } else if (char === '\\') {
       if (next === '\n') take('\n', 2);
       else if (ESCAPABLE.test(next)) take(next, 2);
       else take(cut && next === '' ? '' : char, 1);
@@ -179,7 +217,7 @@ function inline(text: string, links: ReadonlySet<string>, cut: boolean): string 
         runs.push(run);
         take('', length);
       }
-    } else if (char === '!') {
+    } else if (char === '!' || char === '$') {
       take(char, 1);
     } else {
       const plain = at(PLAIN, text, index)![0];
@@ -214,8 +252,9 @@ const DEFINITION = /^[\s>]*\[((?:\\.|[^[\]\\])+)\]:\s*(?:<[^<>\n]*>|[^\s<]\S*)(?
 const INDENTED = /^(?: {4}|\t)/;
 
 /**
- * A note's markdown as the text its own screen shows, one line for each block, and without the marks. It reads
- * markdown as the editor does: formatting, links to notes and pages, and every character the editor escapes.
+ * A note's markdown as the text its own screen shows, one line for each block or row of a table, and without the
+ * marks. It reads markdown as the editor does: formatting, links to notes and pages, and every character the editor
+ * escapes. A formula is its TeX.
  */
 export function plainText(markdown: string, { cut = false }: Options = {}): string {
   const links = new Set([...markdown.matchAll(DEFINITION)].map((match) => linkName(match[1]!)));
@@ -232,7 +271,54 @@ export function plainText(markdown: string, { cut = false }: Options = {}): stri
   };
 
   const sources = markdown.split('\n');
-  for (const [number, source] of sources.entries()) {
+  /** A line without the quotes the line above it is in, or undefined where the block above ends. */
+  const lineAt = (number: number, quotes: number) => {
+    let line = sources[number];
+    for (let quote = 0; line !== undefined && quote < quotes; quote += 1) line = line.replace(QUOTE, '');
+    return line?.trim() ? line : undefined;
+  };
+
+  /** The table whose header is this line: its rows of cells, and how many lines it is. */
+  const tableFrom = (number: number, line: string, quotes: number) => {
+    const under = lineAt(number + 1, quotes);
+    if (!under?.includes('-') || !(under.includes('|') || line.includes('|'))) return undefined;
+    // The cut can fall in the row of dashes.
+    const cutThere = cut && number + 2 === sources.length && line.includes('|') && /^[\s|:-]*$/.test(under);
+    if (!cutThere && tableLength([line, under], 0) === 0) return undefined;
+    const indent = quotes > 0 ? indentOf(line) : sources[number]!.length - line.trimStart().length;
+    const rows = [line, under];
+    for (let row = lineAt(number + 2, quotes); row !== undefined; row = lineAt(number + rows.length, quotes)) {
+      if (OTHER_BLOCK.test(row.slice(Math.min(indent, indentOf(row))))) break;
+      rows.push(row);
+    }
+    return {
+      rows: tableCells(withBarsInFormulas(rows.map((row) => row.replace(LINK_BAR, '$1\\|')).join('\n'))),
+      length: rows.length,
+      last: number + rows.length === sources.length,
+    };
+  };
+
+  // Up to which line each closing mark was looked for and not found.
+  const unclosed = new Map<string, number>();
+
+  /** This line, and those below it that a formula it opens goes on to. */
+  const formulaFrom = (number: number, line: string, quotes: number): string[] => {
+    const open = /\$\$|\\[[(]/.test(line) ? opened(line) : undefined;
+    if (!open || (unclosed.get(open.closer) ?? -1) > number) return [line];
+    const rows = [line];
+    for (let row = lineAt(number + 1, quotes); row !== undefined; row = lineAt(number + rows.length, quotes)) {
+      rows.push(row);
+      if (!row.includes(open.closer)) continue;
+      const found = formulaInline!.tokenize(rows.join('\n').slice(open.at), [{ raw: line.slice(0, open.at) }]);
+      return found?.raw.includes('\n') ? rows : [line];
+    }
+    if (cut && number + rows.length === sources.length) return rows;
+    unclosed.set(open.closer, number + rows.length);
+    return [line];
+  };
+
+  for (let number = 0; number < sources.length; number += 1) {
+    const source = sources[number]!;
     let line = source;
     if (fence) {
       for (let quotes = 0; quotes < fence.quotes; quotes += 1) line = line.replace(QUOTE, '');
@@ -298,7 +384,21 @@ export function plainText(markdown: string, { cut = false }: Options = {}): stri
         continue;
       }
     }
-    block.push(line.trimStart());
+    const table = tableFrom(number, line, quotes);
+    if (table) {
+      end();
+      for (const [at, row] of table.rows.entries()) {
+        const cells = row.map((cell, column) => inline(cell, links, cut && table.last && at === table.rows.length - 1 && column === row.length - 1));
+        const text = cells.filter(Boolean).join(' ');
+        if (text) lines.push(text);
+      }
+      number += table.length - 1;
+      continue;
+    }
+    // Its lines are one formula, whatever markdown would read each as.
+    const formula = formulaFrom(number, line, quotes);
+    block.push(formula.join('\n').trimStart());
+    number += formula.length - 1;
   }
   end(true);
   return lines.join('\n');

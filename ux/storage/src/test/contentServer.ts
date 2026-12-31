@@ -12,6 +12,17 @@ const clientFields = (doc: ServerDocument) =>
     Object.entries(doc).filter(([name]) => name !== 'serverEtag' && (!name.startsWith('_') || name === '_deleted')),
   ) as ServerDocument;
 
+// The content API marks a deleted account with a document of this id.
+const accountDeletedId = 'account-deleted';
+
+const isObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// The API can't read a pull whose fields have other types.
+const isPull = (body: any) =>
+  isObject(body) &&
+  (body.checkpoint == null || (isObject(body.checkpoint) && (body.checkpoint.token == null || typeof body.checkpoint.token === 'string'))) &&
+  (body.batchSize === undefined || Number.isInteger(body.batchSize));
+
 /** The user's documents on the content API, which pulls read in save order, as its change feed does. */
 export function contentServer(userId: string) {
   let saves = 0;
@@ -44,6 +55,8 @@ export function contentServer(userId: string) {
       saved.clear();
     },
     pull(body: any): Reply {
+      if (body === null) return { status: 400, body: 'Invalid pull request.' };
+      if (!isPull(body)) return { status: 500 };
       pulls.push(structuredClone(body));
       const token = body?.checkpoint?.token;
       const after = typeof token === 'string' ? Number(token.replace('save-', '')) : 0;
@@ -57,11 +70,12 @@ export function contentServer(userId: string) {
     },
     push(body: any): Reply {
       if (!Array.isArray(body)) return { status: 400, body: 'Invalid push request.' };
+      if (body.some((row) => row?.newDocumentState?.id === accountDeletedId)) return { status: 400, body: 'That id is reserved.' };
+      if (body.some((row) => typeof row?.newDocumentState?.id !== 'string' || !row.newDocumentState.id)) return { status: 500 };
       pushes.push(structuredClone(body));
       const conflicts = [];
       for (const row of body as PushRow[]) {
-        if (!row.newDocumentState) return { status: 500 };
-        const next = { ...clientFields(row.newDocumentState), userId };
+        const next = { ...clientFields(row.newDocumentState!), userId };
         const current = saved.get(next.id);
         if (!current) {
           write(next);

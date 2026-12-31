@@ -116,7 +116,6 @@ export type Home = {
   dueDecks: number;
   dueSlices: DueSlice[];
   revisedToday: number;
-  dueTomorrow: number;
   nextDue?: NextDue;
   streak: { days: number; reviewedToday: boolean; everReviewed: boolean; twoWeeks: StreakDay[] };
   week: { range: string; captured: number; revised: number; bars: Bar[] };
@@ -318,10 +317,6 @@ export function readHome(sources: HomeSources): Home {
     dueDecks: new Set(dueToday.filter((note) => deckById.has(note.topicId)).map((note) => note.topicId)).size,
     dueSlices: slices,
     revisedToday: reviewsPerDay(reviews).get(localDate(now)) ?? 0,
-    dueTomorrow: dueSoon.filter((note) => {
-      const next = nextReview(note);
-      return next !== undefined && localDaysBetween(now, next) === 1;
-    }).length,
     nextDue: nextDue(sources),
     streak: streak(sources),
     week: week(sources),

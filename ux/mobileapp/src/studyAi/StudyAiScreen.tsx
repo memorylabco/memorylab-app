@@ -24,14 +24,15 @@ import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
-import { newNotePlace, threadsWithDraftsLeft, writingLeft } from '@/writing/keptWriting';
+import { newNotePlace, threadsWithWritingLeft, writingLeft } from '@/writing/keptWriting';
 import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
 import { Drafts } from './Drafts';
 import { replacedDrafts } from './draftNotes';
 import { messagePlaceOver, useOpenDocument } from './openDocument';
+import { Question } from './Question';
 import { Sources } from './Sources';
 import { ThreadList } from './ThreadList';
-import { useStudyAi, type StudyAi } from './useStudyAi';
+import { questionKey, useStudyAi, type StudyAi } from './useStudyAi';
 
 const EXAMPLES = ['How do vaccines train the immune system?', 'Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine'];
 
@@ -51,8 +52,8 @@ type MessageWriting = { threadId: string | null; text: string };
 
 const noteLeft = (db: Database, userId: string) => writingLeft(db, userId, newNotePlace) !== undefined;
 
-const threadWithDraftLeft = (db: Database, userId: string) =>
-  threadsWithDraftsLeft(db, userId).find((id) => getDocument(db, userId, id));
+const threadWithWritingLeft = (db: Database, userId: string) =>
+  threadsWithWritingLeft(db, userId).find((id) => getDocument(db, userId, id));
 
 /** Study AI, which answers questions from the user's notes, and drafts notes from what they tell it. Opened over a note, a deck or a page, it reads that too. */
 export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
@@ -61,8 +62,8 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const router = useRouter();
   const place = messagePlaceOver(over);
   const left = useWritingLeft<MessageWriting>(place);
-  const draftLeftIn = useContent(threadWithDraftLeft);
-  const [goOnIn] = useState((over ? undefined : draftLeftIn) ?? left?.threadId);
+  const leftIn = useContent(threadWithWritingLeft);
+  const [goOnIn] = useState((over ? undefined : leftIn) ?? left?.threadId);
   const ai = useStudyAi(goOnIn, over, (scope, thread) => {
     Keyboard.dismiss();
     router.push(quizOn(scope, thread));
@@ -74,7 +75,17 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const [text, setText] = useState(left?.text ?? '');
   const [listing, setListing] = useState(false);
-  const dictation = useDictation((heard) => setText((current) => appendWords(current, heard)));
+  const intoMessage = (heard: string) => setText((current) => appendWords(current, heard));
+  // The field that takes what is heard: the one whose Dictate was pressed.
+  const hearing = useRef(intoMessage);
+  const dictation = useDictation((heard) => hearing.current(heard));
+  const dictateInto = (field: (heard: string) => void) => ({
+    ...dictation,
+    start: () => {
+      hearing.current = field;
+      return dictation.start();
+    },
+  });
   // A message on its way is kept too, as its reply can fail to come.
   const writing = text.trim() ? text : (ai.sending?.message ?? '');
   const threadId = ai.ready ? ai.threadId : (goOnIn ?? null);
@@ -84,7 +95,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const shownMessages = useRef('');
   const followNewMessages = () => {
     if (!started || listing) return;
-    const shown = `${ai.threadId}:${ai.history.length}`;
+    const shown = `${ai.threadId}:${ai.history.length}:${ai.question?.call ?? ''}`;
     if (ai.sending || shown !== shownMessages.current) scroll.current?.scrollToEnd();
     shownMessages.current = shown;
   };
@@ -108,7 +119,8 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
 
   // A message whose reply failed goes back in the field to send again, unless the user has started another.
   useEffect(() => {
-    if (ai.failed) setText((current) => (current.trim() ? current : ai.failed!));
+    // An answer to a question that still waits is still in its own field.
+    if (ai.failed && !ai.question) setText((current) => (current.trim() ? current : ai.failed!));
   }, [ai.failed]);
 
   return (
@@ -170,7 +182,19 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
               }}
             />
           ) : started ? (
-            <Conversation ai={ai} beforeEdit={dictation.stop} onOpenSource={openSource} />
+            <>
+              <Conversation ai={ai} beforeEdit={dictation.stop} onOpenSource={openSource} />
+              {ai.question && (
+                <Question
+                  key={questionKey(ai.question)}
+                  threadId={ai.threadId!}
+                  question={ai.question}
+                  dictateInto={dictateInto}
+                  disabled={!canSend}
+                  onAnswer={ai.answer}
+                />
+              )}
+            </>
           ) : (
             <Welcome over={over} disabled={!canSend} onChoose={(example) => canSend && ai.send(example)} />
           )}
@@ -198,7 +222,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
                 style={[styles.field, large && styles.shorterField, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
               />
               <View style={styles.actions}>
-                <DictateButton dictation={dictation} />
+                <DictateButton dictation={dictateInto(intoMessage)} />
                 {!over && (
                   <PillButton
                     {...barText}
@@ -325,7 +349,7 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
       })}
       {ai.sending && (
         <>
-          <Said message={{ role: 'user', content: ai.sending.message }} />
+          {ai.sending.message !== null && <Said message={{ role: 'user', content: ai.sending.message }} />}
           <Steps working={ai.sending.working} />
           {ai.sending.working.text !== '' && <Said message={{ role: 'assistant', content: ai.sending.working.text }} writing />}
         </>
@@ -358,6 +382,13 @@ function Said({ message, writing }: { message: Message; writing?: boolean }) {
       <View style={[styles.user, { backgroundColor: colors.plus }]}>
         <Text style={[styles.message, { color: colors.onPlus }]}>{message.content}</Text>
       </View>
+    );
+  }
+  if (message.role === 'clarification-result') {
+    return (
+      <Text style={[styles.message, { color: colors.secondary }]}>
+        {message.question} <Text style={[styles.bold, { color: colors.ink }]}>{message.answer}</Text>
+      </Text>
     );
   }
   if (message.role === 'quiz-summary') return <QuizResult record={message.record} />;

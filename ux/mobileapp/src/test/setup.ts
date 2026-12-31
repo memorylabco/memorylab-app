@@ -12,6 +12,7 @@ delete (globalThis as { navigator?: Navigator }).navigator;
 require('react-native/Libraries/Core/setUpNavigator');
 
 jest.mock('expo-secure-store', () => require('./fakes').fakeSecureStore);
+jest.mock('expo-updates', () => require('./fakes').fakeUpdates);
 jest.mock('expo-crypto', () => require('./fakes').fakeCrypto);
 jest.mock('expo-apple-authentication', () => require('./fakes').fakeAppleAuthentication);
 jest.mock('@react-native-google-signin/google-signin', () => require('./fakes').fakeGoogleSignin);

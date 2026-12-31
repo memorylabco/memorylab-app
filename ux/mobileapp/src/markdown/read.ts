@@ -1,8 +1,7 @@
-import { stripNoteLinks } from '@memorylab/core';
+import { clozeParts, stripNoteLinks } from '@memorylab/core';
 import { formulaTokenizers, withBarsInFormulas, type FormulaToken } from '@memorylab/core/formulas';
 import { Marked, Tokenizer, type Token, type TokenizerAndRendererExtension, type Tokens } from 'marked';
 
-import { clozeParts } from './cloze';
 import { linesOfList, withItemsIndented } from './listIndent';
 
 export type Marks = { bold?: true; italic?: true; strike?: true; underline?: true; code?: true; filled?: true };

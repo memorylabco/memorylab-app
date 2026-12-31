@@ -52,50 +52,6 @@ export async function linksChecked(context: AgentContext, content: string, befor
   return { content: content.replace(LINK, (link) => missing.get(link) ?? link), toNoNote: [...new Set(toNoNote)] };
 }
 
-/** Text to add to a note, after the words `after` or at its end. */
-export type Addition = { text: string; after?: string };
-
-const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
-const BLOCK = /^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|>|\||```|\$\$)/;
-
-/** What goes between two texts so that the second doesn't run into a list, heading or other block, or the other way. */
-function between(before: string, after: string): string {
-  if (!before.trim() || /\s$/.test(before) || /^\s/.test(after)) return '';
-  const above = before.slice(before.lastIndexOf('\n') + 1);
-  if (LIST_ITEM.test(above) && LIST_ITEM.test(after)) return '\n';
-  return BLOCK.test(above) || BLOCK.test(after) ? '\n\n' : ' ';
-}
-
-/** Where the addition goes in the note's text, or what is wrong with the words it names. */
-function placeOf(content: string, { after }: Addition): number | string {
-  if (!after?.trim()) return content.trimEnd().length;
-  const first = content.indexOf(after);
-  if (first === -1) return "The words in after are not in the note as you wrote them. Copy them from get_notes_by_id, or leave after out to add at the end.";
-  if (content.includes(after, first + 1)) return 'The words in after are in the note more than once. Give more of the words before the place.';
-  return first + after.length;
-}
-
-export function additionRefused(content: string, addition: Addition): string | undefined {
-  const place = placeOf(content, addition);
-  return typeof place === 'string' ? place : undefined;
-}
-
-/** The note's text with the addition, and nothing else changed. */
-export function withAdded(content: string, addition: Addition): string {
-  const place = placeOf(content, addition);
-  if (typeof place === 'string') throw new Error(place);
-  const [above, below] = [content.slice(0, place), content.slice(place)];
-  const start = `${above}${between(above, addition.text)}${addition.text}`;
-  const rest = below.replace(/^ +/, '');
-  // A block in the middle of a paragraph ends the line it is on.
-  if (rest && !rest.startsWith('\n') && between(addition.text, rest) === '\n\n') return `${start}\n\n${rest}`;
-  return `${start}${below && between(start, below)}${below}`;
-}
-
-/** The new text an update_note call gives a note, whole or by adding to it, or undefined if it gives none. */
-export const newContent = (note: ContentDocument | undefined, { content, add }: { content?: string; add?: Addition }) =>
-  add ? withAdded(String(note?.content ?? ''), add) : content;
-
 /** The title of the deck, or undefined when there is no such deck. */
 export async function deckTitled(context: AgentContext, id: unknown): Promise<string | undefined> {
   if (typeof id !== 'string' || !id) return undefined;
@@ -107,6 +63,12 @@ const nameOf = (title: string) => fold(title.trim());
 
 /** Whether one name holds the other, as "bio" or "my biology deck" does for "Biology". */
 const sameName = (a: string, b: string) => nameOf(a).includes(nameOf(b)) || nameOf(b).includes(nameOf(a));
+
+/** What is wrong with archiving or deleting the note when the model named it `title`, or undefined. */
+export function wrongNote(note: ContentDocument, title: string | undefined): string | undefined {
+  if (!title?.trim() || !titleOf(note).trim() || sameName(titleOf(note), title)) return undefined;
+  return `That id is the note "${titleOf(note)}", not "${title}". To take part of a note's text out, call update_note with replace. To archive or delete the whole note, pass its own title.`;
+}
 
 /** The user's deck of this very name, archived or not. */
 async function deckNamed({ storage, userId }: AgentContext, title: string): Promise<ContentDocument | undefined> {

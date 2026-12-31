@@ -42,6 +42,8 @@ export type ToPage =
   | { kind: 'state'; holder: boolean; lasting?: boolean }
   // A later release changed the database, so this tab no longer opens it.
   | { kind: 'outOfDate' }
+  // Whether the database's own code could be fetched, once it couldn't.
+  | { kind: 'databaseCode'; fetched: boolean }
   | { kind: 'token'; id: string; refresh: boolean }
   | { kind: 'test'; id: string; result: unknown };
 

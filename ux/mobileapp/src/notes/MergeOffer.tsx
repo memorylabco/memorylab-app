@@ -2,6 +2,7 @@ import type { ContentDocument } from '@memorylab/core';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { clozeAsShown } from '@/capture/draft';
 import type { NoteFormState } from '@/capture/NoteForm';
 import { PillButton } from '@/capture/parts';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -97,7 +98,7 @@ export function MergeOffer({ noteId, form, onMerged }: Props) {
   const { flashcard, cloze } = result;
   const cards = [
     ...(flashcard?.front || flashcard?.back ? [{ kind: 'Flashcard', text: `${flashcard.front} → ${flashcard.back}` }] : []),
-    ...(cloze?.text ? [{ kind: 'Cloze', text: cloze.text }] : []),
+    ...(cloze?.text ? [{ kind: 'Cloze', text: clozeAsShown(cloze.text) }] : []),
   ];
 
   return (

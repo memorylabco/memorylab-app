@@ -1,10 +1,12 @@
 import {
+  clozeAnswers,
   fold,
   gapNames,
   isRevising,
   namesTitle,
   ratingGaps,
   relateQuestion,
+  sessionSize,
   type ContentDocument,
   type Exercise as AskedExercise,
   type ExerciseKind,
@@ -16,6 +18,7 @@ import {
   archiveNote,
   cardExercises,
   getDocument,
+  restoreNote,
   stopRevising,
   updateDocument,
   type Database,
@@ -36,17 +39,18 @@ import { goBack } from '@/components/goBack';
 import { CloseIcon, MoreIcon, PencilIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, useLargeText } from '@/components/largeText';
+import { MessagePlace, sayArchived } from '@/components/Message';
 import { Text } from '@/components/Text';
 import { useAndroidBack } from '@/components/useAndroidBack';
 import { plural } from '@/decks/library';
 import { deckTitle, deckTitles, titleOf } from '@/notes/notes';
-import { clozeParts } from '@/markdown/cloze';
 import { Cloze, Markdown } from '@/markdown/Markdown';
 import {
   comingUp,
   exercisesOf,
   minutesFor,
   notes,
+  notesToPractise,
   ratingsOffered,
   review,
   revisionSettings,
@@ -79,7 +83,8 @@ type Card = {
   round?: number;
 };
 // A single card is one opened from search, so answering it goes back there.
-type Session = { cards: Card[]; settings: RevisionSettings; startedAt: number; single?: boolean };
+// One of given notes asks them due or not, and out of revision or not.
+type Session = { cards: Card[]; settings: RevisionSettings; startedAt: number; single?: boolean; given?: boolean };
 
 const cardOf = (asked: ExerciseCard, titles: Map<string, string>): Card => ({
   note: asked.note,
@@ -99,7 +104,7 @@ function cardAgain(card: Card, now: Card, single = false): Card {
 }
 
 export default function RevisionScreen() {
-  const { decks, note: noteId, card } = useLocalSearchParams<{ decks?: string; note?: string; card?: string }>();
+  const { decks, note: noteId, card, notes: given } = useLocalSearchParams<{ decks?: string; note?: string; card?: string; notes?: string }>();
   const userId = useAuth().user!.id;
   const [session] = useState<Session | null>(() => {
     const db = appDatabase();
@@ -111,10 +116,15 @@ export default function RevisionScreen() {
       const exercise = exercisesOf(note).find((e) => e === card);
       return { cards: [{ note, shown: shownReview(note), deck: deckTitle(note, titles), exercise }], settings, startedAt: Date.now(), single: true };
     }
-    if (typeof decks !== 'string' || !decks) return null;
-    const noteIds = sessionNotes(db, userId, new Set(decks.split(',')), settings.sessionLimit).map((note) => note.id);
+    let noteIds: string[] = [];
+    if (typeof given === 'string' && given) {
+      const found = notesToPractise(db, userId, given.split(','));
+      noteIds = found.slice(0, sessionSize(found.length, settings.sessionLimit)).map((note) => note.id);
+    } else if (typeof decks === 'string' && decks) {
+      noteIds = sessionNotes(db, userId, new Set(decks.split(',')), settings.sessionLimit).map((note) => note.id);
+    }
     const cards = cardExercises(db, userId, noteIds).map((asked) => cardOf(asked, titles));
-    return cards.length ? { cards, settings, startedAt: Date.now() } : null;
+    return cards.length ? { cards, settings, startedAt: Date.now(), given: Boolean(given) } : null;
   });
 
   if (!session) return <Redirect href="/revise" />;
@@ -137,7 +147,7 @@ type Editing = { note: ContentDocument; exercise: ExerciseKind };
 const asNote = (exercise: ExerciseKind): exercise is 'recall' | 'explain' | 'relate' =>
   exercise !== 'flashcard' && exercise !== 'cloze';
 
-function RevisionSession({ cards: sessionCards, settings, startedAt, single }: Session) {
+function RevisionSession({ cards: sessionCards, settings, startedAt, single, given }: Session) {
   const colors = useColors();
   const router = useRouter();
   const userId = useUserId();
@@ -154,12 +164,12 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
       sessionCards
         .filter((shown) => {
           const note = getDocument(db, userId, shown.note.id);
-          // A card opened from search can be of a note out of revision.
-          return !note || note.isArchived === true || (!single && !isRevising(note));
+          // A card opened from search, or one of given notes, can be of a note out of revision.
+          return !note || note.isArchived === true || (!single && !given && !isRevising(note));
         })
         .map((shown) => shown.note.id)
         .join(','),
-    [sessionCards, single],
+    [sessionCards, single, given],
   );
   const gone = useContent(goneIds);
   const opened = useRef<string | null>(null);
@@ -258,6 +268,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
           importantForAccessibility={editing ? 'no-hide-descendants' : 'auto'}
         >
           <Progress position={index + 1} total={cards.length} />
+          <MessagePlace />
           <CardView
             key={`${card.note.id} ${card.round ?? 0}`}
             card={card}
@@ -265,7 +276,11 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
             onAnswer={answer}
             onOpenNote={openNote}
             onStopRevising={() => takeOut(stopRevising)}
-            onArchive={() => takeOut(archiveNote)}
+            onArchive={() => {
+              const { note } = card;
+              takeOut(archiveNote);
+              sayArchived(titleOf(note), () => write((db, userId) => restoreNote(db, userId, note.id)));
+            }}
             onEdit={(exercise) => setEditing({ note: card.note, exercise })}
           />
         </View>
@@ -681,7 +696,7 @@ function blanksHint(count: number, revealed: boolean) {
 }
 
 function ClozeBody({ note, revealed, colors }: { note: ContentDocument; revealed: boolean; colors: Colors }) {
-  const answers = clozeParts(note.cloze.text).flatMap((part) => ('answer' in part ? [fold(part.answer.trim())] : []));
+  const answers = clozeAnswers(note.cloze.text).map((answer) => fold(answer));
   const hint = blanksHint(answers.length, revealed);
   const title: string = note.cloze.title || '';
   const titleTells = answers.some((answer) => answer && fold(title).includes(answer));

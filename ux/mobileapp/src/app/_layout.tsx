@@ -10,14 +10,16 @@ import { Platform, useColorScheme, View } from 'react-native';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
 import { Text } from '@/components/Text';
+import { Message } from '@/components/Message';
 import { useOnboardingCompleted } from '@/onboarding/useOnboardingCompleted';
 import { DailyReminders } from '@/reminders/dailyReminder';
 import { ReminderOfferProvider, useOfferedIn, useReminderOfferStore } from '@/reminders/reminderOffered';
-import { openAppDatabase } from '@/storage/appDatabase';
+import { ChangedByLaterVersion, openAppDatabase } from '@/storage/appDatabase';
 import { ContentSync } from '@/sync/useContentSync';
 import { useFirstSyncFinished } from '@/sync/useFirstSync';
 import { dark, fontAssets, light } from '@/theme';
 import { useThemeChoice } from '@/themeChoice';
+import { NeedsUpdate } from '@/update/NeedsUpdate';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -84,6 +86,7 @@ function Routes() {
   }, [ready]);
 
   if (!ready) return null;
+  if (database instanceof ChangedByLaterVersion) return <NeedsUpdate />;
   if (database instanceof Error) return <Text>Memory Lab could not open its database: {database.message}</Text>;
   if (status === 'unreadable') {
     return (
@@ -141,6 +144,7 @@ function Routes() {
           </Stack.Protected>
         </Stack>
         {status === 'signedIn' && <ContentSync />}
+        {status === 'signedIn' && <Message />}
         <DailyReminders />
       </ThemeProvider>
     </ReminderOfferProvider>

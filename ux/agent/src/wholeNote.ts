@@ -34,18 +34,20 @@ function textsKnown(messages: BaseMessage[]): Set<string> {
 }
 
 /**
- * Why a change of a note's text can't be put to the user, if it loses some of a note that the thread never gave the
- * model whole, as the review would show it. The model can't have meant to change what it hasn't read.
+ * Why new text for the whole of a note can't be put to the user, if it loses some of a note that the thread never gave
+ * the model whole, as the review would show it. The model can't have meant to change what it hasn't read.
  */
-export function losesUnread(messages: BaseMessage[], plan: OperationPlan): string | undefined {
+export function losesUnread(messages: BaseMessage[], args: Record<string, unknown>, plan: OperationPlan): string | undefined {
   const [action] = plan.actions;
+  // Words the model names to take out are found in the note, and nothing else goes.
+  if (args.content === undefined) return undefined;
   if (action?.type !== 'update_note' || action.payload?.content === undefined) return undefined;
   const before = text(action.before?.content);
   if (!losesText(before, text(action.payload.content)) || textsKnown(messages).has(before)) return undefined;
   const id = text(action.payload.id);
   return (
     "Nothing was put to the user: this new text leaves out some of the note, and you haven't read the whole note as it is now. " +
-    `To add to it, call update_note with add. For any other change, call get_notes_by_id with noteId="${id}", then update_note with its whole text and only the change the user asked for.`
+    `To change some of its words, call update_note with replace, and to add to it, with add. To rewrite it, call get_notes_by_id with noteId="${id}", then update_note with its whole text and only the change the user asked for.`
   );
 }
 

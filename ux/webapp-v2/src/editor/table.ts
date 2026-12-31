@@ -2,7 +2,7 @@ import { canDrawTable, markdownSourceText, tableGrid, writeTable, type PastedTab
 import { Extension, Node, type Editor, type JSONContent, type MarkdownToken } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import { DOMParser, Fragment, Slice, type NodeType, type Node as ProseMirrorNode, type ResolvedPos, type Schema } from '@tiptap/pm/model';
-import { Plugin, TextSelection, type EditorState } from '@tiptap/pm/state';
+import { Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { CellSelection } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
 
@@ -132,6 +132,12 @@ function placeNow(view: EditorView): CellPlace | null {
   return cellAt(view.state.selection.$from);
 }
 
+// Puts the caret in the text below the table, in a new line where there is none.
+function goBelow(tr: Transaction, { after }: CellPlace): Transaction {
+  if (!tr.doc.resolve(after).nodeAfter?.isTextblock) tr.insert(after, tr.doc.type.schema.nodes.paragraph!.create());
+  return tr.setSelection(TextSelection.near(tr.doc.resolve(after), 1)).scrollIntoView();
+}
+
 // A cell holds one line, so Enter goes to the cell below, and from the last row to the text after the table.
 function goDown(view: EditorView): boolean {
   const at = placeNow(view);
@@ -140,10 +146,7 @@ function goDown(view: EditorView): boolean {
   if (at.row + 1 < at.table.childCount) {
     const { pos, cell } = cellIn(at, at.row + 1, Math.min(at.column, at.table.child(at.row + 1).childCount - 1));
     tr.setSelection(TextSelection.near(tr.doc.resolve(pos + cell.nodeSize - 1), -1));
-  } else {
-    if (!tr.doc.resolve(at.after).nodeAfter?.isTextblock) tr.insert(at.after, view.state.schema.nodes.paragraph!.create());
-    tr.setSelection(TextSelection.near(tr.doc.resolve(at.after), 1));
-  }
+  } else goBelow(tr, at);
   view.dispatch(tr.scrollIntoView());
   return true;
 }
@@ -260,9 +263,20 @@ const TableKeys = Extension.create({
         },
       }),
       linesIntoCells(),
+      caretBelowPasted(),
     ];
   },
 });
+
+// ProseMirror leaves the caret at the end of what was pasted, which is in the last cell of a table.
+const caretBelowPasted = () =>
+  new Plugin({
+    appendTransaction: (transactions, before, { selection, tr }) => {
+      if (!transactions.some((each) => each.docChanged && each.getMeta('uiEvent') === 'paste') || cellAt(before.selection.$from)) return null;
+      const cell = selection.empty ? cellAt(selection.$from) : null;
+      return cell && goBelow(tr, cell);
+    },
+  });
 
 const withoutSource = (content: Fragment): Fragment =>
   Fragment.from(

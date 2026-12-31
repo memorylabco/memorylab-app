@@ -35,7 +35,7 @@ async function post(url: string, body: unknown) {
 }
 
 const firebase = (method: string) =>
-  `https://identitytoolkit.googleapis.com/v1/accounts:${method}?key=${encodeURIComponent(authConfig.firebaseApiKey)}`;
+  `${authConfig.firebaseAuthUrl}/accounts:${method}?key=${encodeURIComponent(authConfig.firebaseApiKey)}`;
 
 const credentials = ({ idToken, refreshToken, expiresIn }: FirebaseTokens): Credentials => ({
   idToken,

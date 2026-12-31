@@ -1,10 +1,10 @@
+import { clozeAnswers } from '@memorylab/core';
 import { useId, useRef, useState, type Ref } from 'react';
 
 import { Button } from '../../components/Button';
 import {
   canSaveCloze,
   canSaveFlashcard,
-  clozeAnswers,
   makeBlank,
   type CardKind,
   type Cloze,

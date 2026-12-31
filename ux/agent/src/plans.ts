@@ -2,7 +2,8 @@ import type { ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from './context';
 import { ownDocument } from './context';
-import { deckTitled, fieldsChanged, linksChecked, newContent, tagsChanged, type NoteChange } from './tools/effects';
+import { deckTitled, fieldsChanged, linksChecked, tagsChanged, type NoteChange } from './tools/effects';
+import { newContent } from './tools/noteText';
 import type { OperationPlan } from './types';
 
 // The review names at most this many notes, and counts the rest.
@@ -98,6 +99,7 @@ export async function operationPlan(
         payload.title = args.title;
         before.title = currentTitle ?? '';
       }
+      if ((args.replace || args.add) && note?.content !== now?.content) throw new Error('The note was edited as this was worked out. Propose it again.');
       const given = newContent(note, args);
       const content = given === undefined ? undefined : (await linksChecked(context, given, note?.content)).content;
       if (content !== undefined && content !== note?.content) {
