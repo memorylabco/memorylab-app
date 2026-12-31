@@ -95,3 +95,7 @@ export function keepBothNotes(db: Database, userId: string, connectionId: string
     return updateDocument(tx, userId, connectionId, { state: 'applied' }) as SavedConnection;
   });
 }
+
+export function noteMergedInto(_db: Database, _userId: string, _noteId: string): string | undefined {
+  return undefined;
+}

@@ -13,7 +13,7 @@ import {
   updateDocument,
 } from './content';
 import type { Database } from './database';
-import { keepBothNotes, mergeNotes, mergeOffer } from './merges';
+import { keepBothNotes, mergeNotes, mergeOffer, noteMergedInto } from './merges';
 import { contentServer, network, serverRequest, type ContentServer } from './test/contentServer';
 import { openDatabase } from './test/nodeDatabase';
 import { syncContent } from './sync';
@@ -264,6 +264,22 @@ test('a merge that fails part-way leaves both notes, their connections and links
 
   expect(() => mergeNotes(db, alice, offerId)).toThrow('database or disk is full');
   expect(documentsToPush(db, alice)).toEqual(before);
+});
+
+test('a merged note leads to the note it was merged into, through later merges, and no other note leads anywhere', () => {
+  seedPair();
+  seedNote('oldest', { title: 'Spacing' });
+  seedNote('deleted');
+  deleteDocument(db, alice, 'deleted');
+  mergeNotes(db, alice, offerId);
+  saveConnection(db, alice, { ...offer, fromNoteId: 'older', toNoteId: 'oldest' });
+  mergeNotes(db, alice, connectionId('older', 'oldest'));
+
+  expect(noteMergedInto(db, alice, 'newer')).toBe('oldest');
+  expect(noteMergedInto(db, alice, 'older')).toBe('oldest');
+  expect(noteMergedInto(db, alice, 'oldest')).toBeUndefined();
+  expect(noteMergedInto(db, alice, 'deleted')).toBeUndefined();
+  expect(noteMergedInto(db, alice, 'missing')).toBeUndefined();
 });
 
 test('keeping both notes connects them as the same idea and stops offering the merge', () => {
