@@ -19,7 +19,7 @@ import { sql } from 'drizzle-orm';
 import { openAppDatabase } from './storage/appDatabase';
 import { contentChanged } from './storage/useContent';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
-import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
+import { acceptIdToken, contentServer, network, setOffline, speech, user, type ContentServer } from './test/fakes';
 import { signedIn } from './test/signedIn';
 
 let db: Database;
@@ -388,4 +388,79 @@ test('a link to a note merged into another opens that note', async () => {
 
   await waitFor(() => expect(screen).toHavePathname('/note/older'));
   await waitFor(() => expect(screen.getByLabelText('Title')).toHaveDisplayValue('Spaced repetition'));
+});
+
+const notReady = 'This note’s changes can’t be saved yet, so it can’t be merged.';
+
+test('Merge writes nothing over a change synced to the note while it was open, with nothing typed', async () => {
+  seedRepeat();
+  await openNote('newer');
+
+  await act(async () => {
+    updateDocument(db, user.id, 'newer', { content: 'Synced from another device.', tags: ['synced'] });
+    contentChanged();
+  });
+  await startMerge();
+
+  expect(getDocument(db, user.id, 'newer')).toMatchObject({ content: 'Synced from another device.', tags: ['synced'] });
+  expect(within(merging()!).getByText(/Synced from another device\./)).toBeVisible();
+});
+
+test('Merge with changes that can’t be saved says so, and merges nothing', async () => {
+  seedRepeat();
+  await openNote('newer');
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Spacing effect, renamed');
+  await typeInEditor('');
+
+  await startMerge();
+
+  expect(merging()).toBeNull();
+  expect(within(offer()!).getByRole('alert')).toHaveTextContent(notReady);
+  expect(getDocument(db, user.id, 'newer')).toMatchObject({ title: 'Spacing effect', content: 'Spacing reviews out helps them stick.' });
+});
+
+test('Merge while dictating says the changes can’t be saved yet, and merges nothing', async () => {
+  seedRepeat();
+  await openNote('newer');
+  await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
+  await waitFor(() => expect(speech.listening).toBe(true));
+  await act(async () => speech.say('still speaking', false));
+
+  await startMerge();
+
+  expect(merging()).toBeNull();
+  expect(within(offer()!).getByRole('alert')).toHaveTextContent(notReady);
+});
+
+test('a note merged elsewhere while a card is being written stays open with the card', async () => {
+  seedRepeat();
+  await openNote('newer');
+  await fireEvent.press(screen.getByRole('button', { name: 'Add flashcard' }));
+  await fireEvent.changeText(screen.getByLabelText('Front'), 'Why space reviews?');
+
+  await act(async () => {
+    mergeNotes(db, user.id, offerId());
+    contentChanged();
+  });
+
+  expect(screen).toHavePathname('/note/newer');
+  expect(screen.getByLabelText('Front')).toHaveDisplayValue('Why space reviews?');
+});
+
+test('a note merged elsewhere under another open note leaves that note open, and follows the merge once back', async () => {
+  seedRepeat();
+  seedNote('leitner', 'Leitner boxes');
+  connect({ ...sameIdea, fromNoteId: 'leitner', toNoteId: 'newer', relation: 'exampleOf', state: 'applied' });
+  await openNote('newer');
+  await fireEvent.press(within(connectionsList()).getByRole('link', { name: /^Leitner boxes\. / }));
+  await waitFor(() => expect(screen).toHavePathname('/note/leitner'));
+
+  await act(async () => {
+    mergeNotes(db, user.id, offerId());
+    contentChanged();
+  });
+
+  expect(screen).toHavePathname('/note/leitner');
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen).toHavePathname('/note/older'));
 });
