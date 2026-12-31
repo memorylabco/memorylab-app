@@ -66,7 +66,7 @@ type FormWriting = {
 function restored(left: FormWriting, note: NoteDraft, decks: DeckOption[]): Pick<FormWriting, 'saved' | 'draft' | 'clashes'> {
   const { card, saved } = left;
   const inDeck = (draft: NoteDraft) =>
-    decks.some((deck) => deck.id === draft.deckId) ? draft : { ...draft, deckId: note.deckId };
+    draft.deckId === null || decks.some((deck) => deck.id === draft.deckId) ? draft : { ...draft, deckId: note.deckId };
   if (!draftChanged(note, left.opened)) return { saved, draft: inDeck(left.draft), clashes: left.clashes };
   const { draft, clashes } = ontoNote(left.draft, saved, note);
   const cardClashes = card !== null && draftChanged({ ...saved, [card.kind]: note[card.kind] }, saved);
@@ -125,7 +125,10 @@ export function NoteForm({
   const editor = useRef<NoteEditorHandle>(null);
   const aboveKeyboard = useKeyboardLift();
   const left = useWritingLeft<FormWriting>(place);
-  const [opened] = useState(() => ({ note: initial, ...(left ? restored(left, initial, decks) : { saved: initial, draft: initial, clashes: false }) }));
+  const [opened] = useState(() => ({
+    note: initial,
+    ...(left ? restored(left, initial, decks) : { saved: initial, draft: initial, clashes: false }),
+  }));
   const [draft, setDraft] = useState(opened.draft);
   // What the form last saved or opened with: a note synced while open changes `initial`, not what the form holds.
   const [saved, setSaved] = useState(opened.saved);
