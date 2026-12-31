@@ -14,10 +14,12 @@ type Props = {
   backdropLabel?: string;
   onConfirm(): void;
   onCancel(): void;
+  /** Shown below the message, such as what the action will leave. */
+  children?: ReactNode;
 };
 
 /** Asks before a destructive action, which takes the danger button. */
-export function ConfirmDialog({ icon, title, message, confirm, cancel, backdropLabel, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ icon, title, message, confirm, cancel, backdropLabel, onConfirm, onCancel, children }: Props) {
   const colors = useColors();
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
@@ -36,6 +38,7 @@ export function ConfirmDialog({ icon, title, message, confirm, cancel, backdropL
             {title}
           </Text>
           <Text style={[styles.message, { color: colors.onChip }]}>{message}</Text>
+          {children}
           <View style={styles.buttons}>
             <Button label={confirm} variant="danger" onPress={onConfirm} />
             <Button label={cancel} variant="outline" onPress={onCancel} />

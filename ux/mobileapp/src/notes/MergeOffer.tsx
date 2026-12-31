@@ -1,0 +1,146 @@
+import { useCallback, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { PillButton } from '@/capture/parts';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { MergeIcon } from '@/components/icons';
+import { useContent, useWrite } from '@/storage/useContent';
+import { fonts, useColors } from '@/theme';
+import { keepBothNotes, mergeNotes, mergeOffer, type Database, type MergeOffer as Offer } from '@memorylab/storage';
+
+import { textOf, titleOf } from './notes';
+
+type Props = {
+  noteId: string;
+  /** Called with the note kept, once the note open has been merged into it. */
+  onMerged(keptId: string): void;
+};
+
+const tagsOf = (note: Offer['result']) => (Array.isArray(note.tags) ? note.tags.filter((tag) => typeof tag === 'string') : []);
+
+/** Asks whether to merge the note into the older note it repeats, showing what that note would become first. */
+export function MergeOffer({ noteId, onMerged }: Props) {
+  const colors = useColors();
+  const write = useWrite();
+  const offer = useContent(useCallback((db: Database, userId: string) => mergeOffer(db, userId, noteId), [noteId]));
+  const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState<'merge' | 'keep' | null>(null);
+  if (!offer) return null;
+
+  const attempt = (action: 'merge' | 'keep', change: () => void) => {
+    try {
+      change();
+      setFailed(null);
+    } catch {
+      setFailed(action);
+    }
+  };
+
+  const kept = titleOf(offer.kept);
+  const merged = titleOf(offer.merged);
+  const text = textOf(offer.result);
+  const tags = tagsOf(offer.result);
+
+  return (
+    <View accessibilityLabel="Merge offer" style={[styles.card, { borderColor: colors.link, backgroundColor: colors.accentTint }]}>
+      <Text accessibilityRole="header" style={[styles.question, { color: colors.ink }]}>
+        {`Merge with “${kept}”?`}
+      </Text>
+      {offer.connection.reason && <Text style={[styles.reason, { color: colors.onAccentTint }]}>{offer.connection.reason}</Text>}
+      <View style={styles.buttons}>
+        <PillButton
+          label="Keep both"
+          variant="plain"
+          onPress={() => attempt('keep', () => write((db, userId) => keepBothNotes(db, userId, offer.connection.id)))}
+        />
+        <PillButton label="Merge…" onPress={() => setConfirming(true)} />
+      </View>
+      {failed && (
+        <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink }]}>
+          {failed === 'merge' ? 'Memory Lab couldn’t merge these notes. Try again.' : 'Memory Lab couldn’t keep both notes. Try again.'}
+        </Text>
+      )}
+
+      {confirming && (
+        <ConfirmDialog
+          icon={<MergeIcon color={colors.danger} size={24} />}
+          title={`Merge into “${kept}”?`}
+          message={`“${merged}” is deleted. Its connections and links move to “${kept}”.`}
+          confirm="Merge"
+          cancel="Cancel"
+          backdropLabel="Don’t merge"
+          onConfirm={() => {
+            setConfirming(false);
+            attempt('merge', () => onMerged(write((db, userId) => mergeNotes(db, userId, offer.connection.id)).id));
+          }}
+          onCancel={() => setConfirming(false)}
+        >
+          <ScrollView
+            accessibilityLabel="The merged note"
+            style={[styles.preview, { borderColor: colors.border, backgroundColor: colors.background }]}
+            contentContainerStyle={styles.previewContent}
+          >
+            <Text style={[styles.previewTitle, { color: colors.ink }]}>{titleOf(offer.result)}</Text>
+            {text !== '' && <Text style={[styles.previewText, { color: colors.ink }]}>{text}</Text>}
+            {tags.length > 0 && (
+              <Text style={[styles.previewTags, { color: colors.secondary }]}>{tags.map((tag) => `#${tag}`).join(' ')}</Text>
+            )}
+          </ScrollView>
+        </ConfirmDialog>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingTop: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+  },
+  question: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 16,
+  },
+  reason: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  buttons: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingTop: 4,
+  },
+  failed: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  preview: {
+    maxHeight: 240,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+  },
+  previewContent: {
+    gap: 6,
+    padding: 14,
+  },
+  previewTitle: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+  },
+  previewText: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  previewTags: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+  },
+});

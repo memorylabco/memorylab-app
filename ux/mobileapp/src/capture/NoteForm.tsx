@@ -36,6 +36,8 @@ type Props = {
   knownTags: string[];
   onSave(fields: NoteFields): void | Promise<void>;
   onClose(): void;
+  /** Shown above the deck, such as an offer to merge the note into another. */
+  banner?: ReactNode;
   /** Shown below the cards, such as an existing note's archive and delete. */
   footer?: ReactNode;
   /** Files a new note in a deck and tags it as the AI suggests while online, asking first under Copilot, suggests links, and says when AI is off. */
@@ -53,6 +55,7 @@ export function NoteForm({
   knownTags,
   onSave,
   onClose,
+  banner,
   footer,
   suggestions = false,
   askToDiscard = false,
@@ -207,6 +210,7 @@ export function NoteForm({
                 Memory Lab couldn’t save this note. Try again.
               </Text>
             )}
+            {banner}
             <View style={styles.deckRow}>
               <Text style={[styles.label, styles.deckLabel, { color: colors.secondary }]}>Deck</Text>
               <PillButton

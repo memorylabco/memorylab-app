@@ -8,6 +8,7 @@ import { draftOf } from '@/capture/draft';
 import { NoteForm } from '@/capture/NoteForm';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
+import { MergeOffer } from '@/notes/MergeOffer';
 import { NoteActions } from '@/notes/NoteActions';
 import { NoteConnections } from '@/notes/NoteConnections';
 import { titleOf } from '@/notes/notes';
@@ -46,6 +47,7 @@ export default function NoteScreen() {
         write((db, userId) => editNote(db, userId, id, fields));
         close();
       }}
+      banner={<MergeOffer noteId={id} onMerged={(keptId) => router.replace({ pathname: '/note/[id]', params: { id: keptId } })} />}
       footer={
         <>
           <NoteConnections noteId={id} title={titleOf(stored.note)} />
