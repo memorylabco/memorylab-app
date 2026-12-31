@@ -552,13 +552,12 @@ describe('a new note you leave before it is filed', () => {
   }, 15_000);
 
   it.each([
-    ['moved to another deck', (app: App, id: string, genetics: string) => app.storage.write('moveNotes', app.userId, [id], genetics)],
     ['archived', (app: App, id: string) => app.storage.write('archiveNote', app.userId, id)],
     ['rewritten', (app: App, id: string) => app.storage.write('updateDocument', app.userId, id, { content: more })],
     ['put under Copilot', (app: App) => app.storage.write('changeAiMode', app.userId, 'copilot')],
-  ])('keeps its deck when it was %s before the reply came', async (_what, change) => {
+  ])('is left as it is when it was %s before the reply came', async (_what, change) => {
     const user = setup();
-    const { app, ai, genetics, newNote } = autopilot({ tags: () => [] });
+    const { app, ai, newNote } = autopilot();
     const release = ai.hold();
     const { id } = newNote();
     await writeNote(user);
@@ -566,13 +565,52 @@ describe('a new note you leave before it is filed', () => {
     await waitFor(() => expect(ai.sent).toHaveLength(1));
     const noteId = id();
     await leave(user);
-    await act(async () => void (await change(app, noteId, genetics)));
+    await act(async () => void (await change(app, noteId)));
     const before = app.stored(noteId);
 
     release();
     await pause(aPause);
 
     expect(app.stored(noteId)).toEqual(before);
+  });
+
+  it('is tagged but keeps its deck when you moved it to one before the reply came', async () => {
+    const user = setup();
+    const { app, ai, genetics, newNote } = autopilot();
+    const release = ai.hold();
+    const { id } = newNote();
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(ai.sent).toHaveLength(1));
+    const noteId = id();
+    await leave(user);
+    await act(async () => void (await app.storage.write('moveNotes', app.userId, [noteId], genetics)));
+
+    release();
+
+    await waitFor(() => expect(app.stored(noteId)?.tags).toEqual(['membranes', 'energy']));
+    expect(app.stored(noteId)?.topicId).toBe(genetics);
+  });
+
+  it('gets no tag that you removed everywhere or renamed before the reply came', async () => {
+    const user = setup();
+    const { app, ai, cells, newNote } = autopilot({ tags: () => ['membranes', 'energy', 'organelles'] });
+    const release = ai.hold();
+    const { id } = newNote();
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(ai.sent).toHaveLength(1));
+    const noteId = id();
+    await leave(user);
+    await act(async () => {
+      await app.storage.write('removeTag', app.userId, 'membranes');
+      await app.storage.write('renameTag', app.userId, 'energy', 'power');
+    });
+
+    release();
+
+    await waitFor(() => expect(app.stored(noteId)?.topicId).toBe(cells));
+    expect(app.stored(noteId)?.tags).toEqual(['organelles']);
   });
 
   it('is not sent once you have deleted it', async () => {
