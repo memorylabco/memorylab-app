@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -131,6 +131,17 @@ describe('Skip to content', () => {
 
     expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus();
     expect(router.state.location).toMatchObject({ pathname: '/', hash: '' });
+  });
+});
+
+describe('the New note button', () => {
+  it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }])('leaves a click with %o to the browser, which opens another tab or window', async (click) => {
+    const { router } = await openApp('/connections');
+
+    const left = fireEvent.click(screen.getByRole('link', { name: /^New note/ }), click);
+
+    expect(left).toBe(true);
+    expect(router.state.location.pathname).toBe('/connections');
   });
 });
 
