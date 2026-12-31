@@ -207,3 +207,41 @@ test('a typed answer goes from question to results by the keyboard alone', async
 
   await expect(quiz.getByRole('heading', { name: /of 2 right/ })).toBeVisible();
 });
+
+test("a question sent about a quiz before Study AI's panel has loaded goes in the quiz's own thread", async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  await quizPresets(context);
+  let load!: () => void;
+  const loading = new Promise<void>((resolve) => (load = resolve));
+  await context.route('**/assets/StudyAiPanel-*.js', async (route) => {
+    await loading;
+    await route.continue();
+  });
+  const tab = await tabs.openApp('/decks/cells', { token: TOKEN });
+  await tab.holds();
+  await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology' });
+  await tab.write('createNote', 'alice', 'mito', { title: 'Mitochondria', content: 'Cristae fold the inner membrane.', tags: [], topicId: 'cells' });
+  await tab.write('createNote', 'alice', 'krebs', { title: 'Krebs cycle', content: 'Runs in the matrix.', tags: [], topicId: 'cells' });
+  await tab.write('createNote', 'alice', 'etc', { title: 'Electron transport chain', content: 'Sits on the cristae.', tags: [], topicId: null });
+  await tab.page.getByRole('button', { name: 'Quiz me' }).click();
+  const quiz = tab.page.getByRole('dialog', { name: 'Cell Biology · from 2 notes' });
+  await quiz.getByRole('radio', { name: 'Quick check' }).click();
+  await tab.page.keyboard.press('1');
+  await quiz.getByRole('button', { name: 'Next question' }).click();
+  await tab.page.keyboard.press('1');
+  await quiz.getByRole('button', { name: 'See results' }).click();
+  await quiz.getByRole('button', { name: 'Ask why in Study AI' }).click();
+  const panel = tab.page.getByRole('complementary', { name: 'Study AI' });
+  await expect(panel.getByRole('textbox', { name: 'Ask Study AI' })).toBeFocused();
+  await tab.page.keyboard.type('Why the matrix?');
+  await tab.page.keyboard.press('Enter');
+  await expect(panel.getByText('Why the matrix?')).toBeVisible();
+  ai.reply('Its enzymes sit there.');
+
+  load();
+
+  await expect(panel.getByRole('log')).toContainText('Its enzymes sit there.', { timeout: 15_000 });
+  await expect(panel.getByText('2 of 2 right')).toBeVisible();
+  expect(await tab.read('studyAiThreads', 'alice')).toHaveLength(1);
+});

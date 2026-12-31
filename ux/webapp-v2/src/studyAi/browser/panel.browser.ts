@@ -70,6 +70,59 @@ test("a question sent before Study AI's panel has loaded shows at once, and is a
   expect(ai.stream()).toHaveLength(1);
 });
 
+test("a question sent before Study AI's panel has loaded is about the note open then, not one opened since", async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const seed = await tabs.openApp('/', { token: TOKEN });
+  await seed.holds();
+  await seed.write('createNote', 'alice', 'one', { title: 'Cristae', content: 'Folds inside.', tags: [], topicId: null, isArchived: false });
+  await seed.write('createNote', 'alice', 'two', { title: 'Ribosomes', content: 'They build proteins.', tags: [], topicId: null, isArchived: false });
+  const load = await holdAgent(context, 'StudyAiPanel');
+  const tab = await tabs.openApp('/notes/one', { token: TOKEN });
+  await expect(tab.title).toHaveValue('Cristae');
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await tab.page.keyboard.type('What is this?');
+  await tab.page.keyboard.press('Enter');
+  await expect(panel(tab.page).getByText('What is this?')).toBeVisible();
+
+  await tab.page.getByRole('link', { name: /^All notes/ }).first().click();
+  await tab.page.getByRole('link', { name: 'Ribosomes' }).click();
+  await expect(tab.title).toHaveValue('Ribosomes');
+  ai.reply('Folds.');
+  load();
+
+  await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('Folds.');
+  const sent = ai.stream()[0]!.body.messages.at(-1)!.content;
+  expect(sent).toContain('[Cristae] (note, id: one)');
+  expect(sent).not.toContain('Ribosomes');
+});
+
+test("a question sent and the next one typed are both in the box again when Study AI's panel could not load", async ({ context, tabs }) => {
+  let fetches = 0;
+  await context.route('**/assets/StudyAiPanel-*.js', async (route) => {
+    fetches += 1;
+    await sent;
+    await route.abort();
+  });
+  let fail!: () => void;
+  const sent = new Promise<void>((resolve) => (fail = resolve));
+  const tab = await tabs.openApp('/');
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await expect(box(tab.page)).toBeFocused();
+  await tab.page.keyboard.type('Why do cristae matter?');
+  await tab.page.keyboard.press('Enter');
+  await tab.page.keyboard.type('And then?');
+  await expect.poll(() => fetches).toBeGreaterThan(0);
+  fail();
+  await expect(panel(tab.page).getByRole('alert')).toContainText('Study AI couldn’t load.');
+
+  await context.unroute('**/assets/StudyAiPanel-*.js');
+  await panel(tab.page).getByRole('button', { name: 'Close Study AI' }).click();
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+
+  await expect(box(tab.page)).toHaveValue('Why do cristae matter?\n\nAnd then?');
+});
+
 test('the offline panel opens at its top, however many threads it lists', async ({ api, context, tabs }) => {
   api.accept(TOKEN);
   const ai = await fakeAiRoute(context, TOKEN);
