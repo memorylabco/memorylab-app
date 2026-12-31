@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { useStorage } from '../storage/StorageProvider';
-import { clearKeptOutsideStorage } from './account';
+import { clearKeptOutsideStorage, clearLeftBehind } from './account';
 import { accountsLeft, markBack } from './left';
 
 /**
@@ -15,10 +15,6 @@ export function SignOutEverywhere() {
   const userId = user?.id;
   const current = useRef(userId);
   current.current = userId;
-
-  useEffect(() => {
-    if (userId) markBack(userId);
-  }, [userId]);
 
   useEffect(() => {
     // An account can sign in again in another tab, and write there, before this one hears that it left. The app opens
@@ -49,13 +45,9 @@ export function SignOutEverywhere() {
 
   useEffect(() => {
     if (status === 'restoring') return;
-    // The page an account signed out from can close before it sees all that other tabs wrote.
-    storage.read('signedOutAccounts').then(
-      (accounts) => {
-        for (const each of accounts) if (each !== current.current) clearKeptOutsideStorage(each);
-      },
-      () => undefined,
-    );
+    void clearLeftBehind(storage).then(() => {
+      if (userId && userId === current.current) markBack(userId);
+    });
   }, [storage, status, userId]);
 
   return null;

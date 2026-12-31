@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 
+import { clearLeftBehind } from '../account/account';
 import { useAuth } from '../auth/AuthProvider';
 import { useStorage } from '../storage/StorageProvider';
 
@@ -9,7 +10,14 @@ export function SyncAccount() {
   const storage = useStorage();
 
   useEffect(() => {
-    storage.setAccount(user);
+    if (!user) return storage.setAccount(null);
+    let current = true;
+    void clearLeftBehind(storage).then(() => {
+      if (current) storage.setAccount(user);
+    });
+    return () => {
+      current = false;
+    };
   }, [storage, user]);
 
   return null;

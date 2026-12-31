@@ -26,6 +26,16 @@ export function clearKeptOutsideStorage(userId: string) {
   for (const clear of keptOutsideStorage) clear(userId);
 }
 
+/**
+ * Clears what the accounts signed out of this browser still have in it, as the page one signed out from can close
+ * before it sees all that other tabs wrote. An account signing in again must have it cleared before storage has it
+ * back, after which what it keeps is new.
+ */
+export async function clearLeftBehind(storage: Storage) {
+  const accounts = await storage.read('signedOutAccounts').catch(() => []);
+  for (const each of accounts) clearKeptOutsideStorage(each);
+}
+
 async function leave({ user, firebase }: Session) {
   clearKeptOutsideStorage(user.id);
   await firebase.signOut();
