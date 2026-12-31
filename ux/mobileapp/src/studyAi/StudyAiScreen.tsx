@@ -14,6 +14,7 @@ import { useDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
 import { CheckIcon, ChevronDownIcon, CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
+import { QuizResult } from '@/quiz/QuizResult';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
@@ -305,6 +306,7 @@ function Said({ message, writing }: { message: Message; writing?: boolean }) {
       </View>
     );
   }
+  if (message.role === 'quiz-summary') return <QuizResult record={message.record} />;
   if (message.role !== 'assistant' || !message.content) return null;
   return <Markdown answer writing={writing} text={message.content} style={[styles.message, { color: colors.ink }]} />;
 }
