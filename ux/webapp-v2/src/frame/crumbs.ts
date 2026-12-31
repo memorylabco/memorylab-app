@@ -2,7 +2,7 @@ import { pageTrail, type FrameData } from './frameData';
 import type { Place } from './place';
 import type { Crumb } from './TopBar';
 
-const titles = {
+const plainTitles = {
   home: 'Home',
   revision: 'Revise',
   notes: 'All notes',
@@ -11,6 +11,11 @@ const titles = {
   settings: 'Settings',
   'not-found': 'Not found',
 };
+
+const kindTitles = { ...plainTitles, deck: 'Deck', page: 'Page', 'new-page': 'New page', note: 'Note', 'new-note': 'New note' };
+
+/** What kind of screen a place shows, for the browser's title. */
+export const kindOf = (place: Place) => kindTitles[place.screen];
 
 const allNotes: Crumb = { label: 'All notes', to: '/notes' };
 
@@ -38,6 +43,6 @@ export function crumbsFor(place: Place, data: FrameData): Crumb[] {
     case 'new-note':
       return [allNotes, { label: 'New note' }];
     default:
-      return [{ label: titles[place.screen] }];
+      return [{ label: plainTitles[place.screen] }];
   }
 }

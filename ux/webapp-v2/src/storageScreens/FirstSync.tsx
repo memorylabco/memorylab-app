@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { AuthLayout } from '../auth/SignInParts';
 import { OfflineIcon } from '../components/icons';
 import { useOnline } from '../frame/frameData';
+import { useScreenTitle } from '../frame/screenTitle';
 import { useQuery } from '../storage/StorageProvider';
 import { SignOutButton } from './SignOut';
 import './StorageScreens.css';
@@ -34,10 +35,12 @@ function FirstSyncOf({ userId, email }: { userId: string; email: string | null }
 
 function FirstSyncScreen({ received, email }: { received: number; email: string | null }) {
   const online = useOnline();
+  const heading = online ? 'Getting your notes' : 'Waiting for a connection';
+  useScreenTitle(heading);
   return (
     <AuthLayout footer={false}>
       <div className="ml-first-sync">
-        <h1 className="ml-first-sync-heading">{online ? 'Getting your notes' : 'Waiting for a connection'}</h1>
+        <h1 className="ml-first-sync-heading">{heading}</h1>
         <div role="status" className="ml-first-sync-count">
           <span className="ml-first-sync-number">{received.toLocaleString('en')}</span>{' '}
           <span>{received === 1 ? 'item' : 'items'} so far</span>

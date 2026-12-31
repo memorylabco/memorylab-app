@@ -15,6 +15,7 @@ import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { showDocument } from '../editor/noteMarkdown';
 import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameData';
+import { useScreenTitle } from '../frame/screenTitle';
 import { ArchivedNotice } from '../notes/ArchivedNotice';
 import { ConflictNotice } from '../notes/ConflictNotice';
 import { AfterDrafts, type AdoptedDraft } from '../notes/drafts';
@@ -199,6 +200,7 @@ function PageForm({
   const [failure, setFailure] = useState<string | null>(null);
   const parentId = page ? parentOf(page.parentId) : openedIn;
   const stored = page && pageTextOf(page);
+  useScreenTitle(title.trim() || (page ? 'Untitled page' : 'New page'));
   const storedReadable = useMemo(() => !stored || readable(stored.content), [stored?.content]);
 
   const [read] = useState(() => () => ({

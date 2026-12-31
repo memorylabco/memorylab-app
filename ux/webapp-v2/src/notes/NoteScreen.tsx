@@ -9,6 +9,7 @@ import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
+import { useScreenTitle } from '../frame/screenTitle';
 import { LinkPicker } from '../linkPicker/LinkPicker';
 import { noteTitle } from '../linkPicker/notes';
 import { useQuery, useStorage } from '../storage/StorageProvider';
@@ -169,6 +170,7 @@ function NoteForm({
   const titleRef = useRef(title);
   const editorRef = useRef<Editor | null>(null);
   const { data: note } = useQuery('getDocument', userId, id);
+  useScreenTitle(flush ? undefined : title.trim() || (note ? 'Untitled note' : 'New note'));
   const [read] = useState(
     () => () => ({ title: titleRef.current, content: editorRef.current ? writeNoteMarkdown(editorRef.current) : initial.content }),
   );

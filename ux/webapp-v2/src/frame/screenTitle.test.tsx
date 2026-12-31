@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { deckApp } from '../decks/test/deckApp';
+import { closeApps, openApp } from '../test/renderApp';
+import { testStorage } from '../test/testStorage';
 
 let app: ReturnType<typeof deckApp>;
 
@@ -21,13 +23,19 @@ describe('the browser title', () => {
     ['/notes/new', 'New note · Memory Lab'],
     ['/connections', 'Connections · Memory Lab'],
     ['/archive', 'Archive · Memory Lab'],
-    ['/settings', 'Settings · Memory Lab'],
     ['/pages/new', 'New page · Memory Lab'],
     ['/no-such-screen', 'Not found · Memory Lab'],
   ])('names the screen at %s', async (path, title) => {
     app.open(path);
 
     await titled(title);
+  });
+
+  it('names Settings, which opens over Home', async () => {
+    openApp('/settings', app.firebase, app.storage);
+
+    await titled('Settings · Memory Lab');
+    closeApps();
   });
 
   it('is the title of the note, deck or page open, and follows from one to the next', async () => {
@@ -63,6 +71,7 @@ describe('the browser title', () => {
     await waitFor(() => expect(view.path()).toMatch(/^\/notes\/(?!new)/), { timeout: 4000 });
     await titled('Golgi · Memory Lab');
 
+    await screen.findByText('Saved', {}, { timeout: 4000 });
     const id = view.path().slice('/notes/'.length);
     await act(() => app.storage.write('updateDocument', app.userId, id, { title: 'Golgi apparatus' }));
     await titled('Golgi apparatus · Memory Lab');
@@ -93,6 +102,18 @@ describe('the browser title', () => {
       await act(() => router.navigate(path));
       await titled(title);
     }
+  });
+
+  it('names the first sync and setup', async () => {
+    const first = testStorage({ firstSyncFinished: false });
+    openApp('/', app.firebase, first.storage);
+    await titled('Getting your notes · Memory Lab');
+    closeApps();
+
+    const setup = testStorage({ onboardingCompleted: false });
+    openApp('/', app.firebase, setup.storage);
+    await titled('Setup · Memory Lab');
+    closeApps();
   });
 
   it('names a revision session, and signing in', async () => {
