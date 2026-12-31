@@ -11,7 +11,7 @@ const reader = new MarkdownManager({ extensions: noteExtensions({ inlineCode: tr
 const FIRST_BLANK = 0xe000;
 const BLANK = /([\uE000-\uF8FF])/u;
 
-type DrawBlank = (answer: string, number: number) => ReactNode;
+type DrawBlank = (answer: ReactNode, number: number) => ReactNode;
 
 const marks: Record<string, (inner: ReactNode) => ReactNode> = {
   bold: (inner) => <strong>{inner}</strong>,
@@ -62,17 +62,26 @@ function draw(node: JSONContent, key: number, text: (value: string) => ReactNode
   }
 }
 
+// A blank's answer sits inside a line, so it keeps its text's formatting but none of its blocks.
+function inline(markdown: string): ReactNode {
+  const runs: JSONContent[] = [];
+  const collect = (node: JSONContent) =>
+    node.type === 'text' || node.type === 'hardBreak' ? runs.push(node) : node.content?.forEach(collect);
+  collect(reader.parse(markdown));
+  return runs.map((node, at) => draw(node, at, (value) => value));
+}
+
 /**
  * Markdown formatted as a note reads it, with each note link as its text. With `blank`, each `{{answer}}` in it is
  * a cloze's blank, which `blank` draws.
  */
 export function Formatted({ markdown, className, blank }: { markdown: string; className: string; blank?: DrawBlank }) {
   const isCloze = blank !== undefined;
-  const { doc, answers } = useMemo(() => {
+  const { doc, answers } = useMemo((): { doc: JSONContent; answers: ReactNode[] } => {
     if (!isCloze) return { doc: reader.parse(markdown), answers: [] };
     const parts = clozeParts(markdown);
     const marked = parts.map((part) => ('answer' in part ? String.fromCharCode(FIRST_BLANK + part.blank - 1) : part.text));
-    return { doc: reader.parse(marked.join('')), answers: parts.flatMap((part) => ('answer' in part ? [part.answer] : [])) };
+    return { doc: reader.parse(marked.join('')), answers: parts.flatMap((part) => ('answer' in part ? [inline(part.answer)] : [])) };
   }, [markdown, isCloze]);
 
   const text = (value: string): ReactNode =>
@@ -80,8 +89,7 @@ export function Formatted({ markdown, className, blank }: { markdown: string; cl
       ? value.split(BLANK).map((piece, at) => {
           if (at % 2 === 0) return piece;
           const number = piece.charCodeAt(0) - FIRST_BLANK + 1;
-          const answer = answers[number - 1];
-          return <Fragment key={at}>{answer === undefined ? piece : blank(answer, number)}</Fragment>;
+          return <Fragment key={at}>{number <= answers.length ? blank(answers[number - 1], number) : piece}</Fragment>;
         })
       : value;
 

@@ -364,6 +364,45 @@ describe('a card’s formatting', () => {
     noMarkup(card);
   });
 
+  it('keeps a cloze’s table and its blanks, as text', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Elements', cloze: { text: 'Name | Symbol\n--- | ---\nOxygen | {{O}}\n\nAnd {{H}} too.' } });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    expect(card).toHaveTextContent(/Name \| Symbol\s*Oxygen \| \[1\]/);
+    expect(within(card).getByText('[2]')).toBeInTheDocument();
+    await reveal(user);
+    expect(within(card).getByText('O')).toBeInTheDocument();
+    expect(within(card).getByText('H')).toBeInTheDocument();
+  });
+
+  it('shows a cloze whose blank sits where markdown shows no text, such as a link’s address, unformatted with all its blanks', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Respiration', cloze: { text: 'The **Krebs** cycle, see [the page](https://example.com/{{matrix}}).' } });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    expect(within(card).getByText('[1]')).toBeInTheDocument();
+    await reveal(user);
+    expect(within(card).getByText('matrix')).toBeInTheDocument();
+  });
+
+  it('keeps a note’s table and the lines markdown reads as link definitions, as text', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Elements', content: 'Name | Symbol\n--- | ---\nOxygen | **O**\n\nSee note[^1].\n\n[^1]: Discovered in 1774.' });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Note' });
+    await reveal(user);
+    expect(card).toHaveTextContent(/Name \| Symbol\s*Oxygen \| O/);
+    expect(within(card).getByRole('strong')).toHaveTextContent('O');
+    expect(card).toHaveTextContent('[^1]: Discovered in 1774.');
+  });
+
   it.each([
     ['Note', []],
     ['Explain', ['recall']],
