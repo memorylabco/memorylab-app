@@ -55,6 +55,17 @@ const readerOf = (inNote: boolean) =>
 const reader = readerOf(true);
 const answerReader = readerOf(false);
 
+/** The markdown's document, with a table the note editor's list reader keeps as its source read as a table. */
+function read(from: MarkdownManager, markdown: string): JSONContent {
+  const tablesOf = (node: JSONContent): JSONContent => ({
+    ...node,
+    ...(node.content
+      ? { content: node.content.flatMap((child) => (child.type === 'markdownSource' ? (from.parse(textIn(child)).content ?? []) : [tablesOf(child)])) }
+      : {}),
+  });
+  return tablesOf(from.parse(withBarsInFormulas(markdown)));
+}
+
 // Each blank stands in the markdown as one character of Unicode's private use area, which markdown reads as text.
 const FIRST_BLANK = 0xe000;
 const BLANK = /([\uE000-\uF8FF])/u;
@@ -202,13 +213,13 @@ export function Formatted({
   const isCloze = blank !== undefined;
   const { doc, answers } = useMemo((): { doc: JSONContent; answers: ReactNode[] } => {
     if (!isCloze) {
-      const doc = (answer ? answerReader : reader).parse(withBarsInFormulas(markdown));
+      const doc = read(answer ? answerReader : reader, markdown);
       return { doc: addresses ? withAddresses(doc) : doc, answers: [] };
     }
     const parts = clozeParts(markdown);
     const marked = parts.map((part) => ('answer' in part ? String.fromCharCode(FIRST_BLANK + part.blank - 1) : part.text));
     const answers = parts.flatMap((part) => ('answer' in part ? [inline(part.answer)] : []));
-    const doc = reader.parse(withBarsInFormulas(marked.join('')));
+    const doc = read(reader, marked.join(''));
     const shown = textIn(doc);
     // Where markdown would hide a blank, the cloze shows as written, so no blank is lost.
     if (parts.some((part, at) => 'answer' in part && !shown.includes(marked[at]!))) {
