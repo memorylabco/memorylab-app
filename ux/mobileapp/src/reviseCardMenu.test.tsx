@@ -141,15 +141,37 @@ test('a note taken out of revision and put back while it was open can still be r
   note('krebs', 'Krebs cycle');
   await startSession();
   await openNote();
-  updateDocument(db, user.id, 'krebs', { reviewData: { ...reviewData, nextReviewDate: '2026-03-02T00:00:00.000Z' } });
-  await act(async () => contentChanged());
+  await press('Stop revising');
+  await press('Resume revising');
   await press('Close');
 
+  expect(screen.getByText('Card 1 of 1')).toBeVisible();
   await press('Show note');
   await press(/^Easy/);
 
   expect(screen.getByRole('header', { name: 'Session complete' })).toBeVisible();
   expect(stored('krebs')?.reviewData.lastReviewDate).toBe(now.toISOString());
+});
+
+test.each([
+  ['in a session', startSession],
+  ['from search', () => renderRouter('./src/app', { initialUrl: '/revision?note=krebs&card=flashcard' })],
+])('a card %s shown as a kind its note then loses starts afresh as another, with its answer hidden', async (_, start) => {
+  twoNotes({ cloze: { title: '', text: 'It runs in the {{matrix}}', answers: ['matrix'] } });
+  await start();
+  await press('More options');
+  await press('Show as cloze');
+  await press('Reveal answers');
+  await openNote();
+
+  updateDocument(db, user.id, 'krebs', { cloze: undefined });
+  await act(async () => contentChanged());
+  await press('Close');
+
+  expect(screen.getByText('Where does it run?')).toBeVisible();
+  expect(screen.queryByText('The matrix')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Show answer' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Easy/ })).toBeNull();
 });
 
 test.each(['before', 'after'])('Archive, %s the answer shows, archives the note and takes its card out of the session', async (when) => {
