@@ -1,5 +1,6 @@
-import { createDocument, dueNotes, getDocument, updateDocument, type Database } from '@memorylab/storage';
+import { createDocument, dueNotes, getDocument, type Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
+import { sql } from 'drizzle-orm';
 import { AccessibilityInfo } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
@@ -15,6 +16,7 @@ beforeEach(async () => {
   jest.useFakeTimers({ now: new Date('2026-03-10T09:00:00.000Z'), advanceTimers: true });
   acceptIdToken('stored-id-token');
   db = await openAppDatabase();
+  db.run(sql`drop trigger if exists full_disk`);
   db.delete(content).run();
   db.delete(syncCheckpoints).run();
   await signedIn();
@@ -34,6 +36,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  db.run(sql`drop trigger if exists full_disk`);
   jest.restoreAllMocks();
   jest.useRealTimers();
 });
@@ -131,14 +134,15 @@ test('archiving a second note replaces the message with its own, which stays its
   expect([archived('n-mito'), archived('n-ribo')]).toEqual([true, false]);
 });
 
-test('Undo on a note deleted on another device since says it couldn’t bring it back', async () => {
+test('Undo that can’t be saved says it couldn’t bring the note back', async () => {
   await archiveNoteScreen();
-  await act(async () => void updateDocument(db, user.id, 'n-mito', { _deleted: true }));
+  db.run(sql`create trigger full_disk before update on content begin select raise(fail, 'database or disk is full'); end`);
 
   await press('Undo');
 
-  expect(message()).toHaveTextContent('Memory Lab couldn’t bring Mitochondria back. Try again.');
+  expect(message()).toHaveTextContent('Memory Lab couldn’t bring Mitochondria back. It’s in Decks, under Archived.');
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  expect(archived('n-mito')).toBe(true);
 });
 
 test('an archive undone offline is undone on the server once back online', async () => {

@@ -17,6 +17,7 @@ import {
   archiveNote,
   cardExercises,
   getDocument,
+  restoreNote,
   stopRevising,
   updateDocument,
   type Database,
@@ -37,6 +38,7 @@ import { goBack } from '@/components/goBack';
 import { CloseIcon, MoreIcon, PencilIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, useLargeText } from '@/components/largeText';
+import { sayArchived } from '@/components/Message';
 import { Text } from '@/components/Text';
 import { useAndroidBack } from '@/components/useAndroidBack';
 import { plural } from '@/decks/library';
@@ -273,7 +275,11 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single, giv
             onAnswer={answer}
             onOpenNote={openNote}
             onStopRevising={() => takeOut(stopRevising)}
-            onArchive={() => takeOut(archiveNote)}
+            onArchive={() => {
+              const { note } = card;
+              takeOut(archiveNote);
+              sayArchived(titleOf(note), () => write((db, userId) => restoreNote(db, userId, note.id)));
+            }}
             onEdit={(exercise) => setEditing({ note: card.note, exercise })}
           />
         </View>
