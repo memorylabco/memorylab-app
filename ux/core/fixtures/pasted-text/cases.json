@@ -1,0 +1,232 @@
+[
+  {
+    "name": "a power",
+    "html": "<p>Avogadro: 6.02 × 10<sup>23</sup> per mole</p>",
+    "saved": "Avogadro: 6.02 × 10²³ per mole"
+  },
+  {
+    "name": "a negative power, with each kind of minus",
+    "html": "<p>10<sup>−6</sup> m, 10<sup>-6</sup> m, 10<sup>–6</sup> m</p>",
+    "saved": "10⁻⁶ m, 10⁻⁶ m, 10⁻⁶ m"
+  },
+  {
+    "name": "a power of two at the start",
+    "html": "<p>2<sup>10</sup> = 1024</p>",
+    "saved": "2¹⁰ = 1024"
+  },
+  {
+    "name": "a power with formatting inside",
+    "html": "<p>(1 + x)<sup><i>n</i> + 1</sup></p>",
+    "saved": "(1 + x)*ⁿ*⁺¹"
+  },
+  {
+    "name": "a power with no characters of its own",
+    "html": "<p>x<sup>n+1/2</sup> and x<sup>q</sup></p>",
+    "saved": "x^(n+1/2) and x^q"
+  },
+  {
+    "name": "a power of a power",
+    "html": "<p>2<sup>3<sup>2</sup></sup></p>",
+    "saved": "2^(3^2)"
+  },
+  {
+    "name": "a power with an index",
+    "html": "<p>e<sup>x<sub>1</sub></sup></p>",
+    "saved": "e^(x_1)"
+  },
+  {
+    "name": "an ordinal",
+    "html": "<p>the 21<sup>st</sup> century</p>",
+    "saved": "the 21ˢᵗ century"
+  },
+  {
+    "name": "an index",
+    "html": "<p>H<sub>2</sub>O and x<sub>i</sub></p>",
+    "saved": "H₂O and xᵢ"
+  },
+  {
+    "name": "an index with no characters of its own",
+    "html": "<p>N<sub>A</sub> is large, v<sub>B</sub>t and a<sub>1,2</sub></p>",
+    "saved": "N_A is large, v_(B)t and a_(1,2)"
+  },
+  {
+    "name": "Greek above and below",
+    "html": "<p>x<sup>β</sup>, A<sub>φ</sub>, x<sup>α</sup></p>",
+    "saved": "xᵝ, Aᵩ, x^α"
+  },
+  {
+    "name": "an ion",
+    "html": "<p>SO<sub>4</sub><sup>2−</sup> and Ca<sup>2+</sup></p>",
+    "saved": "SO₄²⁻ and Ca²⁺"
+  },
+  {
+    "name": "an ion with its charge above its number",
+    "html": "<p>SO<span style=\"display:inline-block;vertical-align:-0.4em\"><sup>2−</sup><br><sub>4</sub></span></p>",
+    "saved": "SO²⁻₄"
+  },
+  {
+    "name": "an isotope",
+    "html": "<p><span><span style=\"display:inline-block;vertical-align:0.6em\"><sup>14</sup><br><sub></sub></span>C</span> and <sub>6</sub>C</p>",
+    "saved": "¹⁴C and ₆C"
+  },
+  {
+    "name": "a citation",
+    "html": "<p>Water<sup class=\"reference\"><a href=\"#cite_note-1\"><span>[</span>1<span>]</span></a></sup> boils.</p>",
+    "saved": "Water[\\[1\\]](#cite_note-1) boils."
+  },
+  {
+    "name": "several citations",
+    "html": "<p>as shown<sup>1,2</sup>, and later<sup>3–5</sup></p>",
+    "saved": "as shown¹,², and later³⁻⁵"
+  },
+  {
+    "name": "a fraction of raised and lowered numbers",
+    "html": "<p>1<sup>1</sup>⁄<sub>2</sub> cups</p>",
+    "saved": "1¹⁄₂ cups"
+  },
+  {
+    "name": "a fraction whose top is a sum",
+    "html": "<p><span class=\"sfrac\"><span class=\"num\">n + 1</span><span class=\"sr-only\">/</span><span class=\"den\">2</span></span></p>",
+    "saved": "(n + 1)/2"
+  },
+  {
+    "name": "a mixed fraction",
+    "html": "<p><span class=\"frac\">3<span class=\"sr-only\">+</span><span class=\"num\">1</span>⁄<span class=\"den\">2</span></span></p>",
+    "saved": "3+1⁄2"
+  },
+  {
+    "name": "a repeating decimal",
+    "html": "<p>1.2<span style=\"text-decoration:overline;\">34</span> repeats</p>",
+    "saved": "1.23̅4̅ repeats"
+  },
+  {
+    "name": "a square root",
+    "html": "<p>√<span style=\"border-top:1px solid; padding:0 0.1em;\">x + 1</span> and √<span style=\"border-top:1px solid\">25</span></p>",
+    "saved": "√(x + 1) and √25"
+  },
+  {
+    "name": "text a page hides",
+    "html": "<p><span style=\"display:none\">7003570000000000000♠</span>5,700 years</p>",
+    "saved": "5,700 years"
+  },
+  {
+    "name": "Google Docs",
+    "html": "<meta charset=\"utf-8\"><b style=\"font-weight:normal;\" id=\"docs-internal-guid-1\"><p dir=\"ltr\"><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;\">6.02 × 10</span><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;\"><span style=\"font-size:0.6em;vertical-align:super;\">23</span></span><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;\"> of H</span><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;\"><span style=\"font-size:0.6em;vertical-align:sub;\">2</span></span><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;\">O</span></p></b>",
+    "saved": "6.02 × 10²³ of H₂O"
+  },
+  {
+    "name": "Word",
+    "html": "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\"><head><style>p.MsoNormal{margin:0}</style></head><body><!--StartFragment--><p class=MsoNormal>6.02 × 10<sup>23</sup> of H<sub>2</sub>O<o:p></o:p></p><!--EndFragment--></body></html>",
+    "saved": "6.02 × 10²³ of H₂O"
+  },
+  {
+    "name": "Word, with text it raised or lowered by hand",
+    "html": "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\"><head><style>p.MsoNormal{margin:0}</style></head><body><!--StartFragment--><p class=MsoNormal>x<span style='position:relative;top:-3.0pt;mso-text-raise:3.0pt'>2</span> and y<span style='position:relative;top:3.0pt;mso-text-raise:-3.0pt'>1</span></p><!--EndFragment--></body></html>",
+    "saved": "x² and y₁"
+  },
+  {
+    "name": "Word's symbols",
+    "html": "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\"><head><style>p.MsoNormal{margin:0}</style></head><body><!--StartFragment--><p class=MsoNormal><span style='font-family:Symbol;mso-char-type:symbol'><span style='mso-char-type:symbol;mso-symbol-font-family:Symbol'>a</span></span> = 5, <span style='font-family:Symbol'>D</span>H and A <span style='font-family:Wingdings'>à</span> B</p><!--EndFragment--></body></html>",
+    "saved": "α = 5, ΔH and A → B"
+  },
+  {
+    "name": "a formula in MathML",
+    "html": "<p>so <math><mrow><msup><mi>y</mi><mn>2</mn></msup><mo>=</mo><mfrac><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><mn>2</mn></mfrac></mrow></math> holds</p>",
+    "saved": "so $y^{2}=\\frac{x+1}{2}$ holds"
+  },
+  {
+    "name": "a letter in MathML",
+    "html": "<p>where <math><mrow><mi>a</mi></mrow></math>, too</p>",
+    "saved": "where a, too"
+  },
+  {
+    "name": "a formula MathJax drew, with its MathML hidden",
+    "html": "<p>that <span style=\"display: none;\"><math><mrow><msqrt><mrow><mn>1</mn><mo>+</mo><mi>x</mi></mrow></msqrt></mrow></math></span><mjx-container><svg><path d=\"M1\"></path></svg></mjx-container> is</p>",
+    "saved": "that $\\sqrt{1+x}$ is"
+  },
+  {
+    "name": "a formula drawn with nothing to read it from",
+    "html": "<p>that <mjx-container><svg><path d=\"M1\"></path></svg></mjx-container> is</p>",
+    "saved": "that [formula] is"
+  },
+  {
+    "name": "a formula KaTeX drew",
+    "html": "<p>Energy <span class=\"katex\"><span class=\"katex-mathml\"><math><semantics><mrow><mi>E</mi><mo>=</mo><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></mrow><annotation encoding=\"application/x-tex\">E = mc^2</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\">E=mc2</span></span> here</p>",
+    "saved": "Energy $E = mc^2$ here"
+  },
+  {
+    "name": "TeX with escapes markdown would change",
+    "html": "<p><span class=\"katex\"><math><semantics><mrow><mi>x</mi></mrow><annotation encoding=\"application/x-tex\">\\{x_1,\\, x_2\\} \\times 5\\%</annotation></semantics></math></span></p>",
+    "saved": "$\\lbrace x_1,\\thinspace x_2\\rbrace \\times 5\\char37$"
+  },
+  {
+    "name": "a formula drawn as an image",
+    "html": "<p>Energy <img class=\"mwe-math-fallback-image-inline\" alt=\"{\\displaystyle E=mc^{2}}\" src=\"e.svg\"> here</p>",
+    "saved": "Energy ${\\displaystyle E=mc^{2}}$ here"
+  },
+  {
+    "name": "a table with powers and indexes",
+    "html": "<table><tr><th>Half-life (t<sub>1/2</sub>)</th><th>Ion</th></tr><tr><td>5.70×10<sup>3</sup> y</td><td>SO<sub>4</sub><sup>2−</sup></td></tr></table>",
+    "saved": "| Half-life (t_(1/2)) | Ion |\n| --- | --- |\n| 5.70×10³ y | SO₄²⁻ |"
+  },
+  {
+    "name": "a table with lines in its cells",
+    "html": "<table><tr><td>Dose</td><td>Range</td></tr><tr><td>10<br>20</td><td><p>5</p><p>7</p></td></tr></table>",
+    "saved": "| Dose | Range |\n| --- | --- |\n| 10 20 | 5 7 |"
+  },
+  {
+    "name": "a table with cells across rows and columns",
+    "html": "<table><tr><th colspan=\"2\">Isotope</th><th>Decay</th></tr><tr><td rowspan=\"2\">C</td><td>11</td><td>β<sup>+</sup></td></tr><tr><td>14</td><td>β<sup>−</sup></td></tr></table>",
+    "saved": "| Isotope |  | Decay |\n| --- | --- | --- |\n| C | 11 | β⁺ |\n|  | 14 | β⁻ |"
+  },
+  {
+    "name": "a formula beside a link and a citation",
+    "html": "<p>The <a class=\"mw-redirect\" rel=\"mw:WikiLink\" href=\"https://example.org/Root\">root</a>, <math><msqrt><mi>x</mi></msqrt></math>.<sup><a href=\"https://example.org/#cite-1\">[1]</a></sup></p>",
+    "saved": "The [root](https://example.org/Root), $\\sqrt{x}$.[\\[1\\]](https://example.org/#cite-1)"
+  },
+  {
+    "name": "a power after a space",
+    "html": "<p>x <sup>n+1/2</sup> and 10 <sup>6</sup></p>",
+    "saved": "x ^(n+1/2) and 10 ⁶"
+  },
+  {
+    "name": "a power in brackets of its own",
+    "html": "<p>x<sup>[n/2]</sup></p>",
+    "saved": "x^([n/2])"
+  },
+  {
+    "name": "a citation that isn't a link",
+    "html": "<p>Water<sup>[12]</sup> boils.</p>",
+    "saved": "Water[12] boils."
+  },
+  {
+    "name": "lines that end and start with raised text",
+    "html": "<p>10<sup>2</sup><br><sup>14</sup>C</p>",
+    "saved": "10²  \n¹⁴C"
+  },
+  {
+    "name": "a formula with its MathML and an image of it",
+    "html": "<p>so <span class=\"mwe-math-element\"><span style=\"display:none\"><math><msup><mi>x</mi><mn>2</mn></msup></math></span><img class=\"mwe-math-fallback-image-inline\" alt=\"x^2\" src=\"x.svg\"></span> holds</p>",
+    "saved": "so $x^{2}$ holds"
+  },
+  {
+    "name": "a formula drawn as an image, in single quotes",
+    "html": "<p>so <img class='tex-math' alt='x^2' src='x.png'> holds</p>",
+    "saved": "so $x^2$ holds"
+  },
+  {
+    "name": "numbers MathML puts in brackets",
+    "html": "<p>at <math><mfenced><mn>1</mn><mn>2</mn></mfenced></math> and <math><mfenced open=\"[\" close=\")\" separators=\";\"><mn>0</mn><mn>1</mn></mfenced></math></p>",
+    "saved": "at (1,2) and [0;1)"
+  },
+  {
+    "name": "a power of a power in MathML",
+    "html": "<p>so <math><msup><msup><mi>x</mi><mn>2</mn></msup><mn>3</mn></msup></math></p>",
+    "saved": "so ${x^{2}}^{3}$"
+  },
+  {
+    "name": "text with none of these",
+    "html": "<p>Rome fought <strong>three</strong> wars, 264–241 BC.</p>",
+    "saved": "Rome fought **three** wars, 264–241 BC."
+  }
+]

@@ -760,7 +760,9 @@ function textIn(tool: string, answer: string): ReadSource[] {
   } catch {
     return [];
   }
-  return ([parsed].flat() as ({ id?: unknown; title?: unknown; content?: unknown } | null)[]).flatMap((entry) =>
+  // A search that found only some of the words gives its notes under `results`.
+  const entries = (parsed as { results?: unknown } | null)?.results ?? parsed;
+  return ([entries].flat() as ({ id?: unknown; title?: unknown; content?: unknown } | null)[]).flatMap((entry) =>
     typeof entry?.id === 'string' && entry.content !== undefined
       ? [{ id: entry.id, title: String(entry.title ?? ''), ...(tool === 'get_pages' ? { page: true as const } : {}) }]
       : [],

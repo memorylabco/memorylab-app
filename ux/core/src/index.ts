@@ -36,6 +36,7 @@ export {
   type NoteMarkdownCodec,
   type NoteNode,
 } from './noteMarkdown';
+export { FORMULA_IMAGE, isDrawn, tableRows, writeAsText, type Pasted, type PastedTable } from './pastedText';
 export { plainText } from './plainText';
 export { runsOn, typedBlocks, typedFormat, type TypedFormat } from './typedMarkdown';
 export { withoutEscapes } from './escapes';

@@ -12,6 +12,7 @@ import { NoteLink, NoteLinkBracket } from './NoteLink';
 import { MarkupAsText } from './MarkupAsText';
 import { EscapedCharacter } from './EscapedCharacter';
 import { DefinitionAsSource, ImageAsText, MarkdownSource } from './MarkdownSource';
+import { PastedText } from './PastedText';
 import { TypedMarkdown } from './TypedMarkdown';
 import { preprocessNoteLinks } from './custom';
 
@@ -170,6 +171,7 @@ export const noteContentExtensions = ({ noteLink = NoteLink, editing = [] } = {}
   MarkdownSource,
   DefinitionAsSource,
   EscapedCharacter,
+  PastedText,
   TypedMarkdown,
   ...editing,
   noteLink,
