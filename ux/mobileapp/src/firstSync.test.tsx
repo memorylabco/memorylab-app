@@ -5,8 +5,8 @@ import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { saveSession } from './auth/session';
 import { openAppDatabase } from './storage/appDatabase';
 import { forgetFirstSync } from './sync/firstSync';
-import { acceptIdToken, contentServer, network, secureStoreHolds, secureStoreWrites, setOffline, user, type ContentServer } from './test/fakes';
-import { signedIn } from './test/signedIn';
+import { acceptIdToken, network, secureStoreHolds, secureStoreWrites, setOffline, user, type ContentServer } from './test/fakes';
+import { onboardedServer, signedIn } from './test/signedIn';
 
 const gettingYourNotes = () => screen.queryByRole('header', { name: 'Getting your notes' });
 const home = () => screen.findByRole('header', { name: 'Memory Lab' });
@@ -51,7 +51,7 @@ beforeEach(async () => {
   db.delete(syncCheckpoints).run();
   forgetFirstSync(db, user.id);
   acceptIdToken('stored-id-token');
-  server = network.server = contentServer();
+  server = network.server = onboardedServer();
 });
 
 test('signing in shows "Getting your notes" in place of the tabs until the first sync has caught up, then Home', async () => {

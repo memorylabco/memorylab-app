@@ -2,6 +2,7 @@ import { act, fireEvent, renderRouter, screen } from './test/router';
 
 import { clearSession, saveSession } from './auth/session';
 import {
+  changeSettings,
   createDocument,
   deleteDocument,
   documentsToPush,
@@ -19,9 +20,9 @@ const otherUser = 'uid-2';
 
 beforeEach(async () => {
   jest.useFakeTimers();
-  await signedIn();
   const db = await openAppDatabase();
   db.delete(content).run();
+  await signedIn();
 });
 
 afterEach(() => jest.useRealTimers());
@@ -517,15 +518,15 @@ describe('a card opened from search for a note not yet due', () => {
   const notDue = { easeFactor: 2.5, interval: 30, repetitions: 4, nextReviewDate: '2100-01-01T00:00:00.000Z' };
   const flashcard = 'Flashcard: Why is the inner membrane folded?';
 
-  beforeEach(() =>
-    seed(
-      { id: 'settings', userId: user.id, contentType: 'settings', forgotButton: true },
+  beforeEach(async () => {
+    changeSettings(await openAppDatabase(), user.id, { forgotButton: true });
+    await seed(
       note('cristae', 'Cristae', {
         flashcard: { front: 'Why is the inner membrane folded?', back: 'More surface' },
         reviewData: notDue,
       }),
-    ),
-  );
+    );
+  });
 
   async function openCard() {
     await renderRouter('./src/app', { initialUrl: '/search' });

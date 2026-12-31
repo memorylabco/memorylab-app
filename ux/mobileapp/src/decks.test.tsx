@@ -14,9 +14,9 @@ let db: Database;
 
 beforeEach(async () => {
   jest.useFakeTimers({ now: new Date('2026-03-01T09:00:00.000Z'), advanceTimers: true });
-  await signedIn();
   db = await openAppDatabase();
   db.delete(content).run();
+  await signedIn();
   setWindowSize(390, 844);
 });
 

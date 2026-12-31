@@ -12,10 +12,10 @@ import { signedIn } from './test/signedIn';
 let db: Database;
 
 beforeEach(async () => {
-  await signedIn();
   db = await openAppDatabase();
   db.run(sql`drop trigger if exists full_disk`);
   db.delete(content).run();
+  await signedIn();
 });
 
 const pulledAt = Date.parse('2026-01-05T08:00:00.000Z');
