@@ -57,7 +57,12 @@ export function useUnsavedWriting(
   });
 
   return {
-    close: (leave) => (writing === null || kept.finished() ? leave() : ask(leave)),
+    close: (leave) => {
+      // With no Modal of its own, the question gets Android's back through the form.
+      if (leaving) setLeaving(null);
+      else if (writing === null || kept.finished()) leave();
+      else ask(leave);
+    },
     closeKeeping: (writing, leave) => {
       kept.keepLast(writing);
       leave();

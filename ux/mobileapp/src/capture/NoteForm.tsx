@@ -368,7 +368,12 @@ export function NoteForm({
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
-      <View style={[styles.screen, { paddingBottom: aboveKeyboard.lift }]} onLayout={aboveKeyboard.onLayout}>
+      <View
+        style={[styles.screen, { paddingBottom: aboveKeyboard.lift }]}
+        onLayout={aboveKeyboard.onLayout}
+        accessibilityElementsHidden={!!unsaved.question}
+        importantForAccessibility={unsaved.question ? 'no-hide-descendants' : 'auto'}
+      >
         <View
           style={styles.screen}
           accessibilityElementsHidden={card !== null}
