@@ -14,11 +14,10 @@ export function TagFilter({ notes, tag, onChange }: { notes: NoteRow[]; tag: str
     <div className="all-notes-tag">
       <Popover
         title="Filter by tag"
-        align="start"
         open={open}
         onOpenChange={setOpen}
         trigger={
-          <button type="button" className="tags-open" aria-label={tag ? `Filter by tag: ${tag}` : 'Filter by tag'} data-chosen={tag ? true : undefined}>
+          <button type="button" className="all-notes-tag-button" aria-label={tag ? `Filter by tag: ${tag}` : 'Filter by tag'} data-chosen={tag ? true : undefined}>
             <span className="all-notes-tag-name">{tag ? `#${tag}` : 'Tag'}</span>
             <ChevronDownIcon size={14} />
           </button>
@@ -33,7 +32,7 @@ export function TagFilter({ notes, tag, onChange }: { notes: NoteRow[]; tag: str
         />
       </Popover>
       {tag && (
-        <Button variant="ghost" iconOnly aria-label="Clear tag filter" onClick={() => onChange(undefined)}>
+        <Button variant="ghost" size="sm" iconOnly aria-label="Clear tag filter" onClick={() => onChange(undefined)}>
           <CloseIcon />
         </Button>
       )}

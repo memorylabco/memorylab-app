@@ -91,7 +91,6 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
             {view && `${plural(view.total, 'note')} in ${plural(view.decks, 'deck')}`}
           </span>
         </div>
-        {list.data && <TagFilter notes={list.data.notes} tag={tag} onChange={(next) => setParam('tag', next)} />}
         {headerActions}
         <label className="all-notes-search">
           <SearchIcon size={16} />
@@ -105,6 +104,7 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
           tabs={filters.map((value) => ({ value, label: filterLabels[value], count: view.counts[value] }))}
           value={filter}
           onValueChange={pick}
+          beside={<TagFilter notes={list.data?.notes ?? []} tag={tag} onChange={(next) => setParam('tag', next)} />}
         >
           <div className="all-notes-panel">
             {selected.length > 0 && (
