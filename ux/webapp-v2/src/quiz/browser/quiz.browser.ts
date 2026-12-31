@@ -178,3 +178,32 @@ test('a held Enter only answers, the next goes on, and Escape asks before the an
   await page.keyboard.press('Enter');
   await expect(quiz.getByRole('heading', { name: /of 2 right/ })).toBeVisible();
 });
+
+test('a typed answer goes from question to results by the keyboard alone', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  await fakeAiRoute(context, TOKEN);
+  await quizPresets(context);
+  const tab = await tabs.openApp('/decks/cells', { token: TOKEN });
+  await tab.holds();
+  await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology' });
+  await tab.write('createNote', 'alice', 'mito', { title: 'Mitochondria', content: 'Cristae fold the inner membrane.', tags: [], topicId: 'cells' });
+  await tab.write('createNote', 'alice', 'krebs', { title: 'Krebs cycle', content: 'Runs in the matrix.', tags: [], topicId: 'cells' });
+  await tab.write('createNote', 'alice', 'etc', { title: 'Electron transport chain', content: 'Sits on the cristae.', tags: [], topicId: null });
+  const page = tab.page;
+  await page.getByRole('button', { name: 'Quiz me' }).click();
+  const quiz = page.getByRole('dialog', { name: 'Cell Biology · from 2 notes' });
+  await expect(quiz.getByText('Press 1–3 to choose')).toBeVisible();
+
+  await page.keyboard.press('1');
+  await page.keyboard.press('Enter');
+  await expect(quiz.getByRole('textbox', { name: 'Your answer' })).toBeFocused();
+  await page.keyboard.type('Muscles need more energy.');
+  await page.keyboard.press('Control+Enter');
+  await expect(quiz.getByText('Partly right')).toBeVisible();
+  await page.waitForTimeout(100);
+  await expect(quiz.getByRole('button', { name: 'See results' })).toBeFocused();
+
+  await page.keyboard.press('Enter');
+
+  await expect(quiz.getByRole('heading', { name: /of 2 right/ })).toBeVisible();
+});
