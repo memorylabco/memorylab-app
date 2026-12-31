@@ -280,6 +280,39 @@ describe('ask_user', () => {
   });
 });
 
+describe('two questions asked in one turn', () => {
+  const askUser = (id: string, question: string) => ({ id, name: 'ask_user', arguments: JSON.stringify({ question }) });
+
+  it('are asked one at a time, the model being told to ask the other next', async () => {
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1', 'Which deck?'), askUser('call_2', 'Which tag?')] }));
+    await agent.sendMessage('File my note', threadId);
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_3', 'Which tag?')] }));
+
+    await agent.resume(threadId, ['Azure'], { question: await agent.pendingQuestion(threadId) });
+
+    expect(await agent.pendingQuestion(threadId)).toMatchObject({ value: [{ question: 'Which tag?' }], call: 'call_3' });
+    expect(ai.sent[1]!.body.messages.slice(-3)).toEqual([
+      { role: 'tool', toolCallId: 'call_1', content: 'Azure' },
+      { role: 'tool', toolCallId: 'call_2', content: expect.stringMatching(/^Not asked/) },
+      { role: 'user', content: '[Clarification: "Which deck?" → "Azure"]' },
+    ]);
+  });
+
+  it('keep the first answer in the thread when the other is passed over', async () => {
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1', 'Which deck?'), askUser('call_2', 'Which tag?')] }));
+    await agent.sendMessage('File my note', threadId);
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_3', 'Which tag?')] }));
+    await agent.resume(threadId, ['Azure'], { question: await agent.pendingQuestion(threadId) });
+    reply('/ai/completion/stream', streamReply({ content: 'All right.' }));
+
+    await agent.sendMessage('Never mind', threadId);
+
+    expect(await agent.threadHistory(threadId)).toContainEqual({ role: 'clarification-result', content: '', question: 'Which deck?', answer: 'Azure' });
+  });
+});
+
 describe('a question waiting for an answer', () => {
   it('is still waiting when the thread opens in a page loaded afresh, and the answer carries the run on', async () => {
     const threadId = await startThread();
@@ -295,10 +328,11 @@ describe('a question waiting for an answer', () => {
     expect(await reloaded.pendingQuestion(threadId)).toBeUndefined();
   });
 
-  it('stays waiting when given the answer to an earlier question of the same turn, worded the same', async () => {
+  it('stays waiting when given the answer to an earlier question worded the same', async () => {
     const threadId = await startThread();
     const askUser = (id: string) => ({ id, name: 'ask_user', arguments: JSON.stringify({ question: 'Which deck?' }) });
-    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1'), askUser('call_2')] }));
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_1')] }));
+    reply('/ai/completion/stream', streamReply({ toolCalls: [askUser('call_2')] }));
     let first: InterruptPayload | undefined;
     await agent.sendMessage('File my note', threadId, { onInterrupt: (payload) => (first = payload) });
     let second: InterruptPayload | undefined;

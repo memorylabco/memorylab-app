@@ -173,11 +173,14 @@ test('an answer half-written to one question is not given to the next', async ()
   expect(answerField()).toHaveDisplayValue('');
 });
 
-test('each of two questions asked together starts with no answer, and both go on with the request', async () => {
+test('of two questions asked together, the second is asked once the first is answered, with no answer in its field', async () => {
   model();
   const reply = network.agent!;
-  network.agent = (request) =>
-    request.messages.at(-1)!.content === 'File it' ? { toolCalls: [...question('Which deck?'), ...question('Which tag?')] } : reply(request);
+  network.agent = (request) => {
+    const last = request.messages.at(-1)!;
+    if (last.content === 'File it') return { toolCalls: [...question('Which deck?'), ...question('Which tag?')] };
+    return last.content!.includes('Biology') ? { toolCalls: question('Which tag?') } : reply(request);
+  };
   await openStudyAi();
   await send('File it');
   await screen.findByText('Which deck?');

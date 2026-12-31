@@ -547,30 +547,6 @@ describe('a thread opened on another device while it waits', () => {
     expect(ai.sent.at(-1)!.body.messages.at(-1)!.content).toBe('[Clarification: "Which deck?" → "Biology"]');
   });
 
-  it('asks there again a question answered here before another of the same turn, then the other, and goes on with both', async () => {
-    const web = createStudyAgent(context);
-    const threadId = await startThread();
-    const ask = (id: string, question: string) => ({ id, name: 'ask_user', arguments: JSON.stringify({ question }) });
-    reply(STREAM, streamReply({ toolCalls: [ask('call_deck', 'Which deck?'), ask('call_tag', 'Which tag?')] }));
-    await web.sendMessage('File it', threadId);
-    await web.resume(threadId, ['Biology'], { question: await web.pendingQuestion(threadId) });
-    expect(await web.pendingQuestion(threadId)).toMatchObject({ value: [{ question: 'Which tag?' }] });
-
-    const { there } = await elsewhere({ drafting: true });
-
-    const first = await there.pendingQuestion(threadId);
-    expect(first).toMatchObject({ value: [{ question: 'Which deck?' }] });
-    await there.resume(threadId, ['Biology'], { question: first });
-    const second = await there.pendingQuestion(threadId);
-    expect(second).toMatchObject({ value: [{ question: 'Which tag?' }] });
-    reply(STREAM, streamReply({ content: 'Filed.' }));
-    expect(await there.resume(threadId, ['cells'], { question: second })).toBe('Filed.');
-    expect(ai.sent.at(-1)!.body.messages.slice(-2).map((message) => message.content)).toEqual([
-      '[Clarification: "Which deck?" → "Biology"]',
-      '[Clarification: "Which tag?" → "cells"]',
-    ]);
-  });
-
   it('waits there for the user to approve its changes, and makes them once approved', async () => {
     const id = seedNote({ title: 'Osmosis', tags: [] });
     const web = createStudyAgent(context);
