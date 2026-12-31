@@ -2,6 +2,7 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { NewDeck } from '../decks/NewDeck';
+import { newNoteOptions, newNotePath } from '../notes/newNote';
 import { QuizProvider } from '../quiz/QuizProvider';
 import { SearchDialog } from '../search/SearchDialog';
 import { crumbsFor, kindOf } from './crumbs';
@@ -123,7 +124,7 @@ export function Frame({ data }: { data: FrameData }) {
     search: () => openDialog('search'),
     newNote: () => {
       // The sidebar shown over the screen is a dialog, and says N starts a note.
-      if (!somethingOpen(overRef.current)) navigate('/notes/new');
+      if (!somethingOpen(overRef.current)) navigate(newNotePath(), newNoteOptions);
     },
   });
 

@@ -8,6 +8,7 @@ import { PlusIcon, SearchIcon } from '../components/icons';
 import { Tabs } from '../components/Tabs';
 import { useScreenTitle } from '../frame/screenTitle';
 import { useVisitState } from '../frame/visits';
+import { NewNoteLink } from '../notes/NewNoteLink';
 import { QuizMe } from '../notes/details/QuizMe';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
@@ -95,10 +96,10 @@ function Header({ deckId, deck, onDeleting }: { deckId: string; deck: OpenDeck; 
         </div>
         <div className="deck-actions">
           <DeckOptions deckId={deckId} deck={summary} onDeleting={onDeleting} />
-          <Link to={`/notes/new?deck=${encodeURIComponent(deckId)}`} className="deck-button">
+          <NewNoteLink deckId={deckId} className="deck-button">
             <PlusIcon size={16} />
             Note
-          </Link>
+          </NewNoteLink>
           <QuizMe className="deck-button" scope={{ kind: 'deck', deckId }} />
           {!archived && (
             <Link to={`/revision?deck=${encodeURIComponent(deckId)}`} className="deck-button deck-revise">

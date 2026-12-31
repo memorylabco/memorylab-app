@@ -13,6 +13,7 @@ import {
 } from '../components/icons';
 import type { SyncState } from './frameData';
 import { shortcutKeyLabel } from './shortcuts';
+import { NewNoteLink } from '../notes/NewNoteLink';
 import { openedOverApp } from '../settings/link';
 import './TopBar.css';
 
@@ -58,8 +59,7 @@ export function TopBar({
           <Button variant="ghost" iconOnly aria-label="Search" title={`Search (${key}K)`} onClick={onSearch}>
             <SearchIcon size={18} />
           </Button>
-          <Link
-            to="/notes/new"
+          <NewNoteLink
             className="ml-button"
             data-variant="ghost"
             data-size="md"
@@ -68,7 +68,7 @@ export function TopBar({
             title="New note (N)"
           >
             <PlusIcon size={18} strokeWidth="2.4" />
-          </Link>
+          </NewNoteLink>
           <span className="top-bar-divider" aria-hidden="true" />
         </div>
       )}

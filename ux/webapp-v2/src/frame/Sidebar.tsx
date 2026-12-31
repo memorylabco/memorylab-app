@@ -2,6 +2,7 @@ import { deckSwatches } from '@memorylab/core';
 import { useEffect, useId, useState, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../components/Button';
+import { NewNoteLink } from '../notes/NewNoteLink';
 import {
   ArchiveIcon,
   ChevronRightIcon,
@@ -101,10 +102,10 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-actions">
-        <Link to="/notes/new" className="sidebar-new-note">
+        <NewNoteLink className="sidebar-new-note">
           <PlusIcon size={18} strokeWidth="2.4" />
           <span className="sidebar-grow">New note</span> <kbd>N</kbd>
-        </Link>
+        </NewNoteLink>
         <button type="button" className="sidebar-search" onClick={onSearch}>
           <SearchIcon />
           <span className="sidebar-grow">Search</span> <kbd>{key === '⌘' ? '⌘K' : 'Ctrl K'}</kbd>

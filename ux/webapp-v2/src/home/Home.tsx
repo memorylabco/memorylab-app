@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { CheckIcon } from '../components/icons';
+import { NewNoteLink } from '../notes/NewNoteLink';
 import { useQuery } from '../storage/StorageProvider';
 import { plural, readHome, soonDays, hardSessions, type Buckets, type Home as HomeData } from './homeData';
 import { useToday } from '../revision/useToday';
@@ -156,10 +157,10 @@ function TodaysRevision({ home }: { home: HomeData }) {
           )}
         </div>
         {noNotes ? (
-          <Link to="/notes/new" className="home-start">
+          <NewNoteLink className="home-start">
             <span>Write a note</span>
             <ArrowIcon />
-          </Link>
+          </NewNoteLink>
         ) : caughtUp ? (
           <p className="home-next">Next: {plural(home.dueTomorrow, 'note')} due tomorrow</p>
         ) : (
