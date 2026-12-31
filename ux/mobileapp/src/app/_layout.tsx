@@ -12,6 +12,7 @@ import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
 import { DailyReminders } from '@/reminders/dailyReminder';
 import { openAppDatabase } from '@/storage/appDatabase';
 import { ContentSync } from '@/sync/useContentSync';
+import { useFirstSyncFinished } from '@/sync/useFirstSync';
 import { dark, fontAssets, light } from '@/theme';
 import { useThemeChoice } from '@/themeChoice';
 
@@ -47,12 +48,15 @@ export default function RootLayout() {
 
 function Routes() {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const { status, readSessionAgain } = useAuth();
+  const { status, user, readSessionAgain } = useAuth();
   const [fontsLoaded, fontError] = useFonts(fontAssets);
   const [database, setDatabase] = useState<'opening' | 'ready' | Error>('opening');
   // Drawing before the theme is applied would flash the phone's appearance.
   const theme = useThemeChoice();
   const ready = (fontsLoaded || fontError != null) && database !== 'opening' && status !== 'loading' && theme !== undefined;
+  const firstSynced = useFirstSyncFinished(database === 'ready' ? user?.id : undefined);
+  // Each stage after signing in opens only once the one before it has finished.
+  const stage = status !== 'signedIn' ? 'signedOut' : !firstSynced ? 'firstSync' : 'app';
 
   useEffect(() => {
     openAppDatabase().then(
@@ -83,7 +87,7 @@ function Routes() {
   return (
     <ThemeProvider value={navigationTheme(scheme)}>
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={status === 'signedIn'}>
+        <Stack.Protected guard={stage === 'app'}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="capture" options={{ presentation: 'modal' }} />
           <Stack.Screen name="study-ai" options={{ presentation: 'modal' }} />
@@ -102,7 +106,10 @@ function Routes() {
           <Stack.Screen name="note/[id]" dangerouslySingular />
           <Stack.Screen name="connect/[id]" options={{ presentation: 'modal' }} />
         </Stack.Protected>
-        <Stack.Protected guard={status === 'signedOut'}>
+        <Stack.Protected guard={stage === 'firstSync'}>
+          <Stack.Screen name="first-sync" />
+        </Stack.Protected>
+        <Stack.Protected guard={stage === 'signedOut'}>
           <Stack.Screen name="sign-in" />
           <Stack.Screen name="email-sign-in" />
           <Stack.Screen name="email-link" />

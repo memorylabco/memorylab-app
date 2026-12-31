@@ -1,4 +1,6 @@
-import { createDocument, documentsToPush, getDocument, openDatabase, type Database } from '@memorylab/storage';
+import { createDocument, documentsToPush, getDocument, openDatabase, storePull, type Database } from '@memorylab/storage';
+
+import { finishFirstSync, firstSyncFinished } from '../sync/firstSync';
 
 import { env } from '../test/fakes';
 import * as driver from './nodeDriver';
@@ -17,6 +19,17 @@ function launch(contentApiUrl: string): Promise<Database> {
   });
   return opened;
 }
+
+function fileFor(contentApiUrl: string): string {
+  process.env.EXPO_PUBLIC_CONTENT_API_URL = contentApiUrl;
+  let name!: string;
+  jest.isolateModules(() => {
+    name = require('./appDatabase').appDatabaseName;
+  });
+  return name;
+}
+
+const pulledOnce = (db: Database, userId: string) => storePull(db, userId, [], { token: 'save-1' });
 
 const note = (db: Database, userId: string, id: string) =>
   createDocument(db, { id, userId, contentType: 'note', title: id, content: '' });
@@ -69,4 +82,32 @@ test("a path below production's host is a content API of its own", async () => {
   const db = await launch('https://sync.memorylab.co/rehearsal/api');
 
   expect(pushIds(db, 'u-below')).toEqual([]);
+});
+
+test('an account a build without first syncs had already synced opens as synced, and one it never synced does not', async () => {
+  const api = 'https://sync.before-first-syncs.example/api';
+  pulledOnce(await openDatabase(driver.openDriver(fileFor(api))), 'u-synced-before');
+
+  const db = await launch(api);
+
+  expect(firstSyncFinished(db, 'u-synced-before')).toBe(true);
+  expect(firstSyncFinished(db, 'u-never-synced')).toBe(false);
+});
+
+test('an account part way through its first sync at the last launch is still not synced at the next', async () => {
+  const api = 'https://sync.part-way.example/api';
+  pulledOnce(await launch(api), 'u-part-way');
+
+  const db = await launch(api);
+
+  expect(firstSyncFinished(db, 'u-part-way')).toBe(false);
+});
+
+test('an account whose first sync finished is still synced at the next launch', async () => {
+  const api = 'https://sync.finished.example/api';
+  finishFirstSync(await launch(api), 'u-finished');
+
+  const db = await launch(api);
+
+  expect(firstSyncFinished(db, 'u-finished')).toBe(true);
 });

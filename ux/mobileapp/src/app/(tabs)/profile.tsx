@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SignOutFailed, SignOutWarning, useSignOut } from '@/account/SignOut';
 import { useAccount } from '@/account/useAccount';
 import { languageName, useDictationLanguage } from '@/capture/dictationLanguage';
 import { ChevronIcon, ProfileIcon } from '@/components/icons';
@@ -17,19 +18,17 @@ import {
 } from '@/reminders/dailyReminder';
 import { longestGapName, percent, revisionSettings } from '@/revise/revision';
 import { aiModeNames } from '@/settings/aiModes';
-import { aiMode, changeSettings, documentsToPush, type Database } from '@memorylab/storage';
+import { aiMode, changeSettings } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet } from '@/theme';
 import { themeNames, useThemeChoice } from '@/themeChoice';
-
-const unsyncedCount = (db: Database, userId: string) => documentsToPush(db, userId).length;
 
 export default function ProfileScreen() {
   const colors = useColors();
   const isTablet = useIsTablet();
   const router = useRouter();
-  const { user, signOut } = useAccount();
-  const unsynced = useContent(unsyncedCount);
+  const { user } = useAccount();
+  const signOut = useSignOut();
   const { sessionLimit, targetRecall, longestGapDays, forgotButton } = useContent(revisionSettings);
   const mode = useContent(aiMode);
   const write = useWrite();
@@ -38,27 +37,6 @@ export default function ProfileScreen() {
     dictationLanguage === null ? 'Couldn’t read' : dictationLanguage && languageName(dictationLanguage);
   const theme = useThemeChoice();
   const themeShown = theme === null ? 'Couldn’t read' : theme && themeNames[theme];
-  const [warning, setWarning] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await action();
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function askToSignOut() {
-    if (unsynced > 0) setWarning(true);
-    else void run(signOut);
-  }
-
   const dividedRow = [styles.row, styles.divided, { borderTopColor: colors.divider }];
 
   return (
@@ -129,39 +107,16 @@ export default function ProfileScreen() {
           Account
         </Text>
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          {warning && unsynced > 0 ? (
-            <View style={styles.warning}>
-              <Text accessibilityRole="alert" style={[styles.warningText, { color: colors.ink }]}>
-                {unsynced === 1 ? "1 change on this phone hasn't" : `${unsynced} changes on this phone haven't`} been
-                uploaded yet. Signing out deletes {unsynced === 1 ? 'it' : 'them'}.
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Sign out anyway"
-                accessibilityState={{ disabled: busy }}
-                disabled={busy}
-                onPress={() => run(signOut)}
-                style={[styles.warningButton, { backgroundColor: colors.dangerFill }]}
-              >
-                <Text style={[styles.buttonLabel, { color: colors.onDangerFill }]}>Sign out anyway</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Stay signed in"
-                onPress={() => setWarning(false)}
-                style={[styles.warningButton, { borderColor: colors.border, borderWidth: 1.5 }]}
-              >
-                <Text style={[styles.buttonLabel, { color: colors.ink }]}>Stay signed in</Text>
-              </Pressable>
-            </View>
+          {signOut.warning ? (
+            <SignOutWarning signOut={signOut} />
           ) : (
             <>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Sign out"
-                accessibilityState={{ disabled: busy }}
-                disabled={busy}
-                onPress={askToSignOut}
+                accessibilityState={{ disabled: signOut.busy }}
+                disabled={signOut.busy}
+                onPress={signOut.ask}
                 style={styles.row}
               >
                 <Text style={[styles.rowLabel, { color: colors.ink }]}>Sign out</Text>
@@ -177,11 +132,7 @@ export default function ProfileScreen() {
             </>
           )}
         </View>
-        {failed && (
-          <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>
-            Memory Lab couldn't sign you out. Try again.
-          </Text>
-        )}
+        {signOut.failed && <SignOutFailed />}
       </ScrollView>
     </SafeAreaView>
   );
@@ -365,9 +316,4 @@ const styles = StyleSheet.create({
   noticeLink: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   rowLabel: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
   bold: { fontFamily: fonts.bodyBold },
-  warning: { padding: 14, gap: 10 },
-  warningText: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
-  warningButton: { height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  buttonLabel: { fontFamily: fonts.bodyBold, fontSize: 15 },
-  error: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, paddingHorizontal: 4 },
 });

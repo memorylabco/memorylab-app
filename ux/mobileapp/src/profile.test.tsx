@@ -8,11 +8,13 @@ import { createDocument, documentsToPush, getDocument } from '@memorylab/storage
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
 import { acceptIdToken, network, secureStoreHolds, secureStoreWrites, user } from './test/fakes';
+import { syncedBefore } from './test/signedIn';
 
 const deleteRequests = () => network.requests.filter((r) => r.url.pathname.endsWith('/account/delete'));
 
 async function signedIn({ serverAccepts = true } = {}) {
   if (serverAccepts) acceptIdToken('firebase-id-1');
+  await syncedBefore();
   await saveSession({ user, idToken: 'firebase-id-1', refreshToken: 'firebase-refresh-1', expiresAt: Date.now() + 60 * 60 * 1000 });
 }
 
