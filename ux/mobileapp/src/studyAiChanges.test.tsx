@@ -119,8 +119,8 @@ test('the card shows the words an edit changes, the text a delete removes, and e
 
   const review = await card('3 changes to review');
   const edits = within(review.getByLabelText('Changes to its text'));
-  expect(edits.getByLabelText('Removed: four')).toBeVisible();
-  expect(edits.getByLabelText('Added: five')).toBeVisible();
+  expect(edits.getByText('four')).toBeVisible();
+  expect(edits.getByLabelText(/^Sleep has Removed: four\. Added: five\. stages, and each/)).toBeVisible();
   expect(within(review.getByLabelText('Text it deletes')).getByText('Short sleep.')).toBeVisible();
   const moved = within(review.getByLabelText('Notes to move'));
   expect(moved.getByText('Sleep')).toBeVisible();
@@ -174,6 +174,20 @@ test('changes that could not be saved say nothing was changed', async () => {
 
   expect((await card('Changes not applied')).getByText('Study AI couldn’t save these changes. Nothing was changed.')).toBeVisible();
   expect(doc('n-sleep')).toMatchObject({ topicId: null });
+});
+
+test('a reply that fails after the changes are made says so, and shows them made', async () => {
+  model(tag);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('1 change to review');
+  network.agent = undefined;
+
+  await press('Apply 1 change');
+
+  expect(await screen.findByText('Study AI couldn’t answer. Try again.')).toBeVisible();
+  expect(await screen.findByLabelText('1 change applied')).toBeVisible();
+  expect(doc('n-naps')).toMatchObject({ tags: ['rest'] });
 });
 
 /** A conversation on the web, over the same notes, that waits on the changes given. */

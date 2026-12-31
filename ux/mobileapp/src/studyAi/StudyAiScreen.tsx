@@ -1,4 +1,5 @@
 import type { Message, ReadSource } from '@memorylab/agent';
+import { turnsOf } from '@memorylab/agent/changeParts';
 import { linkedToo, type OpenDocument } from '@memorylab/agent/screenContext';
 import type { Working } from '@memorylab/agent/steps';
 import { editedAtOf } from '@memorylab/core';
@@ -25,6 +26,7 @@ import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
 import { newNotePlace, threadsWithDraftsLeft, writingLeft } from '@/writing/keptWriting';
 import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
+import { ProposedChanges, ReviewedChanges } from './Changes';
 import { Drafts } from './Drafts';
 import { replacedDrafts } from './draftNotes';
 import { messagePlaceOver, useOpenDocument } from './openDocument';
@@ -87,14 +89,15 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   // A message on its way is kept too, as its reply can fail to come.
   const writing = text.trim() ? text : (ai.sending?.message ?? '');
   const threadId = ai.ready ? ai.threadId : (goOnIn ?? null);
-  const answering = !ai.ready || ai.question ? answer : '';
+  const question = ai.stop?.type === 'clarification' ? ai.stop : null;
+  const answering = !ai.ready || question ? answer : '';
   useKeepWriting(place, writing || answering.trim() ? { threadId, text: writing, answer: answering } : null);
   const started = ai.history.length > 0 || ai.sending !== null;
   // A draft saved or removed changes the conversation's height too, but only new messages, or another thread, scroll it.
   const shownMessages = useRef('');
   const followNewMessages = () => {
     if (!started || listing) return;
-    const shown = `${ai.threadId}:${ai.history.length}:${ai.question?.call ?? ''}`;
+    const shown = `${ai.threadId}:${ai.history.length}:${ai.stop?.id ?? ''}`;
     if (ai.sending || shown !== shownMessages.current) scroll.current?.scrollToEnd();
     shownMessages.current = shown;
   };
@@ -121,7 +124,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
 
   // A message whose reply failed goes back in the field to send again, unless the user has started another.
   useEffect(() => {
-    if (ai.failed) (ai.question ? setAnswer : setText)((current) => (current.trim() ? current : ai.failed!));
+    if (ai.failed) (question ? setAnswer : setText)((current) => (current.trim() ? current : ai.failed!));
   }, [ai.failed]);
 
   return (
@@ -187,9 +190,12 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
           ) : started ? (
             <>
               <Conversation ai={ai} beforeEdit={dictation.stop} onOpenSource={openSource} />
-              {ai.question && (
+              {ai.stop?.type === 'operation-review' && (
+                <ProposedChanges review={ai.stop} disabled={!canSend} onAnswer={ai.decide} />
+              )}
+              {question && (
                 <Question
-                  question={ai.question}
+                  question={question}
                   answer={answer}
                   onChange={setAnswer}
                   dictation={dictationFor('answer')}
@@ -205,7 +211,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
 
         {!listing && (
           <>
-            {ai.failed && (
+            {ai.failed !== null && (
               <Notices>
                 <Text {...barText} accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
                   Study AI couldn’t answer. Try again.
@@ -339,7 +345,13 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
   const replaced = replacedDrafts(ai.history);
   return (
     <View accessibilityLabel="Conversation" style={styles.conversation}>
-      {ai.history.map((message, index) => {
+      {turnsOf(ai.history).map((turn) => {
+        const index = turn.last;
+        if ('results' in turn) {
+          const batch = turn.results.find((result) => result.batch)?.batch;
+          return <ReviewedChanges key={index} results={turn.results} undo={ai.undoState(batch)} onUndo={() => batch && ai.undo(batch)} />;
+        }
+        const { message } = turn;
         if (message.role !== 'assistant') return <Said key={index} message={message} />;
         const { drafts } = message;
         return (

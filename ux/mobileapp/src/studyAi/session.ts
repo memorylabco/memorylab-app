@@ -3,12 +3,14 @@ import {
   createStudyAgent,
   databaseStorage,
   threadTitle,
+  WRITE_TOOLS,
   type AgentStorage,
   type ApiFetch,
   type Draft,
   type DraftMark,
 } from '@memorylab/agent';
-import { createNote, deleteDocument, getDocument, type NoteFields } from '@memorylab/storage';
+import { undoStudyAiChanges, type AppliedChange } from '@memorylab/agent/changes';
+import { createNote, deleteDocument, getDocument, type Database, type NoteFields } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 
 import { appDatabase } from '@/storage/appDatabase';
@@ -26,17 +28,29 @@ function appStorage(): AgentStorage {
   };
 }
 
-/** Study AI for the signed-in user, which answers from their notes and drafts new ones: nothing is saved until the user saves a draft. */
+// A new note is a draft to save.
+const writes = [...WRITE_TOOLS].filter((name) => name !== 'create_note');
+
+/**
+ * Study AI for the signed-in user, which answers from their notes, drafts new ones and changes others: nothing is saved
+ * until the user saves a draft or approves a change.
+ */
 export function startStudyAi(userId: string, send: ApiFetch) {
   const ai = aiClient(send);
   const storage = appStorage();
-  const agent = createStudyAgent({ storage, userId: () => userId, ai, api: send }, { drafting: true });
+  const agent = createStudyAgent({ storage, userId: () => userId, ai, api: send }, { drafting: true, writes });
   return {
     agent,
     /** Names a new thread after its first message. */
     async nameThread(threadId: string, message: string) {
       const name = await threadTitle(ai, message);
       await storage.write('updateDocument', userId, threadId, { name });
+    },
+    /** Puts back what an applied turn of changes replaced, and says how many notes it left, as they were edited since. */
+    undoChanges(changes: AppliedChange[]) {
+      const undone = appDatabase().transaction((tx) => undoStudyAiChanges(tx as unknown as Database, userId, changes));
+      contentWritten();
+      return undone;
     },
     async dropThread(threadId: string) {
       await storage.write('deleteDocument', userId, threadId);
