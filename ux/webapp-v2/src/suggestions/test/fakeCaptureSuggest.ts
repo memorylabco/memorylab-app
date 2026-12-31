@@ -39,7 +39,9 @@ const json = (status: number, body: unknown) => Response.json(body, { status });
 const isString = (value: unknown): value is string => typeof value === 'string';
 
 const isCapture = (capture: any): capture is Capture =>
-  [undefined, null, 'flashcard', 'cloze'].includes(capture?.kind) &&
+  typeof capture === 'object' &&
+  capture !== null &&
+  [undefined, null, 'flashcard', 'cloze'].includes(capture.kind) &&
   isString(capture.title) &&
   isString(capture.content) &&
   Array.isArray(capture.decks) &&
