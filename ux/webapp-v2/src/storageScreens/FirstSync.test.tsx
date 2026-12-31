@@ -117,14 +117,14 @@ test('offline, says it is waiting for a connection, and goes back to getting not
 
   act(() => setOnline(false));
 
-  expect(screen.getByRole('heading', { name: 'Waiting for a connection' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Waiting for a connection' })).toBeInTheDocument();
   expect(screen.getByText(/The rest download when you’re back online/)).toBeInTheDocument();
   expect(screen.getByText('Offline')).toBeInTheDocument();
   expect(count()).toHaveTextContent('12 items so far');
 
   act(() => setOnline(true));
 
-  expect(screen.getByRole('heading', { name: 'Getting your notes' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Getting your notes' })).toBeInTheDocument();
   expect(screen.queryByText('Offline')).not.toBeInTheDocument();
 });
 
