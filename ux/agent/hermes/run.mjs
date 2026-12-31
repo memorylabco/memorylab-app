@@ -6,6 +6,8 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { versions } from './versions.mjs';
+
 const here = dirname(fileURLToPath(import.meta.url));
 const phone = resolve(here, '../../mobileapp');
 const cache = join(here, '.cache');
@@ -14,6 +16,11 @@ const fromPhone = createRequire(join(phone, 'package.json'));
 if (process.platform !== 'darwin') {
   console.error("The Hermes VM in React Native's Maven artifact runs on macOS only.");
   process.exit(2);
+}
+const recordedFor = JSON.stringify(JSON.parse(readFileSync(join(here, 'globals.json'), 'utf8')).versions);
+if (recordedFor !== JSON.stringify(versions())) {
+  console.error(`globals.json was recorded from an app with ${recordedFor}, and this one has ${JSON.stringify(versions())}. Record it again with record.mjs.`);
+  process.exit(1);
 }
 mkdirSync(cache, { recursive: true });
 
@@ -49,7 +56,7 @@ execFileSync(
   { cwd: phone, stdio: 'inherit', env: { ...process.env, EXPO_OVERRIDE_METRO_CONFIG: join(here, 'metro.config.cjs') } },
 );
 try {
-  execFileSync(host, [bundle], { stdio: 'inherit' });
+  execFileSync(host, [join(here, 'native.js'), bundle], { stdio: 'inherit' });
 } catch (error) {
   process.exit(error.status ?? 1);
 }

@@ -49,3 +49,34 @@ describe('pasted in a page', () => {
     expect(pastedInto(pageExtensions, '<p>6.02 × 10<sup>23</sup> of H<sub>2</sub>O</p>').getText()).toBe('6.02 × 10²³ of H₂O');
   });
 });
+
+describe.each([
+  ['a note', () => noteExtensions()],
+  ['a page', () => pageExtensions],
+])('copied from a table in %s', (_place, extensions) => {
+  const table = '<table><tr><td>War</td><td>Years</td></tr><tr><td>First</td><td>264</td></tr></table>';
+
+  // As the editor puts its own selection on the clipboard, pasted in the middle of a sentence.
+  function copiedInto(from: number, to: number) {
+    const source = pastedInto(extensions(), table);
+    const { view, state } = source;
+    const { dom } = view.serializeForClipboard(state.doc.slice(from, to, true));
+    const editor = new Editor({ element: document.createElement('div'), extensions: extensions(), content: '<p>startend</p>' });
+    editors.push(editor);
+    editor.commands.setTextSelection(6);
+    editor.view.pasteHTML(dom.innerHTML, new Event('paste') as ClipboardEvent);
+    return editor.getText({ blockSeparator: '\n' });
+  }
+
+  const text = '| War | Years |\n| --- | --- |\n| First | 264 |';
+
+  it('a word goes into the sentence', () => {
+    const at = text.indexOf('First') + 1;
+
+    expect(copiedInto(at, at + 'First'.length)).toBe('startFirstend');
+  });
+
+  it('the whole table stays a block of its own', () => {
+    expect(copiedInto(1, text.length + 1)).toBe(`start\n${text}\nend`);
+  });
+});

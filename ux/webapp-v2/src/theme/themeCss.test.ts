@@ -35,7 +35,9 @@ const setByBaseUi = [
   '--toast-swipe-movement-x',
   '--toast-swipe-movement-y',
 ];
-const defined = new Set([...light, ...declaredNames(themeCss), ...setByBaseUi]);
+// Screens set these from what they measure.
+const setByScreens = ['--actions-height'];
+const defined = new Set([...light, ...declaredNames(themeCss), ...setByBaseUi, ...setByScreens]);
 
 describe('the theme', () => {
   it('gives every colour and shadow a dark value', () => {

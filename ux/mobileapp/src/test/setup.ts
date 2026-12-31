@@ -6,6 +6,11 @@ process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = env.googleWebClientId;
 process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = env.googleIosClientId;
 process.env.EXPO_PUBLIC_EMAIL_LINK_URL = env.emailLinkUrl;
 
+// Libraries see what React Native gives them: no sign of Node, and a navigator without a userAgent.
+delete (process as { versions?: object }).versions;
+delete (globalThis as { navigator?: Navigator }).navigator;
+require('react-native/Libraries/Core/setUpNavigator');
+
 jest.mock('expo-secure-store', () => require('./fakes').fakeSecureStore);
 jest.mock('expo-crypto', () => require('./fakes').fakeCrypto);
 jest.mock('expo-apple-authentication', () => require('./fakes').fakeAppleAuthentication);

@@ -109,20 +109,24 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
           beside={<TagFilter notes={list.data?.notes ?? []} tag={tag} onChange={(next) => setParam('tag', next)} />}
         >
           <div className="all-notes-panel">
-            {selected.length > 0 && (
-              <SelectionBar
-                userId={userId}
-                ids={selected}
-                ready={filtered}
-                busy={actions.busy}
-                run={actions.run}
-                onClear={clear}
-              />
-            )}
-            {actions.failed && (
-              <p role="alert" className="all-notes-error">
-                {failures[actions.failed]} Nothing was changed. Try again.
-              </p>
+            {(selected.length > 0 || actions.failed) && (
+              <div ref={measureActions} className="all-notes-actions">
+                {selected.length > 0 && (
+                  <SelectionBar
+                    userId={userId}
+                    ids={selected}
+                    ready={filtered}
+                    busy={actions.busy}
+                    run={actions.run}
+                    onClear={clear}
+                  />
+                )}
+                {actions.failed && (
+                  <p role="alert" className="all-notes-error">
+                    {failures[actions.failed]} Nothing was changed. Try again.
+                  </p>
+                )}
+              </div>
             )}
             <NotesTable
               notes={shown}
@@ -139,6 +143,15 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
       )}
     </div>
   );
+}
+
+/** Gives the panel the height of the actions over it, which wrap in a narrow window. */
+function measureActions(actions: HTMLDivElement | null) {
+  const panel = actions?.parentElement;
+  if (!actions || !panel || typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(() => panel.style.setProperty('--actions-height', `${actions.offsetHeight}px`));
+  observer.observe(actions);
+  return () => observer.disconnect();
 }
 
 function ReadFailed({ error, stale }: { error: Error; stale: boolean }) {

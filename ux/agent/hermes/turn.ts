@@ -1,14 +1,15 @@
 // A Study AI turn, bundled by the phone's Metro and run on Hermes by `npm run test:hermes`. It runs the agent on
-// sql.js, the only SQLite Hermes can run without the app, and answers its requests to the content API as `fetch`.
-import './phone';
+// sql.js, the only SQLite Hermes can run without the app, and answers its requests to the content API below expo/fetch.
+import { differences } from './phone';
 
 import { createDocument, getDocument, openDatabase, type Database } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { drizzle } from 'drizzle-orm/sql-js';
 import initSqlJs from 'sql.js/dist/sql-asm.js';
 
-import { createStudyAgent, databaseStorage, type InterruptPayload, type Message } from '../src';
+import { createStudyAgent, databaseStorage, type ApiFetch, type InterruptPayload, type Message } from '../src';
 import { aiClient } from '../src/ai';
+import { answerRequests, type NativeReply } from './expoNative';
 
 declare const print: (...values: unknown[]) => void;
 
@@ -33,19 +34,22 @@ type Sent = {
 // What the model streams back, and what the request it answers must carry beyond being one the endpoint accepts.
 type Reply = { chunks: Uint8Array[]; calls?: string[]; hold?: boolean; preset?: string; expects?: (body: Sent) => boolean };
 
-const refused = { ok: false, status: 400, statusText: 'Bad request', text: async () => 'Bad request' } as unknown as Response;
+const refused: NativeReply = { status: 400, body: [encoder.encode('Bad request')] };
 
-// Answers as the completion endpoint does through expo/fetch: a body read in chunks, which an aborted signal stops.
-// It answers a request it wouldn't accept, or one without what its reply expects, with 400.
+// Sends as the app does, with its global fetch.
+const send: ApiFetch = (path, init) => fetch(`https://api.test/api${path}`, init);
+
+// Answers as the completion endpoint does, in chunks. It answers a request it wouldn't accept, or one without what its
+// reply expects, with 400.
 function fakeContentApi(replies: Reply[]) {
   const sent: Sent[] = [];
-  async function fetch(path: string, init: RequestInit) {
-    const body = JSON.parse(String(init.body)) as Sent;
+  answerRequests((url, init, text) => {
+    const body = JSON.parse(text) as Sent;
     const reply = replies.shift();
-    if (!reply) throw new Error(`No reply for ${path}`);
+    if (!reply) throw new Error(`No reply for ${url}`);
     const offered = (name: string) => body.tools?.some((tool) => tool.name === name) ?? false;
     const accepted =
-      path === '/ai/completion/stream' &&
+      url === 'https://api.test/api/ai/completion/stream' &&
       init.method === 'POST' &&
       body.preset === (reply.preset ?? 'agent') &&
       body.messages.length > 0 &&
@@ -53,24 +57,9 @@ function fakeContentApi(replies: Reply[]) {
       (reply.expects?.(body) ?? true);
     if (!accepted) return refused;
     sent.push(body);
-    const signal = init.signal;
-    let next = 0;
-    const read = () =>
-      new Promise<{ done: boolean; value?: Uint8Array }>((resolve, reject) => {
-        const aborted = () => reject(signal?.reason ?? new Error('aborted'));
-        if (signal?.aborted) return aborted();
-        if (next < reply.chunks.length) return setTimeout(() => resolve({ done: false, value: reply.chunks[next++] }), 1);
-        if (reply.hold) return signal?.addEventListener('abort', aborted);
-        resolve({ done: true });
-      });
-    return {
-      ok: true,
-      status: 200,
-      statusText: 'OK',
-      body: { getReader: () => ({ read, releaseLock() {} }) },
-    } as unknown as Response;
-  }
-  return { fetch, sent };
+    return { status: 200, body: reply.chunks, hold: reply.hold };
+  });
+  return { sent };
 }
 
 // The tool's answer to the model, as the next request sends it.
@@ -82,6 +71,8 @@ const check = (ok: boolean, what: string) => {
 };
 
 async function turn() {
+  check(differences.length === 0, ['has the globals a real build has', ...differences].join('\n'));
+
   const SQL = await initSqlJs();
   const db = openDatabase(drizzle(new SQL.Database(), { schema }) as unknown as Database);
   const userId = 'hermes-user';
@@ -118,7 +109,7 @@ async function turn() {
     },
     { chunks: streamed(['Still ']), hold: true },
   ]);
-  const agent = createStudyAgent({ storage: databaseStorage(db), userId: () => userId, ai: aiClient(api.fetch), api: api.fetch });
+  const agent = createStudyAgent({ storage: databaseStorage(db), userId: () => userId, ai: aiClient(send), api: send });
   const threadId = await agent.createThread('Hermes');
 
   let review: InterruptPayload | undefined;
@@ -156,7 +147,7 @@ async function turn() {
 
 async function draft(db: Database, userId: string) {
   const draft = { title: 'Ubiquitous', content: 'Found everywhere.', deckId: 'deck-1', flashcard: { front: 'Ubiquitous?', back: 'Found everywhere', hint: '' } };
-  const api = fakeContentApi([
+  fakeContentApi([
     {
       preset: 'capture-agent',
       calls: ['draft_note'],
@@ -165,7 +156,7 @@ async function draft(db: Database, userId: string) {
     },
     { preset: 'capture-agent', chunks: streamed(['Drafted ', 'ubiquitous.']) },
   ]);
-  const agent = createStudyAgent({ storage: databaseStorage(db), userId: () => userId, ai: aiClient(api.fetch), api: api.fetch }, { drafting: true });
+  const agent = createStudyAgent({ storage: databaseStorage(db), userId: () => userId, ai: aiClient(send), api: send }, { drafting: true });
   const threadId = await agent.createThread('Hermes drafting');
   const notesBefore = db.select().from(schema.content).all().filter((row) => row.contentType === 'note').length;
 

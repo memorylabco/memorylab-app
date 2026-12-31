@@ -1,8 +1,10 @@
-import type { ContentDocument } from '@memorylab/core';
+import { pageContentText, pagePlainText, type ContentDocument } from '@memorylab/core';
 import { createDocument, deleteDocument, getDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { getSchema, type JSONContent } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
 import { and, eq } from 'drizzle-orm';
 import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -13,6 +15,7 @@ import { ToastProvider } from '../components/Toast';
 import { routes } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { putCaretAtEnd } from '../test/caret';
+import { clipboard } from '../test/clipboard';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { testAuthServices } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
@@ -96,6 +99,65 @@ async function typeInPage(text: string) {
   await user.keyboard(text);
   return user;
 }
+
+async function pasteInPage(data: DataTransfer) {
+  const app = openApp('/pages/p1', { p1: { content: doc(paragraph('Rome.')) } });
+  const user = userEvent.setup();
+  const body = await editor();
+  await user.click(body);
+  putCaretAtEnd(body.lastElementChild ?? body);
+  await user.paste(data);
+  return app;
+}
+
+const wars = `<p>Rome fought <strong>three</strong> wars.</p>
+<table><tr><th>War</th><th>Years</th></tr><tr><td>First</td><td>264-241 BC</td></tr><tr><td>Second</td><td>218-201 BC</td></tr></table>
+<ul><li>Carthage</li></ul>`;
+const warsTable = '| War | Years |\n| --- | --- |\n| First | 264-241 BC |\n| Second | 218-201 BC |';
+
+describe('something pasted into a page’s text', () => {
+  it('that holds a table keeps its rows and cells apart, in a block v1 can open, and what is around it as it was', async () => {
+    const app = await pasteInPage(clipboard({ html: wars }));
+
+    await waitFor(() => expect(pagePlainText(pageContentText(app.page('p1')?.content))).toContain(warsTable), saved);
+    const content = app.page('p1')!.content as JSONContent;
+    expect(content.content?.map((block) => block.type)).toEqual(['paragraph', 'codeBlock', 'bulletList', 'paragraph']);
+    expect(content.content?.[0]?.content).toContainEqual({ type: 'text', marks: [{ type: 'bold' }], text: 'three' });
+    // v1's page editor has TipTap's StarterKit and nothing else.
+    expect(() => getSchema([StarterKit]).nodeFromJSON(content).check()).not.toThrow();
+  });
+
+  it('that holds a table alone keeps it a block of its own', async () => {
+    const app = await pasteInPage(clipboard({ html: '<table><tr><td>A</td><td>B</td></tr><tr><td>X</td><td>Y</td></tr></table>' }));
+
+    await waitFor(
+      () => expect(pagePlainText(pageContentText(app.page('p1')?.content))).toBe('Rome.\n| A | B |\n| --- | --- |\n| X | Y |'),
+      saved,
+    );
+  });
+
+  it('that holds images puts in its text, and says the images were left out', async () => {
+    const app = await pasteInPage(
+      clipboard({ html: '<p>Rome fought three wars.</p><img src="https://example.com/x.png" alt="map"><p>Hannibal crossed the Alps.</p>' }),
+    );
+
+    expect(await screen.findByText('Pages can’t hold images, so only the text was pasted.')).toBeInTheDocument();
+    await waitFor(() => expect(pagePlainText(pageContentText(app.page('p1')?.content))).toContain('Hannibal crossed the Alps.'), saved);
+  });
+
+  it('that is an image alone says pages can’t hold images', async () => {
+    await pasteInPage(clipboard({ files: [new File(['png'], 'map.png', { type: 'image/png' })] }));
+
+    expect(await screen.findByText('Pages can’t hold images.')).toBeInTheDocument();
+  });
+
+  it('that holds no image says nothing', async () => {
+    const app = await pasteInPage(clipboard({ html: '<p>Hannibal crossed the Alps.</p>' }));
+
+    await waitFor(() => expect(pagePlainText(pageContentText(app.page('p1')?.content))).toContain('Hannibal crossed the Alps.'), saved);
+    expect(screen.queryByText(/hold images/)).not.toBeInTheDocument();
+  });
+});
 
 const family: Seed = {
   thesis: { title: 'Thesis reading' },
