@@ -262,6 +262,40 @@ describe('a table pasted into a note', () => {
     expect(editor.getMarkdown()).toBe('Wars\n\n| War |  |\n| --- | --- |\n| **First** Punic | [264](https://a.org) 241 |');
     expect(editor.view.dom.querySelectorAll('td')).toHaveLength(2);
   });
+
+  const html = '<table><tr><th>War</th><th>Years</th></tr><tr><td>First</td><td>264</td></tr></table>';
+
+  it.each([
+    ['at the end of a note', '', '', html, `${table}\n\nAfter`],
+    ['at the end of a note with text', 'Rome fought.', 'Rome fought.', html, `Rome fought.\n\n${table}\n\nAfter`],
+    ['above other text', 'Rome fought.\n\nCarthage lost.', 'Rome fought.', html, `Rome fought.\n\n${table}\n\nAfterCarthage lost.`],
+    ['with text copied after it', '', '', `${html}<p>Carthage lost.</p>`, `${table}\n\nCarthage lost.After`],
+    ['with text copied before it', '', '', `<p>Rome fought.</p>${html}`, `Rome fought.\n\n${table}\n\nAfter`],
+  ])('%s leaves the caret below it', async (_, markdown, caret, pasted, saved) => {
+    const editor = await opened(markdown);
+    if (caret) caretAt(editor, caret);
+    editor.view.pasteHTML(pasted, new Event('paste') as ClipboardEvent);
+    type(editor, 'After');
+
+    expect(editor.getMarkdown()).toBe(saved);
+  });
+
+  it('is taken back whole by one Undo', async () => {
+    const editor = await opened('Rome fought.');
+    caretAt(editor, 'Rome fought.');
+    editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
+    press(editor, 'z', { ctrlKey: true });
+
+    expect(editor.getJSON().content).toEqual((await opened('Rome fought.')).getJSON().content);
+  });
+
+  it('leaves the caret in the cell that cells were pasted over', async () => {
+    const editor = await opened(table);
+    caretAt(editor, 'First');
+    editor.view.pasteHTML('<table><tr><td>Second</td><td>218</td></tr></table>', new Event('paste') as ClipboardEvent);
+
+    expect(editor.isActive('tableCell')).toBe(true);
+  });
 });
 
 describe('a new table', () => {
