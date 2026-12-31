@@ -32,6 +32,7 @@
 }
 
 .note-tools {
+  container: note-tools / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -147,6 +148,13 @@
   font-family: inherit;
   font-size: var(--text-12);
   color: var(--color-secondary);
+}
+
+/* The button's tooltip still names the key where the row is too narrow for it. */
+@container note-tools (max-width: 660px) {
+  .note-tool-key {
+    display: none;
+  }
 }
 
 .note-tool-letter {
