@@ -364,6 +364,19 @@ describe('a card’s formatting', () => {
     noMarkup(card);
   });
 
+  it('shows a blank’s answer that markdown would read as a block’s marker as written', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Sums', cloze: { text: '1 {{+}} 2 = 3, {{#}} counts, and {{1. Argentina}} won.' } });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    await reveal(user);
+    expect(within(card).getByText('+')).toBeInTheDocument();
+    expect(within(card).getByText('#')).toBeInTheDocument();
+    expect(within(card).getByText('1. Argentina')).toBeInTheDocument();
+  });
+
   it('keeps a cloze’s table and its blanks, as text', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
