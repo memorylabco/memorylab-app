@@ -133,6 +133,42 @@ describe('content that changes while a turn waits for the user', () => {
     expect(answers()[0]).toMatch(/^Tool error: .*already has the deck/);
   });
 
+  it('leaves alone a note its review said would stay as it is', async () => {
+    const deckId = seedDeck('Immunology');
+    const noteIds = [seedNote({ title: 'Moves' }), seedNote({ title: 'Stays', topicId: deckId })];
+    const threadId = await startThread();
+    const action = await propose(threadId, 'move_note', { noteIds, deckId });
+    updateDocument(db, userId!, noteIds[1]!, { topicId: null });
+
+    await agent.resume(threadId, { approvedActions: [action!] });
+
+    expect(noteIds.map((id) => stored(id)!.topicId)).toEqual([deckId, null]);
+  });
+
+  it('makes no change its review said there was none of', async () => {
+    const id = seedNote({ title: 'Cells', tags: ['cells'] });
+    const threadId = await startThread();
+    const action = await propose(threadId, 'update_note', { id, title: 'Cells', addTags: ['cells'] });
+    updateDocument(db, userId!, id, { title: 'My cells', tags: [] });
+
+    await agent.resume(threadId, { approvedActions: [action!] });
+
+    expect(stored(id)).toMatchObject({ title: 'My cells', tags: [] });
+  });
+
+  it('says how many notes a move made, when fewer than its review said', async () => {
+    const deckId = seedDeck('Immunology');
+    const noteIds = [seedNote({ title: 'A' }), seedNote({ title: 'B' })];
+    const threadId = await startThread();
+    const action = await propose(threadId, 'move_note', { noteIds, deckId });
+    updateDocument(db, userId!, noteIds[1]!, { _deleted: true });
+
+    await agent.resume(threadId, { approvedActions: [action!] });
+
+    const result = (await agent.threadHistory(threadId)).find((message) => message.role === 'operation-result');
+    expect(result?.role === 'operation-result' && result.plan.actions[0]!.payload).toMatchObject({ count: 1 });
+  });
+
   it('makes an approved note in the deck it was approved for, though that deck was renamed', async () => {
     const deckId = seedDeck('Immunology');
     const threadId = await startThread();
@@ -253,7 +289,34 @@ describe('a change that would change nothing', () => {
   });
 });
 
+describe('changes in one turn to the same note', () => {
+  const update = (id: string, args: Record<string, unknown>) => ({ id, name: 'update_note', arguments: JSON.stringify(args) });
+
+  it('are each shown as they follow the one before, and made as shown', async () => {
+    const id = seedNote({ title: 'Cells', tags: ['exam'] });
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [update('call_1', { id, removeTags: ['exam'] }), update('call_2', { id, addTags: ['exam'] })] }));
+    let review: InterruptPayload | undefined;
+    await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (review = payload) });
+    if (review?.type !== 'operation-review') throw new Error('Expected a review');
+
+    expect(review.plans!.map((plan) => plan.actions[0]!.payload)).toMatchObject([{ removeTags: ['exam'] }, { addTags: ['exam'] }]);
+
+    reply(STREAM, streamReply({ content: 'Done.' }));
+    await agent.resume(threadId, { approvedActions: review.plans![0]!.actions, later: [{ approvedActions: [] }] });
+    expect(stored(id)!.tags).toEqual([]);
+  });
+});
+
 describe('the review of a change', () => {
+  it('shows no new title or text for a note that has them already', async () => {
+    const id = seedNote({ title: 'Cells', content: 'Units of life.' });
+
+    const { payload } = (await propose(await startThread(), 'update_note', { id, title: 'Cells', content: 'Units of life.' }))!;
+
+    expect(payload).toEqual({ id, noteTitle: 'Cells' });
+  });
+
   it('counts only the notes a move would move', async () => {
     const deckId = seedDeck('Immunology');
     const noteIds = [seedNote({ title: 'Moves' }), seedNote({ title: 'Stays', topicId: deckId }), 'n404'];
