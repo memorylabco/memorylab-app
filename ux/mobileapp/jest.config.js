@@ -13,8 +13,8 @@ module.exports = {
   resolver: '<rootDir>/jest.resolver.js',
   // npm nests some of Expo's own packages, such as expo-modules-core, inside expo here.
   modulePaths: [path.join(__dirname, 'node_modules/expo/node_modules')],
-  // 10tap publishes its TypeScript source for React Native, and d3's packages only ES modules, as .mjs files.
-  transformIgnorePatterns: [expoPackages.replace('(?!(', '(?!(@10play|d3-|'), ...otherIgnored],
+  // 10tap publishes its TypeScript source for React Native, and d3's packages and marked only ES modules.
+  transformIgnorePatterns: [expoPackages.replace('(?!(', '(?!(@10play|d3-|marked/|'), ...otherIgnored],
   transform: {
     // The app build runs the React Compiler, which babel-preset-expo turns on only for a caller that asks, as Metro does.
     [scripts]: [babelJest, { ...babel, caller: { ...babel.caller, supportsReactCompiler: true } }],

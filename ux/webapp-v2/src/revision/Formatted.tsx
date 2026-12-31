@@ -31,7 +31,8 @@ const DefinitionAsText = Extension.create({
   parseMarkdown: (token, helpers) => ({ type: 'paragraph', content: [helpers.createTextNode((token.raw ?? '').trim())] }),
 });
 
-const reader = new MarkdownManager({ extensions: [...noteExtensions({ inlineCode: true }), TableAsText, DefinitionAsText] });
+// Listed first, so they read a table and a definition rather than the note editor's own extensions.
+const reader = new MarkdownManager({ extensions: [TableAsText, DefinitionAsText, ...noteExtensions({ inlineCode: true })] });
 
 // Each blank stands in the markdown as one character of Unicode's private use area, which markdown reads as text.
 const FIRST_BLANK = 0xe000;
