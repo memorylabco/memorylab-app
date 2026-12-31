@@ -36,7 +36,7 @@ const setByBaseUi = [
   '--toast-swipe-movement-y',
 ];
 // Screens set these from what they measure.
-const setByScreens = ['--actions-height'];
+const setByScreens = ['--actions-height', '--note-held-height'];
 const defined = new Set([...light, ...declaredNames(themeCss), ...setByBaseUi, ...setByScreens]);
 
 describe('the theme', () => {

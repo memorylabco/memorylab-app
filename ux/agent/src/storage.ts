@@ -24,7 +24,7 @@ import {
   type Database,
 } from '@memorylab/storage';
 
-import { applyStudyAiChanges } from './changes';
+import { applyStudyAiChanges, applyStudyAiTurn, startStudyAiTurn, studyAiTurn } from './changes';
 
 /** The storage functions the agent reads with by name. */
 export const agentReads = {
@@ -40,12 +40,14 @@ export const agentReads = {
   listedConnections,
   notesByDeck,
   pages,
+  studyAiTurn,
   topics,
 };
 
 /** The storage functions the agent writes with by name. */
 export const agentWrites = {
   applyStudyAiChanges,
+  applyStudyAiTurn,
   archiveNote,
   createDocument,
   createNote,
@@ -54,6 +56,7 @@ export const agentWrites = {
   saveAgentCheckpoint,
   saveAgentCheckpointWrites,
   saveThreadCheckpoint,
+  startStudyAiTurn,
   updateDocument,
 };
 

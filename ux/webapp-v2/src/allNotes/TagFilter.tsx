@@ -1,10 +1,10 @@
+import { listTags } from '@memorylab/core';
 import { useMemo, useState } from 'react';
 
 import { Button } from '../components/Button';
 import { Combobox } from '../components/Combobox';
 import { ChevronDownIcon, CloseIcon } from '../components/icons';
 import { Popover } from '../components/Popover';
-import { listTags } from '../tags/listTags';
 import type { NoteRow } from './notesList';
 
 /** Narrows All notes to the notes with one of their tags, a tag's spellings in every case counted as one. */

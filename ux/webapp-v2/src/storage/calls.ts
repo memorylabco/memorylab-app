@@ -1,4 +1,4 @@
-import { applyStudyAiChanges, undoStudyAiChanges } from '@memorylab/agent/changes';
+import { applyStudyAiChanges, applyStudyAiTurn, startStudyAiTurn, studyAiTurn, undoStudyAiChanges } from '@memorylab/agent/changes';
 import { quizMaterial } from '@memorylab/agent/quizMaterial';
 import {
   agentCheckpoint,
@@ -47,6 +47,8 @@ import {
   recordReviewDay,
   removeConnection,
   removeDeck,
+  removeTag,
+  renameTag,
   restoreConnection,
   removeUserData,
   resumeRevising,
@@ -66,6 +68,7 @@ import {
   storePull,
   storePush,
   syncCheckpoint,
+  tagList,
   tags,
   topics,
   updateDocument,
@@ -86,7 +89,6 @@ import { saveCardFields } from '../revision/cardFields';
 import { studyAiThreads } from '../studyAi/threads';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
-import { removeTag, renameTag, tagList } from '../tags/tagList';
 import { chooseV1Leftovers, v1LeftoversChosen, v1Offer } from '../v1Leftovers/leftovers';
 import { signedOutAccounts } from './accounts';
 
@@ -146,6 +148,7 @@ export const reads = {
   topics,
   ungroupedNotes,
   v1LeftoversChosen,
+  studyAiTurn,
   v1Offer,
 };
 
@@ -153,6 +156,7 @@ export const reads = {
 export const writes = {
   acceptDeckSuggestion,
   applyStudyAiChanges,
+  applyStudyAiTurn,
   archiveDeck,
   archiveNote,
   archiveNotes,
@@ -203,6 +207,7 @@ export const writes = {
   unarchiveNotes,
   unarchivePage,
   restorePages,
+  startStudyAiTurn,
   undoStudyAiChanges,
   updateDocument,
   writeLinkedNote,
@@ -212,6 +217,7 @@ export const writes = {
 export const unseenWrites: ReadonlySet<string> = new Set<keyof typeof writes>([
   'saveAgentCheckpoint',
   'saveAgentCheckpointWrites',
+  'startStudyAiTurn',
   'deleteAgentThread',
 ]);
 
