@@ -55,7 +55,8 @@
 }
 
 .ml-dialog[data-scrolls-body] > .ml-dialog-body {
-  min-height: 80px;
+  box-sizing: border-box;
+  min-height: 56px;
   overflow-y: auto;
 }
 
