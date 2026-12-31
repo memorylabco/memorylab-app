@@ -90,6 +90,7 @@ export function RevisionPicker() {
       onOpenChange={(open) => !open && close()}
       title="Start revision"
       description="Choose the decks to revise in this session."
+      scrollsBody
       footer={
         <div className="picker-footer">
           <output className="picker-summary">
