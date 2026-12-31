@@ -102,6 +102,25 @@ test('“Quiz me on my Biology deck” opens a quiz on the notes found, and its 
   expect(studyAiThreads(db, user.id)).toHaveLength(1);
 });
 
+test('a quiz started once Study AI’s question is answered opens, and its result is kept with the answer', async () => {
+  quizzes({ notes: biology });
+  const start = network.agent!;
+  network.agent = (request) =>
+    request.messages.at(-1)!.content === 'Quiz me'
+      ? { toolCalls: [{ id: 'ask', name: 'ask_user', arguments: JSON.stringify({ question: 'On which deck?' }) }] }
+      : start(request);
+  await open('/study-ai');
+  await ask('Quiz me');
+  await fireEvent.changeText(await screen.findByLabelText('Your answer'), 'Biology');
+
+  await press('Answer');
+  await finish();
+
+  await waitFor(() => expect(screen).toHavePathname('/study-ai'));
+  expect(await screen.findByText('1 of 1 right')).toBeVisible();
+  expect(screen.getByText('On which deck? Biology')).toBeVisible();
+});
+
 test('a result waits for the reply that opened its quiz, and both are kept', async () => {
   let release!: () => void;
   const until = new Promise<void>((resolve) => (release = resolve));

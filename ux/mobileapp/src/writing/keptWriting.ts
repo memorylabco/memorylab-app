@@ -20,6 +20,17 @@ const draftPlaces = 'study-ai-draft/';
 export const draftPlace = (threadId: string, draftId: string) =>
   `${draftPlaces}${encodeURIComponent(threadId)}/${encodeURIComponent(draftId)}`;
 
+const answerPlaces = 'study-ai-answer/';
+const answersIn = (threadId: string) => `${answerPlaces}${encodeURIComponent(threadId)}/`;
+export const answerPlace = (threadId: string, questionId: string) => `${answersIn(threadId)}${encodeURIComponent(questionId)}`;
+
+/** Forgets the answers half-written in a conversation, but for that to the question it waits on, if any. */
+export function forgetOldAnswers(db: Database, userId: string, threadId: string, questionId: string | undefined) {
+  const start = answersIn(threadId);
+  const kept = questionId === undefined ? '' : answerPlace(threadId, questionId);
+  db.run(sql`delete from kept_writing where user_id = ${userId} and substr(place, 1, ${start.length}) = ${start} and place <> ${kept}`);
+}
+
 /** Keeps what is written in a place, unless the phone has no room for it. */
 export function keepWriting(db: Database, userId: string, place: string, value: string) {
   try {
@@ -43,11 +54,11 @@ export function writingLeft<T>(db: Database, userId: string, place: string): T |
   return row && (JSON.parse(row[0]) as T);
 }
 
-/** The conversations with a draft left while it was being edited. */
-export function threadsWithDraftsLeft(db: Database, userId: string): string[] {
-  return db
-    .values<[string]>(
-      sql`select place from kept_writing where user_id = ${userId} and substr(place, 1, ${draftPlaces.length}) = ${draftPlaces}`,
-    )
-    .map(([place]) => decodeURIComponent(place.slice(draftPlaces.length).split('/')[0]));
+/** The conversations with a draft left while it was being edited, then those with an answer left half-written. */
+export function threadsWithWritingLeft(db: Database, userId: string): string[] {
+  return [draftPlaces, answerPlaces].flatMap((places) =>
+    db
+      .values<[string]>(sql`select place from kept_writing where user_id = ${userId} and substr(place, 1, ${places.length}) = ${places}`)
+      .map(([place]) => decodeURIComponent(place.slice(places.length).split('/')[0])),
+  );
 }
