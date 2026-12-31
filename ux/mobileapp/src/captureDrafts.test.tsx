@@ -15,6 +15,7 @@ const other = 'uid-2';
 
 const askDeck = (deck: string) => `Add to ${deck}?`;
 const askTag = (tag: string) => `Tag it #${tag}?`;
+const askNewTag = (tag: string) => `Tag it #${tag}, a new tag?`;
 const ASKED = /^(Add to .*|Tag it #.*)\?$/;
 
 let db: Database;
@@ -50,13 +51,14 @@ const switchMode = (mode: AiMode) =>
 const flashcard = { front: 'Why is the inner membrane folded into cristae?', back: 'To increase its surface area.', hint: 'Think of ATP synthase.' };
 const cloze = { title: 'Cristae', text: 'The inner membrane folds into {{cristae}}.', answers: ['cristae'] };
 
-// Replies as the API does once it has filtered the model's reply to the kind asked for.
-function replying(fields: { deckId?: string | null; tags?: string[] } = {}) {
+// Replies as the API does once it has filtered the model's reply to the kind asked for, with new tags only if asked for.
+function replying(fields: { deckId?: string | null; tags?: string[]; newTags?: string[] } = {}) {
   network.suggest = (capture) => ({
     flashcard: capture.kind === 'flashcard' ? flashcard : null,
     cloze: capture.kind === 'cloze' ? cloze : null,
     deckId: fields.deckId ?? null,
     tags: fields.tags ?? [],
+    ...(capture.suggestNewTags === true && { newTags: fields.newTags ?? [] }),
   });
 }
 
@@ -201,6 +203,7 @@ test('under Copilot, a pause asks about the suggested deck and each tag, and sav
   expect(suggestCalls()).toHaveLength(1);
   expect(suggestCalls()[0].body.capture).toEqual({
     noteId: expect.any(String),
+    suggestNewTags: true,
     title: 'Mitochondria',
     content: 'Mitochondria have two membranes.',
     decks: [
@@ -393,6 +396,76 @@ test('under Autopilot, a later suggestion leaves the deck the person picked, and
   const note = await saved();
   expect(note.topicId).toBe('genetics');
   expect(note.tags).toEqual(['energy']);
+});
+
+test('under Autopilot, a new note none of the person’s tags fit gets two new ones, and none back once removed', async () => {
+  setMode('autopilot');
+  replying({ newTags: ['krebs cycle', 'atp'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Remove tag krebs cycle' })).toBeVisible());
+  expect(screen.getByRole('button', { name: 'Remove tag atp' })).toBeVisible();
+  expect(screen.queryByText(ASKED)).toBeNull();
+  await press('Remove tag krebs cycle');
+  replying({ newTags: ['krebs cycle', 'chloroplasts'] });
+  await type(otherTopic);
+  await pause(2000);
+  await waitFor(() => expect(suggestCalls()).toHaveLength(2));
+  await pause(1000);
+  await save();
+
+  expect((await saved()).tags).toEqual(['atp']);
+});
+
+test('under Copilot, a new note none of the person’s tags fit is asked about each one as new, and gets only the one added', async () => {
+  setMode('copilot');
+  replying({ newTags: ['krebs cycle', 'atp'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByText(askNewTag('krebs cycle'))).toBeVisible());
+  expect(screen.queryByRole('button', { name: /^Remove tag/ })).toBeNull();
+  await press('Add #krebs cycle');
+  expect(screen.getByText(askNewTag('atp'))).toBeVisible();
+  await press('Not now, #atp');
+  expect(screen.queryByText(ASKED)).toBeNull();
+  await save();
+
+  expect((await saved()).tags).toEqual(['krebs cycle']);
+});
+
+test('a new note the person gave a tag before the reply came gets no new tag beside it', async () => {
+  setMode('autopilot');
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  replying({ deckId: 'cells', newTags: ['atp', 'krebs cycle'] });
+  await openCapture();
+
+  await press('Add tag');
+  await fireEvent.changeText(screen.getByLabelText('New tag'), 'atp');
+  await fireEvent(screen.getByLabelText('New tag'), 'submitEditing');
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Deck: Cell Biology' })).toBeVisible());
+  await save();
+
+  expect((await saved()).tags).toEqual(['atp']);
+});
+
+test('a new note gets the person’s own tag rather than a new near-copy of it', async () => {
+  setMode('autopilot');
+  seedTags(user.id, 'mine', ['membranes']);
+  replying({ newTags: ['membrane', 'atp'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Remove tag membranes' })).toBeVisible());
+  await save();
+
+  expect((await saved()).tags).toEqual(['membranes']);
 });
 
 test('typing asks for a deck and tags as often as for links: once, and again only when the note changes substantially', async () => {
