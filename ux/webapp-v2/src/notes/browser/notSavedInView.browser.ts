@@ -116,6 +116,26 @@ for (const kind of kinds) {
   });
 }
 
+for (const kind of kinds) {
+  test(`the title being typed in a ${kind.what} stays put when it stops saving`, async ({ tabs }) => {
+    const { b, stop } = await openTwo(tabs, kind, 80);
+    const title = b.page.getByRole('textbox', { name: kind.what === 'note' ? 'Title' : 'Page title', exact: true });
+    await title.click();
+    await b.page.evaluate(() => window.scrollTo(0, 60));
+    const tops = await watch(title);
+
+    await stop();
+
+    await expect(b.page.getByRole('button', { name: 'Keep my version' })).toBeInViewport({ ratio: 1 });
+    await b.page.waitForTimeout(200);
+    if (kind.what === 'page') expect(await tops()).toHaveLength(1);
+    // A note's is under the tools, so it moves as far as it must.
+    const held = (await b.page.locator('.note-held').boundingBox())!;
+    const box = (await title.boundingBox())!;
+    expect(box.y >= held.y + held.height || box.y + box.height <= held.y).toBe(true);
+  });
+}
+
 for (const beside of [false, true]) {
   test(`what says a note isn't saved is in view down to its details below it${beside ? ', beside Study AI' : ''}, and clear of the last line`, async ({ tabs }) => {
     const { b, stop } = await openTwo(tabs, kinds[0]!, 80, { width: beside ? 1024 : 860, height: 720 });
