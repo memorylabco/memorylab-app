@@ -2,9 +2,12 @@ import type { Ai } from '@memorylab/agent/ai';
 
 export type WritingRequest = { context: string; selected: string; request: string };
 
+/** The quick action whose answer goes in as a bulleted list. */
+export const MAKE_A_LIST = 'Make a list';
+
 export const quickActions = [
   { label: 'Simplify', request: 'Simplify this, keeping what it means.' },
-  { label: 'Make a list', request: 'Turn this into a list, one item per line.' },
+  { label: MAKE_A_LIST, request: 'Turn this into a list, one item per line.' },
   { label: 'Fix grammar', request: 'Fix the grammar and spelling.' },
   { label: 'Expand', request: 'Expand on this with a sentence or two more.' },
 ];

@@ -1,5 +1,6 @@
 import { Extension, type Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
+import { canJoin } from '@tiptap/pm/transform';
 import { Fragment, Mark, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -58,13 +59,9 @@ export const AskSelection = Extension.create<Record<string, never>, AskStorage>(
             if (event.isComposing || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'j' || !withShortcutKey(event)) return false;
             // The browser tells the editor of a new selection in a task of its own, which this key can come before.
             view.dom.ownerDocument.dispatchEvent(new Event('selectionchange'));
-            const { selection, doc } = view.state;
-            if (!storage.onAsk || selection.empty || selection instanceof NodeSelection) return false;
-            const between = TextSelection.between(doc.resolve(selection.from), doc.resolve(selection.to));
-            const { from, to } = wholeLinks(doc, between);
-            const text = doc.textBetween(from, to, '\n');
-            if (!text.trim()) return false;
-            storage.onAsk({ from, to, text });
+            const asked = askable(view.state);
+            if (!storage.onAsk || !asked) return false;
+            storage.onAsk(asked);
             return true;
           },
         },
@@ -72,6 +69,24 @@ export const AskSelection = Extension.create<Record<string, never>, AskStorage>(
     ];
   },
 });
+
+/** The selected text ⌘J would ask about, or null where there is none. */
+export function askable({ selection, doc }: EditorState): Asked | null {
+  if (selection.empty || selection instanceof NodeSelection) return null;
+  const between = TextSelection.between(doc.resolve(selection.from), doc.resolve(selection.to));
+  const { from, to } = wholeLinks(doc, between);
+  const text = doc.textBetween(from, to, '\n');
+  return text.trim() ? { from, to, text } : null;
+}
+
+/** Asks about the selected text as ⌘J does, where the editor has `AskSelection` and text is selected. */
+export function askAboutSelection(editor: Editor): boolean {
+  const asked = askable(editor.state);
+  const onAsk = editor.storage.askSelection?.onAsk;
+  if (!asked || !onAsk) return false;
+  onAsk(asked);
+  return true;
+}
 
 /** Where the asked text now is, after any edits since. */
 export const askedRange = (state: EditorState): Range | null => key.getState(state) ?? null;
@@ -210,7 +225,7 @@ function keepWritten(pieces: Piece[]) {
  * The answer's lines, with the selection's note links, web links and formatting put back on the text of theirs the
  * answer keeps: the AI reads the selection as plain text and answers in it. Also the links it leaves out.
  */
-function carriedOver(state: EditorState, range: Range, lines: string[], base: readonly Mark[]) {
+function carriedOver(state: EditorState, range: Range, lines: string[], base: readonly Mark[], firstIntoCode = false) {
   const pieces = lines.map((line) => [{ text: line, marks: base }] as Piece[]);
   const runs = runsIn(state.doc, range, base);
   const made = ({ parts, brackets }: Run): Part[] =>
@@ -225,56 +240,107 @@ function carriedOver(state: EditorState, range: Range, lines: string[], base: re
   pieces.forEach(keepWritten);
   // The longest first, so a link's text inside a longer one's isn't taken from it.
   for (const run of [...runs].sort((a, b) => b.text.length - a.text.length)) if (!kept.has(run)) keep(run, run.text);
-  // The answer's first line goes into a code block the range starts in, which holds no links.
-  const intoCode = !!state.doc.resolve(range.from).parent.type.spec.code;
-  const lost = (run: Run) => !kept.has(run) || (intoCode && kept.get(run) === 0);
+  const lost = (run: Run) => !kept.has(run) || (firstIntoCode && kept.get(run) === 0);
   const nodes = pieces.map((line) => line.filter((piece) => piece.text).map((piece) => state.schema.text(piece.text, piece.marks)));
   return { nodes, leftOut: runs.filter((run) => lost(run) && isLink(run)).map((run) => run.text) };
 }
 
+// The answer's first line goes into a code block the range starts in, which holds no links.
+const startsInCode = (doc: ProseMirrorNode, range: Range) => !!doc.resolve(range.from).parent.type.spec.code;
+
 // A range inside one code block takes the answer as the block's text.
-const inCode = (doc: ProseMirrorNode, range: Range) => {
-  const $from = doc.resolve(range.from);
-  return !!$from.parent.type.spec.code && $from.sameParent(doc.resolve(range.to));
-};
+const inCode = (doc: ProseMirrorNode, range: Range) => startsInCode(doc, range) && doc.resolve(range.from).sameParent(doc.resolve(range.to));
 
 /** The text of each link in the range that the answer leaves out, as `applyAnswer` would put the answer in. */
-export function linksLeftOut(state: EditorState, range: Range, answer: string): string[] {
+export function linksLeftOut(state: EditorState, range: Range, answer: string, shape: Shape = 'text'): string[] {
+  if (shape === 'list') return carriedOver(state, range, listItems(answer), []).leftOut;
   if (inCode(state.doc, range)) return [];
-  return carriedOver(state, range, linesOf(answer), sharedMarks(state.doc, range)).leftOut;
+  return carriedOver(state, range, linesOf(answer), sharedMarks(state.doc, range), startsInCode(state.doc, range)).leftOut;
 }
 
 const paragraphs = (schema: Schema, lines: ProseMirrorNode[][]) =>
   Fragment.from(lines.map((line) => schema.nodes.paragraph!.create(null, line)));
 
+// A marker the AI may start each line of a list with.
+const LIST_MARKER = /^\s*(?:[-*+•]|\d{1,9}[.)])\s+/;
+
+/** The answer's lines as list items, without the markers the AI wrote. */
+export const listItems = (answer: string) =>
+  linesOf(answer)
+    .map((line) => line.replace(LIST_MARKER, '').trim())
+    .filter(Boolean);
+
+const bulletList = (state: EditorState, range: Range, answer: string) =>
+  state.schema.nodes.bulletList!.create(
+    null,
+    carriedOver(state, range, listItems(answer), []).nodes.map((item) =>
+      state.schema.nodes.listItem!.create(null, state.schema.nodes.paragraph!.create(null, item)),
+    ),
+  );
+
 /** The answer as content typed over the range would be: one line as text, several as paragraphs. */
 function answerSlice(state: EditorState, range: Range, answer: string): Slice {
   const { schema, doc } = state;
   if (inCode(doc, range)) return new Slice(Fragment.from(schema.text(answer.replace(/\r\n?/g, '\n'))), 0, 0);
-  const { nodes } = carriedOver(state, range, linesOf(answer), sharedMarks(doc, range));
+  const { nodes } = carriedOver(state, range, linesOf(answer), sharedMarks(doc, range), startsInCode(doc, range));
   if (nodes.length === 1) return new Slice(Fragment.from(nodes[0]), 0, 0);
   return new Slice(paragraphs(schema, nodes), 1, 1);
 }
 
+/**
+ * Where a list goes in over the range: from before each block the range starts at the start of, and to after each it
+ * ends at the end of, so no empty block or bare list item is left around it.
+ */
+function listPlace({ doc }: EditorState, range: Range): Range {
+  let $from = doc.resolve(range.from);
+  let $to = doc.resolve(range.to);
+  while ($from.depth > 0 && $from.parentOffset === 0) $from = doc.resolve($from.before());
+  while ($to.depth > 0 && $to.parentOffset === $to.parent.content.size) $to = doc.resolve($to.after());
+  return { from: $from.pos, to: $to.pos };
+}
+
+// Joins the list put in at `from` with a bulleted list it now touches on either side, as one list.
+function joinLists(tr: Transaction, from: number, list: ProseMirrorNode) {
+  for (const pos of [from + list.nodeSize, from]) {
+    const $pos = tr.doc.resolve(pos);
+    if ($pos.nodeBefore?.type === list.type && $pos.nodeAfter?.type === list.type && canJoin(tr.doc, pos)) tr.join(pos);
+  }
+}
+
 export type Placement = 'replace' | 'below';
+
+/** How the answer goes in: as text, or as a bulleted list of its lines. */
+export type Shape = 'text' | 'list';
 
 /**
  * Puts the answer over the range, or in paragraphs after the block it ends in, as one edit of its own: it saves and
  * undoes as typing does. `undo` takes the edit back while what it wrote is unchanged, until `forget` is called.
  */
-export function applyAnswer(editor: Editor, range: Range, answer: string, placement: Placement): { undo: () => void; forget: () => void } {
+export function applyAnswer(
+  editor: Editor,
+  range: Range,
+  answer: string,
+  placement: Placement,
+  shape: Shape = 'text',
+): { undo: () => void; forget: () => void } {
   const { state } = editor;
-  const before = placement === 'replace' ? state.doc.slice(range.from, range.to) : Slice.empty;
+  const spot = shape === 'list' && placement === 'replace' ? listPlace(state, range) : range;
+  const before = placement === 'replace' ? state.doc.slice(spot.from, spot.to) : Slice.empty;
   let tr: Transaction;
   let at: Range;
   if (placement === 'replace') {
-    const slice = answerSlice(state, range, answer);
-    tr = state.tr.replace(range.from, range.to, slice);
-    at = { from: tr.mapping.map(range.from, -1), to: tr.mapping.map(range.to, 1) };
+    const list = shape === 'list' ? bulletList(state, range, answer) : null;
+    tr = state.tr.replace(spot.from, spot.to, list ? new Slice(Fragment.from(list), 0, 0) : answerSlice(state, range, answer));
+    at = { from: tr.mapping.map(spot.from, -1), to: tr.mapping.map(spot.to, 1) };
+    if (list) {
+      const joined = tr.steps.length;
+      joinLists(tr, at.from, list);
+      at = { from: tr.mapping.slice(joined).map(at.from, -1), to: tr.mapping.slice(joined).map(at.to, 1) };
+    }
   } else {
     const $to = state.doc.resolve(range.to);
     const after = $to.after($to.depth);
-    const added = paragraphs(state.schema, carriedOver(state, range, linesOf(answer), []).nodes);
+    const added = shape === 'list' ? Fragment.from(bulletList(state, range, answer)) : paragraphs(state.schema, carriedOver(state, range, linesOf(answer), []).nodes);
     tr = state.tr.insert(after, added);
     at = { from: after, to: after + added.size };
   }
