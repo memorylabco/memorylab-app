@@ -118,7 +118,7 @@ async function turn() {
     },
     { chunks: streamed(['Still ']), hold: true },
   ]);
-  const agent = createStudyAgent({ storage: databaseStorage(db), userId: () => userId, ai: aiClient(api.fetch) });
+  const agent = createStudyAgent({ storage: databaseStorage(db), userId: () => userId, ai: aiClient(api.fetch), api: api.fetch });
   const threadId = await agent.createThread('Hermes');
 
   let review: InterruptPayload | undefined;
@@ -165,7 +165,7 @@ async function draft(db: Database, userId: string) {
     },
     { preset: 'capture-agent', chunks: streamed(['Drafted ', 'ubiquitous.']) },
   ]);
-  const agent = createStudyAgent({ storage: databaseStorage(db), userId: () => userId, ai: aiClient(api.fetch) }, { drafting: true });
+  const agent = createStudyAgent({ storage: databaseStorage(db), userId: () => userId, ai: aiClient(api.fetch), api: api.fetch }, { drafting: true });
   const threadId = await agent.createThread('Hermes drafting');
   const notesBefore = db.select().from(schema.content).all().filter((row) => row.contentType === 'note').length;
 

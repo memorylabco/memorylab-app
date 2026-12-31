@@ -1,3 +1,9 @@
+/** A note as a link names it. */
+export interface NoteRef {
+  id: string;
+  title: string;
+}
+
 const WIKI_LINK_RE = /\[\[([^\]|]+)\|([^\]]+)\]\]/g;
 const PENDING_LINK_RE = /\[\[([^\]|]+)\]\]/g;
 
