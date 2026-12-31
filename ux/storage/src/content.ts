@@ -5,7 +5,9 @@ import {
   mergedNote,
   mergedNotes,
   sameWriting,
+  searchRank,
   searchTerms,
+  searchText,
   rateNote,
   reviewDay,
   reviewDayType,
@@ -364,21 +366,31 @@ function matching(db: Database, userId: string, conditions: SQL[], best: SQL[]) 
 
 export type CardMatch = { note: ContentDocument; card: 'flashcard' | 'cloze' };
 
+/** The flashcards and clozes that hold every word of the query, best matches first, each ranked by its own text. */
 export function searchCards(db: Database, userId: string, query: string): CardMatch[] {
   const terms = searchTerms(query);
   if (!terms.phrase) return [];
-  const flashcard = columnsHoldWords(flashcardText, terms);
-  const cloze = columnsHoldWords(clozeText, terms);
+  const text = (value: string | null) => searchText(value ?? '');
   return db
-    .select({ note: content.document, flashcard: sql<number>`${flashcard}`, cloze: sql<number>`${cloze}` })
+    .select({ note: content.document, front: content.frontLower, back: content.backLower, cloze: content.clozeLower })
     .from(content)
-    .where(and(eq(content.userId, userId), eq(content.deleted, false), ...isNote, or(flashcard, cloze)))
-    .orderBy(...bestFirst(content.frontLower, [...flashcardText, ...clozeText], terms), ...latestEdited)
+    .where(
+      and(
+        eq(content.userId, userId),
+        eq(content.deleted, false),
+        ...isNote,
+        or(columnsHoldWords(flashcardText, terms), columnsHoldWords(clozeText, terms)),
+      ),
+    )
+    .orderBy(...latestEdited)
     .all()
-    .flatMap((row): CardMatch[] => [
-      ...(row.flashcard ? [{ note: row.note, card: 'flashcard' as const }] : []),
-      ...(row.cloze ? [{ note: row.note, card: 'cloze' as const }] : []),
-    ]);
+    .flatMap(({ note, front, back, cloze }) => [
+      { note, card: 'flashcard' as const, rank: searchRank(text(front), text(back), terms) },
+      { note, card: 'cloze' as const, rank: searchRank(text(cloze), '', terms) },
+    ])
+    .flatMap(({ rank, ...match }) => (rank === undefined ? [] : [{ match, rank }]))
+    .sort((a, b) => b.rank - a.rank)
+    .map(({ match }) => match);
 }
 
 /** Counts each deck's notes, as allNotes lists them. */

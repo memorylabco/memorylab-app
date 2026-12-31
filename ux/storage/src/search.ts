@@ -17,7 +17,8 @@ const word = sql`word.value`;
 /** Whether the lowered columns hold every word searched for between them. */
 export function columnsHoldWords(columns: SQLWrapper[], terms: SearchTerms): SQL {
   const texts = columns.map((column) => compared(column, terms));
-  if (terms.words.length === 1) return holdsText(texts, terms.phrase);
+  const [only, ...others] = terms.words;
+  if (others.length === 0) return holdsText(texts, only!);
   // A column can be null, and then instr is too.
   return sql`not exists (select 1 from ${wordsOf(terms)} where ${holdsText(texts, word)} is not true)`;
 }
@@ -26,7 +27,7 @@ export function columnsHoldWords(columns: SQLWrapper[], terms: SearchTerms): SQL
 export function bestFirst(title: SQLWrapper, columns: SQLWrapper[], terms: SearchTerms): SQL[] {
   const inTitle = compared(title, terms);
   const phraseInTitle = desc(contains(inTitle, terms.phrase));
-  if (terms.words.length === 1) return [phraseInTitle];
+  if (terms.phrase === terms.words[0]) return [phraseInTitle];
   const texts = columns.map((column) => compared(column, terms));
   return [
     phraseInTitle,
