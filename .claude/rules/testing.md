@@ -11,8 +11,10 @@ paths:
 - **Load the `writing-tests` skill before writing or changing a test.**
 - **Put the command and each new test's first failure in the pull request.**
 - **Put tests next to the code,** as `<name>.test.{ts,tsx}`.
-- **Run one file** with `npx vitest run --root ux/<webapp-v2|storage|core> <path>`,
-  or `npm test --workspace=ux/mobileapp -- <path>` for the phone's Jest.
+- **Run one file** with `npm test --workspace=ux/<name> -- <path>`, giving the
+  path from the workspace's folder, such as `src/auth/SignIn.test.tsx`. Don't
+  use `npx vitest` from the repository's root: it runs the root's version, not
+  the workspace's.
 - **Keep tests that need the content API in `*.api.test.ts` or
   `emulator.browser.ts`,** reading its URL from `CONTENT_API_URL`. This
   repository's CI runs neither against an API.
