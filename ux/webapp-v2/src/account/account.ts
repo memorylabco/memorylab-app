@@ -4,6 +4,7 @@ import { clearDrafts } from '../notes/drafts';
 import { clearForms } from '../notes/unsavedForms';
 import type { Storage } from '../storage/storage';
 import { clearDeckSuggestions } from '../suggestions/cache';
+import { markLeft } from './left';
 
 /** What signing out needs: this browser's storage, the signed-in user and Firebase. */
 export type Session = {
@@ -16,8 +17,12 @@ export type Session = {
 /** What the browser keeps of a user outside storage, each cleared by user id; another such store joins this list. */
 const keptOutsideStorage: ((userId: string) => void)[] = [clearDrafts, clearForms, clearDeckSuggestions];
 
-/** Clears what the browser keeps of a user outside storage, such as the editor's unsaved drafts. */
+/**
+ * Clears what the browser keeps outside storage of a user who has left it, such as the editor's unsaved drafts, and
+ * keeps nothing more of theirs until they sign in again.
+ */
 export function clearKeptOutsideStorage(userId: string) {
+  markLeft(userId);
   for (const clear of keptOutsideStorage) clear(userId);
 }
 

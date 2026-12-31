@@ -1,3 +1,4 @@
+import { hasLeft } from '../account/left';
 import { attempt, client, isOpen, locks, tab } from './drafts';
 
 /**
@@ -35,6 +36,7 @@ function dropSource(key: string) {
 }
 
 export function keepForm(userId: string, documentId: string, form: FormName, value: unknown) {
+  if (hasLeft(userId)) return;
   const key = formKey(userId, documentId, form) + tab;
   const kept: Kept = { value, at: Date.now(), client };
   const stored = attempt(() => {
