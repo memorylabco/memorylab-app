@@ -1,9 +1,10 @@
 import { createStudyAgent, databaseStorage } from '@memorylab/agent';
-import { createDocument, getDocument, updateDocument, type Database } from '@memorylab/storage';
+import { createDocument, getDocument, openDatabase, storePull, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
 
 import { openAppDatabase } from './storage/appDatabase';
+import { openDriver } from './storage/nodeDriver';
 import { acceptIdToken, network, user, type AgentRequest } from './test/fakes';
 import { configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
@@ -194,11 +195,14 @@ test('a reply that fails after the changes are made says so, and shows them made
   expect(doc('n-naps')).toMatchObject({ tags: ['rest'] });
 });
 
-/** A conversation on the web, over the same notes, that waits on the changes given. */
+/** A conversation on the web, in a database of its own, that waits on the changes given and has synced to the phone. */
 async function onTheWeb(...calls: Call[]) {
+  const webDb = openDatabase(openDriver(`web-${calls[0][0]}.db`));
+  const everything = (from: Database) => from.select().from(content).all().map((row) => ({ ...row.document, serverEtag: '"1"' }));
+  storePull(webDb, user.id, everything(db), { token: 'save-1' });
   let proposed = false;
   const web = createStudyAgent({
-    storage: databaseStorage(db),
+    storage: databaseStorage(webDb),
     userId: () => user.id,
     ai: {
       complete: async () => '',
@@ -208,10 +212,12 @@ async function onTheWeb(...calls: Call[]) {
   });
   const id = await web.createThread('From the web');
   await web.sendMessage('Tidy up', id);
+  storePull(db, user.id, [{ ...getDocument(webDb, user.id, id)!, serverEtag: '"2"' }], { token: 'save-2' });
   const applyThere = async () => {
     const review = await web.pendingQuestion(id);
     if (review?.type !== 'operation-review') throw new Error('Expected a review');
     await web.resume(id, { approvedActions: review.value.actions });
+    storePull(db, user.id, everything(webDb), { token: 'save-3' });
   };
   return { applyThere };
 }

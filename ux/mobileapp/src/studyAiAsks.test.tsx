@@ -1,8 +1,9 @@
 import { createStudyAgent, databaseStorage } from '@memorylab/agent';
-import { type Database } from '@memorylab/storage';
+import { getDocument, openDatabase, storePull, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
+import { openDriver } from './storage/nodeDriver';
 import { acceptIdToken, network, speech, user, type AgentRequest } from './test/fakes';
 import { act, configure, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { signedIn } from './test/signedIn';
@@ -116,15 +117,17 @@ test('a question still waiting shows again when its conversation is opened again
   expect(await screen.findByText(/^Heard: .*Biology/)).toBeVisible();
 });
 
-test('a question asked on the web can be answered on the phone', async () => {
+test('a question asked on the web can be answered on the phone, which has only what syncs', async () => {
+  const webDb = openDatabase(openDriver('the-web.db'));
   const web = createStudyAgent({
-    storage: databaseStorage(db),
+    storage: databaseStorage(webDb),
     userId: () => user.id,
     ai: { complete: async () => '', stream: async () => ({ content: '', toolCalls: question('Which topic?') }) },
     api: async () => new Response(null, { status: 404 }),
   });
   const id = await web.createThread('From the web');
   await web.sendMessage('Make a deck', id);
+  storePull(db, user.id, [{ ...getDocument(webDb, user.id, id)!, serverEtag: '"1"' }], { token: 'save-1' });
   model();
   await openStudyAi();
 
@@ -145,6 +148,49 @@ test('an answer half-written is there again, with its question, after Study AI i
   await press('Close');
 
   await press('New note');
+
+  expect(await screen.findByText('Which deck?')).toBeVisible();
+  expect(answerField()).toHaveDisplayValue('Cell bio');
+});
+
+test('an answer half-written to one question is not given to the next', async () => {
+  model();
+  await openStudyAi();
+  await send('Move it');
+  await screen.findByText('Which deck?');
+  await fireEvent.changeText(answerField(), 'Cell bio');
+  const reply = network.agent!;
+  network.agent = (request) => (request.messages.at(-1)!.content === 'Rename it' ? { toolCalls: question('To what?') } : reply(request));
+
+  await send('Rename it');
+
+  expect(await screen.findByText('To what?')).toBeVisible();
+  expect(answerField()).toHaveDisplayValue('');
+  await press('Close');
+  await press('New note');
+  await send('Move it');
+  expect(await screen.findByText('Which deck?')).toBeVisible();
+  expect(answerField()).toHaveDisplayValue('');
+});
+
+test('an answer half-written stays with its conversation while another is open', async () => {
+  model();
+  network.model = (preset, prompt) => (preset !== 'thread-title' ? '' : prompt.includes('Hello') ? 'A greeting' : 'Moving a note');
+  await openStudyAi();
+  await send('Hello');
+  await screen.findByText('Heard: Hello');
+  await press('Close');
+  await press('New note');
+  await send('Move it');
+  await screen.findByText('Which deck?');
+  await fireEvent.changeText(answerField(), 'Cell bio');
+
+  await press('Moving a note');
+  await fireEvent.press(await screen.findByRole('button', { name: /^A greeting,/ }));
+  await screen.findByText('Heard: Hello');
+  expect(screen.queryByLabelText('Your answer')).toBeNull();
+  await press('A greeting');
+  await fireEvent.press(await screen.findByRole('button', { name: /^Moving a note,/ }));
 
   expect(await screen.findByText('Which deck?')).toBeVisible();
   expect(answerField()).toHaveDisplayValue('Cell bio');

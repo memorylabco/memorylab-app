@@ -29,10 +29,20 @@ const stopIn = (stop: InterruptPayload | undefined): Stop | null => (stop && sto
 // What each turn of changes applied since the app opened replaced, so Undo works until it closes.
 const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo: UndoState }>();
 
-/** A thread's messages, and what it waits on. */
-async function readThread({ agent }: StudyAiSession, id: string) {
-  const [messages, stop] = await Promise.all([agent.threadHistory(id), agent.pendingQuestion(id).catch(() => undefined)]);
-  return { messages, stop: stopIn(stop) };
+/** A thread's messages, and what it waits on. An answer half-written to any question but that is forgotten. */
+async function readThread({ agent, forgetOldAnswers }: StudyAiSession, id: string) {
+  const [messages, stop] = await Promise.all([
+    agent.threadHistory(id),
+    agent.pendingQuestion(id).then(
+      (waiting) => {
+        const stop = stopIn(waiting);
+        forgetOldAnswers(id, stop?.id);
+        return stop;
+      },
+      () => null,
+    ),
+  ]);
+  return { messages, stop };
 }
 
 /**

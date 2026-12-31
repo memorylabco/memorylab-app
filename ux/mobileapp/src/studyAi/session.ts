@@ -15,6 +15,7 @@ import { randomUUID } from 'expo-crypto';
 
 import { appDatabase } from '@/storage/appDatabase';
 import { contentWritten } from '@/storage/useContent';
+import { forgetOldAnswers } from '@/writing/keptWriting';
 
 function appStorage(): AgentStorage {
   const storage = databaseStorage(appDatabase());
@@ -52,6 +53,8 @@ export function startStudyAi(userId: string, send: ApiFetch) {
       contentWritten();
       return undone;
     },
+    /** Forgets the answers half-written in a thread, but for that to the question it waits on. */
+    forgetOldAnswers: (threadId: string, questionId: string | undefined) => forgetOldAnswers(appDatabase(), userId, threadId, questionId),
     async dropThread(threadId: string) {
       await storage.write('deleteDocument', userId, threadId);
     },
