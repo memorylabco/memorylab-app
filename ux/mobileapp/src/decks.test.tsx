@@ -611,6 +611,23 @@ test('the question of deleting a deck offers archiving it instead', async () => 
   expect(getDocument(db, user.id, 'n-mito')?.topicId).toBe('d-cell');
 });
 
+test('archiving instead that fails says so and keeps the question open, and works on the next press', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await askToDelete('Cell Biology');
+  db.run(sql`create trigger full_disk before update on content when new.id = 'd-cell' begin select raise(fail, 'database or disk is full'); end`);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Archive instead' }));
+
+  expect(screen.getByText('Memory Lab couldn’t archive this deck. Nothing was changed. Try again.')).toBeVisible();
+  expect(screen.getByRole('header', { name: 'Delete “Cell Biology”?' })).toBeVisible();
+  expect(getDocument(db, user.id, 'd-cell')?.isArchived).not.toBe(true);
+  db.run(sql`drop trigger full_disk`);
+  await fireEvent.press(screen.getByRole('button', { name: 'Archive instead' }));
+  expect(getDocument(db, user.id, 'd-cell')).toMatchObject({ isArchived: true });
+  expect(screen.queryByRole('header', { name: 'Delete “Cell Biology”?' })).toBeNull();
+});
+
 test('an archived deck is deleted without an offer to archive it', async () => {
   seedLibrary();
   updateDocument(db, user.id, 'd-cell', { isArchived: true });
