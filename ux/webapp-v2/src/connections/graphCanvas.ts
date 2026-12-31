@@ -1,12 +1,20 @@
-import { graphScene, type Graph, type GraphAction, type GraphBody, type GraphPlace, type GraphScene, type Point } from '@memorylab/core';
+import {
+  graphScene,
+  placeNames,
+  type Graph,
+  type GraphAction,
+  type GraphBody,
+  type GraphPlace,
+  type GraphScene,
+  type Point,
+} from '@memorylab/core';
 
 type Palette = { edge: string; ink: string; card: string; plain: string; unwritten: string; font: string };
 
-// Labels fade in between these zooms, so a large graph reads as its shape first.
-const labelsFrom = 1.5;
-const labelsFull = 3;
-
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+// Below this zoom only the marked notes are named, so a large graph reads as its shape first.
+const namesFrom = 1;
+const nameWidth = 180;
+const namePadding = 6;
 
 function palette(element: Element): Palette {
   const style = getComputedStyle(element);
@@ -39,11 +47,16 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
   let colours = palette(canvas);
   let size = { width: 0, height: 0 };
   let frame = 0;
+  // Each title as it is written, by its weight, so its width is measured once.
+  const written = new Map<string, { text: string; width: number }>();
+  let named = new Set<string>();
+  const nameFont = (weight: number) => `${weight} 12px ${colours.font}`;
   const scene = graphScene({ onChange: schedule, now: () => performance.now(), place });
 
   function draw() {
     if (!context || size.width === 0) return;
     const ratio = window.devicePixelRatio || 1;
+    context.globalAlpha = 1;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, size.width, size.height);
     if (!scene.viewed) return;
@@ -99,29 +112,67 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
     }
 
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    const shown = clamp((k - labelsFrom) / (labelsFull - labelsFrom), 0, 1);
-    for (const body of bodies) {
-      const labelled = body === active || ends.has(body);
-      if (!labelled && shown === 0) continue;
-      const left = x + body.x * k;
-      const top = y + (body.y + body.radius) * k + 6;
-      if (left < -100 || left > size.width + 100 || top < -20 || top > size.height + 20) continue;
-      context.font = `${labelled ? 800 : 600} 12px ${colours.font}`;
-      const text = shortened(context, body.node.title, 180);
-      const width = context.measureText(text).width + 12;
-      context.globalAlpha = labelled ? 1 : shown * (near.size > 0 && !near.has(body) ? 0.55 : 1);
-      context.fillStyle = colours.card;
-      context.globalAlpha *= 0.9;
-      context.beginPath();
-      context.roundRect(left - width / 2, top, width, 18, 6);
-      context.fill();
-      context.globalAlpha /= 0.9;
-      context.fillStyle = colours.ink;
-      context.fillText(text, left, top + 9);
+    drawNames((body) => body === active || ends.has(body));
+  }
+
+  function nameOf(title: string, weight: number) {
+    const key = `${weight} ${title}`;
+    let name = written.get(key);
+    if (!name) {
+      context!.font = nameFont(weight);
+      const text = shortened(context!, title, nameWidth);
+      name = { text, width: context!.measureText(text).width + namePadding * 2 };
+      written.set(key, name);
     }
-    context.globalAlpha = 1;
+    return name;
+  }
+
+  function drawNames(marked: (body: GraphBody) => boolean) {
+    const { near, settling } = scene;
+    const { x, y, k } = scene.view;
+    // While notes move, no more names appear, or they would flicker as the notes pass each other.
+    const shows = (body: GraphBody) => marked(body) || (k >= namesFrom && (!settling || named.has(body.id)));
+    if (!scene.bodies.some(shows)) return named.clear();
+    const inView = scene.bodies
+      .map((body) => ({ body, x: x + body.x * k, y: y + body.y * k, radius: body.radius * k }))
+      .filter(({ x, y, radius }) => {
+        const reach = radius + 10;
+        return x > -reach && x < size.width + reach && y > -reach && y < size.height + reach;
+      })
+      .sort((a, b) => b.body.radius - a.body.radius);
+    const { left: canvasLeft, top: canvasTop } = canvas.getBoundingClientRect();
+    const covered = [...canvas.parentElement!.querySelectorAll('[data-over-graph]')].map((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left: left - canvasLeft, right: right - canvasLeft, top: top - canvasTop, bottom: bottom - canvasTop };
+    });
+    const weightOf = (body: GraphBody) => (marked(body) ? 800 : 600);
+    const placed = placeNames(
+      inView.map(({ body, ...at }) => ({
+        ...at,
+        id: body.id,
+        width: shows(body) ? nameOf(body.node.title, weightOf(body)).width : undefined,
+        must: marked(body),
+      })),
+      size,
+      covered,
+    );
+    named = new Set(placed.map(({ id }) => id));
+
+    const bodies = new Map(inView.map(({ body }) => [body.id, body]));
+    context!.textAlign = 'center';
+    context!.textBaseline = 'middle';
+    for (const { id, left, top, width, height } of placed) {
+      const body = bodies.get(id)!;
+      const { text } = nameOf(body.node.title, weightOf(body));
+      context!.font = nameFont(weightOf(body));
+      context!.globalAlpha = near.size > 0 && !near.has(body) && !marked(body) ? 0.55 : 1;
+      context!.fillStyle = colours.card;
+      context!.beginPath();
+      context!.roundRect(left, top, width, height, 6);
+      context!.fill();
+      context!.fillStyle = colours.ink;
+      context!.fillText(text, left + width / 2, top + height / 2);
+    }
   }
 
   function step(time: number) {
@@ -182,6 +233,13 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
   });
   themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
+  // jsdom has no fonts. Names measured before the font loaded have the width of the one that stood in for it.
+  const onFonts = () => {
+    written.clear();
+    schedule();
+  };
+  document.fonts?.addEventListener('loadingdone', onFonts);
+
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
@@ -201,6 +259,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
       if (frame) cancelAnimationFrame(frame);
       resized.disconnect();
       themed.disconnect();
+      document.fonts?.removeEventListener('loadingdone', onFonts);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);

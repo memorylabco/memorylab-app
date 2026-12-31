@@ -1,7 +1,5 @@
-import { searchRanges, type ContentDocument } from '@memorylab/core';
+import { plainText, searchRanges, type ContentDocument } from '@memorylab/core';
 import { archivedDecks, decks, type Database } from '@memorylab/storage';
-
-import { plainText } from './plainText';
 
 export const ungrouped = 'Ungrouped';
 

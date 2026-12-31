@@ -82,6 +82,65 @@ describe("Home's revision", () => {
   });
 });
 
+describe("Home's revision for an account with nothing to revise yet", () => {
+  it('asks for a first note, and opens New note', async () => {
+    home.deck('cells', 'Cells');
+
+    const { path } = await home.openHome();
+
+    const revision = region('Today’s revision');
+    expect(revision).toHaveTextContent('Write your first note');
+    expect(revision).not.toHaveTextContent(/caught up|0 notes|revise today/i);
+    await userEvent.click(within(revision).getByRole('link', { name: 'Write a note' }));
+    expect(path()).toBe('/notes/new');
+  });
+
+  it.each([
+    ['tomorrow', [at(27, 8), at(27, 20), at(29)], 'Your first notes are due tomorrow'],
+    ['later this week', [at(29), at(30)], 'Your first note is due on Sunday'],
+    ['in a week or more', [new Date(2026, 11, 20, 9)], 'Your first note is due on 20 December'],
+    ['next year', [new Date(2027, 0, 5, 9)], 'Your first note is due on 5 January 2027'],
+  ])('says when the first notes are due, when that is %s, in place of asking to revise today', async (_when, dates, said) => {
+    dates.forEach((date, n) => home.note(`n${n}`, due(date, 0)));
+
+    await home.openHome();
+
+    const revision = region('Today’s revision');
+    expect(revision).toHaveTextContent(said);
+    expect(revision).not.toHaveTextContent('Revise today');
+  });
+
+  it('says when the next notes are due once a streak has ended', async () => {
+    home.note('n1', due(at(20)));
+    rate('n1', 'Easy', at(20));
+    updateDocument(home.db, home.userId, 'n1', due(at(27)));
+
+    await home.openHome();
+
+    expect(region('Today’s revision')).toHaveTextContent('Your next note is due tomorrow');
+  });
+
+  it('promises no date when no note is in revision', async () => {
+    home.deck('old', 'Old course', { isArchived: true });
+    home.note('stopped', { reviewData: { repetitions: 0 } });
+    home.note('paused', { topicId: 'old', ...due(at(27)) });
+
+    await home.openHome();
+
+    const revision = region('Today’s revision');
+    expect(revision).toHaveTextContent('No notes are coming up');
+    expect(revision).not.toHaveTextContent(/revise today to/i);
+  });
+
+  it('asks to revise today when a first note is due', async () => {
+    home.note('n1', due(at(26, 8), 0));
+
+    await home.openHome();
+
+    expect(region('Today’s revision')).toHaveTextContent('Revise today to start a streak');
+  });
+});
+
 describe("Home's due decks", () => {
   it('counts the decks with notes due, not notes outside a deck', async () => {
     home.deck('cells', 'Cells');

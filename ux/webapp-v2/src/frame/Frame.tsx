@@ -4,9 +4,10 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 import { NewDeck } from '../decks/NewDeck';
 import { QuizProvider } from '../quiz/QuizProvider';
 import { SearchDialog } from '../search/SearchDialog';
-import { crumbsFor } from './crumbs';
+import { crumbsFor, kindOf } from './crumbs';
 import type { FrameData } from './frameData';
 import { usePlace } from './place';
+import { useKindTitle } from './screenTitle';
 import { useFrameShortcuts } from './shortcuts';
 import { Sidebar } from './Sidebar';
 import { StudyAiBoundary } from './StudyAiBoundary';
@@ -56,6 +57,7 @@ type FrameDialog = 'search' | 'new-deck';
 
 export function Frame({ data }: { data: FrameData }) {
   const place = usePlace();
+  useKindTitle(kindOf(place));
   const navigate = useNavigate();
   const [hidden, setHidden] = useState(storedHidden);
   const [dialog, setDialog] = useState<FrameDialog | null>(null);

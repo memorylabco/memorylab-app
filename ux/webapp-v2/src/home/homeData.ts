@@ -106,6 +106,8 @@ export type UpNextDeck = { id: string; title: string; color?: string; meta: stri
 export type Bar = { day: string; letter: string; count: number; today: boolean; future: boolean };
 export type Buckets = { new: number; learning: number; young: number; mature: number };
 export type RecentNote = { id: string; title: string; color?: string; deck: string; kinds: string; when: string };
+/** The local day the soonest of the notes not yet due come up, and how many do then. */
+export type NextDue = { count: number; when: string };
 export type HardNote = { id: string; title: string; deck: string; rating: ReviewRating };
 
 export type Home = {
@@ -116,7 +118,8 @@ export type Home = {
   dueSlices: DueSlice[];
   revisedToday: number;
   dueTomorrow: number;
-  streak: { days: number; reviewedToday: boolean; twoWeeks: StreakDay[] };
+  nextDue?: NextDue;
+  streak: { days: number; reviewedToday: boolean; everReviewed: boolean; twoWeeks: StreakDay[] };
   week: { range: string; captured: number; revised: number; bars: Bar[] };
   upNext: UpNextDeck[];
   ungrouped: number;
@@ -233,7 +236,27 @@ function streak(sources: HomeSources): Home['streak'] {
       label: `${weekdays[on.getDay()]} ${on.getDate()} ${months[on.getMonth()]}`,
     };
   });
-  return { days: reviewStreak(reviewDates, now), reviewedToday: reviewDates.includes(today), twoWeeks };
+  return { days: reviewStreak(reviewDates, now), reviewedToday: reviewDates.includes(today), everReviewed: reviewDates.length > 0, twoWeeks };
+}
+
+function dueOn(days: number, now: Date): string {
+  if (days === 1) return 'tomorrow';
+  const on = addDays(now, days);
+  if (days < 7) return `on ${weekdays[on.getDay()]}`;
+  const date = `on ${on.getDate()} ${months[on.getMonth()]}`;
+  return on.getFullYear() === now.getFullYear() ? date : `${date} ${on.getFullYear()}`;
+}
+
+function nextDue({ now, notes, archivedDecks }: HomeSources): NextDue | undefined {
+  const paused = new Set<unknown>(archivedDecks.map((deck) => deck.id));
+  const days = notes.flatMap((note) => {
+    const next = paused.has(note.topicId) ? undefined : nextReview(note);
+    const ahead = next ? localDaysBetween(now, next) : 0;
+    return ahead > 0 ? [ahead] : [];
+  });
+  if (days.length === 0) return undefined;
+  const soonest = days.reduce((least, ahead) => Math.min(least, ahead));
+  return { count: days.filter((ahead) => ahead === soonest).length, when: dueOn(soonest, now) };
 }
 
 export function whenCaptured(createdAt: unknown, now: Date): string {
@@ -300,6 +323,7 @@ export function readHome(sources: HomeSources): Home {
       const next = nextReview(note);
       return next !== undefined && localDaysBetween(now, next) === 1;
     }).length,
+    nextDue: nextDue(sources),
     streak: streak(sources),
     week: week(sources),
     upNext: upNext(sources, paths, notesByDeck),

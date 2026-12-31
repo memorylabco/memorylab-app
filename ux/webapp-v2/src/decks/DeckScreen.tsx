@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { Gone } from '../components/Gone';
 import { PlusIcon, SearchIcon } from '../components/icons';
 import { Tabs } from '../components/Tabs';
+import { useScreenTitle } from '../frame/screenTitle';
 import { useVisitState } from '../frame/visits';
 import { QuizMe } from '../notes/details/QuizMe';
 import { useToday } from '../revision/useToday';
@@ -39,6 +40,7 @@ function Deck({ userId, deckId }: { userId: string; deckId: string }) {
   if (read && read.state !== 'missing' && read.state !== 'deleted') lastOpen.current = read;
   // Deleted here, the deck and its delete dialog stay until the screen leaves for All notes.
   const deck = deleting && read?.state === 'deleted' && lastOpen.current ? lastOpen.current : read;
+  useScreenTitle(deck && ('title' in deck ? deckTitle(deck.title) : 'Deck'));
 
   if (!deck) return <div className="deck">{query.error && <ReadFailed error={query.error} stale={false} />}</div>;
   if (deck.state === 'missing' || deck.state === 'deleted') return <Gone what="deck" deleted={deck.state === 'deleted'} />;
