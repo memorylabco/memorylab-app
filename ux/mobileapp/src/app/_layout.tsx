@@ -10,6 +10,7 @@ import { Platform, useColorScheme, View } from 'react-native';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
 import { Text } from '@/components/Text';
+import { Message } from '@/components/Message';
 import { useOnboardingCompleted } from '@/onboarding/useOnboardingCompleted';
 import { DailyReminders } from '@/reminders/dailyReminder';
 import { ReminderOfferProvider, useOfferedIn, useReminderOfferStore } from '@/reminders/reminderOffered';
@@ -141,6 +142,7 @@ function Routes() {
           </Stack.Protected>
         </Stack>
         {status === 'signedIn' && <ContentSync />}
+        {status === 'signedIn' && <Message />}
         <DailyReminders />
       </ThemeProvider>
     </ReminderOfferProvider>

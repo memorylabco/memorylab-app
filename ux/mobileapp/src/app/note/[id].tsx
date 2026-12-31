@@ -8,6 +8,7 @@ import { draftOf } from '@/capture/draft';
 import { NoteForm } from '@/capture/NoteForm';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
+import { sayArchived } from '@/components/Message';
 import { Text } from '@/components/Text';
 import { deckOf, restoredTo } from '@/decks/ArchivedNotes';
 import { ArchivedNotice } from '@/notes/ArchivedNotice';
@@ -134,6 +135,7 @@ export default function NoteScreen() {
               onArchived={(archive) => {
                 if (!archive) return restore('actions');
                 write((db, userId) => archiveNote(db, userId, id));
+                sayArchived(titleOf(last.note), () => write((db, userId) => restoreNote(db, userId, id)));
                 close();
               }}
               onDelete={() => {
