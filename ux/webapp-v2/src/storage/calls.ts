@@ -38,6 +38,7 @@ import {
   notesByDeck,
   notesDueToday,
   notesDueWithin,
+  notesFromPage,
   notesWithIds,
   onboardingCompleted,
   onboardingMode,
@@ -79,7 +80,7 @@ import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck }
 import { frameContent } from '../frame/frameContent';
 import { noteState } from '../notes/noteState';
 import { saveNoteText } from '../notes/noteText';
-import { notesFromPage, saveExtractedNotes } from '../pages/extract/extractStore';
+import { saveExtractedNotes } from '../pages/extract/extractStore';
 import { archivePage, deletePage, movePage, pageFamily, restorePages, savePageText, unarchivePage } from '../pages/pageStore';
 import { saveCardFields } from '../revision/cardFields';
 import { search } from '../search/searchContent';

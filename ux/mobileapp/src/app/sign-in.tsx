@@ -1,7 +1,8 @@
 import { Link, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { useAuth } from '../auth/AuthProvider';
 import { failureMessages, signInFailure, type SignInFailure } from '../auth/failure';
 import { AppleIcon, GoogleIcon, Logo, MailIcon } from '../auth/icons';

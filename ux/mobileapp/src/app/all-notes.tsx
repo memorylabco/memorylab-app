@@ -2,7 +2,7 @@ import { editedAtOf, type ContentDocument } from '@memorylab/core';
 import { allNotes, tags, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { placeOf } from '@/components/cardRow';
@@ -10,6 +10,7 @@ import { Chip } from '@/components/Chip';
 import { goBack } from '@/components/goBack';
 import { BackIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/components/icons';
 import { NoteRow, type NoteRowData } from '@/components/NoteRow';
+import { Text } from '@/components/Text';
 import { cardsLabel, deckTitle, deckTitles, editedLabel, snippet, textOf, titleOf } from '@/notes/notes';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -208,6 +209,7 @@ const styles = StyleSheet.create({
   },
   titleRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
@@ -224,6 +226,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   sortText: {
+    flexShrink: 1,
     fontFamily: fonts.bodySemiBold,
     fontSize: 14,
   },
@@ -240,6 +243,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   menuText: {
+    flexShrink: 1,
     fontFamily: fonts.body,
     fontSize: 15,
   },

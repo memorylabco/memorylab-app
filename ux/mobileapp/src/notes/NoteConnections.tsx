@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { PillButton } from '@/capture/parts';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CloseIcon, TrashIcon } from '@/components/icons';
 import { connectionSentence } from '@memorylab/core';
 import { listedConnections, removeConnection, type Database, type ListedConnection } from '@memorylab/storage';
+import { Text } from '@/components/Text';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 

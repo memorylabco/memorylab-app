@@ -1,6 +1,7 @@
 import { withoutBegun } from '@memorylab/core/formulas';
-import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { readCloze, readMarkdown, type Blanks, type Block } from './read';
 import { besideLine, Runs } from './Runs';
@@ -25,7 +26,7 @@ export function Cloze({ text, style, blanks }: { text: string; style?: StyleProp
   return <Blocks blocks={readCloze(text, blanks)} style={style} />;
 }
 
-function Blocks({ blocks, style }: { blocks: Block[]; style?: StyleProp<TextStyle> }) {
+export function Blocks({ blocks, style }: { blocks: Block[]; style?: StyleProp<TextStyle> }) {
   const colors = useColors();
   return (
     <View style={styles.blocks}>

@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { barText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import { fonts, useColors } from '@/theme';
@@ -71,11 +73,11 @@ export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { borderColor: colors.border }]}>
-        <PillButton label="Cancel" variant="outline" onPress={() => unsaved.close(onCancel)} />
-        <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+        <PillButton {...barText} label="Cancel" variant="outline" onPress={() => unsaved.close(onCancel)} />
+        <Text {...barText} accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
           Edit note
         </Text>
-        <PillButton label="Save" disabled={content.trim() === '' || dictation.listening || saving} onPress={save} />
+        <PillButton {...barText} label="Save" disabled={content.trim() === '' || dictation.listening || saving} onPress={save} />
       </View>
       <View style={styles.body}>
         {changedFields(draft, initial).some((field) => opened.clashes.includes(field)) && <ChangedElsewhere />}

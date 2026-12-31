@@ -42,6 +42,26 @@
   flex-grow: 1;
 }
 
+/* The status and the buttons wrap under the toolbar together, and stay at the right. */
+.note-tools-end {
+  min-width: 0;
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-10);
+}
+
+.note-actions {
+  display: flex;
+  gap: var(--space-10);
+}
+
+.note-actions:empty {
+  display: none;
+}
+
 .note-status {
   font-size: var(--text-13);
   color: var(--color-secondary);

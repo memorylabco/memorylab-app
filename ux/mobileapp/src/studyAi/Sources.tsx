@@ -3,17 +3,18 @@ import { FIRST_SOURCES, readNotice } from '@memorylab/agent/sources';
 import { deckColor } from '@memorylab/core';
 import { getDocument, type Database } from '@memorylab/storage';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
 type Props = {
   answer: Extract<Message, { role: 'assistant' }>;
-  onOpen(noteId: string): void;
+  onOpen(source: ReadSource): void;
 };
 
-/** A source as it is now, with `opens` false once it is deleted, and for a page, which has no screen here. */
+/** A source as it is now, which nothing opens once it is deleted. */
 function sourceNow(db: Database, userId: string, { id, title, page }: ReadSource) {
   const doc = getDocument(db, userId, id);
   const there = doc?.contentType === (page ? 'page' : 'note');
@@ -21,12 +22,13 @@ function sourceNow(db: Database, userId: string, { id, title, page }: ReadSource
   return {
     id,
     title: String((there ? doc?.title : title) ?? '').trim() || 'Untitled',
-    opens: there && !page,
+    page,
+    there,
     color: deck?.contentType === 'deck' ? deckColor(deck) : undefined,
   };
 }
 
-/** The notes and pages the answer was given to read, each of which opens its note, or that it read none. */
+/** The notes and pages the answer was given to read, each of which opens it, or that it read none. */
 export function Sources({ answer, onOpen }: Props) {
   const colors = useColors();
   const [all, setAll] = useState(false);
@@ -41,16 +43,16 @@ export function Sources({ answer, onOpen }: Props) {
       <Text style={[styles.notice, { color: colors.secondary }]}>{readNotice(answer)}</Text>
       {sources.length > 0 && (
         <View style={styles.chips}>
-          {shown.map(({ id, title, opens, color }) =>
-            opens ? (
+          {shown.map(({ id, title, page, there, color }) =>
+            there ? (
               <Pressable
                 key={id}
                 accessibilityRole="link"
                 accessibilityLabel={title}
-                onPress={() => onOpen(id)}
+                onPress={() => onOpen({ id, title, ...(page ? { page } : {}) })}
                 style={chip}
               >
-                <View style={[styles.swatch, { backgroundColor: color ?? colors.border }]} />
+                {!page && <View style={[styles.swatch, { backgroundColor: color ?? colors.border }]} />}
                 <Text style={label}>{title}</Text>
               </Pressable>
             ) : (

@@ -5,13 +5,13 @@ import { PillButton } from '@/capture/parts';
 import { useConnectivity } from '@/capture/useConnectivity';
 
 type Props = {
-  /** The note or deck it is on, which Study AI then reads. */
-  over: { note: string } | { deck: string };
+  /** What it is on, which Study AI then reads. */
+  over: { note: string } | { deck: string } | { page: string };
   /** Called before Study AI opens over the screen. */
   beforeOpen?(): void;
 };
 
-/** Opens Study AI over a note or a deck, to ask about it. */
+/** Opens Study AI over a note, a deck or a page, to ask about it. */
 export function StudyAiButton({ over, beforeOpen }: Props) {
   const router = useRouter();
   const offline = useConnectivity() === 'offline';

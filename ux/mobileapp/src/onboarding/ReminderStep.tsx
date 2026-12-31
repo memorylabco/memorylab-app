@@ -1,9 +1,10 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useCallback, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Svg from 'react-native-svg';
 
 import { logoPaths } from '@/components/icons';
+import { Text } from '@/components/Text';
 import { Heading, Hint, PrimaryButton, SecondaryButton, Step } from '@/onboarding/ui';
 import { defaultReminder, formatReminderTime, turnReminderOn, type ReminderTime } from '@/reminders/dailyReminder';
 import { useMarkReminderOffered } from '@/reminders/reminderOffered';
@@ -137,14 +138,14 @@ export function ReminderStep({ time, onPickTime, step, of, onBack, onAnswer }: P
 
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
-  row: { minHeight: 52, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  row: { minHeight: 52, paddingHorizontal: 14, paddingVertical: 8, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between' },
   rowLabel: { fontFamily: fonts.bodySemiBold, fontSize: 15 },
   rowValue: { fontFamily: fonts.body, fontSize: 15 },
   notification: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 20 },
   // The app's icon, which is the same in light and dark.
   appIcon: { width: 36, height: 36, borderRadius: 9, backgroundColor: '#FBA73B', alignItems: 'center', justifyContent: 'center' },
   notificationText: { flex: 1 },
-  notificationTop: { flexDirection: 'row', justifyContent: 'space-between' },
+  notificationTop: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   appName: { fontFamily: fonts.bodyBold, fontSize: 14, lineHeight: 19 },
   notificationTime: { fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
   notificationBody: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19 },

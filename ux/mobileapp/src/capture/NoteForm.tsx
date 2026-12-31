@@ -1,11 +1,14 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
+import { barText, stacked, useLargeText } from '@/components/largeText';
+import { Notices } from '@/components/Notices';
+import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import { fileNewNote, nothingSettled, type NewNoteFiling, type NoteText, type SettledFiling } from '@memorylab/core';
@@ -40,6 +43,9 @@ import { DictationBar, PillButton } from './parts';
 import { useAiGate, useAskOnPause, type Left } from './useAskOnPause';
 import { useCardDictation } from './useDictation';
 import { useLinkSuggestions } from './useLinkSuggestions';
+
+// A deck's name shares its line with a swatch and an arrow, so it grows less than other text.
+const deckText = { maxFontSizeMultiplier: 2.5 };
 
 export type DeckOption = { id: string; title: string; color?: string };
 
@@ -140,6 +146,7 @@ export function NoteForm({
   suggestions = false,
 }: Props) {
   const colors = useColors();
+  const large = useLargeText();
   const auth = useAuth();
   const write = useWrite();
   const editor = useRef<NoteEditorHandle>(null);
@@ -331,22 +338,25 @@ export function NoteForm({
             >
               <CloseIcon color={colors.ink} />
             </Pressable>
-            <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+            <Text {...barText} accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
               {heading}
             </Text>
-            <PillButton label="Save" disabled={saveDisabled || !canSave(draft) || dictation.listening || saving} onPress={save} />
+            <PillButton {...barText} label="Save" disabled={saveDisabled || !canSave(draft) || dictation.listening || saving} onPress={save} />
           </View>
           {gate.offline && (
-            <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: colors.chip }]}>
-              <OfflineIcon color={colors.ink} />
-              <Text style={[styles.offlineText, { color: colors.ink }]}>
-                <Text style={styles.offlineLead}>Offline.</Text> AI suggestions are off. Your note saves on this phone and syncs
-                when you’re back online.
-              </Text>
-            </View>
+            <Notices>
+              <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: colors.chip }]}>
+                <OfflineIcon color={colors.ink} />
+                <Text {...barText} style={[styles.offlineText, { color: colors.ink }]}>
+                  <Text style={styles.offlineLead}>Offline.</Text> AI suggestions are off. Your note saves on this phone and syncs
+                  when you’re back online.
+                </Text>
+              </View>
+            </Notices>
           )}
 
           <ScrollView
+            style={styles.screen}
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
@@ -368,7 +378,9 @@ export function NoteForm({
                 onPress={() => setPickingDeck((open) => !open)}
               >
                 <View style={[styles.swatch, { backgroundColor: deck?.color ?? colors.border }]} />
-                <Text style={[styles.chipText, { color: colors.ink }]}>{deck?.title ?? 'Ungrouped'}</Text>
+                <Text {...deckText} style={[styles.chipText, { color: colors.ink }]}>
+                  {deck?.title ?? 'Ungrouped'}
+                </Text>
                 <Chevron color={colors.ink} />
               </PillButton>
             </View>
@@ -396,7 +408,9 @@ export function NoteForm({
                     style={styles.deckOption}
                   >
                     <View style={[styles.swatch, { backgroundColor: option.color ?? colors.border }]} />
-                    <Text style={[styles.chipText, { color: colors.ink }]}>{option.title}</Text>
+                    <Text {...deckText} style={[styles.chipText, { color: colors.ink }]}>
+                      {option.title}
+                    </Text>
                   </Pressable>
                 ))}
               </View>
@@ -430,7 +444,9 @@ export function NoteForm({
                       }}
                       style={styles.removeTag}
                     >
-                      <Text style={[styles.chipText, { color: colors.secondary }]}>×</Text>
+                      <Text {...barText} style={[styles.chipText, { color: colors.secondary }]}>
+                        ×
+                      </Text>
                     </Pressable>
                   </View>
                 ))}
@@ -521,7 +537,7 @@ export function NoteForm({
                     accessibilityLabel={kind === 'flashcard' ? 'Add flashcard' : 'Add cloze'}
                     variant="outline"
                     onPress={() => setCard(kind)}
-                    style={styles.addCard}
+                    style={[styles.addCard, large && styles.wholeRow]}
                   />
                 ))}
               </View>
@@ -582,9 +598,10 @@ function AskToFile({
   onDecline(): void;
 }) {
   const colors = useColors();
+  const large = useLargeText();
   return (
-    <View style={[styles.ask, { borderColor: colors.link, backgroundColor: colors.accentTint }]}>
-      <Text style={[styles.askText, { color: colors.ink }]}>{question}</Text>
+    <View style={[styles.ask, large && [stacked, styles.stackedAsk], { borderColor: colors.link, backgroundColor: colors.accentTint }]}>
+      <Text style={[styles.askText, !large && styles.grow, { color: colors.ink }]}>{question}</Text>
       <PillButton label="Not now" accessibilityLabel={declineLabel} variant="plain" onPress={onDecline} style={styles.askButton} />
       <PillButton label="Add" accessibilityLabel={addLabel} onPress={onAdd} style={styles.askButton} />
     </View>
@@ -593,15 +610,16 @@ function AskToFile({
 
 function CardRow({ kind, text, onPress }: { kind: string; text: string; onPress(): void }) {
   const colors = useColors();
+  const large = useLargeText();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Edit ${kind.toLowerCase()}`}
       onPress={onPress}
-      style={[styles.cardRow, { borderColor: colors.border, backgroundColor: colors.card }]}
+      style={[styles.cardRow, large && stacked, { borderColor: colors.border, backgroundColor: colors.card }]}
     >
       <Text style={[styles.cardKind, { color: colors.onAccentTint, backgroundColor: colors.accentTint }]}>{kind}</Text>
-      <Text numberOfLines={1} style={[styles.cardText, { color: colors.ink }]}>
+      <Text numberOfLines={1} style={[styles.cardText, !large && styles.grow, { color: colors.ink }]}>
         {text}
       </Text>
     </Pressable>
@@ -638,6 +656,9 @@ function Chevron({ color }: { color: string }) {
 
 const styles = StyleSheet.create({
   screen: {
+    flex: 1,
+  },
+  grow: {
     flex: 1,
   },
   header: {
@@ -684,7 +705,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   linked: {
-    height: 32,
+    alignSelf: 'flex-start',
+    minHeight: 32,
+    paddingVertical: 4,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -706,8 +729,11 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderStyle: 'dashed',
   },
+  stackedAsk: {
+    paddingRight: 14,
+    paddingVertical: 10,
+  },
   askText: {
-    flex: 1,
     fontFamily: fonts.bodySemiBold,
     fontSize: 14,
   },
@@ -728,7 +754,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   deckLabel: {
-    width: 44,
+    minWidth: 44,
   },
   deckList: {
     borderWidth: StyleSheet.hairlineWidth,
@@ -770,11 +796,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chipText: {
+    flexShrink: 1,
     fontFamily: fonts.bodySemiBold,
     fontSize: 14,
   },
   tag: {
-    height: 32,
+    alignSelf: 'flex-start',
+    minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 10,
@@ -788,7 +816,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tagInput: {
-    height: 40,
+    minHeight: 40,
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 12,
@@ -814,9 +842,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   cardText: {
-    flex: 1,
     fontFamily: fonts.body,
     fontSize: 14,
+  },
+  wholeRow: {
+    flexBasis: '100%',
   },
   addCard: {
     flex: 1,

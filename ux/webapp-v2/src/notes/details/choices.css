@@ -10,11 +10,31 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
+  flex-grow: 1;
   min-width: 0;
 }
 
+.note-deck-text {
+  min-width: 0;
+  flex-grow: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-8);
+}
+
+.note-deck-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Beside the deck's name where that leaves it some room, and on the line below otherwise. */
 .note-deck-path {
-  margin-left: auto;
+  flex: 1 1 5em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--text-12);
   color: var(--color-secondary);
 }

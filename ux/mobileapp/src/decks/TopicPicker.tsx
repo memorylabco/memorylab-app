@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DashIcon, FolderIcon, PlusIcon, SearchIcon } from '@/components/icons';
+import { barText, stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -19,6 +21,7 @@ type Props = {
 
 export function TopicPicker({ current, deck, onPick, onCancel }: Props) {
   const colors = useColors();
+  const large = useLargeText();
   const write = useWrite();
   const choices = useContent(readTopicChoices);
   const [picked, setPicked] = useState(current);
@@ -55,9 +58,9 @@ export function TopicPicker({ current, deck, onPick, onCancel }: Props) {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
         <View style={[styles.header, { backgroundColor: colors.card, borderBottomColor: colors.divider }]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onCancel} style={styles.headerSide}>
-            <Text style={[styles.cancel, { color: colors.ink }]}>Cancel</Text>
+            <Text {...barText} style={[styles.cancel, { color: colors.ink }]}>Cancel</Text>
           </Pressable>
-          <Text accessibilityRole="header" style={[styles.headerTitle, { color: colors.ink }]}>
+          <Text {...barText} accessibilityRole="header" style={[styles.headerTitle, { color: colors.ink }]}>
             {deck ? 'Move to topic' : 'Topic'}
           </Text>
           <View style={styles.headerSide} />
@@ -65,7 +68,7 @@ export function TopicPicker({ current, deck, onPick, onCancel }: Props) {
 
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {deck && (
-            <View style={styles.deck}>
+            <View style={[styles.deck, large && stacked]}>
               <Swatch color={deck.color} size={40} radius={12} />
               <View style={styles.deckText}>
                 <Text style={[styles.deckTitle, { color: colors.ink }]}>{deck.title}</Text>
@@ -113,7 +116,8 @@ export function TopicPicker({ current, deck, onPick, onCancel }: Props) {
                   ]}
                 >
                   <View style={{ width: (choice?.depth ?? 0) * 20 }} />
-                  {choice ? <FolderIcon color={colors.secondary} size={18} /> : <DashIcon color={colors.secondary} size={18} />}
+                  {!large &&
+                    (choice ? <FolderIcon color={colors.secondary} size={18} /> : <DashIcon color={colors.secondary} size={18} />)}
                   <View style={styles.rowText}>
                     <Text style={[styles.rowTitle, { color: colors.ink }]}>{choice?.title ?? 'No topic'}</Text>
                     <Text style={[styles.meta, { color: colors.secondary }]}>
@@ -148,6 +152,7 @@ export function TopicPicker({ current, deck, onPick, onCancel }: Props) {
             label={confirm.label}
             variant="accent"
             disabled={confirm.disabled}
+            pinned
             onPress={() => onPick(picked)}
             style={styles.confirm}
           />
@@ -193,6 +198,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   deckText: {
+    flexShrink: 1,
     gap: 1,
   },
   deckTitle: {
@@ -204,7 +210,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   search: {
-    height: 44,
+    minHeight: 44,
+    paddingVertical: 4,
     borderRadius: 14,
     borderWidth: 1,
     flexDirection: 'row',
@@ -261,6 +268,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
   },
   newTopicLabel: {
+    flexShrink: 1,
     fontFamily: fonts.bodyBold,
     fontSize: 15,
   },
@@ -271,7 +279,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
   },
   confirm: {
-    height: 56,
+    minHeight: 56,
     borderRadius: 18,
   },
 });

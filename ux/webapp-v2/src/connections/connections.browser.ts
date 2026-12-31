@@ -232,3 +232,24 @@ test.describe('writing a note not written yet while a note that links to it is o
     expect(await stored(graph)).toBe(`See [[${written}|Krebs cycle]]. Then ATP.`);
   });
 });
+
+test('the graph is as wide as the header over it at every window height', async ({ tabs }) => {
+  const tab = await tabs.openApp('/connections');
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
+  await expect(tab.page.getByRole('img', { name: 'Graph of 1 note' })).toBeVisible();
+
+  for (const [width, height] of [
+    [1280, 800],
+    [1280, 560],
+    [1280, 1100],
+    [800, 700],
+  ] as const) {
+    await tab.page.setViewportSize({ width, height });
+    const graph = (await tab.page.locator('.connections-graph').boundingBox())!;
+    const header = (await tab.page.locator('.connections-header').boundingBox())!;
+    expect(Math.abs(graph.width - header.width), `in a window ${width} by ${height}`).toBeLessThan(1);
+    const asTallAsChromes = Math.max(362, Math.min((header.width * 3) / 4, height - 218));
+    expect(Math.abs(graph.height - asTallAsChromes), `its height in a window ${width} by ${height}`).toBeLessThan(2);
+  }
+});

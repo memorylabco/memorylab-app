@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { acceptIdToken, contentServer, network, setOffline, speech, user, type AgentReply, type AgentRequest } from './test/fakes';
-import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
 const QUESTION = 'What do you want to ask or remember?';
@@ -300,7 +300,7 @@ test('a reply that fails says so beside the message field, where the conversatio
 
   let around = (await screen.findByText('Study AI couldn’t answer. Try again.')).parent;
   while (around) {
-    expect(around.type).not.toBe('RCTScrollView');
+    if (around.type === 'RCTScrollView') expect(within(around).queryByLabelText('Conversation')).toBeNull();
     around = around.parent;
   }
 });
