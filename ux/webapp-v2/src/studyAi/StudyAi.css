@@ -723,16 +723,21 @@
 }
 
 .study-ai-source {
-  height: 28px;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 28px;
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 0 9px;
+  padding: 5px 9px;
   border-radius: var(--radius-8);
   background: var(--color-chip);
   color: var(--color-on-chip);
   font-size: var(--text-12);
   font-weight: var(--weight-semibold);
+  line-height: 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
