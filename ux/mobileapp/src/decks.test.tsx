@@ -1,10 +1,10 @@
-import { AppState, Dimensions, type AppStateStatus } from 'react-native';
+import { AppState, Dimensions, Platform, StyleSheet, type AppStateStatus } from 'react-native';
 import { act, fireEvent, renderRouter, screen, within } from './test/router';
 
 import { createDocument, getDocument, stopRevising, topics, updateDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
-import { user } from './test/fakes';
+import { hideKeyboard, showKeyboard, user } from './test/fakes';
 import { scrollToEnd } from './test/scroll';
 import { signedIn } from './test/signedIn';
 import { restoreTimeZone, setTimeZone } from './test/timeZone';
@@ -397,6 +397,46 @@ test('renaming a deck shows the new name on the list at once', async () => {
   expect(within(section('Biology')).getByText('Heredity')).toBeVisible();
   expect(screen.queryByText('Genetics')).toBeNull();
   expect(getDocument(db, user.id, 'd-gen')?.title).toBe('Heredity');
+});
+
+describe.each(['ios', 'android'] as const)('with the keyboard open on %s', (os) => {
+  // Jest lays nothing out, so the test says the panel fills the screen.
+  const laidOut = (field: ReturnType<typeof screen.getByLabelText>) => {
+    let panel = field.parent;
+    while (panel && !panel.props.onLayout) panel = panel.parent;
+    return panel!;
+  };
+  const openKeyboard = (field: ReturnType<typeof screen.getByLabelText>) =>
+    act(async () => {
+      laidOut(field).props.onLayout({ persist() {}, nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 844 } } });
+      showKeyboard('field');
+    });
+  const spaceBelow = (field: ReturnType<typeof screen.getByLabelText>) => StyleSheet.flatten(laidOut(field).props.style).paddingBottom;
+
+  beforeEach(() => jest.replaceProperty(Platform, 'OS', os));
+  afterEach(() => act(async () => hideKeyboard()));
+
+  test('Rename deck’s field and buttons sit above it', async () => {
+    seedLibrary();
+    await renderRouter('./src/app', { initialUrl: '/decks' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Options for Genetics' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Rename deck' }));
+
+    await openKeyboard(screen.getByLabelText('Deck name'));
+
+    expect(spaceBelow(screen.getByLabelText('Deck name'))).toBe(336);
+  });
+
+  test('the topic picker’s button sits above it', async () => {
+    seedLibrary();
+    await renderRouter('./src/app', { initialUrl: '/decks' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Options for Genetics' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Move to topic: Biology' }));
+
+    await openKeyboard(screen.getByLabelText('Search topics'));
+
+    expect(spaceBelow(screen.getByLabelText('Search topics'))).toBe(336);
+  });
 });
 
 test('moving a deck to a nested topic moves it between sections at once', async () => {
