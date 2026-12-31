@@ -51,6 +51,9 @@ export function editedLabel(editedAt: number, now: number): string {
   return date.getFullYear() === new Date(now).getFullYear() ? dayMonth : `${dayMonth} ${date.getFullYear()}`;
 }
 
+/** `editedLabel` as it reads within a sentence. */
+export const dayLabel = (at: number, now: number) => editedLabel(at, now).replace(/^(Today|Yesterday)$/, (day) => day.toLowerCase());
+
 const lead = 40;
 const length = 200;
 

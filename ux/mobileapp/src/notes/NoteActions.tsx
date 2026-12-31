@@ -11,7 +11,8 @@ type Props = {
   title: string;
   revising: boolean;
   onRevising(revising: boolean): void;
-  onArchive(): void;
+  archived: boolean;
+  onArchived(archived: boolean): void;
   onDelete(): void;
 };
 
@@ -19,16 +20,19 @@ const couldNot = {
   stop: 'stop revising',
   resume: 'resume revising',
   archive: 'archive',
+  restore: 'restore',
   delete: 'delete',
 };
 
 type Action = keyof typeof couldNot;
 
-export function NoteActions({ title, revising, onRevising, onArchive, onDelete }: Props) {
+export function NoteActions({ title, revising, onRevising, archived, onArchived, onDelete }: Props) {
   const colors = useColors();
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState<Action | null>(null);
   const toggle = revising ? 'stop' : 'resume';
+  const file = archived ? 'restore' : 'archive';
+  const fileLabel = archived ? 'Restore note' : 'Archive note';
   const attempt = (action: Action, change: () => void) => {
     try {
       change();
@@ -63,14 +67,14 @@ export function NoteActions({ title, revising, onRevising, onArchive, onDelete }
       {failure(toggle)}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Archive note"
-        onPress={() => attempt('archive', onArchive)}
+        accessibilityLabel={fileLabel}
+        onPress={() => attempt(file, () => onArchived(!archived))}
         style={[styles.item, { backgroundColor: colors.card, borderColor: colors.border }]}
       >
         <ArchiveIcon color={colors.ink} />
-        <Text style={[styles.label, { color: colors.ink }]}>Archive note</Text>
+        <Text style={[styles.label, { color: colors.ink }]}>{fileLabel}</Text>
       </Pressable>
-      {failure('archive')}
+      {failure(file)}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Delete note…"

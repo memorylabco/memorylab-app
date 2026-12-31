@@ -1,5 +1,5 @@
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,6 +9,8 @@ import { NoteForm } from '@/capture/NoteForm';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
 import { Text } from '@/components/Text';
+import { deckOf, restoredTo } from '@/decks/ArchivedNotes';
+import { ArchivedNotice } from '@/notes/ArchivedNotice';
 import { MergeOffer } from '@/notes/MergeOffer';
 import { NoteActions } from '@/notes/NoteActions';
 import { NoteConnections } from '@/notes/NoteConnections';
@@ -20,6 +22,7 @@ import {
   editNote,
   getDocument,
   noteMergedInto,
+  restoreNote,
   resumeRevising,
   stopRevising,
   type Database,
@@ -32,6 +35,7 @@ export default function NoteScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const write = useWrite();
+  const [said, setSaid] = useState<string | null>(null);
   const stored = useContent(
     useCallback(
       (db: Database, userId: string) => {
@@ -54,6 +58,12 @@ export default function NoteScreen() {
   const last = shown.current;
   if (!last) return mergedInto ? <Redirect href={{ pathname: '/note/[id]', params: { id: mergedInto.id } }} /> : <NotOnThisPhone onBack={close} />;
   if (!mergedInto && !('note' in stored)) return <NotOnThisPhone onBack={close} />;
+
+  const archived = last.note.isArchived === true;
+  const restore = () => {
+    const deck = write((db, userId) => deckOf(db, userId, restoreNote(db, userId, id)));
+    setSaid(`Restored ${restoredTo(deck)}`);
+  };
 
   return (
     <NoteForm
@@ -80,7 +90,20 @@ export default function NoteScreen() {
         mergedInto ? (
           <MergedElsewhere edited={form.edited} into={mergedInto} onOpen={() => open(mergedInto.id)} />
         ) : (
-          <MergeOffer noteId={id} form={form} onMerged={open} />
+          <>
+            <ArchivedNotice
+              archived={archived}
+              said={said}
+              onRestore={() => {
+                try {
+                  restore();
+                } catch {
+                  setSaid('Memory Lab couldn’t restore this note. Try again.');
+                }
+              }}
+            />
+            <MergeOffer noteId={id} form={form} onMerged={open} />
+          </>
         )
       }
       footer={
@@ -93,7 +116,9 @@ export default function NoteScreen() {
               onRevising={(revising) =>
                 write((db, userId) => (revising ? resumeRevising(db, userId, id) : stopRevising(db, userId, id)))
               }
-              onArchive={() => {
+              archived={archived}
+              onArchived={(archive) => {
+                if (!archive) return restore();
                 write((db, userId) => archiveNote(db, userId, id));
                 close();
               }}
