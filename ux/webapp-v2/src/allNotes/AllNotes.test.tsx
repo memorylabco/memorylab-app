@@ -211,6 +211,19 @@ describe("All notes' tag filter", () => {
     expect(await within(await table()).findByText('Nothing with #shelved matches “sleep”')).toBeInTheDocument();
   });
 
+  it('lists a note whose tags another app stored as something else than a list, taking no tag from them', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const odd = [true, 3, '[exam]', '["exam"]', { exam: true }, null, ['exam', 7]];
+    odd.forEach((tags, index) => noteAt(app, at(index + 1), { title: `Note ${index + 1}`, tags }));
+    app.open('/notes');
+
+    expect(await rowTitles()).toHaveLength(odd.length);
+    await user.click(await filterButton('Filter by tag'));
+    const picker = within(await screen.findByRole('dialog', { name: 'Filter by tag' }));
+    expect(picker.getAllByRole('option').map((option) => option.textContent)).toEqual(['#exam1']);
+  });
+
   it.each(['#exam', 'exam'])('finds the notes with a tag when Filter notes holds %s', async (typed) => {
     const user = userEvent.setup();
     seedTags().open('/notes');
