@@ -12,12 +12,17 @@ import { build } from 'vite';
 import { startContentApi, type ContentApi } from '../storage/browser/contentApi';
 
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
-const origin = 'https://memorylab.co';
 const reportPath = '/test-csp-report';
 
 type Reply = { status: number; headers?: OutgoingHttpHeaders; body?: string | Buffer };
 type Request = { method: string; url: URL; headers: IncomingMessage['headers']; body: Buffer };
 type Host = (request: Request) => Reply | Promise<Reply>;
+
+/** A build of v2 for one place it is deployed, and the hosts it is served from and talks to there. */
+type Environment = { mode: string; webHost: string; apiHost: string };
+
+const production: Environment = { mode: 'production', webHost: 'memorylab.co', apiHost: 'sync.memorylab.co' };
+const staging: Environment = { mode: 'staging', webHost: 'staging.memorylab.co', apiHost: 'sync.staging.memorylab.co' };
 
 type StaticWebAppConfig = {
   globalHeaders?: Record<string, string>;
@@ -38,11 +43,11 @@ const matches = (pattern: string, path: string) =>
   new RegExp(`^${pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(path);
 
 /**
- * Static Web Apps at the web app's address, serving a production build as staticwebapp.config.json tells it to. Its
+ * Static Web Apps at the web app's address, serving a build as the staticwebapp.config.json in it tells it to. Its
  * content security policy also reports to the test, so a violation in a worker is seen too.
  */
 function staticWebApp(dist: string, violations: unknown[]): Host {
-  const configFile = join(appRoot, 'staticwebapp.config.json');
+  const configFile = join(dist, 'staticwebapp.config.json');
   const config: StaticWebAppConfig = existsSync(configFile) ? JSON.parse(readFileSync(configFile, 'utf8')) : {};
   const headers: OutgoingHttpHeaders = { ...config.globalHeaders };
   const policy = Object.keys(headers).find((name) => name.toLowerCase() === 'content-security-policy');
@@ -200,6 +205,7 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
 }
 
 type Site = {
+  origin: string;
   page: Page;
   api: ContentApi;
   tokens: { first: string; refreshed: string };
@@ -207,15 +213,30 @@ type Site = {
   unexpected: string[];
 };
 
-const test = base.extend<{ site: Site }, { dist: string; certificate: { key: string; cert: string } }>({
-  dist: [
+const test = base.extend<
+  { environment: Environment; site: Site },
+  { built: (mode: string) => Promise<string>; certificate: { key: string; cert: string } }
+>({
+  environment: [production, { option: true }],
+  // Each worker builds v2 once for each mode its tests ask for.
+  built: [
     async ({}, use) => {
-      const outDir = await mkdtemp(join(tmpdir(), 'webapp-v2-dist-'));
-      await build({ root: appRoot, mode: 'production', logLevel: 'error', build: { outDir, emptyOutDir: true } });
-      await use(outDir);
-      await rm(outDir, { recursive: true, force: true });
+      const builds = new Map<string, Promise<string>>();
+      await use((mode) => {
+        if (!builds.has(mode)) {
+          builds.set(
+            mode,
+            mkdtemp(join(tmpdir(), `webapp-v2-${mode}-`)).then(async (outDir) => {
+              await build({ root: appRoot, mode, logLevel: 'error', build: { outDir, emptyOutDir: true } });
+              return outDir;
+            }),
+          );
+        }
+        return builds.get(mode)!;
+      });
+      for (const outDir of builds.values()) await rm(await outDir, { recursive: true, force: true });
     },
-    { scope: 'worker', timeout: 120_000 },
+    { scope: 'worker' },
   ],
   certificate: [
     async ({}, use) => {
@@ -231,40 +252,46 @@ const test = base.extend<{ site: Site }, { dist: string; certificate: { key: str
     },
     { scope: 'worker' },
   ],
-  site: async ({ browserName, playwright, dist, certificate }, use, testInfo) => {
-    const violations: unknown[] = [];
-    const unexpected: string[] = [];
-    // Playwright's WebKit keeps the origin private file system across runs, so each test signs in a user new to it.
-    const userId = `alice-${Date.now()}`;
-    const api = await startContentApi({ userId });
-    const customToken = `custom-token-${userId}`;
-    const auth = firebase(customToken, userId);
-    api.accept(auth.first);
-    const internet = await fakeInternet(
-      {
-        'memorylab.co': staticWebApp(dist, violations),
-        'sync.memorylab.co': contentApi(api, customToken),
-        'identitytoolkit.googleapis.com': auth.identityToolkit,
-        'securetoken.googleapis.com': auth.secureToken,
-        'apis.google.com': googleScript,
-        'auth.memorylab.co': authDomain,
-      },
-      certificate,
-      unexpected,
-    );
-    // WebKit keeps no origin private file system for a context without a profile on disk.
-    const context: BrowserContext = await playwright[browserName].launchPersistentContext(testInfo.outputPath('profile'), {
-      proxy: { server: internet.proxy },
-      ignoreHTTPSErrors: true,
-    });
-    await use({ page: context.pages()[0] ?? (await context.newPage()), api, tokens: auth, violations, unexpected });
-    await context.close();
-    await internet.close();
-    await api.close();
-  },
+  site: [
+    async ({ browserName, playwright, environment, built, certificate }, use, testInfo) => {
+      const dist = await built(environment.mode);
+      const violations: unknown[] = [];
+      const unexpected: string[] = [];
+      // Playwright's WebKit keeps the origin private file system across runs, so each test signs in a user new to it.
+      const userId = `alice-${Date.now()}`;
+      const api = await startContentApi({ userId });
+      const customToken = `custom-token-${userId}`;
+      const auth = firebase(customToken, userId);
+      api.accept(auth.first);
+      const internet = await fakeInternet(
+        {
+          [environment.webHost]: staticWebApp(dist, violations),
+          [environment.apiHost]: contentApi(api, customToken),
+          'identitytoolkit.googleapis.com': auth.identityToolkit,
+          'securetoken.googleapis.com': auth.secureToken,
+          'apis.google.com': googleScript,
+          'auth.memorylab.co': authDomain,
+        },
+        certificate,
+        unexpected,
+      );
+      // WebKit keeps no origin private file system for a context without a profile on disk.
+      const context: BrowserContext = await playwright[browserName].launchPersistentContext(testInfo.outputPath('profile'), {
+        proxy: { server: internet.proxy },
+        ignoreHTTPSErrors: true,
+      });
+      const page = context.pages()[0] ?? (await context.newPage());
+      await use({ origin: `https://${environment.webHost}`, page, api, tokens: auth, violations, unexpected });
+      await context.close();
+      await internet.close();
+      await api.close();
+    },
+    // The first test in a worker to ask for a mode builds v2 for it.
+    { timeout: 180_000 },
+  ],
 });
 
-async function signInWithGoogle(page: Page) {
+async function signInWithGoogle({ origin, page }: Site) {
   expect((await page.goto(`${origin}/login`))?.status()).toBe(200);
   await page.getByRole('button', { name: 'Continue with Google' }).click();
   await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 });
@@ -283,7 +310,7 @@ test('signs in with Google and syncs at the web app address, all within its cont
   const { page, api } = site;
   api.server.save(note);
 
-  await signInWithGoogle(page);
+  await signInWithGoogle(site);
   await openAllNotes(page);
 
   await expect(page.getByText(note.title)).toBeVisible({ timeout: 15_000 });
@@ -291,9 +318,9 @@ test('signs in with Google and syncs at the web app address, all within its cont
 });
 
 test('opens a note from its address, without cross-origin isolation', async ({ site }) => {
-  const { page, api } = site;
+  const { origin, page, api } = site;
   api.server.save(note);
-  await signInWithGoogle(page);
+  await signInWithGoogle(site);
   await openAllNotes(page);
   await expect(page.getByText(note.title)).toBeVisible({ timeout: 15_000 });
 
@@ -310,7 +337,7 @@ test('refreshes an ID token the content API calls expired, within the content se
   api.server.save(note);
   api.accept(tokens.refreshed);
 
-  await signInWithGoogle(page);
+  await signInWithGoogle(site);
   await openAllNotes(page);
 
   await expect(page.getByText(note.title)).toBeVisible({ timeout: 15_000 });
@@ -319,7 +346,7 @@ test('refreshes an ID token the content API calls expired, within the content se
 });
 
 test('blocks a script and a connection its content security policy does not name', async ({ site }) => {
-  const { page } = site;
+  const { origin, page } = site;
   expect((await page.goto(`${origin}/login`))?.status()).toBe(200);
 
   const ran = await page.evaluate(() => {
@@ -337,4 +364,33 @@ test('blocks a script and a connection its content security policy does not name
 
   expect(ran).toBe(false);
   expect(connected).toBe(false);
+});
+
+test.describe('built for staging', () => {
+  test.use({ environment: staging });
+
+  test("signs in and syncs at staging's address with staging's content API, within its policy", async ({ site }) => {
+    const { page, api } = site;
+    api.server.save(note);
+
+    await signInWithGoogle(site);
+    await openAllNotes(page);
+
+    await expect(page.getByText(note.title)).toBeVisible({ timeout: 15_000 });
+    expectWithinPolicy(site);
+  });
+
+  test("refuses a connection to production's content API", async ({ site }) => {
+    const { origin, page } = site;
+    expect((await page.goto(`${origin}/login`))?.status()).toBe(200);
+
+    const connected = await page.evaluate(() =>
+      fetch('https://sync.memorylab.co/api/health', { mode: 'no-cors' }).then(
+        () => true,
+        () => false,
+      ),
+    );
+
+    expect(connected).toBe(false);
+  });
 });
