@@ -1,8 +1,9 @@
+import { plainText, tableCells, tableLength } from '@memorylab/core';
 import { Extension, type Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import { canJoin } from '@tiptap/pm/transform';
 import { Fragment, Mark, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
-import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 import { withShortcutKey } from '../frame/shortcuts';
@@ -74,8 +75,8 @@ export const AskSelection = Extension.create<Record<string, never>, AskStorage>(
 export function askable({ selection, doc }: EditorState): Asked | null {
   if (selection.empty || selection instanceof NodeSelection) return null;
   const between = TextSelection.between(doc.resolve(selection.from), doc.resolve(selection.to));
-  const { from, to } = wholeLinks(doc, between);
-  const text = doc.textBetween(from, to, '\n');
+  const { from, to } = wholeSources(doc, wholeLinks(doc, between));
+  const text = from < to ? textIn(doc, { from, to }) : '';
   return text.trim() ? { from, to, text } : null;
 }
 
@@ -97,11 +98,48 @@ export const stopFollowing = (editor: Editor) => {
   if (!editor.isDestroyed && askedRange(editor.state)) editor.view.dispatch(editor.state.tr.setMeta(key, null));
 };
 
-const linesOf = (answer: string) =>
-  answer
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .filter((line) => line.trim() !== '');
+const isTable = (text: string) => tableLength(text.split('\n'), 0) > 0;
+
+// A table, or a link's address, which a note shows as its markdown in a block of its own. A page keeps a table as code.
+function isSource({ type, attrs, textContent }: ProseMirrorNode) {
+  if (type.schema.nodes.markdownSource) return type.name === 'markdownSource';
+  return type.name === 'codeBlock' && attrs.language === 'markdown' && isTable(textContent);
+}
+
+/**
+ * The range grown to take in each table it holds part of along with text beside it, and drawn back from one it only
+ * reaches the edge of.
+ */
+function wholeSources(doc: ProseMirrorNode, { from, to }: Range): Range {
+  const $from = doc.resolve(from);
+  const $to = doc.resolve(to);
+  if ($from.sameParent($to)) return { from, to };
+  const start = !isSource($from.parent) ? from : from < $from.end() ? $from.start() : textFrom(doc, $from.after(), 1);
+  const end = !isSource($to.parent) ? to : to > $to.start() ? $to.end() : textFrom(doc, $to.before(), -1);
+  return { from: start, to: Math.max(start, end) };
+}
+
+const textFrom = (doc: ProseMirrorNode, pos: number, direction: 1 | -1) => Selection.findFrom(doc.resolve(pos), direction, true)?.from ?? pos;
+
+// The text of the range, with a line for each block, and a blank line beside a table so that it reads as one.
+function textIn(doc: ProseMirrorNode, { from, to }: Range): string {
+  let text = '';
+  let above: ProseMirrorNode | null = null;
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isTextblock) return true;
+    if (above) text += isSource(above) || isSource(node) ? '\n\n' : '\n';
+    text += node.textBetween(Math.max(0, from - pos - 1), Math.min(node.content.size, to - pos - 1));
+    above = node;
+    return false;
+  });
+  return text;
+}
+
+/** What asking about the range would send now, which changes if a table at its edge has since grown past it. */
+export const askedText = (doc: ProseMirrorNode, range: Range) => textIn(doc, wholeSources(doc, range));
+
+const allLinesOf = (answer: string) => answer.replace(/\r\n?/g, '\n').split('\n');
+const linesOf = (answer: string) => allLinesOf(answer).filter((line) => line.trim() !== '');
 
 const withoutSourceMarks = (marks: readonly Mark[]) => marks.filter((mark) => !SOURCE_MARKS.has(mark.type.name));
 
@@ -246,20 +284,114 @@ function carriedOver(state: EditorState, range: Range, lines: string[], base: re
 }
 
 // The answer's first line goes into a code block the range starts in, which holds no links.
-const startsInCode = (doc: ProseMirrorNode, range: Range) => !!doc.resolve(range.from).parent.type.spec.code;
-
-// A range inside one code block takes the answer as the block's text.
-const inCode = (doc: ProseMirrorNode, range: Range) => startsInCode(doc, range) && doc.resolve(range.from).sameParent(doc.resolve(range.to));
-
-/** The text of each link in the range that the answer leaves out, as `applyAnswer` would put the answer in. */
-export function linksLeftOut(state: EditorState, range: Range, answer: string, shape: Shape = 'text'): string[] {
-  if (shape === 'list') return carriedOver(state, range, listItems(answer), []).leftOut;
-  if (inCode(state.doc, range)) return [];
-  return carriedOver(state, range, linesOf(answer), sharedMarks(state.doc, range), startsInCode(state.doc, range)).leftOut;
+function startsInCode(doc: ProseMirrorNode, range: Range) {
+  const { parent } = doc.resolve(range.from);
+  return !!parent.type.spec.code && !isSource(parent);
 }
 
-const paragraphs = (schema: Schema, lines: ProseMirrorNode[][]) =>
-  Fragment.from(lines.map((line) => schema.nodes.paragraph!.create(null, line)));
+// A range inside one code block takes the answer as the block's text.
+function inCode(doc: ProseMirrorNode, range: Range) {
+  const $from = doc.resolve(range.from);
+  return !!$from.parent.type.spec.code && $from.sameParent(doc.resolve(range.to));
+}
+
+function sourcesIn(doc: ProseMirrorNode, { from, to }: Range): ProseMirrorNode[] {
+  const sources: ProseMirrorNode[] = [];
+  doc.nodesBetween(from, to, (node) => {
+    if (isSource(node)) sources.push(node);
+  });
+  return sources;
+}
+
+// A link's address. Every other source is a table, in one of the ways markdown lets it be written.
+const isAddress = (source: string) => /^\[[^\]]+\]:/.test(source);
+const sameCells = (a: string[][], b: string[][]) => JSON.stringify(a) === JSON.stringify(b);
+
+type Block = { source: ProseMirrorNode } | { line: string };
+
+/**
+ * The answer's lines, with the tables among them as blocks. One that the selection holds goes back as it was written,
+ * and one the AI changed as the AI wrote it. Also the selection's tables and links' addresses that the answer leaves out.
+ */
+function blocksOf(state: EditorState, range: Range, answer: string): { blocks: Block[]; leftOut: string[] } {
+  const { nodes } = state.schema;
+  const lines = allLinesOf(answer);
+  const left = sourcesIn(state.doc, range);
+  const take = (matches: (text: string) => boolean) => {
+    const at = left.findIndex((source) => matches(source.textContent));
+    return at < 0 ? undefined : left.splice(at, 1)[0];
+  };
+  const blocks: Block[] = [];
+  const changed: string[][][] = [];
+  const repeats = (source: string, at: number) => {
+    const written = source.split('\n');
+    const length = isAddress(source) ? written.length : Math.max(written.length, tableLength(lines, at));
+    return length === written.length && written.every((line, below) => line.trim() === lines[at + below]?.trim());
+  };
+  for (let at = 0; at < lines.length; ) {
+    if (!lines[at]!.trim()) {
+      at += 1;
+      continue;
+    }
+    const repeated = take((source) => repeats(source, at));
+    if (repeated) {
+      blocks.push({ source: repeated });
+      at += repeated.textContent.split('\n').length;
+      continue;
+    }
+    const length = tableLength(lines, at);
+    if (length) {
+      const text = lines.slice(at, at + length).map((line) => line.trim()).join('\n');
+      const cells = tableCells(text);
+      const kept = take((source) => !isAddress(source) && sameCells(tableCells(source), cells));
+      if (!kept) changed.push(cells);
+      blocks.push({ source: kept ?? tableOf(nodes, state.schema.text(text)) });
+      at += length;
+      continue;
+    }
+    blocks.push({ line: lines[at]! });
+    at += 1;
+  }
+  // The rest are the selection's own with something rewritten, first those with the same header.
+  const rewritten = changed.filter((cells) => !take((source) => !isAddress(source) && sameCells(tableCells(source).slice(0, 1), cells.slice(0, 1))));
+  for (const _ of rewritten) take((source) => !isAddress(source));
+  return { blocks, leftOut: left.map((source) => source.textContent) };
+}
+
+const tableOf = (nodes: Schema['nodes'], text: ProseMirrorNode) =>
+  nodes.markdownSource ? nodes.markdownSource.create(null, text) : nodes.codeBlock!.create({ language: 'markdown' }, text);
+
+/** What the answer leaves out of the range: the text of each link, each table's header, and the address of each link. */
+export type LeftOut = { links: string[]; tables: string[][]; addresses: string[] };
+
+const leftOutOf = (links: string[], sources: string[]): LeftOut => ({
+  links,
+  tables: sources.filter((source) => !isAddress(source)).map((table) => tableCells(table)[0]!.map((cell) => plainText(cell).trim()).filter(Boolean)),
+  addresses: sources.filter(isAddress),
+});
+
+/** What the answer leaves out, as `applyAnswer` would put the answer in. */
+export function leftOut(state: EditorState, range: Range, answer: string, shape: Shape = 'text'): LeftOut {
+  const { doc } = state;
+  if (shape === 'list') {
+    return leftOutOf(
+      carriedOver(state, range, listItems(answer), []).leftOut,
+      sourcesIn(doc, range).map((source) => source.textContent),
+    );
+  }
+  if (inCode(doc, range)) return leftOutOf([], []);
+  const { blocks, leftOut: sources } = blocksOf(state, range, answer);
+  return leftOutOf(carriedOver(state, range, linesIn(blocks), sharedMarks(doc, range), startsInCode(doc, range)).leftOut, sources);
+}
+
+const linesIn = (blocks: Block[]) => blocks.flatMap((block) => ('line' in block ? [block.line] : []));
+
+// The blocks as nodes, with each line a paragraph.
+function nodesOf(state: EditorState, range: Range, blocks: Block[], base: readonly Mark[], firstIntoCode = false): ProseMirrorNode[] {
+  const { nodes: lines } = carriedOver(state, range, linesIn(blocks), base, firstIntoCode);
+  let line = 0;
+  return blocks.map((block) => ('source' in block ? block.source : state.schema.nodes.paragraph!.create(null, lines[line++])));
+}
 
 // A marker the AI may start each line of a list with.
 const LIST_MARKER = /^\s*(?:[-*+•]|\d{1,9}[.)])\s+/;
@@ -278,13 +410,25 @@ const bulletList = (state: EditorState, range: Range, answer: string) =>
     ),
   );
 
-/** The answer as content typed over the range would be: one line as text, several as paragraphs. */
-function answerSlice(state: EditorState, range: Range, answer: string): Slice {
+/**
+ * The answer as content typed over the range would be: one line as text, several as paragraphs. A table is a block of
+ * its own, and takes the place of a whole block it is put over the start or the end of.
+ */
+function answerOver(state: EditorState, range: Range, answer: string): { slice: Slice; spot: Range } {
   const { schema, doc } = state;
-  if (inCode(doc, range)) return new Slice(Fragment.from(schema.text(answer.replace(/\r\n?/g, '\n'))), 0, 0);
-  const { nodes } = carriedOver(state, range, linesOf(answer), sharedMarks(doc, range), startsInCode(doc, range));
-  if (nodes.length === 1) return new Slice(Fragment.from(nodes[0]), 0, 0);
-  return new Slice(paragraphs(schema, nodes), 1, 1);
+  if (inCode(doc, range)) return { slice: new Slice(Fragment.from(schema.text(answer.replace(/\r\n?/g, '\n'))), 0, 0), spot: range };
+  const nodes = nodesOf(state, range, blocksOf(state, range, answer).blocks, sharedMarks(doc, range), startsInCode(doc, range));
+  const $from = doc.resolve(range.from);
+  const $to = doc.resolve(range.to);
+  const [first] = nodes;
+  const last = nodes.at(-1);
+  const tableFirst = !!first && isSource(first);
+  const tableLast = !!last && isSource(last);
+  const before = isSource($from.parent) || (tableFirst && $from.parentOffset === 0);
+  const after = isSource($to.parent) || (tableLast && $to.parentOffset === $to.parent.content.size);
+  const spot = { from: before ? $from.before() : range.from, to: after ? $to.after() : range.to };
+  if (nodes.length === 1 && !tableFirst && !before && !after) return { slice: new Slice(first!.content, 0, 0), spot };
+  return { slice: new Slice(Fragment.from(nodes), before || tableFirst ? 0 : 1, after || tableLast ? 0 : 1), spot };
 }
 
 /**
@@ -324,13 +468,14 @@ export function applyAnswer(
   shape: Shape = 'text',
 ): { undo: () => void; forget: () => void } {
   const { state } = editor;
-  const spot = shape === 'list' && placement === 'replace' ? listPlace(state, range) : range;
+  const list = shape === 'list' ? bulletList(state, range, answer) : null;
+  const over = placement === 'replace' && !list ? answerOver(state, range, answer) : null;
+  const spot = over?.spot ?? (list && placement === 'replace' ? listPlace(state, range) : range);
   const before = placement === 'replace' ? state.doc.slice(spot.from, spot.to) : Slice.empty;
   let tr: Transaction;
   let at: Range;
   if (placement === 'replace') {
-    const list = shape === 'list' ? bulletList(state, range, answer) : null;
-    tr = state.tr.replace(spot.from, spot.to, list ? new Slice(Fragment.from(list), 0, 0) : answerSlice(state, range, answer));
+    tr = state.tr.replace(spot.from, spot.to, over?.slice ?? new Slice(Fragment.from(list), 0, 0));
     at = { from: tr.mapping.map(spot.from, -1), to: tr.mapping.map(spot.to, 1) };
     if (list) {
       const joined = tr.steps.length;
@@ -340,7 +485,7 @@ export function applyAnswer(
   } else {
     const $to = state.doc.resolve(range.to);
     const after = $to.after($to.depth);
-    const added = shape === 'list' ? Fragment.from(bulletList(state, range, answer)) : paragraphs(state.schema, carriedOver(state, range, linesOf(answer), []).nodes);
+    const added = Fragment.from(list ?? nodesOf(state, range, blocksOf(state, range, answer).blocks, []));
     tr = state.tr.insert(after, added);
     at = { from: after, to: after + added.size };
   }

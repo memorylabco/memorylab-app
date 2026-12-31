@@ -29,6 +29,7 @@ export {
   markdownSourceText,
   markdownTable,
   numberedListTokenizer,
+  tableCells,
   tableLength,
   withItemsOpeningWithParagraphs,
   withParagraphFirst,

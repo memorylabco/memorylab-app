@@ -170,13 +170,34 @@ function startsTable(header = '', delimiter = '') {
   return header.includes('|') && columns.every((cell) => DELIMITER_CELL.test(cell)) && cells(header.trim()).length === columns.length;
 }
 
+const ONE_COLUMN = /^\s*(?:\|\s*:?-+:?\s*\|?|:?-+:?\s*\|)\s*$/;
+
 /** How many of the lines from `at` are a markdown table, or 0. */
 export function tableLength(lines: string[], at: number): number {
-  if (!startsTable(lines[at], lines[at + 1])) return 0;
+  // A table of one column needs a bar in only one of its first two lines, and its rows go on to a blank line.
+  const oneColumn = ONE_COLUMN.test(lines[at + 1] ?? '');
+  const headed = oneColumn && !!lines[at]?.trim() && !lines[at]!.includes('|');
+  if (!headed && !startsTable(lines[at], lines[at + 1])) return 0;
   let end = at + 2;
-  while (lines[end]?.includes('|')) end += 1;
+  while (oneColumn ? lines[end]?.trim() : lines[end]?.includes('|')) end += 1;
   return end - at;
 }
+
+/** The text of each cell in a markdown table's rows, without the row under its header. */
+export const tableCells = (table: string): string[][] =>
+  table
+    .split('\n')
+    .filter((_, row) => row !== 1)
+    .map((row) =>
+      row
+        .trim()
+        // An escaped bar is part of a cell.
+        .replace(/\\\|/g, '\u0000')
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map((cell) => cell.replace(/\u0000/g, '|').trim()),
+    );
 
 const NUMBER = /^\d+\.\s+/;
 // Two spaces would put the number in a bullet above it.
