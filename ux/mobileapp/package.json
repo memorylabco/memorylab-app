@@ -13,9 +13,11 @@
     "preios": "npm run editor:build",
     "ios": "expo start --ios",
     "pretypecheck": "npm run editor:build",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p editor-web",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p editor-web && tsc --noEmit -p device-test",
     "pretest": "npm run editor:build",
     "test": "jest",
+    "test:device:build": "bash device-test/build.sh",
+    "test:device": "node device-test/run.ts android/app/build/outputs/apk/release/app-release.apk",
     "preexport": "npm run editor:build",
     "export": "expo export --platform ios --platform android"
   },
