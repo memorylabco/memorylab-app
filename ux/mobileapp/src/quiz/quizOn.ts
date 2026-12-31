@@ -1,8 +1,11 @@
 import type { QuizScope } from '@memorylab/agent/quiz';
 import type { Href } from 'expo-router';
 
-/** The quiz screen on a scope. */
-export const quizOn = (scope: QuizScope): Href => ({ pathname: '/quiz', params: { scope: JSON.stringify(scope) } });
+/** The quiz screen on a scope, whose result is saved in the thread given, or else in one of its own. */
+export const quizOn = (scope: QuizScope, thread?: string): Href => ({
+  pathname: '/quiz',
+  params: { scope: JSON.stringify(scope), ...(thread ? { thread } : {}) },
+});
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 

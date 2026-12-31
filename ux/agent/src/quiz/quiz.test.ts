@@ -45,9 +45,17 @@ describe('what a quiz covers', () => {
   it('is a note as its editor shows it, not as last saved', () => {
     const noteId = seedNote({ title: 'Mitochondria', content: 'Saved.' });
 
-    expect(material({ kind: 'note', noteId }, { id: noteId, title: 'Mitochondrion', content: 'Typed.' })).toMatchObject({
+    expect(material({ kind: 'note', noteId }, [{ id: noteId, title: 'Mitochondrion', content: 'Typed.' }])).toMatchObject({
       title: 'Mitochondrion',
       items: [{ content: 'Typed.' }],
+    });
+  });
+
+  it('is notes named in chat as their editors show them, one saved blank included', () => {
+    const id = seedNote({ title: 'Untitled', content: '' });
+
+    expect(material({ kind: 'notes', topic: 'Cells', notes: [{ id, title: 'Osmosis' }] }, [{ id, title: 'Osmosis', content: 'Typed.' }])).toMatchObject({
+      items: [{ title: 'Osmosis', content: 'Typed.' }],
     });
   });
 

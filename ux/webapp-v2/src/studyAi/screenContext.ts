@@ -8,7 +8,7 @@ import { useStorage } from '../storage/StorageProvider';
 
 export type { ScreenContext };
 
-function openIn(place: Place): OpenDocument | null {
+export function openIn(place: Place): OpenDocument | null {
   switch (place.screen) {
     case 'note':
       return { contentType: 'note', id: place.noteId };
