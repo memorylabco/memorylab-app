@@ -57,6 +57,7 @@ describe('an agent made for drafting', () => {
       'get_tags',
       'find_related_notes',
       'draft_note',
+      'start_quiz',
     ]);
   });
 

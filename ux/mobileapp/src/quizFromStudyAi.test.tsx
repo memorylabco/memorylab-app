@@ -96,7 +96,7 @@ test('“Quiz me on my Biology deck” opens a quiz on the notes found, and its 
 
   await waitFor(() => expect(screen).toHavePathname('/study-ai'));
   expect(await screen.findByText('1 of 1 right')).toBeVisible();
-  expect(screen.getByText('Quiz me on my Biology deck')).toBeVisible();
+  expect(within(screen.getByLabelText('Conversation')).getByText('Quiz me on my Biology deck')).toBeVisible();
   expect(screen.getByText('Your quiz is open.')).toBeVisible();
   expect(asked[0].material.map((item: { id: string }) => item.id).sort()).toEqual(['n-diffusion', 'n-osmosis']);
   expect(studyAiThreads(db, user.id)).toHaveLength(1);
@@ -120,8 +120,9 @@ test('a result waits for the reply that opened its quiz, and both are kept', asy
 
 test('“Quiz me on this” quizzes the note Study AI was opened from, with what isn’t saved in it', async () => {
   quizzes({});
-  await open('/note/n-osmosis');
+  await renderRouter('./src/app', { initialUrl: '/note/n-osmosis' });
   await editorPage();
+  jest.useRealTimers();
   await typeInEditor('Water crosses a membrane towards salt.');
   await press('Study AI');
 

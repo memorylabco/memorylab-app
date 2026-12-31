@@ -1,12 +1,9 @@
 import { QUIZ_MODES, quizProgress, type QuizAnswer, type QuizMaterial, type QuizMode, type QuizScope } from '@memorylab/agent/quiz';
-import { quizMaterial } from '@memorylab/agent/quizMaterial';
-import type { Database } from '@memorylab/storage';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import type { NoteDraft } from '@/capture/draft';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { goBack } from '@/components/goBack';
@@ -16,36 +13,39 @@ import { barText } from '@/components/largeText';
 import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { Button } from '@/decks/ui';
-import { appDatabase } from '@/storage/appDatabase';
 import { useUserId } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
-import { notePlace, writingLeft } from '@/writing/keptWriting';
+import { covered } from './covered';
 import { outcomeColor } from './outcomeColor';
 import { QuestionBody } from './QuestionBody';
 import { QuizResults } from './QuizResults';
 import { scopeOf } from './quizOn';
 import { useQuiz } from './useQuiz';
 
-/** What the scope covers, with a note as its form holds it, saved or not. */
-function covered(db: Database, userId: string, scope: QuizScope | undefined) {
-  if (!scope) return null;
-  const left = scope.kind === 'note' ? writingLeft<{ draft: NoteDraft }>(db, userId, notePlace(scope.noteId)) : undefined;
-  const shown = left && scope.kind === 'note' ? { id: scope.noteId, title: left.draft.title, content: left.draft.content } : undefined;
-  return quizMaterial(db, userId, scope, shown) ?? null;
-}
-
 /** A quiz over the screen it was opened from. */
 export function QuizScreen() {
-  const params = useLocalSearchParams<{ scope?: string }>();
+  const params = useLocalSearchParams<{ scope?: string; thread?: string }>();
   const [scope] = useState(() => scopeOf(params.scope));
   const [round, setRound] = useState(0);
-  return <Round key={round} scope={scope} onAgain={() => setRound(round + 1)} />;
+  // Playing again is a quiz the conversation didn't ask for.
+  return <Round key={round} scope={scope} threadId={round === 0 ? params.thread : undefined} onAgain={() => setRound(round + 1)} />;
 }
 
-function Round({ scope, onAgain }: { scope: QuizScope | undefined; onAgain(): void }) {
+type RoundProps = { scope: QuizScope | undefined; threadId: string | undefined; onAgain(): void };
+
+function Round({ scope, threadId, onAgain }: RoundProps) {
   const userId = useUserId();
-  const [material] = useState(() => covered(appDatabase(), userId, scope));
-  return scope && material ? <Quiz scope={scope} material={material} onAgain={onAgain} /> : <NothingToQuizOn />;
+  // Undefined until it is read, as a note's open form can take a moment to give its text.
+  const [material, setMaterial] = useState<QuizMaterial | null | undefined>(scope ? undefined : null);
+  useEffect(() => {
+    let stopped = false;
+    if (scope) void covered(userId, scope).then((read) => !stopped && setMaterial(read));
+    return () => {
+      stopped = true;
+    };
+  }, []);
+  if (material === null) return <NothingToQuizOn />;
+  return material ? <Quiz scope={scope!} material={material} threadId={threadId} onAgain={onAgain} /> : <Reading />;
 }
 
 function useClose() {
@@ -71,12 +71,56 @@ function NothingToQuizOn() {
   );
 }
 
-function Quiz({ scope, material, onAgain }: { scope: QuizScope; material: QuizMaterial; onAgain(): void }) {
+function Reading() {
+  const colors = useColors();
+  const close = useClose();
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+      <Header onClose={close} />
+      <Writing />
+    </SafeAreaView>
+  );
+}
+
+function Header({ title, onClose }: { title?: string; onClose(): void }) {
+  const colors = useColors();
+  return (
+    <View style={[styles.header, { borderColor: colors.border }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="End quiz"
+        onPress={onClose}
+        style={[styles.close, { backgroundColor: colors.card, borderColor: colors.border }]}
+      >
+        <CloseIcon color={colors.ink} />
+      </Pressable>
+      {title !== undefined && (
+        <Text {...barText} accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
+          {title}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function Writing() {
+  const colors = useColors();
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel="Writing questions from your notes…" style={styles.writing}>
+      <ActivityIndicator color={colors.secondary} />
+      <Text style={[styles.text, styles.writingText, { color: colors.secondary }]}>Writing questions from your notes…</Text>
+    </View>
+  );
+}
+
+type QuizProps = { scope: QuizScope; material: QuizMaterial; threadId: string | undefined; onAgain(): void };
+
+function Quiz({ scope, material, threadId, onAgain }: QuizProps) {
   const colors = useColors();
   const close = useClose();
   const aboveKeyboard = useKeyboardLift();
   const offline = useConnectivity() === 'offline';
-  const quiz = useQuiz(scope, material);
+  const quiz = useQuiz(scope, material, threadId);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [ending, setEnding] = useState(false);
   const { questions, answers, index, finished, losing } = quiz;
@@ -87,19 +131,7 @@ function Quiz({ scope, material, onAgain }: { scope: QuizScope; material: QuizMa
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
       <View style={[styles.screen, { paddingBottom: aboveKeyboard.lift }]} onLayout={aboveKeyboard.onLayout}>
-        <View style={[styles.header, { borderColor: colors.border }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="End quiz"
-            onPress={() => askThen(close)}
-            style={[styles.close, { backgroundColor: colors.card, borderColor: colors.border }]}
-          >
-            <CloseIcon color={colors.ink} />
-          </Pressable>
-          <Text {...barText} accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
-            {`${material.title} · ${material.from}`}
-          </Text>
-        </View>
+        <Header title={`${material.title} · ${material.from}`} onClose={() => askThen(close)} />
         {offline && (
           <Notice>The quiz needs a connection. It carries on when you’re back online.</Notice>
         )}
@@ -111,10 +143,7 @@ function Quiz({ scope, material, onAgain }: { scope: QuizScope; material: QuizMa
             <Button label="Try again" variant="accent" disabled={offline} onPress={quiz.askAgain} />
           </View>
         ) : !questions ? (
-          <View accessible accessibilityRole="progressbar" accessibilityLabel="Writing questions from your notes…" style={styles.writing}>
-            <ActivityIndicator color={colors.secondary} />
-            <Text style={[styles.text, styles.writingText, { color: colors.secondary }]}>Writing questions from your notes…</Text>
-          </View>
+          <Writing />
         ) : (
           <>
             {finished ? (
