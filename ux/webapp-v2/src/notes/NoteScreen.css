@@ -17,9 +17,9 @@
     position: sticky;
     top: var(--space-24);
     box-sizing: border-box;
-    max-height: calc(100vh - 2 * var(--space-24));
+    /* Short enough to end inside the window under the top bar, before the page has scrolled it away. */
+    max-height: calc(100vh - 64px - 2 * var(--space-24));
     overflow-y: auto;
-    overscroll-behavior: contain;
   }
 }
 
