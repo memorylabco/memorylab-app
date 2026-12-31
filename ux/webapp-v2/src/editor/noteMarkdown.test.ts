@@ -70,7 +70,7 @@ describe('text the user types', () => {
   });
 });
 
-// Markdown characters typed as text, which all three apps are tested against.
+// Markdown characters typed as text, which v2 and the phone are both tested against.
 const typedTexts: string[] = JSON.parse(readFileSync(resolve(__dirname, '../../../core/fixtures/typed-note-text/texts.json'), 'utf8'));
 
 const text = (value: string, marks?: JSONContent['marks']): JSONContent => ({ type: 'text', text: value, ...(marks && { marks }) });

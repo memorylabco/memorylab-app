@@ -1,18 +1,18 @@
+/// <reference types="jest" />
 import fs from 'node:fs';
 import path from 'node:path';
-import { Editor, type JSONContent } from '@tiptap/core';
+import { Editor, type Extensions, type JSONContent } from '@tiptap/core';
 import { JSDOM } from 'jsdom';
 import { noteContentExtensions, toNoteEditorContent } from './noteContent';
 import { wrapWithBrackets } from './NoteLink';
 
-// Markdown characters typed as text, which all three apps are tested against.
+// Markdown characters typed as text, which v2 and the phone are both tested against.
 const typedTexts: string[] = JSON.parse(
   fs.readFileSync(path.join(__dirname, '../../../core/fixtures/typed-note-text/texts.json'), 'utf8'),
 );
 
-// The page runs in a WebView, which React Native's test environment lacks.
-const page = new JSDOM('<!doctype html><html><head></head><body></body></html>').window;
-Object.assign(globalThis, { DOMParser: page.DOMParser });
+// The editor reads note links in as HTML, and React Native's test environment has no DOMParser.
+Object.assign(globalThis, { DOMParser: new JSDOM().window.DOMParser });
 
 const editors: Editor[] = [];
 
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 function editor(content: string | JSONContent, contentType?: 'markdown') {
-  const created = new Editor({ element: null, extensions: noteContentExtensions(), content, contentType });
+  const created = new Editor({ element: null, extensions: noteContentExtensions() as Extensions, content, contentType });
   editors.push(created);
   return created;
 }
