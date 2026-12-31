@@ -1,11 +1,37 @@
-import type { JSONContent } from '@tiptap/core';
+import { stripNoteLinks } from '@memorylab/core';
+import { Extension, type JSONContent, type MarkdownToken } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import { Fragment, useMemo, type ReactNode } from 'react';
 
 import { noteExtensions } from '../editor/noteMarkdown';
 import { clozeParts } from './revision';
 
-const reader = new MarkdownManager({ extensions: noteExtensions({ inlineCode: true }) });
+type Cell = { tokens?: MarkdownToken[] };
+
+// A card has no tables, so each row shows as a line of its cells.
+const TableAsText = Extension.create({
+  name: 'tableAsText',
+  markdownTokenName: 'table',
+  parseMarkdown: (token, helpers) => ({
+    type: 'paragraph',
+    content: [token.header as Cell[], ...(token.rows as Cell[][])].flatMap((row, at) => [
+      ...(at > 0 ? [{ type: 'hardBreak' }] : []),
+      ...row.flatMap((cell, column) => [
+        ...(column > 0 ? [helpers.createTextNode(' | ')] : []),
+        ...helpers.parseInline(cell.tokens ?? []),
+      ]),
+    ]),
+  }),
+});
+
+// Markdown hides a line it reads as a link's definition, which in a note is more often a footnote.
+const DefinitionAsText = Extension.create({
+  name: 'definitionAsText',
+  markdownTokenName: 'def',
+  parseMarkdown: (token, helpers) => ({ type: 'paragraph', content: [helpers.createTextNode((token.raw ?? '').trim())] }),
+});
+
+const reader = new MarkdownManager({ extensions: [...noteExtensions({ inlineCode: true }), TableAsText, DefinitionAsText] });
 
 // Each blank stands in the markdown as one character of Unicode's private use area, which markdown reads as text.
 const FIRST_BLANK = 0xe000;
@@ -71,6 +97,8 @@ function inline(markdown: string): ReactNode {
   return runs.map((node, at) => draw(node, at, (value) => value));
 }
 
+const textIn = (node: JSONContent): string => node.text ?? (node.content ?? []).map(textIn).join('');
+
 /**
  * Markdown formatted as a note reads it, with each note link as its text. With `blank`, each `{{answer}}` in it is
  * a cloze's blank, which `blank` draws.
@@ -81,7 +109,15 @@ export function Formatted({ markdown, className, blank }: { markdown: string; cl
     if (!isCloze) return { doc: reader.parse(markdown), answers: [] };
     const parts = clozeParts(markdown);
     const marked = parts.map((part) => ('answer' in part ? String.fromCharCode(FIRST_BLANK + part.blank - 1) : part.text));
-    return { doc: reader.parse(marked.join('')), answers: parts.flatMap((part) => ('answer' in part ? [inline(part.answer)] : [])) };
+    const answers = parts.flatMap((part) => ('answer' in part ? [inline(part.answer)] : []));
+    const doc = reader.parse(marked.join(''));
+    const shown = textIn(doc);
+    // Where markdown would hide a blank, the cloze shows as written, so no blank is lost.
+    if (parts.some((part, at) => 'answer' in part && !shown.includes(marked[at]!))) {
+      const written = parts.map((part, at) => ('answer' in part ? marked[at]! : stripNoteLinks(part.text))).join('');
+      return { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: written }] }] }, answers };
+    }
+    return { doc, answers };
   }, [markdown, isCloze]);
 
   const text = (value: string): ReactNode =>
