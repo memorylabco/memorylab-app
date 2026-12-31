@@ -258,8 +258,7 @@ body {
   color: var(--color-secondary);
 }
 
-.board-end,
-.board-same {
+.board-end {
   width: 220px;
   margin-top: 90px;
   padding: 14px 16px;
@@ -271,11 +270,32 @@ body {
   color: var(--color-body);
 }
 
-.board-same {
+.board-either {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  align-items: flex-start;
-  border-style: solid;
-  background: var(--color-card);
+  gap: 18px;
+  padding: 12px 14px 14px;
+  border: 2px dashed var(--color-strong-border);
+  border-radius: 18px;
+}
+
+.board-either-head {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--color-secondary);
+}
+
+.board-either-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.board-either-option em {
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--color-link);
 }

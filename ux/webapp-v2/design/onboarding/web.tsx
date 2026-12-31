@@ -5,7 +5,7 @@ import { CheckIcon, ConnectionsIcon, NotesIcon, ReviseIcon, StudyAIIcon } from '
 import { RadioGroup } from '../../src/components/RadioGroup';
 import '../../src/storageScreens/StorageScreens.css';
 import '../../src/v1Leftovers/V1Leftovers.css';
-import { copy, type Mode, type Path } from './copy';
+import { copy, type Mode } from './copy';
 import './web.css';
 
 const noop = () => {};
@@ -209,10 +209,10 @@ export function ModePreview({ mode }: { mode: Mode }) {
   );
 }
 
-export function WebMode({ path }: { path: Path }) {
-  const [mode, setMode] = useState<Mode>(path === 'new' ? 'autopilot' : 'copilot');
+export function WebMode() {
+  const [mode, setMode] = useState<Mode>('autopilot');
   return (
-    <Step step={2} of={path === 'new' ? 3 : 2}>
+    <Step step={2} of={3}>
       <Heading title={copy.mode.title} text={copy.mode.text} />
       <div className="ob-web-modes">
         <RadioGroup
@@ -233,7 +233,7 @@ export function WebMode({ path }: { path: Path }) {
       </div>
       <div className="ob-web-either">
         <ConnectionsIcon />
-        <span>{path === 'new' ? copy.mode.eitherWay : `${copy.mode.eitherWay} ${copy.mode.existingNotes}`}</span>
+        <span>{copy.mode.eitherWay}</span>
       </div>
       <div className="ob-web-actions">
         <Button variant="primary" size="lg" className="ob-web-wide">

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { copy, type Mode, type Path } from './copy';
+import { copy, type Mode } from './copy';
 import { ModePreview } from './web';
 import './phone.css';
 
@@ -216,12 +216,12 @@ export function PhoneWhatsNew() {
   );
 }
 
-export function PhoneMode({ path }: { path: Path }) {
-  const chosen: Mode = path === 'new' ? 'autopilot' : 'copilot';
+export function PhoneMode() {
+  const chosen: Mode = 'autopilot';
   return (
     <Step
       step={2}
-      of={path === 'new' ? 4 : 3}
+      of={4}
       actions={
         <>
           <Primary>{copy.mode.button}</Primary>
@@ -242,7 +242,7 @@ export function PhoneMode({ path }: { path: Path }) {
           </div>
         ))}
       </div>
-      <p className="ph-either">{path === 'new' ? copy.mode.eitherWay : `${copy.mode.eitherWay} ${copy.mode.existingNotes}`}</p>
+      <p className="ph-either">{copy.mode.eitherWay}</p>
     </Step>
   );
 }

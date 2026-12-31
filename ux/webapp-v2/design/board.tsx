@@ -54,15 +54,18 @@ function Frame({ screen, zoom }: { screen: Screen; zoom: number }) {
 
 function LaneItem({ item, zoom }: { item: Item; zoom: number }) {
   if ('end' in item) return <div className="board-end">{item.end}</div>;
-  if ('same' in item) {
-    const screen = screenById.get(item.same)!;
+  if ('either' in item)
     return (
-      <div className="board-same">
-        <span className="board-label">{screen.label}</span>
-        {item.note}
+      <div className="board-either">
+        <span className="board-either-head">One of these</span>
+        {item.either.map((step) => (
+          <div key={step.screen} className="board-either-option">
+            <em>{step.when}</em>
+            <Frame screen={screenById.get(step.screen)!} zoom={zoom} />
+          </div>
+        ))}
       </div>
     );
-  }
   return <Frame screen={screenById.get(item.screen)!} zoom={zoom} />;
 }
 
@@ -75,7 +78,8 @@ function Board() {
           <h1>v2 onboarding</h1>
           <p>
             Every screen a person sees the first time they open v2, on the web and the phone, in light and dark. Lanes read
-            left to right; a dashed arrow is a step only some people see. <b>as built</b> marks a screen that ships today,
+            left to right. A dashed arrow is a step only some people see, and a stack marked “One of these” shows one
+            screen of the two. <b>as built</b> marks a screen that ships today,
             drawn for context. Open any frame at full size, or its saved screenshot, from the links under it.
           </p>
         </div>

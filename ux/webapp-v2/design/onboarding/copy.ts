@@ -1,6 +1,5 @@
 // Every line of the onboarding screens, on both apps, so the copy reads and changes in one place.
 
-export type Path = 'new' | 'existing';
 export type Mode = 'autopilot' | 'copilot';
 type Feature = { icon: 'capture' | 'connect' | 'revise'; title: string; text: string };
 
@@ -97,9 +96,8 @@ export const copy = {
       change: 'Change',
     },
     eitherWay: 'Either way, AI connects each new note to related ones, which is how your graph grows, and asks before merging two notes.',
-    existingNotes: 'Your existing notes keep their decks and tags.',
-    later: 'You can change this in Settings at any time.',
-    laterPhone: 'You can change this in Profile at any time.',
+    later: 'Your choice applies to notes you add from now on. You can change it in Settings at any time.',
+    laterPhone: 'Your choice applies to notes you add from now on. You can change it in Profile at any time.',
     button: 'Continue',
   },
 

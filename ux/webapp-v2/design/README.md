@@ -6,7 +6,7 @@ the app's build.
 
 ## Onboarding
 
-What a person sees the first time they open v2, on the web and the phone, for a new account and for one from before
+What a person sees the first time they open v2, on the web and the phone: one flow for every account, new or from before
 v2 (memorylabco/mono#439).
 
 - `onboarding/copy.ts`: every line on the screens.
