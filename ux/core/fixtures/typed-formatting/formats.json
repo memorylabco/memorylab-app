@@ -1,0 +1,106 @@
+[
+  {
+    "typed": "*word*",
+    "saved": "*word*"
+  },
+  {
+    "typed": "**two words**",
+    "saved": "**two words**"
+  },
+  {
+    "typed": "_word_",
+    "saved": "*word*"
+  },
+  {
+    "typed": "__two words__",
+    "saved": "**two words**"
+  },
+  {
+    "typed": "~~gone~~",
+    "saved": "~~gone~~"
+  },
+  {
+    "typed": "The *Krebs cycle* makes ATP.",
+    "saved": "The *Krebs cycle* makes ATP."
+  },
+  {
+    "typed": "The answer is **x = 5**.",
+    "saved": "The answer is **x = 5**."
+  },
+  {
+    "typed": "Chapter 5 *Introduction* covers cells",
+    "saved": "Chapter 5 *Introduction* covers cells"
+  },
+  {
+    "typed": "_Really!_ she said",
+    "saved": "*Really!* she said"
+  },
+  {
+    "typed": "Es **muy importante** estudiar",
+    "saved": "Es **muy importante** estudiar"
+  },
+  {
+    "typed": "Das ist *für* dich",
+    "saved": "Das ist *für* dich"
+  },
+  {
+    "typed": "Это *важно* знать",
+    "saved": "Это *важно* знать"
+  },
+  {
+    "typed": "これは *重要* です",
+    "saved": "これは *重要* です"
+  },
+  {
+    "typed": "# Title",
+    "saved": "# Title"
+  },
+  {
+    "typed": "### Title",
+    "saved": "### Title"
+  },
+  {
+    "typed": "- one",
+    "saved": "- one"
+  },
+  {
+    "typed": "* one",
+    "saved": "- one"
+  },
+  {
+    "typed": "+ one",
+    "saved": "- one"
+  },
+  {
+    "typed": "1. one",
+    "saved": "1. one"
+  },
+  {
+    "typed": "3. three",
+    "saved": "3. three"
+  },
+  {
+    "typed": "> quoted",
+    "saved": "> quoted"
+  },
+  {
+    "typed": "``` code",
+    "saved": "```\ncode\n```"
+  },
+  {
+    "typed": "```js\nx",
+    "saved": "```js\nx\n```"
+  },
+  {
+    "typed": "---\nafter",
+    "saved": "---\n\nafter"
+  },
+  {
+    "typed": "___\nafter",
+    "saved": "---\n\nafter"
+  },
+  {
+    "typed": "***\nafter",
+    "saved": "---\n\nafter"
+  }
+]

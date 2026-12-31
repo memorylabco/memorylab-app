@@ -2,7 +2,6 @@ import { pageContentOf, pageContentText, pagePlainText, type ContentDocument } f
 import { generateJSON, getSchema, type Content, type JSONContent } from '@tiptap/core';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
@@ -32,11 +31,10 @@ import { ExtractPanel } from './extract/ExtractPanel';
 import { wholeText } from './extract/pageText';
 import { SelectionTools } from './extract/SelectionTools';
 import { useExtraction } from './extract/useExtraction';
+import { pageExtensions } from './pageExtensions';
 import '../notes/NoteScreen.css';
 import './PageScreen.css';
 
-// v1's page editor reads and writes this schema, so whatever is written here opens there.
-const pageExtensions = [StarterKit];
 const pageSchema = getSchema(pageExtensions);
 
 // Content outside the schema would open as an empty page, and the first save would write that over it.
