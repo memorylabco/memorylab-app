@@ -15,10 +15,9 @@ import {
   resumeRevising,
   reviews,
   saveRating,
-  searchCards,
-  searchNotes,
   stopRevising,
 } from './content';
+import { searchCards, searchNotes } from './searchEverything';
 import type { Database } from './database';
 import { openDatabase } from './test/nodeDatabase';
 

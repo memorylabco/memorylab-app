@@ -5,13 +5,12 @@ import {
   reviewsPerDay,
   reviewStreak,
   reviewWeek,
+  topicPaths,
   type ContentDocument,
   type ReviewRating,
   type SavedReview,
   type WeekDay,
 } from '@memorylab/core';
-
-import { topicPaths } from '../frame/topicPaths';
 
 /** Up next's "soon": today and the six local days after it. */
 export const soonDays = 7;

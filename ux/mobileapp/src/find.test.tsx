@@ -562,9 +562,16 @@ describe('search for pages, and for what is archived', () => {
 
     await search('krebs');
 
-    expect(listed()).toEqual(['The cycle', 'Krebs, archived', 'All of Krebs', 'Krebs, archived', 'Cycles', 'Krebs pages, archived']);
-    for (const row of screen.getAllByRole('link', { name: /, archived$/ })) expect(row).toHaveTextContent(/Archived/);
-    expect(result('The cycle')).not.toHaveTextContent(/Archived/);
+    for (const [filter, found] of [
+      ['Notes', ['The cycle', 'Krebs, archived']],
+      ['Decks', ['All of Krebs', 'Krebs, archived']],
+      ['Pages', ['Cycles', 'Krebs pages, archived']],
+    ] as const) {
+      await fireEvent.press(screen.getByRole('button', { name: filter }));
+      expect(listed()).toEqual(found);
+      expect(result(found[0])).not.toHaveTextContent(/Archived/);
+      expect(result(found[1])).toHaveTextContent(/Archived$/);
+    }
     await fireEvent.press(result('Krebs pages, archived')!);
     expect(screen).toHavePathname('/page/p-old');
   });
@@ -750,7 +757,7 @@ describe('a note in an archived deck', () => {
     await search('mito');
 
     expect(await screen.findByRole('link', { name: 'Mitochondria basics' })).toHaveTextContent(/Old mitochondria course$/);
-    expect(result('Old mitochondria course, archived')).toHaveTextContent(/2 notes · Archived$/);
+    expect(result('Old mitochondria course, archived')).toHaveTextContent(/1 note · Archived$/);
   });
 
   test('is listed in All notes, not as Ungrouped, and opens', async () => {

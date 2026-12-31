@@ -1,9 +1,7 @@
-import { withDeckColor, type ContentDocument } from '@memorylab/core';
+import { topicPaths, withDeckColor, type ContentDocument, type TopicLike } from '@memorylab/core';
 import { createDocument, getDocument, topics, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { and, eq } from 'drizzle-orm';
-
-import { topicPaths, type TopicLike } from '../frame/topicPaths';
 
 /** A topic you have by its id, a new one to make, or none. */
 export type TopicPick = string | null | { newId: string; title: string };
