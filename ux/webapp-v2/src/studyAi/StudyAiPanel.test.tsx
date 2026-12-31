@@ -14,6 +14,7 @@ import {
   ask,
   COMPLETION,
   goOffline,
+  goOnline,
   lastSent,
   lastUserMessage,
   openApp,
@@ -593,6 +594,165 @@ describe('while a question is on its way', () => {
     await user.click(within(panel()).getByRole('button', { name: 'Close Study AI' }));
 
     await waitFor(() => expect(lastSent().signal?.aborted).toBe(true));
+  });
+});
+
+describe('a question left without an answer', () => {
+  const failed = () => ({ response: new Response('Server error', { status: 500 }), calls: [] });
+  const asked = (question: string) => within(screen.getByRole('log', { name: 'Conversation' })).getAllByText(question);
+
+  it('says so, and Try again asks it in the same thread without repeating it', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, failed());
+    await ask(user, 'Why do cristae matter?');
+
+    const alert = await within(panel()).findByRole('alert');
+    expect(alert).toHaveTextContent('Study AI couldn’t answer.');
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+    expect(lastSent().body.messages.filter((message) => message.role === 'user')).toHaveLength(1);
+    expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps Try again after it fails once more, and drops it for the next question', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, failed());
+    await ask(user, 'First');
+    ai.reply(STREAM, failed());
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
+    await within(panel()).findByRole('button', { name: 'Try again' });
+    expect(asked('First')).toHaveLength(1);
+
+    ai.reply(STREAM, streamReply({ content: 'Second answer.' }));
+    await ask(user, 'Second');
+
+    await within(panel()).findByText('Second answer.');
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('shows Try again in a thread opened later', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Cristae'));
+    ai.reply(STREAM, failed());
+    await ask(user, 'Why do cristae matter?');
+    await within(panel()).findByRole('button', { name: 'Cristae' });
+    await user.click(within(panel()).getByRole('button', { name: 'Start a new thread' }));
+    expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(within(panel()).getByRole('button', { name: 'New thread' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Cristae/ }));
+
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+  });
+
+  it('keeps the question on screen, and asks it again, when its thread could not be made', async () => {
+    const { refuseNext } = openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    refuseNext('createDocument');
+    await ask(user, 'Why do cristae matter?');
+
+    const again = await within(panel()).findByRole('button', { name: 'Try again' });
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(again);
+
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+  });
+
+  it('is not said of an answer the user stopped', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, generatingReply('Cristae are'));
+    await ask(user, 'Why do cristae matter?');
+    await within(panel()).findByText('Cristae are');
+
+    await user.click(within(panel()).getByRole('button', { name: 'Stop' }));
+
+    await within(panel()).findByRole('button', { name: 'Send' });
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['before anything is written', undefined],
+    ['part-way', 'Cristae are'],
+  ])('can be asked again once back online, when the connection dropped %s', async (_, written) => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, generatingReply(written));
+    await ask(user, 'Why do cristae matter?');
+    await waitFor(() => expect(ai.sent.filter((request) => request.path === STREAM)).toHaveLength(1));
+    if (written) await within(panel()).findByText(written);
+    goOffline();
+    await within(panel()).findByRole('button', { name: 'Send' });
+    expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
+
+    goOnline();
+    ai.reply(STREAM, streamReply({ content: 'Cristae are folds.' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
+
+    expect(await within(panel()).findByText('Cristae are folds.')).toBeInTheDocument();
+    expect(within(panel()).queryByText('Cristae are')).not.toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+  });
+
+  it('is not said of an answer finished and saved as the connection dropped', async () => {
+    const { holdReads } = openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const { reply, finish } = finishingReply('Final answer.');
+    ai.reply(STREAM, reply);
+    await ask(user, 'Question');
+    await within(panel()).findByText('Final answer.');
+    // On a screen with nothing to read, the thread's history is the next document read once the answer is saved.
+    const release = holdReads('getDocument');
+    finish();
+    await waitFor(() => expect(release.waiting()).toBeGreaterThan(0));
+    goOffline();
+    release();
+    await within(panel()).findByRole('button', { name: 'Send' });
+
+    goOnline();
+
+    expect(await within(panel()).findAllByText('Final answer.')).toHaveLength(1);
+    expect(asked('Question')).toHaveLength(1);
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('can be asked again only online, in a thread opened offline too', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Cristae'));
+    ai.reply(STREAM, failed());
+    await ask(user, 'Why do cristae matter?');
+    await within(panel()).findByRole('button', { name: 'Cristae' });
+    await user.click(within(panel()).getByRole('button', { name: 'Start a new thread' }));
+    goOffline();
+    await user.click(await within(panel()).findByRole('button', { name: /Cristae/ }));
+    await within(panel()).findByText('Why do cristae matter?', { selector: '.study-ai-user' });
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+
+    goOnline();
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
+
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
   });
 });
 

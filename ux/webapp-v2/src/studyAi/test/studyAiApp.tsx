@@ -70,12 +70,15 @@ export async function ask(user: User, question: string) {
 export const lastSent = () => ai.sent.filter((request) => request.path === STREAM).at(-1)!;
 export const lastUserMessage = () => lastSent().body.messages.filter((message) => message.role === 'user').at(-1)!.content!;
 
-export function goOffline() {
-  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+function connection(online: boolean) {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
   act(() => {
-    window.dispatchEvent(new Event('offline'));
+    window.dispatchEvent(new Event(online ? 'online' : 'offline'));
   });
 }
+
+export const goOffline = () => connection(false);
+export const goOnline = () => connection(true);
 
 export function selectText(element: Element, text: string) {
   const node = [...element.querySelectorAll('*'), element]

@@ -83,6 +83,7 @@ import { quizMaterial } from '../quiz/quizMaterial';
 import { saveCardFields } from '../revision/cardFields';
 import { search } from '../search/searchContent';
 import { studyAiThreads } from '../studyAi/threads';
+import { fileLeftNote } from '../suggestions/fileLeftNote';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
 import { removeTag, renameTag, tagList } from '../tags/tagList';
@@ -170,6 +171,7 @@ export const writes = {
   deleteNotes,
   deletePage,
   editNote,
+  fileLeftNote,
   keepBothNotes,
   mergeNotes,
   moveDeck,

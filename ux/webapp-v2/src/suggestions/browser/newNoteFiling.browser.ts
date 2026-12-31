@@ -96,3 +96,21 @@ test('files and tags a new note by itself under Autopilot, in this browser', asy
   const id = (await tab.path()).split('/').pop();
   expect(await tab.read('getDocument', 'alice', id!)).toMatchObject({ topicId: 'cells', tags: ['membranes', 'energy'] });
 });
+
+test('files and tags a new note under Autopilot when its writer opens Home straight after the last key', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const sent = await captureSuggest(context);
+  const tab = await tabs.openApp('/notes/new', { token: TOKEN });
+  await tab.holds();
+  await library(tab, 'autopilot');
+
+  await writeNote(tab);
+  const id = (await tab.path()).split('/').pop()!;
+  await tab.page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(tab.page.getByRole('region', { name: 'Your notes' })).toBeVisible();
+
+  await expect
+    .poll(() => tab.read('getDocument', 'alice', id), { timeout: 15_000 })
+    .toMatchObject({ topicId: 'cells', tags: ['membranes', 'energy'], content: expect.stringContaining('folds into cristae.') });
+  expect(sent).toHaveLength(1);
+});

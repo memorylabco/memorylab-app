@@ -1,4 +1,5 @@
 import type { Draft } from '@memorylab/agent';
+import { plainText } from '@memorylab/core';
 import { useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 
@@ -7,7 +8,6 @@ import { clozePreview } from '@/capture/draft';
 import { NoteForm } from '@/capture/NoteForm';
 import { PillButton } from '@/capture/parts';
 import { CheckIcon } from '@/components/icons';
-import { plainText } from '@/notes/plainText';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { noteDraftOf, toSave } from './draftNotes';

@@ -226,6 +226,13 @@
   color: var(--color-danger);
 }
 
+.study-ai-unanswered {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+
 .study-ai-question {
   display: flex;
   flex-direction: column;

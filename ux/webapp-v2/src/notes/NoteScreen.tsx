@@ -9,6 +9,7 @@ import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
+import { useScreenTitle } from '../frame/screenTitle';
 import { shortcutKeyLabel } from '../frame/shortcuts';
 import { LinkPicker } from '../linkPicker/LinkPicker';
 import { noteTitle } from '../linkPicker/notes';
@@ -170,6 +171,8 @@ function NoteForm({
   const titleRef = useRef(title);
   const editorRef = useRef<Editor | null>(null);
   const { data: note } = useQuery('getDocument', userId, id);
+  const named = title.trim() || (note ? 'Untitled note' : 'New note');
+  useScreenTitle(flush ? undefined : named);
   const [read] = useState(
     () => () => ({ title: titleRef.current, content: editorRef.current ? writeNoteMarkdown(editorRef.current) : initial.content }),
   );
@@ -239,6 +242,7 @@ function NoteForm({
   return (
     <div className={flush ? 'note-embedded' : 'note-screen'}>
       <div className="note-column">
+        {!flush && <h1 className="ml-visually-hidden">{named}</h1>}
         <div className="note-tools">
           <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} disabled={mergedAway !== undefined} />
           <span className="note-tools-gap" />
@@ -322,7 +326,7 @@ function MergedAway({ userId, into, unsaved }: { userId: string; into: string; u
   );
 }
 
-/** The editor's formatting buttons; Link a note is offered only with `onLinkNote`. */
+/** The editor's formatting buttons, and Link a note given `onLinkNote`. */
 export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Editor; onLinkNote?: () => void; disabled?: boolean }) {
   const active = useEditorState({
     editor,
@@ -352,11 +356,20 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
       {tool('Bulleted list', active.bulletList, command((chain) => chain.toggleBulletList()), <BulletListIcon />)}
       {tool('Numbered list', active.orderedList, command((chain) => chain.toggleOrderedList()), <NumberedListIcon />)}
       {tool('Code', active.codeBlock, command((chain) => chain.toggleCodeBlock()), <CodeIcon />)}
-      <span className="note-toolbar-divider" aria-hidden="true" />
-      <button type="button" className="note-tool" aria-label="Link a note" title="Link a note" disabled={disabled || !onLinkNote} onClick={onLinkNote}>
-        <NoteLinkIcon />
-      </button>
-      {editor.storage.askSelection && <AskAiTool editor={editor} disabled={disabled} />}
+      {onLinkNote && (
+        <>
+          <span className="note-toolbar-divider" aria-hidden="true" />
+          <button type="button" className="note-tool" aria-label="Link a note" title="Link a note" disabled={disabled} onClick={onLinkNote}>
+            <NoteLinkIcon />
+          </button>
+        </>
+      )}
+      {editor.storage.askSelection && (
+        <>
+          {!onLinkNote && <span className="note-toolbar-divider" aria-hidden="true" />}
+          <AskAiTool editor={editor} disabled={disabled} />
+        </>
+      )}
     </div>
   );
 }

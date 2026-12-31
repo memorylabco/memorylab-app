@@ -11,10 +11,12 @@ import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
 import { CheckIcon, PageIcon, PlusIcon } from '../components/icons';
+import { months } from '../decks/deckRows';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { showDocument } from '../editor/noteMarkdown';
 import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameData';
+import { useScreenTitle } from '../frame/screenTitle';
 import { ArchivedNotice } from '../notes/ArchivedNotice';
 import { ConflictNotice } from '../notes/ConflictNotice';
 import { AfterDrafts, type AdoptedDraft } from '../notes/drafts';
@@ -56,6 +58,8 @@ const asDocument = (text: string): JSONContent => {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const parentOf = (value: unknown) => (typeof value === 'string' ? value : null);
+const pageName = (title: string) => title.trim() || 'Untitled page';
+
 const pageTextOf = (page: ContentDocument): NoteText => ({ title: text(page.title), content: pageContentText(page.content) });
 
 type Family = CallResult<'pageFamily'>;
@@ -121,7 +125,9 @@ function SavedPage({ userId, id, adopted }: { userId: string; id: string; adopte
   if (!initial && page?.contentType === 'page' && (family.data || family.error)) {
     setInitial(adopted?.draft.text ?? pageTextOf(page));
   }
-  if (initial && !readable(initial.content)) return <Unreadable />;
+  const unreadable = initial !== null && !readable(initial.content);
+  useScreenTitle(unreadable ? pageName(text(page?.title)) : undefined);
+  if (unreadable) return <Unreadable />;
   if (initial) {
     return (
       <PageForm
@@ -153,7 +159,8 @@ function edited(updatedAt: unknown, now = Date.now()) {
   const days = Math.floor(hours / 24);
   if (days === 1) return 'Edited yesterday';
   if (days < 7) return `Edited ${days} days ago`;
-  return `Edited ${new Date(updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  const date = new Date(updatedAt);
+  return `Edited ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 
 const contextOf = ({ title, content }: NoteText) => [title.trim(), pagePlainText(content)].filter(Boolean).join('\n\n');
@@ -200,6 +207,9 @@ function PageForm({
   const parentId = page ? parentOf(page.parentId) : openedIn;
   const stored = page && pageTextOf(page);
   const storedReadable = useMemo(() => !stored || readable(stored.content), [stored?.content]);
+  const titleShown = stored && !storedReadable ? stored.title : title;
+  const heading = page ? pageName(titleShown) : titleShown.trim() || 'New page';
+  useScreenTitle(heading);
 
   const [read] = useState(() => () => ({
     title: titleRef.current,
@@ -242,6 +252,8 @@ function PageForm({
   const tree = pageTree(family?.pages ?? []);
   const parent = parentId ? pageTrail(tree, parentId).at(-1) : undefined;
   const subPages = page ? (pageTrail(tree, id).at(-1)?.children ?? []) : [];
+  // Archived ones too, which archiving, restoring or deleting the page takes with it. Unread, there may be some.
+  const hasSubPages = family ? family.below.length > 0 : true;
   const updatedAt = new Map(family?.pages.map((listed) => [listed.id, listed.updatedAt]));
   const targets: Target[] = [
     { id: '', title: 'Top level', depth: 0 },
@@ -305,6 +317,7 @@ function PageForm({
   return (
     <div className="note-screen page-screen">
       <div className="note-column">
+        <h1 className="ml-visually-hidden">{heading}</h1>
         <div className="page-head">
           <span className="page-meta">
             {parent && (
@@ -352,9 +365,11 @@ function PageForm({
             <MenuItem onClick={archived ? restore : archive}>
               <span className="page-option">
                 {archived ? 'Restore page' : 'Archive page'}
-                <span className="page-option-detail">
-                  {archived ? 'Its sub-pages are restored with it.' : 'Its sub-pages are archived with it.'}
-                </span>
+                {hasSubPages && (
+                  <span className="page-option-detail">
+                    {archived ? 'Its sub-pages are restored with it.' : 'Its sub-pages are archived with it.'}
+                  </span>
+                )}
               </span>
             </MenuItem>
             <MenuItem danger onClick={() => setDialog('delete')}>
@@ -434,7 +449,7 @@ function PageForm({
 
       <AlertDialog
         title="Delete this page?"
-        description="Its sub-pages are deleted too. Notes you saved from it stay in their decks."
+        description={`${hasSubPages ? 'Its sub-pages are deleted too. ' : ''}Notes you saved from it stay in their decks.`}
         open={dialog === 'delete'}
         onOpenChange={(open) => !open && setDialog(null)}
         actions={
