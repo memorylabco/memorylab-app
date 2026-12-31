@@ -1,5 +1,5 @@
 import { archiveNotes, decks, deleteNotes, moveNotes, tagNotes, tags, unarchiveNotes, type Database } from '@memorylab/storage';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -23,6 +23,8 @@ type Action = 'tag' | 'move' | 'archive' | 'delete';
 
 const notes = (count: number) => plural(count, 'note');
 
+const sameNotes = (a: string[], b: string[]) => a.length === b.length && new Set([...a, ...b]).size === a.length;
+
 type Props = {
   /** The notes selected, or null while not selecting. */
   ids: string[] | null;
@@ -37,7 +39,15 @@ export function SelectionActions({ ids, said, onSaid, onDone }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const write = useWrite();
-  const [asking, setAsking] = useState<'tag' | 'move' | 'delete'>();
+  // With the notes it asks about, as a sync can change which are selected under it.
+  const [asking, setAsking] = useState<{ kind: 'tag' | 'move' | 'delete'; ids: string[] }>();
+  const asked = asking && ids && sameNotes(asking.ids, ids) ? asking : undefined;
+  const overtaken = asking !== undefined && asked === undefined;
+  useEffect(() => {
+    if (!overtaken) return;
+    setAsking(undefined);
+    onSaid({ text: 'The notes selected have changed, so nothing was done.' });
+  }, [overtaken]);
   if (!ids && !said) return null;
 
   const run = (action: Action, change: Change<string[]>, done: (changed: string[]) => Said) => {
@@ -59,6 +69,10 @@ export function SelectionActions({ ids, said, onSaid, onDone }: Props) {
   };
 
   const none = !ids?.length;
+  const ask = (kind: 'tag' | 'move' | 'delete') => {
+    onSaid(undefined);
+    setAsking({ kind, ids: ids ?? [] });
+  };
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 12), backgroundColor: colors.background, borderColor: colors.border }]}>
       {said && (
@@ -84,8 +98,8 @@ export function SelectionActions({ ids, said, onSaid, onDone }: Props) {
       )}
       {ids && (
         <View style={styles.actions}>
-          <ActionButton label="Tag" disabled={none} onPress={() => setAsking('tag')} icon={<TagIcon color={colors.ink} />} />
-          <ActionButton label="Move" disabled={none} onPress={() => setAsking('move')} icon={<FolderIcon color={colors.ink} />} />
+          <ActionButton label="Tag" disabled={none} onPress={() => ask('tag')} icon={<TagIcon color={colors.ink} />} />
+          <ActionButton label="Move" disabled={none} onPress={() => ask('move')} icon={<FolderIcon color={colors.ink} />} />
           <ActionButton
             label="Archive"
             disabled={none}
@@ -98,49 +112,49 @@ export function SelectionActions({ ids, said, onSaid, onDone }: Props) {
             }
             icon={<ArchiveIcon color={colors.ink} />}
           />
-          <ActionButton label="Delete" disabled={none} danger onPress={() => setAsking('delete')} icon={<TrashIcon color={colors.danger} />} />
+          <ActionButton label="Delete" disabled={none} danger onPress={() => ask('delete')} icon={<TrashIcon color={colors.danger} />} />
         </View>
       )}
 
-      {ids && asking === 'tag' && (
+      {asked?.kind === 'tag' && (
         <PickTag
-          count={ids.length}
+          count={asked.ids.length}
           onPick={(tag) =>
             run(
               'tag',
-              (db, userId) => tagNotes(db, userId, ids, tag),
+              (db, userId) => tagNotes(db, userId, asked.ids, tag),
               (changed) => ({ text: changed.length ? `${notes(changed.length)} tagged #${tag}.` : `Every note selected has #${tag}.` }),
             )
           }
           onCancel={() => setAsking(undefined)}
         />
       )}
-      {ids && asking === 'move' && (
+      {asked?.kind === 'move' && (
         <PickDeck
-          count={ids.length}
+          count={asked.ids.length}
           onPick={(deck) =>
             run(
               'move',
-              (db, userId) => moveNotes(db, userId, ids, deck.id),
+              (db, userId) => moveNotes(db, userId, asked.ids, deck.id),
               (changed) => ({ text: changed.length ? `${notes(changed.length)} moved to ${deck.title}.` : `Every note selected is in ${deck.title}.` }),
             )
           }
           onCancel={() => setAsking(undefined)}
         />
       )}
-      {ids && asking === 'delete' && (
+      {asked?.kind === 'delete' && (
         <ConfirmDialog
           icon={<TrashIcon color={colors.danger} size={24} />}
-          title={`Delete ${notes(ids.length)}?`}
-          message={`${ids.length === 1 ? 'It and its cards are' : 'They and their cards are'} deleted from every device, and can’t be brought back.`}
-          confirm={`Delete ${notes(ids.length)}`}
-          cancel={ids.length === 1 ? 'Keep note' : 'Keep notes'}
+          title={`Delete ${notes(asked.ids.length)}?`}
+          message={`${asked.ids.length === 1 ? 'It and its cards are' : 'They and their cards are'} deleted from every device, and can’t be brought back.`}
+          confirm={`Delete ${notes(asked.ids.length)}`}
+          cancel={asked.ids.length === 1 ? 'Keep note' : 'Keep notes'}
           onConfirm={() =>
             run(
               'delete',
               (db, userId) =>
                 db.transaction((tx) => {
-                  const deleted = deleteNotes(tx, userId, ids);
+                  const deleted = deleteNotes(tx, userId, asked.ids);
                   for (const id of deleted) forgetWriting(tx, userId, notePlace(id));
                   return deleted;
                 }),

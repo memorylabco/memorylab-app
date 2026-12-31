@@ -56,7 +56,8 @@ export function NoteRow({ note, place, query = '', snippetLines = 2, onLongPress
       accessibilityLabel={note.label ?? note.title}
       accessibilityState={tick && { checked: tick.on }}
       onPress={tick ? tick.onToggle : () => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
-      onLongPress={tick ? undefined : onLongPress}
+      // Without one, the end of the long press that made the row one to tick would count as a press, and untick it.
+      onLongPress={tick ? tick.onToggle : onLongPress}
       style={[styles.row, cardRow(place, colors), tick && styles.ticked, tick?.on && { backgroundColor: colors.picked }]}
     >
       {tick && (
