@@ -19,7 +19,7 @@ async function captureSuggest(context: BrowserContext) {
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if ((await request.headerValue('x-user-auth')) !== TOKEN) return route.fulfill({ status: 401, headers: cors });
     const body = request.postDataJSON() as { preset?: string; capture?: { kind?: unknown; tags?: string[]; noteId?: unknown } };
-    if (body.preset !== 'capture-suggest' || body.capture?.kind != null) {
+    if (body.preset !== 'capture-suggest' || !body.capture || body.capture.kind != null) {
       return route.fulfill({ status: 500, headers: cors, body: 'Not a deck and tags request' });
     }
     sent.push(body.capture);

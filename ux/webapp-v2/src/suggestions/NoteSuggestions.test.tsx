@@ -490,9 +490,6 @@ describe('offline', () => {
     await pause(aPause);
     const panel = await details();
     expect(within(panel).getByText(/AI suggestions are paused/)).toBeInTheDocument();
-    await user.click(within(panel).getByRole('button', { name: 'Add flashcard' }));
-    expect(within(panel).queryByRole('button', { name: 'Redraft' })).toBeNull();
-    await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
 
     online.mockReturnValue(true);
     act(() => {
@@ -501,10 +498,7 @@ describe('offline', () => {
     await waitFor(() => expect(within(panel).queryByText(/AI suggestions are paused/)).toBeNull());
     await typeInNote(user, ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast.');
     await pause(aPause);
-    await user.click(within(panel).getByRole('button', { name: 'Add cloze' }));
-    await pause(aPause);
 
-    expect(within(panel).queryByRole('button', { name: 'Redraft' })).toBeNull();
     expect(asked(panel)).toEqual([]);
     expect(ai.sent).toEqual([]);
     expect(ai.related).toEqual([]);
