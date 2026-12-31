@@ -166,3 +166,24 @@ test('a table wider than the note scrolls by itself', async ({ tabs }) => {
   expect(await box.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('Enter in the link picker links a note in a cell, and after Escape goes down a row', async ({ tabs }) => {
+  const { tab, page, note } = await openNote(tabs, wars);
+  await tab.write('createNote', 'alice', 'n2', { title: 'Hannibal', content: 'He crossed the Alps.', tags: [], topicId: null });
+  await note.getByRole('columnheader', { name: 'War' }).click();
+  await page.keyboard.type(' [[Hanni');
+  await expect(page.getByRole('option', { name: 'Hannibal' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('!');
+
+  await expect.poll(() => saved(tab)).toContain('War [[n2\\|Hannibal]]! | Years |');
+
+  await page.keyboard.type(' [[Hanni');
+  await expect(page.getByRole('option', { name: 'Hannibal' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('?');
+
+  await expect.poll(() => saved(tab)).toContain('| First? | 264 |');
+  expect(await saved(tab)).toContain('Hannibal]]! [[Hanni | Years |');
+});
