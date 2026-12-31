@@ -113,13 +113,16 @@ export function workerSync(
       return;
     }
     running = (async () => {
-      do {
-        again = false;
-        await once();
-      } while (again);
-    })().finally(() => {
-      running = undefined;
-    });
+      try {
+        do {
+          again = false;
+          await once();
+        } while (again);
+      } finally {
+        // Cleared in the same step as the last look at `again`, or a sync asked for in between would be dropped.
+        running = undefined;
+      }
+    })();
   }
 
   /** Forgets the failures before the browser went offline or came back, which say nothing of the server. */
