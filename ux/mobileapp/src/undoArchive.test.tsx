@@ -1,6 +1,7 @@
 import { createDocument, dueNotes, getDocument, type Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
+import { router } from 'expo-router';
 import { AccessibilityInfo } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
@@ -95,6 +96,43 @@ test('archiving a note from its revision card says so, and Undo brings the note 
 
   expect(archived(id)).toBe(false);
   expect(screen.getByTestId('note-title').props.children).not.toBe(first);
+});
+
+// iOS floats the message in a window of its own.
+function floating() {
+  let around = message()?.parent;
+  while (around && around.type !== 'RNSFullWindowOverlay') around = around.parent;
+  return around ?? null;
+}
+
+test('during a session the message takes room of its own, covering no button, and floats once the session is over', async () => {
+  await renderRouter('./src/app', { initialUrl: '/revision?decks=d-cell' });
+  await press('More options');
+  await press('Archive');
+  expect(message()).toBeVisible();
+  expect(floating()).toBeNull();
+
+  await press('More options');
+  await press('Archive');
+
+  expect(screen.getByRole('header', { name: 'Session complete' })).toBeVisible();
+  expect(floating()).not.toBeNull();
+});
+
+test('a note archived over a session, from a note opened there, says so on the note it leaves for', async () => {
+  await renderRouter('./src/app', { initialUrl: '/revision?decks=d-cell' });
+  await act(async () => router.push('/note/n-mito'));
+  await act(async () => router.push({ pathname: '/note/[id]', params: { id: 'n-ribo' } }));
+  await waitFor(() => expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ribosomes'));
+  await press('Archive note');
+
+  expect(floating()).not.toBeNull();
+});
+
+test('while the message floats, a screen reader can still reach the screen', async () => {
+  await archiveNoteScreen();
+
+  expect(floating()?.props.accessibilityContainerViewIsModal).toBe(false);
 });
 
 test('the message goes after a few seconds, and leaves the note archived', async () => {
