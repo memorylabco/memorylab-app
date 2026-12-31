@@ -144,14 +144,26 @@ export function useStudyAi({
     if (thread) void openThread(thread.id);
   }, [thread]);
 
-  const asked = useRef<{ text: string } | null>(null);
+  // A question waits for the agent to load and the run it stopped to end; whatever moves the panel on meanwhile drops it.
+  const waiting = useRef<{ text: string; ticket: number } | null>(null);
+
+  function askWaiting() {
+    const question = waiting.current;
+    if (!question || !session) return;
+    waiting.current = null;
+    void runEnded.current.then(() => {
+      if (generation.current === question.ticket) sendIn(null, question.text);
+    });
+  }
+
   useEffect(() => {
-    if (!newQuestion || !session || asked.current === newQuestion) return;
-    asked.current = newQuestion;
+    if (!newQuestion) return;
     leave(null);
-    // The run in the thread just left ends before another can start.
-    void runEnded.current.then(() => sendIn(null, newQuestion.text));
-  }, [newQuestion, session]);
+    waiting.current = { text: newQuestion.text, ticket: generation.current };
+    askWaiting();
+  }, [newQuestion]);
+
+  useEffect(askWaiting, [session]);
 
   // A quiz saved in the thread on screen shows once no run is changing it.
   useEffect(
