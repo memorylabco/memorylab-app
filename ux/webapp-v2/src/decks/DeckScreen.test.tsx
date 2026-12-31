@@ -206,6 +206,7 @@ describe('a deck', () => {
     await user.type(screen.getByRole('searchbox', { name: 'Search this deck' }), ' Osmosis ');
 
     expect(await screen.findByRole('cell', { name: 'Nothing matches “Osmosis”' })).toBeInTheDocument();
+    expect(notesTable()).toHaveAttribute('aria-rowcount', String(within(notesTable()).getAllByRole('row').length));
     await user.click(within(filters()).getByRole('tab', { name: /^No cards/ }));
     expect(screen.getByRole('cell', { name: 'Nothing matches “Osmosis”' })).toBeInTheDocument();
   });
