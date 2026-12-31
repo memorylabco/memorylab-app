@@ -120,6 +120,7 @@ function Ask({
   return (
     <AlertDialog
       open
+      wide
       onOpenChange={onClose}
       title={count === 1 ? '1 edit hasn’t reached your account' : `${count} edits haven’t reached your account`}
       description={
