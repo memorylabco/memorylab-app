@@ -34,3 +34,18 @@ test('a card being written in a tab that closed is there when the note is opened
   const next = await tabs.openApp('/notes/n1');
   await expect(front(next.page)).toHaveValue('What folds into cristae?', slow);
 });
+
+test('a card left by a closed tab and then cancelled stays gone, though this tab could not store its own copy', async ({ tabs }) => {
+  const writing = await writingCard(() => tabs.openApp('/notes/n1'));
+  await writing.close();
+  const full = await tabs.openApp('/notes/n1', { draftsFull: true });
+  await expect(front(full.page)).toHaveValue('What folds into cristae?', slow);
+
+  await full.page.getByRole('button', { name: 'Cancel' }).click();
+  await full.close();
+
+  const next = await tabs.openApp('/notes/n1');
+  await expect(next.page.getByRole('button', { name: 'Add flashcard' })).toBeEnabled(slow);
+  await next.page.waitForTimeout(500);
+  await expect(front(next.page)).toHaveCount(0);
+});

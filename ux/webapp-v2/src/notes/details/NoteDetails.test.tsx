@@ -692,6 +692,25 @@ describe('a card being written', () => {
     expect(within(panel).getByText('The inner membrane')).toBeInTheDocument();
   });
 
+  it('is there, as last typed, when you come back to the note though the browser has no room to store it', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    const opened = app.open('/notes/n1');
+    await user.click(within(await details()).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(screen.getByRole('textbox', { name: 'Front' }), 'What');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    await user.type(screen.getByRole('textbox', { name: 'Front' }), ' folds?');
+
+    const panel = await leaveAndComeBack(user, opened);
+
+    const form = await within(panel).findByRole('form', { name: 'New flashcard' });
+    expect(within(form).getByRole('textbox', { name: 'Front' })).toHaveValue('What folds?');
+    await user.click(within(form).getByRole('button', { name: 'Cancel' }));
+  });
+
   it('is not reopened when it says only what the note’s card does', async () => {
     const user = userEvent.setup();
     const app = noteApp();
