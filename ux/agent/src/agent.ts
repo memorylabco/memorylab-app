@@ -247,6 +247,11 @@ export function createStudyAgent(
           review.settled[call.id!] = `Tool error: ${refusal}`;
           continue;
         }
+        const givesText = call.name === 'update_note' && ['content', 'replace', 'add'].some((field) => call.args[field] !== undefined);
+        if (givesText && rewritten.has(call.args.id)) {
+          review.settled[call.id!] = `Tool error: ${SECOND_REWRITE}`;
+          continue;
+        }
         let plan: OperationPlan;
         try {
           plan = await operationPlan(staged, context, call.name, call.args);
@@ -255,14 +260,12 @@ export function createStudyAgent(
           review.settled[call.id!] = `Tool error: Nothing was put to the user: ${messageOf(error)}`;
           continue;
         }
-        const { id, content } = plan.actions[0]?.payload ?? {};
-        const rewrites = call.name === 'update_note' && content !== undefined;
-        const wrong = losesUnread(messages, plan) ?? (rewrites && rewritten.has(id) ? SECOND_REWRITE : undefined);
-        if (wrong !== undefined) {
-          review.settled[call.id!] = `Tool error: ${wrong}`;
+        const unread = losesUnread(messages, call.args, plan);
+        if (unread !== undefined) {
+          review.settled[call.id!] = `Tool error: ${unread}`;
           continue;
         }
-        if (rewrites) rewritten.add(id);
+        if (givesText && plan.actions[0]?.payload?.content !== undefined) rewritten.add(call.args.id);
         const args = argsShown(call.name, call.args, plan);
         const before = staging.size();
         // The user is shown that it changes nothing, so it must not come to change something by the time they approve it.

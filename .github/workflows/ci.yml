@@ -36,6 +36,9 @@ jobs:
       - name: Test the web app deploy's check of its build
         run: bash .github/scripts/webapp-dist.test.sh
 
+      - name: Test the report of a failed phone app test
+        run: bash .github/scripts/report-phone-app.test.sh
+
       - name: Work out which jobs this change needs
         id: areas
         env:

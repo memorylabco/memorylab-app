@@ -633,10 +633,10 @@ describe('the review of a destructive change', () => {
   it.each(['delete_note', 'archive_note'])('names the note %s changes by its id, not the title the model gave', async (name) => {
     const id = seedNote({ title: 'Actual note' });
 
-    const review = await proposal(await startThread(), name, { id, title: 'Some other note' });
+    const review = await proposal(await startThread(), name, { id, title: 'The actual note on cells' });
 
     expect(JSON.stringify(review.value)).toContain('Actual note');
-    expect(JSON.stringify(review.value)).not.toContain('Some other note');
+    expect(JSON.stringify(review.value)).not.toContain('on cells');
   });
 });
 

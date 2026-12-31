@@ -100,7 +100,7 @@ describe('an addition to a note', () => {
     const id = krebs(long);
     const threadId = await startThread();
     reply(STREAM, calls(['search_notes', { query: 'Krebs cycle' }]));
-    reply(STREAM, calls(['update_note', { id, add: { text: sentence } }]));
+    reply(STREAM, calls(['update_note', { id, add: { text: sentence, where: 'end' } }]));
     const action = await send(threadId);
     expect(action).toMatchObject({ payload: { content: `${long} ${sentence}` }, before: { content: long } });
     reply(STREAM, streamReply({ content: 'Added.' }));
@@ -119,19 +119,19 @@ describe('an addition to a note', () => {
     ['a paragraph the model starts itself', 'Runs in the matrix.', `\n\n${sentence}`, `Runs in the matrix.\n\n${sentence}`],
     ['the first words of an empty note', '', sentence, sentence],
   ])('puts %s on its own terms', async (_, before, text, after) => {
-    expect(await put(krebs(before), { text })).toBe(after);
+    expect(await put(krebs(before), { text, where: 'end' })).toBe(after);
   });
 
   it('goes after the words it names', async () => {
     const id = krebs('Runs in the matrix. Makes ATP.\n\nNamed after Krebs.');
 
-    expect(await put(id, { text: 'It needs oxygen.', after: 'Makes ATP.' })).toBe('Runs in the matrix. Makes ATP. It needs oxygen.\n\nNamed after Krebs.');
-    expect(await put(id, { text: '- citrate', after: 'Runs in the matrix.' })).toBe('Runs in the matrix.\n\n- citrate\n\nMakes ATP.\n\nNamed after Krebs.');
+    expect(await put(id, { text: 'It needs oxygen.', where: 'after', words: 'Makes ATP.' })).toBe('Runs in the matrix. Makes ATP. It needs oxygen.\n\nNamed after Krebs.');
+    expect(await put(id, { text: '- citrate', where: 'after', words: 'Runs in the matrix.' })).toBe('Runs in the matrix.\n\n- citrate\n\nMakes ATP.\n\nNamed after Krebs.');
   });
 
   it.each([
-    ['are not in the note', { text: sentence, after: 'Makes glucose.' }, /not in the note/],
-    ['are in it more than once', { text: sentence, after: 'the' }, /more than once/],
+    ['are not in the note', { text: sentence, where: 'after', words: 'Makes glucose.' }, /The note has no "/],
+    ['are in it more than once', { text: sentence, where: 'after', words: 'the' }, /more than once/],
   ])('is not put to the user when the words it goes after %s', async (_, add, why) => {
     const id = krebs('Runs in the matrix of the cell.');
     reply(STREAM, calls(['update_note', { id, add }]));
@@ -143,7 +143,7 @@ describe('an addition to a note', () => {
 
   it('is not put to the user beside new text for the whole note', async () => {
     const id = krebs();
-    reply(STREAM, calls(['update_note', { id, content: whole, add: { text: sentence } }]));
+    reply(STREAM, calls(['update_note', { id, content: whole, add: { text: sentence, where: 'end' } }]));
     reply(STREAM, streamReply({ content: 'Sorry.' }));
 
     expect(await send(await startThread())).toBeUndefined();
@@ -192,7 +192,7 @@ describe('several changes in one turn', () => {
   it('put only the first change of a note’s text to the user, as the next would bring it back once declined', async () => {
     const id = krebs('Runs in the matrix.');
 
-    const { plans, told } = await together(['update_note', { id, add: { text: 'One.' } }], ['update_note', { id, add: { text: 'Two.' } }], ['update_note', { id, addTags: ['biology'] }]);
+    const { plans, told } = await together(['update_note', { id, add: { text: 'One.', where: 'end' } }], ['update_note', { id, add: { text: 'Two.', where: 'end' } }], ['update_note', { id, addTags: ['biology'] }]);
 
     expect(plans.map((action) => action.payload)).toMatchObject([{ content: 'Runs in the matrix. One.' }, { addTags: ['biology'] }]);
     expect(told[1]).toMatch(/^Tool error: .*one call/);
@@ -202,7 +202,7 @@ describe('several changes in one turn', () => {
   it('are still put to the user when another adds to a note that is gone', async () => {
     const id = krebs('Runs in the matrix.');
 
-    const { plans, told } = await together(['update_note', { id: 'gone', add: { text: 'One.', after: 'matrix.' } }], ['update_note', { id, add: { text: 'Two.' } }]);
+    const { plans, told } = await together(['update_note', { id: 'gone', add: { text: 'One.', where: 'after', words: 'matrix.' } }], ['update_note', { id, add: { text: 'Two.', where: 'end' } }]);
 
     expect(plans.map((action) => action.payload!.id)).toEqual([id]);
     expect(told[0]).toMatch(/^Tool error: .*not found/i);
@@ -218,10 +218,10 @@ describe('several changes in one turn', () => {
       return doc;
     }) as typeof read;
 
-    const { plans, told } = await together(['update_note', { id: a, add: { text: 'One.', after: 'matrix.' } }], ['update_note', { id: b, add: { text: 'Two.' } }]);
+    const { plans, told } = await together(['update_note', { id: a, add: { text: 'One.', where: 'after', words: 'matrix.' } }], ['update_note', { id: b, add: { text: 'Two.', where: 'end' } }]);
 
     expect(plans.map((action) => action.payload!.id)).toEqual([b]);
-    expect(told[0]).toMatch(/^Tool error: .*not in the note/);
+    expect(told[0]).toMatch(/^Tool error: .*(The note has no|was edited)/);
     expect(stored(a)).toMatchObject({ content: 'Runs elsewhere.' });
   });
 });

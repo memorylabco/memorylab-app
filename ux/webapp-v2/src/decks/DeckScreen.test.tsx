@@ -309,6 +309,17 @@ describe('a deck', () => {
     expect(snippet('Wrapped')).toBe('Two lines of one paragraph');
   });
 
+  it('shows a note that starts with a table or a formula as their text', async () => {
+    home.note('wars', { title: 'Wars', content: '| War | Note |\n| --- | --- |\n| First | [[n2\\|Rome]] |\n\nMore.', topicId: 'cells' });
+    home.note('mass', { title: 'Mass', content: '$$\nE = mc^2\n$$\n\nMore.', topicId: 'cells' });
+    await openDeck('cells');
+    await waitFor(() => expect(rows()).toHaveLength(2));
+
+    const snippet = (title: string) => rows().find((cells) => cells[0]!.startsWith(title))![0]!.slice(title.length);
+    expect(snippet('Wars')).toBe('War Note');
+    expect(snippet('Mass')).toBe('E = mc^2');
+  });
+
   it('shows a first line cut short as plain text wherever the cut falls, with its code as written', async () => {
     const lines = {
       'In the closing mark': `**${'a'.repeat(397)}** and more`,

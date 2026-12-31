@@ -83,6 +83,10 @@ npm test --workspace=ux/website   # builds it first
   CONTENT_API_URL=http://localhost:5080/api npm run test:browser --workspace=ux/webapp-v2 -- --project=chromium emulator.browser.ts
   ```
 
+- **Open the phone app and ask Study AI for a note** with the `Phone app opens`
+  workflow, which runs nightly: `gh workflow run phone-app.yml --ref <branch>`.
+  Run it for a change to the phone's native packages, sign-in or keyboard.
+
 - **Run only the test files your change touches while other agents run
   theirs.** Suites running in parallel fail the timing-sensitive tests.
 
