@@ -69,7 +69,10 @@ function library(notes: number): ContentDocument[] {
 }
 
 const graph = (tab: AppTab) => tab.page.getByRole('img', { name: /^Graph of/ });
-const atRest = (tab: AppTab) => expect(graph(tab)).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+const atRest = (tab: AppTab) => expect(graph(tab)).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+
+// More notes than the window has room to name. WebKit on CI, without a GPU, takes over 15 s to settle 500 in a larger one.
+const crowd = 150;
 
 async function openGraph(tabs: Tabs, notes: number) {
   const harness = await tabs.open({ user: 'alice' });
@@ -77,7 +80,7 @@ async function openGraph(tabs: Tabs, notes: number) {
   await harness.write('storePull', 'alice', library(notes), { token: null });
   await harness.close();
   const tab = await tabs.openApp('/connections');
-  await tab.page.setViewportSize({ width: 1280, height: 800 });
+  await tab.page.setViewportSize(notes === crowd ? { width: 800, height: 600 } : { width: 1280, height: 800 });
   await expect(graph(tab)).toHaveAccessibleName(`Graph of ${notes} notes`, { timeout: 15_000 });
   await atRest(tab);
   return tab;
@@ -98,7 +101,7 @@ test.describe.configure({ timeout: 120_000 });
 
 test.beforeEach(({ context }) => context.addInitScript(recordNames));
 
-for (const notes of [20, 55, 500]) {
+for (const notes of [20, 55, crowd]) {
   test(`each name on a graph of ${notes} notes can be read, or is not drawn, wherever it comes to rest`, async ({ tabs }) => {
     const tab = await openGraph(tabs, notes);
     expect(await unreadable(tab), 'on opening').toEqual([]);
@@ -139,9 +142,9 @@ test('a graph of 55 notes names some of them on opening, and each one once zoome
 });
 
 test('a note whose name has no room shows it while it is focused', async ({ tabs }) => {
-  const tab = await openGraph(tabs, 500);
+  const tab = await openGraph(tabs, crowd);
   const shown = await drawn(tab.page);
-  const i = Array.from({ length: 500 }, (_, i) => i).find((i) => !shown.some((name) => name.text.startsWith(`${i} `)))!;
+  const i = Array.from({ length: crowd }, (_, i) => i).find((i) => !shown.some((name) => name.text.startsWith(`${i} `)))!;
 
   await tab.page.getByRole('list', { name: 'Notes in the graph' }).getByRole('button', { name: titleOf(i), exact: true }).focus();
 
@@ -149,7 +152,7 @@ test('a note whose name has no room shows it while it is focused', async ({ tabs
 });
 
 test('the lines stay at full strength on a graph too far out for names', async ({ tabs }) => {
-  const tab = await openGraph(tabs, 500);
+  const tab = await openGraph(tabs, crowd);
   expect(await drawn(tab.page)).toEqual([]);
   expect(await lineStrength(tab.page)).toBe(1);
 
