@@ -1,15 +1,17 @@
-import { longestGaps, targetRecalls, type ContentDocument } from '@memorylab/core';
+import { longestGaps, noSessionLimit, targetRecalls, type ContentDocument } from '@memorylab/core';
 
 export type Choice = { value: string; label: string };
 
-// A stored value Settings doesn't offer, such as one the phone saved, is still shown as chosen.
-const withCurrent = (offered: number[], current: number) =>
-  (offered.includes(current) ? offered : [...offered, current]).sort((a, b) => a - b);
+const offeredLimits = [10, 20, 30];
 
-const notes = (count: number) => (count > 0 ? String(count) : 'All due');
-
-export const sessionLimitChoices = (current: number): Choice[] =>
-  withCurrent([10, 20, 30], current).map((count) => ({ value: String(count), label: notes(count) }));
+/** All due comes last. A number Settings doesn't offer, such as one the phone saved, is still shown as chosen. */
+export function sessionLimitChoices(current: number): Choice[] {
+  const limits = current === noSessionLimit ? offeredLimits : [...new Set([...offeredLimits, current])].sort((a, b) => a - b);
+  return [
+    ...limits.map((limit) => ({ value: String(limit), label: String(limit) })),
+    { value: String(noSessionLimit), label: 'All due' },
+  ];
+}
 
 export const targetRecallChoices: Choice[] = targetRecalls.map((recall) => ({
   value: String(recall),

@@ -88,6 +88,24 @@ describe('the settings document', () => {
     await waitFor(() => expect(combobox('Notes per session')).toHaveTextContent('15'));
   });
 
+  it.each([
+    ['nothing', {}, '10', ['10', '20', '30', 'All due']],
+    ['All due', { revisionNotesCount: 0 }, 'All due', ['10', '20', '30', 'All due']],
+    ['the phone’s 15', { revisionNotesCount: 15 }, '15', ['10', '15', '20', '30', 'All due']],
+  ])('offers All due after every number of notes per session, with %s saved', async (_saved, settings, chosen, offered) => {
+    const user = userEvent.setup();
+    const app = settingsApp();
+    app.settings(settings);
+    app.open('/settings');
+    await settingsDialog();
+    await waitFor(() => expect(combobox('Notes per session')).toHaveTextContent(chosen));
+
+    await user.click(combobox('Notes per session'));
+
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(offered);
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent(chosen);
+  });
+
   it('shows the defaults with no settings document, with the email reminder off and no time to pick', async () => {
     const app = settingsApp();
     app.open('/settings');
@@ -201,6 +219,26 @@ describe('a change applies to Revise', () => {
     await act(() => opened.router.navigate(`/revision/session?notes=${ids.join(',')}`));
 
     expect(await screen.findByText(/^\d+ of \d+$/)).toHaveTextContent('1 of 20');
+  });
+
+  it('All due saves 0, and the next session holds every note due in the decks picked', async () => {
+    const user = userEvent.setup();
+    const app = settingsApp();
+    const deck = app.deck('Spanish verbs');
+    for (let n = 0; n < 35; n++) app.note({ title: `Verb ${n}`, topicId: deck });
+    app.note({ title: 'In no deck' });
+    const opened = app.open('/settings');
+    await settingsDialog();
+
+    await choose(user, 'Notes per session', 'All due');
+
+    await waitFor(() => expect(app.stored(`settings-${app.userId}`)).toMatchObject({ revisionNotesCount: 0 }));
+    expect(combobox('Notes per session')).toHaveTextContent('All due');
+    await act(() => opened.router.navigate(`/revision?deck=${deck}`));
+    const picker = await screen.findByRole('dialog', { name: 'Start revision' });
+    expect(within(picker).getByRole('status')).toHaveTextContent('35 notes');
+    await user.click(within(picker).getByRole('button', { name: /^Start/ }));
+    expect(await screen.findByText(/^\d+ of \d+$/)).toHaveTextContent('1 of 35');
   });
 });
 

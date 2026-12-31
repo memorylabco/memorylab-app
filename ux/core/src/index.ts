@@ -16,6 +16,7 @@ export { byDueDate } from './reviewOrder';
 export { isRevising } from './revising';
 export * from './reviewDays';
 export * from './reviewLog';
+export { noSessionLimit, sessionLimitOf, sessionSize } from './sessionLimit';
 export type { ReviewRating } from './reviewRating';
 export { laterWrite, sameRevision, type PushRow } from './syncConflicts';
 export { pageContentOf, pageContentText, pagePlainText } from './pageContent';
