@@ -13,8 +13,9 @@ import { MergeOffer } from '@/notes/MergeOffer';
 import { NoteActions } from '@/notes/NoteActions';
 import { NoteConnections } from '@/notes/NoteConnections';
 import { titleOf } from '@/notes/notes';
-import { isRevising } from '@memorylab/core';
+import { isRevising, nextReview } from '@memorylab/core';
 import {
+  archivedDecks,
   archiveNote,
   deleteDocument,
   editNote,
@@ -25,6 +26,7 @@ import {
   type Database,
 } from '@memorylab/storage';
 import { QuizMe } from '@/quiz/QuizMe';
+import { useToday } from '@/revise/useToday';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { forgetWriting, notePlace } from '@/writing/keptWriting';
@@ -33,11 +35,15 @@ export default function NoteScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const write = useWrite();
+  const today = useToday();
   const stored = useContent(
     useCallback(
       (db: Database, userId: string) => {
         const note = getDocument(db, userId, id);
-        if (note?.contentType === 'note') return { note, ...noteChoices(db, userId, note.topicId) };
+        if (note?.contentType === 'note') {
+          const deckArchived = archivedDecks(db, userId).some((deck) => deck.id === note.topicId);
+          return { note, deckArchived, ...noteChoices(db, userId, note.topicId) };
+        }
         const keptId = noteMergedInto(db, userId, id);
         const kept = keptId ? getDocument(db, userId, keptId) : undefined;
         return { mergedInto: kept ? { id: kept.id, title: titleOf(kept) } : undefined };
@@ -92,6 +98,7 @@ export default function NoteScreen() {
             <NoteActions
               title={typeof last.note.title === 'string' ? last.note.title : ''}
               revising={isRevising(last.note)}
+              review={nextReview(last.note, today, last.deckArchived)}
               onRevising={(revising) =>
                 write((db, userId) => (revising ? resumeRevising(db, userId, id) : stopRevising(db, userId, id)))
               }
