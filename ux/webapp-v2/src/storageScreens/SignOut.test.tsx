@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { accountsLeft, markBack } from '../account/left';
 import { writeDraft, type Draft } from '../notes/drafts';
 import { keepForm } from '../notes/unsavedForms';
 import { FakeFirebase } from '../test/fakeFirebase';
@@ -51,6 +52,8 @@ const signOutButton = () => screen.getByRole('button', { name: 'Sign out' });
 
 beforeEach(() => {
   localStorage.clear();
+  // Each test is a page of its own, which knows of no account that left.
+  accountsLeft().forEach(markBack);
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
 });
 
@@ -324,8 +327,10 @@ test.each([
 
 test('what was typed in Study AI is named before signing out', async () => {
   const app = await allSent();
-  await app.user.click(screen.getByRole('button', { name: 'Open Study AI' }));
+  await app.user.click(screen.getByRole('button', { name: 'Close' }));
+  await app.user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
   await app.user.type(await screen.findByRole('textbox', { name: 'Ask Study AI' }), 'Why cristae?');
+  await app.user.click(screen.getByRole('link', { name: 'Profile and settings' }));
 
   await app.user.click(signOutButton());
 

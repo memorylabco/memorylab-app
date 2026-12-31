@@ -142,7 +142,7 @@ const app: AppHarness = {
     acted[key] = { settled: false };
     const controller = (cancels[key] = new AbortController());
     Promise.resolve()
-      .then(() => (action === 'sendThenSignOut' ? account!.sendThenSignOut(controller.signal) : account![action]()))
+      .then(async () => void (await (action === 'sendThenSignOut' ? account!.sendThenSignOut(controller.signal) : account![action]())))
       .then(
         () => (acted[key] = { settled: true, ok: true }),
         (err: Error) => (acted[key] = { settled: true, ok: false, error: err.message }),

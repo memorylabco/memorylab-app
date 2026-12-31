@@ -1,10 +1,11 @@
+import { pageContentText } from '@memorylab/core';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { hasLeft } from '../account/left';
 import { useAuth } from '../auth/AuthProvider';
 import { useStorage } from '../storage/StorageProvider';
 import type { Storage } from '../storage/storage';
-import type { NoteText } from './noteText';
+import { sameText, type NoteText } from './noteText';
 
 /**
  * An editor's text that storage hasn't confirmed, kept in localStorage because a page can write there as it closes,
@@ -189,6 +190,27 @@ export async function restoreDrafts(storage: Storage, userId: string, noteId?: s
   }
   return (await Promise.all(waits)).flat().find((adopted) => adopted !== undefined);
 }
+
+/** The drafts of a user's notes and pages, in any tab, whose text isn't stored even once every one that can be saved is. */
+export async function unsavedDrafts(storage: Storage, userId: string): Promise<{ id: string; draft: Draft }[]> {
+  const own = entries(userId).filter((entry) => entry.tab === tab);
+  await Promise.all([restoreDrafts(storage, userId).catch(() => undefined), ...own.map((entry) => restore(storage, entry))]);
+  const left = new Map(entries(userId).flatMap(({ key, noteId }) => {
+    const draft = readDraft(key)?.draft;
+    return draft ? [[noteId, draft] as const] : [];
+  }));
+  const unsaved = await Promise.all(
+    [...left].map(async ([id, draft]) => {
+      // A tab still open can have saved its draft without having heard so.
+      const stored = await storage.read('getDocument', userId, id).catch(() => undefined);
+      const content = draft.page ? pageContentText(stored?.content) : stored?.content;
+      return stored && sameText({ title: textOf(stored.title), content: textOf(content) }, draft.text) ? [] : [{ id, draft }];
+    }),
+  );
+  return unsaved.flat();
+}
+
+const textOf = (value: unknown) => (typeof value === 'string' ? value : '');
 
 /** Saves the drafts closed tabs left for the signed-in user, and those of tabs that close later. */
 export function RestoreDrafts() {
