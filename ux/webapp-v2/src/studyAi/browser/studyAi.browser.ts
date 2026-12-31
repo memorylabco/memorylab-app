@@ -269,3 +269,23 @@ test('Try again under a question another tab has moved on from asks nothing, and
   await expect(second.again).toBeVisible();
   expect(ai.stream()).toHaveLength(3);
 });
+
+test('a question stopped while it waits for another tab to finish is not asked', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const { first, second } = await failedInTwoTabs(tabs);
+  const answer = ai.replyLater('More room.');
+  await first.again.click();
+  await expect.poll(() => ai.stream().length).toBe(2);
+
+  await second.panel.getByRole('textbox', { name: 'Ask Study AI' }).fill('And the matrix?');
+  await second.panel.getByRole('button', { name: 'Send' }).click();
+  await second.panel.getByRole('button', { name: 'Stop' }).click();
+
+  await expect(second.panel.getByRole('button', { name: 'Send' })).toBeVisible();
+  answer();
+  await expect(first.panel).toContainText('More room.');
+  // Long enough for the second tab to have asked once the first let go.
+  await second.tab.page.waitForTimeout(1500);
+  expect(ai.stream()).toHaveLength(2);
+});

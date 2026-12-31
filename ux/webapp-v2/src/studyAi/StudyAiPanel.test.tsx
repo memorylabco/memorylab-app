@@ -711,6 +711,29 @@ describe('a question left without an answer', () => {
     expect(asked('Why do cristae matter?')).toHaveLength(1);
   });
 
+  it('is not said of an answer finished and saved as the connection dropped', async () => {
+    const { holdReads } = openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const { reply, finish } = finishingReply('Final answer.');
+    ai.reply(STREAM, reply);
+    await ask(user, 'Question');
+    await within(panel()).findByText('Final answer.');
+    // On a screen with nothing to read, the thread's history is the next document read once the answer is saved.
+    const release = holdReads('getDocument');
+    finish();
+    await waitFor(() => expect(release.waiting()).toBeGreaterThan(0));
+    goOffline();
+    release();
+    await within(panel()).findByRole('button', { name: 'Send' });
+
+    goOnline();
+
+    expect(await within(panel()).findAllByText('Final answer.')).toHaveLength(1);
+    expect(asked('Question')).toHaveLength(1);
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   it('can be asked again only online, in a thread opened offline too', async () => {
     openApp('/');
     const user = userEvent.setup();
