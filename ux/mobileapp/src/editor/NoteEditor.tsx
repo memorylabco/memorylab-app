@@ -1,25 +1,42 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
-import { RichText, useEditorBridge, type EditorBridge } from '@10play/tentap-editor';
+import { RichText, useEditorBridge, type BridgeState, type EditorBridge } from '@10play/tentap-editor';
 import { useColors, type Colors } from '@/theme';
 import { editorHtml } from './editorHtml';
 import {
   noteBridges,
   openNoteLink,
+  type CodeBlockEditorInstance,
+  type CodeBlockEditorState,
   type DictationEditorInstance,
   type MarkdownEditorInstance,
   type NoteLinkEditorInstance,
   type TappedNoteLink,
 } from './noteBridges';
 
-type BridgeInstances = MarkdownEditorInstance & DictationEditorInstance & NoteLinkEditorInstance;
+type HandleInstances = MarkdownEditorInstance & DictationEditorInstance & NoteLinkEditorInstance;
 
-export type NoteEditorHandle = BridgeInstances & {
-    toggleBold: () => void;
-    toggleBulletList: () => void;
-    /** Puts the caret at the start of the text, and opens the keyboard. */
-    focus: () => void;
-    blur: () => void;
-  };
+type NoteEditorBridge = EditorBridge & HandleInstances & CodeBlockEditorInstance;
+
+type NoteEditorState = BridgeState & CodeBlockEditorState;
+
+export type NoteFormat = 'bold' | 'italic' | 'heading' | 'bulletList' | 'orderedList' | 'codeBlock';
+
+const formats: Record<NoteFormat, { isOn(state: NoteEditorState): boolean; toggle(editor: NoteEditorBridge): void }> = {
+  bold: { isOn: (state) => state.isBoldActive, toggle: (editor) => editor.toggleBold() },
+  italic: { isOn: (state) => state.isItalicActive, toggle: (editor) => editor.toggleItalic() },
+  // The level the web's Heading button gives.
+  heading: { isOn: (state) => state.headingLevel !== undefined, toggle: (editor) => editor.toggleHeading(2) },
+  bulletList: { isOn: (state) => state.isBulletListActive, toggle: (editor) => editor.toggleBulletList() },
+  orderedList: { isOn: (state) => state.isOrderedListActive, toggle: (editor) => editor.toggleOrderedList() },
+  codeBlock: { isOn: (state) => state.isCodeBlockActive, toggle: (editor) => editor.toggleCodeBlock() },
+};
+
+export type NoteEditorHandle = HandleInstances & {
+  toggle: (format: NoteFormat) => void;
+  /** Puts the caret at the start of the text, and opens the keyboard. */
+  focus: () => void;
+  blur: () => void;
+};
 
 type Props = {
   /** The note's content, in the markdown the web's editor writes. */
@@ -29,10 +46,10 @@ type Props = {
   onEdit?: () => void;
   /** Called when a link to a note is tapped. Without it, links look like the text around them. */
   onOpenLink?: (link: TappedNoteLink) => void;
+  /** Called with the formatting the cursor is in, whenever that changes. */
+  onFormats?: (formats: NoteFormat[]) => void;
   ref?: Ref<NoteEditorHandle>;
 };
-
-type NoteEditorBridge = EditorBridge & BridgeInstances;
 
 const themeCss = (colors: Colors, linksOpen: boolean) => `
   body { color: ${colors.ink}; background-color: ${colors.background}; }
@@ -41,10 +58,11 @@ const themeCss = (colors: Colors, linksOpen: boolean) => `
   .note-link-bracket { color: ${colors.secondary}; }
   .highlight-background { background-color: ${colors.accentTint}; }
   .ProseMirror blockquote { padding-left: 14px; border-left: 3px solid ${colors.border}; }
+  .ProseMirror pre { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background-color: ${colors.chip}; font-family: Courier, monospace; font-size: 14px; line-height: 21px; white-space: pre-wrap; }
   .ProseMirror hr { border: 0; border-top: 1px solid ${colors.border}; }
 `;
 
-export function NoteEditor({ markdown, onChange, onEdit, onOpenLink, ref }: Props) {
+export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, ref }: Props) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const onEditRef = useRef(onEdit);
@@ -68,14 +86,25 @@ export function NoteEditor({ markdown, onChange, onEdit, onOpenLink, ref }: Prop
     editor.injectCSS(themeCss(colors, linksOpen), 'note-theme');
   }, [editor, colors, linksOpen]);
 
+  const onFormatsRef = useRef(onFormats);
+  onFormatsRef.current = onFormats;
+  useEffect(() => {
+    let told = '';
+    return editor._subscribeToEditorStateUpdate((state) => {
+      const on = (Object.keys(formats) as NoteFormat[]).filter((format) => formats[format].isOn(state as NoteEditorState));
+      if (on.join() === told) return;
+      told = on.join();
+      onFormatsRef.current?.(on);
+    });
+  }, [editor]);
+
   useImperativeHandle(
     ref,
     () => ({
       getMarkdown: () => editor.getMarkdown(),
       insertDictation: (text) => editor.insertDictation(text),
       insertNoteLink: (noteId, title) => editor.insertNoteLink(noteId, title),
-      toggleBold: () => editor.toggleBold(),
-      toggleBulletList: () => editor.toggleBulletList(),
+      toggle: (format) => formats[format].toggle(editor),
       focus: () => editor.focus('start'),
       blur: () => editor.blur(),
     }),
