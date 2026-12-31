@@ -146,6 +146,7 @@ describe('tables', () => {
     ['a table of one column', '| War |\n| --- |\n| First |', 'War\nFirst'],
     ['a table in a quote', '> | War | Years |\n> | --- | --- |\n> | First | 264 |', 'War Years\nFirst 264'],
     ['a table in a list item', '- Wars\n\n  | War | Years |\n  | --- | --- |\n  | First | 264 |', 'Wars\nWar Years\nFirst 264'],
+    ['a table that starts a numbered item', '10. | War | Years |\n    | --- | --- |\n    | First | 264 |\n11. Peace', 'War Years\nFirst 264\nPeace'],
     ['empty cells', '|  | Years |\n| --- | --- |\n| First |  |', 'Years\nFirst'],
     ['a link to a note', '| War | Note |\n| --- | --- |\n| First | [[n2\\|Rome]] |', 'War Note\nFirst Rome'],
     ['a link to a note whose bar has no backslash', '| War | Note |\n| --- | --- |\n| First | [[n2|Rome]] |', 'War Note\nFirst Rome'],

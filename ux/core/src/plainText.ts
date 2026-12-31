@@ -1,4 +1,4 @@
-import { formulaParagraph, formulaTokenizers, withBarsInFormulas, withoutBegun } from './formulas';
+import { formulaTokenizers, withBarsInFormulas, withoutBegun } from './formulas';
 import { tableCells, tableLength } from './noteMarkdown';
 
 type Options = {
@@ -42,9 +42,27 @@ function linkedName(body: string): string | undefined {
   return bar > 0 && bar < body.length - 1 ? body.slice(bar + 1) : undefined;
 }
 
-const [formulaBlock, formulaInline] = formulaTokenizers(true);
+const [, formulaInline] = formulaTokenizers(true);
 
 const oneLine = (tex: string) => tex.replace(/\s*\n\s*/g, ' ');
+
+const blanks = (text: string) => ' '.repeat(text.length);
+const CLOSED = /(`+)(?!`).*?[^`]\1(?!`)|\\\[.+?\\\]|\\\(.+?\\\)|\$\$.+?\$\$/g;
+const OPENED = /(?:^|[^\\])(?:\\\\)*(\$\$|\\\[|\\\()/;
+const CLOSER: Record<string, string> = { $$: '$$', '\\[': '\\]', '\\(': '\\)' };
+
+/** Where a formula opens on the line and doesn't close, and what would close it. */
+function opened(line: string): { at: number; closer: string } | undefined {
+  const match = OPENED.exec(line.replace(CLOSED, blanks));
+  return match ? { at: match.index + match[0].length - match[1]!.length, closer: CLOSER[match[1]!]! } : undefined;
+}
+
+// What ends a table's rows, besides a blank line.
+const OTHER_BLOCK = /^(?: {4}| {0,3}(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#{1,6}(?:\s|$)|>|`{3}|~{3}|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$))/;
+// Markdown would end a cell at the bar in a note's link, but the link's id is never shown.
+const LINK_BAR = /(\[\[[^[\]|\\]+)\|(?=[^[\]|]+(?:\]\]|$))/g;
+
+const indentOf = (line: string) => line.length - line.trimStart().length;
 
 /** The formula at the index, and how long it is with its marks. */
 function formulaAt(text: string, index: number, cut: boolean): { tex: string; length: number } | undefined {
@@ -253,16 +271,50 @@ export function plainText(markdown: string, { cut = false }: Options = {}): stri
   };
 
   const sources = markdown.split('\n');
-  /** The lines from `number` on, outside the quotes the first is in, up to a blank one. */
-  const linesFrom = (number: number, line: string, quotes: number, most = Infinity) => {
-    const lines = [line];
-    for (let at = number + 1; at < sources.length && lines.length < most; at += 1) {
-      let next = sources[at]!;
-      for (let quote = 0; quote < quotes; quote += 1) next = next.replace(QUOTE, '');
-      if (!next.trim()) break;
-      lines.push(next);
+  /** A line without the quotes the line above it is in, or undefined where the block above ends. */
+  const lineAt = (number: number, quotes: number) => {
+    let line = sources[number];
+    for (let quote = 0; line !== undefined && quote < quotes; quote += 1) line = line.replace(QUOTE, '');
+    return line?.trim() ? line : undefined;
+  };
+
+  /** The table whose header is this line: its rows of cells, and how many lines it is. */
+  const tableFrom = (number: number, line: string, quotes: number) => {
+    const under = lineAt(number + 1, quotes);
+    if (!under?.includes('-') || !(under.includes('|') || line.includes('|'))) return undefined;
+    // The cut can fall in the row of dashes.
+    const cutThere = cut && number + 2 === sources.length && line.includes('|') && /^[\s|:-]*$/.test(under);
+    if (!cutThere && tableLength([line, under], 0) === 0) return undefined;
+    const indent = quotes > 0 ? indentOf(line) : sources[number]!.length - line.trimStart().length;
+    const rows = [line, under];
+    for (let row = lineAt(number + 2, quotes); row !== undefined; row = lineAt(number + rows.length, quotes)) {
+      if (OTHER_BLOCK.test(row.slice(Math.min(indent, indentOf(row))))) break;
+      rows.push(row);
     }
-    return lines;
+    return {
+      rows: tableCells(withBarsInFormulas(rows.map((row) => row.replace(LINK_BAR, '$1\\|')).join('\n'))),
+      length: rows.length,
+      last: number + rows.length === sources.length,
+    };
+  };
+
+  // Up to which line each closing mark was looked for and not found.
+  const unclosed = new Map<string, number>();
+
+  /** This line, and those below it that a formula it opens goes on to. */
+  const formulaFrom = (number: number, line: string, quotes: number): string[] => {
+    const open = /\$\$|\\[[(]/.test(line) ? opened(line) : undefined;
+    if (!open || (unclosed.get(open.closer) ?? -1) > number) return [line];
+    const rows = [line];
+    for (let row = lineAt(number + 1, quotes); row !== undefined; row = lineAt(number + rows.length, quotes)) {
+      rows.push(row);
+      if (!row.includes(open.closer)) continue;
+      const found = formulaInline!.tokenize(rows.join('\n').slice(open.at), [{ raw: line.slice(0, open.at) }]);
+      return found?.raw.includes('\n') ? rows : [line];
+    }
+    if (cut && number + rows.length === sources.length) return rows;
+    unclosed.set(open.closer, number + rows.length);
+    return [line];
   };
 
   for (let number = 0; number < sources.length; number += 1) {
@@ -279,14 +331,6 @@ export function plainText(markdown: string, { cut = false }: Options = {}): stri
       end();
       quoted = false;
       continue;
-    }
-    if (block.length === 0 && (line.includes('$$') || line.includes('\\['))) {
-      const formula = formulaBlock!.tokenize(sources.slice(number).join('\n'), []);
-      if (formula) {
-        lines.push(oneLine(formula.tex));
-        number += formula.raw.replace(/\n$/, '').split('\n').length - 1;
-        continue;
-      }
     }
     if (block.length > 0 && UNDERLINE.test(line)) {
       end();
@@ -327,26 +371,6 @@ export function plainText(markdown: string, { cut = false }: Options = {}): stri
       fence = { marks: opened[1]!, quotes };
       continue;
     }
-    const under = sources[number + 1] ?? '';
-    if (under.includes('-') && (under.includes('|') || line.includes('|'))) {
-      const top = linesFrom(number, line, quotes, 2);
-      // The cut can fall in the row of dashes.
-      const headed = cut && number + 2 === sources.length && line.includes('|') && /^[\s|:-]*$/.test(top[1] ?? '-');
-      if (headed || tableLength(top, 0) > 0) {
-        end();
-        const rows = linesFrom(number, line, quotes);
-        const length = tableLength(rows, 0) || 2;
-        const table = tableCells(withBarsInFormulas(rows.slice(0, length).join('\n')));
-        const last = number + length === sources.length;
-        for (const [at, row] of table.entries()) {
-          const cells = row.map((cell, column) => inline(cell, links, cut && last && at === table.length - 1 && column === row.length - 1));
-          const text = cells.filter(Boolean).join(' ');
-          if (text) lines.push(text);
-        }
-        number += length - 1;
-        continue;
-      }
-    }
     if (HEADING.test(line)) {
       end();
       block = [line.replace(HEADING, '').replace(/(?:^|\s+)#+\s*$/, '')];
@@ -360,13 +384,21 @@ export function plainText(markdown: string, { cut = false }: Options = {}): stri
         continue;
       }
     }
-    const written = block.length === 0 && /\$|\\[[(]/.test(line) ? formulaParagraph(linesFrom(number, line, quotes).join('\n')) : undefined;
-    if (written === undefined) block.push(line.trimStart());
-    else {
-      block = [written];
-      number += written.split('\n').length - 1;
-      end(number === sources.length - 1);
+    const table = tableFrom(number, line, quotes);
+    if (table) {
+      end();
+      for (const [at, row] of table.rows.entries()) {
+        const cells = row.map((cell, column) => inline(cell, links, cut && table.last && at === table.rows.length - 1 && column === row.length - 1));
+        const text = cells.filter(Boolean).join(' ');
+        if (text) lines.push(text);
+      }
+      number += table.length - 1;
+      continue;
     }
+    // Its lines are one formula, whatever markdown would read each as.
+    const formula = formulaFrom(number, line, quotes);
+    block.push(formula.join('\n').trimStart());
+    number += formula.length - 1;
   }
   end(true);
   return lines.join('\n');

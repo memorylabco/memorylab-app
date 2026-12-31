@@ -82,7 +82,6 @@ it.each([
   ['a table of one column with code right below', '| A |\n| --- |\n| x |\n```\na | b\n```'],
   ['a table in a list item', '- a\n\n  | A | B |\n  | --- | --- |\n  | x | y |\n- b | c'],
   ['a table that starts a list item', '- | A | B |\n  | --- | --- |\n  | x | y |\n- b'],
-  ['a table in a numbered item from 10', '10. | A | B |\n    | --- | --- |\n    | x | y |\n11. b'],
   ['a table in a quote', table.replace(/^/gm, '> ')],
   ['a heading over dashes with a bar', '# a | b\n--- | ---'],
   ['a formula with a line that starts as a list does', '$$\nx\n+ y\n- z\n$$'],
