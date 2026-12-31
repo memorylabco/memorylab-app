@@ -10,11 +10,18 @@ import { markBack } from './left';
  * the accounts that left this browser still have in it.
  */
 export function SignOutEverywhere() {
-  const { status, user, services } = useAuth();
+  const { user, services } = useAuth();
   const storage = useStorage();
   const userId = user?.id;
   const current = useRef(userId);
   current.current = userId;
+
+  const asked = useRef<Promise<unknown>>(undefined);
+  useEffect(() => {
+    asked.current = clearLeftBehind(storage).then(() => {
+      if (userId && userId === current.current) markBack(userId);
+    });
+  }, [storage, userId]);
 
   useEffect(() => {
     // An account can sign in again in another tab, and write there, before this one hears that it left.
@@ -26,7 +33,10 @@ export function SignOutEverywhere() {
 
     // Safari shows one tab's writes to another late, so some can appear here after they were cleared.
     const onStorage = async ({ key, newValue }: StorageEvent) => {
-      const owner = key !== null && newValue !== null ? leftOwnerOf(key) : undefined;
+      if (key === null || newValue === null) return;
+      // Until storage first answers, this page doesn't know who left before it opened.
+      await asked.current;
+      const owner = leftOwnerOf(key);
       if (!owner) return;
       const gone = await clearLeftBehind(storage);
       if (gone && !gone.includes(owner)) markBack(owner);
@@ -37,13 +47,6 @@ export function SignOutEverywhere() {
       window.removeEventListener('storage', onStorage);
     };
   }, [storage, services.firebase]);
-
-  useEffect(() => {
-    if (status === 'restoring') return;
-    void clearLeftBehind(storage).then(() => {
-      if (userId && userId === current.current) markBack(userId);
-    });
-  }, [storage, status, userId]);
 
   return null;
 }
