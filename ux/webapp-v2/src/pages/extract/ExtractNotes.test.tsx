@@ -69,7 +69,7 @@ function openPage({
   notes = [],
   insights = drafted,
   page = week3,
-}: { notes?: Partial<ContentDocument>[]; insights?: Insight[]; page?: unknown } = {}) {
+}: { notes?: Partial<ContentDocument>[]; insights?: Insight[] | (() => Insight[]); page?: unknown } = {}) {
   const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
   const userId = signedInId(firebase);
   const { db, storage, sent, ...control } = testStorage();
@@ -80,7 +80,7 @@ function openPage({
     // A new document is never stored deleted.
     if (note._deleted) deleteDocument(db, userId, id);
   }
-  const ai = fakeInsightExtraction(firebase, () => insights);
+  const ai = fakeInsightExtraction(firebase, () => (typeof insights === 'function' ? insights() : insights));
   const router = createMemoryRouter(routes, { initialEntries: ['/pages/week-3'] });
   const view = render(
     <StrictMode>
@@ -356,6 +356,117 @@ describe('saving the drafts', () => {
     );
     expect(await draft('Chemiosmotic theory')).toBeTruthy();
     expect(app.notesSaved()).toEqual([]);
+  });
+});
+
+describe('drafts not yet saved', () => {
+  /** Goes to Home and back, as the sidebar and the browser's Back button do. */
+  async function leaveAndComeBack(user: ReturnType<typeof userEvent.setup>, { router }: ReturnType<typeof openPage>) {
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Home' }));
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Notes from this page' })).not.toBeInTheDocument());
+    await act(() => router.navigate(-1));
+    await aside();
+  }
+  const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  const replacing = () => screen.findByRole('alertdialog', { name: 'Replace your drafts?' });
+
+  it('are there, with your edits, when you come back to the page', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromSelection(user);
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Edit' }));
+    await user.type((await draft('Chemiosmotic theory')).getByRole('textbox', { name: 'Note' }), ' In 1961.');
+
+    await leaveAndComeBack(user, app);
+
+    expect(await (await aside()).findByRole('heading', { name: '2 notes from your selection' })).toBeInTheDocument();
+    expect((await draft('Chemiosmotic theory')).getByText(`${drafted[0]!.content} In 1961.`)).toBeInTheDocument();
+    expect(app.notesSaved()).toEqual([]);
+    await user.click((await aside()).getByRole('button', { name: 'Save both' }));
+    await waitFor(() => expect(app.notesSaved()).toHaveLength(2));
+  });
+
+  it('are there without the one saved, after opening it from the page', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromPage(user);
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Save note' }));
+    await user.click(await (await aside()).findByRole('link', { name: /Chemiosmotic theory/ }));
+    await screen.findByRole('textbox', { name: 'Note' });
+
+    await act(() => app.router.navigate(-1));
+
+    await draft('Reception of Mitchell’s theory');
+    expect(screen.queryByRole('article', { name: 'Chemiosmotic theory' })).not.toBeInTheDocument();
+  });
+
+  it('leave out one whose save landed after you left the page', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromPage(user);
+    const release = app.hold();
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Save note' }));
+
+    await leaveAndComeBack(user, app);
+
+    await draft('Reception of Mitchell’s theory');
+    expect(screen.queryByRole('article', { name: 'Chemiosmotic theory' })).not.toBeInTheDocument();
+    release();
+  });
+
+  it('stay gone once discarded', async () => {
+    const user = userEvent.setup();
+    const app = openPage({ insights: drafted.slice(0, 1) });
+    await extractFromPage(user);
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Discard' }));
+
+    await leaveAndComeBack(user, app);
+
+    await settled();
+    expect(screen.queryByRole('article', { name: 'Chemiosmotic theory' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the whole page', extractFromPage],
+    ['a selection', extractFromSelection],
+  ])('are replaced by extracting again from %s only once you agree', async (_, extractAgain) => {
+    const user = userEvent.setup();
+    let insights = drafted;
+    const app = openPage({ insights: () => insights });
+    await extractFromPage(user);
+    await draft('Chemiosmotic theory');
+    insights = [{ title: 'Uncoupling', content: 'It makes heat.' }];
+
+    await extractAgain(user);
+    await user.click(within(await replacing()).getByRole('button', { name: 'Keep drafts' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await draft('Chemiosmotic theory');
+    expect(app.ai.sent).toHaveLength(1);
+
+    await extractAgain(user);
+    await user.click(within(await replacing()).getByRole('button', { name: 'Replace drafts' }));
+    await draft('Uncoupling');
+    expect(screen.queryByRole('article', { name: 'Chemiosmotic theory' })).not.toBeInTheDocument();
+  });
+
+  it('are kept when the AI drafts nothing to replace them with, or fails', async () => {
+    const user = userEvent.setup();
+    let insights = drafted;
+    const app = openPage({ insights: () => insights });
+    await extractFromPage(user);
+    await draft('Chemiosmotic theory');
+
+    insights = [];
+    await extractFromPage(user);
+    await user.click(within(await replacing()).getByRole('button', { name: 'Replace drafts' }));
+    expect(await (await aside()).findByText('The AI found nothing to make a note of here.')).toBeInTheDocument();
+    await draft('Chemiosmotic theory');
+
+    app.ai.fail = 500;
+    await extractFromPage(user);
+    await user.click(within(await replacing()).getByRole('button', { name: 'Replace drafts' }));
+    expect(await (await aside()).findByRole('alert')).toHaveTextContent('The AI couldn’t extract notes. Try again.');
+    await draft('Chemiosmotic theory');
   });
 });
 
