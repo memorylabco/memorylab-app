@@ -290,6 +290,49 @@
   overflow-x: auto;
 }
 
+/* A table wider than the note scrolls by itself. */
+.note-body .note-table {
+  overflow-x: auto;
+}
+
+.note-body table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93em;
+  line-height: 1.45;
+}
+
+.note-body th,
+.note-body td {
+  position: relative;
+  min-width: 5em;
+  max-width: 22em;
+  padding: 0.45em 0.7em;
+  border: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.note-body th {
+  background: var(--color-chip);
+  font-weight: var(--weight-bold);
+}
+
+.note-body th p,
+.note-body td p {
+  margin: 0;
+}
+
+.note-body .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--color-focus);
+  opacity: 0.18;
+  pointer-events: none;
+}
+
 .note-body a {
   color: var(--color-link);
 }

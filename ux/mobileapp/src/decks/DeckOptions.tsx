@@ -1,6 +1,6 @@
 import { deckColor, type ContentDocument } from '@memorylab/core';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ArchiveIcon, ChevronIcon, FolderIcon, PencilIcon, TrashIcon } from '@/components/icons';
@@ -66,7 +66,7 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={view === 'menu' ? onClose : () => setView('menu')}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
+      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close deck options"

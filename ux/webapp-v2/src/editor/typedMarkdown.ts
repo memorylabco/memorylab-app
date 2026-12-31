@@ -81,7 +81,9 @@ function format(view: EditorView, pressed = ''): boolean {
   const between = (from: number, to: number) => parent.textBetween(from, to, undefined, (leaf) => (leaf.type.name === 'hardBreak' ? '\n' : '￼'));
   const text = between(0, parentOffset);
   const inline = pressed ? null : formatted(state, text, between(parentOffset, parent.content.size));
-  const tr = inline?.tr ?? block(state, text, pressed);
+  // A table's cell holds no blocks.
+  const inCell = !!$cursor.node(-1)?.type.spec.tableRole;
+  const tr = inline?.tr ?? (inCell ? null : block(state, text, pressed));
   if (!tr) return false;
   view.dispatch(closeHistory(tr.scrollIntoView()));
   const applied: Applied = { typed: state.doc, formatted: view.state.doc, end: view.state.selection.from, format: inline?.format };

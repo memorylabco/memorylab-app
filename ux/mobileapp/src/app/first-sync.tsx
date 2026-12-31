@@ -8,6 +8,7 @@ import { useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { useContent } from '@/storage/useContent';
 import { documentsReceived } from '@/sync/firstSync';
+import { useSyncState } from '@/sync/syncState';
 import { fonts, useColors } from '@/theme';
 
 /** Shown in place of the tabs until the account's first sync on this phone has caught up with the server. */
@@ -18,6 +19,7 @@ export default function FirstSyncScreen() {
   const signOut = useSignOut();
   const received = useContent(documentsReceived);
   const offline = useConnectivity() === 'offline';
+  const { failing } = useSyncState();
   const count = received.toLocaleString('en');
   const unit = received === 1 ? 'item so far' : 'items so far';
 
@@ -50,7 +52,7 @@ export default function FirstSyncScreen() {
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.body}>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-          {offline ? 'Waiting for a connection' : 'Getting your notes'}
+          {offline ? 'Waiting for a connection' : failing ? 'Can’t get your notes yet' : 'Getting your notes'}
         </Text>
         <View accessible accessibilityLabel={`${count} ${unit}`} accessibilityLiveRegion="polite" style={styles.count}>
           <Text style={[styles.number, { color: colors.ink }]}>{count}</Text>
@@ -59,7 +61,9 @@ export default function FirstSyncScreen() {
         <Text style={[styles.text, { color: colors.secondary }]}>
           {offline
             ? 'The rest download when you’re back online. Memory Lab opens once everything has arrived.'
-            : 'This happens once on each phone. Memory Lab opens once everything has arrived.'}
+            : failing
+              ? 'Memory Lab keeps trying, and opens once everything has arrived.'
+              : 'This happens once on each phone. Memory Lab opens once everything has arrived.'}
         </Text>
         {large && account}
       </ScrollView>

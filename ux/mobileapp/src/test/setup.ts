@@ -25,6 +25,7 @@ jest.mock('react-native/Libraries/Utilities/NativeAppearance', () => require('./
 // React Native's preset fixes useColorScheme at light; the real one reads the fake appearance.
 jest.unmock('react-native/Libraries/Utilities/useColorScheme');
 jest.mock('react-native/Libraries/Components/StatusBar/NativeStatusBarManagerIOS', () => require('./fakes').fakeStatusBarManager);
+jest.mock('react-native/Libraries/Components/StatusBar/NativeStatusBarManagerAndroid', () => require('./fakes').fakeStatusBarManager);
 
 beforeEach(() => {
   resetFakes();

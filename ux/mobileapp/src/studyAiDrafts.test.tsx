@@ -416,6 +416,25 @@ test('a draft that can’t be saved says so, and can be saved again', async () =
 
 const field = () => screen.getByLabelText('Message').props.value as string;
 
+test('links in the note form Edit opens stay text, as the form covers any note they could open', async () => {
+  model(() => [ubiquitous]);
+  network.nearest = () => ['n-old'];
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
+  const page = await editorPage();
+  await fireEvent.press(await form().findByRole('button', { name: 'Link Old' }, { timeout: 10_000 }));
+  expect(await form().findByLabelText('Linked to Old')).toBeVisible();
+  const link = page.document.querySelector('.ProseMirror .note-link')!;
+
+  expect(page.getComputedStyle(link).color).toBe(page.getComputedStyle(link.closest('p')!).color);
+  expect(form().queryByRole('link', { name: 'Linked to Old' })).toBeNull();
+  await act(async () => {
+    link.dispatchEvent(new page.MouseEvent('click', { bubbles: true, cancelable: true }));
+  });
+  expect(screen).toHavePathname('/study-ai');
+});
+
 test('dictation in the note form Edit opens writes into the form only, not the message field', async () => {
   model(() => [ubiquitous]);
   await openStudyAi();
