@@ -23,6 +23,9 @@ export type Sending = { message: string | null; working: Working };
 export type Stop = Extract<InterruptPayload, { type: 'clarification' | 'operation-review' }>;
 export type Asked = Extract<Stop, { type: 'clarification' }>;
 
+/** Tells a question from every other, as two asked in one turn share the id of their stop. */
+export const questionKey = ({ id, call }: Asked) => `${id}/${call ?? ''}`;
+
 // A quiz from an older conversation asks its questions this way too, which the phone doesn't show.
 const stopIn = (stop: InterruptPayload | undefined): Stop | null => (stop && stop.type !== 'quiz-question' ? stop : null);
 
@@ -36,7 +39,7 @@ async function readThread({ agent, forgetOldAnswers }: StudyAiSession, id: strin
     agent.pendingQuestion(id).then(
       (waiting) => {
         const stop = stopIn(waiting);
-        forgetOldAnswers(id, stop?.id);
+        forgetOldAnswers(id, stop?.type === 'clarification' ? questionKey(stop) : undefined);
         return stop;
       },
       () => null,

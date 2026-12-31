@@ -32,7 +32,7 @@
 
 .note-conflict-other pre {
   margin: var(--space-6) 0 0;
-  max-height: 240px;
+  max-height: min(240px, 30vh);
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

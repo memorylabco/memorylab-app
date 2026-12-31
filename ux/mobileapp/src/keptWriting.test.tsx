@@ -660,6 +660,31 @@ describe('a Study AI draft being edited', () => {
     expect(formOpen()).toBeNull();
   });
 
+  test('is asked about within its own modal, as iOS leaves a blank screen when two close together', async () => {
+    await editDraft();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+
+    const modals = [];
+    let node = screen.getByRole('header', { name: 'Discard your changes?' }).parent;
+    for (; node; node = node.parent) if (node.type === 'Modal') modals.push(node);
+    expect(modals).toHaveLength(1);
+  });
+
+  test('is asked about over a form a screen reader can’t reach, and Android’s back goes on with it', async () => {
+    await editDraft();
+    const form = screen.getAllByLabelText('Title').at(-1)!;
+    let modal = form.parent!;
+    while (modal.type !== 'Modal') modal = modal.parent!;
+
+    await act(async () => modal.props.onRequestClose());
+    expect(screen.getByRole('header', { name: 'Discard your changes?' })).toBeVisible();
+    expect(screen.queryByLabelText('Title')).toBeNull();
+
+    await act(async () => modal.props.onRequestClose());
+    expect(screen.queryByRole('header', { name: 'Discard your changes?' })).toBeNull();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ubiquitous (adj.)');
+  });
+
   test('asks before it closes with changes, and Discard keeps the draft as it was', async () => {
     await editDraft();
 

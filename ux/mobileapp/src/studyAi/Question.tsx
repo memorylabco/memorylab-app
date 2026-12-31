@@ -9,7 +9,7 @@ import { largestScale, Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { answerPlace } from '@/writing/keptWriting';
 import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
-import type { Asked } from './useStudyAi';
+import { questionKey, type Asked } from './useStudyAi';
 
 type Props = {
   threadId: string;
@@ -23,7 +23,7 @@ type Props = {
 /** What Study AI stopped to ask, with a field for the answer, which is kept with its question until that is answered. */
 export function Question({ threadId, question, dictateInto, disabled, onAnswer }: Props) {
   const colors = useColors();
-  const place = answerPlace(threadId, question.id!);
+  const place = answerPlace(threadId, questionKey(question));
   const left = useWritingLeft<{ answer: string }>(place);
   const [answer, setAnswer] = useState(left?.answer ?? '');
   useKeepWriting(place, answer.trim() ? { answer } : null);

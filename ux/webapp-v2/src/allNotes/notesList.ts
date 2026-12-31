@@ -1,9 +1,7 @@
-import { searchTerms, type ContentDocument } from '@memorylab/core';
+import { searchTerms, tagsOf, withTag, type ContentDocument } from '@memorylab/core';
 import { columnsHoldWords, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-
-import { tagsOf, withTag } from '../notes/details/fields';
 
 export type NoteRow = {
   id: string;

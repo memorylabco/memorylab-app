@@ -173,6 +173,29 @@ test('an answer half-written to one question is not given to the next', async ()
   expect(answerField()).toHaveDisplayValue('');
 });
 
+test('of two questions asked together, the second is asked once the first is answered, with no answer in its field', async () => {
+  model();
+  const reply = network.agent!;
+  network.agent = (request) => {
+    const last = request.messages.at(-1)!;
+    if (last.content === 'File it') return { toolCalls: [...question('Which deck?'), ...question('Which tag?')] };
+    return last.content!.includes('Biology') ? { toolCalls: question('Which tag?') } : reply(request);
+  };
+  await openStudyAi();
+  await send('File it');
+  await screen.findByText('Which deck?');
+  await fireEvent.changeText(answerField(), 'Biology');
+
+  await press('Answer');
+
+  expect(await screen.findByText('Which tag?')).toBeVisible();
+  expect(answerField()).toHaveDisplayValue('');
+  await fireEvent.changeText(answerField(), 'cells');
+  await press('Answer');
+  expect(await screen.findByText('Which deck? Biology')).toBeVisible();
+  expect(screen.getByText('Which tag? cells')).toBeVisible();
+});
+
 test('an answer half-written stays with its conversation while another is open', async () => {
   model();
   network.model = (preset, prompt) => (preset !== 'thread-title' ? '' : prompt.includes('Hello') ? 'A greeting' : 'Moving a note');

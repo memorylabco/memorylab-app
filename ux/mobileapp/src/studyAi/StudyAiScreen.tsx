@@ -34,7 +34,7 @@ import { messagePlaceOver, useOpenDocument } from './openDocument';
 import { Question } from './Question';
 import { Sources } from './Sources';
 import { ThreadList } from './ThreadList';
-import { useStudyAi, type StudyAi } from './useStudyAi';
+import { questionKey, useStudyAi, type StudyAi } from './useStudyAi';
 
 const EXAMPLES = ['How do vaccines train the immune system?', 'Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine'];
 
@@ -192,7 +192,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
               )}
               {question && (
                 <Question
-                  key={question.id}
+                  key={questionKey(question)}
                   threadId={ai.threadId!}
                   question={question}
                   dictateInto={dictateInto}

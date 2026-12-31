@@ -223,6 +223,7 @@ export function useStudyAi({
 
   async function leftUnanswered(id: string): Promise<Unanswered | null> {
     const left = await agent.current?.unanswered(id).catch(() => undefined);
+    if (left?.applied && !batches.has(left.applied.id)) batches.set(left.applied.id, { userId, changes: left.applied.changes, undo: { status: 'ready' } });
     return left ? (left.canRetry ? { again: () => latest.current.retry(id, left.at) } : { saving: true }) : null;
   }
 

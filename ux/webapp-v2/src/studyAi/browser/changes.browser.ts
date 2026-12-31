@@ -198,3 +198,49 @@ test('asked to add to a long note, Study AI puts the whole note to the user, and
 
   await expect(card(tab.page, '1 change to review')).toContainText('Change its text, removing 9 words');
 });
+
+/** Cuts the page off from storage as it saves the approved changes: once they are sent, or in their place. */
+function cutOffPage() {
+  const { postMessage } = Worker.prototype;
+  let cut = false;
+  Worker.prototype.postMessage = function (this: Worker, message: { kind?: string; call?: { name: string } }, ...rest: []) {
+    const when = message.call?.name.startsWith('applyStudyAi') ? sessionStorage.getItem('cut-off') : null;
+    if (when === 'before') cut = true;
+    if (!cut) postMessage.call(this, message, ...rest);
+    if (when) cut = true;
+    sessionStorage.removeItem(when ? 'cut-off' : '');
+  };
+}
+
+for (const when of ['after', 'before'] as const) {
+  test(`a page reloaded just ${when} its approved changes are saved leaves them made once, with the thread going on`, async ({ api, context, tabs }) => {
+    api.accept(TOKEN);
+    const ai = await fakeAiRoute(context, TOKEN);
+    await context.addInitScript(cutOffPage);
+    const tab = await tabs.openApp('/', { token: TOKEN });
+    await tab.holds();
+    await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+    ai.callTools([call('call_1', 'create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null, deckTitle: null })]);
+    await ask(tab.page, 'Add spindles');
+    await tab.page.evaluate((when) => sessionStorage.setItem('cut-off', when), when);
+    await card(tab.page, '1 change to review').getByRole('button', { name: 'Apply 1 change' }).click();
+    await expect.poll(() => tab.page.evaluate(() => sessionStorage.getItem('cut-off'))).toBeNull();
+    // Another tab reads the notes, as this one is cut off from them.
+    const other = await tabs.openApp('/', { token: TOKEN, hidden: true });
+    await expect.poll(async () => (await titled(other, 'Spindles')).length).toBe(when === 'after' ? 1 : 0);
+
+    await reopenAfterReload(tab, 'Add spindles');
+    ai.reply('Added.');
+    if (when === 'after') await expect(card(tab.page, '1 change applied')).toContainText('Create note Spindles');
+    await panel(tab.page).getByRole('button', { name: 'Try again' }).click();
+
+    await expect(panel(tab.page)).toContainText('Added.');
+    await expect(card(tab.page, '1 change applied')).toBeVisible();
+    expect(await titled(tab, 'Spindles')).toHaveLength(1);
+    const { messages } = ai.stream().at(-1)!.body;
+    expect(messages.filter((message) => message.role === 'tool').map((message) => JSON.parse(message.content!).title)).toEqual(['Spindles']);
+    await card(tab.page, '1 change applied').getByRole('button', { name: 'Undo' }).click();
+    await expect(card(tab.page, 'Changes undone')).toBeVisible();
+    expect(await titled(tab, 'Spindles')).toHaveLength(0);
+  });
+}
