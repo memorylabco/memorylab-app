@@ -12,6 +12,7 @@ import { NoteLink, NoteLinkBracket } from './NoteLink';
 import { MarkupAsText } from './MarkupAsText';
 import { EscapedCharacter } from './EscapedCharacter';
 import { DefinitionAsSource, ImageAsText, MarkdownSource } from './MarkdownSource';
+import { TypedMarkdown } from './TypedMarkdown';
 import { preprocessNoteLinks } from './custom';
 
 const longestFence = (code) => Math.max(0, ...[...code.matchAll(/^ {0,3}(`+)/gm)].map((match) => match[1].length));
@@ -46,9 +47,6 @@ const NumberedFromItsStart = OrderedList.extend({
       .join('\n');
   },
 });
-
-// Markdown pasted as plain text stays text, as it does when typed. Typing it still formats it.
-const withoutPasteRules = { addPasteRules: () => [] };
 
 const TASK_BOX = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+(\[[ xX]\] )/;
 
@@ -159,9 +157,9 @@ export const noteContentExtensions = ({ noteLink = NoteLink, editing = [] } = {}
     paragraph: false,
   }),
   NoteParagraph,
-  Bold.extend(withoutPasteRules),
-  Italic.extend(withoutPasteRules),
-  Strike.extend(withoutPasteRules),
+  Bold,
+  Italic,
+  Strike,
   FencedCodeBlock,
   NumberedFromItsStart,
   NoteListItem,
@@ -172,6 +170,7 @@ export const noteContentExtensions = ({ noteLink = NoteLink, editing = [] } = {}
   MarkdownSource,
   DefinitionAsSource,
   EscapedCharacter,
+  TypedMarkdown,
   ...editing,
   noteLink,
   NoteLinkBracket,

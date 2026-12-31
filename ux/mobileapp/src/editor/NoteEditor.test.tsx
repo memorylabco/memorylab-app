@@ -135,6 +135,91 @@ test('shows a backslash-escaped character without its backslash', async () => {
   expect(page.document.querySelector('.ProseMirror p')!.textContent).toBe('2 * 3 in C:\\Users');
 });
 
+// What a person types, which v2's notes and pages and the phone are all tested against.
+const typedFormatting = path.join(__dirname, '../../../core/fixtures/typed-formatting');
+const typedFixture = (name: string) => JSON.parse(fs.readFileSync(path.join(typedFormatting, name), 'utf8'));
+const staysText: string[] = typedFixture('stays-text.json');
+const formats: { typed: string; saved: string }[] = typedFixture('formats.json');
+
+function press(editor: Editor, key: string, modifiers: KeyboardEventInit = {}) {
+  const { KeyboardEvent } = editor.view.dom.ownerDocument.defaultView!;
+  editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }));
+}
+
+// As keystrokes reach the page's editor: through its text input handlers, or inserted as typed if none takes them.
+function typeIn(editor: Editor, text: string) {
+  for (const character of text) {
+    if (character === '\n') {
+      press(editor, 'Enter');
+      continue;
+    }
+    const { view } = editor;
+    const { from, to } = view.state.selection;
+    const insert = () => view.state.tr.insertText(character, from, to);
+    if (!view.someProp('handleTextInput', (handle) => handle(view, from, to, character, insert))) view.dispatch(insert());
+  }
+}
+
+const asText = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+
+describe('typed in a note', () => {
+  let editor: Editor;
+
+  // Each opens the page the phone ships, so one is typed in over and over.
+  const inOneNote = async (check: () => void) => {
+    const { document } = await openNote('');
+    editor = (document.querySelector('.ProseMirror') as Element & { editor: Editor }).editor;
+    await act(async () => check());
+  };
+  const cleared = () => editor.chain().clearContent().focus('end').run();
+
+  test('stays as typed, and undoes and erases formatting to what was typed', async () => {
+    await inOneNote(() => {
+      for (const text of staysText) {
+        cleared();
+        typeIn(editor, text);
+        expect(editor.getJSON()).toEqual(asText(text));
+      }
+      for (const typed of ['*word*', '**two words**', '_word_', '~~gone~~', '# ', '- ', '3. ', '> ', '``` ']) {
+        for (const takeBack of [() => press(editor, 'z', { ctrlKey: true }), () => press(editor, 'Backspace')]) {
+          cleared();
+          typeIn(editor, typed);
+          expect(editor.getJSON()).not.toEqual(asText(typed));
+          takeBack();
+          expect(editor.getJSON()).toEqual(asText(typed));
+        }
+      }
+    });
+  });
+
+  test.each([
+    ['_snake_', 'case', '<p>_snake_case</p>'],
+    ['_word_\n', '東京', '<p><em>word</em></p><p>東京</p>'],
+  ])('puts markers back only where composed text runs on from them: %j then %s', async (typed, composed, html) => {
+    await inOneNote(() => {
+      cleared();
+      typeIn(editor, typed);
+      editor.view.dispatch(editor.state.tr.insertText(composed));
+      const { CompositionEvent } = editor.view.dom.ownerDocument.defaultView!;
+      editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { data: composed, bubbles: true }));
+    });
+
+    // The editor reads what was composed in a task of its own.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(editor.getHTML()).toBe(html);
+  });
+
+  test('is formatted as the web formats it', async () => {
+    await inOneNote(() => {
+      for (const { typed, saved } of formats) {
+        cleared();
+        typeIn(editor, typed);
+        expect({ typed, saved: editor.getMarkdown() }).toEqual({ typed, saved });
+      }
+    });
+  });
+});
+
 test('reports the markdown of a note the user edits', async () => {
   const editor = createRef<NoteEditorHandle>();
   const onChange = jest.fn();
