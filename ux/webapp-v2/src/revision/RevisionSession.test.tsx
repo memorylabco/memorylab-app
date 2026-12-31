@@ -4,6 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { asDrawn } from '../test/asDrawn';
 import { revisionApp } from './test/revisionApp';
 
 const day = 86_400_000;
@@ -783,6 +784,16 @@ describe('rating', () => {
 });
 
 describe('the keys', () => {
+  it('answer the first card when pressed the moment it is drawn', async () => {
+    const app = revisionApp();
+    const id = app.note();
+    asDrawn('.session', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })));
+
+    app.open(`/revision/session?notes=${id}`);
+
+    expect(await screen.findByRole('button', { name: /^Easy/ })).toBeInTheDocument();
+  });
+
   it('reveal with Space, then rate Hard with 1 and Easy with 2', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
