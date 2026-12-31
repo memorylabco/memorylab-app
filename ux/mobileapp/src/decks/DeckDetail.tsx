@@ -7,6 +7,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { cardRow, placeOf, type Place } from '@/components/cardRow';
 import { BackIcon, MoreIcon, PlusIcon, ReviseIcon } from '@/components/icons';
 import { textOf, titleOf } from '@/notes/notes';
+import { QuizMe } from '@/quiz/QuizMe';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -185,6 +186,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
                     onPress={addNote}
                     style={styles.wideButton}
                   />
+                  <QuizMe scope={{ kind: 'deck', deckId }} style={styles.wideButton} />
                   {!archived && (
                     <Button label={reviseLabel} variant="accent" onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })} style={styles.wideButton} />
                   )}
@@ -235,6 +237,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
                 />
               </View>
             )}
+            {!wide && <QuizMe scope={{ kind: 'deck', deckId }} />}
           </View>
         }
         ListEmptyComponent={<Text style={[styles.meta, { color: colors.secondary }]}>No notes in this deck yet.</Text>}

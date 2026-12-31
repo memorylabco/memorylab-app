@@ -1,7 +1,8 @@
 import { createStudyAgent, databaseStorage } from '@memorylab/agent';
 import { createDocument, getDocument, reviews, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
-import { DeviceEventEmitter } from 'react-native';
+import { sql } from 'drizzle-orm';
+import { AccessibilityInfo, DeviceEventEmitter } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { studyAiThreads } from './studyAi/threads';
@@ -75,7 +76,7 @@ beforeEach(async () => {
   createDocument(db, { id: 'cells', userId: user.id, contentType: 'deck', title: 'Cell Biology' });
   createDocument(db, { id: 'energy', userId: user.id, contentType: 'deck', title: 'Energy' });
   createDocument(db, { id: 'empty', userId: user.id, contentType: 'deck', title: 'Latin' });
-  note('mito', 'Mitochondria', 'Cristae fold the inner membrane. See [[krebs|Krebs cycle]].', 'cells');
+  note('mito', 'Mitochondria', 'See [[krebs|Krebs cycle]].\n\nCristae fold the inner membrane.', 'cells');
   note('krebs', 'Krebs cycle', 'Runs in the matrix.', 'cells');
   note('etc', 'Electron transport chain', 'Sits on the cristae.', 'energy');
   asked = [];
@@ -131,7 +132,7 @@ describe('starting a quiz', () => {
     await renderRouter('./src/app', { initialUrl: '/note/mito' });
     await editorPage();
     jest.useRealTimers();
-    await typeInEditor('More cristae make more ATP. See [[krebs|Krebs cycle]].');
+    await typeInEditor('More cristae make more ATP.');
     await reachesThePhone(db, 'More cristae make more ATP.');
 
     await press('Quiz me');
@@ -140,7 +141,7 @@ describe('starting a quiz', () => {
     await waitFor(() => expect(quizAsks()).toHaveLength(1));
     const { material } = quizAsks()[0].request;
     expect(material.map((item: { id: string }) => item.id).sort()).toEqual(['krebs', 'mito']);
-    expect(material.find((item: { id: string }) => item.id === 'mito').content).toMatch(/^More cristae make more ATP\./);
+    expect(material.find((item: { id: string }) => item.id === 'mito').content).toContain('More cristae make more ATP.');
   });
 
   test('Quiz me is off while offline, and says why', async () => {
@@ -211,7 +212,7 @@ describe('answering', () => {
     expect(await screen.findByText('Partly right')).toBeVisible();
     expect(asked.at(-1)!.request).toMatchObject({ response: 'It has more membrane', note: { title: 'Mitochondria' } });
     expect(screen.getByText('It has more membrane')).toBeVisible();
-    expect(screen.getByText('Missed: the electron transport chain')).toBeVisible();
+    expect(screen.getByText('Missed: The electron transport chain')).toBeVisible();
 
     await press('I was right');
     expect(screen.getByText('Right')).toBeVisible();
@@ -365,6 +366,45 @@ describe('a finished quiz', () => {
     await waitFor(() => expect(screen).toHavePathname('/deck/cells'));
     await waitFor(() => expect(studyAiThreads(db, user.id)).toHaveLength(2));
   });
+});
+
+describe('a finished quiz the phone can’t save', () => {
+  beforeEach(() => {
+    db.run(sql`create trigger full before insert on content when new.content_type = 'thread' begin select raise(abort, 'database or disk is full'); end`);
+  });
+  afterEach(() => {
+    db.run(sql`drop trigger full`);
+  });
+
+  test('says so, and asks before it closes', async () => {
+    await startQuiz();
+    await choose('The matrix');
+    await press('See results');
+
+    expect(await screen.findByText('The quiz couldn’t be saved to Study AI.')).toBeVisible();
+    await press('Done');
+
+    expect(screen.getByText('Your answer won’t be saved.')).toBeVisible();
+    expect(screen).toHavePathname('/quiz');
+  });
+});
+
+test('a screen reader is taken to the verdict, the next question and the results', async () => {
+  const moved = jest.mocked(AccessibilityInfo.sendAccessibilityEvent);
+  moved.mockClear();
+  // Jest's Text hands its ref a component, whose text is its children.
+  const takenTo = () => moved.mock.calls.filter(([, event]) => event === 'focus').at(-1)?.[0] as unknown as { props: { children: string } } | undefined;
+  await startQuiz(KREBS, CRISTAE);
+  expect(takenTo()).toBeUndefined();
+
+  await choose('The matrix');
+  expect(takenTo()?.props.children).toBe('Right');
+  await press('Next question');
+  expect(takenTo()?.props.children).toBe('Why does a muscle cell have more cristae than a skin cell?');
+  await press('I don’t know');
+  expect(takenTo()?.props.children).toBe('Here’s the answer');
+  await press('See results');
+  expect(takenTo()?.props.children).toBe('1 of 2 right');
 });
 
 describe('closing a quiz', () => {
