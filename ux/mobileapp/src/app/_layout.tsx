@@ -5,7 +5,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { useColorScheme, View } from 'react-native';
+import { Platform, useColorScheme, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
@@ -24,6 +24,10 @@ SplashScreen.preventAutoHideAsync();
 export const unstable_settings = {
   anchor: '(tabs)',
 };
+
+// iOS asks the screen for its status bar's style, and never React Native's status bar. On Android, a style given to one
+// screen would leave the rest with white text.
+const signInOptions = Platform.select({ ios: { statusBarStyle: 'light' as const } });
 
 function navigationTheme(scheme: 'light' | 'dark') {
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
@@ -129,9 +133,9 @@ function Routes() {
             <Stack.Screen name="first-sync" />
           </Stack.Protected>
           <Stack.Protected guard={stage === 'signedOut'}>
-            <Stack.Screen name="sign-in" />
-            <Stack.Screen name="email-sign-in" />
-            <Stack.Screen name="email-link" />
+            <Stack.Screen name="sign-in" options={signInOptions} />
+            <Stack.Screen name="email-sign-in" options={signInOptions} />
+            <Stack.Screen name="email-link" options={signInOptions} />
           </Stack.Protected>
         </Stack>
         {status === 'signedIn' && <ContentSync />}
