@@ -1,18 +1,21 @@
 import type { Draft } from '@memorylab/agent';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 
 import type { NoteDraft } from '@/capture/draft';
-import { NoteForm } from '@/capture/NoteForm';
+import { NoteForm, type NoteFormHandle } from '@/capture/NoteForm';
 import { PillButton } from '@/capture/parts';
 import { CheckIcon } from '@/components/icons';
 import { Cloze, Markdown } from '@/markdown/Markdown';
-import { useContent } from '@/storage/useContent';
+import { appDatabase } from '@/storage/appDatabase';
+import { useContent, useUserId } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
+import { draftPlace, forgetWriting, writingLeft } from '@/writing/keptWriting';
 import { draftChoices, noteDraftOf, shownNote, toSave } from './draftNotes';
 import type { StudyAi } from './useStudyAi';
 
 type Props = {
+  threadId: string;
   drafts: Draft[];
   /** The ids of drafts a later answer changed. */
   replaced: Set<string>;
@@ -22,10 +25,20 @@ type Props = {
 };
 
 /** The notes an answer drafted, each to save, edit or remove, and Save all for more than one. */
-export function Drafts({ drafts, replaced, ai, beforeEdit }: Props) {
+export function Drafts({ threadId, drafts, replaced, ai, beforeEdit }: Props) {
   const stored = useContent(draftChoices);
   const shown = useContent(useCallback((db, userId) => drafts.map((draft) => shownNote(db, userId, draft)), [drafts]));
-  const [editing, setEditing] = useState<Draft | null>(null);
+  const userId = useUserId();
+  const form = useRef<NoteFormHandle>(null);
+  const placeOf = (draft: Draft) => draftPlace(threadId, draft.id);
+  // A draft left while it was being edited opens again.
+  const [editing, setEditing] = useState<Draft | null>(
+    () => drafts.find((draft) => draft.status !== 'saved' && writingLeft(appDatabase(), userId, placeOf(draft))) ?? null,
+  );
+  // The app can close between saving a draft and forgetting its edits.
+  useEffect(() => {
+    for (const draft of drafts) if (draft.status === 'saved') forgetWriting(appDatabase(), userId, placeOf(draft));
+  }, [drafts]);
   const unsaved = toSave(drafts, replaced);
 
   return (
@@ -51,10 +64,13 @@ export function Drafts({ drafts, replaced, ai, beforeEdit }: Props) {
       {drafts.length > 1 && unsaved.length > 0 && (
         <PillButton label="Save all" disabled={ai.busy} onPress={() => ai.drafts.save(unsaved)} style={styles.saveAll} />
       )}
-      <Modal visible={editing !== null} animationType="slide" onRequestClose={() => setEditing(null)}>
+      <Modal visible={editing !== null} animationType="slide" onRequestClose={() => form.current?.close()}>
         {editing && (
           <NoteForm
+            ref={form}
             heading="New note"
+            place={placeOf(editing)}
+            discards="changes"
             initial={noteDraftOf(editing)}
             suggestions
             decks={stored.named.filter((deck) => deck.id === editing.deckId || stored.decks.includes(deck))}
@@ -62,6 +78,7 @@ export function Drafts({ drafts, replaced, ai, beforeEdit }: Props) {
             onClose={() => setEditing(null)}
             onSave={async (fields) => {
               if (!(await ai.drafts.saveEdited(editing, fields))) throw new Error('The draft wasn’t saved');
+              forgetWriting(appDatabase(), userId, placeOf(editing));
               setEditing(null);
             }}
           />

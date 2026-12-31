@@ -156,6 +156,7 @@ test('going round a cycle of connections comes back to the note already open, wi
   await waitFor(() => expect(screen).toHavePathname('/note/spaced'));
   await waitFor(() => expect(screen.getByLabelText('Title')).toHaveDisplayValue('Spaced repetition, unsaved'));
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Discard' }));
   await waitFor(() => expect(screen).toHavePathname('/note/leitner'));
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
   await waitFor(() => expect(screen).not.toHavePathname('/note/leitner'));

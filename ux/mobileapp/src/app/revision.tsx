@@ -19,8 +19,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { CardEditor, type CardKind } from '@/capture/CardEditor';
-import { draftOf, storedCloze } from '@/capture/draft';
+import { CardEditor } from '@/capture/CardEditor';
+import { cardChanged, draftOf, ontoCards, storedCloze, type CardKind, type CardWriting, type NoteDraft } from '@/capture/draft';
 import { NoteTextEditor } from '@/capture/NoteTextEditor';
 import { useCardDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
@@ -49,6 +49,9 @@ import { useToday } from '@/revise/useToday';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
+import { forgetWriting, revisionPlace } from '@/writing/keptWriting';
+import { useWritingLeft } from '@/writing/useKeptWriting';
+import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
 
 // The note at a connection's other end is the cue for the card's note.
 type Relate = { connection: SavedConnection; neighbour: ContentDocument };
@@ -163,11 +166,18 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
     else setCards((current) => current.filter((_, at) => at !== index));
   };
 
-  const saveEdit = (noteId: string, changes: Partial<ContentDocument>) => {
-    const edited = write((db, userId) => updateDocument(db, userId, noteId, changes));
+  const saveEdit = (noteId: string, place: string, changes: Partial<ContentDocument>) => {
+    const edited = write((db, userId) =>
+      db.transaction((tx) => {
+        forgetWriting(tx, userId, place);
+        return updateDocument(tx, userId, noteId, changes);
+      }),
+    );
     setCards((current) => current.map((shown) => (shown.note.id === noteId ? { ...shown, note: edited } : shown)));
     setEditing(null);
   };
+
+  const editPlace = editing && revisionPlace(editing.note.id, asNote(editing.exercise) ? 'text' : editing.exercise);
 
   return (
     <SafeAreaView style={[styles.grow, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
@@ -187,19 +197,21 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
             onEdit={(exercise) => setEditing({ note: card.note, exercise })}
           />
         </View>
-        {editing && (
+        {editing && editPlace && (
           <View style={[StyleSheet.absoluteFill, { bottom: aboveKeyboard.lift }]}>
             {asNote(editing.exercise) ? (
               <NoteTextEditor
+                place={editPlace}
                 initial={draftOf(editing.note)}
-                onSave={(fields) => saveEdit(editing.note.id, fields)}
+                onSave={(fields) => saveEdit(editing.note.id, editPlace, fields)}
                 onCancel={() => setEditing(null)}
               />
             ) : (
               <EditCard
+                place={editPlace}
                 note={editing.note}
                 kind={editing.exercise}
-                onSave={(changes) => saveEdit(editing.note.id, changes)}
+                onSave={(changes) => saveEdit(editing.note.id, editPlace, changes)}
                 onCancel={() => setEditing(null)}
               />
             )}
@@ -210,12 +222,17 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single }: S
   );
 }
 
+/** What a card's editor left on the phone held, and the note it was opened on. */
+type EditWriting = { from: NoteDraft; card: CardWriting; clashes: CardKind[] };
+
 function EditCard({
+  place,
   note,
   kind,
   onSave,
   onCancel,
 }: {
+  place: string;
   note: ContentDocument;
   kind: CardKind;
   onSave(changes: Partial<ContentDocument>): void;
@@ -223,25 +240,48 @@ function EditCard({
 }) {
   const { dictation, onDictationTarget } = useCardDictation();
   const [saveFailed, setSaveFailed] = useState(false);
-  const { flashcard, cloze } = draftOf(note);
+  const from = draftOf(note);
+  const left = useWritingLeft<EditWriting>(place);
+  const [opened] = useState(() => {
+    if (!left) return { card: null, clashes: [] };
+    const { card, clashes } = ontoCards(left.card, left.from, from);
+    return { card, clashes: [...left.clashes, ...clashes] };
+  });
+  const [card, setCard] = useState<CardWriting | null>(opened.card);
+  const changed = (card && cardChanged(card, from)) || dictation.heard.trim() !== '';
+  const writing: EditWriting | null = changed && card ? { from, card, clashes: opened.clashes } : null;
+  const unsaved = useUnsavedWriting(place, writing, {
+    discards: 'changes',
+    onAsk: () => {
+      if (dictation.listening) dictation.stop();
+    },
+  });
   return (
-    <CardEditor
-      kind={kind}
-      kinds={[kind]}
-      flashcard={flashcard}
-      cloze={cloze}
-      dictation={dictation}
-      onDictationTarget={onDictationTarget}
-      saveFailed={saveFailed}
-      onAdd={(card) => {
-        try {
-          onSave('flashcard' in card ? card : { cloze: storedCloze(card.cloze) });
-        } catch {
-          setSaveFailed(true);
-        }
-      }}
-      onDiscard={onCancel}
-    />
+    <>
+      <CardEditor
+        kind={kind}
+        kinds={[kind]}
+        flashcard={from.flashcard}
+        cloze={from.cloze}
+        left={opened.card}
+        clashes={opened.clashes}
+        dictation={dictation}
+        onDictationTarget={onDictationTarget}
+        onWriting={setCard}
+        saveFailed={saveFailed}
+        onAdd={(card) => {
+          unsaved.finish();
+          try {
+            onSave('flashcard' in card ? card : { cloze: storedCloze(card.cloze) });
+          } catch {
+            unsaved.resume();
+            setSaveFailed(true);
+          }
+        }}
+        onDiscard={() => unsaved.discard(onCancel)}
+      />
+      {unsaved.question}
+    </>
   );
 }
 

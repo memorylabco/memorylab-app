@@ -319,6 +319,7 @@ describe('a plain note', () => {
     await fireEvent.changeText(screen.getByLabelText('Title'), 'Changed my mind');
     await typeInEditor('Something else');
     await press('Cancel');
+    await press('Discard');
 
     expect(screen.getByRole('header', { name: 'Mitochondria' })).toBeVisible();
     expect(within(card()).getByText('Two membranes, folded into cristae.')).toBeVisible();

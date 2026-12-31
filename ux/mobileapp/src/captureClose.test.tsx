@@ -152,6 +152,21 @@ test('a card still being written is asked about, and Keep editing returns to it 
   expect(screen.getByRole('button', { name: 'Add card' })).toBeEnabled();
 });
 
+test('adding one kind of card goes on to the other when that was being written too', async () => {
+  await openCapture();
+  await press('Add flashcard');
+  await fireEvent.changeText(screen.getByLabelText('Front'), 'Why folds?');
+  await fireEvent.press(screen.getByRole('tab', { name: 'Cloze' }));
+  await fireEvent.changeText(screen.getByLabelText('Cloze text'), 'The {{matrix}} holds');
+
+  await press('Add card');
+
+  expect(screen.getByLabelText('Front')).toHaveDisplayValue('Why folds?');
+  await press('Discard');
+  expect(screen.getByRole('button', { name: 'Edit cloze' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add flashcard' })).toBeVisible();
+});
+
 test('a card opened and left empty on an empty note closes at once', async () => {
   await openCapture();
   await press('Add flashcard');
