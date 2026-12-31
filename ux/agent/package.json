@@ -12,8 +12,10 @@
     "./asyncLocalStorage": "./src/asyncLocalStorageShim.ts",
     "./changes": "./src/changes.ts",
     "./quizRecord": "./src/quizRecord.ts",
+    "./steps": "./src/steps.ts",
     "./test/extensionThread.json": "./src/test/extensionThread.json",
-    "./test/fakeAiEndpoint": "./src/test/fakeAiEndpoint.ts"
+    "./test/fakeAiEndpoint": "./src/test/fakeAiEndpoint.ts",
+    "./test/phoneThread.json": "./src/test/phoneThread.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",

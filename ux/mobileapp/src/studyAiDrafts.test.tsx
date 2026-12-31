@@ -63,7 +63,7 @@ async function openStudyAi() {
   await renderRouter('./src/app', { initialUrl: '/' });
   jest.useRealTimers();
   await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
-  await screen.findByText('What do you want to remember?');
+  await screen.findByText('What do you want to ask or remember?');
 }
 
 async function send(message: string) {
@@ -564,7 +564,7 @@ test('an earlier conversation chosen shows its drafts as saved, removed or still
   await screen.findByRole('button', { name: 'Three words' });
   await fireEvent.press(screen.getAllByRole('button', { name: 'Close' })[0]);
   await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
-  await screen.findByText('What do you want to remember?');
+  await screen.findByText('What do you want to ask or remember?');
 
   await fireEvent.press(screen.getByRole('button', { name: 'Study AI' }));
   await fireEvent.press(within(await screen.findByLabelText('Earlier conversations')).getByRole('button', { name: /^Three words/ }));

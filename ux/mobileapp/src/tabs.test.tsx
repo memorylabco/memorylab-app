@@ -38,7 +38,7 @@ test.each(tabs)('the + button on the $label tab opens Study AI', async ({ path }
   await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
 
   expect(screen).toHavePathname('/study-ai');
-  expect(screen.getByText('What do you want to remember?')).toBeVisible();
+  expect(screen.getByText('What do you want to ask or remember?')).toBeVisible();
 });
 
 test('closing Study AI returns to the tab it was opened from', async () => {

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { getDocument, openDatabase, syncContent, type Database } from '@memorylab/storage';
+import { getDocument, openDatabase, storePull, syncContent, type Database } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest } from '@memorylab/storage/test/contentServer';
 import Sqlite from 'better-sqlite3';
@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { createStudyAgent } from './agent';
 import { databaseStorage } from './storage';
 import { streamReply } from './test/fakeAiEndpoint';
-import { ai, context, db, reply, seedDeck, seedDeckOfAnotherUser, seedNote, startThread, useAgentHarness, userId } from './test/harness';
+import phoneThread from './test/phoneThread.json';
+import { ai, context, db, reply, seedDeck, seedDeckOfAnotherUser, seedNote, signIn, startThread, useAgentHarness, userId } from './test/harness';
 import type { Message } from './types';
 
 useAgentHarness();
@@ -39,13 +40,65 @@ const answerTo = (id: string) =>
 const notes = () => db.select().from(schema.content).all().filter((row) => row.contentType === 'note');
 
 describe('an agent made for drafting', () => {
-  it('offers the model only get_decks, get_tags and draft_note, under the capture-agent preset', async () => {
-    reply(STREAM, streamReply({ content: 'For now I can add notes.' }));
+  it('offers the model draft_note and the tools that read, none that changes notes, under the phone-agent preset', async () => {
+    reply(STREAM, streamReply({ content: 'Plants make sugar from light.' }));
 
     await drafter().sendMessage('What is photosynthesis?', await startThread());
 
-    expect(ai.sent[0]!.body.preset).toBe('capture-agent');
-    expect(ai.sent[0]!.body.tools!.map((tool) => tool.name)).toEqual(['get_decks', 'get_tags', 'draft_note']);
+    expect(ai.sent[0]!.body.preset).toBe('phone-agent');
+    expect(ai.sent[0]!.body.tools!.map((tool) => tool.name)).toEqual([
+      'search_notes',
+      'get_topics',
+      'get_decks',
+      'get_pages',
+      'get_notes_by_topic',
+      'get_notes_by_deck',
+      'get_notes_by_id',
+      'get_tags',
+      'find_related_notes',
+      'draft_note',
+    ]);
+  });
+
+  it("answers a question from the user's notes, and says which it read", async () => {
+    const id = seedNote({ title: 'Osmosis', content: 'Water crosses a membrane.' });
+    const agent = drafter();
+    const threadId = await startThread();
+    const search = { id: 'call_search', name: 'search_notes', arguments: JSON.stringify({ query: 'osmosis' }) };
+    reply(STREAM, streamReply({ toolCalls: [search] }));
+    reply(STREAM, streamReply({ content: 'Your note says water crosses a membrane.' }));
+
+    expect(await agent.sendMessage('What do my notes say about osmosis?', threadId)).toBe('Your note says water crosses a membrane.');
+
+    expect(answerTo('call_search')).toContain('Water crosses a membrane.');
+    expect((await agent.threadHistory(threadId)).at(-1)).toMatchObject({ role: 'assistant', read: [{ id, title: 'Osmosis' }] });
+  });
+
+  it('fails when the model neither answers nor drafts, but not when it only drafts', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [draftCall(ubiquitous)] }));
+    reply(STREAM, streamReply({ content: '' }));
+    await agent.sendMessage('Add the word ubiquitous', threadId);
+    reply(STREAM, streamReply({ content: '' }));
+
+    await expect(agent.sendMessage('What does it mean?', threadId)).rejects.toThrow();
+  });
+
+  it('goes on with a conversation begun when it only drafted notes', async () => {
+    signIn(phoneThread.userId);
+    storePull(db, phoneThread.userId, [{ ...phoneThread, serverEtag: '"1"' } as never], { token: 'save-1' });
+    const agent = drafter();
+    reply(STREAM, streamReply({ content: 'It means found everywhere.' }));
+
+    expect(await agent.sendMessage('What does it mean?', phoneThread.id)).toBe('It means found everywhere.');
+
+    expect(await agent.threadHistory(phoneThread.id)).toEqual([
+      { role: 'user', content: 'Add the word ubiquitous' },
+      expect.objectContaining({ content: 'Drafted a note on ubiquitous.', drafts: [expect.objectContaining({ title: 'Ubiquitous', status: 'saved' })] }),
+      { role: 'user', content: 'What does it mean?' },
+      expect.objectContaining({ role: 'assistant', content: 'It means found everywhere.' }),
+    ]);
   });
 });
 
