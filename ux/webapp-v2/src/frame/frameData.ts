@@ -6,7 +6,7 @@ import { useQuery, type Query } from '../storage/StorageProvider';
 import type { FrameContent } from './frameContent';
 import { topicPaths } from './topicPaths';
 
-export type SyncState = 'synced' | 'syncing' | 'offline';
+export type SyncState = 'synced' | 'syncing' | 'failing' | 'offline';
 
 // `color` is the hex the deck document stores, one of core's deck swatches.
 export type SidebarDeck = { id: string; title: string; color?: string; due: number };
@@ -116,6 +116,7 @@ export function pageTree(pages: Outline[]): PageNode[] {
 function syncState(content: Query<FrameContent>, isOnline: boolean): SyncState {
   if (!isOnline) return 'offline';
   const status = content.error ? undefined : content.data?.sync;
+  if (status?.failing) return 'failing';
   return status?.finished && status.unsent === 0 ? 'synced' : 'syncing';
 }
 

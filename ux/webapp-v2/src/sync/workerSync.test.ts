@@ -148,6 +148,23 @@ describe('a sync that fails', () => {
     expect(failing()).toBe(true);
   });
 
+  it('does not count the time no tab was open to sync', async () => {
+    await open();
+    status = 'failing';
+    await pass(3 * minute);
+    expect(failing()).toBe(true);
+    sync.released();
+    await pass(24 * 60 * minute);
+    expect(failing()).toBe(false);
+
+    sync.holding();
+    await pass(50_000);
+    expect(failing()).toBe(false);
+    await pass(11_000);
+
+    expect(failing()).toBe(true);
+  });
+
   it('goes on being tried each minute', async () => {
     await open();
     status = 'failing';
