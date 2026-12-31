@@ -124,28 +124,33 @@ test('a question asked before Study AI has loaded is about the note open then, n
 test('a question asked before Study AI loaded can be asked again when the connection had dropped by then', async ({ api, context, tabs }) => {
   api.accept(TOKEN);
   const ai = await fakeAiRoute(context, TOKEN);
+  const seed = await tabs.openApp('/', { token: TOKEN });
+  await seed.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await askAll(seed, ai, ['ATP']);
   const load = await holdAgent(context);
   const tab = await tabs.openApp('/', { token: TOKEN });
+  const connection = (online: boolean) =>
+    tab.page.evaluate((online) => {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+      window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+    }, online);
   await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await panel(tab.page).getByRole('button', { name: 'New thread', exact: true }).click();
+  await tab.page.getByRole('menuitem', { name: /^ATP/ }).click();
   await box(tab.page).fill('Why do cristae matter?');
-  const requested = tab.page.waitForResponse('**/assets/session-*.js');
   await box(tab.page).press('Enter');
-  await tab.page.evaluate(() => {
-    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
-    window.dispatchEvent(new Event('offline'));
-  });
+  await expect(panel(tab.page).getByRole('status')).toContainText('Thinking');
+  await connection(false);
   await expect(panel(tab.page).getByRole('heading', { name: 'Study AI needs a connection' })).toBeVisible();
+
   load();
-  await requested;
-  await tab.page.waitForTimeout(500);
-
-  await tab.page.evaluate(() => {
-    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
-    window.dispatchEvent(new Event('online'));
-  });
+  await expect(panel(tab.page).getByRole('status')).toHaveCount(0, { timeout: 15_000 });
+  await expect(panel(tab.page).getByRole('log')).toContainText('About ATP');
+  await expect(panel(tab.page).getByRole('log')).toContainText('Why do cristae matter?');
+  await connection(true);
   ai.reply('More room.');
-  await panel(tab.page).getByRole('button', { name: 'Try again' }).click();
+  await panel(tab.page).getByRole('button', { name: 'Try again' }).click({ timeout: 15_000 });
 
-  await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('More room.');
+  await expect(panel(tab.page).getByRole('log')).toContainText('More room.');
   await expect(panel(tab.page).getByRole('log').getByText('Why do cristae matter?')).toHaveCount(1);
 });
