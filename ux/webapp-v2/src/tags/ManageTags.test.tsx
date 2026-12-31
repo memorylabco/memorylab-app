@@ -63,7 +63,7 @@ const row = async (dialog: HTMLElement, tag: string) =>
   (await within(await tagList(dialog)).findByText(`#${tag}`)).closest('li') as HTMLElement;
 
 async function rename(user: User, dialog: HTMLElement, tag: string, to: string) {
-  await user.click(within(await row(dialog, tag)).getByRole('button', { name: 'Rename' }));
+  await user.click(within(await row(dialog, tag)).getByRole('button', { name: `Rename tag ${tag}` }));
   const input = within(dialog).getByRole('textbox', { name: `Rename #${tag}` });
   await user.clear(input);
   await user.type(input, to);
@@ -117,6 +117,53 @@ describe('Manage tags', () => {
     await user.type(within(dialog).getByRole('searchbox', { name: 'Find a tag' }), 'ORGAN');
 
     expect(await rows(dialog)).toEqual(['#Organelles 1 note']);
+  });
+});
+
+describe('Manage tags and the keyboard', () => {
+  it('names the tag on each Rename button, as on each Delete button', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    app.note({ tags: ['exam', 'verbs'] });
+    app.open('/notes');
+    const dialog = await openTags(user);
+
+    expect(within(await row(dialog, 'exam')).getByRole('button', { name: 'Rename tag exam' })).toBeInTheDocument();
+    expect(within(await row(dialog, 'verbs')).getByRole('button', { name: 'Rename tag verbs' })).toBeInTheDocument();
+  });
+
+  it('cancels a rename on Escape, keeping the window open, and closes the window on a second Escape', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const note = app.note({ tags: ['exam'] });
+    app.open('/notes');
+    const dialog = await openTags(user);
+    await rename(user, dialog, 'exam', 'exams');
+
+    await user.keyboard('{Escape}');
+
+    expect(within(dialog).queryByRole('textbox', { name: 'Rename #exam' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Tags' })).toBeInTheDocument();
+    expect(tagsOn(app, note)).toEqual([['exam']]);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tags' })).not.toBeInTheDocument());
+  });
+
+  it('cancels removing a tag on Escape, keeping the window open, and closes the window on a second Escape', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const note = app.note({ tags: ['exam'] });
+    app.open('/notes');
+    const dialog = await openTags(user);
+    await askToRemove(user, dialog, 'exam');
+
+    await user.keyboard('{Escape}');
+
+    expect(within(dialog).queryByRole('button', { name: 'Remove tag' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Tags' })).toBeInTheDocument();
+    expect(tagsOn(app, note)).toEqual([['exam']]);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tags' })).not.toBeInTheDocument());
   });
 });
 
