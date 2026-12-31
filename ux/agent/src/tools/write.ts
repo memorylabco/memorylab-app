@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { fold, type ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from '../context';
 import { NotADeckError, NotATopicError, NoteNotFoundError, ownDocument, signedInUser } from '../context';
@@ -194,15 +194,16 @@ export function writeTools(context: AgentContext) {
     },
   );
 
-  const createDeck = defineTool<{ title: string; topicId: string; description?: string }>(
+  const createDeck = defineTool<{ title: string; topicId: string; description?: string; second?: boolean }>(
     'create_deck',
-    'Create a new deck within a topic. Returns its id for use in subsequent create_note or bulk_update_notes calls.',
+    'Create a new deck within a topic, once get_decks shows the user has none by that name. Returns its id for use in subsequent create_note or bulk_update_notes calls.',
     {
       type: 'object',
       properties: {
         title: string('Deck title'),
         topicId: string('Id of the topic this deck belongs to'),
         description: string('Optional short description of what this deck covers'),
+        second: boolean('true only when the user asked for another deck with the name of one they have'),
       },
       required: ['title', 'topicId'],
     },
@@ -219,6 +220,13 @@ export function writeTools(context: AgentContext) {
         description: description ?? null,
       });
       return JSON.stringify({ id, title, topic: titleOf(topic) });
+    },
+    async ({ title, second }) => {
+      if (second) return undefined;
+      const userId = signedInUser(context);
+      const decks = [...(await storage.read('decks', userId)), ...(await storage.read('archivedDecks', userId))];
+      const same = decks.find((deck) => fold(titleOf(deck).trim()) === fold(title.trim()));
+      return same && `The user already has the deck "${titleOf(same)}" (id="${same.id}"). Use it, unless they asked for a second deck with that name.`;
     },
   );
 
