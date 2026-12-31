@@ -305,6 +305,6 @@ test('Shift+Tab back into the text shows the line with the caret, clear of the t
 
   await expect(tab.editor).toBeFocused();
   const held = (await tab.page.locator('.note-held').boundingBox())!;
-  expect((await last.boundingBox())!.y).toBeGreaterThanOrEqual(held.y + held.height);
+  await expect.poll(async () => (await last.boundingBox())!.y).toBeGreaterThanOrEqual(held.y + held.height);
   await expect(last).toBeInViewport({ ratio: 1 });
 });

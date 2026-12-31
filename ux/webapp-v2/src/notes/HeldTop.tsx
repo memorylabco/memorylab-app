@@ -13,11 +13,6 @@ export const belowHeldTop = {
   right: 0,
 };
 
-// A browser leaves a text field where it is if it is in the window, though the bar covers it.
-function showField({ target }: FocusEvent) {
-  if (target instanceof Element && target.matches('input, textarea') && !target.closest('.note-held')) target.scrollIntoView?.({ block: 'nearest' });
-}
-
 type Props = {
   editor: Editor;
   /** What says it isn't being saved, or null while it is. */
@@ -43,10 +38,14 @@ export class HeldTop extends Component<Props> {
   override componentDidMount() {
     const note = this.note();
     this.resized?.observe(this.bar.current!);
-    note.addEventListener('focusin', showField);
+    note.addEventListener('focusin', this.show);
+    document.addEventListener('keydown', this.pressed, true);
+    document.addEventListener('pointerdown', this.pressed, true);
     this.stop = () => {
       this.resized?.disconnect();
-      note.removeEventListener('focusin', showField);
+      note.removeEventListener('focusin', this.show);
+      document.removeEventListener('keydown', this.pressed, true);
+      document.removeEventListener('pointerdown', this.pressed, true);
     };
   }
 
@@ -54,20 +53,44 @@ export class HeldTop extends Component<Props> {
     this.stop();
   }
 
+  private byKeyboard = false;
+  private pressed = ({ type }: Event) => {
+    this.byKeyboard = type === 'keydown';
+  };
+
+  // A browser leaves the text, or a field, where it is if it is in the window, though the bar covers it.
+  private show = ({ target }: FocusEvent) => {
+    if (!(target instanceof Element) || target.closest('.note-held')) return;
+    if (target.matches('input, textarea')) target.scrollIntoView?.({ block: 'nearest' });
+    // The browser scrolls to the start of the text itself, once this is over.
+    else if (target === this.props.editor.view.dom && this.byKeyboard) requestAnimationFrame(() => this.bar.current && this.showLine());
+  };
+
+  private showLine() {
+    const { clientHeight } = this.scroller();
+    const below = this.line().bottom + gap - this.scrollerTop() - clientHeight;
+    if (below > 0) this.scroller().scrollTop += below;
+    this.uncoverLine();
+  }
+
+  private uncoverLine() {
+    const { bottom, height } = this.bar.current!.getBoundingClientRect();
+    const covered = Math.max(bottom, this.scrollerTop() + height) + gap - this.line().top;
+    if (covered > 0) this.scroller().scrollTop -= covered;
+  }
+
   override getSnapshotBeforeUpdate() {
     return this.textTop();
   }
 
   override componentDidUpdate(before: Props, _state: unknown, textTop: number) {
-    if (!before.notice === !this.props.notice) return;
+    if (!before.notice === !this.props.notice || this.titleAbove()) return;
     // None where the browser has kept the text in place itself, as most do once the page has scrolled.
     const moved = this.textTop() - textTop;
     const target = this.scroller().scrollTop + moved;
     this.makeRoom(target);
     this.scroller().scrollTop = target;
-    const { bottom, height } = this.bar.current!.getBoundingClientRect();
-    const covered = Math.max(bottom, this.scrollerTop() + height) + gap - this.lineTop();
-    if (covered > 0) this.scroller().scrollTop -= covered;
+    this.uncoverLine();
   }
 
   override render() {
@@ -97,12 +120,18 @@ export class HeldTop extends Component<Props> {
     return this.props.editor.view.dom.getBoundingClientRect().top;
   }
 
-  /** The top of the line with the caret, in the text or in the title; below everything when neither has it. */
-  private lineTop() {
-    const { view } = this.props.editor;
-    if (view.hasFocus()) return view.coordsAtPos(view.state.selection.head).top;
+  /** The title being typed, if it is above the bar, as a page's is, so that nothing the bar does moves it. */
+  private titleAbove() {
     const title = document.activeElement?.closest('.note-title');
-    return title ? title.getBoundingClientRect().top : Infinity;
+    return !!title && (this.bar.current!.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
+  }
+
+  /** The line with the caret, in the text or in the title under the bar; below everything when neither has it. */
+  private line(): { top: number; bottom: number } {
+    const { view } = this.props.editor;
+    if (view.hasFocus()) return view.coordsAtPos(view.state.selection.head);
+    const title = document.activeElement?.closest('.note-title');
+    return title ? title.getBoundingClientRect() : { top: Infinity, bottom: -Infinity };
   }
 
   /** Lengthens a note that ends too soon for the page to scroll that far. */
