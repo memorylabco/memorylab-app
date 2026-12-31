@@ -189,6 +189,10 @@
   color: var(--color-secondary);
 }
 
+.session-count {
+  flex-shrink: 0;
+}
+
 .session-decks {
   overflow: hidden;
   text-overflow: ellipsis;
