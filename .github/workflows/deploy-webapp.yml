@@ -61,10 +61,19 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: npm run build --workspace=ux/webapp-v2 -- --mode "$MODE"
 
+      # The check comes from this workflow's own commit, since the commit built can be older than the check.
+      - name: Check out the build check
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .deploy-workflow
+          sparse-checkout: .github/scripts/webapp-dist.sh
+          sparse-checkout-cone-mode: false
+
       - name: Check the build is for this target
         env:
           MODE: ${{ inputs.mode }}
-        run: bash .github/scripts/webapp-dist.sh "$MODE"
+        run: bash .deploy-workflow/.github/scripts/webapp-dist.sh "$MODE"
 
       - name: Deploy
         uses: Azure/static-web-apps-deploy@v1
