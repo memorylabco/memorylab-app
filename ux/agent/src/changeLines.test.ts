@@ -10,7 +10,8 @@ import type { InterruptPayload } from './types';
 useAgentHarness();
 
 /** The change a write tool's call is put to the user as, in words. */
-async function worded(name: string, args: Record<string, unknown>) {
+async function worded(name: string, args: Record<string, unknown>, read?: string) {
+  if (read) reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_0', name: 'get_notes_by_id', arguments: JSON.stringify({ noteId: read }) }] }));
   reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_1', name, arguments: JSON.stringify(args) }] }));
   let review: InterruptPayload | undefined;
   await agent.sendMessage('Do it', await startThread(), { onInterrupt: (payload) => (review = payload) });
@@ -42,6 +43,18 @@ describe('a change in words', () => {
     seeded();
 
     expect(await worded(name, args)).toEqual({ line, detail });
+  });
+
+  it.each([
+    ['adds to it', 'Sleep has four stages. The last is REM.', 'Change its text'],
+    ['leaves its end out', 'Sleep has', 'Change its text, removing 2 words'],
+    ['puts less in the place of its end', 'Sleep is good.', 'Change its text, removing 1 word'],
+    ['puts as much in the place of a word', 'Sleep has five stages.', 'Change its text'],
+    ['adds a sentence and leaves another out', 'Rest well tonight. Sleep has', 'Change its text, removing 2 words'],
+  ])('says how many words new text removes from a note, when it %s', async (_, content, detail) => {
+    seedNote({ id: 'sleep', title: 'Sleep', content: 'Sleep has four stages.' });
+
+    expect((await worded('update_note', { id: 'sleep', content }, 'sleep')).detail).toBe(detail);
   });
 
   it('has words for every tool that changes notes', () => {
