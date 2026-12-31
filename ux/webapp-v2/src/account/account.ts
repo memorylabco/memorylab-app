@@ -1,3 +1,4 @@
+import { accountDeleted } from '../auth/remembered';
 import type { FirebaseAuth, SignedInUser } from '../auth/services';
 import { clearDrafts } from '../notes/drafts';
 import { clearForms } from '../notes/unsavedForms';
@@ -104,6 +105,7 @@ export async function deleteAccount(session: Session) {
     await resume();
     throw error;
   }
+  accountDeleted.mark();
   try {
     await signOut(session);
   } finally {

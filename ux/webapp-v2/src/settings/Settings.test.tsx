@@ -502,13 +502,14 @@ describe('the theme', () => {
 
 describe('Delete account', () => {
   /** The content API's delete endpoint, answering only a POST with a valid Firebase ID token. */
-  function fakeDeleteEndpoint(app: App, status = 204) {
+  function fakeDeleteEndpoint(app: App, status = 204, answered: Promise<void> = Promise.resolve()) {
     const deleted: string[] = [];
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const account = app.firebase.verifyIdToken(new Headers(init.headers).get('X-USER-AUTH') ?? '');
       if (init.method !== 'POST' || String(input) !== `${contentApiUrl}/account/delete`) {
         throw new Error(`No ${init.method ?? 'GET'} ${String(input)}`);
       }
+      await answered;
       if (!account) return new Response(null, { status: 401 });
       if (status === 204) deleted.push(account.email);
       return new Response(null, { status });
@@ -555,6 +556,25 @@ describe('Delete account', () => {
     expect(app.stored(`settings-${app.userId}`)).toBeUndefined();
   });
 
+  it('says Deleting… until the account is gone, then says on the sign-in page that it was deleted', async () => {
+    const user = userEvent.setup();
+    const app = settingsApp();
+    let answer = () => {};
+    fakeDeleteEndpoint(app, 204, new Promise<void>((resolve) => (answer = resolve)));
+    const opened = app.open('/settings');
+    await settingsDialog();
+    await user.click(screen.getByRole('button', { name: 'Delete account…' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Delete your account?' });
+    await user.click(within(ask).getByRole('checkbox', { name: 'I understand this can’t be undone.' }));
+
+    await user.click(within(ask).getByRole('button', { name: 'Delete my account' }));
+
+    expect(await within(ask).findByRole('button', { name: 'Deleting…' })).toBeDisabled();
+    answer();
+    await waitFor(() => expect(opened.path()).toBe('/login'));
+    expect(await screen.findByText('Your account and everything in it was deleted.')).toBeInTheDocument();
+  });
+
   it('stays signed in, saying so, when the server can’t delete the account', async () => {
     const user = userEvent.setup();
     const app = settingsApp();
@@ -568,6 +588,7 @@ describe('Delete account', () => {
     await user.click(within(ask).getByRole('button', { name: 'Delete my account' }));
 
     expect(await within(ask).findByRole('alert')).toHaveTextContent('Couldn’t delete your account. Check your connection and try again.');
+    expect(within(ask).getByRole('button', { name: 'Delete my account' })).toBeEnabled();
     expect(app.firebase.signedIn).toBe('ada@example.com');
     expect(opened.path()).toBe('/settings');
   });

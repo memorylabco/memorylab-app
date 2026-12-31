@@ -135,6 +135,7 @@
   font-size: 34px;
   line-height: 42px;
   letter-spacing: var(--tracking-display);
+  margin-bottom: -2px;
 }
 
 /* A textarea doesn't grow with its text, so this hidden copy of the text gives it its height. */
@@ -146,12 +147,15 @@
 .note-title::after,
 .note-title textarea {
   grid-area: 1 / 1;
+  /* Firefox counts the heading font's ascent and descent, taller than a line, as text the field must scroll to. */
+  padding-bottom: 2px;
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
 
 .note-title textarea {
-  padding: 0;
+  padding-top: 0;
+  padding-inline: 0;
   border: none;
   outline: none;
   resize: none;
