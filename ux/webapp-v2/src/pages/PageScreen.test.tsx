@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { and, eq } from 'drizzle-orm';
 import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '../auth/AuthProvider';
 import { ToastProvider } from '../components/Toast';
@@ -19,6 +19,10 @@ import { testStorage } from '../test/testStorage';
 
 // Saves wait for a pause in typing, so a check for one waits longer than Testing Library's default second.
 const saved = { timeout: 4000 };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 beforeEach(() => {
   localStorage.clear();
@@ -230,6 +234,26 @@ describe('a page', () => {
     expect(main().getByRole('link', { name: 'Sub-page' })).toHaveAttribute('href', '/pages/week-3/new');
   });
 
+  it('says the day, month and year it was last edited, a week ago or more, whatever language the browser is in', async () => {
+    // As a browser set to US English formats a date for its own language.
+    vi.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (this: Date, _locales, options) {
+      return new Intl.DateTimeFormat('en-US', options).format(this);
+    });
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2025, 10, 21, 9) });
+    openApp('/pages/trip', { trip: { title: 'Spanish trip prep' } });
+    vi.useRealTimers();
+
+    await editor();
+    expect(main().getByText(/^Edited /)).toHaveTextContent(/^Edited 21 Nov 2025$/);
+  });
+
+  it('has no Link a note button in its toolbar, as pages link to no notes', async () => {
+    openApp('/pages/trip', family);
+
+    await editor();
+    expect(within(screen.getByRole('toolbar', { name: 'Formatting' })).queryByRole('button', { name: 'Link a note' })).not.toBeInTheDocument();
+  });
+
   it('shows nothing of itself until the pages around it are read, then the page it is in and its sub-pages with its text', async () => {
     const app = openApp('/pages/week-3', family);
     const pageReads = app.holdReads('getDocument');
@@ -409,6 +433,28 @@ describe('archiving and deleting a page', () => {
     await user.click(within(await screen.findByRole('alertdialog', { name: 'Delete this page?' })).getByRole('button', { name: 'Delete page' }));
 
     expect(await screen.findByText('Week 3 — Energy deleted.')).toBeInTheDocument();
+  });
+
+  it('says its sub-pages go with it only when it has some', async () => {
+    openApp('/pages/trip', family);
+    const user = await openOptions();
+
+    expect(await screen.findByRole('menuitem', { name: /^Archive page/ })).toHaveTextContent(/^Archive page$/);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete page…' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Delete this page?' })).toHaveTextContent(
+      'Delete this page?Notes you saved from it stay in their decks.',
+    );
+  });
+
+  it('says its sub-pages go with it when it has some', async () => {
+    openApp('/pages/week-3', family);
+    const user = await openOptions();
+
+    expect(await screen.findByRole('menuitem', { name: /^Archive page/ })).toHaveTextContent('Its sub-pages are archived with it.');
+    await user.click(screen.getByRole('menuitem', { name: 'Delete page…' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Delete this page?' })).toHaveTextContent(
+      'Its sub-pages are deleted too. Notes you saved from it stay in their decks.',
+    );
   });
 
   it('asks before deleting it, and keeps it when you cancel', async () => {
