@@ -67,7 +67,8 @@ export function StudyAi({
   const selection = useMainSelection(JSON.stringify(place));
   useBoxFocus(box, [thread, question]);
 
-  const waiting = composer ? undefined : question?.text;
+  const loading = !composer && !broken;
+  const waiting = loading ? question?.text : undefined;
   useUnsavedText(waiting !== undefined);
 
   useLayoutEffect(() => {
@@ -87,7 +88,7 @@ export function StudyAi({
   }, [broken, question]);
 
   return (
-    <aside aria-label="Study AI" aria-busy={!composer || undefined} className="study-ai">
+    <aside aria-label="Study AI" aria-busy={loading || undefined} className="study-ai">
       <StudyAiBoundary
         onFail={() => setBroken(true)}
         onClose={onClose}
