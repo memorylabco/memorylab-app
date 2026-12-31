@@ -40,6 +40,7 @@ describe('a formula in a note', () => {
     ['with such a line, in a numbered item', '1. a\n\n   $$\n   x\n   + y\n   $$\n2. b', ['x\n+ y']],
     ['with such a line, in a quote', '> $$\n> x\n> + y\n> $$', ['x\n+ y']],
     ['with such a line, above a table', '$$\nx\n+ y\n$$\n\n| A |\n| --- |\n| $z$ |', ['x\n+ y', 'z']],
+    ['with backticks in its text', '$\\text{Press `Enter`}$', ['\\text{Press `Enter`}']],
     ['in a table', '| A |\n| --- |\n| $x^2$ |', ['x^2']],
     ['in bold text', '**Area $\\pi r^2$ here**', ['\\pi r^2']],
   ])('is drawn %s, and saved as it was written', async (_, markdown, formulas) => {
