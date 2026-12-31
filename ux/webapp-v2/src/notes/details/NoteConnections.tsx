@@ -45,7 +45,7 @@ export function NoteConnections({ userId, id, title, onFailed }: Props) {
       </h2>
       <ul className="note-connections" aria-label="Connections">
         {listed?.map((connection) => (
-          <Connection
+          <ConnectionCard
             key={connection.id}
             connection={connection}
             title={title}
@@ -70,7 +70,8 @@ export function NoteConnections({ userId, id, title, onFailed }: Props) {
   );
 }
 
-function Connection({
+/** A connection to open the note at its other end from, and to remove; `title` is the note at this end. */
+export function ConnectionCard({
   connection,
   title,
   onRemove,

@@ -4,12 +4,15 @@ import { Link } from 'react-router';
 
 import { Button } from '../../components/Button';
 import { OfflineIcon } from '../../components/icons';
-import { useQuery } from '../../storage/StorageProvider';
+import { ConnectionCard } from '../../notes/details/NoteConnections';
+import { useQuery, useStorage } from '../../storage/StorageProvider';
 import type { Draft } from './extractNotes';
 import type { SavedFromPage } from './extractStore';
 import { savable, type Extraction } from './useExtraction';
 import '../../notes/details/NoteDetails.css';
 import './Extract.css';
+
+const CONNECTIONS_SHOWN = 5;
 
 const notes = (count: number) => (count === 1 ? '1 note' : `${count} notes`);
 
@@ -99,6 +102,7 @@ export function ExtractPanel({
         </Button>
       </section>
       <SavedFromThisPage userId={userId} pageId={pageId} />
+      <ConnectsToWhatYouRead userId={userId} pageId={pageId} />
     </aside>
   );
 }
@@ -195,6 +199,45 @@ function SavedFromThisPage({ userId, pageId }: { userId: string; pageId: string 
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+/** The surest connections from the notes saved from the page to notes from other sources, left out while there are none. */
+function ConnectsToWhatYouRead({ userId, pageId }: { userId: string; pageId: string }) {
+  const headingId = useId();
+  const storage = useStorage();
+  const [removeFailed, setRemoveFailed] = useState(false);
+  const { data: saved } = useQuery('notesFromPage', userId, pageId);
+  const { data: connections } = useQuery('readingConnections', userId, saved?.map((note) => note.id) ?? []);
+  const shown = connections?.slice(0, CONNECTIONS_SHOWN) ?? [];
+  if (shown.length === 0) return null;
+  const titles = new Map(saved?.map((note) => [note.id, titleOf(note)]));
+  const remove = (id: string) => {
+    setRemoveFailed(false);
+    storage.write('removeConnection', userId, id).catch(() => setRemoveFailed(true));
+  };
+
+  return (
+    <section className="note-panel" aria-labelledby={headingId}>
+      <h2 id={headingId} className="note-panel-heading">
+        Connects to what you read
+      </h2>
+      <ul className="note-connections" aria-label="Connections">
+        {shown.map((connection) => (
+          <ConnectionCard
+            key={connection.id}
+            connection={connection}
+            title={titles.get(connection.captureNoteId) ?? 'Untitled note'}
+            onRemove={() => remove(connection.id)}
+          />
+        ))}
+      </ul>
+      {removeFailed && (
+        <p role="alert" className="note-panel-failed">
+          Memory Lab couldn’t remove this connection. Try again.
+        </p>
+      )}
     </section>
   );
 }

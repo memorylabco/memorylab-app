@@ -494,6 +494,18 @@ describe('Connects to what you read', () => {
     expect(connections(app.db, app.userId).find((each) => each.toNoteId === 'pmf')).toMatchObject({ state: 'removed' });
   });
 
+  it('keeps a connection, and says so, when storage could not remove it', async () => {
+    const user = userEvent.setup();
+    const app = openPage({ notes: [{ ...fromPage, id: 'etc', title: 'Electron transport chain' }, ...earlier] });
+    await app.syncConnections({ fromNoteId: 'etc', toNoteId: 'pmf', confidence: 0.9 });
+    app.refuseNext('removeConnection');
+
+    await user.click(await (await connectsTo()).findByRole('button', { name: 'Remove connection to Proton-motive force' }));
+
+    expect(await (await connectsTo()).findByRole('alert')).toHaveTextContent('Memory Lab couldn’t remove this connection. Try again.');
+    expect(await shown()).toEqual(['Proton-motive force']);
+  });
+
   it('is left out while the page’s notes connect to nothing, as with no graph', async () => {
     const app = openPage({ notes: [{ ...fromPage, id: 'etc', title: 'Electron transport chain' }, ...earlier] });
     await (await aside()).findByRole('region', { name: 'Already saved from this page · 1' });
