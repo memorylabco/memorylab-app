@@ -19,7 +19,7 @@ export const screens: Screen[] = [
   { id: 'web-whats-new', label: 'W5', device: 'web', title: 'What’s changed in v2', status: 'new' },
   { id: 'web-mode', label: 'W6', device: 'web', title: 'Autopilot or Copilot', status: 'new' },
   { id: 'web-decks', label: 'W7', device: 'web', title: 'What are you learning?', status: 'new' },
-  { id: 'phone-sign-in', label: 'P1', device: 'phone', title: 'Sign in · new line, without cards', status: 'changed' },
+  { id: 'phone-sign-in', label: 'P1', device: 'phone', title: 'Sign in · new line', status: 'changed' },
   { id: 'phone-first-sync', label: 'P2', device: 'phone', title: 'Getting your notes', status: 'new' },
   { id: 'phone-welcome', label: 'P3', device: 'phone', title: 'Welcome', status: 'new' },
   { id: 'phone-whats-new', label: 'P4', device: 'phone', title: 'What’s changed in v2', status: 'new' },
@@ -27,7 +27,8 @@ export const screens: Screen[] = [
   { id: 'phone-decks', label: 'P6', device: 'phone', title: 'What are you learning?', status: 'new' },
   { id: 'phone-reminder', label: 'P7', device: 'phone', title: 'Daily reminder', status: 'new' },
   { id: 'phone-notifications', label: 'P8', device: 'phone', title: 'iOS asks to send notifications', status: 'new' },
-  { id: 'phone-microphone', label: 'P9', device: 'phone', title: 'iOS asks for the microphone', status: 'new' },
+  { id: 'phone-reminder-alone', label: 'P9', device: 'phone', title: 'Daily reminder, on its own', status: 'new' },
+  { id: 'phone-microphone', label: 'P10', device: 'phone', title: 'iOS asks for the microphone', status: 'new' },
 ];
 
 export const screenById = new Map(screens.map((screen) => [screen.id, screen]));
@@ -69,16 +70,28 @@ export const lanes: Lane[] = [
   {
     device: 'phone',
     title: 'Phone',
-    when: 'Signing in to the app. With onboarding completed on the account, P2 opens Home.',
+    when: 'Signing in to the app, on an account that hasn’t completed onboarding.',
     items: [
       { screen: 'phone-sign-in' },
       { screen: 'phone-first-sync' },
       welcome('phone'),
       { screen: 'phone-mode' },
       decks('phone'),
-      { screen: 'phone-reminder' },
+      { screen: 'phone-reminder', when: 'Only if this phone hasn’t offered the reminder before.' },
       { screen: 'phone-notifications', when: 'Only after “Remind me at 8:00 am”. “Not now” asks nothing.' },
-      { end: 'Onboarding is completed. Opens Home.' },
+      { end: 'Onboarding is completed, and this phone has offered the reminder. Opens Home.' },
+    ],
+  },
+  {
+    device: 'phone',
+    title: 'Phone · onboarding completed elsewhere',
+    when: 'Signing in to the app, on an account that completed onboarding on the web or another phone.',
+    items: [
+      { screen: 'phone-sign-in' },
+      { screen: 'phone-first-sync' },
+      { screen: 'phone-reminder-alone', when: 'Only if this phone hasn’t offered the reminder before.' },
+      { screen: 'phone-notifications', when: 'Only after “Remind me at 8:00 am”.' },
+      { end: 'Opens Home. A phone that has offered the reminder opens Home after P2.' },
     ],
   },
   {

@@ -27,6 +27,7 @@ export const frames: Record<string, ComponentType> = {
   'phone-mode': PhoneMode,
   'phone-decks': PhoneDecks,
   'phone-reminder': () => <PhoneReminder />,
+  'phone-reminder-alone': () => <PhoneReminder alone />,
   'phone-notifications': PhoneNotificationsPrompt,
   'phone-whats-new': PhoneWhatsNew,
   'phone-microphone': PhoneMicrophonePrompt,

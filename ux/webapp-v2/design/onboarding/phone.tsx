@@ -312,11 +312,11 @@ function ReminderBody() {
   );
 }
 
-export function PhoneReminder({ step = 4, of = 4 }: { step?: number; of?: number }) {
+export function PhoneReminder({ alone = false }: { alone?: boolean }) {
   return (
     <Step
-      step={step}
-      of={of}
+      step={alone ? undefined : 4}
+      of={alone ? undefined : 4}
       skip={false}
       actions={
         <>

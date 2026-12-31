@@ -91,14 +91,16 @@ function Board() {
       </header>
 
       <section className="board-notes">
-        <div className="board-note board-questions">
-          <h2>For the owner to decide</h2>
-          <ol>
-            {questions.map((question) => (
-              <li key={question}>{question}</li>
-            ))}
-          </ol>
-        </div>
+        {questions.length > 0 && (
+          <div className="board-note board-questions">
+            <h2>For the owner to decide</h2>
+            <ol>
+              {questions.map((question) => (
+                <li key={question}>{question}</li>
+              ))}
+            </ol>
+          </div>
+        )}
         {rules.map((rule) => (
           <div key={rule.title} className="board-note">
             <h2>{rule.title}</h2>
