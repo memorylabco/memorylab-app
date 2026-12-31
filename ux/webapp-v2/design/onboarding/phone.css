@@ -287,8 +287,17 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  justify-content: space-between;
   height: 44px;
+}
+
+/* As wide as each other, so the dots stay in the middle. */
+.ph-top-side {
+  display: flex;
+  flex: 1;
+}
+
+.ph-top-side:last-child {
+  justify-content: flex-end;
 }
 
 .ph-dots {
@@ -307,6 +316,14 @@
   background: var(--p-accent);
 }
 
+.ph-back {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -5px;
+}
+
+.ph-back,
 .ph-skip {
   font-weight: 600;
   font-size: 15px;
@@ -480,10 +497,11 @@
 .ph-chip {
   display: flex;
   align-items: center;
-  height: 34px;
-  padding: 0 14px;
+  min-height: 34px;
+  max-width: 100%;
+  padding: 6px 14px;
   border: 1px solid var(--p-border);
-  border-radius: 999px;
+  border-radius: 17px;
   background: var(--p-card);
   font-weight: 600;
   font-size: 13px;

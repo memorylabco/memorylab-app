@@ -21,3 +21,25 @@ test('a new account makes the decks it picks in onboarding, and Home’s sidebar
   await expect(again.page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: 15_000 });
   await expect(again.page.getByRole('heading', { name: 'Welcome to Memory Lab' })).toHaveCount(0);
 });
+
+test('a long subject shows in full in its chip, within the page', async ({ tabs }) => {
+  const app = await tabs.openApp('/', { onboarding: true });
+  const { page } = app;
+  await page.getByRole('button', { name: 'Get started' }).click({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const words = 'The causes, course and consequences of the French Revolution, from the calling of the Estates General to the fall of the Directory in Brumaire';
+  const unbroken = 'Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft';
+
+  for (const subject of [words, unbroken]) {
+    await page.getByRole('textbox', { name: 'Add a subject' }).fill(subject);
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+
+    const fits = await page.getByRole('button', { name: subject }).evaluate((chip) => {
+      const text = document.createRange();
+      text.selectNodeContents(chip);
+      const [inner, outer, group] = [text.getBoundingClientRect(), chip.getBoundingClientRect(), chip.parentElement!.getBoundingClientRect()];
+      return { tall: inner.top >= outer.top && inner.bottom <= outer.bottom, wide: inner.right <= outer.right && outer.right <= group.right };
+    });
+    expect(fits).toEqual({ tall: true, wide: true });
+  }
+});
