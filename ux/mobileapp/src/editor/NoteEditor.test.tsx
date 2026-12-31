@@ -152,6 +152,27 @@ test('reports the markdown of a note the user edits', async () => {
   });
 });
 
+test.each(['2 \\* 3, a \\ alone and *not italic*', '# not a heading, [[not a note link]] and 1. not a list'])(
+  'opens text dictated into a note again as it was dictated: %s',
+  async (dictated) => {
+    const editor = createRef<NoteEditorHandle>();
+    const onChange = jest.fn();
+    const view = await render(<NoteEditor ref={editor} markdown="" onChange={onChange} />);
+    await editor.current!.getMarkdown();
+    editor.current!.insertDictation(dictated);
+    await waitFor(() => expect(onChange).toHaveBeenCalled(), { timeout: 5000 });
+    const saved: string = onChange.mock.lastCall[0];
+    await view.unmount();
+
+    const { document } = await openNote(saved);
+
+    const blocks = Array.from(document.querySelector('.ProseMirror')!.children, (block) => [block.tagName, block.textContent]);
+    expect(blocks).toEqual([['P', dictated]]);
+    expect(document.querySelector('.ProseMirror :is(em, strong, s, a, code, [data-note-id])')).toBeNull();
+  },
+  15000,
+);
+
 test.each([
   { last: 'a list', markdown: 'Verbs:\n\n- ser\n- estar' },
   { last: 'a numbered list', markdown: 'Verbs:\n\n1. ser\n2. estar' },

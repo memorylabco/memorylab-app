@@ -1,0 +1,76 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { Editor, type JSONContent } from '@tiptap/core';
+import { JSDOM } from 'jsdom';
+import { noteContentExtensions, toNoteEditorContent } from './noteContent';
+import { wrapWithBrackets } from './NoteLink';
+
+// Markdown characters typed as text, which all three apps are tested against.
+const typedTexts: string[] = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '../../../core/fixtures/typed-note-text/texts.json'), 'utf8'),
+);
+
+// The page runs in a WebView, which React Native's test environment lacks.
+const page = new JSDOM('<!doctype html><html><head></head><body></body></html>').window;
+Object.assign(globalThis, { DOMParser: page.DOMParser });
+
+const editors: Editor[] = [];
+
+afterEach(() => {
+  editors.splice(0).forEach((editor) => editor.destroy());
+});
+
+function editor(content: string | JSONContent, contentType?: 'markdown') {
+  const created = new Editor({ element: null, extensions: noteContentExtensions(), content, contentType });
+  editors.push(created);
+  return created;
+}
+
+const opened = (markdown: string) => editor(toNoteEditorContent(markdown), 'markdown');
+
+const text = (value: string, marks?: JSONContent['marks']): JSONContent => ({ type: 'text', text: value, ...(marks && { marks }) });
+const paragraph = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
+const item = (value: string): JSONContent => ({ type: 'listItem', content: [paragraph(text(value))] });
+
+const places: [string, (typed: string) => JSONContent[], string[]][] = [
+  ['a paragraph', (typed) => [paragraph(text(typed))], typedTexts],
+  ['a sentence', (typed) => [paragraph(text(`Before ${typed} after.`))], typedTexts],
+  ['a paragraph after another', (typed) => [paragraph(text('Before')), paragraph(text(typed))], typedTexts],
+  ['a heading', (typed) => [{ type: 'heading', attrs: { level: 2 }, content: [text(typed)] }], typedTexts],
+  ['a list item', (typed) => [{ type: 'bulletList', content: [item(typed)] }], typedTexts],
+  ['a numbered list item', (typed) => [{ type: 'orderedList', attrs: { start: 1 }, content: [item(typed)] }], typedTexts],
+  ['a quote', (typed) => [{ type: 'blockquote', content: [paragraph(text(typed))] }], typedTexts],
+  ['bold text', (typed) => [paragraph(text('Before '), text(typed, [{ type: 'bold' }]), text(' after.'))], typedTexts],
+  ['italic text', (typed) => [paragraph(text('Before '), text(typed, [{ type: 'italic' }]), text(' after.'))], typedTexts],
+  ['the line after a line break', (typed) => [paragraph(text('Before'), { type: 'hardBreak' }, text(typed))], typedTexts],
+  ['the text after a note link', (typed) => [paragraph(...wrapWithBrackets([text('Topic A')], 'id1'), text(` ${typed}`))], typedTexts],
+  [
+    "a link's text, without brackets",
+    (typed) => [paragraph(text(typed, [{ type: 'link', attrs: { href: 'https://example.com' } }]))],
+    typedTexts.filter((typed) => !/[[\]]/.test(typed)),
+  ],
+];
+
+// What the editor shows: each run of text with its formatting, but not which characters were loaded escaped.
+function shown(node: JSONContent): JSONContent {
+  const marks = node.marks?.filter((mark) => mark.type !== 'escapedCharacter');
+  const content: JSONContent[] = [];
+  for (const child of (node.content ?? []).map(shown)) {
+    const last = content[content.length - 1];
+    if (child.type === 'text' && last?.type === 'text' && JSON.stringify(last.marks) === JSON.stringify(child.marks)) {
+      last.text = `${last.text}${child.text}`;
+    } else content.push({ ...child });
+  }
+  return { ...node, marks: marks?.length ? marks : undefined, content: node.content && content };
+}
+
+describe.each(places)('text the user types in %s', (_place, place, texts) => {
+  test.each(texts)('reads back as typed and saves the same again: %s', (typedText) => {
+    const note = editor({ type: 'doc', content: place(typedText) });
+    const markdown = note.getMarkdown();
+    const reopened = opened(markdown);
+
+    expect({ markdown, shows: shown(reopened.getJSON()) }).toEqual({ markdown, shows: shown(note.getJSON()) });
+    expect(reopened.getMarkdown()).toBe(markdown);
+  });
+});
