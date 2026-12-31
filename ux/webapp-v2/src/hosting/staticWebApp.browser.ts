@@ -935,7 +935,7 @@ test.describe('a release that takes away the files of the one before', () => {
     await expect(name).toHaveValue('Latin');
   });
 
-  test('doesn’t say v2 was updated when a file is missed and the release is the same', async ({ site }) => {
+  test('does not say v2 was updated when a file is missed and the release is the same', async ({ site }) => {
     const { page } = site;
     await openNote(site);
     site.lose(/\/(?:QuizCard|StudyAiPanel)-/);
@@ -951,10 +951,10 @@ test.describe('a release that takes away the files of the one before', () => {
   });
 
   for (const [name, file] of [
-    ['the app’s script', /\/index-[^/]*\.js$/],
-    ['the app’s style', /\/index-[^/]*\.css$/],
+    ['the script of the app', /\/index-[^/]*\.js$/],
+    ['the style of the app', /\/index-[^/]*\.css$/],
     ['the storage worker', /\/worker-[^/]*\.js$/],
-    ['the database’s code', /\.wasm$/],
+    ['the code of the database', /\.wasm$/],
   ] as const) {
     test(`loads the new release by itself when ${name} is gone as the page opens`, async ({ site, built }) => {
       const { origin, page } = site;
@@ -971,9 +971,9 @@ test.describe('a release that takes away the files of the one before', () => {
     });
 
     // Without only its style, v2 still opens.
-    if (name === 'the app’s style') continue;
+    if (name === 'the style of the app') continue;
 
-    test(`says what happened, and tries again when asked, when ${name} can’t be fetched at all`, async ({ site }) => {
+    test(`says what happened, and tries again when asked, when ${name} cannot be fetched at all`, async ({ site }) => {
       const { origin, page } = site;
       await openNote(site);
       site.lose(file);
