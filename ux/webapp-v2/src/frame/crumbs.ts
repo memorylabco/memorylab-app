@@ -1,4 +1,6 @@
-import { pageTrail, type FrameData } from './frameData';
+import { pageTrail } from '@memorylab/core';
+
+import type { FrameData } from './frameData';
 import type { Place } from './place';
 import type { Crumb } from './TopBar';
 
