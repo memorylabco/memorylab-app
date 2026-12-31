@@ -2,6 +2,7 @@ import { archiveNote, createDocument, dueNotes, getDocument, updateDocument, typ
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
+import { contentChanged } from './storage/useContent';
 import { editorPage } from './test/editorPage';
 import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
@@ -141,6 +142,38 @@ test('restoring from the bottom of the note’s screen says there where it went,
   expect(within(actions).getByRole('alert')).toHaveTextContent(
     'Restored to Old deck. It won’t come up for revision until Old deck is restored.',
   );
+});
+
+test('the warning about an archived deck in the list goes once the deck is restored', async () => {
+  deck('d-old', 'Old deck', { isArchived: true });
+  note('n-old', 'Volcanoes', { topicId: 'd-old' });
+  archived('n-old', 1);
+  await openArchived();
+  await press('Restore Volcanoes');
+  expect(screen.getByRole('alert')).toHaveTextContent(/won’t come up/);
+
+  await press('Options for Old deck');
+  await press('Unarchive deck');
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Volcanoes restored to Old deck.');
+});
+
+test('the warning on a note’s own screen goes once its deck is restored', async () => {
+  deck('d-old', 'Old deck', { isArchived: true });
+  note('n-old', 'Volcanoes', { topicId: 'd-old' });
+  archived('n-old', 1);
+  await renderRouter('./src/app', { initialUrl: '/note/n-old' });
+  await editorPage();
+  await press('Restore note');
+  expect(screen.getByRole('alert')).toHaveTextContent(/won’t come up/);
+
+  // As a sync that brings the deck back from another device.
+  await act(async () => {
+    updateDocument(db, user.id, 'd-old', { isArchived: false });
+    contentChanged();
+  });
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Restored to Old deck.');
 });
 
 test('a restore is confirmed where the note was, so it shows however far down the list', async () => {
