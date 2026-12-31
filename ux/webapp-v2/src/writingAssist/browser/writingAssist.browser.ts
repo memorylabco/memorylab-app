@@ -199,7 +199,7 @@ for (const [scrolled, by] of [
   });
 }
 
-test('the toolbar holds Ask AI on one row beside the note at 1280 pixels wide', async ({ api, context, tabs }) => {
+test('the toolbar holds Ask AI on one row with the other tools of the note at 1280 pixels wide', async ({ api, context, tabs }) => {
   api.accept(TOKEN);
   await fakeWritingAssist(context, 'The matrix has enzymes.');
   const tab = await openNote(tabs, 'The matrix holds the enzymes.');
@@ -207,6 +207,7 @@ test('the toolbar holds Ask AI on one row beside the note at 1280 pixels wide', 
 
   const toolbar = tab.page.getByRole('toolbar', { name: 'Formatting' });
   await expect(toolbar.getByRole('button', { name: /^Ask AI/ })).toBeVisible();
-  const tops = await toolbar.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
-  expect(new Set(tops).size).toBe(1);
+  const tools = [toolbar, tab.page.getByRole('button', { name: 'Quiz me' }), tab.page.getByRole('button', { name: 'Note options' })];
+  const middles = await Promise.all(tools.map(async (tool) => ((await tool.boundingBox())!.y * 2 + (await tool.boundingBox())!.height) / 2));
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
 });
