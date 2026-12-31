@@ -1,4 +1,5 @@
 import type { InterruptPayload, Message } from '@memorylab/agent';
+import { linkedToo } from '@memorylab/agent/screenContext';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -64,7 +65,7 @@ function ContextChip({ context }: { context: ScreenContext }) {
       <NoteIcon />
       <span>
         Reading <strong>{context.title}</strong>
-        {context.linked > 0 && ` and ${context.linked} linked note${context.linked === 1 ? '' : 's'}`}
+        {linkedToo(context)}
       </span>
     </div>
   );
