@@ -347,6 +347,33 @@ describe('a note’s title', () => {
   });
 });
 
+describe('text pasted into a note’s title', () => {
+  it('can hold a very long run of spaces, which it keeps', async () => {
+    openApp('/notes/n1', aNote('ser', 'Verbs'));
+    const user = userEvent.setup();
+    const field = await title();
+    await user.click(field);
+
+    await user.paste(`${' '.repeat(100_000)}and nouns`);
+
+    expect(field).toHaveValue(`Verbs${' '.repeat(100_000)}and nouns`);
+  });
+
+  it('has its line breaks turned into spaces, and leaves the cursor after it', async () => {
+    const app = openApp('/notes/n1', aNote('ser', 'Verbs and nouns'));
+    const user = userEvent.setup();
+    const field = (await title()) as HTMLInputElement | HTMLTextAreaElement;
+    await user.click(field);
+    field.setSelectionRange(5, 5);
+
+    await user.paste(' of being\nin Spanish\n\nand French');
+    await user.keyboard('!');
+
+    expect(field).toHaveValue('Verbs of being in Spanish and French! and nouns');
+    await waitFor(() => expect(app.note('n1')?.title).toBe('Verbs of being in Spanish and French! and nouns'), saved);
+  });
+});
+
 describe('a new note', () => {
   it.each([
     ['N', (user: UserEvent) => user.keyboard('n')],

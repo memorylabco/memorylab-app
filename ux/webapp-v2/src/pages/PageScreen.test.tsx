@@ -142,6 +142,17 @@ describe('a page', () => {
     expect(app.page('p1')?.content).toEqual(list);
   });
 
+  it('saves its title as one line, going to the start of the text on Enter', async () => {
+    const app = openApp('/pages/p1', { p1: { title: 'Week 3', content: doc(paragraph('ATP')) } });
+    const user = userEvent.setup();
+
+    await user.click(await title());
+    await user.paste(':\nEnergy');
+    await user.keyboard('{Enter}Makes ');
+
+    await waitFor(() => expect(app.page('p1')).toMatchObject({ title: 'Week 3: Energy', content: doc(paragraph('Makes ATP')) }), saved);
+  });
+
   it('keeps its topicId and its parent when it saves', async () => {
     const app = openApp('/pages/p1', { thesis: {}, p1: { content: doc(paragraph('ser')), topicId: 'old-topic', parentId: 'thesis' } });
 
