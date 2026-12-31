@@ -32,6 +32,8 @@ export type NoteFormState = {
   edited: boolean;
   /** The note's fields as written in the form, or none while it can't be saved. */
   fields(): Promise<NoteFields | undefined>;
+  /** Tells the form the fields it last gave were saved, so changes count from them. */
+  saved(): void;
 };
 
 type Props = {
@@ -76,8 +78,9 @@ export function NoteForm({
   const editor = useRef<NoteEditorHandle>(null);
   const aboveKeyboard = useKeyboardLift();
   const [draft, setDraft] = useState(initial);
-  // A note synced while open changes `initial`, not what the form holds.
-  const [opened] = useState(initial);
+  // What the form last saved or opened with: a note synced while open changes `initial`, not what the form holds.
+  const [saved, setSaved] = useState(initial);
+  const given = useRef<NoteDraft | null>(null);
   const gate = useAiGate(suggestions);
   const links = useLinkSuggestions(suggestions && gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
@@ -180,14 +183,17 @@ export function NoteForm({
   const missing = (['flashcard', 'cloze'] as const).filter((kind) => !draft[kind]);
   const form: NoteFormState = {
     edited:
-      JSON.stringify(noteFields(draft)) !== JSON.stringify(noteFields(opened)) ||
+      JSON.stringify(noteFields(draft)) !== JSON.stringify(noteFields(saved)) ||
       cardWritten ||
       dictation.listening ||
       dictation.heard.trim() !== '',
     fields: async () => {
       if (!editor.current || dictation.listening) return undefined;
-      const ready = { ...draft, content: await editor.current.getMarkdown() };
-      return canSave(ready) ? noteFields(ready) : undefined;
+      given.current = { ...draft, content: await editor.current.getMarkdown() };
+      return canSave(given.current) ? noteFields(given.current) : undefined;
+    },
+    saved: () => {
+      if (given.current) setSaved(given.current);
     },
   };
 

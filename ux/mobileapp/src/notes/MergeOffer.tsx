@@ -65,6 +65,7 @@ export function MergeOffer({ noteId, form, onMerged }: Props) {
           editNote(db, user, noteId, fields);
           return mergeOffer(db, user, noteId);
         });
+        form.saved();
       }
       setFailed(null);
       if (current) setOpened(shownOf(current.result));
