@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { documentsToPush, type Database } from '@memorylab/storage';
+import { Text } from '@/components/Text';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
 import { useAccount } from './useAccount';
 
-const unsyncedCount = (db: Database, userId: string) => documentsToPush(db, userId).length;
+export const unsyncedCount = (db: Database, userId: string) => documentsToPush(db, userId).length;
 
 export type SignOut = ReturnType<typeof useSignOut>;
 
@@ -87,7 +88,7 @@ export function SignOutFailed() {
 const styles = StyleSheet.create({
   warning: { padding: 14, gap: 10 },
   warningText: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
-  button: { height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  buttonLabel: { fontFamily: fonts.bodyBold, fontSize: 15 },
+  button: { minHeight: 48, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  buttonLabel: { fontFamily: fonts.bodyBold, fontSize: 15, textAlign: 'center' },
   error: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, paddingHorizontal: 4 },
 });

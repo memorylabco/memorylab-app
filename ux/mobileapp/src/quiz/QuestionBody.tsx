@@ -1,10 +1,12 @@
 import { formatOf, pointsOf, sentence, verdict, type AnswerPoint, type QuizAnswer, type QuizQuestion } from '@memorylab/agent/quiz';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
 
 import { appendWords } from '@/capture/draft';
 import { DictateButton, DictationBar, PillButton } from '@/capture/parts';
 import { useDictation } from '@/capture/useDictation';
+import { barText } from '@/components/largeText';
+import { largestScale, Text } from '@/components/Text';
 import { Button } from '@/decks/ui';
 import { fonts, useColors, type Colors } from '@/theme';
 import type { Quiz } from './useQuiz';
@@ -56,6 +58,7 @@ export function QuestionBody({ quiz, question, answer, last, offline, paused, ch
     <>
       <ScrollView
         ref={scroll}
+        style={styles.screen}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -112,6 +115,7 @@ export function QuestionBody({ quiz, question, answer, last, offline, paused, ch
             <TextInput
               accessibilityLabel="Your answer"
               multiline
+              maxFontSizeMultiplier={largestScale(styles.field)}
               editable={!offline && !answer.marking}
               value={answer.typed}
               onChangeText={(text) => quiz.type(() => text)}
@@ -168,10 +172,11 @@ export function QuestionBody({ quiz, question, answer, last, offline, paused, ch
       <DictationBar dictation={typing ? dictation : { ...dictation, listening: false, problem: null }} />
       <View style={[styles.actions, { borderColor: colors.border }]}>
         {marked ? (
-          <Button label={last ? 'See results' : 'Next question'} variant="accent" onPress={quiz.next} />
+          <Button pinned label={last ? 'See results' : 'Next question'} variant="accent" onPress={quiz.next} />
         ) : (
           typing && (
             <Button
+              pinned
               label={answer.marking ? 'Checking…' : 'Check answer'}
               variant="accent"
               disabled={!takesWords || dictation.listening || !answer.typed.trim()}
@@ -180,10 +185,10 @@ export function QuestionBody({ quiz, question, answer, last, offline, paused, ch
           )
         )}
         <View style={styles.others}>
-          {!marked && <PillButton label="I don’t know" variant="outline" disabled={offline} onPress={quiz.skip} />}
-          {typing && <PillButton label="Show choices" variant="suggestion" disabled={offline} onPress={quiz.showChoices} />}
+          {!marked && <PillButton {...barText} label="I don’t know" variant="outline" disabled={offline} onPress={quiz.skip} />}
+          {typing && <PillButton {...barText} label="Show choices" variant="suggestion" disabled={offline} onPress={quiz.showChoices} />}
           {marked && answer.as === 'typed' && (answer.outcome === 'partly' || answer.outcome === 'missed') && (
-            <PillButton label="I was right" variant="plain" onPress={quiz.countAsRight} />
+            <PillButton {...barText} label="I was right" variant="plain" onPress={quiz.countAsRight} />
           )}
         </View>
       </View>
@@ -269,6 +274,9 @@ function markLook(colors: Colors, { outcome }: QuizAnswer) {
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   body: {
     gap: 16,
     padding: 20,

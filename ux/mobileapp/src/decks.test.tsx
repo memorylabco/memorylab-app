@@ -1,10 +1,11 @@
-import { AppState, Dimensions, type AppStateStatus } from 'react-native';
+import { AppState, Dimensions, Platform, StyleSheet, type AppStateStatus } from 'react-native';
 import { act, fireEvent, renderRouter, screen, within } from './test/router';
 
 import { createDocument, getDocument, stopRevising, topics, updateDocument, type Database } from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';
+import { contentChanged } from './storage/useContent';
 import { content } from '@memorylab/storage/schema';
-import { user } from './test/fakes';
+import { hideKeyboard, showKeyboard, user } from './test/fakes';
 import { scrollToEnd } from './test/scroll';
 import { signedIn } from './test/signedIn';
 import { restoreTimeZone, setTimeZone } from './test/timeZone';
@@ -220,6 +221,76 @@ test('a deck shows its note, due and exercise counts', async () => {
   expect(within(screen.getByLabelText('Exercises')).getByText('2')).toBeVisible();
 });
 
+function seedMixedDeck(fields: Record<string, unknown> = {}) {
+  jest.setSystemTime(new Date(2026, 2, 3, 8));
+  const at = (day: number, hour: number) => ({ nextReviewDate: new Date(2026, 2, day, hour).toISOString() });
+  deck('d-mix', 'Mixed', fields);
+  note('n-never', 'A never revised', { topicId: 'd-mix', flashcard: { front: '', back: '' } });
+  note('n-stopped', 'B stopped', { topicId: 'd-mix', reviewData: {} });
+  note('n-later', 'C next week', { topicId: 'd-mix', reviewData: at(10, 9), cloze: { text: '{{ATP}}' } });
+  note('n-tonight', 'D tonight', { topicId: 'd-mix', reviewData: at(3, 23) });
+  note('n-overdue', 'E overdue', { topicId: 'd-mix', reviewData: at(1, 9), flashcard: { front: 'Q', back: '' } });
+}
+
+const deckNotes = () => screen.queryAllByRole('link').map((row) => row.props.accessibilityLabel);
+
+test('a deck lists its notes soonest review first, and those with none after them by title', async () => {
+  seedMixedDeck();
+  await signedIn();
+  await renderRouter('./src/app', { initialUrl: '/deck/d-mix' });
+
+  expect(deckNotes()).toEqual(['E overdue', 'D tonight', 'C next week', 'A never revised', 'B stopped']);
+});
+
+test('a deck’s filters show its notes due, with cards and without', async () => {
+  seedMixedDeck();
+  await signedIn();
+  await renderRouter('./src/app', { initialUrl: '/deck/d-mix' });
+  expect(screen.getByRole('button', { name: 'All · 5' })).toBeSelected();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Due · 2' }));
+  expect(screen.getByRole('button', { name: 'Due · 2' })).toBeSelected();
+  expect(deckNotes()).toEqual(['E overdue', 'D tonight']);
+  await fireEvent.press(screen.getByRole('button', { name: 'Has cards · 2' }));
+  expect(deckNotes()).toEqual(['E overdue', 'C next week']);
+  expect(within(screen.getByLabelText('Exercises')).getByText('2')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'No cards · 3' }));
+  expect(deckNotes()).toEqual(['D tonight', 'A never revised', 'B stopped']);
+  expect(screen.queryByText('Flashcard')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'All · 5' }));
+  expect(deckNotes()).toHaveLength(5);
+});
+
+test('a deck’s filter that shows nothing says why, and a deck with no notes has no filters', async () => {
+  deck('d-one', 'One note');
+  note('n-one', 'Only note', { topicId: 'd-one' });
+  deck('d-none', 'No notes');
+  await renderRouter('./src/app', { initialUrl: '/deck/d-one' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Due · 0' }));
+  expect(screen.getByText('No notes are due today.')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Has cards · 0' }));
+  expect(screen.getByText('No notes have a card yet.')).toBeVisible();
+  updateDocument(db, user.id, 'n-one', { cloze: { text: '{{ATP}}' } });
+  await act(async () => contentChanged());
+  await fireEvent.press(screen.getByRole('button', { name: 'No cards · 0' }));
+  expect(screen.getByText('Every note has a card.')).toBeVisible();
+  await screen.unmount();
+
+  await renderRouter('./src/app', { initialUrl: '/deck/d-none' });
+  expect(screen.getByText('No notes in this deck yet.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^All ·/ })).toBeNull();
+});
+
+test('an archived deck has no notes due to filter', async () => {
+  seedMixedDeck({ isArchived: true });
+  await signedIn();
+  await renderRouter('./src/app', { initialUrl: '/deck/d-mix' });
+
+  expect(screen.getByRole('button', { name: 'Due · 0' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Has cards · 2' })).toBeVisible();
+});
+
 test('a deck’s Note button opens capture, and its Revise button opens Revise', async () => {
   seedLibrary();
   await renderRouter('./src/app', { initialUrl: '/deck/d-cell' });
@@ -397,6 +468,46 @@ test('renaming a deck shows the new name on the list at once', async () => {
   expect(within(section('Biology')).getByText('Heredity')).toBeVisible();
   expect(screen.queryByText('Genetics')).toBeNull();
   expect(getDocument(db, user.id, 'd-gen')?.title).toBe('Heredity');
+});
+
+describe.each(['ios', 'android'] as const)('with the keyboard open on %s', (os) => {
+  // Jest lays nothing out, so the test says the panel fills the screen.
+  const laidOut = (field: ReturnType<typeof screen.getByLabelText>) => {
+    let panel = field.parent;
+    while (panel && !panel.props.onLayout) panel = panel.parent;
+    return panel!;
+  };
+  const openKeyboard = (field: ReturnType<typeof screen.getByLabelText>) =>
+    act(async () => {
+      laidOut(field).props.onLayout({ persist() {}, nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 844 } } });
+      showKeyboard('field');
+    });
+  const spaceBelow = (field: ReturnType<typeof screen.getByLabelText>) => StyleSheet.flatten(laidOut(field).props.style).paddingBottom;
+
+  beforeEach(() => jest.replaceProperty(Platform, 'OS', os));
+  afterEach(() => act(async () => hideKeyboard()));
+
+  test('Rename deck’s field and buttons sit above it', async () => {
+    seedLibrary();
+    await renderRouter('./src/app', { initialUrl: '/decks' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Options for Genetics' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Rename deck' }));
+
+    await openKeyboard(screen.getByLabelText('Deck name'));
+
+    expect(spaceBelow(screen.getByLabelText('Deck name'))).toBe(336);
+  });
+
+  test('the topic picker’s button sits above it', async () => {
+    seedLibrary();
+    await renderRouter('./src/app', { initialUrl: '/decks' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Options for Genetics' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Move to topic: Biology' }));
+
+    await openKeyboard(screen.getByLabelText('Search topics'));
+
+    expect(spaceBelow(screen.getByLabelText('Search topics'))).toBe(336);
+  });
 });
 
 test('moving a deck to a nested topic moves it between sections at once', async () => {

@@ -23,17 +23,17 @@ export function finishFirstSync(db: Database, userId: string): boolean {
   return (db.run(sql`insert or ignore into first_syncs (user_id) values (${userId})`) as { changes: number }).changes > 0;
 }
 
-// A browser gives up on a request sooner than this, so a longer wait had no tab open or the computer asleep.
+// A sync gets nowhere for this much longer than its requests may take only with no tab open or the computer asleep.
 const gapMs = 10 * 60_000;
 
 /**
- * Records a sync that failed, having got nowhere since `gotNowhereSince`. It returns when the syncs began to fail, and whether
+ * Records a sync that failed, having got nowhere since `gotNowhereSince`, with a request that could take `longestWaitMs`. It returns when the syncs began to fail, and whether
  * this one changed what `syncStatus` calls failing, which they are once they have failed for `failingAfterMs`.
  */
-export function syncFailed(db: Database, userId: string, gotNowhereSince: number, failingAfterMs: number): { since: number; changed: boolean } {
+export function syncFailed(db: Database, userId: string, gotNowhereSince: number, longestWaitMs: number, failingAfterMs: number): { since: number; changed: boolean } {
   const before = syncsFail(db, userId);
   const now = Date.now();
-  const since = now - gotNowhereSince > gapMs ? now : gotNowhereSince;
+  const since = now - gotNowhereSince > longestWaitMs + gapMs ? now : gotNowhereSince;
   db.run(sql`delete from sync_failures where user_id = ${userId} and last < ${since - gapMs}`);
   db.run(sql`
     insert into sync_failures (user_id, since, last, failing) values (${userId}, ${since}, ${now}, 0)

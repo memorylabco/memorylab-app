@@ -1,8 +1,9 @@
 import { outcomeSaid, outcomesSaid, quizLabel, rightCount, sentence, type QuizRecord } from '@memorylab/agent/quiz';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { PillButton } from '@/capture/parts';
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { outcomeColor } from './outcomeColor';
 

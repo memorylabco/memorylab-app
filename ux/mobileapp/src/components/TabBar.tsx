@@ -1,10 +1,13 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/Text';
 import { useNewNote } from '@/studyAi/newNote';
+import { CannotSync } from '@/sync/CannotSync';
 import { fonts, useColors, useIsTablet } from '@/theme';
 import { LogoMark, PlusIcon } from './icons';
+import { barText } from './largeText';
 
 const phoneBarContentHeight = 54;
 
@@ -43,6 +46,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
         >
           {icon}
           <Text
+            {...barText}
             style={[
               styles.sideLabel,
               { color: focused ? colors.ink : colors.secondary },
@@ -66,6 +70,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
       >
         <View style={[styles.pill, focused && { backgroundColor: colors.accentTint }]}>{icon}</View>
         <Text
+          {...barText}
+          numberOfLines={1}
           style={[
             styles.phoneLabel,
             { color: focused ? colors.ink : colors.secondary },
@@ -93,10 +99,11 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
       >
         <View style={styles.brand}>
           <LogoMark />
-          <Text style={[styles.brandName, { color: colors.ink }]}>Memory Lab</Text>
+          <Text {...barText} style={[styles.brandName, { color: colors.ink }]}>Memory Lab</Text>
         </View>
         {items}
         <View style={styles.spacer} />
+        <CannotSync />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="New note"
@@ -104,7 +111,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
           style={[styles.sideNewNote, { backgroundColor: colors.plus }]}
         >
           <PlusIcon color={colors.onPlus} size={18} />
-          <Text style={[styles.sideNewNoteLabel, { color: colors.onPlus }]}>New note</Text>
+          <Text {...barText} style={[styles.sideNewNoteLabel, { color: colors.onPlus }]}>New note</Text>
         </Pressable>
       </View>
     );

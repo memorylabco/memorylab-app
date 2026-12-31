@@ -2,19 +2,22 @@ import { createRoot } from 'react-dom/client';
 import { BridgeExtension, EditorContent, useTenTap } from '@10play/tentap-editor';
 import { boot } from '@10play/tentap-editor/src/web/runtime';
 import { noteContentExtensions, toNoteEditorContent } from './extensions/noteContent';
-import { noteBridges } from '../src/editor/noteBridges';
+import { OpenNoteLink } from './extensions/OpenNoteLink';
+import { noteBridges, openNoteLink } from '../src/editor/noteBridges';
 
 const withoutExtension = (bridge: BridgeExtension) =>
   new BridgeExtension({ ...bridge, forceName: bridge.name, tiptapExtension: undefined, tiptapExtensionDeps: undefined });
 
 const bridges = noteBridges.map(withoutExtension);
 
+const openTappedLinks = OpenNoteLink.configure({ onOpen: (payload) => boot().post({ type: openNoteLink, payload }) });
+
 function NoteEditor() {
   const { initialContent, dynamicHeight } = boot().requireConfig();
   const editor = useTenTap({
     bridges,
     tiptapOptions: {
-      extensions: noteContentExtensions(),
+      extensions: noteContentExtensions({ editing: [openTappedLinks] }),
       content: toNoteEditorContent(typeof initialContent === 'string' ? initialContent : ''),
       contentType: 'markdown',
     },

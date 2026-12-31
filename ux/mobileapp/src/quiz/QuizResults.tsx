@@ -1,7 +1,9 @@
 import { quizSummary, type QuizQuestion } from '@memorylab/agent/quiz';
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { Button } from '@/decks/ui';
 import { fonts, useColors } from '@/theme';
 import type { Quiz } from './useQuiz';
@@ -20,11 +22,12 @@ type Props = {
 /** A quiz's end: its score, and each question not answered right as a gap. */
 export function QuizResults({ quiz, questions, offline, onAgain, onDone, children }: Props) {
   const colors = useColors();
+  const large = useLargeText();
   const { score, line, gaps } = quizSummary(questions, quiz.answers);
   const readerAt = useReaderFocus('results', true);
   return (
     <>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
         {children}
         <View style={styles.head}>
           <Text ref={readerAt} accessibilityRole="header" style={[styles.score, { color: colors.ink }]}>
@@ -50,15 +53,18 @@ export function QuizResults({ quiz, questions, offline, onAgain, onDone, childre
           </Text>
         )}
       </ScrollView>
-      <View style={[styles.actions, { borderColor: colors.border }]}>
-        <Button label="Play again" variant="outline" disabled={offline} onPress={onAgain} style={styles.action} />
-        <Button label="Done" variant="accent" onPress={onDone} style={styles.action} />
+      <View style={[styles.actions, large && styles.stackedActions, { borderColor: colors.border }]}>
+        <Button pinned label="Play again" variant="outline" disabled={offline} onPress={onAgain} style={!large && styles.action} />
+        <Button pinned label="Done" variant="accent" onPress={onDone} style={!large && styles.action} />
       </View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   body: {
     gap: 18,
     padding: 20,
@@ -127,6 +133,9 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 680,
     alignSelf: 'center',
+  },
+  stackedActions: {
+    flexDirection: 'column',
   },
   action: {
     flex: 1,

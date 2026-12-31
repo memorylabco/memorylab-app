@@ -19,6 +19,7 @@ import StarterKit from '@tiptap/starter-kit';
 
 import { NoteLink, NoteLinkBracket } from './noteLink';
 import { PastedText } from './pastedText';
+import { Table } from './table';
 import {
   CodeSpanAsText,
   DefinitionAsSource,
@@ -26,6 +27,7 @@ import {
   ImageAsText,
   MarkdownSource,
   MarkupAsText,
+  SourceBlock,
 } from './sourceText';
 import { TypedMarkdown } from './typedMarkdown';
 
@@ -163,10 +165,10 @@ export const noteExtensions = ({
   NoteListItem,
   NoteLinkMark,
   NoteMarkdown,
-  ...(inlineCode ? [] : [CodeSpanAsText, ImageAsText]),
+  // A reader draws tables itself.
+  ...(inlineCode ? [MarkdownSource] : [CodeSpanAsText, ImageAsText, Table, SourceBlock]),
   ...MarkupAsText,
   CheckboxAsText,
-  MarkdownSource,
   DefinitionAsSource,
   EscapedCharacter,
   NoteLink,

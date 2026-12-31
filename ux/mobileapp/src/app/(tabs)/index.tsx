@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -9,6 +9,8 @@ import type { Database } from '@memorylab/storage';
 
 import { FlameIcon, LogoMark, SearchIcon } from '@/components/icons';
 import { phoneTabBarHeight } from '@/components/TabBar';
+import { barText, stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { plural } from '@/decks/library';
 import { firstNoteText, greeting, longDate, readHome, weekFromMonday, type HomeDeck } from '@/home/home';
 import { LatestCaptureCard } from '@/home/LatestCaptureCard';
@@ -47,7 +49,7 @@ export default function HomeScreen() {
         <View style={styles.topBar}>
           <View style={styles.brand}>
             <LogoMark />
-            <Text accessibilityRole="header" style={[styles.brandName, { color: colors.ink }]}>
+            <Text {...barText} accessibilityRole="header" style={[styles.brandName, { color: colors.ink }]}>
               Memory Lab
             </Text>
           </View>
@@ -200,7 +202,7 @@ function WeekDot({ day, name, colors }: { day: WeekDay; name: string; colors: Co
           day.today && { borderWidth: 2, borderColor: colors.accent },
         ]}
       />
-      <Text style={[styles.dayLetter, { color: colors.onHeroSecondary }]}>{name[0]}</Text>
+      <Text {...barText} style={[styles.dayLetter, { color: colors.onHeroSecondary }]}>{name[0]}</Text>
     </View>
   );
 }
@@ -216,6 +218,7 @@ function DeckRow({
   colors: Colors;
   onPress: () => void;
 }) {
+  const large = useLargeText();
   const notes = plural(deck.notes, 'note');
   const label = [deck.title, notes, deck.topic, deck.due > 0 ? `${deck.due} due` : undefined].filter(Boolean).join(', ');
   return (
@@ -223,14 +226,14 @@ function DeckRow({
       accessibilityRole="link"
       accessibilityLabel={label}
       onPress={onPress}
-      style={[styles.row, !first && { borderTopWidth: 1, borderTopColor: colors.divider }]}
+      style={[styles.row, large && stacked, !first && { borderTopWidth: 1, borderTopColor: colors.divider }]}
     >
       <View testID="deck-colour" style={[styles.swatch, { backgroundColor: deck.color ?? colors.border }]} />
-      <View style={styles.rowText}>
-        <Text numberOfLines={1} style={[styles.deckTitle, { color: colors.ink }]}>
+      <View style={[styles.rowText, !large && styles.grow]}>
+        <Text numberOfLines={large ? 2 : 1} style={[styles.deckTitle, { color: colors.ink }]}>
           {deck.title}
         </Text>
-        <Text numberOfLines={1} style={[styles.meta, { color: colors.secondary }]}>
+        <Text numberOfLines={large ? 2 : 1} style={[styles.meta, { color: colors.secondary }]}>
           {deck.topic ? `${notes} · ${deck.topic}` : notes}
         </Text>
       </View>
@@ -308,6 +311,7 @@ const styles = StyleSheet.create({
   },
   heroTop: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     gap: 12,
@@ -354,6 +358,7 @@ const styles = StyleSheet.create({
   },
   countRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'baseline',
     gap: 8,
   },
@@ -372,7 +377,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   start: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: 8,
     borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -380,6 +386,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   startText: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontFamily: fonts.bodyBold,
     fontSize: 16,
   },
@@ -388,6 +396,7 @@ const styles = StyleSheet.create({
   },
   sectionTop: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
@@ -421,8 +430,10 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 10,
   },
-  rowText: {
+  grow: {
     flex: 1,
+  },
+  rowText: {
     gap: 2,
   },
   deckTitle: {

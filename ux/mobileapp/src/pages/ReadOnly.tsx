@@ -1,15 +1,18 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { PencilIcon } from '@/components/icons';
+import { stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 
 /** Says where pages are written, as the phone only shows them. */
 export function ReadOnly({ children }: { children: string }) {
   const colors = useColors();
+  const large = useLargeText();
   return (
-    <View style={[styles.box, { backgroundColor: colors.chip }]}>
+    <View style={[styles.box, large && stacked, { backgroundColor: colors.chip }]}>
       <PencilIcon color={colors.onChip} size={16} />
-      <Text style={[styles.text, { color: colors.onChip }]}>{children}</Text>
+      <Text style={[styles.text, !large && styles.grow, { color: colors.onChip }]}>{children}</Text>
     </View>
   );
 }
@@ -23,8 +26,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 12,
   },
-  text: {
+  grow: {
     flex: 1,
+  },
+  text: {
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 18,

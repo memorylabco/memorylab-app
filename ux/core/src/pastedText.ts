@@ -13,6 +13,7 @@ type PastedElement = PastedNode & {
   querySelector: (selector: string) => PastedElement | null;
   querySelectorAll: (selector: string) => ArrayLike<PastedElement>;
   closest: (selector: string) => PastedElement | null;
+  before: (...added: string[]) => void;
   replaceWith: (...added: string[]) => void;
   remove: () => void;
 };
@@ -271,7 +272,7 @@ function symbolsAsText(root: Pasted) {
   }
 }
 
-const HOLDS_MEANING = /<su[bp]\b|vertical-align:\s*su|mso-text-raise|<math\b|mjx-|class=(?:"[^"]*|'[^']*|[^\s>]*)math|overline|√|&radic;|\bs?frac\b|font-family:\s*["']?(?:symbol|wingdings)|display:\s*none/i;
+const HOLDS_MEANING = /<su[bp]\b|<caption\b|vertical-align:\s*su|mso-text-raise|<math\b|mjx-|class=(?:"[^"]*|'[^']*|[^\s>]*)math|overline|√|&radic;|\bs?frac\b|font-family:\s*["']?(?:symbol|wingdings)|display:\s*none/i;
 
 /** Whether pasted HTML shows anything by where or how it is drawn that its text alone doesn't say. */
 export const isDrawn = (html: string) => HOLDS_MEANING.test(html);
@@ -281,6 +282,11 @@ export function writeAsText(root: Pasted) {
   for (const unseen of all(root, 'style, script, title')) unseen.remove();
   symbolsAsText(root);
   formulasAsText(root);
+  // A drawn table has nowhere for its caption.
+  for (const caption of all(root, 'table > caption')) {
+    caption.closest('table')?.before(caption.textContent ?? '');
+    caption.remove();
+  }
   for (const hidden of all(root, '[style*="display"]')) if (/(?:^|;)\s*display:\s*none/i.test(styleOf(hidden))) hidden.remove();
   barsAsText(root);
   shiftsAsText(root);
@@ -292,9 +298,11 @@ const lineOf = (node: PastedNode): string => {
   return BLOCKS.has(node.nodeName) ? ` ${text} ` : text;
 };
 
-/** A pasted table's rows of cell text, with an empty cell wherever another reaches across from the left or above. */
-export function tableRows(table: PastedTable): string[][] {
-  const rows: string[][] = [];
+/** A pasted table's cells in rows and columns, with none wherever a cell reaches across from the left or above. */
+export function tableGrid<Cell extends PastedElement & { colSpan: number; rowSpan: number }>(table: {
+  rows: ArrayLike<{ cells: ArrayLike<Cell> }>;
+}): (Cell | null)[][] {
+  const rows: (Cell | null)[][] = [];
   Array.from(table.rows).forEach((row, at) => {
     const cells = (rows[at] ??= []);
     let column = 0;
@@ -302,9 +310,13 @@ export function tableRows(table: PastedTable): string[][] {
       while (cells[column] !== undefined) column += 1;
       for (let down = 0; down < Math.max(1, Math.min(cell.rowSpan, table.rows.length - at)); down += 1) {
         const reached = (rows[at + down] ??= []);
-        for (let across = 0; across < Math.max(1, cell.colSpan); across += 1) reached[column + across] = down + across === 0 ? lineOf(cell).trim() : '';
+        for (let across = 0; across < Math.max(1, cell.colSpan); across += 1) reached[column + across] = down + across === 0 ? cell : null;
       }
     }
   });
-  return rows.filter((row) => row.length > 0).map((row) => Array.from(row, (cell) => cell ?? ''));
+  const width = Math.max(0, ...rows.map((row) => row.length));
+  return rows.filter((row) => row.length > 0).map((row) => Array.from({ length: width }, (_, column) => row[column] ?? null));
 }
+
+/** A pasted table's rows of cell text. */
+export const tableRows = (table: PastedTable): string[][] => tableGrid(table).map((row) => row.map((cell) => (cell ? lineOf(cell).trim() : '')));

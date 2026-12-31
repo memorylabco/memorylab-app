@@ -1,6 +1,6 @@
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { noteChoices } from '@/capture/choices';
@@ -8,6 +8,7 @@ import { draftOf } from '@/capture/draft';
 import { NoteForm } from '@/capture/NoteForm';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
+import { Text } from '@/components/Text';
 import { MergeOffer } from '@/notes/MergeOffer';
 import { NoteActions } from '@/notes/NoteActions';
 import { NoteConnections } from '@/notes/NoteConnections';

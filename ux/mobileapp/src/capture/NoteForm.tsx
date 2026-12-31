@@ -1,16 +1,23 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+
+import { useRouter } from 'expo-router';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
+import { barText, stacked, useLargeText } from '@/components/largeText';
+import { Notices } from '@/components/Notices';
+import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
-import { fileNewNote, nothingSettled, type NewNoteFiling, type NoteText, type SettledFiling } from '@memorylab/core';
+import { fileNewNote, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText, type SettledFiling } from '@memorylab/core';
 import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
-import { useContent, useWrite } from '@/storage/useContent';
+import { linkTarget } from '@/notes/linkTarget';
+import { appDatabase } from '@/storage/appDatabase';
+import { useContent, useUserId, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
@@ -38,8 +45,12 @@ import { linkedNotes } from './linkSuggestions';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
 import { useAiGate, useAskOnPause, type Left } from './useAskOnPause';
+import { TitleField } from './TitleField';
 import { useCardDictation } from './useDictation';
 import { useLinkSuggestions } from './useLinkSuggestions';
+
+// A deck's name shares its line with a swatch and an arrow, so it grows less than other text.
+const deckText = { maxFontSizeMultiplier: 2.5 };
 
 export type DeckOption = { id: string; title: string; color?: string };
 
@@ -118,6 +129,8 @@ type Props = {
   footer?: ReactNode;
   /** Files a new note in a deck and tags it as the AI suggests while online, asking first under Copilot, suggests links, and says when AI is off. */
   suggestions?: boolean;
+  /** Leaves links to other notes as text, as where the form covers the screen a note would open on. */
+  linksAsText?: boolean;
 };
 
 /** The note form capture opens, and an opened note is edited in. */
@@ -136,10 +149,14 @@ export function NoteForm({
   saveDisabled = false,
   footer,
   suggestions = false,
+  linksAsText = false,
 }: Props) {
   const colors = useColors();
+  const large = useLargeText();
   const auth = useAuth();
   const write = useWrite();
+  const router = useRouter();
+  const userId = useUserId();
   const editor = useRef<NoteEditorHandle>(null);
   const aboveKeyboard = useKeyboardLift();
   const left = useWritingLeft<FormWriting>(place);
@@ -169,6 +186,7 @@ export function NoteForm({
   const [cardClashes, setCardClashes] = useState(opened.cardClashes);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [deadLink, setDeadLink] = useState<string | null>(null);
 
   const { dictation, onDictationTarget } = useCardDictation((text) => editor.current?.insertDictation(text));
 
@@ -289,6 +307,20 @@ export function NoteForm({
     setSaving(false);
   };
 
+  const openLink = (link: NoteRef) => {
+    if (link.id === noteId) return;
+    const target = linkTarget(appDatabase(), userId, link.id);
+    if (typeof target === 'string') {
+      setDeadLink(`“${link.title}” ${target === 'archived' ? 'is archived.' : 'was deleted, or isn’t on this phone yet.'}`);
+      return;
+    }
+    setDeadLink(null);
+    // Dictation still starting has to be stopped too, or it would write in this note from the one opened.
+    dictation.stop();
+    editor.current?.blur();
+    router.push({ pathname: '/note/[id]', params: { id: target.id } });
+  };
+
   const missing = (['flashcard', 'cloze'] as const).filter((kind) => !draft[kind]);
   const cardKinds = (['flashcard', 'cloze'] as const).filter(
     (kind) =>
@@ -326,22 +358,25 @@ export function NoteForm({
             >
               <CloseIcon color={colors.ink} />
             </Pressable>
-            <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+            <Text {...barText} accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
               {heading}
             </Text>
-            <PillButton label="Save" disabled={saveDisabled || !canSave(draft) || dictation.listening || saving} onPress={save} />
+            <PillButton {...barText} label="Save" disabled={saveDisabled || !canSave(draft) || dictation.listening || saving} onPress={save} />
           </View>
           {gate.offline && (
-            <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: colors.chip }]}>
-              <OfflineIcon color={colors.ink} />
-              <Text style={[styles.offlineText, { color: colors.ink }]}>
-                <Text style={styles.offlineLead}>Offline.</Text> AI suggestions are off. Your note saves on this phone and syncs
-                when you’re back online.
-              </Text>
-            </View>
+            <Notices>
+              <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: colors.chip }]}>
+                <OfflineIcon color={colors.ink} />
+                <Text {...barText} style={[styles.offlineText, { color: colors.ink }]}>
+                  <Text style={styles.offlineLead}>Offline.</Text> AI suggestions are off. Your note saves on this phone and syncs
+                  when you’re back online.
+                </Text>
+              </View>
+            </Notices>
           )}
 
           <ScrollView
+            style={styles.screen}
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
@@ -363,7 +398,9 @@ export function NoteForm({
                 onPress={() => setPickingDeck((open) => !open)}
               >
                 <View style={[styles.swatch, { backgroundColor: deck?.color ?? colors.border }]} />
-                <Text style={[styles.chipText, { color: colors.ink }]}>{deck?.title ?? 'Ungrouped'}</Text>
+                <Text {...deckText} style={[styles.chipText, { color: colors.ink }]}>
+                  {deck?.title ?? 'Ungrouped'}
+                </Text>
                 <Chevron color={colors.ink} />
               </PillButton>
             </View>
@@ -391,23 +428,23 @@ export function NoteForm({
                     style={styles.deckOption}
                   >
                     <View style={[styles.swatch, { backgroundColor: option.color ?? colors.border }]} />
-                    <Text style={[styles.chipText, { color: colors.ink }]}>{option.title}</Text>
+                    <Text {...deckText} style={[styles.chipText, { color: colors.ink }]}>
+                      {option.title}
+                    </Text>
                   </Pressable>
                 ))}
               </View>
             )}
 
-            <TextField
-              accessibilityLabel="Title"
-              placeholder="Title"
-              placeholderTextColor={colors.secondary}
-              value={draft.title}
-              onChangeText={(title) => update({ title })}
-              style={[styles.title, { color: colors.ink }]}
-            />
+            <TitleField value={draft.title} onChangeText={(title) => update({ title })} onNext={() => editor.current?.focus()} />
 
             <View style={styles.editor}>
-              <NoteEditor ref={editor} markdown={opened.draft.content} onChange={(content) => update({ content })} />
+              <NoteEditor
+                ref={editor}
+                markdown={opened.draft.content}
+                onChange={(content) => update({ content })}
+                onOpenLink={linksAsText ? undefined : ({ noteId: id, title }) => openLink({ id, title })}
+              />
             </View>
 
             <View style={[styles.section, { borderColor: colors.border }]}>
@@ -425,7 +462,9 @@ export function NoteForm({
                       }}
                       style={styles.removeTag}
                     >
-                      <Text style={[styles.chipText, { color: colors.secondary }]}>×</Text>
+                      <Text {...barText} style={[styles.chipText, { color: colors.secondary }]}>
+                        ×
+                      </Text>
                     </Pressable>
                   </View>
                 ))}
@@ -474,15 +513,17 @@ export function NoteForm({
                 <Text style={[styles.label, { color: colors.secondary }]}>Linked notes</Text>
                 <View style={styles.chips}>
                   {linked.map((note) => (
-                    <View
+                    <Pressable
                       key={note.id}
-                      accessible
+                      accessibilityRole={linksAsText ? undefined : 'link'}
+                      disabled={linksAsText}
                       accessibilityLabel={`Linked to ${note.title}`}
+                      onPress={() => openLink(note)}
                       style={[styles.linked, { backgroundColor: colors.chip }]}
                     >
                       <LinkIcon color={colors.ink} />
                       <Text style={[styles.chipText, { color: colors.ink }]}>{note.title}</Text>
-                    </View>
+                    </Pressable>
                   ))}
                   {unlinked.map((note) => (
                     <PillButton
@@ -516,7 +557,7 @@ export function NoteForm({
                     accessibilityLabel={kind === 'flashcard' ? 'Add flashcard' : 'Add cloze'}
                     variant="outline"
                     onPress={() => setCard(kind)}
-                    style={styles.addCard}
+                    style={[styles.addCard, large && styles.wholeRow]}
                   />
                 ))}
               </View>
@@ -524,6 +565,16 @@ export function NoteForm({
             {footer}
           </ScrollView>
 
+          {deadLink && (
+            <View style={[styles.deadLink, { backgroundColor: colors.accentTint }]}>
+              <Text accessibilityRole="alert" style={[styles.deadLinkText, { color: colors.onAccentTint }]}>
+                {deadLink}
+              </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={12} onPress={() => setDeadLink(null)}>
+                <CloseIcon color={colors.onAccentTint} size={18} />
+              </Pressable>
+            </View>
+          )}
           <DictationBar dictation={card === null ? dictation : { ...dictation, problem: null, listening: false }} />
           <NoteToolbar editor={editor} dictation={dictation} />
         </View>
@@ -577,9 +628,10 @@ function AskToFile({
   onDecline(): void;
 }) {
   const colors = useColors();
+  const large = useLargeText();
   return (
-    <View style={[styles.ask, { borderColor: colors.link, backgroundColor: colors.accentTint }]}>
-      <Text style={[styles.askText, { color: colors.ink }]}>{question}</Text>
+    <View style={[styles.ask, large && [stacked, styles.stackedAsk], { borderColor: colors.link, backgroundColor: colors.accentTint }]}>
+      <Text style={[styles.askText, !large && styles.grow, { color: colors.ink }]}>{question}</Text>
       <PillButton label="Not now" accessibilityLabel={declineLabel} variant="plain" onPress={onDecline} style={styles.askButton} />
       <PillButton label="Add" accessibilityLabel={addLabel} onPress={onAdd} style={styles.askButton} />
     </View>
@@ -588,15 +640,16 @@ function AskToFile({
 
 function CardRow({ kind, text, onPress }: { kind: string; text: string; onPress(): void }) {
   const colors = useColors();
+  const large = useLargeText();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Edit ${kind.toLowerCase()}`}
       onPress={onPress}
-      style={[styles.cardRow, { borderColor: colors.border, backgroundColor: colors.card }]}
+      style={[styles.cardRow, large && stacked, { borderColor: colors.border, backgroundColor: colors.card }]}
     >
       <Text style={[styles.cardKind, { color: colors.onAccentTint, backgroundColor: colors.accentTint }]}>{kind}</Text>
-      <Text numberOfLines={1} style={[styles.cardText, { color: colors.ink }]}>
+      <Text numberOfLines={1} style={[styles.cardText, !large && styles.grow, { color: colors.ink }]}>
         {text}
       </Text>
     </Pressable>
@@ -635,6 +688,9 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
+  grow: {
+    flex: 1,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -659,6 +715,21 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 14,
   },
+  deadLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    marginHorizontal: 12,
+    marginBottom: 8,
+    borderRadius: 12,
+  },
+  deadLinkText: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+  },
   offline: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -679,7 +750,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   linked: {
-    height: 32,
+    alignSelf: 'flex-start',
+    minHeight: 32,
+    paddingVertical: 4,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -701,8 +774,11 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderStyle: 'dashed',
   },
+  stackedAsk: {
+    paddingRight: 14,
+    paddingVertical: 10,
+  },
   askText: {
-    flex: 1,
     fontFamily: fonts.bodySemiBold,
     fontSize: 14,
   },
@@ -723,7 +799,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   deckLabel: {
-    width: 44,
+    minWidth: 44,
   },
   deckList: {
     borderWidth: StyleSheet.hairlineWidth,
@@ -746,11 +822,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 13,
   },
-  title: {
-    fontFamily: fonts.display,
-    fontSize: 26,
-    padding: 0,
-  },
   editor: {
     height: 240,
   },
@@ -765,11 +836,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chipText: {
+    flexShrink: 1,
     fontFamily: fonts.bodySemiBold,
     fontSize: 14,
   },
   tag: {
-    height: 32,
+    alignSelf: 'flex-start',
+    minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 10,
@@ -783,7 +856,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tagInput: {
-    height: 40,
+    minHeight: 40,
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 12,
@@ -809,9 +882,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   cardText: {
-    flex: 1,
     fontFamily: fonts.body,
     fontSize: 14,
+  },
+  wholeRow: {
+    flexBasis: '100%',
   },
   addCard: {
     flex: 1,

@@ -343,3 +343,74 @@ test('a tab left open since signing out leaves alone what the account writes onc
   expect(await b.drafts()).toHaveLength(1);
   expect(await a.drafts()).toHaveLength(1);
 });
+
+test('a version of a note in conflict stops Sign out, which leads back to it, and once it is kept and sent signs out', async ({ api, tabs }, testInfo) => {
+  const a = await signedIn(tabs, '/notes/n1');
+  await a.write('createNote', 'alice', 'n1', verbs);
+  await expect(a.editor).toHaveText('ser');
+  const b = await tabs.openApp('/notes/n1', { hidden: true, token: 'token-b' });
+  await expect(b.editor).toHaveText('ser');
+  // b's save waits in its worker until a's edit is stored.
+  await b.test('freeze');
+  await typeAtEnd(b, ' o estar');
+  await typeAtEnd(a, ' y haber');
+  await expect(a.status).toHaveText('Saved');
+  await b.test('thaw');
+  await expect(b.page.getByRole('alert')).toContainText('This note was changed somewhere else while you were editing it.');
+  await expect.poll(() => b.unsent()).toBe(0);
+  const settings = async () => {
+    await b.page.getByRole('link', { name: 'Profile and settings' }).click();
+    await b.page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  };
+
+  await settings();
+
+  const warning = b.page.getByRole('alertdialog', { name: '1 thing you wrote isn’t saved' });
+  await expect(warning.getByRole('listitem')).toHaveText(['VerbsYour changes to the note']);
+  await b.page.screenshot({ path: testInfo.outputPath('sign-out-unsaved.png') });
+  await warning.getByRole('button', { name: 'Go to the note' }).click();
+  await expect(b.editor).toHaveText('ser o estar');
+  // Its arrival moves the buttons below it, and a press under way would miss.
+  await expect(b.page.getByRole('button', { name: 'Note options' })).toBeVisible();
+  await b.page.getByRole('button', { name: 'Keep my version' }).click();
+  await expect.poll(() => api.server.get('n1')?.content).toBe('ser o estar');
+  await expect.poll(() => b.unsent()).toBe(0);
+  await settings();
+
+  await expect.poll(() => b.path()).toBe('/login');
+  expect(await b.drafts()).toEqual([]);
+});
+
+test('what another open tab holds unsaved is named as in that tab, where alone it can be saved', async ({ tabs }) => {
+  const a = await signedIn(tabs, '/notes/n1');
+  await a.write('createNote', 'alice', 'n1', verbs);
+  await expect(a.editor).toHaveText('ser');
+  const b = await tabs.openApp('/notes/n1', { hidden: true, token: 'token-b' });
+  await expect(b.editor).toHaveText('ser');
+  await b.page.getByRole('button', { name: 'Add flashcard' }).click();
+  await b.page.getByRole('textbox', { name: 'Front' }).fill('Which verb?');
+  await b.test('freeze');
+  await typeAtEnd(b, ' o estar');
+  await typeAtEnd(a, ' y haber');
+  await expect(a.status).toHaveText('Saved');
+  await b.test('thaw');
+  await expect(b.page.getByRole('alert')).toContainText('This note was changed somewhere else while you were editing it.');
+  await expect.poll(() => a.unsent()).toBe(0);
+
+  await a.page.getByRole('link', { name: 'Profile and settings' }).click();
+  await a.page.getByRole('button', { name: 'Sign out', exact: true }).click();
+
+  const warning = a.page.getByRole('alertdialog', { name: '2 things you wrote aren’t saved' });
+  await expect(warning).toContainText('Signing out deletes them. To keep them, save them in the tab they’re open in.');
+  await expect(warning.getByRole('listitem')).toHaveText(['VerbsYour changes to the note, in another tab', 'VerbsA flashcard, in another tab']);
+  await expect(warning.getByRole('link')).toHaveCount(0);
+  await expect(warning.getByRole('button')).toHaveText(['Cancel', 'Sign out anyway']);
+
+  await b.close();
+  await warning.getByRole('button', { name: 'Cancel' }).click();
+  await a.page.getByRole('button', { name: 'Sign out', exact: true }).click();
+
+  await warning.getByRole('link', { name: 'Verbs' }).first().click();
+  await expect(a.page.getByRole('button', { name: 'Keep my version' })).toBeVisible();
+  await expect(a.page.getByRole('textbox', { name: 'Front' })).toHaveValue('Which verb?');
+});

@@ -1,9 +1,10 @@
 import type { QuizScope } from '@memorylab/agent/quiz';
 import { useRouter } from 'expo-router';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { useConnectivity } from '@/capture/useConnectivity';
+import { Text } from '@/components/Text';
 import { Button } from '@/decks/ui';
 import { fonts, useColors } from '@/theme';
 import { quizOn } from './quizOn';

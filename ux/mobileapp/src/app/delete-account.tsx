@@ -1,15 +1,18 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAccount } from '@/account/useAccount';
 import { goBack } from '@/components/goBack';
 import { BackIcon, CheckIcon, WarningIcon } from '@/components/icons';
+import { useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 
 export default function DeleteAccountScreen() {
   const colors = useColors();
+  const large = useLargeText();
   const router = useRouter();
   const { deleteAccount } = useAccount();
   const [understood, setUnderstood] = useState(false);
@@ -30,6 +33,34 @@ export default function DeleteAccountScreen() {
   }
 
   const canDelete = understood && !deleting;
+
+  const actions = (
+    <View style={styles.actions}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Delete my account"
+        accessibilityState={{ disabled: !canDelete, busy: deleting }}
+        disabled={!canDelete}
+        onPress={() => void remove()}
+        style={[styles.button, styles.delete, { backgroundColor: understood ? colors.dangerFill : colors.sunken }]}
+      >
+        {deleting && <ActivityIndicator color={colors.onDangerFill} />}
+        <Text style={[styles.buttonLabel, { color: understood ? colors.onDangerFill : colors.secondary }]}>
+          Delete my account
+        </Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Keep my account"
+        accessibilityState={{ disabled: deleting }}
+        disabled={deleting}
+        onPress={back}
+        style={[styles.button, { backgroundColor: colors.card, borderColor: colors.strongBorder, borderWidth: 1.5 }]}
+      >
+        <Text style={[styles.buttonLabel, { color: colors.ink }]}>Keep my account</Text>
+      </Pressable>
+    </View>
+  );
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -84,33 +115,9 @@ export default function DeleteAccountScreen() {
             Memory Lab couldn't delete your account. Check your connection and try again.
           </Text>
         )}
+        {large && actions}
       </ScrollView>
-
-      <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Delete my account"
-          accessibilityState={{ disabled: !canDelete, busy: deleting }}
-          disabled={!canDelete}
-          onPress={() => void remove()}
-          style={[styles.button, styles.delete, { backgroundColor: understood ? colors.dangerFill : colors.sunken }]}
-        >
-          {deleting && <ActivityIndicator color={colors.onDangerFill} />}
-          <Text style={[styles.buttonLabel, { color: understood ? colors.onDangerFill : colors.secondary }]}>
-            Delete my account
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Keep my account"
-          accessibilityState={{ disabled: deleting }}
-          disabled={deleting}
-          onPress={back}
-          style={[styles.button, { backgroundColor: colors.card, borderColor: colors.strongBorder, borderWidth: 1.5 }]}
-        >
-          <Text style={[styles.buttonLabel, { color: colors.ink }]}>Keep my account</Text>
-        </Pressable>
-      </View>
+      {!large && actions}
     </SafeAreaView>
   );
 }
@@ -129,7 +136,7 @@ const styles = StyleSheet.create({
   confirmText: { flexShrink: 1, lineHeight: 22 },
   error: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
   actions: { gap: 10, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  button: { height: 52, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  delete: { height: 58, borderRadius: 18 },
-  buttonLabel: { fontFamily: fonts.bodyBold, fontSize: 16 },
+  button: { minHeight: 52, paddingVertical: 8, paddingHorizontal: 16, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  delete: { minHeight: 58, borderRadius: 18 },
+  buttonLabel: { flexShrink: 1, fontFamily: fonts.bodyBold, fontSize: 16, textAlign: 'center' },
 });

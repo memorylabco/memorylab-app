@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
+import { barText } from '@/components/largeText';
+import { Notices } from '@/components/Notices';
+import { Text } from '@/components/Text';
 import { fonts, light, useColors, type Colors } from '@/theme';
 import { languageCode, languageName } from './dictationLanguage';
 import type { Dictation } from './useDictation';
@@ -25,6 +28,7 @@ export function PillButton({
   disabled,
   variant = 'accent',
   accessibilityLabel,
+  maxFontSizeMultiplier,
   style,
   children,
 }: {
@@ -33,6 +37,7 @@ export function PillButton({
   disabled?: boolean;
   variant?: 'accent' | 'outline' | 'suggestion' | 'plain';
   accessibilityLabel?: string;
+  maxFontSizeMultiplier?: number;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
 }) {
@@ -48,7 +53,11 @@ export function PillButton({
       style={[styles.pill, look.box, disabled && styles.disabled, style]}
     >
       {children}
-      {label !== undefined && <Text style={[styles.pillText, { color: look.text }]}>{label}</Text>}
+      {label !== undefined && (
+        <Text {...(maxFontSizeMultiplier && { maxFontSizeMultiplier })} style={[styles.pillText, { color: look.text }]}>
+          {label}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -66,11 +75,13 @@ const looks = (colors: Colors) => ({
 export function DictationBar({ dictation }: { dictation: Dictation }) {
   const colors = useColors();
   return (
-    <View>
+    <View style={styles.dictation}>
       {dictation.problem && (
-        <Text accessibilityRole="alert" style={[styles.problem, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-          {dictation.problem}
-        </Text>
+        <Notices>
+          <Text {...barText} accessibilityRole="alert" style={[styles.problem, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+            {dictation.problem}
+          </Text>
+        </Notices>
       )}
       {dictation.listening && (
         <View style={[styles.listening, { backgroundColor: colors.plus }]}>
@@ -78,14 +89,14 @@ export function DictationBar({ dictation }: { dictation: Dictation }) {
             <MicIcon color={onAccent} />
           </View>
           <View style={styles.listeningText}>
-            <Text style={[styles.listeningTitle, { color: colors.onPlus }]}>Listening… on-device</Text>
+            <Text {...barText} style={[styles.listeningTitle, { color: colors.onPlus }]}>Listening… on-device</Text>
             {dictation.heard !== '' && (
-              <Text numberOfLines={1} style={[styles.heard, { color: colors.onPlus }]}>
+              <Text {...barText} numberOfLines={1} style={[styles.heard, { color: colors.onPlus }]}>
                 “{dictation.heard}”
               </Text>
             )}
           </View>
-          <PillButton label="Stop" variant="outline" onPress={dictation.stop} />
+          <PillButton {...barText} label="Stop" variant="outline" onPress={dictation.stop} />
         </View>
       )}
     </View>
@@ -104,8 +115,12 @@ export function DictateButton({ dictation }: { dictation: Dictation }) {
       style={[styles.dictate, { backgroundColor: colors.plus }]}
     >
       <MicIcon color={colors.onPlus} />
-      <Text style={[styles.pillText, { color: colors.onPlus }]}>Dictate</Text>
-      {dictation.language && <Text style={[styles.language, { color: colors.onPlus }]}>{languageCode(dictation.language)}</Text>}
+      <Text {...barText} style={[styles.pillText, { color: colors.onPlus }]}>Dictate</Text>
+      {dictation.language && (
+        <Text {...barText} style={[styles.language, { color: colors.onPlus }]}>
+          {languageCode(dictation.language)}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -113,6 +128,7 @@ export function DictateButton({ dictation }: { dictation: Dictation }) {
 export const styles = StyleSheet.create({
   pill: {
     minHeight: 40,
+    paddingVertical: 4,
     paddingHorizontal: 16,
     borderRadius: 999,
     flexDirection: 'row',
@@ -123,9 +139,14 @@ export const styles = StyleSheet.create({
   pillText: {
     fontFamily: fonts.bodyBold,
     fontSize: 14,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   disabled: {
     opacity: 0.4,
+  },
+  dictation: {
+    flexShrink: 1,
   },
   problem: {
     fontFamily: fonts.body,
@@ -167,7 +188,8 @@ export const styles = StyleSheet.create({
     opacity: 0.8,
   },
   dictate: {
-    height: 44,
+    minHeight: 44,
+    paddingVertical: 4,
     paddingHorizontal: 14,
     borderRadius: 999,
     flexDirection: 'row',

@@ -1,13 +1,15 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SignOutFailed, SignOutWarning, useSignOut } from '@/account/SignOut';
 import { useAccount } from '@/account/useAccount';
 import { languageName, useDictationLanguage } from '@/capture/dictationLanguage';
 import { ChevronIcon, ProfileIcon } from '@/components/icons';
+import { stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import {
   defaultReminder,
   formatReminderTime,
@@ -20,6 +22,7 @@ import { longestGapName, percent, revisionSettings, sessionLimitName } from '@/r
 import { aiModeNames } from '@/settings/aiModes';
 import { aiMode, changeSettings } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
+import { SyncCard } from '@/sync/SyncCard';
 import { fonts, useColors, useIsTablet } from '@/theme';
 import { themeNames, useThemeChoice } from '@/themeChoice';
 
@@ -58,6 +61,7 @@ export default function ProfileScreen() {
             {user?.email ? <Text style={[styles.email, { color: colors.secondary }]}>{user.email}</Text> : null}
           </View>
         </View>
+        <SyncCard />
 
         <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
           Revision
@@ -88,18 +92,7 @@ export default function ProfileScreen() {
           App
         </Text>
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Dictation language${dictationLanguageShown ? `, ${dictationLanguageShown}` : ''}`}
-            onPress={() => router.push('/dictation-language')}
-            style={[styles.row, styles.valueRow]}
-          >
-            <Text style={[styles.rowLabel, styles.grow, { color: colors.ink }]}>Dictation language</Text>
-            {dictationLanguageShown && (
-              <Text style={[styles.value, { color: colors.secondary }]}>{dictationLanguageShown}</Text>
-            )}
-            <ChevronIcon color={colors.secondary} />
-          </Pressable>
+          <ValueRow label="Dictation language" value={dictationLanguageShown} onPress={() => router.push('/dictation-language')} first />
           <ValueRow label="Theme" value={themeShown} onPress={() => router.push('/theme')} />
         </View>
 
@@ -150,6 +143,7 @@ function ValueRow({
   first?: boolean;
 }) {
   const colors = useColors();
+  const large = useLargeText();
   return (
     <Pressable
       accessibilityRole="button"
@@ -157,9 +151,11 @@ function ValueRow({
       onPress={onPress}
       style={[styles.row, styles.valueRow, !first && [styles.divided, { borderTopColor: colors.divider }]]}
     >
-      <Text style={[styles.rowLabel, styles.grow, { color: colors.ink }]}>{label}</Text>
-      {value && <Text style={[styles.value, { color: colors.secondary }]}>{value}</Text>}
-      <ChevronIcon color={colors.secondary} />
+      <View style={[styles.grow, styles.pair, large && stacked]}>
+        <Text style={[styles.rowLabel, !large && styles.grow, { color: colors.ink }]}>{label}</Text>
+        {value && <Text style={[styles.value, { color: colors.secondary }]}>{value}</Text>}
+      </View>
+      {!large && <ChevronIcon color={colors.secondary} />}
     </Pressable>
   );
 }
@@ -207,7 +203,7 @@ function DailyReminderRows() {
           accessibilityState={{ disabled: reminder === undefined }}
           disabled={reminder === undefined}
           onPress={() => setPicking(timeOf(kept))}
-          style={[styles.grow, styles.labelled]}
+          style={styles.grow}
         >
           <Text style={[styles.rowLabel, { color: colors.ink }]}>Daily reminder</Text>
           <Text style={[styles.meta, { color: colors.secondary }]}>{reminder === null ? 'Couldn’t read' : time}</Text>
@@ -299,12 +295,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
-  row: { minHeight: 52, justifyContent: 'center', paddingHorizontal: 14 },
+  row: { minHeight: 52, paddingVertical: 8, justifyContent: 'center', paddingHorizontal: 14 },
   divided: { borderTopWidth: 1 },
   valueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8 },
+  pair: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   grow: { flexGrow: 1, flexShrink: 1 },
   value: { fontFamily: fonts.body, fontSize: 15 },
-  labelled: { paddingVertical: 8 },
   meta: { fontFamily: fonts.body, fontSize: 12 },
   switch: { width: 52, height: 32, borderRadius: 16, padding: 3, flexDirection: 'row' },
   switchOn: { justifyContent: 'flex-end' },

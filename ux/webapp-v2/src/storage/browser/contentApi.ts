@@ -136,6 +136,10 @@ export async function startContentApi({ userId, upstream }: { userId: string; up
     neverAnswer(path: string) {
       unanswered.add(path);
     },
+    /** Answers requests from now on. One it left unanswered stays so. */
+    answerAgain() {
+      unanswered.clear();
+    },
     flow() {
       stepping = false;
       letThrough();

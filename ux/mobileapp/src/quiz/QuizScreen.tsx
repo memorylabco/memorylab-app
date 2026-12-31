@@ -3,7 +3,7 @@ import { quizMaterial } from '@memorylab/agent/quizMaterial';
 import type { Database } from '@memorylab/storage';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { NoteDraft } from '@/capture/draft';
@@ -12,6 +12,9 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { goBack } from '@/components/goBack';
 import { CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
+import { barText } from '@/components/largeText';
+import { Notices } from '@/components/Notices';
+import { Text } from '@/components/Text';
 import { Button } from '@/decks/ui';
 import { appDatabase } from '@/storage/appDatabase';
 import { useUserId } from '@/storage/useContent';
@@ -93,7 +96,7 @@ function Quiz({ scope, material, onAgain }: { scope: QuizScope; material: QuizMa
           >
             <CloseIcon color={colors.ink} />
           </Pressable>
-          <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
+          <Text {...barText} accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
             {`${material.title} · ${material.from}`}
           </Text>
         </View>
@@ -162,9 +165,11 @@ function Quiz({ scope, material, onAgain }: { scope: QuizScope; material: QuizMa
 function Notice({ children }: { children: ReactNode }) {
   const colors = useColors();
   return (
-    <Text accessibilityRole="alert" style={[styles.notice, { color: colors.ink, backgroundColor: colors.chip }]}>
-      {children}
-    </Text>
+    <Notices>
+      <Text {...barText} accessibilityRole="alert" style={[styles.notice, { color: colors.ink, backgroundColor: colors.chip }]}>
+        {children}
+      </Text>
+    </Notices>
   );
 }
 
@@ -185,7 +190,7 @@ function Modes({ mode, onChange }: { mode: QuizMode; onChange(mode: QuizMode): v
               onPress={() => onChange(choice.mode)}
               style={[styles.mode, checked && { backgroundColor: colors.card }]}
             >
-              <Text style={[styles.modeText, checked && styles.modeChosen, { color: checked ? colors.ink : colors.body }]}>{choice.label}</Text>
+              <Text {...barText} style={[styles.modeText, checked && styles.modeChosen, { color: checked ? colors.ink : colors.body }]}>{choice.label}</Text>
             </Pressable>
           );
         })}

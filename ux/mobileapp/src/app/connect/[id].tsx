@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -17,6 +17,8 @@ import { useAuth } from '@/auth/AuthProvider';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { goBack } from '@/components/goBack';
 import { CloseIcon, SearchIcon } from '@/components/icons';
+import { barText, stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId, useWrite } from '@/storage/useContent';
@@ -94,7 +96,7 @@ export default function ConnectScreen() {
         >
           <CloseIcon color={colors.ink} />
         </Pressable>
-        <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+        <Text {...barText} accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
           Connect a note
         </Text>
         <View style={styles.close} />
@@ -152,6 +154,7 @@ function Candidates({
   onPick(id: string): void;
 }) {
   const colors = useColors();
+  const large = useLargeText();
   return (
     <View accessibilityLabel={label} style={styles.section}>
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.secondary }]}>
@@ -164,9 +167,9 @@ function Candidates({
             accessibilityRole="button"
             accessibilityLabel={`Connect ${note.title}`}
             onPress={() => onPick(note.id)}
-            style={[styles.row, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}
+            style={[styles.row, large && stacked, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}
           >
-            <Text numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
+            <Text numberOfLines={2} style={[styles.title, !large && styles.grow, { color: colors.ink }]}>
               {note.title}
             </Text>
             <Text style={[styles.add, { color: colors.link }]}>Connect</Text>
@@ -208,7 +211,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   field: {
-    height: 48,
+    minHeight: 48,
     borderRadius: 16,
     borderWidth: 2,
     flexDirection: 'row',
@@ -249,8 +252,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
   },
-  title: {
+  grow: {
     flex: 1,
+  },
+  title: {
     fontFamily: fonts.bodySemiBold,
     fontSize: 15,
   },

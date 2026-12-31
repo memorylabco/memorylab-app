@@ -1,11 +1,13 @@
 import type { ContentDocument } from '@memorylab/core';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { NoteFormState } from '@/capture/NoteForm';
 import { PillButton } from '@/capture/parts';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { MergeIcon } from '@/components/icons';
+import { stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { appDatabase } from '@/storage/appDatabase';
 import { contentChanged, useContent, useUserId, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -37,6 +39,7 @@ const shownOf = (note: ContentDocument) =>
  */
 export function MergeOffer({ noteId, form, onMerged }: Props) {
   const colors = useColors();
+  const large = useLargeText();
   const write = useWrite();
   const userId = useUserId();
   const read = useCallback((db: Database, user: string) => mergeOffer(db, user, noteId), [noteId]);
@@ -136,9 +139,9 @@ export function MergeOffer({ noteId, form, onMerged }: Props) {
             <Text style={[styles.previewTitle, { color: colors.ink }]}>{titleOf(result)}</Text>
             {text !== '' && <Text style={[styles.previewText, { color: colors.ink }]}>{text}</Text>}
             {cards.map((card) => (
-              <View key={card.kind} style={styles.cardRow}>
+              <View key={card.kind} style={[styles.cardRow, large && stacked]}>
                 <Text style={[styles.cardKind, { color: colors.onAccentTint, backgroundColor: colors.accentTint }]}>{card.kind}</Text>
-                <Text style={[styles.previewText, styles.cardText, { color: colors.ink }]}>{card.text}</Text>
+                <Text style={[styles.previewText, !large && styles.cardText, { color: colors.ink }]}>{card.text}</Text>
               </View>
             ))}
             {tags.length > 0 && (
@@ -171,6 +174,7 @@ const styles = StyleSheet.create({
   },
   buttons: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     gap: 8,
     paddingTop: 4,

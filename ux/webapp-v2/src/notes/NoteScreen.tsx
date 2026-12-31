@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
+import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { Gone } from '../components/Gone';
 import { focusNow } from '../editor/focusNow';
@@ -11,6 +12,8 @@ import { ImagesLeftOut } from '../editor/imagesLeftOut';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
+import { changeTable } from '../editor/table';
+import type { TableCommand } from '../editor/tableTools';
 import { useOnline } from '../frame/frameData';
 import { useScreenTitle } from '../frame/screenTitle';
 import { shortcutKeyLabel } from '../frame/shortcuts';
@@ -31,7 +34,7 @@ import { QuizMe } from './details/QuizMe';
 import { AfterDrafts, type AdoptedDraft } from './drafts';
 import { isToWrite } from './newNote';
 import { TitleField } from './TitleField';
-import { AskAiIcon, BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
+import { AskAiIcon, BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon, TableIcon } from './toolbarIcons';
 import { useNoteSaver, type NoteText, type SaveStatus } from './useNoteSaver';
 import './NoteScreen.css';
 
@@ -355,6 +358,7 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
       bulletList: current.isActive('bulletList'),
       orderedList: current.isActive('orderedList'),
       codeBlock: current.isActive('codeBlock'),
+      table: current.isActive('table'),
     }),
   });
   const command = (run: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () => run(focusNow(editor)).run();
@@ -374,6 +378,7 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
       {tool('Bulleted list', active.bulletList, command((chain) => chain.toggleBulletList()), <BulletListIcon />)}
       {tool('Numbered list', active.orderedList, command((chain) => chain.toggleOrderedList()), <NumberedListIcon />)}
       {tool('Code', active.codeBlock, command((chain) => chain.toggleCodeBlock()), <CodeIcon />)}
+      {active.table && <TableTool editor={editor} disabled={disabled} />}
       {onLinkNote && (
         <>
           <span className="note-toolbar-divider" aria-hidden="true" />
@@ -389,6 +394,45 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
         </>
       )}
     </div>
+  );
+}
+
+const tableItems: [label: string, command: TableCommand][] = [
+  ['Add row above', 'addRowBefore'],
+  ['Add row below', 'addRowAfter'],
+  ['Add column left', 'addColumnBefore'],
+  ['Add column right', 'addColumnAfter'],
+];
+
+const tableDeletes: [label: string, command: TableCommand][] = [
+  ['Delete row', 'deleteRow'],
+  ['Delete column', 'deleteColumn'],
+  ['Delete table', 'deleteTable'],
+];
+
+/** What the table the caret is in can be asked to do. */
+function TableTool({ editor, disabled }: { editor: Editor; disabled: boolean }) {
+  // The menu gives the focus back to its button, so the note takes it once that is done.
+  const run = (command: TableCommand) => () => void changeTable(editor, command).then(() => setTimeout(() => !editor.isDestroyed && editor.view.focus()));
+  const items = (entries: typeof tableItems, danger = false) =>
+    entries.map(([label, command]) => (
+      <MenuItem key={command} danger={danger} onClick={run(command)}>
+        {label}
+      </MenuItem>
+    ));
+  return (
+    <Menu
+      align="start"
+      trigger={
+        <button type="button" className="note-tool" aria-label="Table" title="Table" disabled={disabled}>
+          <TableIcon />
+        </button>
+      }
+    >
+      {items(tableItems)}
+      <MenuSeparator />
+      {items(tableDeletes, true)}
+    </Menu>
   );
 }
 

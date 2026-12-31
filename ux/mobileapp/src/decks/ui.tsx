@@ -1,7 +1,9 @@
 import { deckSwatches } from '@memorylab/core';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { barText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 
 export function Swatch({ color, size, radius }: { color: string | undefined; size: number; radius: number }) {
@@ -69,6 +71,7 @@ export function Button({
   onPress,
   variant,
   disabled,
+  pinned,
   style,
   icon,
 }: {
@@ -76,6 +79,8 @@ export function Button({
   onPress(): void;
   variant: 'accent' | 'outline' | 'danger' | 'muted';
   disabled?: boolean;
+  /** Keeps it low over what scrolls behind it, whatever its label and the phone's text size. */
+  pinned?: boolean;
   style?: StyleProp<ViewStyle>;
   icon?: ReactNode;
 }) {
@@ -97,7 +102,9 @@ export function Button({
       style={[styles.button, box, style]}
     >
       {icon}
-      <Text style={[styles.buttonLabel, { color }]}>{label}</Text>
+      <Text {...(pinned && { ...barText, numberOfLines: 2 })} style={[styles.buttonLabel, { color }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -112,6 +119,7 @@ const styles = StyleSheet.create({
   },
   swatches: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
   },
   iconButton: {
@@ -122,7 +130,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   button: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: 8,
     borderRadius: 16,
     paddingHorizontal: 16,
     flexDirection: 'row',
@@ -133,5 +142,7 @@ const styles = StyleSheet.create({
   buttonLabel: {
     fontFamily: fonts.bodyBold,
     fontSize: 16,
+    flexShrink: 1,
+    textAlign: 'center',
   },
 });

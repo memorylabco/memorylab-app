@@ -1,6 +1,8 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { CheckIcon } from '@/components/icons';
+import { stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { studyAiThreads } from './threads';
@@ -17,6 +19,7 @@ function day(time: number) {
 /** The user's Study AI conversations, newest first, from which one is chosen to show. */
 export function ThreadList({ current, onChoose }: { current: string | null; onChoose: (threadId: string) => void }) {
   const colors = useColors();
+  const large = useLargeText();
   const threads = useContent(studyAiThreads);
   return (
     <View accessibilityLabel="Earlier conversations" style={styles.threads}>
@@ -35,9 +38,9 @@ export function ThreadList({ current, onChoose }: { current: string | null; onCh
                 accessibilityLabel={`${thread.name}, ${when}`}
                 accessibilityState={{ selected: chosen }}
                 onPress={() => onChoose(thread.id)}
-                style={[styles.row, index > 0 && { borderTopWidth: 1, borderTopColor: colors.divider }]}
+                style={[styles.row, large && stacked, index > 0 && { borderTopWidth: 1, borderTopColor: colors.divider }]}
               >
-                <Text numberOfLines={1} style={[styles.name, { color: colors.ink }, chosen && styles.chosen]}>
+                <Text numberOfLines={large ? 2 : 1} style={[styles.name, !large && styles.grow, { color: colors.ink }, chosen && styles.chosen]}>
                   {thread.name}
                 </Text>
                 <Text style={[styles.day, { color: colors.secondary }]}>{when}</Text>
@@ -82,8 +85,10 @@ const styles = StyleSheet.create({
     paddingLeft: 16,
     paddingRight: 12,
   },
-  name: {
+  grow: {
     flex: 1,
+  },
+  name: {
     fontFamily: fonts.body,
     fontSize: 15,
   },

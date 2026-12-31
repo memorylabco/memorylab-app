@@ -172,6 +172,25 @@ test('typing a sentence asks once, and asks again only when the note changes sub
   await waitFor(() => expect(searches()).toHaveLength(2));
 });
 
+test('a linked note listed under a new note opens, and going back returns to the new note', async () => {
+  seedNote(user.id, 'krebs', 'Krebs cycle');
+  relating(['krebs']);
+  await openCapture();
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria');
+  await type('Mitochondria have two membranes.');
+  await pause(2000);
+  await waitFor(() => expect(suggestion('Krebs cycle')).toBeVisible());
+  await fireEvent.press(suggestion('Krebs cycle')!);
+
+  await fireEvent.press(await screen.findByRole('link', { name: 'Linked to Krebs cycle' }));
+
+  expect(screen).toHavePathname('/note/krebs');
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  expect(screen).toHavePathname('/capture');
+  expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria');
+  expect(screen.getByRole('link', { name: 'Linked to Krebs cycle' })).toBeVisible();
+});
+
 test('a tapped suggestion is saved as the web’s [[noteId|title]] link, which the editor reads back', async () => {
   seedNote(user.id, 'krebs', 'Krebs cycle');
   seedNote(user.id, 'golgi', 'Golgi apparatus');
