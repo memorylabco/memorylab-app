@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { Combobox, type ComboboxGroup } from '../components/Combobox';
-import { PageIcon } from '../components/icons';
+import { PageIcon, StudyAIIcon } from '../components/icons';
 import { shortcutKeyLabel } from '../frame/shortcuts';
 import { useQuery } from '../storage/StorageProvider';
 import type { SearchGroup, SearchHit, SearchResults } from './searchContent';
@@ -60,24 +60,60 @@ function Result({ hit, query }: { hit: SearchHit; query: string }) {
   );
 }
 
-const group = (label: string, { total, hits }: SearchGroup): ComboboxGroup<SearchHit>[] =>
+function AskRow({ question, online }: { question: string; online: boolean }) {
+  return (
+    <span className="search-result">
+      <StudyAIIcon className="search-result-icon" />
+      <span className="search-result-text">
+        <span className="search-result-title">
+          <span className="search-result-name">Ask Study AI about “{question}”</span>
+        </span>
+        {!online && <span className="search-result-detail">Study AI needs a connection</span>}
+      </span>
+    </span>
+  );
+}
+
+type Ask = { kind: 'ask'; question: string };
+
+type Row = SearchHit | Ask;
+
+const group = (label: string, { total, hits }: SearchGroup): ComboboxGroup<Row>[] =>
   hits.length > 0 ? [{ label: `${label} · ${total.toLocaleString()}`, items: hits }] : [];
 
 const groupsOf = (results: SearchResults | undefined) =>
   results ? [...group('Notes', results.notes), ...group('Decks', results.decks), ...group('Pages', results.pages)] : [];
 
-function SearchBody({ onClose }: { onClose: () => void }) {
+const hitsIn = (results: SearchResults) => results.notes.total + results.decks.total + results.pages.total;
+
+type SearchProps = {
+  /** Whether Study AI can answer, which needs a connection. */
+  studyAiOnline: boolean;
+  onAskStudyAi: (question: string) => void;
+};
+
+function SearchBody({ onClose, studyAiOnline, onAskStudyAi }: SearchProps & { onClose: () => void }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   // Until the newest query's reply arrives, the last one's results stay, so the list doesn't flash empty.
   const { data, error } = useQuery('search', user?.id ?? '', query);
   const answered = data?.query ?? '';
-  const empty = error ? 'Couldn’t search this device. Try again.' : answered.trim() && `Nothing matches “${answered.trim()}”`;
+  const question = query.trim();
+  let status: string | undefined;
+  if (error) status = 'Couldn’t search this device. Try again.';
+  else if (data && answered.trim() && hitsIn(data) === 0) status = `Nothing matches “${answered.trim()}”`;
+  const asks: ComboboxGroup<Row>[] = question ? [{ label: 'Ask', items: [{ kind: 'ask', question }] }] : [];
 
-  const open = (hit: SearchHit) => {
+  const open = (row: Row) => {
+    if (row.kind === 'ask') {
+      if (!studyAiOnline) return;
+      onClose();
+      onAskStudyAi(row.question);
+      return;
+    }
     onClose();
-    navigate(pathOf(hit));
+    navigate(pathOf(row));
   };
 
   return (
@@ -90,13 +126,16 @@ function SearchBody({ onClose }: { onClose: () => void }) {
         filter={null}
         query={query}
         onQueryChange={setQuery}
-        groups={error ? [] : groupsOf(data)}
-        itemKey={(hit) => `${hit.kind}:${hit.id}`}
-        itemLabel={(hit) => hit.title}
-        renderItem={(hit) => <Result hit={hit} query={answered} />}
-        itemHref={pathOf}
+        groups={[...(error ? [] : groupsOf(data)), ...asks]}
+        itemKey={(row) => (row.kind === 'ask' ? 'ask' : `${row.kind}:${row.id}`)}
+        itemLabel={(row) => (row.kind === 'ask' ? `Ask Study AI about “${row.question}”` : row.title)}
+        renderItem={(row) =>
+          row.kind === 'ask' ? <AskRow question={row.question} online={studyAiOnline} /> : <Result hit={row} query={answered} />
+        }
+        itemHref={(row) => (row.kind === 'ask' ? undefined : pathOf(row))}
+        itemDisabled={(row) => row.kind === 'ask' && !studyAiOnline}
         onChoose={open}
-        empty={empty}
+        status={status}
       />
       <kbd className="search-escape" aria-hidden="true">
         Esc
@@ -119,8 +158,12 @@ function SearchBody({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Searches the notes, decks and pages on this device, archived ones too, and opens the one chosen. */
-export function SearchDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/** Searches the notes, decks and pages on this device, archived ones too, and opens the one chosen, or asks Study AI about the query. */
+export function SearchDialog({
+  open,
+  onOpenChange,
+  ...props
+}: SearchProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <BaseDialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
       <BaseDialog.Portal>
@@ -128,7 +171,7 @@ export function SearchDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         <BaseDialog.Viewport className="ml-dialog-viewport">
           <BaseDialog.Popup className="ml-dialog search-dialog">
             <BaseDialog.Title className="ml-visually-hidden">Search</BaseDialog.Title>
-            <SearchBody onClose={() => onOpenChange(false)} />
+            <SearchBody onClose={() => onOpenChange(false)} {...props} />
           </BaseDialog.Popup>
         </BaseDialog.Viewport>
       </BaseDialog.Portal>

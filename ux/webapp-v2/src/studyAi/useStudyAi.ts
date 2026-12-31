@@ -71,9 +71,19 @@ const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo
 
 /**
  * Study AI's conversation in the panel: the agent loads when the panel first opens. A new `thread` object opens that
- * thread.
+ * thread, and a new `question` object asks it in a new thread.
  */
-export function useStudyAi({ place, online, thread }: { place: Place; online: boolean; thread?: { id: string } | null }) {
+export function useStudyAi({
+  place,
+  online,
+  thread,
+  question: newQuestion,
+}: {
+  place: Place;
+  online: boolean;
+  thread?: { id: string } | null;
+  question?: { text: string } | null;
+}) {
   const storage = useStorage();
   const quiz = useQuiz();
   const { user } = useAuth();
@@ -133,6 +143,15 @@ export function useStudyAi({ place, online, thread }: { place: Place; online: bo
   useEffect(() => {
     if (thread) void openThread(thread.id);
   }, [thread]);
+
+  const asked = useRef<{ text: string } | null>(null);
+  useEffect(() => {
+    if (!newQuestion || !session || asked.current === newQuestion) return;
+    asked.current = newQuestion;
+    leave(null);
+    // The run in the thread just left ends before another can start.
+    void runEnded.current.then(() => sendIn(null, newQuestion.text));
+  }, [newQuestion, session]);
 
   // A quiz saved in the thread on screen shows once no run is changing it.
   useEffect(
@@ -290,12 +309,17 @@ export function useStudyAi({ place, online, thread }: { place: Place; online: bo
   }
 
   function send(message: string) {
+    return sendIn(threadId, message);
+  }
+
+  /** Sends `message` in thread `inThread`, or in a new thread when it's null. */
+  function sendIn(inThread: string | null, message: string) {
     const text = message.trim();
     if (!text) return false;
     return exclusive(text, async (current) => {
       // The screen is read before any new thread is made, so a run cancelled meanwhile leaves none behind.
       const { attachments: sent } = await attachments();
-      let id = threadId;
+      let id = inThread;
       if (!id) {
         id = await startThread('New thread', current);
         if (!id) return;
