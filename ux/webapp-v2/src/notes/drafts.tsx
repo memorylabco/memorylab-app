@@ -44,6 +44,7 @@ export function saveText(
 type Entry = { key: string; userId: string; noteId: string; tab: string };
 
 const prefix = 'memorylab-draft/';
+export { prefix as draftPrefix };
 export const tab = crypto.randomUUID();
 const tabLock = (id: string) => `memorylab-tab/${id}`;
 export const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;

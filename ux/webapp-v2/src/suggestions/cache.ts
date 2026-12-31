@@ -7,6 +7,7 @@ export type CachedSuggestion = { hash: string; deckId: string | null };
 type Cache = Record<string, CachedSuggestion>;
 
 const prefix = 'memorylab-deck-suggestions/';
+export { prefix as suggestionPrefix };
 const keyOf = (userId: string) => `${prefix}${encodeURIComponent(userId)}`;
 
 // localStorage throws where site data is blocked, and every note is then asked about on each open.

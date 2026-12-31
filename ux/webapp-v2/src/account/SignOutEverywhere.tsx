@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { useStorage } from '../storage/StorageProvider';
-import { clearKeptOutsideStorage, clearLeftBehind } from './account';
-import { accountsLeft, markBack } from './left';
+import { clearLeaving, clearLeftBehind, leftOwnerOf } from './account';
+import { markBack } from './left';
 
 /**
  * Signs this tab out once any tab has removed the signed-in account's copy, as signing out there does, and clears what
@@ -17,24 +17,19 @@ export function SignOutEverywhere() {
   current.current = userId;
 
   useEffect(() => {
-    // An account can sign in again in another tab, and write there, before this one hears that it left. The app opens
-    // there only once storage has it back, so storage is asked before anything is cleared.
-    const signedOut = () => storage.read('signedOutAccounts');
-
+    // An account can sign in again in another tab, and write there, before this one hears that it left.
     const stopRemoved = storage.onRemoved(async (removed) => {
-      const gone = await signedOut().catch(() => [removed]);
-      if (!gone.includes(removed)) return;
-      clearKeptOutsideStorage(removed);
-      if (removed === current.current) services.firebase.signOut().catch(() => undefined);
+      const { isBack } = await clearLeaving(storage, removed);
+      if (isBack) markBack(removed);
+      else if (removed === current.current) services.firebase.signOut().catch(() => undefined);
     });
 
     // Safari shows one tab's writes to another late, so some can appear here after they were cleared.
     const onStorage = async ({ key, newValue }: StorageEvent) => {
-      const owner = newValue === null ? undefined : accountsLeft().find((each) => key?.split('/').includes(encodeURIComponent(each)));
+      const owner = key !== null && newValue !== null ? leftOwnerOf(key) : undefined;
       if (!owner) return;
-      const gone = await signedOut().catch(() => undefined);
-      if (gone?.includes(owner)) clearKeptOutsideStorage(owner);
-      else if (gone) markBack(owner);
+      const gone = await clearLeftBehind(storage);
+      if (gone && !gone.includes(owner)) markBack(owner);
     };
     window.addEventListener('storage', onStorage);
     return () => {
