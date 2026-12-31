@@ -260,6 +260,21 @@ describe('opening v2 after an account signed out', () => {
     await waitFor(() => expect(left(id)).toEqual([]));
   });
 
+  it.each([true, false])('clears what shows up before storage has said who left, once someone is signed in: %s', async (signedIn) => {
+    const { id, browser, firebase } = await leftBehind();
+    const elsewhere = hide(id);
+    if (signedIn) await firebase.signInWithCustomToken(firebase.issueCustomToken('bea@example.com'));
+    accountsLeft().forEach(markBack);
+    const answers = holdAnswers(browser);
+    open(answers.browser, firebase);
+    await waitFor(() => expect(answers.waiting()).toBeGreaterThan(0));
+
+    arriveLate(id, elsewhere);
+    while (answers.waiting() > 0) await answers.deliver();
+
+    expect(left(id)).toEqual([]);
+  });
+
   it('clears what it left, with someone else signed in, and keeps theirs', async () => {
     const { id, browser, firebase } = await leftBehind();
     const { id: bea } = await firebase.signInWithCustomToken(firebase.issueCustomToken('bea@example.com'));
