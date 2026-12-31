@@ -191,23 +191,29 @@ export async function restoreDrafts(storage: Storage, userId: string, noteId?: s
   return (await Promise.all(waits)).flat().find((adopted) => adopted !== undefined);
 }
 
-/** The drafts of a user's notes and pages, in any tab, whose text isn't stored even once every one that can be saved is. */
-export async function unsavedDrafts(storage: Storage, userId: string): Promise<{ id: string; draft: Draft }[]> {
+/** Tells, by the locks held now, whether another tab that wrote something is open, which alone can then save it. */
+export async function openElsewhere(): Promise<(owner: string, ownerClient: string | undefined) => boolean> {
+  const { held = [] } = (await locks?.query()) ?? {};
+  return (owner, ownerClient) => owner !== tab && isOpen(held, owner, ownerClient);
+}
+
+/** Each tab's drafts of a user's notes and pages whose text isn't stored, even once every one that can be saved is. */
+export async function unsavedDrafts(storage: Storage, userId: string): Promise<{ id: string; draft: Draft; elsewhere: boolean }[]> {
   const own = entries(userId).filter((entry) => entry.tab === tab);
   await Promise.all([restoreDrafts(storage, userId).catch(() => undefined), ...own.map((entry) => restore(storage, entry))]);
-  const left = new Map(entries(userId).flatMap(({ key, noteId }) => {
-    const draft = readDraft(key)?.draft;
-    return draft ? [[noteId, draft] as const] : [];
-  }));
-  const unsaved = await Promise.all(
-    [...left].map(async ([id, draft]) => {
+  const isElsewhere = await openElsewhere();
+  const left = await Promise.all(
+    entries(userId).map(async ({ key, noteId: id, tab: owner }) => {
+      const draft = readDraft(key)?.draft;
+      if (!draft) return [];
       // A tab still open can have saved its draft without having heard so.
       const stored = await storage.read('getDocument', userId, id).catch(() => undefined);
       const content = draft.page ? pageContentText(stored?.content) : stored?.content;
-      return stored && sameText({ title: textOf(stored.title), content: textOf(content) }, draft.text) ? [] : [{ id, draft }];
+      if (stored && sameText({ title: textOf(stored.title), content: textOf(content) }, draft.text)) return [];
+      return [{ id, draft, elsewhere: isElsewhere(owner, draft.client) }];
     }),
   );
-  return unsaved.flat();
+  return left.flat();
 }
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '');

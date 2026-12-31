@@ -118,15 +118,25 @@ export function SignOutButton({
 }
 
 const kinds: Record<Unsaved['kind'], (count: number) => string> = {
-  note: () => 'Your changes to the note',
-  page: () => 'Your changes to the page',
-  flashcard: () => 'A flashcard',
-  cloze: () => 'A cloze card',
+  note: (count) => (count === 1 ? 'Your changes to the note' : `${count} versions of the note`),
+  page: (count) => (count === 1 ? 'Your changes to the page' : `${count} versions of the page`),
+  flashcard: (count) => (count === 1 ? 'A flashcard' : `${count} flashcards`),
+  cloze: (count) => (count === 1 ? 'A cloze card' : `${count} cloze cards`),
   drafts: (count) => `${count} draft ${count === 1 ? 'note' : 'notes'}`,
   'study-ai': () => 'What you typed or asked there',
 };
 
-/** Names what only the user can save, each with a link to where they can. */
+const isElsewhere = (work: Unsaved) => work.kind !== 'study-ai' && work.elsewhere;
+
+function howToKeep(unsaved: Unsaved[], count: number) {
+  const them = count === 1 ? 'it' : 'them';
+  const start = `Signing out deletes ${them}. To keep ${them},`;
+  if (unsaved.every(isElsewhere)) return `${start} save ${them} in the tab ${count === 1 ? 'it’s' : 'they’re'} open in.`;
+  const open = unsaved.length === 1 ? `${start} open ${them} and save ${them}.` : `${start} open each one and save it.`;
+  return unsaved.some(isElsewhere) ? `${open} What’s in another tab can only be saved there.` : open;
+}
+
+/** Names what only the user can save, each with a link to where they can, unless that is another tab. */
 function NotSaved({
   unsaved,
   unsent,
@@ -143,21 +153,18 @@ function NotSaved({
   const navigate = useNavigate();
   const count = unsaved.reduce((sum, work) => sum + work.count, 0);
   const [first] = unsaved;
-  const only = unsaved.length === 1 && first?.kind !== 'study-ai' ? first : undefined;
+  const only = unsaved.length === 1 && first?.kind !== 'study-ai' && !first?.elsewhere ? first : undefined;
   return (
     <AlertDialog
       open
       wide
       onOpenChange={onClose}
       title={count === 1 ? '1 thing you wrote isn’t saved' : `${count} things you wrote aren’t saved`}
-      description={[
-        count === 1
-          ? 'Signing out deletes it. To keep it, open it and save it.'
-          : `Signing out deletes them. To keep them, open ${unsaved.length === 1 ? 'them' : 'each one'} and save ${unsaved.length === 1 ? 'them' : 'it'}.`,
-        unsent > 0 && `${edits(unsent)} ${unsent === 1 ? 'hasn’t' : 'haven’t'} reached your account yet either.`,
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      description={
+        unsent > 0
+          ? `${howToKeep(unsaved, count)} ${edits(unsent)} ${unsent === 1 ? 'hasn’t' : 'haven’t'} reached your account yet either.`
+          : howToKeep(unsaved, count)
+      }
       actions={
         <>
           <AlertDialogClose>Cancel</AlertDialogClose>
@@ -173,10 +180,19 @@ function NotSaved({
       }
     >
       <ul className="ml-unsaved">
-        {unsaved.map((work) => (
-          <li key={work.kind === 'study-ai' ? work.kind : `${work.kind}/${work.id}`}>
-            {work.kind === 'study-ai' ? <strong>Study AI</strong> : <Link to={work.path}>{work.title}</Link>}
-            <span>{kinds[work.kind](work.count)}</span>
+        {unsaved.map((work, at) => (
+          <li key={at}>
+            {work.kind === 'study-ai' ? (
+              <strong>Study AI</strong>
+            ) : work.elsewhere ? (
+              <strong>{work.title}</strong>
+            ) : (
+              <Link to={work.path}>{work.title}</Link>
+            )}
+            <span>
+              {kinds[work.kind](work.count)}
+              {isElsewhere(work) && ', in another tab'}
+            </span>
           </li>
         ))}
       </ul>
