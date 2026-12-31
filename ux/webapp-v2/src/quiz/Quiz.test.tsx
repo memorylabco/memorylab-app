@@ -464,6 +464,7 @@ describe('the keyboard', () => {
     ai.reply(COMPLETION, writing.reply);
     await user.click(await screen.findByRole('button', { name: 'Quiz me' }));
     await within(await screen.findByRole('dialog')).findByText(/^Writing questions/);
+    await waitFor(() => expect(quiz()).toContainElement(document.activeElement as HTMLElement));
 
     await user.keyboard('{Enter}');
     writing.release();
