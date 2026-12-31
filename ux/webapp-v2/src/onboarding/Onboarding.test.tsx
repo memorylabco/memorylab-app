@@ -357,7 +357,27 @@ test('“I’ll add decks later” completes onboarding without making any', asy
   expect(documentsToPush(browser.db, browser.ada).filter((doc) => doc.contentType === 'deck')).toEqual([]);
 });
 
-test('stays on the step, saying so, when its choice can’t be saved, and makes each deck once on trying again', async () => {
+test('stays on the step, saying so, when its choice can’t be saved', async () => {
+  const user = userEvent.setup();
+  const browser = newBrowser();
+  browser.pull(notes(browser.ada, 1));
+  browser.open();
+  await heading(whatsNew);
+  await user.click(button('Continue'));
+  await heading(mode);
+  await user.click(screen.getByRole('radio', { name: 'Copilot' }));
+  browser.refuseNext('changeAiMode');
+
+  await user.click(button('Continue'));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save your choice. Try again.');
+  expect(screen.getByRole('heading', { name: mode })).toBeInTheDocument();
+  await user.click(button('Continue'));
+  await findApp();
+  expect(settings(browser.db, browser.ada)).toMatchObject({ aiMode: 'copilot', onboardingCompleted: true });
+});
+
+test('once its decks are made but setup can’t finish, keeps the subjects picked and only tries finishing again', async () => {
   const browser = newBrowser();
   const user = await openDecks(browser);
   await user.click(button('Biology'));
@@ -365,11 +385,34 @@ test('stays on the step, saying so, when its choice can’t be saved, and makes 
 
   await user.click(button('Create 1 deck'));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save your choice. Try again.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t finish setup. Try again.');
   expect(queryApp()).not.toBeInTheDocument();
+  expect(button('Law')).toBeDisabled();
+  expect(button('Biology')).toBeDisabled();
+  expect(screen.getByRole('textbox', { name: 'Add a subject' })).toBeDisabled();
+  expect(button('I’ll add decks later')).toBeDisabled();
   await user.click(button('Create 1 deck'));
   await findApp();
   await waitFor(() => expect(sidebarDecks()).toEqual(['Biology']));
+});
+
+test('closes, keeping what was saved, once another tab completes it', async () => {
+  const user = userEvent.setup();
+  const browser = newBrowser();
+  browser.pull(notes(browser.ada, 1));
+  const first = browser.open('/notes');
+  const second = browser.open('/notes');
+  for (const tab of [first, second]) {
+    await user.click(await within(tab.container).findByRole('button', { name: 'Continue' }));
+    await within(tab.container).findByRole('heading', { name: mode });
+  }
+
+  await user.click(within(first.container).getByRole('radio', { name: 'Copilot' }));
+  await user.click(within(first.container).getByRole('button', { name: 'Continue' }));
+
+  await waitFor(() => expect(within(second.container).queryByRole('heading', { name: mode })).not.toBeInTheDocument());
+  expect(within(second.container).getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+  expect(settings(browser.db, browser.ada)).toMatchObject({ aiMode: 'copilot', onboardingCompleted: true });
 });
 
 test('opens v2 without onboarding where the browser can’t read storage', async () => {
