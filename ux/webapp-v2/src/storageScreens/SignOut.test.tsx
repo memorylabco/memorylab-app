@@ -336,6 +336,7 @@ test('what was typed in Study AI is named before signing out', async () => {
 
   await warned('1 thing you wrote isn’t saved');
   expect(rows()).toEqual(['Study AIWhat you typed or asked there']);
+  expect(warning()).toHaveTextContent('Signing out deletes it. To keep it, go back to Study AI.');
 });
 
 test('several things not saved are each listed with a link, beside the edits not yet sent', async () => {

@@ -131,6 +131,7 @@ const isElsewhere = (work: Unsaved) => work.kind !== 'study-ai' && work.elsewher
 function howToKeep(unsaved: Unsaved[], count: number) {
   const them = count === 1 ? 'it' : 'them';
   const start = `Signing out deletes ${them}. To keep ${them},`;
+  if (unsaved.every((work) => work.kind === 'study-ai')) return `${start} go back to Study AI.`;
   if (unsaved.every(isElsewhere)) return `${start} save ${them} in the tab ${count === 1 ? 'it’s' : 'they’re'} open in.`;
   const open = unsaved.length === 1 ? `${start} open ${them} and save ${them}.` : `${start} open each one and save it.`;
   return unsaved.some(isElsewhere) ? `${open} What’s in another tab can only be saved there.` : open;
