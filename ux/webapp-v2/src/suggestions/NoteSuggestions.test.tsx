@@ -8,6 +8,7 @@ import { putCaretAtEnd } from '../test/caret';
 import { fakeAi, type Model } from './test/fakeCaptureSuggest';
 
 type User = ReturnType<typeof userEvent.setup>;
+type App = ReturnType<typeof revisionApp>;
 
 // Typing runs on faked timers, so a test says how long the user stops for.
 const typingGap = 400;
@@ -455,6 +456,166 @@ describe('a new note under Autopilot', () => {
     await pause(aPause);
 
     await waitFor(() => expect(app.stored(id())).toMatchObject({ topicId: genetics, tags: ['membranes', 'energy'] }));
+  });
+});
+
+describe('a new note you leave before it is filed', () => {
+  const autopilot = (model: Model = {}) => seed(model, () => true, 'autopilot');
+  const leave = async (user: User) => {
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    await screen.findByRole('region', { name: 'Your notes' });
+  };
+  const more = ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast';
+
+  it('is filed and tagged under Autopilot, though you left straight after the last key', async () => {
+    const user = setup();
+    const { app, ai, cells, newNote } = autopilot();
+    const { id } = newNote();
+    await writeNote(user);
+    await waitFor(() => expect(id()).not.toBe('new'));
+    const noteId = id();
+
+    await leave(user);
+
+    await waitFor(() => expect(app.stored(noteId)).toMatchObject({ topicId: cells, tags: ['membranes', 'energy'] }));
+    expect(ai.sent).toHaveLength(1);
+    expect(ai.sent[0]).toMatchObject({ noteId, title: 'Mitochondria', content: 'Mitochondria have two membranes and cristae.' });
+    expect(app.stored(noteId)?.content).toBe('Mitochondria have two membranes and cristae.');
+  });
+
+  it('is filed by the reply already on its way as you left, without asking again', async () => {
+    const user = setup();
+    const { app, ai, cells, newNote } = autopilot();
+    const release = ai.hold();
+    const { id } = newNote();
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(ai.sent).toHaveLength(1));
+    const noteId = id();
+
+    await leave(user);
+    release();
+
+    await waitFor(() => expect(app.stored(noteId)).toMatchObject({ topicId: cells, tags: ['membranes', 'energy'] }));
+    expect(ai.sent).toHaveLength(1);
+  });
+
+  it('is not filed or asked about under Copilot', async () => {
+    const user = setup();
+    const { app, ai, newNote } = seed();
+    const { id } = newNote();
+    await writeNote(user);
+    await waitFor(() => expect(id()).not.toBe('new'));
+    const noteId = id();
+
+    await leave(user);
+    await pause(aPause);
+
+    expect(ai.sent).toEqual([]);
+    expect(app.stored(noteId)).toMatchObject({ topicId: null, tags: [] });
+  });
+
+  it('is asked about no more once it has been filed', async () => {
+    const user = setup();
+    const { app, ai, cells, newNote } = autopilot();
+    const { id } = newNote();
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(app.stored(id())?.topicId).toBe(cells));
+
+    await leave(user);
+    await pause(aPause);
+
+    expect(ai.sent).toHaveLength(1);
+  });
+
+  it('keeps the deck you picked, here Ungrouped, and leaves off a tag you removed', async () => {
+    const user = setup();
+    const { app, ai, cells, newNote } = autopilot({ tags: ({ content }) => (content.includes('light') ? ['membranes', 'organelles'] : ['membranes']) });
+    const { id } = newNote();
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(app.stored(id())).toMatchObject({ topicId: cells, tags: ['membranes'] }));
+    const panel = await details();
+    await user.click(within(panel).getByRole('button', { name: 'Remove tag membranes' }));
+    await user.click(within(panel).getByRole('button', { name: 'Deck: Cell Biology' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Deck' })).getByRole('option', { name: 'Ungrouped' }));
+    await waitFor(() => expect(app.stored(id())).toMatchObject({ topicId: null, tags: [] }));
+    const noteId = id();
+
+    await typeInNote(user, more);
+    await leave(user);
+
+    await waitFor(() => expect(app.stored(noteId)?.tags).toEqual(['organelles']));
+    expect(ai.sent).toHaveLength(2);
+    expect(app.stored(noteId)?.topicId).toBeNull();
+  }, 15_000);
+
+  it.each([
+    ['moved to another deck', (app: App, id: string, genetics: string) => app.storage.write('moveNotes', app.userId, [id], genetics)],
+    ['archived', (app: App, id: string) => app.storage.write('archiveNote', app.userId, id)],
+    ['rewritten', (app: App, id: string) => app.storage.write('updateDocument', app.userId, id, { content: more })],
+    ['put under Copilot', (app: App) => app.storage.write('changeAiMode', app.userId, 'copilot')],
+  ])('keeps its deck when it was %s before the reply came', async (_what, change) => {
+    const user = setup();
+    const { app, ai, genetics, newNote } = autopilot({ tags: () => [] });
+    const release = ai.hold();
+    const { id } = newNote();
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(ai.sent).toHaveLength(1));
+    const noteId = id();
+    await leave(user);
+    await act(async () => void (await change(app, noteId, genetics)));
+    const before = app.stored(noteId);
+
+    release();
+    await pause(aPause);
+
+    expect(app.stored(noteId)).toEqual(before);
+  });
+
+  it('is not sent once you have deleted it', async () => {
+    const user = setup();
+    const { app, ai, newNote } = autopilot();
+    const { id } = newNote();
+    await writeNote(user);
+    await waitFor(() => expect(id()).not.toBe('new'));
+    await act(async () => void (await app.storage.write('deleteDocument', app.userId, id())));
+
+    await leave(user);
+    await pause(aPause);
+
+    expect(ai.sent).toEqual([]);
+  });
+
+  it('is not sent when the browser was offline while you wrote it', async () => {
+    const user = setup();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { ai, newNote } = autopilot();
+    newNote();
+    await writeNote(user);
+
+    await leave(user);
+    await pause(aPause);
+
+    expect(ai.sent).toEqual([]);
+  });
+
+  it('stays ungrouped when the AI fails', async () => {
+    const user = setup();
+    const { app, ai, newNote } = autopilot();
+    ai.fail = 502;
+    const { id } = newNote();
+    await writeNote(user);
+    await waitFor(() => expect(id()).not.toBe('new'));
+    const noteId = id();
+
+    await leave(user);
+    await waitFor(() => expect(ai.sent).toHaveLength(1));
+    await pause(aPause);
+
+    expect(app.stored(noteId)).toMatchObject({ topicId: null, tags: [] });
   });
 });
 
