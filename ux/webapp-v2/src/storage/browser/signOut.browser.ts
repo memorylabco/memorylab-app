@@ -343,3 +343,38 @@ test('a tab left open since signing out leaves alone what the account writes onc
   expect(await b.drafts()).toHaveLength(1);
   expect(await a.drafts()).toHaveLength(1);
 });
+
+test('a version of a note in conflict stops Sign out, which leads back to it, and once it is kept and sent signs out', async ({ api, tabs }, testInfo) => {
+  const a = await signedIn(tabs, '/notes/n1');
+  await a.write('createNote', 'alice', 'n1', verbs);
+  await expect(a.editor).toHaveText('ser');
+  const b = await tabs.openApp('/notes/n1', { hidden: true, token: 'token-b' });
+  await expect(b.editor).toHaveText('ser');
+  // b's save waits in its worker until a's edit is stored.
+  await b.test('freeze');
+  await typeAtEnd(b, ' o estar');
+  await typeAtEnd(a, ' y haber');
+  await expect(a.status).toHaveText('Saved');
+  await b.test('thaw');
+  await expect(b.page.getByRole('alert')).toContainText('This note was changed somewhere else while you were editing it.');
+  await expect.poll(() => b.unsent()).toBe(0);
+  const settings = async () => {
+    await b.page.getByRole('link', { name: 'Profile and settings' }).click();
+    await b.page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  };
+
+  await settings();
+
+  const warning = b.page.getByRole('alertdialog', { name: '1 thing you wrote isn’t saved' });
+  await expect(warning.getByRole('listitem')).toHaveText(['VerbsYour changes to the note']);
+  await b.page.screenshot({ path: testInfo.outputPath('sign-out-unsaved.png') });
+  await warning.getByRole('button', { name: 'Go to the note' }).click();
+  await expect(b.editor).toHaveText('ser o estar');
+  await b.page.getByRole('button', { name: 'Keep my version' }).click();
+  await expect.poll(() => api.server.get('n1')?.content).toBe('ser o estar');
+  await expect.poll(() => b.unsent()).toBe(0);
+  await settings();
+
+  await expect.poll(() => b.path()).toBe('/login');
+  expect(await b.drafts()).toEqual([]);
+});
