@@ -357,6 +357,23 @@ describe('tables, formulas and lists in an answer', () => {
     expect(cells().slice(1).map((row) => row[1]!.querySelector('annotation')!.textContent)).toEqual(['|E_d| > 1', 'P(A|B)']);
   });
 
+  it('keeps a formula holding a bar in its cell in a table without outer bars, after code in its row too', async () => {
+    const answer = await answered('A | B | C\n---|---|---\n$|E_d|>1$ | elastic | `a` $|x|$');
+
+    await waitFor(() => expect(within(answer).getAllByRole('math')).toHaveLength(2));
+    const [first, second, third] = within(answer).getAllByRole('cell');
+    expect(first!.querySelector('annotation')).toHaveTextContent('|E_d|>1');
+    expect(second).toHaveTextContent(/^elastic$/);
+    expect(third!.querySelector('annotation')).toHaveTextContent('|x|');
+  });
+
+  it('shows an indented code block as written, and still cuts web addresses from a nested list', async () => {
+    const answer = await answered('Type:\n\n    [[red|x]] and https://test.test\n\n1. Read\n    - See https://example.com/x first');
+
+    expect(within(answer).getByRole('code')).toHaveTextContent('[[red|x]] and https://test.test');
+    expect(answer).not.toHaveTextContent('example.com');
+  });
+
   it('leaves the formulas in the note beside it as the text its editor holds', async () => {
     openApp('/notes/force', (db, userId) => {
       createNote(db, userId, 'force', { title: 'Force', content: 'Force is $F_1$ here.\n\n$$ F = ma $$', tags: [], topicId: null });
@@ -392,6 +409,21 @@ describe('tables, formulas and lists in an answer', () => {
     const [steps, points] = within(answer).getAllByRole('list');
     expect([...steps!.children].map((item) => item.firstChild!.textContent)).toEqual(['Heat\nWarm the pan.', 'Fry']);
     expect(within(points!).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Oil first', 'Then eggs']);
+  });
+
+  it.each([
+    ['Compare $x = \\frac{1}', 'Compare'],
+    ['It cost $5 or $10, and $x_1', 'It cost $5 or $10, and'],
+    ['It cost $5 at first', 'It cost $5 at first'],
+  ])('holds back a formula begun with one dollar sign while it is written, and not money: %s', async (written, shown) => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, generatingReply(written));
+    await ask(user, 'Compare them');
+
+    const text = await within(panel()).findByText(/^(Compare|It cost)/, { selector: '.study-ai-reply *' });
+    expect(text.textContent!.trim()).toBe(shown);
   });
 
   it('reads the same while it is being written, holding back a formula or a table not yet begun in full', async () => {

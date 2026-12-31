@@ -128,3 +128,34 @@ test('a table wider than the panel scrolls inside it and takes focus, and a form
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
 });
+
+test('a formula in a sentence wider than the panel scrolls by itself, and a short one sits on its line', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const tab = await tabs.openApp('/', { token: TOKEN });
+  await tab.holds();
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  const panel = tab.page.getByRole('complementary', { name: 'Study AI' });
+  const box = panel.getByRole('textbox', { name: 'Ask Study AI' });
+  await expect(box).toBeEnabled({ timeout: 15_000 });
+  const sum = Array.from({ length: 50 }, () => 'a').join(' + ');
+  ai.reply(`Take $x$ first.\n\nThen $${sum} + b$ and $\\frac{${sum}}{2}$ follow.`);
+  await box.fill('Add them');
+  await panel.getByRole('button', { name: 'Send' }).click();
+
+  await expect(panel.locator('.katex-html')).toHaveCount(3, { timeout: 15_000 });
+  const body = await panel.locator('.study-ai-body').evaluate((element) => [element.scrollWidth, element.clientWidth]);
+  expect(body[0]).toBe(body[1]);
+  const layout = await panel.evaluate((element) => {
+    const [short] = element.querySelectorAll('.formula-inline');
+    const line = document.createRange();
+    line.selectNodeContents(short!.parentElement!.firstChild!);
+    return {
+      wide: [...element.querySelectorAll('.formula-inline')].map((formula) => formula.getAttribute('tabindex')),
+      apart: Math.abs(line.getBoundingClientRect().bottom - short!.getBoundingClientRect().bottom),
+    };
+  });
+  expect(layout.wide[0]).toBeNull();
+  expect(layout.wide[2]).toBe('0');
+  expect(layout.apart).toBeLessThan(6);
+});
