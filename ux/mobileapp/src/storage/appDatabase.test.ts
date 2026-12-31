@@ -53,3 +53,20 @@ test("a build pointed back at production has production's notes and unsent edits
   expect(getDocument(db, 'u-and-back', 'written on staging')).toBeUndefined();
   expect(pushIds(db, 'u-and-back')).toEqual(['unsent on production']);
 });
+
+test('two content APIs on one host keep their notes apart', async () => {
+  note(await launch('http://192.168.1.5:7072/api'), 'u-one-host', 'on the first');
+
+  const db = await launch('http://192.168.1.5:7072/rehearsal/api');
+
+  expect(getDocument(db, 'u-one-host', 'on the first')).toBeUndefined();
+  expect(pushIds(db, 'u-one-host')).toEqual([]);
+});
+
+test("a path below production's host is a content API of its own", async () => {
+  note(await launch(production), 'u-below', 'unsent on production');
+
+  const db = await launch('https://sync.memorylab.co/rehearsal/api');
+
+  expect(pushIds(db, 'u-below')).toEqual([]);
+});
