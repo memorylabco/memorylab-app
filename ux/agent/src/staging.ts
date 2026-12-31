@@ -28,6 +28,13 @@ function written(doc: ContentDocument | undefined, { name, args }: StagedWrite):
 export function stagingStorage(storage: AgentStorage) {
   let batch: StagedWrite[] | null = null;
 
+  // Such a document's id changes when the batch is made for real, so it is marked as only proposed.
+  const madeIn = (writes: StagedWrite[], contentType: string) =>
+    writes.flatMap((write) => {
+      const doc = write.name === 'createDocument' ? written(undefined, write) : undefined;
+      return doc?.contentType === contentType ? [{ ...doc, proposed: true }] : [];
+    });
+
   async function staged(writes: StagedWrite[], userId: string, id: string) {
     const own = writes.filter((write) => stagedDocumentId(write) === id);
     const created = own[0] && (own[0].name === 'createNote' || own[0].name === 'createDocument');
@@ -39,7 +46,8 @@ export function stagingStorage(storage: AgentStorage) {
   const tools: AgentStorage = {
     read: (async (name: string, ...args: unknown[]) => {
       if (batch && name === 'getDocument') return staged(batch, args[0] as string, args[1] as string);
-      return (storage.read as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args);
+      const stored = await (storage.read as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args);
+      return batch && name === 'decks' ? [...(stored as ContentDocument[]), ...madeIn(batch, 'deck')] : stored;
     }) as AgentStorage['read'],
     write: (async (name: string, ...args: unknown[]) => {
       if (!batch) return (storage.write as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args);

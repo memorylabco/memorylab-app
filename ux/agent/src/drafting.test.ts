@@ -19,7 +19,7 @@ const STREAM = '/ai/completion/stream';
 const drafter = () => createStudyAgent(context, { drafting: true });
 
 let calls = 0;
-const draftCall = (args: Record<string, unknown>) => ({ id: `call_${++calls}`, name: 'draft_note', arguments: JSON.stringify(args) });
+const draftCall = (args: Record<string, unknown>) => ({ id: `call_${++calls}`, name: 'draft_note', arguments: JSON.stringify({ deckId: null, ...args }) });
 
 const ubiquitous = {
   title: 'Ubiquitous',

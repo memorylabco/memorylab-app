@@ -96,7 +96,8 @@ export function readTools(context: AgentContext) {
     'get_topics',
     "Get all topics in the user's knowledge base. " +
       'Returns id, title, and description for each topic. ' +
-      'Use this to find a topic by name, understand what subjects exist, or get a topic id for get_decks.',
+      'Use this to find a topic by name or understand what subjects exist. ' +
+      'To find a deck, use get_decks: a deck can be in no topic.',
     { type: 'object', properties: {} },
     async () => {
       const topics = await storage.read('topics', user());
@@ -105,24 +106,28 @@ export function readTools(context: AgentContext) {
     },
   );
 
-  const getDecks = defineTool<{ topicId?: string }>(
+  // Never one topic's decks alone: given those, the model takes a deck in another topic, or in none, as not there.
+  const getDecks = defineTool<Record<string, never>>(
     'get_decks',
-    "List decks in the user's knowledge base. " +
-      "Pass topicId to scope to a specific topic's decks. " +
-      "Use this to find a deck by name before moving notes, or to understand a topic's structure.",
-    { type: 'object', properties: { topicId: string("Filter to decks belonging to this topic id") } },
-    async ({ topicId }) => {
-      const found = topicId
-        ? await storage.read('decksByTopic', user(), topicId)
-        : [...(await storage.read('decks', user())), ...(await storage.read('archivedDecks', user()))];
+    "List every deck in the user's knowledge base, with the topic each is in. A deck can be in no topic. " +
+      "Use this to find a deck by name before filing or moving notes, or to see a topic's decks.",
+    { type: 'object', properties: {} },
+    async () => {
+      const found = [...(await storage.read('decks', user())), ...(await storage.read('archivedDecks', user()))];
       if (!found.length) return 'No decks found.';
+      const topics = new Map((await storage.read('topics', user())).map((topic) => [topic.id, topic.title]));
       return JSON.stringify(
-        found.map((doc) => ({
-          id: doc.id,
-          title: doc.title,
-          description: doc.description ?? null,
-          topicId: doc.topicId ?? null,
-        })),
+        found.map((doc) => {
+          const topicId = topics.has(doc.topicId) ? doc.topicId : null;
+          return {
+            id: doc.id,
+            title: doc.title,
+            description: doc.description ?? null,
+            topicId,
+            topic: topicId === null ? null : topics.get(topicId),
+            ...(doc.isArchived === true ? { archived: true } : {}),
+          };
+        }),
       );
     },
   );

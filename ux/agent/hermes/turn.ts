@@ -97,7 +97,7 @@ async function turn() {
             {
               id: 'call_2',
               name: 'create_note',
-              arguments: JSON.stringify({ title: 'Mitochondria', content: 'Make ATP for the cell.', deckId: 'deck-1' }),
+              arguments: JSON.stringify({ title: 'Mitochondria', content: 'Make ATP for the cell.', deckId: 'deck-1', deckTitle: null }),
             },
           ],
         },

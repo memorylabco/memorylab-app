@@ -49,17 +49,26 @@ describe('getTopics', () => {
 });
 
 describe('getDecks', () => {
-  it("lists the user's decks, archived ones too, or only a topic's", async () => {
+  it("lists every deck of the user's, archived ones and those in no topic too, with the topic each is in", async () => {
     const topic = seed({ contentType: 'topic', title: 'Cloud' });
     const inTopic = seedDeck('Azure', { topicId: topic });
     const archived = seedDeck('Old', { isArchived: true });
+    const loose = seedDeck('Biology');
+    const orphan = seedDeck('Orphan', { topicId: 'deleted-topic' });
     createDocument(db, { id: 'd3', userId: 'someone-else', contentType: 'deck', title: 'Theirs', topicId: topic });
 
-    const all = JSON.parse(await invoke('get_decks', {}));
-    const ofTopic = JSON.parse(await invoke('get_decks', { topicId: topic }));
+    const decks = JSON.parse(await invoke('get_decks', {})) as { id: string }[];
 
-    expect(all.map((deck: { id: string }) => deck.id).sort()).toEqual([inTopic, archived].sort());
-    expect(ofTopic).toEqual([{ id: inTopic, title: 'Azure', description: null, topicId: topic }]);
+    const of = (id: string) => decks.find((deck) => deck.id === id);
+    expect(decks).toHaveLength(4);
+    expect(of(inTopic)).toEqual({ id: inTopic, title: 'Azure', description: null, topicId: topic, topic: 'Cloud' });
+    expect(of(loose)).toEqual({ id: loose, title: 'Biology', description: null, topicId: null, topic: null });
+    expect(of(archived)).toMatchObject({ topic: null, archived: true });
+    expect(of(orphan)).toMatchObject({ topicId: null, topic: null });
+  });
+
+  it("can't be asked for one topic's decks, as that would leave out those in no topic", async () => {
+    await expect(invoke('get_decks', { topicId: 'any' })).rejects.toThrow('topicId');
   });
 });
 
@@ -580,7 +589,7 @@ describe('a question left without an answer', () => {
     };
     const closed = createStudyAgent({ ...context, storage: closing });
     const threadId = await startThread();
-    reply(STREAM, callTool('create_note', { title: 'Spindles', content: 'Bursts in N2.' }));
+    reply(STREAM, callTool('create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null, deckTitle: null }));
     let review: InterruptPayload | undefined;
     await closed.sendMessage('Add spindles', threadId, { onInterrupt: (payload) => (review = payload) });
     await closed.resume(threadId, { approvedActions: (review!.value as OperationPlan).actions }).catch(() => {});
@@ -989,7 +998,9 @@ describe('threads', () => {
 
     expect(ours.type).toBe(theirs.type);
     expect(ours.value.v).toBe(theirs.value.v);
-    expect(Object.keys(ours.value.channel_values).sort()).toEqual(Object.keys(theirs.value.channel_values).sort());
+    // The extension's LangGraph reads the channels it knows by name, and leaves out this one.
+    const { pendingReview: _pendingReview, ...known } = ours.value.channel_values;
+    expect(Object.keys(known).sort()).toEqual(Object.keys(theirs.value.channel_values).sort());
     // The extension's LangGraph reads a task channel only as its seen ids and its values.
     expect(ours.value.channel_values.__pregel_tasks).toEqual(theirs.value.channel_values.__pregel_tasks);
     expect(ours.value.channel_values.messages[0]).toMatchObject({

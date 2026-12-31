@@ -75,6 +75,35 @@ describe('createDeck', () => {
   });
 });
 
+describe('a new deck with the name of one the user has', () => {
+  it.each([
+    ['in no topic', {}],
+    ['archived', { isArchived: true }],
+  ])('is not put to the user, and the model is given the deck they have (%s)', async (_, fields) => {
+    const topicId = seedTopic('Science');
+    const id = seedDeck('Tides and the Moon', fields);
+    const threadId = await startThread();
+    reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_1', name: 'create_deck', arguments: JSON.stringify({ title: 'tides and the moon ', topicId }) }] }));
+    reply('/ai/completion/stream', streamReply({ content: 'You have that deck.' }));
+    let review: InterruptPayload | undefined;
+
+    await agent.sendMessage('File it in Tides and the Moon', threadId, { onInterrupt: (payload) => (review = payload) });
+
+    expect(review).toBeUndefined();
+    expect(documentsOfUser('deck')).toHaveLength(1);
+    expect(ai.sent[1]!.body.messages.at(-1)).toMatchObject({ role: 'tool', content: expect.stringContaining(`id="${id}"`) });
+  });
+
+  it('is put to the user when they asked for a second', async () => {
+    const topicId = seedTopic('Science');
+    seedDeck('Biology');
+
+    const review = await proposal(await startThread(), 'create_deck', { title: 'Biology', topicId, second: true });
+
+    expect(actionsOf(review)[0]!.payload).toMatchObject({ title: 'Biology', topicTitle: 'Science' });
+  });
+});
+
 describe("an approved new deck whose topic isn't one of the user's", () => {
   it.each([
     ['a missing topic', () => 'missing-topic'],
@@ -119,7 +148,7 @@ describe('createNote', () => {
   it('stores the note with its fields, owned by the current user', async () => {
     const deckId = seedDeck('Azure');
     const { id } = JSON.parse(
-      await invoke('create_note', { title: 'Azure VMs', content: 'Virtual machines in Azure.', deckId, tags: ['azure', 'compute'] }),
+      await invoke('create_note', { title: 'Azure VMs', content: 'Virtual machines in Azure.', deckId, deckTitle: null, tags: ['azure', 'compute'] }),
     );
 
     expect(getDocument(db, userId!, id)).toMatchObject({
@@ -133,8 +162,8 @@ describe('createNote', () => {
     });
   });
 
-  it('files the note under no deck and with no tags when they are omitted', async () => {
-    const { id } = JSON.parse(await invoke('create_note', { title: 'Bare Note', content: 'Content.' }));
+  it('files the note under no deck when given null, and with no tags when they are omitted', async () => {
+    const { id } = JSON.parse(await invoke('create_note', { title: 'Bare Note', content: 'Content.', deckId: null, deckTitle: null }));
 
     expect(getDocument(db, userId!, id)).toMatchObject({ topicId: null, tags: [] });
   });
@@ -143,7 +172,7 @@ describe('createNote', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-03-01T09:00:00.000Z'));
 
-    const { id } = JSON.parse(await invoke('create_note', { title: 'Due', content: 'Content.' }));
+    const { id } = JSON.parse(await invoke('create_note', { title: 'Due', content: 'Content.', deckId: null, deckTitle: null }));
 
     expect(getDocument(db, userId!, id)?.reviewData.nextReviewDate).toBe('2026-03-02T09:00:00.000Z');
   });
@@ -151,7 +180,7 @@ describe('createNote', () => {
   it('creates nothing when no one is signed in', async () => {
     signIn(null);
 
-    await expect(invoke('create_note', { title: 'Orphan', content: 'Content.' })).rejects.toThrow('No one is signed in');
+    await expect(invoke('create_note', { title: 'Orphan', content: 'Content.', deckId: null, deckTitle: null })).rejects.toThrow('No one is signed in');
   });
 
   it('refuses arguments its schema does not allow', async () => {
@@ -161,7 +190,7 @@ describe('createNote', () => {
 
 describe('create_note through the approval step', () => {
   const propose = (threadId: string) =>
-    proposal(threadId, 'create_note', { title: 'Original Title', content: 'Original content.', tags: ['original-tag'] });
+    proposal(threadId, 'create_note', { title: 'Original Title', content: 'Original content.', deckId: null, deckTitle: null, tags: ['original-tag'] });
 
   it('writes nothing while the review is waiting for the user', async () => {
     const review = await propose(await startThread());
@@ -227,9 +256,8 @@ describe('updateNote', () => {
     const id = seedNote({ title: 'Old', content: 'Old content.' });
     const otherId = seedNote({ title: 'Other', content: 'Other content.' });
 
-    const result = await invoke('update_note', { id, title: 'New Title', content: 'New content.' });
+    await invoke('update_note', { id, title: 'New Title', content: 'New content.' });
 
-    expect(result).toBe('Note updated.');
     expect(stored(id)).toMatchObject({ title: 'New Title', content: 'New content.' });
     expect(stored(otherId)).toMatchObject({ title: 'Other', content: 'Other content.' });
   });
@@ -279,9 +307,8 @@ describe('archiveNote', () => {
     const id = seedNote({ title: 'Archive me' });
     const keptId = seedNote({ title: 'Keep me' });
 
-    const result = await invoke('archive_note', { id, title: 'Archive me' });
+    await invoke('archive_note', { id, title: 'Archive me' });
 
-    expect(result).toBe('Note archived.');
     expect(stored(id)?.isArchived).toBe(true);
     const found = JSON.parse(await invoke('search_notes', {}));
     expect(found.map((n: { id: string }) => n.id)).toEqual([keptId]);
@@ -314,9 +341,8 @@ describe('deleteNote', () => {
     const id = seedNote({ title: 'Delete me' });
     const keptId = seedNote({ title: 'Keep me' });
 
-    const result = await invoke('delete_note', { id, title: 'Delete me' });
+    await invoke('delete_note', { id, title: 'Delete me' });
 
-    expect(result).toBe('Note deleted.');
     expect(getDocument(db, userId!, id)).toBeUndefined();
     expect(stored(id)?._deleted).toBe(true);
     const found = JSON.parse(await invoke('search_notes', {}));
@@ -352,7 +378,7 @@ describe('moveNote', () => {
 
     const result = await invoke('move_note', { noteIds: [id], deckId });
 
-    expect(JSON.parse(result)).toEqual({ moved: 1, skipped: 0 });
+    expect(JSON.parse(result)).toMatchObject({ moved: 1 });
     expect(stored(id)?.topicId).toBe(deckId);
   });
 
@@ -364,7 +390,7 @@ describe('moveNote', () => {
 
     const result = await invoke('move_note', { noteIds: [theirId], deckId });
 
-    expect(JSON.parse(result)).toEqual({ moved: 0, skipped: 1 });
+    expect(JSON.parse(result)).toMatchObject({ moved: 0 });
     expect(stored(theirId)?.topicId).toBe(theirDeckId);
   });
 
@@ -384,7 +410,7 @@ describe('bulkUpdateNotes', () => {
 
     const result = await invoke('bulk_update_notes', { noteIds: [id], addTags: ['cloud'], isArchived: true });
 
-    expect(JSON.parse(result)).toEqual({ updated: 1, skipped: 0 });
+    expect(JSON.parse(result)).toMatchObject({ updated: 1 });
     expect(stored(id)).toMatchObject({ tags: ['azure', 'cloud'], isArchived: true });
   });
 
@@ -393,7 +419,7 @@ describe('bulkUpdateNotes', () => {
 
     const result = await invoke('bulk_update_notes', { noteIds: [id], addTags: ['azure'], isArchived: true });
 
-    expect(JSON.parse(result)).toEqual({ updated: 0, skipped: 1 });
+    expect(JSON.parse(result)).toMatchObject({ updated: 0 });
   });
 
   it("skips another user's note and leaves it unchanged", async () => {
@@ -401,7 +427,7 @@ describe('bulkUpdateNotes', () => {
 
     const result = await invoke('bulk_update_notes', { noteIds: [id], addTags: ['hijacked'], isArchived: true });
 
-    expect(JSON.parse(result)).toEqual({ updated: 0, skipped: 1 });
+    expect(JSON.parse(result)).toMatchObject({ updated: 0 });
     expectUntouched(id);
     expect(stored(id)?.tags).toEqual([]);
   });
@@ -436,13 +462,13 @@ describe("a review day's id given to a note tool", () => {
   it('move_note skips it', async () => {
     const deckId = seedDeck('Mine');
 
-    expect(JSON.parse(await invoke('move_note', { noteIds: [id], deckId }))).toEqual({ moved: 0, skipped: 1 });
+    expect(JSON.parse(await invoke('move_note', { noteIds: [id], deckId }))).toMatchObject({ moved: 0 });
   });
 
   it('bulk_update_notes skips it', async () => {
     const result = await invoke('bulk_update_notes', { noteIds: [id], addTags: ['cloud'], isArchived: true });
 
-    expect(JSON.parse(result)).toEqual({ updated: 0, skipped: 1 });
+    expect(JSON.parse(result)).toMatchObject({ updated: 0 });
   });
 });
 
@@ -465,8 +491,8 @@ describe('the approval card', () => {
     const review = await proposal(await startThread(), 'move_note', { noteIds: [id, 'missing'], deckId: to });
 
     expect(review.value).toMatchObject({
-      description: 'Move 2 notes to deck "New deck"',
-      actions: [{ label: 'VMs ...and 1 more', payload: { notes: 'VMs ...and 1 more', deckTitle: 'New deck' }, before: { deckTitle: 'Old deck' } }],
+      description: 'Move 1 note to deck "New deck"',
+      actions: [{ label: 'VMs', payload: { notes: 'VMs', deckTitle: 'New deck' }, before: { deckTitle: 'Old deck' } }],
     });
   });
 
@@ -578,7 +604,7 @@ describe('archive_note through the approval step', () => {
     await agent.resume(threadId, { approvedActions: actionsOf(review) });
 
     expectUntouched(id);
-    expect(ai.sent[1]!.body.messages).toContainEqual(expect.objectContaining({ role: 'tool', content: `Note not found: id="${id}"` }));
+    expect(ai.sent[1]!.body.messages).toContainEqual(expect.objectContaining({ role: 'tool', content: expect.stringContaining(`Note not found: id="${id}"`) }));
   });
 });
 
@@ -587,7 +613,7 @@ describe('a model turn that mixes changes with a question', () => {
     const threadId = await startThread();
     reply('/ai/completion/stream', streamReply({
       toolCalls: [
-        { id: 'call_1', name: 'create_note', arguments: '{"title":"VMs","content":"Compute."}' },
+        { id: 'call_1', name: 'create_note', arguments: '{"title":"VMs","content":"Compute.","deckId":null,"deckTitle":null}' },
         { id: 'call_2', name: 'ask_user', arguments: '{"question":"Which deck?"}' },
         { id: 'call_3', name: 'ask_user', arguments: '{"question":"Any tags?"}' },
       ],
@@ -616,13 +642,12 @@ describe('the review of a destructive change', () => {
 });
 
 describe('the review of a new note', () => {
-  it("names the deck the note goes in by its id, not the title the model gave", async () => {
+  it("names the deck the note goes in by its own title, not the words the user used for it", async () => {
     const deckId = seedDeck('Actual deck');
 
-    const review = await proposal(await startThread(), 'create_note', { title: 'VMs', content: 'Compute.', deckId, deckTitle: 'Other deck' });
+    const review = await proposal(await startThread(), 'create_note', { title: 'VMs', content: 'Compute.', deckId, deckTitle: 'actual' });
 
     expect(actionsOf(review)[0]!.payload).toMatchObject({ deckId, deckTitle: 'Actual deck' });
-    expect(JSON.stringify(review.value)).not.toContain('Other deck');
   });
 
   it("says so when the deck isn't one of the user's", async () => {
@@ -642,7 +667,7 @@ describe("an approved new note whose deck isn't one of the user's", () => {
   ])('creates no note in %s, and tells the model', async (_, destination) => {
     const deckId = destination();
     const threadId = await startThread();
-    const review = await proposal(threadId, 'create_note', { title: 'VMs', content: 'Compute.', deckId });
+    const review = await proposal(threadId, 'create_note', { title: 'VMs', content: 'Compute.', deckId, deckTitle: null });
     reply('/ai/completion/stream', streamReply({ content: 'Which deck?' }));
 
     await agent.resume(threadId, { approvedActions: actionsOf(review) });
@@ -684,7 +709,7 @@ describe('a sync after the agent runs', () => {
     reply('/ai/completion/stream', streamReply({
       toolCalls: [
         { id: 'call_1', name: 'create_topic', arguments: '{"title":"Cloud"}' },
-        { id: 'call_2', name: 'create_note', arguments: '{"title":"VMs","content":"Compute."}' },
+        { id: 'call_2', name: 'create_note', arguments: '{"title":"VMs","content":"Compute.","deckId":null,"deckTitle":null}' },
       ],
     }));
     let review: InterruptPayload | undefined;

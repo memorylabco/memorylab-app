@@ -55,7 +55,7 @@ function model(drafts: (message: string, ids: string[]) => Args[], reply = 'Here
     const ids = request.messages.flatMap((message) => (message.role === 'tool' ? [JSON.parse(message.content!).id as string] : []));
     const args = drafts(last.content ?? '', ids);
     if (!args.length) return { tokens: [reply], until: held };
-    return { toolCalls: args.map((draft) => ({ id: `call_${++calls}`, name: 'draft_note', arguments: JSON.stringify(draft) })) };
+    return { toolCalls: args.map((draft) => ({ id: `call_${++calls}`, name: 'draft_note', arguments: JSON.stringify({ deckId: null, ...draft }) })) };
   };
 }
 
@@ -119,6 +119,51 @@ test('a draft shows all of a long text and the hint of its card before it is sav
   }
   expect(card.getByText('Hint:')).toBeVisible();
   expect(card.getByText('Think of air')).toBeVisible();
+});
+
+test('a draft in no deck says so, before it is saved and after', async () => {
+  model(() => [{ ...ubiquitous, deckId: null }]);
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  expect((await draft('Ubiquitous')).getByText('Not in a deck')).toBeVisible();
+
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Save' }));
+
+  await (await draft('Ubiquitous')).findByText('Saved · first review tomorrow');
+  expect((await draft('Ubiquitous')).getByText('Not in a deck')).toBeVisible();
+});
+
+test('a draft for an archived deck names that deck', async () => {
+  createDocument(db, { id: 'd-latin', userId: user.id, contentType: 'deck', title: 'Latin', isArchived: true });
+  model(() => [{ ...ubiquitous, deckId: 'd-latin' }]);
+  await openStudyAi();
+
+  await send('Add the word ubiquitous');
+
+  expect((await draft('Ubiquitous')).getByText('Latin')).toBeVisible();
+});
+
+test('a draft saved from the note form with another deck and title shows them, and the model is told', async () => {
+  model(() => [{ ...ubiquitous, deckId: null }], 'Drafted.');
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
+  await editorPage();
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Ubiquitous (adj.)');
+  await fireEvent.press(form().getByRole('button', { name: 'Deck: Ungrouped' }));
+  await fireEvent.press(form().getByRole('button', { name: 'Words' }));
+  const save = form().getByRole('button', { name: 'Save' });
+  await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
+  await fireEvent.press(save);
+
+  const card = await draft('Ubiquitous (adj.)');
+  expect(card.getByText('Saved · first review tomorrow')).toBeVisible();
+  expect(card.getByText('Words')).toBeVisible();
+  expect(card.queryByText('Not in a deck')).toBeNull();
+  model(() => [], 'Yes.');
+  await send('Is it in a deck?');
+  await screen.findByText('Yes.');
+  expect(toldModel()).toContainEqual(expect.stringContaining('saved it as the note "Ubiquitous (adj.)" in the deck "Words"'));
 });
 
 test('a draft with a cloze shows the cloze with its blanks hidden', async () => {
@@ -293,7 +338,7 @@ test('Edit opens the note form filled in with the draft, and its Save saves the 
   await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
   await fireEvent.press(save);
 
-  expect(await (await draft('Ubiquitous')).findByText('Saved · first review tomorrow')).toBeVisible();
+  expect(await (await draft('Ubiquitous (adj.)')).findByText('Saved · first review tomorrow')).toBeVisible();
   expect(screen.queryByRole('header', { name: 'New note' })).toBeNull();
   expect(notes().find((note) => note.id !== 'n-old')).toMatchObject({ title: 'Ubiquitous (adj.)', topicId: 'd-words' });
 });

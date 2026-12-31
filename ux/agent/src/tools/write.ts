@@ -1,51 +1,82 @@
+import type { ContentDocument } from '@memorylab/core';
+
 import type { AgentContext } from '../context';
 import { NotADeckError, NotATopicError, NoteNotFoundError, ownDocument, signedInUser } from '../context';
-import { boolean, defineTool, string, strings } from './define';
+import { boolean, defineTool, idOrNull, string, stringOrNull, strings } from './define';
+import { deckForModel, deckTaken, deckTitled, fieldsChanged, linksChecked, tagsOf, titleOf, wrongDeck, type NoteChange } from './effects';
 
 const BULK_LIMIT = 500;
 
 const tagGuidance =
   "use existing tags from get_tags when drafting autonomously; use the user's exact wording when they explicitly name a tag";
 
-function changedTags(current: string[], add?: string[], remove?: string[]) {
-  const added = add?.length ? [...new Set([...current, ...add])] : current;
-  return remove?.length ? added.filter((tag) => !remove.includes(tag)) : added;
-}
+const named = (field: string, notes: string[]) => (notes.length ? { [field]: notes } : {});
+
+const linksToNoNote = (titles: string[]) => (titles.length ? { linksToNoNote: titles } : {});
 
 /** The tools that change the user's notes, decks and topics, which the graph runs only once the user approves. */
 export function writeTools(context: AgentContext) {
   const { storage } = context;
 
-  const createNote = defineTool<{ title: string; content: string; deckId?: string; deckTitle?: string; tags?: string[] }>(
+  /** Makes each note's changes, and names the notes it left as they were and the ids of those not found. */
+  async function forEachNote(noteIds: string[], changesTo: (note: ContentDocument) => Record<string, unknown>) {
+    let changed = 0;
+    const same: string[] = [];
+    const notFound: string[] = [];
+    for (const id of new Set(noteIds)) {
+      const doc = await ownDocument(context, id, 'note');
+      const changes = doc && changesTo(doc);
+      if (!doc) notFound.push(id);
+      else if (Object.keys(changes!).length === 0) same.push(titleOf(doc));
+      else {
+        await storage.write('updateDocument', doc.userId, id, changes!);
+        changed++;
+      }
+    }
+    return { changed, same, notFound };
+  }
+
+  const createNote = defineTool<{ title: string; content: string; deckId: string | null; deckTitle: string | null; tags?: string[] }>(
     'create_note',
     'Create a new note. Shows a review to the user before writing. ' +
-      'Pass a deckId from get_decks or from a preceding create_deck call.',
+      'When the user names a deck, call get_decks first and pass its id as deckId. ' +
+      'The result says which deck the note is in, if any: tell the user that, not what they asked for.',
     {
       type: 'object',
       properties: {
         title: string('Concise noun phrase naming the concept, max 10 words'),
         content: string('Dense, self-contained note content'),
-        deckId: string('Deck id to file the note under'),
-        deckTitle: string("Deck title, for reference — the review card shows the title of the deck deckId names"),
+        deckId: idOrNull(
+          'Id of the deck to file the note in, from get_decks or a preceding create_deck call. ' +
+            "null puts the note in no deck: for when the user wants none, or named none and none is on the note's subject",
+        ),
+        deckTitle: stringOrNull(
+          'What the user asked to put the note in, in their words, whether or not it is a deck: "Biology" for "add a note on cells to Biology". ' +
+            'null if they named nothing',
+        ),
         tags: strings(`Tag strings to attach — ${tagGuidance}`),
       },
-      required: ['title', 'content'],
+      required: ['title', 'content', 'deckId', 'deckTitle'],
     },
-    async ({ title, content, deckId, tags }) => {
-      if (deckId !== undefined && !(await ownDocument(context, deckId, 'deck'))) throw new NotADeckError(deckId);
+    async ({ title, content, deckId, tags = [] }) => {
+      const deck = await deckTitled(context, deckId);
+      if (deckId !== null && deck === undefined) throw new NotADeckError(deckId);
       const id = crypto.randomUUID();
+      const links = await linksChecked(context, content);
+      const own = [...new Set(tags)];
       await storage.write('createNote', signedInUser(context), id, {
         title,
-        content,
-        tags: tags ?? [],
-        topicId: deckId ?? null,
+        content: links.content,
+        tags: own,
+        topicId: deckId,
         isArchived: false,
       });
-      return JSON.stringify({ id, title });
+      return JSON.stringify({ id, title, deck: deckForModel(deck), tags: own, ...linksToNoNote(links.toNoNote) });
     },
+    ({ deckId, deckTitle }) => wrongDeck(context, deckId, deckTitle),
   );
 
-  const updateNote = defineTool<{ id: string; title?: string; content?: string; addTags?: string[]; removeTags?: string[] }>(
+  const updateNote = defineTool<Omit<NoteChange, 'isArchived'> & { id: string }>(
     'update_note',
     "Update an existing note's title, content, or tags. " +
       'Use addTags/removeTags for tag changes — no need to know existing tags upfront. ' +
@@ -62,15 +93,20 @@ export function writeTools(context: AgentContext) {
       },
       required: ['id'],
     },
-    async ({ id, title, content, addTags, removeTags }) => {
+    async ({ id, content, ...change }) => {
       const doc = await ownDocument(context, id, 'note');
       if (!doc) throw new NoteNotFoundError(id);
-      const changes: Record<string, unknown> = {};
-      if (title !== undefined) changes.title = title;
-      if (content !== undefined) changes.content = content;
-      if (addTags?.length || removeTags?.length) changes.tags = changedTags(doc.tags ?? [], addTags, removeTags);
-      await storage.write('updateDocument', doc.userId, id, changes);
-      return 'Note updated.';
+      const links = content === undefined ? undefined : await linksChecked(context, content, doc.content);
+      const changes = fieldsChanged(doc, { ...change, content: links?.content });
+      if (Object.keys(changes).length > 0) await storage.write('updateDocument', doc.userId, id, changes);
+      const note = { ...doc, ...changes } as typeof doc;
+      return JSON.stringify({
+        title: titleOf(note),
+        changed: Object.keys(changes),
+        deck: deckForModel(await deckTitled(context, note.topicId)),
+        tags: tagsOf(note),
+        ...linksToNoNote(links?.toNoNote ?? []),
+      });
     },
   );
 
@@ -88,23 +124,14 @@ export function writeTools(context: AgentContext) {
       required: ['noteIds', 'deckId'],
     },
     async ({ noteIds, deckId }) => {
-      if (!(await ownDocument(context, deckId, 'deck'))) throw new NotADeckError(deckId);
-      let moved = 0;
-      let skipped = 0;
-      for (const id of noteIds) {
-        const doc = await ownDocument(context, id, 'note');
-        if (!doc || doc.topicId === deckId) {
-          skipped++;
-          continue;
-        }
-        await storage.write('updateDocument', doc.userId, id, { topicId: deckId });
-        moved++;
-      }
-      return JSON.stringify({ moved, skipped });
+      const deck = await deckTitled(context, deckId);
+      if (deck === undefined) throw new NotADeckError(deckId);
+      const { changed, same, notFound } = await forEachNote(noteIds, (doc) => (doc.topicId === deckId ? {} : { topicId: deckId }));
+      return JSON.stringify({ deck, moved: changed, ...named('alreadyThere', same), ...named('notFound', notFound) });
     },
   );
 
-  const bulkUpdateNotes = defineTool<{ noteIds: string[]; addTags?: string[]; removeTags?: string[]; isArchived?: boolean }>(
+  const bulkUpdateNotes = defineTool<Pick<NoteChange, 'addTags' | 'removeTags' | 'isArchived'> & { noteIds: string[] }>(
     'bulk_update_notes',
     'Update multiple notes at once: add or remove tags, or bulk archive/unarchive. ' +
       'Use this only when two or more notes need the same change. ' +
@@ -122,28 +149,9 @@ export function writeTools(context: AgentContext) {
       },
       required: ['noteIds'],
     },
-    async ({ noteIds, addTags, removeTags, isArchived }) => {
-      let updated = 0;
-      let skipped = 0;
-      for (const id of noteIds) {
-        const doc = await ownDocument(context, id, 'note');
-        if (!doc) {
-          skipped++;
-          continue;
-        }
-        const changes: Record<string, unknown> = {};
-        if (isArchived !== undefined && (doc.isArchived === true) !== isArchived) changes.isArchived = isArchived;
-        const current: string[] = doc.tags ?? [];
-        const tags = changedTags(current, addTags, removeTags);
-        if (tags.length !== current.length || tags.some((tag, i) => tag !== current[i])) changes.tags = tags;
-        if (Object.keys(changes).length === 0) {
-          skipped++;
-          continue;
-        }
-        await storage.write('updateDocument', doc.userId, id, changes);
-        updated++;
-      }
-      return JSON.stringify({ updated, skipped });
+    async ({ noteIds, ...change }) => {
+      const { changed, same, notFound } = await forEachNote(noteIds, (doc) => fieldsChanged(doc, change));
+      return JSON.stringify({ updated: changed, ...named('alreadySo', same), ...named('notFound', notFound) });
     },
   );
 
@@ -160,8 +168,9 @@ export function writeTools(context: AgentContext) {
     async ({ id }) => {
       const doc = await ownDocument(context, id, 'note');
       if (!doc) return `Note not found: id="${id}"`;
+      if (doc.isArchived === true) return `The note "${titleOf(doc)}" was archived already.`;
       await storage.write('archiveNote', doc.userId, id);
-      return 'Note archived.';
+      return JSON.stringify({ title: titleOf(doc), archived: true });
     },
   );
 
@@ -173,7 +182,7 @@ export function writeTools(context: AgentContext) {
       const doc = await ownDocument(context, id, 'note');
       if (!doc) return `Note not found: id="${id}"`;
       await storage.write('deleteDocument', doc.userId, id);
-      return 'Note deleted.';
+      return JSON.stringify({ title: titleOf(doc), deleted: true });
     },
   );
 
@@ -188,20 +197,26 @@ export function writeTools(context: AgentContext) {
     },
   );
 
-  const createDeck = defineTool<{ title: string; topicId: string; description?: string }>(
+  const createDeck = defineTool<{ title: string; topicId: string; description?: string; second?: boolean }>(
     'create_deck',
-    'Create a new deck within a topic. Returns its id for use in subsequent create_note or bulk_update_notes calls.',
+    'Create a new deck within a topic. When the user has a deck by that name already, use it instead, ' +
+      'unless they ask for a second or another deck: then create it, with second set to true. Returns its id for use in subsequent create_note or bulk_update_notes calls.',
     {
       type: 'object',
       properties: {
         title: string('Deck title'),
         topicId: string('Id of the topic this deck belongs to'),
         description: string('Optional short description of what this deck covers'),
+        second: boolean('true only when the user asked for another deck with the name of one they have'),
       },
       required: ['title', 'topicId'],
     },
-    async ({ title, topicId, description }) => {
-      if (!(await ownDocument(context, topicId, 'topic'))) throw new NotATopicError(topicId);
+    async ({ title, topicId, description, second }) => {
+      // One can come from another device while the review waits.
+      const taken = second ? undefined : await deckTaken(context, title);
+      if (taken) throw new Error(taken);
+      const topic = await ownDocument(context, topicId, 'topic');
+      if (!topic) throw new NotATopicError(topicId);
       const id = crypto.randomUUID();
       await storage.write('createDocument', {
         id,
@@ -211,8 +226,9 @@ export function writeTools(context: AgentContext) {
         topicId,
         description: description ?? null,
       });
-      return JSON.stringify({ id, title });
+      return JSON.stringify({ id, title, topic: titleOf(topic) });
     },
+    async ({ title, second }) => (second ? undefined : deckTaken(context, title)),
   );
 
   return [createNote, updateNote, moveNote, bulkUpdateNotes, archiveNote, deleteNote, createTopic, createDeck];

@@ -47,8 +47,9 @@ export function startStudyAi(userId: string, send: ApiFetch) {
       createNote(appDatabase(), userId, noteId, fields);
       contentWritten();
       const mark: DraftMark = { status: 'saved', noteId };
+      const deck = typeof fields.topicId === 'string' ? getDocument(appDatabase(), userId, fields.topicId) : undefined;
       try {
-        await agent.markDraft(threadId, draft.id, mark);
+        await agent.markDraft(threadId, draft.id, mark, { title: fields.title, deck: deck ? String(deck.title) : null });
       } catch (error) {
         deleteDocument(appDatabase(), userId, noteId);
         contentWritten();

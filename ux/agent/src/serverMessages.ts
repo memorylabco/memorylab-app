@@ -3,7 +3,7 @@ import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langcha
 import type { AiMessage } from './ai';
 import { recordText } from './quizRecord';
 import type { QuizRecord } from './quizRecord';
-import type { DraftMark, MessageAttachment } from './types';
+import type { DraftMark, MessageAttachment, SavedAs } from './types';
 
 type QuizResult = { question: string; correctAnswer: string; userAnswer: string; index: number; total: number };
 
@@ -19,9 +19,11 @@ function fromHuman(message: HumanMessage): AiMessage[] {
       { role: 'user', content: `[Quiz Q${quiz.index + 1}/${quiz.total}: "${quiz.question}" → "${quiz.userAnswer}" (${verdict})]` },
     ];
   }
-  const mark = kwargs.draftMark as ({ draftId: string; title: string } & DraftMark) | undefined;
+  const mark = kwargs.draftMark as ({ draftId: string; title: string; savedAs?: SavedAs } & DraftMark) | undefined;
   if (mark) {
-    const did = { saved: 'saved it as a note', removed: 'removed it', drafted: 'undid saving or removing it' }[mark.status];
+    const { savedAs } = mark;
+    const saved = savedAs && ` "${savedAs.title}" ${savedAs.deck === null ? 'in no deck' : `in the deck "${savedAs.deck}"`}`;
+    const did = { saved: saved ? `saved it as the note${saved}` : 'saved it as a note', removed: 'removed it', drafted: 'undid saving or removing it' }[mark.status];
     return [{ role: 'user', content: `[Draft "${mark.title}" (id: ${mark.draftId}): the user ${did}]` }];
   }
   // The tool message already says what happened; sent as a user message, the model takes it as a new request.

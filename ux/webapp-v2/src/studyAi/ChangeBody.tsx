@@ -131,7 +131,7 @@ function Notes({ label, action }: { label: string; action: OperationAction }) {
           {(action.payload!.list as Listed[]).map(({ title, deckTitle, stays }, at) => (
             <li key={at}>
               <strong>{title || 'Untitled'}</strong>
-              {deckTitle !== undefined && (stays ? ` already in ${deckTitle}` : ` from ${deckTitle}`)}
+              {deckTitle !== undefined ? (stays ? ` already in ${deckTitle}` : ` from ${deckTitle}`) : stays && ' stays as it is'}
             </li>
           ))}
         </ul>
