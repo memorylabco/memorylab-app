@@ -533,7 +533,7 @@ describe('find_related_notes', () => {
         relationType: 'partOf',
         explanation: `Krebs cycle is part of Cellular respiration. ${reason}`,
       },
-      { id: glycolysis, title: 'Glycolysis', source: 'connection', relationType: 'prerequisite', explanation: 'Glycolysis is a prerequisite of Krebs cycle.' },
+      { id: glycolysis, title: 'Glycolysis', source: 'connection', relationType: 'prerequisite', explanation: 'Glycolysis is a prerequisite for Krebs cycle.' },
     ]);
     expect(ai.sent).toEqual([]);
   });

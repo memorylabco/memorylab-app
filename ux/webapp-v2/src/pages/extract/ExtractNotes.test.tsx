@@ -464,7 +464,7 @@ describe('Connects to what you read', () => {
 
     const [item] = (await connectsTo()).getAllByRole('listitem');
     expect(item).toHaveTextContent('Prerequisite');
-    expect(item).toHaveTextContent('Proton-motive force is a prerequisite of Chemiosmotic theory');
+    expect(item).toHaveTextContent('Proton-motive force is a prerequisite for Chemiosmotic theory');
     expect(item).toHaveTextContent('The proton gradient is what the chain builds.');
     await user.click(within(item!).getByRole('link', { name: 'Proton-motive force' }));
     await waitFor(() => expect(app.router.state.location.pathname).toBe('/notes/pmf'));
