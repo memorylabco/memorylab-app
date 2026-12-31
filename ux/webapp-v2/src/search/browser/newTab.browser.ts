@@ -25,6 +25,7 @@ async function nextTab(context: BrowserContext, open: () => Promise<void>) {
 test('opens a search result in a new tab by Cmd+Enter, a middle-click or a Cmd-click, leaving this tab and its search as they were', async ({
   tabs,
   context,
+  browserName,
 }) => {
   await context.route(/\/(notes|decks|pages)\/[^/]+$/, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Opened</title>' }));
   const tab = await tabs.openApp('/notes');
@@ -43,7 +44,8 @@ test('opens a search result in a new tab by Cmd+Enter, a middle-click or a Cmd-c
   const second = (await highlighted.getAttribute('href'))!;
 
   expect(await nextTab(context, () => page.keyboard.press(`${key}+Enter`))).toBe(second);
-  expect(await nextTab(context, () => highlighted.click({ button: 'middle' }))).toBe(second);
+  // Playwright's WebKit follows a middle-clicked link in the same tab, where Safari opens a new one.
+  if (browserName !== 'webkit') expect(await nextTab(context, () => highlighted.click({ button: 'middle' }))).toBe(second);
   const first = dialog(page).getByRole('option').first();
   const firstPath = (await first.getAttribute('href'))!;
   expect(await nextTab(context, () => first.click({ modifiers: ['ControlOrMeta'] }))).toBe(firstPath);
