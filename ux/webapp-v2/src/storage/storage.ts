@@ -28,8 +28,6 @@ export type Account = { id: string; idToken(forceRefresh?: boolean): Promise<str
 export type Storage = {
   read<N extends ReadName>(name: N, ...args: CallArgs<N>): Promise<CallResult<N>>;
   write<N extends WriteName>(name: N, ...args: CallArgs<N>): Promise<CallResult<N>>;
-  /** Calls the listener with the arguments of each write of this page's that storage has applied. */
-  onSaved(listener: (args: unknown[]) => void): () => void;
   /** Calls the listener after every write, in any tab. */
   onChange(listener: () => void): () => void;
   state(): StorageState;
@@ -74,7 +72,6 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'storage' });
   const send = (message: ToWorker) => worker.postMessage(message);
   const waiting = new Map<string, Waiting>();
-  const savedListeners = new Set<(args: unknown[]) => void>();
   const changeListeners = new Set<() => void>();
   const stateListeners = new Set<() => void>();
   const removedListeners = new Set<(userId: string) => void>();
@@ -131,7 +128,6 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
         } else if (write) {
           unsent.delete(data.id);
           keepUnsent();
-          if (data.ok) for (const listener of savedListeners) listener(write.args);
         }
         if (data.ok && !state.answered) setState({ answered: true });
         if (data.ok) call?.resolve(data.result as never);
@@ -211,7 +207,6 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
   return {
     read: (name, ...args) => call(name, args),
     write: (name, ...args) => call(name, args, true),
-    onSaved: listen(savedListeners),
     onChange: listen(changeListeners),
     state: () => state,
     onState: listen(stateListeners),

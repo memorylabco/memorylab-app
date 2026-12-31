@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { CloseIcon } from '../components/icons';
 import { useOnline } from '../frame/frameData';
 import { useStorage } from '../storage/StorageProvider';
+import { useUnsavedText } from '../update/typedText';
 import { markAnswer } from './questions';
 import type { OpenQuiz } from './QuizProvider';
 import { quizThread } from './saveQuiz';
@@ -211,6 +212,8 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [summary, setSummary] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [kept, setKept] = useState(false);
+  useUnsavedText(!kept && answers.some((answer) => answer.typed.trim() !== ''));
   const [thread] = useState(() =>
     quizThread({
       storage,
@@ -277,7 +280,10 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
     const saving = thread.save(record());
     saved.current = saving;
     saving.then(
-      () => setSaveFailed(false),
+      () => {
+        setSaveFailed(false);
+        setKept(true);
+      },
       () => setSaveFailed(true),
     );
   };

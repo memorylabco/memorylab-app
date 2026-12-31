@@ -27,7 +27,6 @@ export function testStorage({ firstSyncFinished = true, onboardingCompleted = tr
   createAccountTables(db);
   createV1LeftoversTables(db);
   const listeners = new Set<() => void>();
-  const savedListeners = new Set<(args: unknown[]) => void>();
   const removedListeners = new Set<(userId: string) => void>();
   const sent: SentWrite[] = [];
   const refusedNext = new Set<WriteName>();
@@ -76,14 +75,7 @@ export function testStorage({ firstSyncFinished = true, onboardingCompleted = tr
       const result = await calls.write(name, ...args);
       for (const listener of listeners) listener();
       await reply();
-      for (const listener of savedListeners) listener(args);
       return result;
-    },
-    onSaved(listener) {
-      savedListeners.add(listener);
-      return () => {
-        savedListeners.delete(listener);
-      };
     },
     onChange(listener) {
       listeners.add(listener);

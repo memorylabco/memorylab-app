@@ -10,6 +10,7 @@ import { useQuiz } from '../quiz/QuizProvider';
 import { onQuizSaved } from '../quiz/record';
 import type { QuizScope } from '../quiz/types';
 import { useStorage } from '../storage/StorageProvider';
+import { useUnsavedText } from '../update/typedText';
 import { readScreenContext } from './screenContext';
 import type { Session } from './session';
 
@@ -175,6 +176,8 @@ export function useStudyAi({
   );
 
   const busy = running;
+  // A reload would cut an answer short, or lose the question of one that failed.
+  useUnsavedText(busy || failed);
 
   const stop = useCallback(() => {
     stopping.current = true;

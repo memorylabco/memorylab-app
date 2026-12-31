@@ -24,10 +24,11 @@ export function openAppliedWrites(db: Database, now = Date.now()) {
 export function applyOnce(db: Database, call: Call, write: (tx: Database) => unknown, now = Date.now()): unknown {
   return db.transaction((transaction) => {
     const tx = transaction as unknown as Database;
-    const prior = tx.get<{ result: string }>(sql`select result from applied_writes where id = ${call.id}`);
-    if (prior) return JSON.parse(prior.result);
+    const prior = tx.get<{ result: string; at: number }>(sql`select result, at from applied_writes where id = ${call.id}`);
+    // Past then its result may be gone, which only a write kept through a reload, whose result nothing reads, can do without.
+    if (prior && (call.kept || prior.at >= now - resultMs)) return JSON.parse(prior.result);
     // Its record, had it been applied, may be gone.
-    if (now - call.sentAt > (call.kept ? keptLifeMs : lifeMs)) {
+    if (prior || now - call.sentAt > (call.kept ? keptLifeMs : lifeMs)) {
       throw new Error('This write is too old to apply. Read again, and write it again.');
     }
     const result = write(tx);

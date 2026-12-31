@@ -303,6 +303,7 @@ describe('saving the drafts', () => {
     const user = userEvent.setup();
     const app = openPage();
     await extractFromPage(user);
+    await user.click((await draft(drafted[1]!.title)).getByRole('button', { name: 'Discard' }));
     await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Edit' }));
     const editing = await draft('Chemiosmotic theory');
     await user.type(editing.getByRole('textbox', { name: 'Note' }), ' First measured in 1966.');

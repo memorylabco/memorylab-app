@@ -4,7 +4,7 @@ import { AuthLayout } from '../auth/SignInParts';
 import { Button } from '../components/Button';
 import { useStorage, useStorageState } from '../storage/StorageProvider';
 import { releaseServed, reloadOnce } from './release';
-import { onTypedText, savedText, typedText, watchTyping, type TypedText } from './typedText';
+import { onTypedText, typedText, watchTyping, type TypedText } from './typedText';
 import './OutOfDate.css';
 
 /** Whether the later release can be loaded, once the page has asked and hasn't reloaded to it by itself. */
@@ -43,7 +43,6 @@ export function OutOfDate({ children }: { children: ReactNode }) {
   const underWay = useRef(false);
 
   useEffect(watchTyping, []);
-  useEffect(() => storage.onSaved(savedText), [storage]);
 
   const update = useCallback(
     async (asked: boolean) => {

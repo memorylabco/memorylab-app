@@ -1,17 +1,19 @@
+import { useEffect } from 'react';
+
 /**
  * What a reload now would do to the text typed on this page: `note-lost` where a note's or page's text is kept nowhere,
- * `lost` where text typed elsewhere isn't saved, `interrupted` where a note is being typed in, and `kept` otherwise.
+ * `lost` where text elsewhere isn't saved, `interrupted` where a note is being typed in, and `kept` otherwise.
  */
 export type TypedText = 'kept' | 'interrupted' | 'lost' | 'note-lost';
 
-// Fields that have gone stay here, as a screen can hold what was typed in one and show it again.
-const fields = new Map<Element, { typedAt: number; note: boolean }>();
+// The fields on the page that someone typed in, leaving out notes' and pages', which keep drafts.
+const fields = new Set<Element>();
+const holders = new Set<symbol>();
 const unkeptNotes = new Set<string>();
 const listeners = new Set<() => void>();
+let noteTypedAt = 0;
 // Long enough to have stopped typing, as keys pressed while the page reloads go nowhere.
 const typingMs = 10_000;
-// Shorter text could match part of an id by chance.
-const matchesWithin = 12;
 
 const notText = new Set(['button', 'checkbox', 'color', 'radio', 'range', 'submit']);
 
@@ -19,12 +21,15 @@ const tell = () => {
   for (const listener of listeners) listener();
 };
 
-const textOf = (field: Element) =>
-  (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : (field.textContent ?? '')).trim();
+const forgetRemoved = () => {
+  for (const field of fields) if (!field.isConnected) fields.delete(field);
+};
 
 function onInput({ target }: Event) {
+  forgetRemoved();
   if (!(target instanceof Element) || (target instanceof HTMLInputElement && notText.has(target.type))) return;
-  fields.set(target, { typedAt: Date.now(), note: target.closest('[data-note-text]') !== null });
+  if (target.closest('[data-note-text]')) noteTypedAt = Date.now();
+  else fields.add(target);
   tell();
 }
 
@@ -33,6 +38,7 @@ export function watchTyping() {
   return () => {
     document.removeEventListener('input', onInput, true);
     fields.clear();
+    noteTypedAt = 0;
   };
 }
 
@@ -43,6 +49,23 @@ export function onTypedText(listener: () => void) {
   };
 }
 
+/**
+ * Says that a screen holds text a reload would lose. A screen must say so for text it keeps once its field has gone,
+ * as only the fields on the page are watched.
+ */
+export function useUnsavedText(holds: boolean) {
+  useEffect(() => {
+    if (!holds) return;
+    const holder = Symbol();
+    holders.add(holder);
+    tell();
+    return () => {
+      holders.delete(holder);
+      tell();
+    };
+  }, [holds]);
+}
+
 /** Says whether a reload would bring back the text a note's or page's editor holds. */
 export function noteTextKept(editor: string, kept: boolean) {
   if (kept) unkeptNotes.delete(editor);
@@ -50,33 +73,12 @@ export function noteTextKept(editor: string, kept: boolean) {
   tell();
 }
 
-function stringsIn(value: unknown): string[] {
-  if (typeof value === 'string') return [value.trim()];
-  if (value && typeof value === 'object') return Object.values(value).flatMap(stringsIn);
-  return [];
-}
-
-/** Forgets the fields whose text is in a write storage has applied, given its arguments. */
-export function savedText(args: unknown[]) {
-  if (fields.size === 0) return;
-  const saved = stringsIn(args);
-  for (const [field, { note }] of fields) {
-    const text = textOf(field);
-    if (!note && saved.some((one) => one === text || (text.length >= matchesWithin && one.includes(text)))) fields.delete(field);
-  }
-  tell();
-}
-
-const isSearch = (field: Element) => field instanceof HTMLInputElement && (field.type === 'search' || field.role === 'combobox');
+const holdsText = (field: Element) =>
+  (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : (field.textContent ?? '')).trim() !== '';
 
 export function typedText(): TypedText {
+  forgetRemoved();
   if (unkeptNotes.size > 0) return 'note-lost';
-  let typing = false;
-  for (const [field, { typedAt, note }] of fields) {
-    const gone = !field.isConnected;
-    if (!textOf(field) || (gone && (note || isSearch(field)))) continue;
-    if (!note) return 'lost';
-    typing ||= Date.now() - typedAt < typingMs;
-  }
-  return typing ? 'interrupted' : 'kept';
+  if (holders.size > 0 || [...fields].some(holdsText)) return 'lost';
+  return Date.now() - noteTypedAt < typingMs ? 'interrupted' : 'kept';
 }

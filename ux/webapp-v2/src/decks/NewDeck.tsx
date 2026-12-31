@@ -7,6 +7,7 @@ import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
 import { Select } from '../components/Select';
 import { useQuery, useStorage } from '../storage/StorageProvider';
+import { useUnsavedText } from '../update/typedText';
 import { ColourPicker } from './ColourPicker';
 import { topicChoices, type TopicPick } from './deckWrites';
 import './NewDeck.css';
@@ -32,6 +33,9 @@ export function NewDeck({ onClose }: { onClose: () => void }) {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const sending = useRef(false);
+
+  // Its box goes while another topic is picked.
+  useUnsavedText(topicTitle.trim() !== '');
 
   const choices = topicChoices(topics ?? []);
   const chosen = choices.find((choice) => topicValue(choice.id) === topic);

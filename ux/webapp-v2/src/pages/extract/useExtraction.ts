@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { authorisedFetch } from '../../auth/authorisedFetch';
 import { contentApiUrl } from '../../auth/config';
 import { useStorage } from '../../storage/StorageProvider';
+import { useUnsavedText } from '../../update/typedText';
 import { draftMarkdown } from './draftMarkdown';
 import { extractNotes, type Draft } from './extractNotes';
 
@@ -92,6 +93,8 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
       const drafts = last.drafts.map(keepDraft).filter((draft): draft is Draft => draft !== null);
       return drafts.length > 0 ? { ...last, drafts } : idle;
     });
+
+  useUnsavedText(state.kind === 'drafts');
 
   const save = (ids: string[]) => {
     const current = latest.current;

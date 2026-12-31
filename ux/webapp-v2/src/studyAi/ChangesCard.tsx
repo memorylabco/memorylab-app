@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 
 import { Button } from '../components/Button';
 import { CheckIcon } from '../components/icons';
+import { useUnsavedText } from '../update/typedText';
 import { ChangeBody } from './ChangeBody';
 import { changeLines, changeText, type ChangeIcon } from './changeLines';
 import type { UndoState } from './useStudyAi';
@@ -119,6 +120,7 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
   const [ticked, setTicked] = useState(() => plans.map(() => true));
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [sent, setSent] = useState(false);
+  useUnsavedText(!sent && Object.keys(drafts).length > 0);
   const title = useId();
   const chosen = ticked.filter(Boolean).length;
   const off = disabled || sent;
