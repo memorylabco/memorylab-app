@@ -788,11 +788,12 @@ test.describe('a database a later release has opened', () => {
     await page.goto(`${origin}/login`);
     const email = page.getByRole('textbox', { name: 'Email' });
     await email.fill('alex@example.com');
+    // A page shows before it has fetched its worker, which only its own release has.
+    await expect.poll(site.workerFetched, { timeout: 15_000 }).toBe(true);
     site.deploy(later);
     const second = await context.newPage();
     await second.goto(`${origin}/login`);
     await expect(second.getByRole('textbox', { name: 'Email' })).toBeVisible({ timeout: 15_000 });
-    // The page shows before its worker is fetched, which only the later release has.
     await expect.poll(site.workerFetched, { timeout: 15_000 }).toBe(true);
     site.deploy(before);
 
