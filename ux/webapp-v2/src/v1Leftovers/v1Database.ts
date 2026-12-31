@@ -126,23 +126,23 @@ const deleteDatabase = (name: string) =>
 
 /**
  * Deletes what v1 kept in this browser for the account and for a guest its session names, even while a tab holds v1's
- * database open. It returns whether anyone else's is left, and throws if any of theirs may be.
+ * database open. It returns whether anyone else's is left, and throws if any of theirs may be. With `unread`, a
+ * database that can't be opened is deleted whole, with anyone else's notes in it.
  */
-export async function eraseV1Content(userId: string): Promise<boolean> {
+export async function eraseV1Content(userId: string, { unread = false } = {}): Promise<boolean> {
   const owners = v1Guests().add(userId);
   let others = false;
   // The notes go last, as they are what shows on another try that there is more to delete.
   const names = (await v1Databases()).sort((a, b) => Number(a === contentDatabase) - Number(b === contentDatabase));
   for (const name of names) {
     // An open can wait behind a deletion that another tab holds off.
-    const opening = opened(name).catch(() => null);
-    const db = await within(opening);
-    if (db === undefined) {
-      void opening.then((late) => late?.close());
-      throw new Error(`${name} took too long to open`);
-    }
-    if (db === null) {
-      // One that can't be opened holds notes no one can read, and can only go whole.
+    const opening = opened(name);
+    const db = await within(opening).catch((error: unknown) => {
+      if (!unread) throw error;
+    });
+    if (!db) {
+      opening.then((late) => late.close()).catch(() => {});
+      if (!unread) throw new Error(`${name} took too long to open`);
       await deleteDatabase(name);
       continue;
     }

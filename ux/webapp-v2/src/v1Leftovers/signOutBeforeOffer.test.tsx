@@ -121,14 +121,17 @@ test('gives the guest’s number as the least, when the account’s own notes ma
   expect(question).toHaveAccessibleDescription(/whether your account has the others isn’t known/);
 });
 
-test('asks too when the account has every note v1 left, as their text is still in this browser', async () => {
+test.each([
+  ['has', {}],
+  ['deleted since', { _deleted: true, updatedAt: 200 }],
+])('asks too when v1 left only notes the account %s, as their text is still in this browser', async (_, since) => {
   const v2 = await gettingNotes(async (v1, ada) => v1.sync(ada, [serverCopy(ada, 'cells')]));
-  storePull(v2.db, v2.ada, [serverCopy(v2.ada, 'cells')], { token: 'some' });
+  storePull(v2.db, v2.ada, [{ ...serverCopy(v2.ada, 'cells'), ...since }], { token: 'some' });
 
   await v2.signOut();
 
   const question = await screen.findByRole('alertdialog', { name: 'Your notes from the old Memory Lab are still in this browser' });
-  expect(question).toHaveAccessibleDescription(/^Your account has them all\./);
+  expect(question).toHaveAccessibleDescription(/^There’s nothing in them to add to your account\./);
   await v2.user.click(within(question).getByRole('button', { name: discard }));
   await waitFor(() => expect(currentPath()).toBe('/login'));
   expect(await inIndexedDB()).not.toContain('cells');

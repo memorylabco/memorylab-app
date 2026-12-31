@@ -56,9 +56,9 @@ export function SignOutButton({ gettingNotes = false }: { gettingNotes?: boolean
       else show(await account.signOutIfSent());
     });
 
-  const discardThenSignOut = () =>
+  const discardThenSignOut = (left: V1Left) =>
     run(async () => {
-      await discardV1Left(storage, account.user!.id);
+      await discardV1Left(storage, account.user!.id, left);
       setStep(undefined);
       show(await account.signOutIfSent());
     });
@@ -103,7 +103,7 @@ export function SignOutButton({ gettingNotes = false }: { gettingNotes?: boolean
   return (
     <>
       {trigger}
-      {step?.name === 'v1' && <OnlyHere left={step.left} busy={busy} onClose={close} onDiscard={discardThenSignOut} />}
+      {step?.name === 'v1' && <OnlyHere left={step.left} busy={busy} onClose={close} onDiscard={() => discardThenSignOut(step.left)} />}
       {step?.name === 'ask' && (
         <Ask deletes={deletes} count={live > 0 ? live : step.count} online={online} busy={busy} onClose={close} onAnyway={() => run(account.signOut)} onSend={sendThenSignOut} />
       )}
@@ -126,29 +126,44 @@ export function SignOutButton({ gettingNotes = false }: { gettingNotes?: boolean
   );
 }
 
-/** Asks about the notes v1 left in this browser, which can't be offered until the first sync is over. */
-function OnlyHere({
-  left: { sure, more },
-  busy,
-  onClose,
-  onDiscard,
-}: {
-  left: V1Left;
-  busy: boolean;
-  onClose: (open: boolean) => void;
-  onDiscard: () => void;
-}) {
-  const one = sure === 1 && !more;
-  const them = one ? 'it' : 'them';
+/** What the question about the notes v1 left says, and its button that deletes them. */
+function leftWords(left: V1Left): [title: string, description: string, discard: string] {
+  if (left === 'unread') {
+    return [
+      'Notes from the old Memory Lab can’t be read',
+      'Some may be only in this browser. Stay and finish, or delete everything it left in this browser, whoever wrote it, and sign out.',
+      'Delete everything and sign out',
+    ];
+  }
+  const { sure, more } = left;
+  const them = sure === 1 && !more ? 'it' : 'them';
+  const discard = `Delete ${them} and sign out`;
   const notes = `${sure} ${sure === 1 ? 'note is' : 'notes are'} only in this browser`;
-  const [title, description] = more
-    ? [
-        sure === 0 ? 'Some notes may be only in this browser' : `At least ${notes}`,
-        `The old Memory Lab left ${sure === 0 ? 'notes here, and which ones your account lacks' : 'them here with others, and whether your account has the others'} isn’t known until all your notes have arrived. Stay to choose which to add then, or delete them all from this browser and sign out.`,
-      ]
-    : sure === 0
-      ? ['Your notes from the old Memory Lab are still in this browser', 'Your account has them all. Stay and finish, or delete them from this browser and sign out.']
-      : [notes, `The old Memory Lab left ${them} here, and your account doesn’t have ${them}. Stay to add ${them} once your notes have arrived, or delete ${them} and sign out.`];
+  if (more) {
+    const others = sure === 0 ? 'notes here, and which ones your account lacks' : 'them here with others, and whether your account has the others';
+    return [
+      sure === 0 ? 'Some notes may be only in this browser' : `At least ${notes}`,
+      `The old Memory Lab left ${others} isn’t known until all your notes have arrived. Stay to choose which to add then, or delete them all from this browser and sign out.`,
+      discard,
+    ];
+  }
+  if (sure === 0) {
+    return [
+      'Your notes from the old Memory Lab are still in this browser',
+      'There’s nothing in them to add to your account. Stay and finish, or delete them from this browser and sign out.',
+      discard,
+    ];
+  }
+  return [
+    notes,
+    `The old Memory Lab left ${them} here, and your account doesn’t have ${them}. Stay to add ${them} once your notes have arrived, or delete ${them} and sign out.`,
+    discard,
+  ];
+}
+
+/** Asks about the notes v1 left in this browser, which can't be offered until the first sync is over. */
+function OnlyHere({ left, busy, onClose, onDiscard }: { left: V1Left; busy: boolean; onClose: (open: boolean) => void; onDiscard: () => void }) {
+  const [title, description, discard] = leftWords(left);
   return (
     <AlertDialog
       open
@@ -159,7 +174,7 @@ function OnlyHere({
       actions={
         <>
           <Button size="lg" variant="danger-outline" disabled={busy} onClick={onDiscard}>
-            {one ? 'Delete it and sign out' : 'Delete them and sign out'}
+            {discard}
           </Button>
           <AlertDialogClose variant="accent">Stay and finish</AlertDialogClose>
         </>
