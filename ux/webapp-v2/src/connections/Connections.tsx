@@ -55,6 +55,9 @@ export function Connections() {
   );
 
   const typed = search.trim();
+  let empty = 'No connections to display';
+  if (typed) empty = `Nothing matches “${typed}”`;
+  if (data?.notes.length === 0) empty = 'Your notes and their connections show here. Write a note, and AI links it to related ones.';
   const open = (node: GraphNode) => (node.unwritten ? setWriting(node) : navigate(`/notes/${node.id}`));
 
   return (
@@ -81,13 +84,7 @@ export function Connections() {
           Memory Lab couldn’t read your notes. {error.message}
         </p>
       )}
-      {data && (
-        <ConnectionsGraph
-          graph={graph}
-          empty={typed ? `Nothing matches “${typed}”` : 'No connections to display'}
-          onOpen={open}
-        />
-      )}
+      {data && <ConnectionsGraph graph={graph} empty={empty} onOpen={open} />}
       {writing && <WriteNote userId={userId} title={writing.title} onClose={() => setWriting(null)} />}
     </div>
   );
