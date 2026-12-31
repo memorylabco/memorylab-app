@@ -340,6 +340,20 @@ describe('search for cards and decks', () => {
     expect(result('Économie')).toBeVisible();
   });
 
+  test('a blanked formula, or a cloze that is all one blank, shows as a blank', async () => {
+    await seed(
+      note('half', 'Fractions', { cloze: { text: 'Half is {{$\\frac{1}{2}$}} of one' } }),
+      note('whole', 'Halves', { cloze: { text: '{{half}}' } }),
+    );
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('half');
+
+    expect(await screen.findByText('Cards · 2')).toBeVisible();
+    expect(result('Cloze: Half is ___ of one')).toBeVisible();
+    expect(result('Cloze: ___')).toBeVisible();
+  });
+
   test('a % or _ in the query matches only itself in a card', async () => {
     await seed(
       note('percent', 'Percent', { flashcard: { front: 'Is it 100% sure?', back: '' } }),

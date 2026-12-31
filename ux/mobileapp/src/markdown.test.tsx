@@ -160,6 +160,18 @@ test('a cloze keeps its blanks in a list, a table and formatting, and shows a fo
   expect(screen.queryByLabelText(/^Blank/)).toBeNull();
 });
 
+test('a cloze blanks a formula with braces in it, and answers with the formula', async () => {
+  await openCard({ cloze: { text: 'Half is {{$\\frac{1}{2}$}} and energy is {{$m c^{2}$}}.' } }, 'cloze');
+
+  expect(screen.getAllByLabelText(/^Blank \d$/)).toHaveLength(2);
+  expect(formulas()).toEqual([]);
+
+  await reveal();
+
+  expect(formulas()).toEqual(['\\frac{1}{2}', 'm c^{2}']);
+  expect(screen.queryByText(/[{}]{2}/)).toBeNull();
+});
+
 test('a cloze with a blank inside a formula shows as written, keeping the blank', async () => {
   await openCard({ cloze: { text: 'So $F = {{ma}}$ and [[n2|Newton]].' } }, 'cloze');
 

@@ -1,3 +1,4 @@
+import { clozeAnswers } from '@memorylab/core';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
@@ -10,7 +11,6 @@ import {
   appendWords,
   canAddCloze,
   canAddFlashcard,
-  clozeAnswers,
   clozePreview,
   emptyCloze,
   emptyFlashcard,
