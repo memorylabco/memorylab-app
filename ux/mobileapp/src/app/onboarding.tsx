@@ -9,11 +9,11 @@ import {
   type OnboardingStep,
 } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import { ModeChoices } from '@/onboarding/ModeChoices';
-import { ReminderStep } from '@/onboarding/ReminderStep';
+import { firstOffered, ReminderStep } from '@/onboarding/ReminderStep';
 import { SubjectPicker, subjects } from '@/onboarding/SubjectPicker';
 import { Features, Heading, Hint, PrimaryButton, SecondaryButton, Step, type Feature } from '@/onboarding/ui';
 import { useMarkReminderOffered, useReminderOffered } from '@/reminders/reminderOffered';
@@ -37,7 +37,7 @@ const welcomeFeatures: Feature[] = [
   {
     icon: 'revise',
     title: 'Revision that sticks',
-    text: 'Each note comes back just before you’d forget it, timed by FSRS. You recall it, explain it, or say how it connects to another.',
+    text: 'Each note comes back just before you’d forget it. You recall it, explain it, or say how it connects to another.',
   },
 ];
 
@@ -78,9 +78,12 @@ export default function OnboardingScreen() {
   });
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState<AiMode>(() => onboardingMode(appDatabase(), userId));
+  const [modePicked, setModePicked] = useState(false);
   const [own, setOwn] = useState<string[]>([]);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [typed, setTyped] = useState('');
+  const [made, setMade] = useState<ReadonlySet<string>>(new Set());
+  const [reminderTime, setReminderTime] = useState(firstOffered);
   // Each subject keeps its deck's id, so a second tap of "Create" makes no second deck.
   const deckIds = useRef(new Map<string, string>());
 
@@ -96,14 +99,20 @@ export default function OnboardingScreen() {
       });
     if (last) return;
     // Read as the mode opens, as another device can save one while the steps before it show.
-    if (steps[index + 1] === 'mode') setMode(onboardingMode(appDatabase(), userId));
+    if (steps[index + 1] === 'mode' && !modePicked) setMode(onboardingMode(appDatabase(), userId));
     setIndex(index + 1);
   };
   const skip = () => {
     markOffered();
     write(skipOnboarding);
   };
-  const dots = { step: index + 1, of: steps.length };
+  const back = useCallback(() => setIndex(index - 1), [index]);
+  const place = { step: index + 1, of: steps.length, onBack: index > 0 ? back : undefined };
+
+  const pickMode = (picked: AiMode) => {
+    setMode(picked);
+    setModePicked(true);
+  };
 
   const toggle = (subject: string) =>
     setPicked((before) => {
@@ -112,26 +121,31 @@ export default function OnboardingScreen() {
       return after;
     });
 
+  const subject = typed.trim();
+  const existing = shown.find((one) => sameSubject(one, subject));
+  const ownWithTyped = subject && !existing ? [subject, ...own] : own;
+  const pickedWithTyped = subject ? new Set(picked).add(existing ?? subject) : picked;
+  const toMake = [...pickedWithTyped].filter((one) => !made.has(one)).length;
+
   const add = () => {
-    const subject = typed.trim();
-    if (!subject) return;
-    const existing = shown.find((one) => sameSubject(one, subject));
-    if (!existing) setOwn([subject, ...own]);
-    setPicked(new Set(picked).add(existing ?? subject));
+    setOwn(ownWithTyped);
+    setPicked(pickedWithTyped);
     setTyped('');
   };
 
   const createDecks = () => {
-    const chosen = shown.filter((subject) => picked.has(subject));
-    for (const subject of chosen) if (!deckIds.current.has(subject)) deckIds.current.set(subject, randomUUID());
-    next((db, user) => createOnboardingDecks(db, user, chosen.map((subject) => ({ id: deckIds.current.get(subject)!, subject }))));
+    add();
+    const chosen = [...ownWithTyped, ...subjects].filter((one) => pickedWithTyped.has(one));
+    for (const one of chosen) if (!deckIds.current.has(one)) deckIds.current.set(one, randomUUID());
+    next((db, user) => createOnboardingDecks(db, user, chosen.map((one) => ({ id: deckIds.current.get(one)!, subject: one }))));
+    setMade(pickedWithTyped);
   };
 
   // Keyed by step, so each opens scrolled to its top.
   if (step === 'welcome' || step === 'whats-new') {
     const welcome = step === 'welcome';
     return (
-      <Step key={step} {...dots} onSkip={skip} actions={<PrimaryButton label={welcome ? 'Get started' : 'Continue'} onPress={() => next()} />}>
+      <Step key={step} {...place} onSkip={skip} actions={<PrimaryButton label={welcome ? 'Get started' : 'Continue'} onPress={() => next()} />}>
         <Heading
           logo
           title={welcome ? 'Welcome to Memory Lab' : 'Welcome to the new Memory Lab'}
@@ -151,7 +165,7 @@ export default function OnboardingScreen() {
     return (
       <Step
         key={step}
-        {...dots}
+        {...place}
         onSkip={skip}
         actions={
           <>
@@ -164,7 +178,7 @@ export default function OnboardingScreen() {
         }
       >
         <Heading title={title} text="When you add a note, AI can choose its deck and add tags." />
-        <ModeChoices label={title} chosen={mode} onChoose={setMode} />
+        <ModeChoices label={title} chosen={mode} onChoose={pickMode} />
         <Text style={[styles.eitherWay, { color: colors.secondary }]}>
           Either way, AI connects each new note to related ones, which is how your graph grows, and asks before merging two notes.
         </Text>
@@ -172,25 +186,29 @@ export default function OnboardingScreen() {
     );
   }
 
-  if (step === 'reminder') return <ReminderStep {...dots} onAnswer={() => next()} />;
+  if (step === 'reminder') return <ReminderStep {...place} time={reminderTime} onPickTime={setReminderTime} onAnswer={() => next()} />;
 
   return (
     <Step
       key={step}
-      {...dots}
+      {...place}
       actions={
-        <>
-          <PrimaryButton
-            label={picked.size === 0 ? 'Create decks' : `Create ${counted(picked.size, 'deck', 'decks')}`}
-            disabled={picked.size === 0}
-            onPress={createDecks}
-          />
-          <SecondaryButton label="I’ll add decks later" onPress={() => next()} />
-        </>
+        made.size > 0 && toMake === 0 ? (
+          <PrimaryButton label="Continue" onPress={() => next()} />
+        ) : (
+          <>
+            <PrimaryButton
+              label={toMake === 0 ? 'Create decks' : `Create ${counted(toMake, 'deck', 'decks')}`}
+              disabled={toMake === 0}
+              onPress={createDecks}
+            />
+            {made.size === 0 && <SecondaryButton label="I’ll add decks later" onPress={() => next()} />}
+          </>
+        )
       }
     >
       <Heading title="What are you learning?" text="Each one becomes a deck for its notes. Pick a few, or add your own." />
-      <SubjectPicker shown={shown} picked={picked} onToggle={toggle} typed={typed} onType={setTyped} onAdd={add} />
+      <SubjectPicker shown={shown} picked={picked} made={made} onToggle={toggle} typed={typed} onType={setTyped} onAdd={add} />
     </Step>
   );
 }

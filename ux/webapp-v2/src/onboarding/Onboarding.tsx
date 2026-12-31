@@ -1,15 +1,19 @@
 import type { AiMode } from '@memorylab/core';
 import type { OnboardingStep } from '@memorylab/storage';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Outlet, useNavigate } from 'react-router';
+import { createPath, Outlet, useLocation, useNavigate, type Location } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { AuthLayout, ErrorMessage } from '../auth/SignInParts';
 import { Button } from '../components/Button';
-import { CheckIcon, ConnectionsIcon, ReviseIcon, StudyAIIcon } from '../components/icons';
+import { CheckIcon, ChevronLeftIcon, ConnectionsIcon, ReviseIcon, StudyAIIcon } from '../components/icons';
 import { RadioGroup } from '../components/RadioGroup';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import './Onboarding.css';
+
+// Each step after the first has an entry of its own in the browser's history, at the address v2 opened with.
+type StepState = { setupStep: number };
+const stepAt = (location: Location) => (location.state as Partial<StepState> | null)?.setupStep ?? 0;
 
 type Opened = { steps: OnboardingStep[]; notes: number; decks: number; mode: AiMode };
 
@@ -22,11 +26,17 @@ export function Onboarding() {
 function OnboardingOf({ userId }: { userId: string }) {
   const storage = useStorage();
   const navigate = useNavigate();
+  const location = useLocation();
+  const at = stepAt(location);
   // Read again after every write, so completing it in another tab or on another device closes it here.
   const completed = useQuery('onboardingCompleted', userId);
   const [opened, setOpened] = useState<Opened>();
   const [appOpen, setAppOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [openHome, setOpenHome] = useState(false);
+  // A reload keeps the browser's entry, so v2 can open on a later step's.
+  const [started, setStarted] = useState(at === 0);
+  const leaving = useRef<string>(undefined);
   const unfinished = completed.data === false;
   // Where storage can't be read, v2 opens without onboarding.
   const showApp = appOpen || (completed.data === true && !finishing) || (completed.error !== undefined && completed.data === undefined);
@@ -34,6 +44,23 @@ function OnboardingOf({ userId }: { userId: string }) {
   useEffect(() => {
     if (showApp) setAppOpen(true);
   }, [showApp]);
+
+  // Setup starts and ends on its first step's entry, so the browser's Back then leaves v2.
+  useEffect(() => {
+    if (at === 0) {
+      leaving.current = undefined;
+      setStarted(true);
+    } else if ((showApp || !started) && leaving.current !== location.key) {
+      leaving.current = location.key;
+      navigate(-at);
+    }
+  }, [at, location.key, navigate, showApp, started]);
+
+  useEffect(() => {
+    if (!openHome || at > 0) return;
+    if (createPath(location) === '/') setOpenHome(false);
+    else navigate('/', { replace: true });
+  }, [at, location, navigate, openHome]);
 
   useEffect(() => {
     if (!unfinished) return;
@@ -48,15 +75,22 @@ function OnboardingOf({ userId }: { userId: string }) {
     };
   }, [storage, userId, unfinished]);
 
+  if (openHome) return null;
   if (showApp) return <Outlet />;
   if (!opened) return null;
   return (
     <Steps
       userId={userId}
       opened={opened}
+      at={started ? at : 0}
+      openStep={(step) => {
+        setStarted(true);
+        navigate(createPath(location), { state: { setupStep: step } satisfies StepState });
+      }}
+      goBack={() => navigate(-1)}
       finishing={setFinishing}
       finish={() => {
-        navigate('/', { replace: true });
+        setOpenHome(true);
         setAppOpen(true);
       }}
     />
@@ -68,21 +102,38 @@ type Failure = 'save' | 'finish';
 function Steps({
   userId,
   opened,
+  at,
+  openStep,
+  goBack,
   finishing,
   finish,
 }: {
   userId: string;
   opened: Opened;
+  at: number;
+  openStep: (step: number) => void;
+  goBack: () => void;
   finishing: (finishing: boolean) => void;
   finish: () => void;
 }) {
   const storage = useStorage();
   const { steps } = opened;
-  const [index, setIndex] = useState(0);
+  // A reload can find fewer steps than the entries ahead were made for.
+  const index = Math.min(at, steps.length - 1);
   const [mode, setMode] = useState(opened.mode);
+  const subjects = useSubjects();
   const [decksMade, setDecksMade] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failure>();
+  const [failedAt, setFailedAt] = useState(index);
+  if (failedAt !== index) {
+    setFailedAt(index);
+    setFailed(undefined);
+  }
+  const shown = useRef(index);
+  useEffect(() => {
+    shown.current = index;
+  }, [index]);
 
   // Runs a step's work, saying whether its choice or completing onboarding failed.
   const run = async (work: (complete: (write: 'completeOnboarding' | 'skipOnboarding') => Promise<void>) => Promise<void>) => {
@@ -98,7 +149,7 @@ function Steps({
     try {
       await work(complete);
     } catch {
-      setFailed(stage);
+      if (shown.current === index) setFailed(stage);
       finishing(false);
     }
     setBusy(false);
@@ -108,7 +159,9 @@ function Steps({
   const moveOn = (save?: () => Promise<unknown>) =>
     run(async (complete) => {
       await save?.();
-      if (index < steps.length - 1) return setIndex(index + 1);
+      // The browser's Back can leave the step while its choice is saved.
+      if (shown.current !== index) return;
+      if (index < steps.length - 1) return openStep(index + 1);
       await complete('completeOnboarding');
     });
 
@@ -122,6 +175,11 @@ function Steps({
     <div className="ob-web">
       <AuthLayout footer={false}>
         <div className="ob-web-top">
+          {index > 0 && (
+            <Button variant="ghost" size="sm" className="ob-web-back" disabled={busy} onClick={goBack}>
+              <ChevronLeftIcon /> Back
+            </Button>
+          )}
           <span className="ob-dots" role="img" aria-label={`Step ${index + 1} of ${steps.length}`}>
             {steps.map((one, at) => (
               <span key={one} data-on={at <= index || undefined} />
@@ -140,6 +198,7 @@ function Steps({
         )}
         {step === 'decks' && (
           <Decks
+            subjects={subjects}
             busy={busy}
             made={decksMade}
             error={error}
@@ -208,7 +267,7 @@ function Welcome({ busy, error, next }: StepProps & { next: () => void }) {
           {
             icon: <ReviseIcon />,
             title: 'Revision that sticks',
-            text: 'Each note comes back just before you’d forget it, timed by FSRS. You recall it, explain it, or say how it connects to another.',
+            text: 'Each note comes back just before you’d forget it. You recall it, explain it, or say how it connects to another.',
           },
         ]}
       />
@@ -327,16 +386,11 @@ function Mode({ mode, pick, busy, error, next }: StepProps & { mode: AiMode; pic
   );
 }
 
-const subjects = ['Languages', 'Biology', 'Medicine', 'History', 'Law', 'Programming', 'Maths', 'Psychology', 'Economics', 'Music'];
+const offeredSubjects = ['Languages', 'Biology', 'Medicine', 'History', 'Law', 'Programming', 'Maths', 'Psychology', 'Economics', 'Music'];
 
-function Decks({
-  busy,
-  made,
-  error,
-  create,
-  later,
-}: StepProps & { made: boolean; create: (picked: { id: string; subject: string }[]) => void; later: () => void }) {
-  const [offered, setOffered] = useState(subjects);
+/** The subjects to pick from, the ones picked, and the one being typed, kept while other steps show. */
+function useSubjects() {
+  const [offered, setOffered] = useState(offeredSubjects);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [typed, setTyped] = useState('');
   // Kept across tries, so a deck made by a try that then failed isn't made again.
@@ -349,13 +403,14 @@ function Decks({
       return after;
     });
 
-  const add = (event: FormEvent) => {
-    event.preventDefault();
-    const subject = typed.trim();
-    if (!subject) return;
-    const there = offered.find((one) => one.toLowerCase() === subject.toLowerCase());
-    if (!there) setOffered([subject, ...offered]);
-    setPicked((before) => new Set(before).add(there ?? subject));
+  const own = typed.trim();
+  const there = offered.find((one) => one.toLowerCase() === own.toLowerCase());
+  const offeredWithTyped = own && !there ? [own, ...offered] : offered;
+  const pickedWithTyped = own ? new Set(picked).add(there ?? own) : picked;
+
+  const add = () => {
+    setOffered(offeredWithTyped);
+    setPicked(pickedWithTyped);
     setTyped('');
   };
 
@@ -364,8 +419,33 @@ function Decks({
     return ids.current.get(subject)!;
   };
 
-  const chosen = offered.filter((subject) => picked.has(subject));
-  const count = chosen.length;
+  /** Adds the subject still typed, and gives every one picked with its deck's id. */
+  const choose = () => {
+    add();
+    return offeredWithTyped.filter((subject) => pickedWithTyped.has(subject)).map((subject) => ({ id: idOf(subject), subject }));
+  };
+
+  return { offered, picked, toggle, typed, setTyped, add, count: pickedWithTyped.size, choose };
+}
+
+function Decks({
+  subjects,
+  busy,
+  made,
+  error,
+  create,
+  later,
+}: StepProps & {
+  subjects: ReturnType<typeof useSubjects>;
+  made: boolean;
+  create: (picked: { id: string; subject: string }[]) => void;
+  later: () => void;
+}) {
+  const { offered, picked, toggle, typed, setTyped, add, count, choose } = subjects;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (typed.trim()) add();
+  };
   // Once its decks are made, only finishing is left to try again.
   const locked = busy || made;
   return (
@@ -387,7 +467,7 @@ function Decks({
           </button>
         ))}
       </div>
-      <form className="ob-web-add" onSubmit={add}>
+      <form className="ob-web-add" onSubmit={submit}>
         <input
           className="ml-signin-input"
           aria-label="Add a subject"
@@ -407,7 +487,7 @@ function Decks({
           size="lg"
           className="ob-web-wide"
           disabled={busy || count === 0}
-          onClick={() => create(chosen.map((subject) => ({ id: idOf(subject), subject })))}
+          onClick={() => create(choose())}
         >
           {count === 0 ? 'Create decks' : `Create ${counted(count, 'deck', 'decks')}`}
         </Button>

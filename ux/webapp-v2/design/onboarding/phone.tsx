@@ -111,16 +111,24 @@ function Step({ step, of, skip = true, actions, children }: { step?: number; of?
   return (
     <Phone>
       <div className="ph-top">
-        {of ? (
+        <span className="ph-top-side">
+          {step !== undefined && step > 1 && (
+            <span className="ph-back">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 6l-6 6 6 6" />
+              </svg>
+              {copy.back}
+            </span>
+          )}
+        </span>
+        {of && (
           <span className="ph-dots" aria-label={`Step ${step} of ${of}`}>
             {Array.from({ length: of }, (_, index) => (
               <span key={index} data-on={index < step! || undefined} />
             ))}
           </span>
-        ) : (
-          <span />
         )}
-        {skip && <span className="ph-skip">{copy.skip}</span>}
+        <span className="ph-top-side">{skip && <span className="ph-skip">{copy.skip}</span>}</span>
       </div>
       <div className="ph-body">{children}</div>
       <div className="ph-actions">{actions}</div>
