@@ -158,6 +158,24 @@ describe('searchNotes', () => {
     expect(found.map((n: { title: string }) => n.title)).toEqual(['The spacing effect', 'Spaced repetition']);
   });
 
+  it.each(['spacing', 'why spacing works'])('takes no word that only starts the same as a form of the one searched for (%s)', async (query) => {
+    for (const title of ['Spacecraft', 'Spacetime', 'Spacious homes', 'Spacewalk', 'SpaceX', 'The spacing effect', 'Spaced repetition']) seedNote({ title });
+
+    const found = JSON.parse(await invoke('search_notes', { query }));
+
+    expect((found.results ?? found).map((n: { title: string }) => n.title).sort()).toEqual(['Spaced repetition', 'The spacing effect']);
+  });
+
+  it('adds only notes with a form of every word to those that hold every word', async () => {
+    seedNote({ title: 'Computer memory' });
+    seedNote({ title: 'Working memory' });
+    seedNote({ title: 'Memories at work' });
+
+    const found = JSON.parse(await invoke('search_notes', { query: 'working memory' }));
+
+    expect(found.map((n: { title: string }) => n.title)).toEqual(['Working memory', 'Memories at work']);
+  });
+
   it('puts first the notes that hold most of the words, and the rarest', async () => {
     for (const n of [1, 2, 3]) seedNote({ title: `Memory ${n}`, content: 'On memory.' });
     seedNote({ title: 'Sleep', content: 'Consolidation of a memory.' });
