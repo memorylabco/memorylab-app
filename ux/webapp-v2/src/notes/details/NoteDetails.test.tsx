@@ -8,6 +8,7 @@ import { clearKeptOutsideStorage } from '../../account/account';
 import { revisionApp } from '../../revision/test/revisionApp';
 import { fakeAi } from '../../suggestions/test/fakeCaptureSuggest';
 import { putCaretAtEnd } from '../../test/caret';
+import { typedText } from '../../update/typedText';
 
 // What v1 stored for this input; the phone's capture test stores it too.
 const fixtures = resolve(__dirname, '../../../../core/fixtures/captured-note');
@@ -425,6 +426,28 @@ describe('the cards', () => {
     await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
     await user.click(within(panel).getByRole('button', { name: 'Edit cloze' }));
     expect(within(panel).getByRole('button', { name: 'Add flashcard' })).toBeDisabled();
+  });
+
+  it('count what is typed as kept, as a reload brings it back, unless the browser refuses to keep it', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    app.open('/notes/n1');
+    const panel = await details();
+    await user.click(within(panel).getByRole('button', { name: 'Add flashcard' }));
+
+    await user.type(within(panel).getByRole('textbox', { name: 'Front' }), 'What folds');
+    expect(typedText()).toBe('interrupted');
+
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    await user.type(within(panel).getByRole('textbox', { name: 'Front' }), ' into cristae?');
+    expect(typedText()).toBe('note-lost');
+
+    refuse.mockRestore();
+    await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
+    expect(typedText()).toBe('interrupted');
   });
 
   it('leave the note as it was when cancelled', async () => {

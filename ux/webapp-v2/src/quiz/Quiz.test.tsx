@@ -554,6 +554,21 @@ describe('the keyboard', () => {
   });
 });
 
+it('counts a picked answer as something to lose until the quiz is saved', async () => {
+  openApp('/decks/cells');
+  const user = userEvent.setup();
+  await startDeckQuiz(user, KREBS);
+  await questionNumber('Question 1 of 1');
+  expect(typedText()).toBe('kept');
+
+  await user.keyboard('1');
+  expect(typedText()).toBe('lost');
+
+  await user.keyboard('{Enter}');
+  await within(quiz()).findByRole('heading', { name: /of 1 right$/ });
+  await waitFor(() => expect(typedText()).toBe('kept'));
+});
+
 describe('leaving a quiz', () => {
   const leavings = [
     ['End quiz', (user: ReturnType<typeof userEvent.setup>) => user.click(button('End quiz'))],

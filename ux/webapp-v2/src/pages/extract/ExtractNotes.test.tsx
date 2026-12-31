@@ -300,21 +300,26 @@ describe('saving the drafts', () => {
     });
   });
 
-  it('counts a draft’s changes as text to lose after Done, until the draft is saved', async () => {
+  it('counts a draft’s changes as kept, as a reload brings them back, unless the browser refuses to keep them', async () => {
     const user = userEvent.setup();
-    const app = openPage();
+    openPage();
     await extractFromPage(user);
-    await user.click((await draft(drafted[1]!.title)).getByRole('button', { name: 'Discard' }));
     await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Edit' }));
-    const editing = await draft('Chemiosmotic theory');
-    await user.type(editing.getByRole('textbox', { name: 'Note' }), ' First measured in 1966.');
+    const field = (await draft('Chemiosmotic theory')).getByRole('textbox', { name: 'Note' });
 
-    await user.click(editing.getByRole('button', { name: 'Done' }));
-    expect(typedText()).toBe('lost');
+    await user.type(field, ' First');
+    expect(typedText()).toBe('interrupted');
 
-    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Save note' }));
-    await waitFor(() => expect(app.notesSaved()).toHaveLength(1));
-    await waitFor(() => expect(typedText()).toBe('kept'));
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    await user.type(field, ' measured in 1966.');
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Done' }));
+    expect(typedText()).toBe('note-lost');
+
+    refuse.mockRestore();
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Discard' }));
+    expect(typedText()).toBe('interrupted');
   });
 
   it('cannot be changed while it saves', async () => {
