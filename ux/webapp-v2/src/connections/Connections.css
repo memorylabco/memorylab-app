@@ -122,9 +122,12 @@
   position: absolute;
   inset: 0;
   margin: 0;
+  padding: 0 var(--space-20);
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow-wrap: anywhere;
+  text-align: center;
   color: var(--color-secondary);
   font-size: var(--text-14);
   pointer-events: none;

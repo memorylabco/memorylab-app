@@ -54,6 +54,7 @@ export function Connections() {
     [data, narrowed, search, orphans],
   );
 
+  const typed = search.trim();
   const open = (node: GraphNode) => (node.unwritten ? setWriting(node) : navigate(`/notes/${node.id}`));
 
   return (
@@ -80,7 +81,13 @@ export function Connections() {
           Memory Lab couldn’t read your notes. {error.message}
         </p>
       )}
-      {data && <ConnectionsGraph graph={graph} onOpen={open} />}
+      {data && (
+        <ConnectionsGraph
+          graph={graph}
+          empty={typed ? `Nothing matches “${typed}”` : 'No connections to display'}
+          onOpen={open}
+        />
+      )}
       {writing && <WriteNote userId={userId} title={writing.title} onClose={() => setWriting(null)} />}
     </div>
   );
