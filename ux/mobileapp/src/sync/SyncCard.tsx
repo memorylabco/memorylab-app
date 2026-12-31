@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { unsyncedCount } from '@/account/SignOut';
 import { useConnectivity } from '@/capture/useConnectivity';
+import { Text } from '@/components/Text';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { useSyncState } from './syncState';

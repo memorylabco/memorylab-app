@@ -1,7 +1,9 @@
 import { usePathname, useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { WarningIcon } from '@/components/icons';
+import { barText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { useSyncState } from './syncState';
 
@@ -23,8 +25,8 @@ export function CannotSync({ style }: { style?: StyleProp<ViewStyle> }) {
     >
       <WarningIcon color={colors.ink} size={20} />
       <View style={styles.text}>
-        <Text style={[styles.title, { color: colors.ink }]}>Can’t sync</Text>
-        <Text style={[styles.detail, { color: colors.secondary }]}>Your notes are saved on this phone.</Text>
+        <Text {...barText} style={[styles.title, { color: colors.ink }]}>Can’t sync</Text>
+        <Text {...barText} style={[styles.detail, { color: colors.secondary }]}>Your notes are saved on this phone.</Text>
       </View>
     </Pressable>
   );
