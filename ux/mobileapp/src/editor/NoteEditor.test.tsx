@@ -224,7 +224,7 @@ test('saves a table pasted into a note as a markdown table, with the text around
   );
 }, 15000);
 
-test('keeps a table pasted alone into a paragraph as a block of its own', async () => {
+test('keeps a table pasted alone over text in a paragraph as a block of its own', async () => {
   const editor = createRef<NoteEditorHandle>();
   const onChange = jest.fn();
   await render(<NoteEditor ref={editor} markdown="hello world" onChange={onChange} />);
@@ -233,7 +233,7 @@ test('keeps a table pasted alone into a paragraph as a block of its own', async 
   const { editor: pageEditor } = page.document.querySelector('.ProseMirror') as unknown as { editor: Editor };
 
   await act(async () => {
-    pageEditor.commands.setTextSelection(6);
+    pageEditor.commands.setTextSelection({ from: 6, to: 7 });
     pageEditor.view.pasteHTML(
       '<table><tr><td>A</td><td>B</td></tr><tr><td>X</td><td>Y</td></tr></table>',
       new page.Event('paste') as ClipboardEvent,
