@@ -25,7 +25,9 @@ export {
   markdownTable,
   withItemsOpeningWithParagraphs,
   withParagraphFirst,
+  withTableOnFirstLine,
   writeNoteMarkdown,
+  type MarkdownToken,
   type NoteMarkdownCodec,
   type NoteNode,
 } from './noteMarkdown';

@@ -133,27 +133,10 @@ export function markdownSourceText(raw: string): string {
   return [first, ...rest.map((line) => line.slice(Math.min(indent, line.length - line.trimStart().length)))].join('\n');
 }
 
-const TABLE = /^[^\n]*\|[^\n]*\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*(?:\n|$)/;
-
-const paragraphText = (node: NoteNode | undefined) => {
-  const [only, ...more] = node?.type === 'paragraph' ? (node.content ?? []) : [];
-  return only?.type === 'text' && !more.length ? only.text : undefined;
-};
-
 /** A list item as the editor's schema holds one: opening with a paragraph, an empty one where it opens with a block. */
 export function withParagraphFirst(item: NoteNode): NoteNode {
   const content = item.content ?? [];
-  if (content[0]?.type !== 'paragraph') return { ...item, content: [{ type: 'paragraph' }, ...content] };
-  // TipTap's reader of a numbered list reads a table written on an item's first line as the item's text: TipTap 3.13's
-  // as a paragraph of its first line and one of the rest.
-  for (const lines of [1, 2]) {
-    const texts = content.slice(0, lines).map(paragraphText);
-    const text = texts.length === lines && texts.every((line) => line !== undefined) ? texts.join('\n') : '';
-    if (!TABLE.test(text)) continue;
-    const table: NoteNode = { type: 'markdownSource', content: [{ type: 'text', text: markdownSourceText(text) }] };
-    return { ...item, content: [{ type: 'paragraph' }, table, ...content.slice(lines)] };
-  }
-  return item;
+  return content[0]?.type === 'paragraph' ? item : { ...item, content: [{ type: 'paragraph' }, ...content] };
 }
 
 /** A list as the editor's schema holds one, with each of its items opening with a paragraph. */
@@ -161,3 +144,35 @@ export const withItemsOpeningWithParagraphs = (list: NoteNode): NoteNode => ({
   ...list,
   content: list.content?.map((item) => (item.type === 'listItem' ? withParagraphFirst(item) : item)),
 });
+
+/** A token of marked's, as TipTap's readers pass them. */
+export type MarkdownToken = { type?: string; raw?: string; tokens?: MarkdownToken[] };
+
+// An escaped pipe is part of a cell's text.
+const cells = (line: string) => line.replace(/\\\|/g, '').replace(/^\|/, '').replace(/\|$/, '').split('|');
+const DELIMITER_CELL = /^[ \t]*:?-+:?[ \t]*$/;
+
+/**
+ * A numbered list's item with a table written on its first line read as a table. TipTap's reader of a numbered list
+ * reads those lines as the item's text: TipTap 3.24's as one paragraph, 3.13's as one of the first line and one of the rest.
+ */
+export function withTableOnFirstLine(item: MarkdownToken): MarkdownToken {
+  const lines = (item.raw ?? '').replace(/^[ \t]*\d{1,9}[.)][ \t]+/, '').split('\n').map((line) => line.trim());
+  const [header = '', delimiter = ''] = lines;
+  const columns = cells(delimiter);
+  if (!header.includes('|') || !columns.every((cell) => DELIMITER_CELL.test(cell)) || cells(header).length !== columns.length) return item;
+  let end = 2;
+  while (end < lines.length && lines[end]!.includes('|')) end += 1;
+  const table = lines.slice(0, end);
+  const tokens = item.tokens ?? [];
+  let covered = 0;
+  let taken = 0;
+  while (covered < table.length && (tokens[taken]?.type === 'paragraph' || tokens[taken]?.type === 'text')) {
+    const read = (tokens[taken]!.raw ?? '').trim().split('\n').map((line) => line.trim());
+    if (read.join('\n') !== table.slice(covered, covered + read.length).join('\n')) return item;
+    covered += read.length;
+    taken += 1;
+  }
+  if (covered !== table.length) return item;
+  return { ...item, tokens: [{ type: 'table', raw: table.join('\n') }, ...tokens.slice(taken)] };
+}

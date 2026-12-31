@@ -1,4 +1,4 @@
-import { withItemsOpeningWithParagraphs, withParagraphFirst, writeNoteMarkdown as writeMarkdown } from '@memorylab/core';
+import { withItemsOpeningWithParagraphs, withParagraphFirst, withTableOnFirstLine, writeNoteMarkdown as writeMarkdown } from '@memorylab/core';
 import {
   Extension,
   type Editor,
@@ -57,7 +57,8 @@ const opensWithParagraph = (parsed: MarkdownParseResult): MarkdownParseResult =>
 // TipTap reads a numbered list's items itself, without the list item's reader.
 const NoteOrderedList = OrderedList.extend({
   parseMarkdown: (token, helpers) => {
-    const parsed = OrderedList.config.parseMarkdown?.(token, helpers) ?? [];
+    const items = (token.items as MarkdownToken[] | undefined)?.map(withTableOnFirstLine);
+    const parsed = OrderedList.config.parseMarkdown?.({ ...token, items }, helpers) ?? [];
     return parsed && !Array.isArray(parsed) ? (withItemsOpeningWithParagraphs(parsed) as JSONContent) : parsed;
   },
 });

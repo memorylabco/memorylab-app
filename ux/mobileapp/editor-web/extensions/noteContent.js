@@ -1,4 +1,4 @@
-import { withItemsOpeningWithParagraphs, withParagraphFirst, writeNoteMarkdown } from '@memorylab/core';
+import { withItemsOpeningWithParagraphs, withParagraphFirst, withTableOnFirstLine, writeNoteMarkdown } from '@memorylab/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Bold } from '@tiptap/extension-bold';
 import { CodeBlock } from '@tiptap/extension-code-block';
@@ -31,13 +31,14 @@ const FencedCodeBlock = CodeBlock.extend({
 // without the list item's reader.
 const NumberedFromItsStart = OrderedList.extend({
   parseMarkdown: (token, helpers) => {
-    const parsed = OrderedList.config.parseMarkdown(token, helpers);
+    const parsed = OrderedList.config.parseMarkdown({ ...token, items: token.items?.map(withTableOnFirstLine) }, helpers);
     return parsed && !Array.isArray(parsed) ? withItemsOpeningWithParagraphs(parsed) : parsed;
   },
+  // Each item is told its number, which sets how far its blocks are indented.
   renderMarkdown: (node, helpers) => {
     const start = node.attrs?.start ?? 1;
     return (node.content ?? [])
-      .map((item, index) => helpers.renderChildren([item]).replace(/^\d+\./, `${start + index}.`))
+      .map((item, index) => helpers.renderChildren([{ ...item, attrs: { ...item.attrs, number: start + index } }]))
       .join('\n');
   },
 });
@@ -80,7 +81,7 @@ const NoteListItem = ListItem.extend({
     opensWithParagraph(ListItem.config.parseMarkdown(withCheckboxAsText(withTextAsParagraphs(token)), helpers)),
   renderMarkdown: (node, helpers, context) => {
     // Marked reads a marker with a space and nothing after it as text.
-    const marker = context.parentType === 'orderedList' ? `${context.index + 1}.` : '-';
+    const marker = context.parentType === 'orderedList' ? `${node.attrs?.number ?? context.index + 1}.` : '-';
     const [first, ...rest] = node.content ?? [];
     const opening = first ? helpers.renderChildren([first]) : '';
     const output = [opening || rest.length === 0 ? `${marker} ${opening}` : marker];
