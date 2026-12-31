@@ -1,8 +1,15 @@
 import { openDatabase, type Database } from '@memorylab/storage';
 
+import { authConfig, productionContentApiUrl } from '@/auth/config';
 import { openDriver } from './driver';
 
-export const appDatabaseName = 'memorylab.db';
+// Each content API gets its own database, and production's keeps the name installed builds already use.
+function databaseName(contentApiUrl: string) {
+  const { host } = new URL(contentApiUrl);
+  return host === new URL(productionContentApiUrl).host ? 'memorylab.db' : `memorylab-${host.replace(/[^\w.-]/g, '_')}.db`;
+}
+
+export const appDatabaseName = databaseName(authConfig.contentApiUrl);
 
 async function open() {
   return openDatabase(openDriver(appDatabaseName));

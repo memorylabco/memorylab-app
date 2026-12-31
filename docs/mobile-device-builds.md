@@ -90,6 +90,22 @@ For the store builds, use `--channel production --environment production`.
 
 A build downloads the update the next time it starts, and runs it from the start after that. Close the app fully, by swiping it away, and open it again. Builds made before `expo-updates` was added never check for updates.
 
+## Point preview at staging
+
+Staging is a content API with its own database, at `https://sync.staging.memorylab.co/api`, for rehearsing a release on a copy of production's data. To point the `preview` builds at it, change `preview`'s content API address and publish an update, from a clean checkout:
+
+```
+npx eas-cli@latest env:set preview --name EXPO_PUBLIC_CONTENT_API_URL --value https://sync.staging.memorylab.co/api --visibility plaintext
+npm run editor:build
+npx eas-cli@latest update --channel preview --environment preview --message "Point preview at staging"
+```
+
+Point them back the same way, with `https://sync.memorylab.co/api`. Never change the `production` environment's address.
+
+- The phone keeps a database for each content API address. Pointed at staging, a build shows only what staging syncs down. Pointed back, it shows production's notes again and sends the edits it hadn't sent yet. Production's database keeps the name installed builds have always used, `memorylab.db`.
+- Notes written while a build is pointed at staging stay in staging's copy, and are lost when that copy is deleted. Tell everyone with a preview build before pointing it at staging.
+- Staging uses production's Firebase project, so a signed-in build stays signed in.
+
 ## A development build
 
 Install a `development` build as above, fill in `.env.local`, then start the code on the computer:
