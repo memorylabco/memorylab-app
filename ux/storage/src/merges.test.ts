@@ -465,6 +465,37 @@ describe('a merge on one device while another edits offline', () => {
   });
 
   test.each([
+    ['the edited merge reaches the server first', (phone: Database, laptop: Database) => [phone, laptop, phone]],
+    ['the other merge reaches the server first', (phone: Database, laptop: Database) => [laptop, phone, laptop]],
+  ])('the same merge on both devices keeps the newer note’s text as each merged it, when %s', async (_, order) => {
+    const { phone, laptop } = await bothHold();
+    vi.setSystemTime(at(1));
+    updateDocument(phone, alice, 'newer', { content: 'Spreading reviews out beats cramming, by a lot.' });
+    mergeNotes(phone, alice, offerId);
+    vi.setSystemTime(at(2));
+    mergeNotes(laptop, alice, offerId);
+
+    await settle(...order(phone, laptop));
+
+    for (const device of [phone, laptop]) {
+      expect(note(device, 'older')?.content).toContain('Spreading reviews out beats cramming, by a lot.');
+    }
+  });
+
+  test('the same merge on both devices, of the same text, adds it once', async () => {
+    const { phone, laptop } = await bothHold();
+    vi.setSystemTime(at(1));
+    mergeNotes(phone, alice, offerId);
+    vi.setSystemTime(at(2));
+    mergeNotes(laptop, alice, offerId);
+
+    await settle(phone, laptop, phone);
+
+    expect(note(phone, 'older')).toMatchObject({ content: mergedText });
+    expect(note(laptop, 'older')).toMatchObject({ content: mergedText });
+  });
+
+  test.each([
     ['the merge reaches the server first', (phone: Database, laptop: Database) => [phone, laptop, phone]],
     ['the deletion reaches the server first', (phone: Database, laptop: Database) => [laptop, phone, laptop]],
   ])('deleting the older note on a device that hadn’t seen the merge keeps it, merged, when %s', async (_, order) => {

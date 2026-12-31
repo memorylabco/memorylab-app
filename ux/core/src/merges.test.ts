@@ -49,6 +49,16 @@ test('the other note’s title is left out when it is the kept note’s but for 
   expect(mergedNote(kept, { ...repeat, title: '  ' }).content).toBe(merged.content);
 });
 
+test.each([
+  ['C', 'C++'],
+  ['दिन', 'दीन'],
+  ['Sun', '☀️'],
+])('the other note’s title is added when it differs from %s by more than case, spacing and punctuation: %s', (keptTitle, title) => {
+  expect(mergedNote({ ...kept, title: keptTitle }, { ...repeat, title }).content).toBe(
+    `Reviews spread out over time.\n\n${title}\n\nSpreading reviews out beats cramming.`,
+  );
+});
+
 test('a note with no text adds only its title, and a kept note with none takes the other’s alone', () => {
   const same = { ...repeat, title: 'Spaced repetition' };
   expect(mergedNote(kept, { ...repeat, content: '  ' }).content).toBe('Reviews spread out over time.\n\nSpacing effect');
