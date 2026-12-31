@@ -46,6 +46,7 @@ const isPunctuation = (char: string) => /[\p{P}\p{S}]/u.test(char);
 
 /** Whether a run of `*`, `_` or `~` between two characters can open formatting, and close it. */
 function sides(char: string, before: string, after: string) {
+  if (char === '~') return { opens: !isSpace(after), closes: !isSpace(before) };
   const left = !isSpace(after) && (!isPunctuation(after) || isSpace(before) || isPunctuation(before));
   const right = !isSpace(before) && (!isPunctuation(before) || isSpace(after) || isPunctuation(after));
   if (char !== '_') return { opens: left, closes: right };

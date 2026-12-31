@@ -68,6 +68,7 @@ describe('emphasis', () => {
     ['[[n1|**bold** name]]', 'bold name'],
     ['[[n1||x| of a set]] and [[|n1]]', '|x| of a set and [[|n1]]'],
     ['C\\+\\+ is ++not++ C', 'C++ is not C'],
+    ['~~[[n1|Topic A]]~~s and ~~(gone)~~s', 'Topic As and (gone)s'],
     ['a*b, 5 * 3 * 2 and * alone', 'a*b, 5 * 3 * 2 and * alone'],
   ])('%s loses its marks', (markdown, text) => {
     expect(plainText(markdown)).toBe(text);
