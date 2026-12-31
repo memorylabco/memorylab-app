@@ -3,6 +3,8 @@ import {
   deckColor,
   reviewRatings,
   schedulingSettings,
+  sessionLimitOf,
+  sessionSize,
   type ContentDocument,
   type ReviewRating,
   type SchedulingSettings,
@@ -11,22 +13,10 @@ import {
 /** The picker's and the session URL's key for due notes in no deck. */
 export const ungroupedKey = 'none';
 
-// The web's default when the settings hold no revisionNotesCount.
-const defaultSessionLimit = 10;
-
 export type RevisionSettings = SchedulingSettings & { sessionLimit: number };
 
-/** Reads the settings document, where `revisionNotesCount` is the notes per session; zero or less means no limit. */
 export function revisionSettings(settings: ContentDocument | undefined): RevisionSettings {
-  const limit = settings?.revisionNotesCount;
-  return {
-    ...schedulingSettings(settings),
-    sessionLimit: typeof limit === 'number' && Number.isFinite(limit) ? limit : defaultSessionLimit,
-  };
-}
-
-export function sessionSize(available: number, sessionLimit: number) {
-  return sessionLimit > 0 ? Math.min(available, sessionLimit) : available;
+  return { ...schedulingSettings(settings), sessionLimit: sessionLimitOf(settings) };
 }
 
 export function ratingsOffered({ forgotButton }: SchedulingSettings): ReviewRating[] {
