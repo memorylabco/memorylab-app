@@ -1101,6 +1101,23 @@ describe('the checkpoint saver', () => {
 });
 
 describe('the AI client', () => {
+  it.each([
+    ['part of a tag at the end', 'Add a note on osmosis to Biology', 'Biology Note: Osmosis</messenger', 'Biology Note: Osmosis'],
+    ['a closing tag', 'Add a note on osmosis', 'Osmosis</title>', 'Osmosis'],
+    ['the start of a closing tag', 'Add a note on osmosis', 'Osmosis</', 'Osmosis'],
+    ['a pair of tags', 'Add a note on osmosis', '<title>Osmosis</title>', 'Osmosis'],
+    ['a pair of tags with words around it', 'Add a note on osmosis', 'Note: <b class="x">Osmosis</b> basics', 'Note: Osmosis basics'],
+    ['a comparison', 'What does a < b mean?', 'What does a < b mean', 'What does a < b mean'],
+    ['a type', 'Explain generics in Java', 'How List<String> works in Java', 'How List<String> works in Java'],
+    ['a tag asked about', 'What does </div> do in HTML?', 'What </div> does in HTML', 'What </div> does in HTML'],
+    ['a pair of tags asked about', 'When do I use <b>bold</b>?', 'Using <b>bold</b> in HTML', 'Using <b>bold</b> in HTML'],
+    ['nothing but a tag', 'Osmosis', '</messenger>', 'Osmosis'],
+  ])('names a thread without what the model leaves of a tag, and with a < of its own: %s', async (_, message, title, want) => {
+    reply('/ai/completion', completionReply(title));
+
+    expect(await threadTitle(context.ai, message)).toBe(want);
+  });
+
   it("names a thread with the model's title, or the start of the message when it gives none", async () => {
     reply('/ai/completion', completionReply('  Azure VMs  '));
     reply('/ai/completion', completionReply(''));
