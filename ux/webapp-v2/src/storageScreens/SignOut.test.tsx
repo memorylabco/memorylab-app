@@ -77,11 +77,13 @@ test('with an edit unsent, Sign out warns first, and Cancel keeps the user signe
   await app.user.click(signOutButton());
 
   expect(await within(await screen.findByRole('alertdialog')).findByRole('heading', { name: '1 edit hasn’t reached your account' })).toBeInTheDocument();
-  expect(within(warning()).getByText(/Wait a moment and they’ll be sent first, or sign out and lose them/)).toBeInTheDocument();
+  expect(warning()).toHaveTextContent(
+    'Signing out deletes this browser’s copy of your notes. Wait a moment and it’ll be sent first, or sign out and lose it.',
+  );
   expect(within(warning()).getAllByRole('button').map((button) => button.textContent)).toEqual([
     'Cancel',
     'Sign out anyway',
-    'Send them, then sign out',
+    'Send it, then sign out',
   ]);
 
   await app.user.click(within(warning()).getByRole('button', { name: 'Cancel' }));
@@ -92,7 +94,7 @@ test('with an edit unsent, Sign out warns first, and Cancel keeps the user signe
   expect(await app.notes()).toEqual(['n1']);
 });
 
-test('the warning counts every edit not yet sent', async () => {
+test('the warning counts every edit not yet sent, and speaks of them as several', async () => {
   const app = await signedIn();
   await app.write('n1');
   await app.write('n2');
@@ -101,6 +103,32 @@ test('the warning counts every edit not yet sent', async () => {
   await app.user.click(signOutButton());
 
   expect(await screen.findByRole('heading', { name: '3 edits haven’t reached your account' })).toBeInTheDocument();
+  expect(warning()).toHaveTextContent('Wait a moment and they’ll be sent first, or sign out and lose them.');
+  expect(within(warning()).getByRole('button', { name: 'Send them, then sign out' })).toBeInTheDocument();
+});
+
+test('offline, the warning speaks of several unsent edits as several', async () => {
+  const app = await signedIn();
+  act(() => setOnline(false));
+  await app.write('n1');
+  await app.write('n2');
+
+  await app.user.click(signOutButton());
+
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+    'You’re offline, so they can’t be sent yet. Signing out deletes this browser’s copy of your notes, and these edits with it.',
+  );
+});
+
+test('sending one edit says it is signed out once that edit is in the account', async () => {
+  const app = await signedIn();
+  await app.write('n1');
+  await app.user.click(signOutButton());
+
+  await app.user.click(await screen.findByRole('button', { name: 'Send it, then sign out' }));
+
+  expect(await screen.findByRole('heading', { name: 'Sending 1 edit…' })).toBeInTheDocument();
+  expect(warning()).toHaveTextContent('0 of 1 sent. You’ll be signed out once it’s in your account.');
 });
 
 test('“Sign out anyway” deletes the unsent edit and signs out', async () => {
@@ -144,8 +172,10 @@ test('offline, the warning offers to wait for a connection, and signs out once b
   await app.write('n1');
   await app.user.click(signOutButton());
 
-  expect(await within(await screen.findByRole('alertdialog')).findByText(/You’re offline, so they can’t be sent yet/)).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Send them, then sign out' })).not.toBeInTheDocument();
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+    'You’re offline, so it can’t be sent yet. Signing out deletes this browser’s copy of your notes, and this edit with it.',
+  );
+  expect(screen.queryByRole('button', { name: /^Send/ })).not.toBeInTheDocument();
 
   await app.user.click(screen.getByRole('button', { name: 'Wait for a connection' }));
 
@@ -164,7 +194,7 @@ test('“Stay signed in” while waiting gives up: the edit reaching the server 
   const app = await signedIn();
   await app.write('n1');
   await app.user.click(signOutButton());
-  await app.user.click(await screen.findByRole('button', { name: 'Send them, then sign out' }));
+  await app.user.click(await screen.findByRole('button', { name: 'Send it, then sign out' }));
   await screen.findByRole('heading', { name: 'Sending 1 edit…' });
 
   await app.user.click(screen.getByRole('button', { name: 'Stay signed in' }));
