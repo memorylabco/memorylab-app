@@ -350,6 +350,20 @@ describe('a card’s formatting', () => {
     expect(within(card).queryByText(/\[\d\]/)).not.toBeInTheDocument();
   });
 
+  it('shows a blank’s answer formatted, a note link in it as its text', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Respiration', cloze: { text: 'It makes {{[[n1|ATP]]}} and {{**NADH**}}.' } });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    await reveal(user);
+    expect(within(card).getByText('ATP')).toBeInTheDocument();
+    expect(within(card).getByRole('strong')).toHaveTextContent(/^NADH$/);
+    expect(card.textContent).not.toContain('n1');
+    noMarkup(card);
+  });
+
   it.each([
     ['Note', []],
     ['Explain', ['recall']],
