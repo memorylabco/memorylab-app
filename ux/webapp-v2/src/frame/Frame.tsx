@@ -76,6 +76,7 @@ export function Frame({ data }: { data: FrameData }) {
   const hideRef = useRef<HTMLButtonElement>(null);
   const showRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const studyAiRef = useRef<HTMLButtonElement>(null);
   const focusToggle = useRef(false);
   const overRef = useRef<HTMLDivElement>(null);
   const focusedBefore = useRef<Element | null>(null);
@@ -146,6 +147,7 @@ export function Frame({ data }: { data: FrameData }) {
   const closeStudyAi = () => {
     setStudyAIOpen(false);
     setStudyAiQuestion(null);
+    studyAiRef.current?.focus();
   };
 
   const sidebar = (
@@ -193,6 +195,7 @@ export function Frame({ data }: { data: FrameData }) {
           sidebarHidden={!docked}
           studyAIOpen={studyAIOpen}
           showSidebarRef={showRef}
+          studyAIRef={studyAiRef}
           onShowSidebar={toggleFromButton}
           onSearch={() => openDialog('search')}
           onStudyAI={() => {

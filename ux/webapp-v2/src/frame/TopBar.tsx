@@ -27,6 +27,7 @@ export type TopBarProps = {
   onSearch: () => void;
   onStudyAI: () => void;
   showSidebarRef?: Ref<HTMLButtonElement>;
+  studyAIRef?: Ref<HTMLButtonElement>;
 };
 
 export function TopBar({
@@ -38,6 +39,7 @@ export function TopBar({
   onSearch,
   onStudyAI,
   showSidebarRef,
+  studyAIRef,
 }: TopBarProps) {
   const key = shortcutKeyLabel();
   const offline = sync === 'offline';
@@ -123,6 +125,7 @@ export function TopBar({
           </span>
         )}
         <Button
+          ref={studyAIRef}
           className="top-bar-study-ai"
           data-open={studyAIOpen || undefined}
           data-offline={offline || undefined}

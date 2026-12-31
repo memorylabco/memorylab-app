@@ -56,6 +56,36 @@ async function threadDraftedOnThePhone() {
   return getDocument(db, userId, threadId)!;
 }
 
+describe('the cursor', () => {
+  const box = () => within(panel()).getByRole('textbox', { name: 'Ask Study AI' });
+
+  it('is in the question box when Study AI opens, and back on its button when it closes', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+
+    expect(box()).toHaveFocus();
+    await user.keyboard('Why cristae?');
+    expect(box()).toHaveValue('Why cristae?');
+
+    await user.click(within(panel()).getByRole('button', { name: 'Close Study AI' }));
+    expect(screen.getByRole('button', { name: 'Open Study AI' })).toHaveFocus();
+  });
+
+  it('is in the question box when a new thread starts', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ content: 'Hello.' }));
+    await ask(user, 'Hi');
+    await within(panel()).findByText('Hello.');
+
+    await user.click(within(panel()).getByRole('button', { name: 'Start a new thread' }));
+
+    expect(box()).toHaveFocus();
+  });
+});
+
 describe('asking about what is on screen', () => {
   it('sends the note as the editor shows it, before the edit is saved', async () => {
     openApp('/notes/mito', (db, userId) => {
@@ -443,6 +473,43 @@ describe('tables, formulas and lists in an answer', () => {
 
     const text = await within(panel()).findByText(/^(Compare|It cost)/, { selector: '.study-ai-reply *' });
     expect(text.textContent!.trim()).toBe(shown);
+  });
+
+  it('keeps the table it was writing, and so its scroll place, once the answer is finished', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const { reply, finish } = finishingReply('| A | B |\n| --- | --- |\n| 1 | 2 |\n\nDone.');
+    ai.reply(STREAM, reply);
+    await ask(user, 'Compare them');
+    const table = await within(panel()).findByRole('table');
+
+    finish();
+
+    const answer = await within(panel()).findByRole('group', { name: 'Answer' });
+    expect(within(answer).getByRole('table')).toBe(table);
+  });
+
+  it('keeps the table and the formula it was writing when it wrote something before looking in the notes too', async () => {
+    openApp('/', (db, userId) => {
+      createNote(db, userId, 'krebs', { title: 'Krebs cycle', content: 'In the matrix.', tags: [], topicId: null });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ content: 'I will look.\n\n', toolCalls: [{ id: 'call_1', name: 'search_notes', arguments: '{"query":"krebs"}' }] }));
+    const { reply, finish } = finishingReply('| A | B |\n| --- | --- |\n| 1 | 2 |\n\n$$ F = ma $$\n\nDone.');
+    ai.reply(STREAM, reply);
+    await ask(user, 'Compare them');
+    const table = await within(panel()).findByRole('table');
+    const formula = await within(panel()).findByRole('math');
+    expect(within(panel()).getByText('I will look.')).toBeInTheDocument();
+
+    finish();
+
+    const answer = await within(panel()).findByRole('group', { name: 'Answer' });
+    expect(within(answer).getByRole('table')).toBe(table);
+    expect(within(answer).getByRole('math')).toBe(formula);
+    expect(within(panel()).getAllByText('I will look.')).toHaveLength(1);
   });
 
   it('reads the same while it is being written, holding back a formula or a table not yet begun in full', async () => {
@@ -1228,6 +1295,51 @@ describe('changes it proposes', () => {
     expect(applied).toHaveTextContent('1 change wasn’t made.');
     expect(applied).toHaveTextContent('Archive Naps');
     expect(applied).not.toHaveTextContent('Create note Spindles');
+  });
+
+  it.each([
+    ['applied', 'Apply 1 change'],
+    ['cancelled', 'Cancel'],
+  ])('offers only Copy under the reply to changes %s, and everything under the next answer', async (_, button) => {
+    openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['archive_note', { id: 'naps' }]));
+    await ask(user, 'Archive naps');
+    ai.reply(STREAM, streamReply({ content: 'That is settled.' }));
+    await user.click(within(await card('1 change to review')).getByRole('button', { name: button }));
+
+    await within(panel()).findByText('That is settled.');
+    const reply = await within(panel()).findByRole('group', { name: 'Answer' });
+    expect(within(reply).getAllByRole('button').map((action) => action.textContent || action.getAttribute('aria-label'))).toEqual(['Copy answer']);
+
+    ai.reply(STREAM, streamReply({ content: 'Short sleep.' }));
+    await ask(user, 'What are naps?');
+    await waitFor(() => expect(within(panel()).getAllByRole('group', { name: 'Answer' })).toHaveLength(2));
+    expect(within(panel()).getAllByRole('group', { name: 'Answer' })[1]).toHaveTextContent('Make a flashcard');
+  });
+
+  it('offers only Copy under the reply to changes asked for after an explanation, which keeps its own actions', async () => {
+    openApp('/notes/naps', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const editor = await screen.findByRole('textbox', { name: 'Note' });
+    await within(editor).findByText('Short sleep.');
+    selectText(editor, 'Short sleep');
+    ai.reply(STREAM, streamReply({ content: 'A nap is brief.' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Explain the selection' }));
+    await within(panel()).findByRole('group', { name: 'Explanation' });
+    ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', addTags: ['rest'] }]));
+    await ask(user, 'Tag my sleep note');
+    ai.reply(STREAM, streamReply({ content: 'Tagged.' }));
+    await user.click(within(await card('1 change to review')).getByRole('button', { name: 'Apply 1 change' }));
+
+    const reply = await within(panel()).findByRole('group', { name: 'Answer' });
+    expect(reply).toHaveTextContent('Tagged.');
+    expect(within(reply).getAllByRole('button').map((action) => action.textContent || action.getAttribute('aria-label'))).toEqual(['Copy answer']);
+    const explanation = within(panel()).getByRole('group', { name: 'Explanation' });
+    expect(explanation).toHaveTextContent('A nap is brief.');
+    expect(within(explanation).getByRole('button', { name: 'Save as note' })).toBeInTheDocument();
   });
 
   it('says nothing was changed when the changes could not be saved', async () => {

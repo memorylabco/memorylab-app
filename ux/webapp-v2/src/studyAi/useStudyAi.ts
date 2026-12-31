@@ -20,8 +20,8 @@ export type Level = 'Simpler' | 'Standard' | 'Deeper';
 /** `sourceId` is the note or page the quote was selected in. */
 export type Explaining = { quote: string; source: string; sourceId?: string; level: Level };
 
-/** The run in flight: what it has written so far, and the steps it has taken. */
-export type Working = { text: string; steps: string[]; current: string };
+/** The run in flight: what it has written of its answer, and before it, between its tools, and the steps it has taken. */
+export type Working = { before: string; text: string; steps: string[]; current: string };
 
 // Text the thread keeps no copy of, such as a stopped answer or a quiz answer's feedback, shown after the message it follows.
 // `partial` is an answer a lost connection cut off, which asking again replaces.
@@ -73,7 +73,7 @@ const isRunning = async (threadId: string) => !!(await locks?.query())?.held?.so
 
 const questionsIn = (messages: Message[]) => messages.filter((message) => message.role === 'user').length;
 
-const starting: Working = { text: '', steps: [], current: 'Thinking' };
+const starting: Working = { before: '', text: '', steps: [], current: 'Thinking' };
 
 /** What a quiz asked for in chat covers when the model names no notes and no page: the screen beside the panel. */
 function screenScope(place: Place, total: number): QuizScope | null {
@@ -147,7 +147,9 @@ export function useStudyAi({
         if (!stopped) setSession(startSession({ storage, userId: user.id, baseUrl: contentApiUrl, idToken: user.idToken }));
       },
       () => {
-        if (!stopped) setLoadFailed(true);
+        if (stopped) return;
+        setLoadFailed(true);
+        setWorking(null);
       },
     );
     return () => {
@@ -175,21 +177,29 @@ export function useStudyAi({
   }, [thread]);
 
   // A question waits for the agent to load and the run it stopped to end; whatever moves the panel on meanwhile drops it.
-  const waiting = useRef<{ text: string; ticket: number } | null>(null);
+  const waiting = useRef<{ text: string; ticket: number; thread: string | null; screen: ReturnType<typeof attachments> } | null>(null);
 
   function askWaiting() {
     const question = waiting.current;
     if (!question || !session) return;
     waiting.current = null;
     void runEnded.current.then(() => {
-      if (generation.current === question.ticket) sendIn(null, question.text);
+      if (generation.current !== question.ticket) return;
+      const ask = () => latest.current.sendIn(question.thread, question.text, question.screen);
+      if (ask()) return;
+      // The connection dropped while it waited.
+      setSentText(null);
+      setWorking(null);
+      setUnanswered({ text: question.text, again: ask });
     });
   }
 
   useEffect(() => {
     if (!newQuestion) return;
     leave(null);
-    waiting.current = { text: newQuestion.text, ticket: generation.current };
+    waiting.current = { text: newQuestion.text, ticket: generation.current, thread: null, screen: attachments() };
+    setSentText(newQuestion.text);
+    setWorking(starting);
     askWaiting();
   }, [newQuestion]);
 
@@ -205,8 +215,8 @@ export function useStudyAi({
   );
 
   const busy = running;
-  // A reload would cut an answer short, or lose a question its thread doesn't hold.
-  useUnsavedText(busy || unanswered?.text !== undefined);
+  // A reload would cut an answer short, or lose a question its thread doesn't hold, as one waiting for the agent.
+  useUnsavedText(busy || sentText !== null || unanswered?.text !== undefined);
 
   const stop = useCallback(() => {
     stopping.current = true;
@@ -234,7 +244,8 @@ export function useStudyAi({
     await runEnded.current;
     if (await isRunning(id).catch(() => false)) return;
     const left = await leftUnanswered(id);
-    if (shown.current === id && !inFlight.current) setUnanswered(left);
+    // A question that never reached the thread stays, as only the screen has it.
+    if (shown.current === id && !inFlight.current) setUnanswered((before) => (before?.text !== undefined ? before : left));
   }
 
   async function leftUnanswered(id: string): Promise<Unanswered | null> {
@@ -332,7 +343,7 @@ export function useStudyAi({
     const steps: string[] = [];
     let step = 'Thinking';
     let tool = '';
-    const update = () => setWorking({ text: earlier + text, steps: [...steps], current: step });
+    const update = () => setWorking({ before: earlier, text, steps: [...steps], current: step });
     try {
       await go({
         onToken: (token) => {
@@ -415,17 +426,27 @@ export function useStudyAi({
     return { context, attachments: context?.attachments ?? [] };
   }
 
+  /** Sends `message` in the open thread, once the agent has loaded, and says whether it was taken. */
   function send(message: string) {
-    return sendIn(threadId, message);
+    if (session) return sendIn(threadId, message);
+    const text = message.trim();
+    if (!text || !online || loadFailed || waiting.current) return false;
+    waiting.current = { text, ticket: generation.current, thread: threadId, screen: attachments() };
+    setSentText(text);
+    setWorking(starting);
+    return true;
   }
 
-  /** Sends `message` in thread `inThread`, or in a new thread when it's null. */
-  function sendIn(inThread: string | null, message: string) {
+  /**
+   * Sends `message` in thread `inThread`, or in a new thread when it's null, with what the screen shows now, or
+   * `screen`, read when it was asked.
+   */
+  function sendIn(inThread: string | null, message: string, screen?: ReturnType<typeof attachments>) {
     const text = message.trim();
     if (!text) return false;
     return exclusive(text, async (current) => {
       // The screen is read before any new thread is made, so a run cancelled meanwhile leaves none behind.
-      const { attachments: sent } = await attachments();
+      const { attachments: sent } = await (screen ??= attachments());
       let id = inThread;
       if (!id) {
         id = await startThread('New thread', current);
@@ -438,7 +459,7 @@ export function useStudyAi({
       }
       const thread = id;
       await run(thread, current, (callbacks) => whileRunning(thread, turn.current.signal, () => session!.agent.sendMessage(text, thread, { ...callbacks, attachments: sent })));
-    }, () => latest.current.sendIn(shown.current, text));
+    }, () => latest.current.sendIn(shown.current, text, screen));
   }
 
   function explain(quote: string) {
@@ -512,6 +533,7 @@ export function useStudyAi({
   function leave(next: string | null) {
     if (busy) stop();
     generation.current++;
+    waiting.current = null;
     shown.current = next;
     setThreadId(next);
     setSentText(null);

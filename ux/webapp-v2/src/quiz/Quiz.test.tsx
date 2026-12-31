@@ -819,6 +819,7 @@ describe('a whole quiz', () => {
     expect(await within(log).findByText('1 of 2 right')).toBeInTheDocument();
     expect(within(log).getByText('Quiz me on Cell Biology')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(within(panel).getByRole('textbox', { name: 'Ask Study AI' })).toHaveFocus());
 
     ai.reply(STREAM, streamReply({ content: 'Its enzymes sit there.' }));
     await user.type(within(panel).getByRole('textbox', { name: 'Ask Study AI' }), 'Why the matrix?');
