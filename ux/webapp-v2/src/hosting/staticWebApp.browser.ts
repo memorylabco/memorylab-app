@@ -245,6 +245,8 @@ type Site = {
    * server, a script asking for the page can get another build, `asked`.
    */
   deploy: (dist: string, asked?: string) => void;
+  /** Whether a page has fetched its storage worker since the last `deploy`, which takes the build before it away. */
+  workerFetched: () => boolean;
   api: ContentApi;
   tokens: { first: string; refreshed: string };
   violations: unknown[];
@@ -317,6 +319,7 @@ const test = base.extend<
     async ({ browserName, playwright, environment, onboarded, built, certificate }, use, testInfo) => {
       let dist = await built(environment.mode);
       let asked = dist;
+      let workerFetched = false;
       const violations: unknown[] = [];
       const unexpected: string[] = [];
       // Playwright's WebKit keeps the origin private file system across runs, so each test signs in a user new to it.
@@ -328,8 +331,10 @@ const test = base.extend<
       api.accept(auth.first);
       const internet = await fakeInternet(
         {
-          [environment.webHost]: (request) =>
-            staticWebApp(request.headers['sec-fetch-dest'] === 'empty' ? asked : dist, violations)(request),
+          [environment.webHost]: (request) => {
+            workerFetched ||= /^\/assets\/worker-[^/]*\.js$/.test(request.url.pathname);
+            return staticWebApp(request.headers['sec-fetch-dest'] === 'empty' ? asked : dist, violations)(request);
+          },
           [environment.apiHost]: contentApi(api, customToken),
           'identitytoolkit.googleapis.com': auth.identityToolkit,
           'securetoken.googleapis.com': auth.secureToken,
@@ -353,8 +358,8 @@ const test = base.extend<
         for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name);
         for (const name of names) await root.removeEntry(name, { recursive: true });
       });
-      const deploy = (next: string, nextAsked = next) => void ([dist, asked] = [next, nextAsked]);
-      await use({ origin: `https://${environment.webHost}`, page, context, deploy, api, tokens: auth, violations, unexpected });
+      const deploy = (next: string, nextAsked = next) => void ([dist, asked, workerFetched] = [next, nextAsked, false]);
+      await use({ origin: `https://${environment.webHost}`, page, context, deploy, workerFetched: () => workerFetched, api, tokens: auth, violations, unexpected });
       await context.close();
       await internet.close();
       await api.close();
@@ -787,6 +792,8 @@ test.describe('a database a later release has opened', () => {
     const second = await context.newPage();
     await second.goto(`${origin}/login`);
     await expect(second.getByRole('textbox', { name: 'Email' })).toBeVisible({ timeout: 15_000 });
+    // The page shows before its worker is fetched, which only the later release has.
+    await expect.poll(site.workerFetched, { timeout: 15_000 }).toBe(true);
     site.deploy(before);
 
     // Nothing on this page says when the later release has opened the database, so each tab takes it in turn.
