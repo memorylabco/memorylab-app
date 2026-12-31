@@ -444,12 +444,34 @@ describe('Make a list', () => {
     await waitFor(() => expect(app.document('n1')?.content).toBe('- One\n- Two'), saved);
   }, 15000);
 
-  it('puts in the items of a list over one item of a numbered list', async () => {
-    const { app, user } = await makeAList('1. Foo\n2. Bar', 'Foo', '- One\n- Two');
+  it.each([
+    ['the start of a paragraph', 'Foo bar baz', 'Foo bar', '- One\n- Two\n\nbaz'],
+    ['the start of a code block', '```js\nlet a = 1\n```', 'let a', '- One\n- Two\n\n```js\n = 1\n```'],
+    ['one item of a numbered list', '1. Foo\n2. Bar', 'Foo', '- One\n- Two\n\n1. Bar'],
+  ])('puts in a list over %s, leaving no empty block before it', async (_, markdown, selected, expected) => {
+    const { app, user } = await makeAList(markdown, selected, '- One\n- Two');
 
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
 
-    await waitFor(() => expect(app.document('n1')?.content).toBe('1. One\n2. Two\n3. Bar'), saved);
+    await waitFor(() => expect(app.document('n1')?.content).toBe(expected), saved);
+  }, 15000);
+
+  it('puts in a list over a bulleted list from its first item to part of its second, as one list', async () => {
+    const app = open('/notes/n1', aNote('- Foo\n- Bar'), () => '- One\n- Two');
+    const body = await noteEditor();
+    const user = await selectAcross(body, 'Foo', 'Foo');
+    act(() => {
+      const range = getSelection()!.getRangeAt(0);
+      range.setEnd(textNodeWith(body, 'Bar'), 2);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- One\n- Two\n- r'), saved);
   }, 15000);
 
   it('says before Replace which links its items leave out, though a line’s marker repeats a link’s text', async () => {
