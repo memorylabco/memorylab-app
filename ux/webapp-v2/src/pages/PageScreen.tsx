@@ -251,8 +251,8 @@ function PageForm({
   const tree = pageTree(family?.pages ?? []);
   const parent = parentId ? pageTrail(tree, parentId).at(-1) : undefined;
   const subPages = page ? (pageTrail(tree, id).at(-1)?.children ?? []) : [];
-  // Archived ones too, which archiving, restoring or deleting the page takes with it.
-  const hasSubPages = (family?.below.length ?? 0) > 0;
+  // Archived ones too, which archiving, restoring or deleting the page takes with it. Unread, there may be some.
+  const hasSubPages = family ? family.below.length > 0 : true;
   const updatedAt = new Map(family?.pages.map((listed) => [listed.id, listed.updatedAt]));
   const targets: Target[] = [
     { id: '', title: 'Top level', depth: 0 },
