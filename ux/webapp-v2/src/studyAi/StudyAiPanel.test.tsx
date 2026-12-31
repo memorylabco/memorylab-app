@@ -423,7 +423,7 @@ describe('tables, formulas and lists in an answer', () => {
     expect(answer).not.toHaveTextContent('example.com');
   });
 
-  it('leaves the formulas in the note beside it as the text its editor holds', async () => {
+  it('leaves the formulas in the note beside it to its editor, which draws them over their text', async () => {
     openApp('/notes/force', (db, userId) => {
       createNote(db, userId, 'force', { title: 'Force', content: 'Force is $F_1$ here.\n\n$$ F = ma $$', tags: [], topicId: null });
     });
@@ -435,7 +435,8 @@ describe('tables, formulas and lists in an answer', () => {
 
     const editor = await screen.findByRole('textbox', { name: 'Note' });
 
-    expect(editor).toHaveTextContent('Force is $F_1$ here.$$ F = ma $$');
+    const sources = () => Array.from(editor.querySelectorAll('.note-formula-source'), (source) => source.textContent);
+    await waitFor(() => expect(sources()).toEqual(['$F_1$', '$$ F = ma $$']));
   });
 
   it('keeps amounts of money as text', async () => {
