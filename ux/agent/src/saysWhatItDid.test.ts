@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { getDocument } from '@memorylab/storage';
+import { getDocument, updateDocument } from '@memorylab/storage';
 import { describe, expect, it } from 'vitest';
 
 import { createStudyAgent } from './agent';
@@ -59,6 +59,89 @@ describe('a new note proposed with a deck that may not be the one the user named
     const action = await propose(await startThread(), 'create_note', { ...note, deckId: 'biology', deckTitle });
 
     expect(action!.payload).toMatchObject({ deckId: 'biology', deckTitle: 'Biology' });
+  });
+});
+
+describe("a new note given the deck whose name only holds the one the user named", () => {
+  it('is not put to the user while they have a deck by that very name', async () => {
+    seedDeck('Biology', { id: 'biology' });
+    seedDeck('Marine Biology', { id: 'marine' });
+    const threadId = await startThread();
+
+    expect(await propose(threadId, 'create_note', { ...note, deckId: 'marine', deckTitle: 'biology' })).toBeUndefined();
+
+    expect(answers()[0]).toContain('id="biology"');
+  });
+});
+
+describe('two new decks with one name in the same turn', () => {
+  const create = (id: string, more = {}) => ({ id, name: 'create_deck', arguments: JSON.stringify({ title: 'Tides', topicId: 'science', ...more }) });
+
+  async function offered(...calls: ReturnType<typeof create>[]) {
+    seed({ id: 'science', contentType: 'topic', title: 'Science' });
+    reply(STREAM, streamReply({ toolCalls: calls }));
+    let review: InterruptPayload | undefined;
+    await agent.sendMessage('Do it', await startThread(), { onInterrupt: (payload) => (review = payload) });
+    return review?.type === 'operation-review' ? review.plans!.length : 0;
+  }
+
+  it('are offered as one, unless the user asked for a second', async () => {
+    expect(await offered(create('call_1'), create('call_2'))).toBe(1);
+  });
+
+  it('are both offered when the user asked for a second', async () => {
+    expect(await offered(create('call_1'), create('call_2', { second: true }))).toBe(2);
+  });
+});
+
+describe('content that changes while a turn waits for the user', () => {
+  const call = (id: string, name: string, args: Record<string, unknown>) => ({ id, name, arguments: JSON.stringify(args) });
+  const decks = async () => (await storage.read('decks', userId!)).map((deck) => deck.title);
+
+  it("never moves the user's approval of one change to another", async () => {
+    const topicId = seed({ contentType: 'topic', title: 'Science' });
+    const kept = seedNote({ title: 'Kept' });
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [call('call_1', 'create_deck', { title: 'Tides', topicId }), call('call_2', 'delete_note', { id: kept })] }));
+    let review: InterruptPayload | undefined;
+    await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (review = payload) });
+    if (review?.type !== 'operation-review') throw new Error('Expected a review');
+    seedDeck('Tides');
+    reply(STREAM, streamReply({ content: 'Done.' }));
+
+    await agent.resume(threadId, { approvedActions: review.plans![0]!.actions, later: [{ approvedActions: [] }] });
+
+    expect(stored(kept)).toMatchObject({ _deleted: false });
+    expect(answers()[1]).toBe('User declined.');
+    expect(await decks()).toEqual(['Tides', 'Tides']);
+  });
+
+  it('never makes a change that was refused, and so not put to the user', async () => {
+    const topicId = seed({ contentType: 'topic', title: 'Science' });
+    const had = seedDeck('Tides');
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [call('call_1', 'create_deck', { title: 'Tides', topicId }), call('call_2', 'ask_user', { question: 'Which topic?' })] }));
+    let asked: InterruptPayload | undefined;
+    await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (asked = payload) });
+    expect(asked?.type).toBe('clarification');
+    updateDocument(db, userId!, had, { title: 'Oceans' });
+    reply(STREAM, streamReply({ content: 'Done.' }));
+
+    await agent.resume(threadId, ['Science']);
+
+    expect(await decks()).toEqual(['Oceans']);
+    expect(answers()[0]).toMatch(/^Tool error: .*already has the deck/);
+  });
+
+  it('makes an approved note in the deck it was approved for, though that deck was renamed', async () => {
+    const deckId = seedDeck('Immunology');
+    const threadId = await startThread();
+    const action = await propose(threadId, 'create_note', { ...note, deckId, deckTitle: 'Immunology' });
+    updateDocument(db, userId!, deckId, { title: 'Defences' });
+
+    await agent.resume(threadId, { approvedActions: [action!] });
+
+    expect(JSON.parse(answers()[0]!)).toMatchObject({ deck: 'Defences' });
   });
 });
 
