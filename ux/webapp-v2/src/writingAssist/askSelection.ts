@@ -1,6 +1,6 @@
 import { Extension, type Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
-import { Fragment, Slice, type Mark, type ResolvedPos, type Schema } from '@tiptap/pm/model';
+import { Fragment, Mark, Slice, type Node as ProseMirrorNode, type ResolvedPos, type Schema } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
@@ -87,23 +87,121 @@ const linesOf = (answer: string) =>
     .split('\n')
     .filter((line) => line.trim() !== '');
 
+const withoutSourceMarks = (marks: readonly Mark[]) => marks.filter((mark) => !SOURCE_MARKS.has(mark.type.name));
+
 function marksAt($from: ResolvedPos, $to: ResolvedPos): readonly Mark[] {
-  const marks = $from.pos === $to.pos ? $from.marks() : ($from.marksAcross($to) ?? []);
-  return marks.filter((mark) => !SOURCE_MARKS.has(mark.type.name));
+  return withoutSourceMarks($from.pos === $to.pos ? $from.marks() : ($from.marksAcross($to) ?? []));
 }
 
-const paragraphs = (schema: Schema, lines: string[], marks: readonly Mark[] = []) =>
-  Fragment.from(lines.map((line) => schema.nodes.paragraph!.create(null, schema.text(line, marks))));
+/** Text in the selection with formatting of its own, or a note link, which the answer may hold again. */
+type Run = { text: string; marks: readonly Mark[]; brackets?: { open: readonly Mark[]; close: readonly Mark[] } };
+
+const isLink = (run: Run) => run.brackets !== undefined || run.marks.some((mark) => mark.type.name === 'link');
+
+function runsIn(doc: ProseMirrorNode, range: Range, base: readonly Mark[]): Run[] {
+  const runs: Run[] = [];
+  let link: { open: readonly Mark[]; text: string; marks: readonly Mark[] | null } | null = null;
+  let end = -1;
+  doc.nodesBetween(range.from, range.to, (node, pos) => {
+    if (!node.isText) return;
+    const from = Math.max(range.from, pos);
+    const to = Math.min(range.to, pos + node.nodeSize);
+    const text = node.text!.slice(from - pos, to - pos);
+    const bracket = node.marks.find((mark) => mark.type.name === 'noteLinkBracket');
+    if (bracket) {
+      if (bracket.attrs.side === 'open' && text === '[[') link = { open: node.marks, text: '', marks: null };
+      else if (link?.marks && text === ']]') runs.push({ text: link.text, marks: link.marks, brackets: { open: link.open, close: node.marks } });
+      if (bracket.attrs.side !== 'open') link = null;
+      return;
+    }
+    if (link && node.marks.some((mark) => mark.type.name === 'noteLink')) {
+      link.text += text;
+      link.marks ??= withoutSourceMarks(node.marks);
+      return;
+    }
+    link = null;
+    const marks = withoutSourceMarks(node.marks);
+    if (Mark.sameSet(marks, base)) return;
+    const last = runs.at(-1);
+    if (last && !last.brackets && end === from && Mark.sameSet(last.marks, marks)) last.text += text;
+    else runs.push({ text, marks });
+    end = to;
+  });
+  return runs;
+}
+
+type Piece = { text: string; marks: readonly Mark[]; placed?: boolean };
+
+const isWordCharacter = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}_]/u.test(character);
+
+// Where the text stands as a whole in the piece, not as part of a longer word.
+function indexOf(piece: string, text: string) {
+  for (let at = piece.indexOf(text); at >= 0; at = piece.indexOf(text, at + 1)) {
+    const cutsBefore = isWordCharacter(text[0]) && isWordCharacter(piece[at - 1]);
+    const cutsAfter = isWordCharacter(text.at(-1)) && isWordCharacter(piece[at + text.length]);
+    if (!cutsBefore && !cutsAfter) return at;
+  }
+  return -1;
+}
+
+// Puts `made` in place of the first unplaced occurrence of `text` in the pieces.
+function place(pieces: Piece[], text: string, made: Piece[]): boolean {
+  if (!text) return false;
+  for (let index = 0; index < pieces.length; index += 1) {
+    const piece = pieces[index]!;
+    if (piece.placed) continue;
+    const at = indexOf(piece.text, text);
+    if (at < 0) continue;
+    const before = { text: piece.text.slice(0, at), marks: piece.marks };
+    const after = { text: piece.text.slice(at + text.length), marks: piece.marks };
+    pieces.splice(index, 1, before, ...made.map((part) => ({ ...part, placed: true })), after);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * The answer's lines, with the selection's note links, web links and formatting put back on the text of theirs the
+ * answer keeps: the AI reads the selection as plain text and answers in it. Also the links it leaves out.
+ */
+function carriedOver(state: EditorState, range: Range, lines: string[], base: readonly Mark[]) {
+  const pieces = lines.map((line) => [{ text: line, marks: base }] as Piece[]);
+  const leftOut: Run[] = [];
+  for (const run of runsIn(state.doc, range, base)) {
+    const { brackets } = run;
+    const made = brackets
+      ? [
+          { text: '[[', marks: brackets.open },
+          { text: run.text, marks: run.marks },
+          { text: ']]', marks: brackets.close },
+        ]
+      : [{ text: run.text, marks: run.marks }];
+    const kept =
+      (brackets && pieces.some((line) => place(line, `[[${run.text}]]`, made))) || pieces.some((line) => place(line, run.text, made));
+    if (!kept && isLink(run)) leftOut.push(run);
+  }
+  const nodes = pieces.map((line) => line.filter((piece) => piece.text).map((piece) => state.schema.text(piece.text, piece.marks)));
+  return { nodes, leftOut: leftOut.map((run) => run.text) };
+}
+
+/** The text of each link in the range that the answer leaves out, as `applyAnswer` would put the answer in. */
+export function linksLeftOut(state: EditorState, range: Range, answer: string): string[] {
+  const $from = state.doc.resolve(range.from);
+  if ($from.parent.type.spec.code) return [];
+  return carriedOver(state, range, linesOf(answer), marksAt($from, state.doc.resolve(range.to))).leftOut;
+}
+
+const paragraphs = (schema: Schema, lines: ProseMirrorNode[][]) =>
+  Fragment.from(lines.map((line) => schema.nodes.paragraph!.create(null, line)));
 
 /** The answer as content typed over the range would be: one line as text, several as paragraphs. */
 function answerSlice(state: EditorState, range: Range, answer: string): Slice {
   const { schema, doc } = state;
   const $from = doc.resolve(range.from);
   if ($from.parent.type.spec.code) return new Slice(Fragment.from(schema.text(answer.replace(/\r\n?/g, '\n'))), 0, 0);
-  const lines = linesOf(answer);
-  const marks = marksAt($from, doc.resolve(range.to));
-  if (lines.length === 1) return new Slice(Fragment.from(schema.text(lines[0]!, marks)), 0, 0);
-  return new Slice(paragraphs(schema, lines, marks), 1, 1);
+  const { nodes } = carriedOver(state, range, linesOf(answer), marksAt($from, doc.resolve(range.to)));
+  if (nodes.length === 1) return new Slice(Fragment.from(nodes[0]), 0, 0);
+  return new Slice(paragraphs(schema, nodes), 1, 1);
 }
 
 export type Placement = 'replace' | 'below';
@@ -124,7 +222,7 @@ export function applyAnswer(editor: Editor, range: Range, answer: string, placem
   } else {
     const $to = state.doc.resolve(range.to);
     const after = $to.after($to.depth);
-    const added = paragraphs(state.schema, linesOf(answer));
+    const added = paragraphs(state.schema, carriedOver(state, range, linesOf(answer), []).nodes);
     tr = state.tr.insert(after, added);
     at = { from: after, to: after + added.size };
   }
