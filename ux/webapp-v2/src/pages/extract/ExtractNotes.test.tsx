@@ -15,6 +15,7 @@ import { StorageProvider } from '../../storage/StorageProvider';
 import { FakeFirebase } from '../../test/fakeFirebase';
 import { testAuthServices } from '../../test/renderApp';
 import { testStorage } from '../../test/testStorage';
+import { typedText } from '../../update/typedText';
 import { fakeInsightExtraction, type Insight } from './test/fakeInsightExtraction';
 
 const text = (value: string) => ({ type: 'text', text: value });
@@ -296,6 +297,22 @@ describe('saving the drafts', () => {
       title: 'Proton gradient',
       content: `${drafted[0]!.content} First measured in 1966.`,
     });
+  });
+
+  it('counts a draft’s changes as text to lose after Done, until the draft is saved', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await extractFromPage(user);
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Edit' }));
+    const editing = await draft('Chemiosmotic theory');
+    await user.type(editing.getByRole('textbox', { name: 'Note' }), ' First measured in 1966.');
+
+    await user.click(editing.getByRole('button', { name: 'Done' }));
+    expect(typedText()).toBe('lost');
+
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Save note' }));
+    await waitFor(() => expect(app.notesSaved()).toHaveLength(1));
+    await waitFor(() => expect(typedText()).toBe('kept'));
   });
 
   it('cannot be changed while it saves', async () => {

@@ -652,12 +652,66 @@ test.describe('a database a later release has opened', () => {
 
     site.deploy(later);
     await comeBackTo(page);
-    await expect(page.getByText(/Copy what you/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/typed outside a note or page/)).toBeVisible({ timeout: 15_000 });
     site.deploy(before);
     await page.evaluate(() => void window.dispatchEvent(new Event('online')));
     await page.getByRole('button', { name: 'Try again' }).click();
 
     await expect(name).toHaveValue('Latin');
+  });
+
+  test('warns of text typed after it said what is written is kept, and at Reload of any typed since', async ({ site, built }) => {
+    const { page } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    const second = await openLater(site, later);
+    site.deploy(before);
+    await second.close();
+    await comeBackTo(page);
+    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+    site.deploy(later);
+    await body(page).fill('Written just now');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText(/written here is kept/)).toBeVisible({ timeout: 15_000 });
+    const loss = page.getByText(/typed outside a note or page/);
+
+    await page.getByRole('button', { name: 'New deck' }).click();
+    const name = page.getByRole('dialog').getByRole('textbox').first();
+    await name.fill('Latin');
+    await expect(loss).toBeVisible();
+    await name.fill('');
+    await expect(loss).toHaveCount(0);
+
+    // Typed and pressed before the page could draw the warning.
+    await name.evaluate((field: HTMLInputElement) => {
+      const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+      value.set!.call(field, 'Latin');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      [...document.querySelectorAll('button')].find((button) => button.textContent === 'Reload')!.click();
+    });
+    await expect(loss).toBeVisible();
+    await expect(name).toHaveValue('Latin');
+  });
+
+  test('says a note is not kept when the browser refuses to keep its text', async ({ site, built }) => {
+    const { page } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    const second = await openLater(site, later);
+    site.deploy(before);
+    await second.close();
+    await comeBackTo(page);
+    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      };
+    });
+
+    site.deploy(later);
+    await body(page).fill('Kept nowhere');
+    await page.getByRole('button', { name: 'Try again' }).click();
+
+    await expect(page.getByText(/couldn’t keep what you’ve written/)).toBeVisible({ timeout: 15_000 });
+    await expect(body(page)).toHaveText('Kept nowhere');
   });
 
   test('is left unopened by the release before, which says so, and opens in the later one with its notes', async ({ site, built }) => {

@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { typedText } from '../update/typedText';
 import { deckApp } from './test/deckApp';
 
 const [, , , blue] = deckSwatches;
@@ -58,6 +59,23 @@ describe('New deck', () => {
     expect(app.row(created!.id)?.pendingPush).toBe(true);
     expect(sidebarDecks('Biology')).toEqual(['Genetics', 'Sleep']);
     expect(screen.queryByRole('dialog', { name: 'New deck' })).not.toBeInTheDocument();
+  });
+
+  it('counts a topic’s name as text to lose while the dialog holds it out of sight, and none of it once saved', async () => {
+    const user = userEvent.setup();
+    const app = deckApp();
+    await openNewDeck(app, user);
+    await pickTopic(user, 'New topic…');
+    await user.type(screen.getByRole('textbox', { name: 'New topic name' }), 'Health');
+
+    await pickTopic(user, 'No topic');
+    expect(typedText()).toBe('lost');
+
+    await pickTopic(user, 'New topic…');
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Sleep');
+    await user.click(screen.getByRole('button', { name: 'Create deck' }));
+    await screen.findByRole('heading', { level: 1, name: 'Sleep' });
+    expect(typedText()).toBe('kept');
   });
 
   it('makes a new topic inline, with no parent, and puts the deck in it', async () => {
