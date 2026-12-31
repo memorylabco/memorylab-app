@@ -801,7 +801,7 @@ describe('a table in a rewritten selection', () => {
       const user = await selectAcross(body, 'War', 'Carthage');
       act(() => {
         const range = getSelection()!.getRangeAt(0);
-        range.setStart(textNodeWith(body, 'War'), 10);
+        range.setStart(textNodeWith(body, 'War'), 1);
         document.dispatchEvent(new Event('selectionchange'));
       });
       return user;
@@ -814,11 +814,11 @@ describe('a table in a rewritten selection', () => {
   }, 15000);
 
   it.each([
-    ['another table', '| Side | Result |\n| --- | --- |\n| Rome | Won |'],
-    ['text with a bar in it', 'Rome | Carthage'],
-  ])('stays apart from %s right below it, which the AI is sent apart too', async (_, below) => {
+    ['another table', '| Side | Result |\n| --- | --- |\n| Rome | Won |', 'Won'],
+    ['text with a bar in it', 'Rome | Carthage', 'Rome | Carthage'],
+  ])('stays apart from %s right below it, which the AI is sent apart too', async (_, below, last) => {
     const app = open('/notes/n1', aNote(`Rome fought.\n\n${table}\n\n${below}`), ({ selected }) => selected.replace('fought', 'won'));
-    const user = await selectAcross(await noteEditor(), 'Rome fought', below.split('\n')[0]!);
+    const user = await selectAcross(await noteEditor(), 'Rome fought', last);
     await pressAsk(user);
     await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
     await waitFor(async () => expect(within(await prompt()).getByRole('button', { name: 'Replace' })).toBeEnabled());
@@ -829,13 +829,13 @@ describe('a table in a rewritten selection', () => {
   }, 15000);
 
   it.each([
-    ['ends just before it', `Hello\n\n${table}`, 'Hello', (range: Range, tableText: Node) => range.setEnd(tableText, 0), `Hi\n\n${table}`],
-    ['starts just after it', `${table}\n\nHello`, 'Hello', (range: Range, tableText: Node) => range.setStart(tableText, tableText.textContent!.length), `${table}\n\nHi`],
+    ['ends just before it', `Hello\n\n${table}`, 'Hello', (range: Range, body: HTMLElement) => range.setEnd(textNodeWith(body, 'War'), 0), `Hi\n\n${table}`],
+    ['starts just after it', `${table}\n\nHello`, 'Hello', (range: Range, body: HTMLElement) => range.setStart(textNodeWith(body, '264-241 BC'), '264-241 BC'.length), `${table}\n\nHi`],
   ])('is neither sent nor replaced when the selection %s', async (_, markdown, text, reach, expected) => {
     const selectIn = async (body: HTMLElement) => {
       const user = await select(body, text);
       act(() => {
-        reach(getSelection()!.getRangeAt(0), textNodeWith(body, 'War'));
+        reach(getSelection()!.getRangeAt(0), body);
         document.dispatchEvent(new Event('selectionchange'));
       });
       return user;
@@ -864,15 +864,15 @@ describe('a table in a rewritten selection', () => {
 
   it.each([
     ['adds a row to it', table, `${table}\n| Second | 218-201 BC |`],
-    ['adds a row to one whose rows have no bars', '|Name|\n|---|\nFirst', '|Name|\n|---|\nFirst\nSecond'],
-    ['rewrites one whose rows have no bars', '|Name|\n|---|\nFirst\nSecond', '|Name|\n|---|\nFirst\nSecond!'],
-    ['rewrites one whose header has no bar', 'Name\n|---|\n|First|', 'Name\n|---|\n|First!|'],
-  ])('is one table when the answer %s', async (_, asked, answered) => {
+    ['adds a row to one whose rows have no bars', '|Name|\n|---|\nFirst', '|Name|\n|---|\nFirst\nSecond', '| Name |\n| --- |\n| First |\n| Second |'],
+    ['rewrites one whose rows have no bars', '|Name|\n|---|\nFirst\nSecond', '|Name|\n|---|\nFirst\nSecond!', '| Name |\n| --- |\n| First |\n| Second! |'],
+    ['rewrites one whose header has no bar', 'Name\n|---|\n|First|', 'Name\n|---|\n|First!|', '| Name |\n| --- |\n| First! |'],
+  ])('is one table when the answer %s', async (_, asked, answered, kept = answered) => {
     const { app, user } = await rewrite(`Hello\n\n${asked}\n\nend`, `Hello\n\n${answered}\n\nend`, (body) => selectAcross(body, 'Hello', 'end'));
     expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
 
-    await waitFor(() => expect(app.document('n1')?.content).toBe(`Hello\n\n${answered}\n\nend`), saved);
+    await waitFor(() => expect(app.document('n1')?.content).toBe(`Hello\n\n${kept}\n\nend`), saved);
   }, 15000);
 
   it('ends where a line without bars starts, though the answer leaves out the blank line', async () => {
@@ -898,6 +898,29 @@ describe('a table in a rewritten selection', () => {
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
 
     await waitFor(() => expect(app.document('n1')?.content).toBe(wars.replace('264-241 BC', '264 BC')), saved);
+  }, 15000);
+
+  it.each([
+    ['of several lines goes in as one', 'Simplify', 'The First\nPunic War', 'The First Punic War'],
+    ['as a list goes in as one line', 'Make a list', '- First\n- Punic', 'First, Punic'],
+  ])('takes an answer %s when the selection is inside a cell', async (_, action, answer, cell) => {
+    const app = open('/notes/n1', aNote(wars), () => answer);
+    const user = await select(await noteEditor(), 'First');
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: action }));
+    await waitFor(async () => expect(within(await prompt()).getByRole('button', { name: 'Replace' })).toBeEnabled());
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(wars.replace('| First |', `| ${cell} |`)), saved);
+  }, 15000);
+
+  it('is asked about whole when the selection goes from one cell to another, and keeps the formatting of cells the answer keeps', async () => {
+    const formatted = wars.replace('| First |', '| **First** |');
+    const { app, user } = await rewrite(formatted, table.replace('264-241', '264'), (body) => selectAcross(body, 'Years', 'First'));
+    expect(app.ai.sent.at(-1)?.selected).toBe(table);
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(formatted.replace('264-241', '264')), saved);
   }, 15000);
 
   it('comes back with the toast’s Undo', async () => {

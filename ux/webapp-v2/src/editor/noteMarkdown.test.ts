@@ -90,10 +90,11 @@ const savedLists: { name: string; saved: string; shows: string[]; savesAs: strin
 function depths(note: Editor) {
   const shown: string[] = [];
   note.state.doc.descendants((block, pos) => {
-    if (!block.isTextblock) return true;
+    const isTable = block.type.name === 'table';
+    if (!block.isTextblock && !isTable) return true;
     const $pos = note.state.doc.resolve(pos);
     const items = Array.from({ length: $pos.depth + 1 }, (_, depth) => $pos.node(depth)).filter((node) => node.type.name === 'listItem');
-    if (items.length) shown.push(`${items.length}: ${block.textContent}`);
+    if (items.length) shown.push(`${items.length}: ${isTable ? block.attrs.source : block.textContent}`);
     return false;
   });
   return shown;
@@ -234,7 +235,7 @@ Rome fought **three** wars.
 | War | Years |
 | --- | --- |
 | First | 264-241 BC |
-| Second | 218 \\| 201 BC |
+| [Second](https://example.com) | 218 \\| 201 BC |
 
 - Carthage`;
 
