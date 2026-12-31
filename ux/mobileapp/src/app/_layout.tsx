@@ -56,7 +56,7 @@ function Routes() {
   const theme = useThemeChoice();
   const ready = (fontsLoaded || fontError != null) && database !== 'opening' && status !== 'loading' && theme !== undefined;
   const firstSynced = useFirstSyncFinished(database === 'ready' ? user?.id : undefined);
-  const onboarded = useOnboardingCompleted(database === 'ready' ? user?.id : undefined);
+  const onboarded = useOnboardingCompleted(database === 'ready' && firstSynced ? user?.id : undefined);
   // Each stage after signing in opens only once the one before it has finished.
   const stage = status !== 'signedIn' ? 'signedOut' : !firstSynced ? 'firstSync' : !onboarded ? 'onboarding' : 'app';
 

@@ -87,7 +87,10 @@ export default function OnboardingScreen() {
         save?.(db, user);
         if (last) completeOnboarding(db, user);
       });
-    if (!last) setIndex(index + 1);
+    if (last) return;
+    // Read as the mode opens, as another device can save one while the steps before it show.
+    if (steps[index + 1] === 'mode') setMode(onboardingMode(appDatabase(), userId));
+    setIndex(index + 1);
   };
   const skip = () => write(skipOnboarding);
   const dots = { step: index + 1, of: steps.length };
@@ -114,10 +117,11 @@ export default function OnboardingScreen() {
     next((db, user) => createOnboardingDecks(db, user, chosen.map((subject) => ({ id: deckIds.current.get(subject)!, subject }))));
   };
 
+  // Keyed by step, so each opens scrolled to its top.
   if (step === 'welcome' || step === 'whats-new') {
     const welcome = step === 'welcome';
     return (
-      <Step {...dots} onSkip={skip} actions={<PrimaryButton label={welcome ? 'Get started' : 'Continue'} onPress={() => next()} />}>
+      <Step key={step} {...dots} onSkip={skip} actions={<PrimaryButton label={welcome ? 'Get started' : 'Continue'} onPress={() => next()} />}>
         <Heading
           logo
           title={welcome ? 'Welcome to Memory Lab' : 'Welcome to the new Memory Lab'}
@@ -136,6 +140,7 @@ export default function OnboardingScreen() {
     const title = 'How should AI file your new notes?';
     return (
       <Step
+        key={step}
         {...dots}
         onSkip={skip}
         actions={
@@ -159,6 +164,7 @@ export default function OnboardingScreen() {
 
   return (
     <Step
+      key={step}
       {...dots}
       actions={
         <>
