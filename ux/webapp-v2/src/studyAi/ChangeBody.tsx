@@ -1,11 +1,11 @@
 import type { OperationAction } from '@memorylab/agent';
+import { textEdits, type Edit } from '@memorylab/agent/textEdits';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
 import { Formatted } from '../revision/Formatted';
 import { useQuery } from '../storage/StorageProvider';
-import { textEdits, type Edit } from './textEdits';
 import './ChangeBody.css';
 
 type Listed = { title: string; deckTitle?: string; stays?: boolean };

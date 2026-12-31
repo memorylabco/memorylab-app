@@ -1,8 +1,8 @@
 import { createStudyAgent, type AgentStorage } from '@memorylab/agent';
 import { aiClient, threadTitle } from '@memorylab/agent/ai';
+import { changeLines } from '@memorylab/agent/changeLines';
 
 import { authorisedFetch } from '../auth/authorisedFetch';
-import { changeLines } from './changeLines';
 
 export type SessionOptions = { storage: AgentStorage; userId: string; baseUrl: string; idToken(forceRefresh?: boolean): Promise<string> };
 
