@@ -43,7 +43,7 @@ export function StudyAi({
   thread: { id: string } | null;
   /** A question to ask, a new object each time it should be asked. */
   question: EarlyQuestion | null;
-  /** What was typed in the box when Study AI last closed without having loaded, which it opens with. */
+  /** What the box held when Study AI last closed, which it opens with. */
   unsent: RefObject<string>;
   /** Asks a question sent before the panel has loaded. */
   onAsk: (text: string) => void;
@@ -66,7 +66,9 @@ export function StudyAi({
     fill(field, unsent.current);
     unsent.current = '';
     return () => {
-      if (!actions.current) unsent.current = field.value;
+      // A question sent is only on screen once Study AI's agent couldn't load.
+      const sent = actions.current?.loadFailed ? actions.current.sentText : null;
+      unsent.current = joined(sent, field.value);
     };
   }, [unsent]);
 
@@ -77,7 +79,7 @@ export function StudyAi({
           failed = true;
           setBroken(true);
           // Closing Study AI to try again drops the question.
-          if (question) fill(box.current!, [question.text, box.current!.value].filter(Boolean).join('\n\n'));
+          if (question) fill(box.current!, joined(question.text, box.current!.value));
         }}
         onClose={onClose}
       >
@@ -113,6 +115,8 @@ export function StudyAi({
     </aside>
   );
 }
+
+const joined = (...texts: (string | null)[]) => texts.filter(Boolean).join('\n\n');
 
 function fill(box: HTMLTextAreaElement, text: string) {
   if (!text) return;

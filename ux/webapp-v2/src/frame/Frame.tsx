@@ -60,7 +60,7 @@ export function Frame({ data }: { data: FrameData }) {
   const [studyAiThread, setStudyAiThread] = useState<{ id: string } | null>(null);
   // A question to ask, such as the search's; cleared when the panel closes, so it's asked once.
   const [studyAiQuestion, setStudyAiQuestion] = useState<EarlyQuestion | null>(null);
-  // Typed in Study AI's box, but left without one as it closed before it had loaded.
+  // Left in Study AI's box as it closed.
   const unsent = useRef('');
   const [hasUnsent, setHasUnsent] = useState(false);
   useUnsavedText(hasUnsent);
