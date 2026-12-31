@@ -198,6 +198,12 @@ describe('a whole table copied', () => {
     expect(note.getMarkdown()).toBe(`start\n\n${table}\n\nend`);
   });
 
+  it('from a note into a sentence of a note keeps the rest of the sentence out of its last cell', async () => {
+    const note = copied(await inNote(`Rome.\n\n${table}`), 'War', '264', await inNote('startend'));
+
+    expect(note.getMarkdown()).toBe(`start\n\n${table}\n\nend`);
+  });
+
   it('that can’t be drawn goes from a note into a page as it is', async () => {
     const page = copied(await inNote(undrawn), '| A', '3 |', await inPage());
 

@@ -273,6 +273,8 @@ const withoutSource = (content: Fragment): Fragment =>
     }),
   );
 
+const holdsCells = (node: ProseMirrorNode | null) => node?.type.name === 'table' && (node.childCount > 1 || node.firstChild!.childCount > 1);
+
 // Several lines pasted into a cell go in as one. ProseMirror would read each as a cell of its own.
 const linesIntoCells = () => {
   let cellsPasted = false;
@@ -280,6 +282,9 @@ const linesIntoCells = () => {
     props: {
       // The clipboard also carries what the copied text was in, and a table's markdown is all of the table.
       transformCopied: (slice) => new Slice(withoutSource(slice.content), slice.openStart, slice.openEnd),
+      // Cells copied go in as a table of their own, not joined to the text around them.
+      transformPasted: ({ content, openStart, openEnd }) =>
+        new Slice(content, holdsCells(content.firstChild) ? 0 : openStart, holdsCells(content.lastChild) ? 0 : openEnd),
       transformPastedHTML: (html) => {
         cellsPasted = /<(?:table|t[dhr])\b/i.test(html);
         return html;

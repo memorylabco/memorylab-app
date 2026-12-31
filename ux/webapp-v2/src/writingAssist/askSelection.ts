@@ -104,15 +104,14 @@ export const stopFollowing = (editor: Editor) => {
 
 const isTable = (text: string) => tableLength(text.split('\n'), 0) > 0;
 
-// A table, or a link's address or a table that can't be drawn, which a note shows as its markdown. A page keeps a table
-// as code.
+// A table, or a link's address or a table that can't be drawn, which a note shows as its markdown and a page as code.
 function isSource({ type, attrs, textContent }: ProseMirrorNode) {
-  if (type.schema.nodes.markdownSource) return type.name === 'markdownSource' || type.name === 'table';
-  return type.name === 'codeBlock' && attrs.language === 'markdown' && isTable(textContent);
+  if (type.name === 'markdownSource' || type.name === 'table') return true;
+  return !type.schema.nodes.markdownSource && type.name === 'codeBlock' && attrs.language === 'markdown' && isTable(textContent);
 }
 
 // The markdown the AI reads a source as, with a drawn table's text as it is shown.
-const sourceText = (source: ProseMirrorNode) =>
+export const sourceText = (source: ProseMirrorNode) =>
   source.type.name === 'table'
     ? markdownTable(Array.from({ length: source.childCount }, (_, row) => Array.from({ length: source.child(row).childCount }, (_, column) => source.child(row).child(column).textContent)))
     : source.textContent;
@@ -435,8 +434,7 @@ function matched<A, B>(after: A[], before: B[], alike: (a: A, b: B) => number, i
  * alignment. Also the links in the cells it didn't keep.
  */
 function tableOf(schema: Schema, markdown: string, original: ProseMirrorNode | undefined): { table: ProseMirrorNode; lostLinks: string[] } {
-  const { table, tableRow, tableHeader, tableCell, paragraph, codeBlock } = schema.nodes;
-  if (!table) return { table: codeBlock!.create({ language: 'markdown' }, schema.text(markdown)), lostLinks: [] };
+  const { table, tableRow, tableHeader, tableCell, paragraph } = schema.nodes;
   const lines = original?.type === table ? original.content.content.map((row) => row.content.content.map((cell) => cell.firstChild!)) : [];
   const headers = original?.type === table ? original.firstChild!.content.content : [];
   const rows = tableCells(markdown);
@@ -467,7 +465,7 @@ function tableOf(schema: Schema, markdown: string, original: ProseMirrorNode | u
     return alignOf(delimiters[column]?.trim() ?? '') ?? (same?.attrs.align as Align | undefined) ?? null;
   });
   return {
-    table: table.create(
+    table: table!.create(
       null,
       written.map((row, at) =>
         tableRow!.create(

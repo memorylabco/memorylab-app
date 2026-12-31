@@ -102,6 +102,9 @@ export const tablesStayBlocks = (holdsTables: (node: ProseMirrorNode) => boolean
 // Ahead of the paragraph's own rule, or one copied from a note goes in as text.
 const noteSource = { tag: 'p[data-markdown-source]', priority: 60, preserveWhitespace: 'full' as const };
 
+// A table a page keeps as code.
+const pageSource = { ...noteSource, tag: 'pre[data-markdown-source]' };
+
 /** A table or a link's definition, which the note editor shows and saves as the markdown it was written in. */
 export const MarkdownSource = Node.create({
   name: 'markdownSource',
@@ -122,7 +125,7 @@ export const MarkdownSource = Node.create({
 });
 
 /** Where tables are drawn, the block for the ones that can't be, and for the address of a link. */
-export const SourceBlock = MarkdownSource.extend({ markdownTokenName: undefined, parseMarkdown: undefined, parseHTML: () => [noteSource] });
+export const SourceBlock = MarkdownSource.extend({ markdownTokenName: undefined, parseMarkdown: undefined, parseHTML: () => [noteSource, pageSource] });
 
 export const DefinitionAsSource = Extension.create({
   name: 'definitionAsSource',
