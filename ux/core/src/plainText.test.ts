@@ -82,6 +82,7 @@ describe('links', () => {
     ['![A *cell*](cell.png)', 'A cell'],
     ['See [the source][1], [Oxygen][] and [Oxygen].\n\n[1]: https://a.example\n\n[oxygen]: https://b.example', 'See the source, Oxygen and Oxygen.\n[1]: https://a.example\n[oxygen]: https://b.example'],
     ['[a][2] and [b]', '[a][2] and [b]'],
+    ['A claim.[^1]\n\n[^1]: The source, page 4.', 'A claim.[^1]\n[^1]: The source, page 4.'],
   ])('%s keeps only what shows', (markdown, text) => {
     expect(plainText(markdown)).toBe(text);
   });
