@@ -5,6 +5,8 @@ import { fakeContentApi } from '../test/fakeContentApi';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, currentPath, findApp, openApp, queryApp } from '../test/renderApp';
 import { contentApiUrl } from './config';
+// Loaded here, the gallery's own import of it on demand doesn't count toward the test's wait.
+import '../ComponentGallery';
 
 const signInHeading = 'Sign in to Memory Lab';
 
