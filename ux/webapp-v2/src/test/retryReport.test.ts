@@ -8,7 +8,8 @@ const app = resolve(__dirname, '../..');
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(app, 'src/test/.retry-report-'));
+  // Under the app, so the tests in it find Playwright.
+  dir = mkdtempSync(join(app, '.retry-report-'));
 });
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -20,7 +21,7 @@ function run(tests: string) {
   writeFileSync(join(dir, 'some.browser.ts'), `import { expect, test } from '@playwright/test';\n${tests}`);
   writeFileSync(
     join(dir, 'playwright.config.ts'),
-    `export default { testDir: '.', testMatch: '**/*.browser.ts', retries: 1, reporter: [['${join(app, 'src/test/retryReport.ts')}']], projects: [{ name: 'webkit' }] };`,
+    `export default { testDir: '.', outputDir: 'results', testMatch: '**/*.browser.ts', retries: 1, reporter: [['${join(app, 'src/test/retryReport.ts')}']], projects: [{ name: 'webkit' }] };`,
   );
   const { status, stdout } = spawnSync('npx', ['playwright', 'test', '--config', join(dir, 'playwright.config.ts')], {
     cwd: app,
