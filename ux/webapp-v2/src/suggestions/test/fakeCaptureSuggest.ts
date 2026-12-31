@@ -16,6 +16,8 @@ type Capture = {
   tags: string[];
   /** The note asked about, which the API leaves out of its nearest notes. */
   noteId?: string;
+  /** Whether to suggest new tags when none sent fits. */
+  suggestNewTags?: boolean;
 };
 
 export type SentCapture = Capture & { userId: string };
@@ -28,6 +30,7 @@ type Note = { title: string; content: string };
 export type Model = {
   deck?: (note: Note) => string | null;
   tags?: (note: Note) => string[];
+  newTags?: (note: Note) => string[];
   flashcard?: (note: Note) => { front: string; back: string; hint: string } | null;
   cloze?: (note: Note) => { title: string; text: string; answers: string[] } | null;
   /** The vector search behind `/notes/related`. */
@@ -48,13 +51,14 @@ const isCapture = (capture: any): capture is Capture =>
   capture.decks.every((deck: any) => isString(deck?.id) && isString(deck?.title)) &&
   Array.isArray(capture.tags) &&
   capture.tags.every(isString) &&
-  (capture.noteId === undefined || isString(capture.noteId));
+  (capture.noteId === undefined || isString(capture.noteId)) &&
+  [undefined, true, false].includes(capture.suggestNewTags);
 
 /**
  * The content API's `/ai/completion` with the capture-suggest preset, and its `/notes/related`, answering only a
  * request the real ones accept. `model` plays the model and the vector search. As the API does, a capture reply keeps a
- * deck id only if the request listed the deck, tags only if it sent them, and a card only of the kind asked for.
- * `fail` answers capture requests with that status, and `failRelated` those to `/notes/related`.
+ * deck id only if the request listed the deck, tags only if it sent them, and a card only of the kind asked for. It has at most two new tags, only if asked for and no tag
+ * sent fits. `fail` answers capture requests with that status, and `failRelated` those to `/notes/related`.
  */
 export function fakeAi(firebase: FakeFirebase, model: Model) {
   type Held = { match: (capture: Capture | null) => boolean; until: Promise<void> };
@@ -63,6 +67,8 @@ export function fakeAi(firebase: FakeFirebase, model: Model) {
     sent: [] as SentCapture[],
     related: [] as SentRelated[],
     mostAtOnce: 0,
+    /** Whether the API is one from before new tags, which ignores a request for them. */
+    beforeNewTags: false,
     fail: undefined as number | undefined,
     failRelated: undefined as number | undefined,
     /** Keeps the replies to capture requests `match` picks, or to every request, until released. */
@@ -122,11 +128,15 @@ export function fakeAi(firebase: FakeFirebase, model: Model) {
     if (fake.fail) return json(fake.fail, { error: 'The AI reply could not be used.' });
     const note = { title: capture.title, content: capture.content };
     const deckId = model.deck?.(note) ?? null;
+    const tags = (model.tags?.(note) ?? []).filter((tag) => capture.tags.includes(tag));
     const reply = {
       flashcard: capture.kind === 'flashcard' ? (model.flashcard?.(note) ?? null) : null,
       cloze: capture.kind === 'cloze' ? (model.cloze?.(note) ?? null) : null,
       deckId: capture.decks.some((deck) => deck.id === deckId) ? deckId : null,
-      tags: (model.tags?.(note) ?? []).filter((tag) => capture.tags.includes(tag)),
+      tags,
+      ...(capture.suggestNewTags && !fake.beforeNewTags
+        ? { newTags: tags.length > 0 ? [] : (model.newTags?.(note) ?? []).slice(0, 2) }
+        : {}),
     };
     return json(200, { text: JSON.stringify(reply) });
   });

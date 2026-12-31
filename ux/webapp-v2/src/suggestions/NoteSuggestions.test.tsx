@@ -397,6 +397,113 @@ describe('a new note under Copilot', () => {
   });
 });
 
+describe('a new note none of your tags fit', () => {
+  const model = { deck: () => null, tags: () => [], newTags: () => ['krebs cycle', 'atp'] };
+  const more = ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast';
+
+  it('is given two new tags under Autopilot, asking about neither', async () => {
+    const user = setup();
+    const { app, newNote } = seed(model, () => true, 'autopilot');
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+
+    await waitFor(() => expect(app.stored(id())?.tags).toEqual(['krebs cycle', 'atp']));
+    const panel = await details();
+    expect(within(panel).getByRole('button', { name: 'Remove tag krebs cycle' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Remove tag atp' })).toBeInTheDocument();
+    expect(asked(panel)).toEqual([]);
+  });
+
+  it('is asked about each new tag under Copilot, and given only the one you add', async () => {
+    const user = setup();
+    const { app, ai, newNote } = seed(model);
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    const panel = await details();
+    await within(panel).findByRole('group', { name: askedTag('krebs cycle') });
+    expect(asked(panel)).toEqual([askedTag('krebs cycle'), askedTag('atp')]);
+    expect(app.stored(id())?.tags).toEqual([]);
+
+    await answer(user, panel, askedTag('krebs cycle'), 'Add');
+    await waitFor(() => expect(app.stored(id())?.tags).toEqual(['krebs cycle']));
+    await waitFor(() => expect(asked(panel)).toEqual([askedTag('atp')]));
+    await answer(user, panel, askedTag('atp'), 'Not now');
+    await typeInNote(user, more);
+    await pause(aPause);
+    await waitFor(() => expect(ai.sent).toHaveLength(2));
+    await pause(typingGap);
+
+    expect(asked(panel)).toEqual([]);
+    expect(app.stored(id())?.tags).toEqual(['krebs cycle']);
+  }, 15_000);
+
+  it('gets back no new tag you removed, nor others in its place, as the note changes', async () => {
+    const user = setup();
+    const { app, ai, newNote } = seed(
+      { ...model, newTags: ({ content }) => (content.includes('light') ? ['krebs cycle', 'chloroplasts'] : ['krebs cycle', 'atp']) },
+      () => true,
+      'autopilot',
+    );
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(app.stored(id())?.tags).toEqual(['krebs cycle', 'atp']));
+    await user.click(within(await details()).getByRole('button', { name: 'Remove tag krebs cycle' }));
+    await waitFor(() => expect(app.stored(id())?.tags).toEqual(['atp']));
+    await typeInNote(user, more);
+    await pause(aPause);
+    await waitFor(() => expect(ai.sent).toHaveLength(2));
+    await pause(aPause);
+
+    expect(app.stored(id())?.tags).toEqual(['atp']);
+  }, 15_000);
+
+  it('is given your own tag rather than a near-copy of it', async () => {
+    const user = setup();
+    const { app, newNote } = seed({ ...model, newTags: () => ['membrane', 'atp'] }, () => true, 'autopilot');
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+
+    await waitFor(() => expect(app.stored(id())?.tags).toEqual(['membranes']));
+  });
+
+  it('is still filed by an API from before new tags', async () => {
+    const user = setup();
+    const { app, ai, cells, newNote } = seed({ tags: () => [], newTags: model.newTags }, () => true, 'autopilot');
+    ai.beforeNewTags = true;
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+
+    await waitFor(() => expect(app.stored(id())).toMatchObject({ topicId: cells, tags: [] }));
+  });
+
+  it.each([
+    ['two new tags', ['krebs cycle', 'atp'], ['krebs cycle', 'atp']],
+    ['your own tag rather than a near-copy of it', ['membrane', 'atp'], ['membranes']],
+  ])('is given %s when you leave it before the reply comes', async (_what, newTags, given) => {
+    const user = setup();
+    const { app, newNote } = seed({ ...model, newTags: () => newTags }, () => true, 'autopilot');
+    const { id } = newNote();
+    await writeNote(user);
+    await waitFor(() => expect(id()).not.toBe('new'));
+    const noteId = id();
+
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    await screen.findByRole('region', { name: 'Your notes' });
+
+    await waitFor(() => expect(app.stored(noteId)?.tags).toEqual(given));
+  });
+});
+
 describe('a new note under Autopilot', () => {
   const autopilot = (model: Model = {}) => seed(model, () => true, 'autopilot');
 
