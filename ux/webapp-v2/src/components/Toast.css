@@ -71,6 +71,11 @@
 }
 
 .ml-toast-title {
+  /* However long the message, its action stays inside the window. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
