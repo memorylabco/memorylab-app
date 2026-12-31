@@ -65,10 +65,20 @@ const nameOf = (title: string) => fold(title.trim());
 const sameName = (a: string, b: string) => nameOf(a).includes(nameOf(b)) || nameOf(b).includes(nameOf(a));
 
 /** The user's deck of this very name, archived or not. */
-export async function deckNamed({ storage, userId }: AgentContext, title: string): Promise<ContentDocument | undefined> {
+async function deckNamed({ storage, userId }: AgentContext, title: string): Promise<ContentDocument | undefined> {
   const user = userId() ?? '';
   const decks = [...(await storage.read('decks', user)), ...(await storage.read('archivedDecks', user))];
   return decks.find((deck) => nameOf(titleOf(deck)) === nameOf(title));
+}
+
+const notMadeYet = (title: string) => `The deck "${title}" is one of this turn's own changes, and has no id until the user approves it. Wait for its id.`;
+
+/** Why a deck by this name can't be made, or undefined. */
+export async function deckTaken(context: AgentContext, title: string): Promise<string | undefined> {
+  const same = await deckNamed(context, title);
+  if (!same) return undefined;
+  if (same.proposed) return notMadeYet(titleOf(same));
+  return `The user already has the deck "${titleOf(same)}" (id="${same.id}"). Use it, unless they asked for a second deck with that name.`;
 }
 
 /** What is wrong with putting a note in the deck `deckId` when the user named `deckTitle`, or undefined. */
@@ -79,6 +89,7 @@ export async function wrongDeck(context: AgentContext, deckId: string | null, de
   const deck = await deckTitled(context, deckId);
   if (deck === undefined || nameOf(deck) === nameOf(deckTitle)) return undefined;
   const exact = await deckNamed(context, deckTitle);
+  if (exact?.proposed) return notMadeYet(titleOf(exact));
   if (exact) return `deckId is the deck "${deck}", but the user has the deck "${titleOf(exact)}" (id="${exact.id}"), as they named it. Pass that id.`;
   if (sameName(deck, deckTitle)) return undefined;
   return `deckId is the deck "${deck}", but the user named "${deckTitle}". If they mean "${deck}", pass that as deckTitle. ${missing}`;

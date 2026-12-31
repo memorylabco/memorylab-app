@@ -8,13 +8,18 @@ import type { OperationPlan } from './types';
 // The review names at most this many notes, and counts the rest.
 const PREVIEWED = 5;
 
-/** What the review card shows for a write tool call, from the user's own documents only. */
+/**
+ * What the review card shows for a write tool call, from the user's own documents only. `context` reads them as the
+ * turn's earlier changes would leave them. The user knows a note as it is now, which `saved` reads.
+ */
 export async function operationPlan(
   context: AgentContext,
+  saved: AgentContext,
   name: string,
   args: Record<string, unknown>,
 ): Promise<OperationPlan> {
   const ownNote = (id: unknown) => ownDocument(context, String(id), 'note');
+  const known = async (id: unknown) => (await ownDocument(saved, String(id), 'note')) ?? (await ownNote(id));
   const deckTitleOf = async (id: unknown) => (await deckTitled(context, id)) ?? `Deck ${id} (not found)`;
 
   /**
@@ -22,15 +27,16 @@ export async function operationPlan(
    * marked, and the ones it changes.
    */
   async function reviewed(noteIds: string[], changes: (note: ContentDocument) => boolean, withDeck = false) {
-    const changed: ContentDocument[] = [];
+    const changed: { id: string; title: string; topicId?: unknown }[] = [];
     const list = [];
     for (const id of new Set(noteIds)) {
       const note = await ownNote(id);
       const deckTitle = withDeck ? await deckTitled(context, note?.topicId) : undefined;
-      const stays = note !== undefined && !changes(note);
-      if (note && !stays) changed.push(note);
+      const title = (await known(id))?.title as string | undefined;
+      const stays = title !== undefined && (!note || !changes(note));
+      if (note && !stays) changed.push({ id, title: title ?? '', topicId: note.topicId });
       list.push({
-        title: (note?.title as string | undefined) ?? `Note ${id} (not found)`,
+        title: title ?? `Note ${id} (not found)`,
         ...(deckTitle ? { deckTitle } : {}),
         ...(stays ? { stays } : {}),
       });
@@ -39,7 +45,7 @@ export async function operationPlan(
     const label =
       changed
         .slice(0, PREVIEWED)
-        .map((note) => note.title as string)
+        .map((note) => note.title)
         .join(', ') + (remaining > 0 ? ` ...and ${remaining} more` : '');
     return { changed, list, label };
   }
@@ -73,27 +79,29 @@ export async function operationPlan(
     case 'archive_note': {
       // The tool acts on the id, so the review names the note the id is, not the title the model gave.
       const note = await ownNote(args.id);
-      const label = (note?.title as string | undefined) ?? `Note ${args.id} (not found)`;
+      const now = await known(args.id);
+      const label = (now?.title as string | undefined) ?? `Note ${args.id} (not found)`;
       const verb = name === 'delete_note' ? 'Delete' : 'Archive';
       return {
         description: `${verb} note: "${label}"`,
-        actions: [{ type: name, label, payload: { id: args.id, title: label, ...(name === 'archive_note' && note?.isArchived === true ? { stays: true } : {}) }, ...withBefore(name === 'delete_note' && note?.content ? { content: note.content } : {}) }],
+        actions: [{ type: name, label, payload: { id: args.id, title: label, ...(name === 'archive_note' && note?.isArchived === true ? { stays: true } : {}) }, ...withBefore(name === 'delete_note' && now?.content ? { content: now.content } : {}) }],
       };
     }
     case 'update_note': {
       const note = await ownNote(args.id);
-      const currentTitle = note?.title as string | undefined;
+      const now = await known(args.id);
+      const currentTitle = now?.title as string | undefined;
       const payload: Record<string, unknown> = { id: args.id };
       const before: Record<string, unknown> = {};
       if (currentTitle) payload.noteTitle = currentTitle;
-      if (args.title !== undefined && args.title !== currentTitle) {
+      if (args.title !== undefined && args.title !== note?.title) {
         payload.title = args.title;
         before.title = currentTitle ?? '';
       }
       const content = args.content === undefined ? undefined : (await linksChecked(context, args.content as string, note?.content)).content;
       if (content !== undefined && content !== note?.content) {
         payload.content = content;
-        if (note?.content) before.content = note.content;
+        if (now?.content) before.content = now.content;
       }
       const { added, removed } = note ? tagsChanged(note, args) : { added: [], removed: [] };
       if (added.length) payload.addTags = added;
@@ -179,12 +187,21 @@ export function argsShown(name: string, args: Record<string, unknown>, plan: Ope
   return { id: args.id, ...Object.fromEntries(shown.map((field) => [field, payload[field]])) };
 }
 
-/** What a move or a change to several notes said of the notes it left as they are, which are then not asked of it again. */
-export function leftOutOf(name: string, answer: string): Record<string, unknown> | undefined {
-  if ((name !== 'move_note' && name !== 'bulk_update_notes') || answer.startsWith('Tool error:')) return undefined;
-  const { alreadyThere, alreadySo, notFound } = JSON.parse(answer) as Record<string, string[] | undefined>;
-  const left = { ...(alreadyThere ? { alreadyThere } : {}), ...(alreadySo ? { alreadySo } : {}), ...(notFound ? { notFound } : {}) };
-  return Object.keys(left).length > 0 ? left : undefined;
+/**
+ * What to tell the model of the notes a move or a change to several named and `made` left out, as they are now: those
+ * already so, those not found, and those the review said it would leave as they were.
+ */
+export async function leftOut(context: AgentContext, name: string, args: Record<string, unknown>, made: Record<string, unknown>) {
+  const same = name === 'move_note' ? 'alreadyThere' : name === 'bulk_update_notes' ? 'alreadySo' : undefined;
+  if (!same) return {};
+  const told: Record<string, string[]> = {};
+  for (const id of new Set(args.noteIds as string[])) {
+    if ((made.noteIds as string[]).includes(id)) continue;
+    const note = await ownDocument(context, id, 'note');
+    const would = note && (name === 'move_note' ? note.topicId !== args.deckId : Object.keys(fieldsChanged(note, args as NoteChange)).length > 0);
+    (told[!note ? 'notFound' : would ? 'leftAsTheyWere' : same] ??= []).push(note ? String(note.title) : id);
+  }
+  return told;
 }
 
 /** The plan with the number of notes a move or a change to several made, when fewer than it showed. */

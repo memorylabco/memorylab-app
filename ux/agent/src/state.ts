@@ -20,12 +20,11 @@ export type QuizQuestion = { question: string; choices: string[]; correctAnswer:
 
 /**
  * A turn's changes as they are put to the user, worked out once, so an approval reaches only the call it was given for
- * and what runs is what was shown. `calls` are reviewed in order, each with the arguments that do what its plan shows, and
- * `leftOut`, what the model is told of the notes those leave out.
- * `settled` holds the answer to each call that isn't run: one refused, or one that would change nothing.
+ * and what runs is what was shown. `calls` are reviewed in order, each with the arguments that do what its plan shows.
+ * `settled` holds the answer to each call that isn't run, as it was refused or couldn't be made.
  */
 export type PendingReview = {
-  calls: { id: string; plan: OperationPlan; args: Record<string, unknown>; leftOut?: Record<string, unknown> }[];
+  calls: { id: string; plan: OperationPlan; args: Record<string, unknown> }[];
   settled: Record<string, string>;
 };
 

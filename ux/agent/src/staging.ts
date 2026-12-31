@@ -28,10 +28,11 @@ function written(doc: ContentDocument | undefined, { name, args }: StagedWrite):
 export function stagingStorage(storage: AgentStorage) {
   let batch: StagedWrite[] | null = null;
 
+  // Such a document's id changes when the batch is made for real, so it is marked as only proposed.
   const madeIn = (writes: StagedWrite[], contentType: string) =>
     writes.flatMap((write) => {
       const doc = write.name === 'createDocument' ? written(undefined, write) : undefined;
-      return doc?.contentType === contentType ? [doc] : [];
+      return doc?.contentType === contentType ? [{ ...doc, proposed: true }] : [];
     });
 
   async function staged(writes: StagedWrite[], userId: string, id: string) {

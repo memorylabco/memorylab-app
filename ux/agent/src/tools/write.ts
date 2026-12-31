@@ -3,7 +3,7 @@ import type { ContentDocument } from '@memorylab/core';
 import type { AgentContext } from '../context';
 import { NotADeckError, NotATopicError, NoteNotFoundError, ownDocument, signedInUser } from '../context';
 import { boolean, defineTool, idOrNull, string, stringOrNull, strings } from './define';
-import { deckForModel, deckNamed, deckTitled, fieldsChanged, linksChecked, tagsOf, titleOf, wrongDeck, type NoteChange } from './effects';
+import { deckForModel, deckTaken, deckTitled, fieldsChanged, linksChecked, tagsOf, titleOf, wrongDeck, type NoteChange } from './effects';
 
 const BULK_LIMIT = 500;
 
@@ -168,7 +168,7 @@ export function writeTools(context: AgentContext) {
     async ({ id }) => {
       const doc = await ownDocument(context, id, 'note');
       if (!doc) return `Note not found: id="${id}"`;
-      if (doc.isArchived === true) return JSON.stringify({ title: titleOf(doc), archived: 'It was archived already.' });
+      if (doc.isArchived === true) return `The note "${titleOf(doc)}" was archived already.`;
       await storage.write('archiveNote', doc.userId, id);
       return JSON.stringify({ title: titleOf(doc), archived: true });
     },
@@ -211,7 +211,10 @@ export function writeTools(context: AgentContext) {
       },
       required: ['title', 'topicId'],
     },
-    async ({ title, topicId, description }) => {
+    async ({ title, topicId, description, second }) => {
+      // One can come from another device while the review waits.
+      const taken = second ? undefined : await deckTaken(context, title);
+      if (taken) throw new Error(taken);
       const topic = await ownDocument(context, topicId, 'topic');
       if (!topic) throw new NotATopicError(topicId);
       const id = crypto.randomUUID();
@@ -225,10 +228,7 @@ export function writeTools(context: AgentContext) {
       });
       return JSON.stringify({ id, title, topic: titleOf(topic) });
     },
-    async ({ title, second }) => {
-      const same = second ? undefined : await deckNamed(context, title);
-      return same && `The user already has the deck "${titleOf(same)}" (id="${same.id}"). Use it, unless they asked for a second deck with that name.`;
-    },
+    async ({ title, second }) => (second ? undefined : deckTaken(context, title)),
   );
 
   return [createNote, updateNote, moveNote, bulkUpdateNotes, archiveNote, deleteNote, createTopic, createDeck];
