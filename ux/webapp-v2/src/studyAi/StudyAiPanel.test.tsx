@@ -626,6 +626,18 @@ describe('changes it proposes', () => {
     expect(getDocument(db, userId, 'sleep')).toMatchObject({ content: 'Stages of sleep.' });
   });
 
+  it('says which links in a rewrite go to no note', async () => {
+    openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', content: 'Compare [[naps|Naps]] with [[Dreams]] each night.' }]));
+    await ask(user, 'Rewrite my note on sleep');
+
+    const review = await card('1 change to review');
+
+    expect(within(review).getByRole('group', { name: 'New text' })).toHaveTextContent('Compare Naps with Dreams (no note linked) each night.');
+  });
+
   it('marks the words a small edit changes in a note', async () => {
     openApp('/', (db, userId) => {
       createNote(db, userId, 'sleep', { title: 'Sleep', content: 'A night has three stages, and each lasts about ninety minutes.', tags: [], topicId: null });
