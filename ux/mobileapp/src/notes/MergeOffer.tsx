@@ -40,6 +40,11 @@ export function MergeOffer({ noteId, onMerged }: Props) {
   const merged = titleOf(offer.merged);
   const text = textOf(offer.result);
   const tags = tagsOf(offer.result);
+  const { flashcard, cloze } = offer.result;
+  const cards = [
+    ...(flashcard?.front || flashcard?.back ? [{ kind: 'Flashcard', text: `${flashcard.front} → ${flashcard.back}` }] : []),
+    ...(cloze?.text ? [{ kind: 'Cloze', text: cloze.text }] : []),
+  ];
 
   return (
     <View accessibilityLabel="Merge offer" style={[styles.card, { borderColor: colors.link, backgroundColor: colors.accentTint }]}>
@@ -82,6 +87,12 @@ export function MergeOffer({ noteId, onMerged }: Props) {
           >
             <Text style={[styles.previewTitle, { color: colors.ink }]}>{titleOf(offer.result)}</Text>
             {text !== '' && <Text style={[styles.previewText, { color: colors.ink }]}>{text}</Text>}
+            {cards.map((card) => (
+              <View key={card.kind} style={styles.cardRow}>
+                <Text style={[styles.cardKind, { color: colors.onAccentTint, backgroundColor: colors.accentTint }]}>{card.kind}</Text>
+                <Text style={[styles.previewText, styles.cardText, { color: colors.ink }]}>{card.text}</Text>
+              </View>
+            ))}
             {tags.length > 0 && (
               <Text style={[styles.previewTags, { color: colors.secondary }]}>{tags.map((tag) => `#${tag}`).join(' ')}</Text>
             )}
@@ -138,6 +149,22 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 14,
     lineHeight: 20,
+  },
+  cardRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  cardKind: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
+    borderRadius: 999,
+    overflow: 'hidden',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  cardText: {
+    flex: 1,
   },
   previewTags: {
     fontFamily: fonts.body,
