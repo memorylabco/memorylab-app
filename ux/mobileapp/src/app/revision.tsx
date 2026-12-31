@@ -38,7 +38,7 @@ import { goBack } from '@/components/goBack';
 import { CloseIcon, MoreIcon, PencilIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, useLargeText } from '@/components/largeText';
-import { sayArchived } from '@/components/Message';
+import { MessagePlace, sayArchived } from '@/components/Message';
 import { Text } from '@/components/Text';
 import { useAndroidBack } from '@/components/useAndroidBack';
 import { plural } from '@/decks/library';
@@ -268,6 +268,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single, giv
           importantForAccessibility={editing ? 'no-hide-descendants' : 'auto'}
         >
           <Progress position={index + 1} total={cards.length} />
+          <MessagePlace />
           <CardView
             key={`${card.note.id} ${card.round ?? 0}`}
             card={card}

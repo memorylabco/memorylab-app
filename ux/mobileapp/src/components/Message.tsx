@@ -1,4 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
@@ -51,10 +52,54 @@ export function sayArchived(title: string, bringBack: () => void, consequence = 
 const lasts = 5_000;
 const lastsWhenReadOut = 20_000;
 
-/** The message there is to show, above every screen, clear of + and of a revision card's buttons. */
+// Whether the screen in front gives the message a place of its own.
+let placed = false;
+
+function setPlaced(next: boolean) {
+  placed = next;
+  for (const listener of listeners) listener();
+}
+
+function Box({ message }: { message: Shown }) {
+  const colors = useColors();
+  return (
+    <View accessibilityLabel="Message from Memory Lab" style={[styles.message, { backgroundColor: colors.plus, shadowColor: colors.shadow }]}>
+      <Text {...barText} style={[styles.text, { color: colors.onPlus }]}>
+        {message.text}
+      </Text>
+      {message.onUndo && (
+        <Pressable accessibilityRole="button" onPress={message.onUndo} hitSlop={8} style={styles.undo}>
+          <Text {...barText} style={[styles.undoText, { color: colors.onPlus }]}>
+            Undo
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** Where a screen shows the message while it is in front, as one whose buttons it would otherwise float over. */
+export function MessagePlace() {
+  const message = useSyncExternalStore(subscribe, () => shown);
+  const hasPlace = useSyncExternalStore(subscribe, () => placed);
+  useFocusEffect(
+    useCallback(() => {
+      setPlaced(true);
+      return () => setPlaced(false);
+    }, []),
+  );
+  if (!message || !hasPlace) return null;
+  return (
+    <View style={styles.place}>
+      <Box message={message} />
+    </View>
+  );
+}
+
+/** Keeps the message for its time, and floats it above + and the tabs unless the screen in front has a place for it. */
 export function Message() {
   const message = useSyncExternalStore(subscribe, () => shown);
-  const colors = useColors();
+  const hasPlace = useSyncExternalStore(subscribe, () => placed);
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
@@ -74,29 +119,23 @@ export function Message() {
   }, [message]);
   useEffect(() => () => show(null), []);
 
-  if (!message) return null;
+  if (!message || hasPlace) return null;
   const box = (
-    <View pointerEvents="box-none" style={[styles.place, { bottom: phoneTabBarHeight(insets.bottom) + 88 }]}>
-      <View accessibilityLabel="Message from Memory Lab" style={[styles.message, { backgroundColor: colors.plus, shadowColor: colors.shadow }]}>
-        <Text {...barText} style={[styles.text, { color: colors.onPlus }]}>
-          {message.text}
-        </Text>
-        {message.onUndo && (
-          <Pressable accessibilityRole="button" onPress={message.onUndo} hitSlop={8} style={styles.undo}>
-            <Text {...barText} style={[styles.undoText, { color: colors.onPlus }]}>
-              Undo
-            </Text>
-          </Pressable>
-        )}
-      </View>
+    <View pointerEvents="box-none" style={[styles.floating, { bottom: phoneTabBarHeight(insets.bottom) + 88 }]}>
+      <Box message={message} />
     </View>
   );
   // iOS draws a modal screen over the rest of the app, this included, unless it has a window of its own.
-  return Platform.OS === 'ios' ? <FullWindowOverlay>{box}</FullWindowOverlay> : box;
+  if (Platform.OS !== 'ios') return box;
+  return <FullWindowOverlay unstable_accessibilityContainerViewIsModal={false}>{box}</FullWindowOverlay>;
 }
 
 const styles = StyleSheet.create({
   place: {
+    alignItems: 'center',
+    paddingTop: 12,
+  },
+  floating: {
     position: 'absolute',
     left: 20,
     right: 20,
