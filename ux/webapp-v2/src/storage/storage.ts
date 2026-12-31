@@ -128,7 +128,7 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
     heard = true;
     switch (data.kind) {
       case 'databaseCode':
-        setState({ unfetched: !data.fetched });
+        if (state.unfetched === data.fetched) setState({ unfetched: !data.fetched });
         return;
       case 'reply': {
         const call = waiting.get(data.id);
@@ -141,7 +141,8 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
           unsent.delete(data.id);
           keepUnsent();
         }
-        if (data.ok && !state.answered) setState({ answered: true });
+        // Another tab can answer though this one's worker lacks the database's code.
+        if (data.ok && (!state.answered || state.unfetched)) setState({ answered: true, unfetched: false });
         if (data.ok) call?.resolve(data.result as never);
         else call?.reject(new Error(data.error));
         return;

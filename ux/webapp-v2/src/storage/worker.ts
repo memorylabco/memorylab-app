@@ -193,10 +193,12 @@ function leaveToLaterRelease(held: Hold) {
 }
 
 /** Opens the database file, once the tab that held it before has let go of it. */
+// Kept across holds, as another tab can take the database before this one's next try.
+let unfetched = false;
+
 async function openFor(held: Hold): Promise<WasmDriver | undefined> {
   clearIdle();
   if (db) return db;
-  let unfetched = false;
   for (let attempt = 0; !held.lost; attempt++) {
     try {
       // Kept once installed, even when it can't be filled, so letting go of the file releases it.
@@ -204,10 +206,11 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
       else await pool.unpauseVfs();
       await fillPool(pool);
       if (unfetched) post({ kind: 'databaseCode', fetched: true });
+      unfetched = false;
       break;
     } catch (error) {
       if (error instanceof SqliteUnfetched) {
-        if (!unfetched) post({ kind: 'databaseCode', fetched: false });
+        post({ kind: 'databaseCode', fetched: false });
         unfetched = true;
         await delay(5000);
       } else await delay(Math.min(25 * 2 ** attempt, 500));
