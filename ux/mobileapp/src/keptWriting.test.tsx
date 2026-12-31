@@ -660,6 +660,16 @@ describe('a Study AI draft being edited', () => {
     expect(formOpen()).toBeNull();
   });
 
+  test('is asked about within its own modal, as iOS leaves a blank screen when two close together', async () => {
+    await editDraft();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+
+    const modals = [];
+    let node = screen.getByRole('header', { name: 'Discard your changes?' }).parent;
+    for (; node; node = node.parent) if (node.type === 'Modal') modals.push(node);
+    expect(modals).toHaveLength(1);
+  });
+
   test('asks before it closes with changes, and Discard keeps the draft as it was', async () => {
     await editDraft();
 
