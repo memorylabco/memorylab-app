@@ -346,6 +346,26 @@ describe('changes an earlier release left waiting', () => {
     return { id, threadId, approveOnly };
   }
 
+  it('are made when approved before a question of the same turn, once that is answered', async () => {
+    const id = seedNote({ title: 'Kept', tags: [] });
+    const threadId = await startThread();
+    reply(STREAM, streamReply({
+      toolCalls: [
+        { id: 'call_1', name: 'update_note', arguments: JSON.stringify({ id, addTags: ['tides'] }) },
+        { id: 'call_2', name: 'ask_user', arguments: JSON.stringify({ question: 'Which deck?' }) },
+      ],
+    }));
+    let review: InterruptPayload | undefined;
+    await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (review = payload) });
+    await agent.resume(threadId, { approvedActions: review?.type === 'operation-review' ? review.value.actions : [] });
+    dropReviews(threadId);
+    reply(STREAM, streamReply({ content: 'Done.' }));
+
+    await agent.resume(threadId, ['Science'], { question: await agent.pendingQuestion(threadId) });
+
+    expect(stored(id)).toMatchObject({ tags: ['tides'] });
+  });
+
   it('are made when approved', async () => {
     const { id, threadId, approveOnly } = await waiting();
 

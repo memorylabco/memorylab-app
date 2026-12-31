@@ -2,6 +2,7 @@ import { createStudyAgent, databaseStorage } from '@memorylab/agent';
 import { createDocument, getDocument, openDatabase, storePull, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
+import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
@@ -381,5 +382,38 @@ describe('changes to the note Study AI was opened from', () => {
     await editorPage();
     await waitFor(() => expect(editorText()).toContain('Twenty minutes.'));
     expect(screen.getByText('#rest')).toBeVisible();
+  });
+
+  test('are undone only once the last words dictated into it are in, which it keeps', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    model(tag);
+    await openStudyAi();
+    await send('Tidy up');
+    await card('1 change to review');
+    await press('Apply 1 change');
+    await card('1 change applied');
+    await press('Close');
+    let end = () => {};
+    speech.endHeld = new Promise((resolve) => (end = resolve));
+    await act(async () => router.push('/note/n-naps'));
+    await editorPage();
+    await press('Dictate');
+    await waitFor(() => expect(speech.listening).toBe(true));
+    await act(async () => speech.say('Twenty minutes.', false));
+    await press('Study AI');
+    await screen.findByLabelText('Message');
+    await press('Study AI');
+    await fireEvent.press(await screen.findByRole('button', { name: /Tidying up/ }));
+
+    await fireEvent.press((await card('1 change applied')).getByRole('button', { name: 'Undo' }));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await act(async () => end());
+
+    await card('Changes undone');
+    await press('Close');
+    await editorPage();
+    await waitFor(() => expect(editorText()).toContain('Twenty minutes.'));
+    expect(screen.queryByText('#rest')).toBeNull();
+    expect(doc('n-naps')).toMatchObject({ content: 'Short sleep.', tags: [] });
   });
 });
