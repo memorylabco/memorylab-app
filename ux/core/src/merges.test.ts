@@ -33,19 +33,66 @@ const repeat = note('newer', {
   reviewData: { nextReviewDate: '2026-03-02T00:00:00.000Z', stability: 1 },
 });
 
-test('the kept note gains the other note’s text after a blank line and both notes’ tags, and keeps the rest of its own', () => {
-  expect(mergedNote(kept, repeat)).toEqual({
+test('the kept note gains the other note’s title and text after a blank line and both notes’ tags, and keeps the rest of its own', () => {
+  expect(mergedNote(kept, { ...repeat, cloze: undefined })).toEqual({
     ...kept,
-    content: 'Reviews spread out over time.\n\nSpreading reviews out beats cramming.',
+    content: 'Reviews spread out over time.\n\nSpacing effect\n\nSpreading reviews out beats cramming.',
     tags: ['memory', 'study', 'learning'],
     mergedNoteIds: ['newer'],
   });
 });
 
-test('a note with no text adds nothing, and a kept note with none takes the other’s text alone', () => {
-  expect(mergedNote(kept, { ...repeat, content: '  ' }).content).toBe('Reviews spread out over time.');
-  expect(mergedNote({ ...kept, content: '' }, repeat).content).toBe('Spreading reviews out beats cramming.');
-  expect(mergedNote({ ...kept, content: undefined }, { ...repeat, content: undefined }).content).toBe('');
+test('the other note’s title is left out when it is the kept note’s but for case, spacing and punctuation', () => {
+  const merged = mergedNote(kept, { ...repeat, title: '  spaced-repetition! ' });
+
+  expect(merged.content).toBe('Reviews spread out over time.\n\nSpreading reviews out beats cramming.');
+  expect(mergedNote(kept, { ...repeat, title: '  ' }).content).toBe(merged.content);
+});
+
+test('a note with no text adds only its title, and a kept note with none takes the other’s alone', () => {
+  const same = { ...repeat, title: 'Spaced repetition' };
+  expect(mergedNote(kept, { ...repeat, content: '  ' }).content).toBe('Reviews spread out over time.\n\nSpacing effect');
+  expect(mergedNote(kept, { ...same, content: '  ' }).content).toBe('Reviews spread out over time.');
+  expect(mergedNote({ ...kept, content: '' }, same).content).toBe('Spreading reviews out beats cramming.');
+  expect(mergedNote({ ...kept, content: undefined }, { ...same, content: undefined }).content).toBe('');
+});
+
+test('the kept note takes a card of a kind it has none of', () => {
+  const merged = mergedNote(kept, repeat);
+  expect(merged).toMatchObject({ flashcard: kept.flashcard, cloze: repeat.cloze });
+  expect(merged.content).toBe('Reviews spread out over time.\n\nSpacing effect\n\nSpreading reviews out beats cramming.');
+
+  const flashcard = { front: 'What beats cramming?', back: 'Spacing reviews out.' };
+  expect(mergedNote({ ...kept, flashcard: { hint: 'Only a hint' } }, { ...repeat, flashcard }).flashcard).toEqual(flashcard);
+});
+
+test('a card of a kind both notes have stays the kept note’s, and the other’s is added as text below its own', () => {
+  const merged = mergedNote(
+    { ...kept, cloze: { text: 'Reviews are {{spread}} out.' } },
+    {
+      ...repeat,
+      flashcard: { front: 'What beats cramming?', back: 'Spacing reviews out.', hint: 'Not massing' },
+      cloze: { title: 'Spacing', text: '{{Spreading}} reviews out beats {{cramming}}.' },
+    },
+  );
+
+  expect(merged).toMatchObject({ flashcard: kept.flashcard, cloze: { text: 'Reviews are {{spread}} out.' } });
+  expect(merged.content).toBe(
+    [
+      'Reviews spread out over time.',
+      'Spacing effect',
+      'Spreading reviews out beats cramming.',
+      'Front: What beats cramming?',
+      'Back: Spacing reviews out.',
+      'Hint: Not massing',
+      'Spacing',
+      '**Spreading** reviews out beats **cramming**.',
+    ].join('\n\n'),
+  );
+});
+
+test('tags are merged each once, in any case, as the kept note spells them', () => {
+  expect(mergedNote({ ...kept, tags: ['Memory'] }, { ...repeat, tags: ['memory', 'Study', 'study'] }).tags).toEqual(['Memory', 'Study']);
 });
 
 test('tags that are not a list count as none', () => {
@@ -56,7 +103,7 @@ test('tags that are not a list count as none', () => {
 test('a link either note has to the other becomes its text, as the kept note can’t link to itself', () => {
   const merged = mergedNote(
     { ...kept, content: 'See [[newer|Spacing effect]].' },
-    { ...repeat, content: 'Repeats [[older|Spaced repetition]], and [[other|Retrieval]].' },
+    { ...repeat, title: 'Spaced repetition', content: 'Repeats [[older|Spaced repetition]], and [[other|Retrieval]].' },
   );
 
   expect(merged.content).toBe('See Spacing effect.\n\nRepeats Spaced repetition, and [[other|Retrieval]].');

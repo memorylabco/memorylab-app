@@ -54,6 +54,7 @@ const newer = {
   tags: ['study', 'learning'],
   topicId: 'deck-2',
   referenceId: 'article-2',
+  cloze: { title: '', text: '{{Spreading}} reviews out beats cramming.' },
   reviewData: { nextReviewDate: '2026-03-02T00:00:00.000Z', stability: 1 },
 };
 
@@ -90,8 +91,10 @@ test('a note that repeats an older note offers to merge into it, showing the old
     result: expect.objectContaining({
       id: 'older',
       title: 'Spaced repetition',
-      content: 'Reviews spread out over time.\n\nSpreading reviews out beats cramming.',
+      content: 'Reviews spread out over time.\n\nSpacing effect\n\nSpreading reviews out beats cramming.',
       tags: ['memory', 'study', 'learning'],
+      flashcard: older.flashcard,
+      cloze: newer.cloze,
     }),
   });
 });
@@ -133,7 +136,7 @@ test('no merge is offered into a note not on this device', () => {
   expect(mergeOffer(db, alice, 'newer')).toBeUndefined();
 });
 
-test('merging keeps the older note with the newer note’s text added below it and both notes’ tags, and deletes the newer note', () => {
+test('merging keeps the older note with the newer note’s title and text added below it, both notes’ tags and the card it lacks, and deletes the newer note', () => {
   seedPair();
   vi.setSystemTime(at(5));
 
@@ -142,8 +145,9 @@ test('merging keeps the older note with the newer note’s text added below it a
   const expected = {
     ...older,
     id: 'older',
-    content: 'Reviews spread out over time.\n\nSpreading reviews out beats cramming.',
+    content: 'Reviews spread out over time.\n\nSpacing effect\n\nSpreading reviews out beats cramming.',
     tags: ['memory', 'study', 'learning'],
+    cloze: newer.cloze,
   };
   expect(kept).toMatchObject(expected);
   expect(stored('older')).toMatchObject(expected);
@@ -288,7 +292,7 @@ describe('a merge on one device while another edits offline', () => {
   const sync = (device: Database) => syncContent(device, alice, request);
   const note = (device: Database, id: string) => getDocument(device, alice, id);
 
-  const mergedText = 'Reviews spread out over time.\n\nSpreading reviews out beats cramming.';
+  const mergedText = 'Reviews spread out over time.\n\nSpacing effect\n\nSpreading reviews out beats cramming.';
 
   async function bothHold() {
     server = contentServer(alice);
@@ -374,7 +378,7 @@ describe('a merge on one device while another edits offline', () => {
     for (const device of [phone, laptop]) {
       expect(note(device, 'older')).toMatchObject({
         title: 'Spacing',
-        content: 'Reviews spread out.\n\nSpreading reviews out beats cramming.',
+        content: 'Reviews spread out.\n\nSpacing effect\n\nSpreading reviews out beats cramming.',
         tags: ['memory', 'exam', 'study', 'learning'],
       });
       expect(note(device, 'newer')).toBeUndefined();
