@@ -1,4 +1,5 @@
 import {
+  fillBlanks,
   holdsWords,
   pageContentText,
   pagePlainText,
@@ -72,13 +73,11 @@ function snippetOf(text: string, query: string): string {
   return `${start > 0 ? '…' : ''}${cut}${start + snippetLength < line.length ? '…' : ''}`;
 }
 
-const clozeText = (text: string) => text.replace(/\{\{([^}]+)\}\}/g, '$1');
-
 /** A note's text to show for a search: the first of its content and its cards to hold the query, or else all of its words, or else one. */
 export function noteTextFound(note: ContentDocument, query: string): string {
   const terms = searchTerms(query);
   const body = plainText(typeof note.content === 'string' ? note.content : '');
-  const cards = [note.flashcard?.front, note.flashcard?.back, typeof note.cloze?.text === 'string' ? clozeText(note.cloze.text) : undefined]
+  const cards = [note.flashcard?.front, note.flashcard?.back, typeof note.cloze?.text === 'string' ? fillBlanks(note.cloze.text, (answer) => answer) : undefined]
     .filter((text): text is string => typeof text === 'string')
     .map((text) => plainText(text));
   const texts = [body, ...cards].map((text) => ({ text, compared: searchText(flat(text)) }));

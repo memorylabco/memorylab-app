@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { deckColor, plainText, tagsFound, type ContentDocument } from '@memorylab/core';
+import { deckColor, fillBlanks, plainText, tagsFound, type ContentDocument } from '@memorylab/core';
 import { findAll, noteCounts, noteTextFound, type CardMatch, type Database, type FoundPage } from '@memorylab/storage';
 import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
@@ -31,10 +31,11 @@ type Filter = (typeof filters)[number];
 
 const archivedMark = 'Archived';
 
-const blank = /\{\{[^}]+\}\}/g;
+// Markdown reads this as text, and not as a rule or formatting, as it can the line it becomes.
+const BLANK = '\uE000';
 
 function cardText({ note, card }: CardMatch) {
-  if (card === 'cloze') return plainText(String(note.cloze?.text ?? '')).replace(blank, '___');
+  if (card === 'cloze') return plainText(fillBlanks(String(note.cloze?.text ?? ''), () => BLANK)).replaceAll(BLANK, '___');
   return plainText(String(note.flashcard?.front || note.title || ''));
 }
 

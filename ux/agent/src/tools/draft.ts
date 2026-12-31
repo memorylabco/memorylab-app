@@ -1,4 +1,4 @@
-import { stripNoteLinks } from '@memorylab/core';
+import { clozeAnswers, stripNoteLinks } from '@memorylab/core';
 
 import type { AgentContext } from '../context';
 import type { DraftedNote } from '../types';
@@ -56,7 +56,7 @@ export function draftNote(context: AgentContext, drafted: (id: string) => boolea
     },
     async ({ title, content, deckId, tags = [], flashcard, cloze, replaces }) => {
       if (!flashcard === !cloze) throw new Error('Give the draft a flashcard or a cloze, and not both.');
-      if (cloze && !/\{\{[^}]+\}\}/.test(cloze.text)) throw new Error("Put each of the cloze's blanks in {{ }}.");
+      if (cloze && clozeAnswers(cloze.text).length === 0) throw new Error("Put each of the cloze's blanks in {{ }}.");
       const userId = context.userId() ?? '';
       const deck = await deckTitled(context, deckId);
       const own = new Set((await context.storage.read('allNotes', userId)).flatMap((doc) => (doc.tags ?? []) as string[]));

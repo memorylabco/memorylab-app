@@ -280,6 +280,31 @@ test('Make blank turns the selected words into a blank', async () => {
   expect(screen.getByText('1 blank so far.')).toBeVisible();
 });
 
+test('Make blank turns a selected formula with braces in it into one blank', async () => {
+  await openCapture();
+  await fireEvent.press(screen.getByRole('button', { name: 'Add cloze' }));
+  const text = 'Half is $\\frac{1}{2}$ of one';
+
+  await fireEvent.changeText(screen.getByLabelText('Cloze text'), text);
+  await fireEvent(screen.getByLabelText('Cloze text'), 'selectionChange', { nativeEvent: { selection: { start: 8, end: 21 } } });
+  await fireEvent.press(screen.getByRole('button', { name: 'Make blank' }));
+
+  expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('Half is {{$\\frac{1}{2}$}} of one');
+  expect(screen.getByText('1 blank so far.')).toBeVisible();
+  expect(screen.getByText('Half is _____ of one')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add card' })).toBeEnabled();
+});
+
+test('a cloze added to the note shows its blanked formula as the formula, and other blanks as written', async () => {
+  await openCapture();
+  await fireEvent.press(screen.getByRole('button', { name: 'Add cloze' }));
+  await fireEvent.changeText(screen.getByLabelText('Cloze text'), 'Half is {{$\\frac{1}{2}$}} of {{one}}');
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Add card' }));
+
+  expect(await screen.findByText('Half is $\\frac{1}{2}$ of {{one}}')).toBeVisible();
+});
+
 test('discarding a new card leaves the note without one', async () => {
   await openCapture();
 
