@@ -366,6 +366,22 @@ describe('a merge on one device while another edits offline', () => {
     expect(note(laptop, 'newer')).toBeUndefined();
   });
 
+  test('writing in another note made before the merge is kept over the merge pointing its links at the older note', async () => {
+    const { phone, laptop } = await bothHold();
+    server.save({ id: 'reader', content: 'See [[newer|two]].' });
+    await sync(phone);
+    await sync(laptop);
+    vi.setSystemTime(at(1));
+    updateDocument(laptop, alice, 'reader', { content: 'New writing. See [[newer|two]].' });
+    vi.setSystemTime(at(2));
+    mergeNotes(phone, alice, offerId);
+
+    await settle(phone, laptop, phone);
+
+    expect(note(phone, 'reader')?.content).toBe('New writing. See [[newer|two]].');
+    expect(note(laptop, 'reader')?.content).toBe('New writing. See [[newer|two]].');
+  });
+
   test('an edit to only the newer note’s card made before the merge brings the note back', async () => {
     const { phone, laptop } = await bothHold();
     vi.setSystemTime(at(1));
