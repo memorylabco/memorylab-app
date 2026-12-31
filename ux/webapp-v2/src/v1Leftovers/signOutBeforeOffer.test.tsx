@@ -9,6 +9,7 @@ import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, currentPath, openApp } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
 import { databaseNames, v1Browser, v1GuestSession } from '../test/v1Browser';
+import { v1Content } from './v1Database';
 
 type V1 = Awaited<ReturnType<typeof v1Browser>>;
 
@@ -119,6 +120,77 @@ test('gives the guest’s number as the least, when the account’s own notes ma
   expect(question).toHaveAccessibleDescription(/whether your account has the others isn’t known/);
 });
 
+test('asks too when the account has every note v1 left, as their text is still in this browser', async () => {
+  const v2 = await gettingNotes(async (v1, ada) => v1.sync(ada, [serverCopy(ada, 'cells')]));
+  storePull(v2.db, v2.ada, [serverCopy(v2.ada, 'cells')], { token: 'some' });
+
+  await v2.signOut();
+
+  const question = await screen.findByRole('alertdialog', { name: 'Your notes from the old Memory Lab are still in this browser' });
+  expect(question).toHaveAccessibleDescription(/^Your account has them all\./);
+  await v2.user.click(within(question).getByRole('button', { name: discard }));
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(await inIndexedDB()).not.toContain('cells');
+});
+
+test('deletes the notes even while a tab with v1 open holds its database', async () => {
+  const v2 = await gettingNotes(async (v1) => {
+    v1GuestSession('guest-1');
+    await guestNote(v1, 'hola');
+  });
+  const open = indexedDB.open('rxdb-dexie-memorylab--0--content');
+  const held = await new Promise<IDBDatabase>((resolve) => (open.onsuccess = () => resolve(open.result)));
+  await v2.signOut();
+
+  await v2.user.click(await screen.findByRole('button', { name: 'Delete it and sign out' }));
+
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  const read = held.transaction('docs').objectStore('docs').getAll();
+  expect(await new Promise((resolve) => (read.onsuccess = () => resolve(read.result)))).toEqual([]);
+  held.close();
+});
+
+test('leaves someone else’s notes for them, and offers them when they sign in', async () => {
+  const v2 = await gettingNotes(async (v1, ada) => {
+    v1GuestSession('guest-1');
+    await guestNote(v1, 'hola');
+    await v1.sync(ada, [serverCopy(ada, 'cells')]);
+    await v1.sync('bob', [serverCopy('bob', 'bobs-sent')]);
+    await v1.insert({ id: 'bobs', userId: 'bob', contentType: 'note', title: 'Bob’s, never sent', content: '' });
+  });
+  await v2.signOut();
+
+  await v2.user.click(await screen.findByRole('button', { name: discard }));
+
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  const left = await inIndexedDB();
+  expect(left).not.toMatch(/hola|cells/);
+  expect((await v1Content('bob'))!.map((doc) => doc.id).sort()).toEqual(['bobs', 'bobs-sent']);
+  expect(await v2.storage.read('v1LeftoversChosen')).toBe(false);
+});
+
+test('stays signed in when the notes can’t be deleted, and deletes them when asked again', async () => {
+  const v2 = await gettingNotes(async (v1) => {
+    v1GuestSession('guest-1');
+    await guestNote(v1, 'hola');
+  });
+  await v2.signOut();
+  const question = await screen.findByRole('alertdialog');
+  const refuse = () => {
+    throw new DOMException('The disk is failing', 'UnknownError');
+  };
+  const refused = [vi.spyOn(indexedDB, 'open').mockImplementation(refuse), vi.spyOn(indexedDB, 'deleteDatabase').mockImplementation(refuse)];
+
+  await v2.user.click(within(question).getByRole('button', { name: 'Delete it and sign out' }));
+
+  expect(await screen.findByText('Couldn’t sign out. Try again.')).toBeInTheDocument();
+  expect(v2.firebase.signedIn).not.toBeNull();
+  refused.forEach((spy) => spy.mockRestore());
+  await v2.user.click(await screen.findByRole('button', { name: 'Delete it and sign out' }));
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(await inIndexedDB()).not.toContain('hola');
+});
+
 test('asks without a number when v1’s notes can’t be read', async () => {
   const v2 = await gettingNotes(async (v1) => {
     v1GuestSession('guest-1');
@@ -135,7 +207,6 @@ test('asks without a number when v1’s notes can’t be read', async () => {
 
 test.each<[string, (v1: V1, ada: string) => Promise<void>]>([
   ['v1 kept no notes', async () => {}],
-  ['the notes v1 kept have all arrived', async (v1, ada) => v1.sync(ada, [serverCopy(ada, 'cells')])],
   ['the only notes v1 kept are someone else’s', async (v1) => v1.insert({ id: 'bobs', userId: 'bob', contentType: 'note', title: 'Bob’s', content: '' })],
 ])('signs out at once where %s', async (_, leave) => {
   const v2 = await gettingNotes(leave);
