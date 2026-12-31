@@ -20,8 +20,8 @@ async function download(): Promise<Update> {
   if (!Updates.isEnabled) return 'none';
   try {
     if (!(await Updates.checkForUpdateAsync()).isAvailable) return 'none';
-    await Updates.fetchUpdateAsync();
-    return 'ready';
+    // The server can withdraw an update between the two.
+    return (await Updates.fetchUpdateAsync()).isNew ? 'ready' : 'none';
   } catch {
     return 'failed';
   }
