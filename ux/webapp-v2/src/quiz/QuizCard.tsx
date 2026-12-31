@@ -228,6 +228,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   const latest = useRef<Answer[]>([]);
   const saved = useRef<Promise<string> | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const ending = useRef(false);
   const popupRef = useRef<HTMLDivElement>(null);
   const choicesRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -314,11 +315,12 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
     return place && !place.matches(':disabled') ? place : popupRef.current;
   };
 
+  // The question about leaving would give the focus to the first choice, not to the choices as a group.
   useEffect(() => {
     if (!leaving) keyboardPlace()?.focus();
-  }, [questions, failed, index, summary, answer?.outcome, answer?.choicesShown, answer?.marking, off]);
+  }, [questions, failed, index, summary, answer?.outcome, answer?.choicesShown, answer?.marking, off, leaving]);
 
-  const given = summary ? 0 : answers.filter((each) => each.outcome || each.typed.trim()).length;
+  const given = summary && !saveFailed ? 0 : answers.filter((each) => each.outcome || each.typed.trim()).length;
   const leave = () => (given > 0 ? setLeaving(true) : onClose());
 
   const pick = (i: number) => {
@@ -526,7 +528,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
                           onKeyDown={(event) => {
                             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                               event.preventDefault();
-                              check();
+                              if (!event.repeat) check();
                             }
                           }}
                         />
@@ -632,13 +634,20 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
       <AlertDialog
         open={leaving}
         onOpenChange={setLeaving}
-        finalFocus={keyboardPlace}
+        finalFocus={() => ending.current}
         title="End this quiz?"
         description={given === 1 ? 'Your answer won’t be saved.' : `Your ${given} answers won’t be saved.`}
         actions={
           <>
             <AlertDialogClose>Keep going</AlertDialogClose>
-            <Button variant="danger" size="lg" onClick={onClose}>
+            <Button
+              variant="danger"
+              size="lg"
+              onClick={() => {
+                ending.current = true;
+                onClose();
+              }}
+            >
               End quiz
             </Button>
           </>

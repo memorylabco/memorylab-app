@@ -11,8 +11,8 @@ export type AlertDialogProps = {
   trigger?: ReactElement;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** What takes the focus once it closes, in place of what had it before. */
-  finalFocus?: () => HTMLElement | null;
+  /** Whether what had the focus before takes it back once it closes; whoever opened it moves the focus otherwise. */
+  finalFocus?: () => boolean;
 };
 
 export function AlertDialog({ title, description, children, actions, trigger, open, onOpenChange, finalFocus }: AlertDialogProps) {
