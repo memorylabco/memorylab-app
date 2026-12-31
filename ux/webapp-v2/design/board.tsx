@@ -93,7 +93,7 @@ function Board() {
       <section className="board-notes">
         {questions.length > 0 && (
           <div className="board-note board-questions">
-            <h2>For the owner to decide</h2>
+            <h2>For the owner to confirm when testing</h2>
             <ol>
               {questions.map((question) => (
                 <li key={question}>{question}</li>

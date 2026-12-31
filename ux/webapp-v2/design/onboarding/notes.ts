@@ -50,4 +50,6 @@ export const rules: { title: string; points: string[] }[] = [
   },
 ];
 
-export const questions: string[] = [];
+export const questions: string[] = [
+  'Skipping gives Autopilot to every account without a saved mode, from new accounts to those from before v2. That was pm’s call under your “go with our judgment”, and it replaces your earlier “existing users who skip get Copilot”. Confirm it when you test.',
+];

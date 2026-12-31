@@ -1,4 +1,5 @@
-// Every line of the onboarding screens, on both apps, so the copy reads and changes in one place.
+// Every line of the new and changed onboarding screens, on both apps, so the copy reads and changes in one place.
+// Lines drawn as built today keep theirs inline: W1 to W3, P1's heading and buttons, and P10's Study AI.
 
 export type Mode = 'autopilot' | 'copilot';
 type Feature = { icon: 'capture' | 'connect' | 'revise'; title: string; text: string };
@@ -18,7 +19,7 @@ const reviseNew: Feature = {
 const connectExisting: Feature = {
   icon: 'connect',
   title: 'Your notes connect themselves',
-  text: 'AI has linked your notes to related ones. See them in Connections. [[Links]] you made stay as they are.',
+  text: 'AI connects each of your notes to related ones, so what you know grows into a graph. See it in Connections. [[Links]] you made stay as they are.',
 };
 
 const reviseExisting: Feature = {

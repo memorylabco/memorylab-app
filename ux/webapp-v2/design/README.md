@@ -9,7 +9,8 @@ the app's build.
 What a person sees the first time they open v2, on the web and the phone: one flow for every account, new or from before
 v2 (memorylabco/mono#439).
 
-- `onboarding/copy.ts`: every line on the screens.
+- `onboarding/copy.ts`: every new or changed line. Lines drawn as built today keep theirs inline in `web.tsx` and
+  `phone.tsx`: W1 to W3, P1's heading and buttons, and Study AI under P10's prompt.
 - `onboarding/screens.ts`: the screens, their order and the lanes of the flow.
 - `onboarding/notes.ts`: the rules beside the screens, and the questions for the owner.
 - `onboarding/web.tsx` and `onboarding/phone.tsx`: the drawings.
