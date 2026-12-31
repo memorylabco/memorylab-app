@@ -1,9 +1,12 @@
 import {
   byDueDate,
   longestGaps,
+  noSessionLimit,
   reviewRatings,
   reviewStreak,
   schedulingSettings,
+  sessionLimitOf,
+  sessionSize,
   type ContentDocument,
   type Exercise as AskedExercise,
   type ExerciseKind,
@@ -17,19 +20,17 @@ import { deckTitle, deckTitles, ungrouped } from '@/notes/notes';
 
 export const noDeck = 'none';
 
-// The web's default when the settings hold no revisionNotesCount.
-const defaultSessionLimit = 10;
-
-export const sessionLimits = [5, 10, 15, 20, 25, 30];
+export const sessionLimits = [5, 10, 15, 20, 25, 30, noSessionLimit];
 
 export type RevisionSettings = { sessionLimit: number } & SchedulingSettings;
 
 export function revisionSettings(db: Database, userId: string): RevisionSettings {
   const doc = settings(db, userId);
-  return {
-    sessionLimit: typeof doc?.revisionNotesCount === 'number' ? doc.revisionNotesCount : defaultSessionLimit,
-    ...schedulingSettings(doc),
-  };
+  return { sessionLimit: sessionLimitOf(doc), ...schedulingSettings(doc) };
+}
+
+export function sessionLimitName(sessionLimit: number) {
+  return sessionLimit === noSessionLimit ? 'All due' : String(sessionLimit);
 }
 
 export function percent(targetRecall: number) {
@@ -74,10 +75,6 @@ export function dueDecks(db: Database, userId: string): DueDeck[] {
   const loose = counts.get(noDeck);
   if (loose) rows.push({ key: noDeck, title: ungrouped, due: loose });
   return rows;
-}
-
-export function sessionSize(due: number, sessionLimit: number) {
-  return sessionLimit > 0 ? Math.min(due, sessionLimit) : due;
 }
 
 export function sessionNotes(db: Database, userId: string, deckKeys: Set<string>, sessionLimit: number) {
