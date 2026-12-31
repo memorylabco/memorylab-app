@@ -8,11 +8,10 @@ import { AuthLayout, ErrorMessage } from '../auth/SignInParts';
 import { Button } from '../components/Button';
 import { CheckIcon, ConnectionsIcon, ReviseIcon, StudyAIIcon } from '../components/icons';
 import { RadioGroup } from '../components/RadioGroup';
-import { useStorage } from '../storage/StorageProvider';
+import { useQuery, useStorage } from '../storage/StorageProvider';
 import './Onboarding.css';
 
 type Opened = { steps: OnboardingStep[]; notes: number; decks: number; mode: AiMode };
-type State = { name: 'checking' } | { name: 'done' } | ({ name: 'showing' } & Opened);
 
 /** Shows onboarding to an account that hasn't completed it, then opens Home. */
 export function Onboarding() {
@@ -23,79 +22,102 @@ export function Onboarding() {
 function OnboardingOf({ userId }: { userId: string }) {
   const storage = useStorage();
   const navigate = useNavigate();
-  const [state, setState] = useState<State>({ name: 'checking' });
+  // Read again after every write, so completing it in another tab or on another device closes it here.
+  const completed = useQuery('onboardingCompleted', userId);
+  const [opened, setOpened] = useState<Opened>();
+  const [appOpen, setAppOpen] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const unfinished = completed.data === false;
+  // Where storage can't be read, v2 opens without onboarding.
+  const showApp = appOpen || (completed.data === true && !finishing) || (completed.error !== undefined && completed.data === undefined);
 
   useEffect(() => {
+    if (showApp) setAppOpen(true);
+  }, [showApp]);
+
+  useEffect(() => {
+    if (!unfinished) return;
     let stopped = false;
     // Read once, as the steps would change while decks are made.
-    const open = async (): Promise<State> => {
-      if (await storage.read('onboardingCompleted', userId)) return { name: 'done' };
-      const [{ steps, notes, decks }, mode] = await Promise.all([
-        storage.read('onboardingSteps', userId),
-        storage.read('onboardingMode', userId),
-      ]);
-      return { name: 'showing', steps, notes, decks, mode };
-    };
-    // Where storage can't be read, v2 opens without onboarding.
-    open().then(
-      (next) => !stopped && setState(next),
-      () => !stopped && setState({ name: 'done' }),
+    Promise.all([storage.read('onboardingSteps', userId), storage.read('onboardingMode', userId)]).then(
+      ([{ steps, notes, decks }, mode]) => !stopped && setOpened((before) => before ?? { steps, notes, decks, mode }),
+      () => !stopped && setAppOpen(true),
     );
     return () => {
       stopped = true;
     };
-  }, [storage, userId]);
+  }, [storage, userId, unfinished]);
 
-  if (state.name === 'checking') return null;
-  if (state.name === 'done') return <Outlet />;
+  if (showApp) return <Outlet />;
+  if (!opened) return null;
   return (
     <Steps
       userId={userId}
-      opened={state}
+      opened={opened}
+      finishing={setFinishing}
       finish={() => {
         navigate('/', { replace: true });
-        setState({ name: 'done' });
+        setAppOpen(true);
       }}
     />
   );
 }
 
-function Steps({ userId, opened, finish }: { userId: string; opened: Opened; finish: () => void }) {
+type Failure = 'save' | 'finish';
+
+function Steps({
+  userId,
+  opened,
+  finishing,
+  finish,
+}: {
+  userId: string;
+  opened: Opened;
+  finishing: (finishing: boolean) => void;
+  finish: () => void;
+}) {
   const storage = useStorage();
   const { steps } = opened;
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState(opened.mode);
+  const [decksMade, setDecksMade] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<Failure>();
 
-  const run = async (work: () => Promise<void>) => {
+  // Runs a step's work, saying whether its choice or completing onboarding failed.
+  const run = async (work: (complete: (write: 'completeOnboarding' | 'skipOnboarding') => Promise<void>) => Promise<void>) => {
     setBusy(true);
-    setFailed(false);
+    setFailed(undefined);
+    let stage: Failure = 'save';
+    const complete = async (write: 'completeOnboarding' | 'skipOnboarding') => {
+      stage = 'finish';
+      finishing(true);
+      await storage.write(write, userId);
+      finish();
+    };
     try {
-      await work();
+      await work(complete);
     } catch {
-      setFailed(true);
+      setFailed(stage);
+      finishing(false);
     }
     setBusy(false);
   };
 
   // Saves the step's choice, then moves on, completing onboarding after the last step.
   const moveOn = (save?: () => Promise<unknown>) =>
-    run(async () => {
+    run(async (complete) => {
       await save?.();
       if (index < steps.length - 1) return setIndex(index + 1);
-      await storage.write('completeOnboarding', userId);
-      finish();
+      await complete('completeOnboarding');
     });
 
-  const skip = () =>
-    run(async () => {
-      await storage.write('skipOnboarding', userId);
-      finish();
-    });
+  const skip = () => run((complete) => complete('skipOnboarding'));
 
   const step = steps[index];
-  const error = failed && <ErrorMessage>Couldn’t save your choice. Try again.</ErrorMessage>;
+  const error = failed && (
+    <ErrorMessage>{failed === 'save' ? 'Couldn’t save your choice. Try again.' : 'Couldn’t finish setup. Try again.'}</ErrorMessage>
+  );
   return (
     <div className="ob-web">
       <AuthLayout footer={false}>
@@ -119,8 +141,14 @@ function Steps({ userId, opened, finish }: { userId: string; opened: Opened; fin
         {step === 'decks' && (
           <Decks
             busy={busy}
+            made={decksMade}
             error={error}
-            create={(picked) => moveOn(() => storage.write('createOnboardingDecks', userId, picked))}
+            create={(picked) =>
+              moveOn(async () => {
+                await storage.write('createOnboardingDecks', userId, picked);
+                setDecksMade(true);
+              })
+            }
             later={() => moveOn()}
           />
         )}
@@ -303,10 +331,11 @@ const subjects = ['Languages', 'Biology', 'Medicine', 'History', 'Law', 'Program
 
 function Decks({
   busy,
+  made,
   error,
   create,
   later,
-}: StepProps & { create: (picked: { id: string; subject: string }[]) => void; later: () => void }) {
+}: StepProps & { made: boolean; create: (picked: { id: string; subject: string }[]) => void; later: () => void }) {
   const [offered, setOffered] = useState(subjects);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [typed, setTyped] = useState('');
@@ -337,6 +366,8 @@ function Decks({
 
   const chosen = offered.filter((subject) => picked.has(subject));
   const count = chosen.length;
+  // Once its decks are made, only finishing is left to try again.
+  const locked = busy || made;
   return (
     <>
       <Heading title="What are you learning?" text="Each one becomes a deck for its notes. Pick a few, or add your own." />
@@ -348,7 +379,7 @@ function Decks({
             className="ob-chip"
             aria-pressed={picked.has(subject)}
             data-on={picked.has(subject) || undefined}
-            disabled={busy}
+            disabled={locked}
             onClick={() => toggle(subject)}
           >
             {picked.has(subject) && <CheckIcon size={12} />}
@@ -362,10 +393,10 @@ function Decks({
           aria-label="Add a subject"
           placeholder="Add your own, such as Organic chemistry"
           value={typed}
-          disabled={busy}
+          disabled={locked}
           onChange={(event) => setTyped(event.target.value)}
         />
-        <Button type="submit" size="lg" disabled={busy}>
+        <Button type="submit" size="lg" disabled={locked}>
           Add
         </Button>
       </form>
@@ -380,7 +411,7 @@ function Decks({
         >
           {count === 0 ? 'Create decks' : `Create ${counted(count, 'deck', 'decks')}`}
         </Button>
-        <Button variant="ghost" size="lg" className="ob-web-wide" disabled={busy} onClick={later}>
+        <Button variant="ghost" size="lg" className="ob-web-wide" disabled={locked} onClick={later}>
           I’ll add decks later
         </Button>
       </div>

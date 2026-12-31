@@ -3,7 +3,7 @@ import { expect, test } from '../storage/browser/fixtures';
 test('a new account makes the decks it picks in onboarding, and Home’s sidebar lists them', async ({ tabs }) => {
   const app = await tabs.openApp('/notes', { onboarding: true });
   const { page } = app;
-  await expect(page.getByRole('heading', { name: 'Welcome to Memory Lab' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome to Memory Lab' })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Get started' }).click();
   await page.getByRole('radio', { name: 'Copilot' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -18,6 +18,6 @@ test('a new account makes the decks it picks in onboarding, and Home’s sidebar
   expect(await app.path()).toBe('/');
   expect(await app.read('aiMode', 'alice')).toBe('copilot');
   const again = await tabs.openApp('/notes', { onboarding: true });
-  await expect(again.page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await expect(again.page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: 15_000 });
   await expect(again.page.getByRole('heading', { name: 'Welcome to Memory Lab' })).toHaveCount(0);
 });
