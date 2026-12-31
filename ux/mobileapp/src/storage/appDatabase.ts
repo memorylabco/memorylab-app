@@ -1,8 +1,20 @@
 import { openDatabase, type Database } from '@memorylab/storage';
 
+import { authConfig, productionContentApiUrl } from '@/auth/config';
 import { openDriver } from './driver';
 
-export const appDatabaseName = 'memorylab.db';
+const withoutTrailingSlash = (url: string) => url.replace(/\/+$/, '');
+
+// Each content API address gets its own database, and production's keeps the name installed builds already use.
+function databaseName(contentApiUrl: string) {
+  const address = withoutTrailingSlash(contentApiUrl);
+  if (address === withoutTrailingSlash(productionContentApiUrl)) return 'memorylab.db';
+  // Every escape is `_` and four hex digits, so two addresses never share a name.
+  const escaped = address.replace(/[^A-Za-z0-9.-]/g, (char) => `_${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return `memorylab-${escaped}.db`;
+}
+
+export const appDatabaseName = databaseName(authConfig.contentApiUrl);
 
 async function open() {
   return openDatabase(openDriver(appDatabaseName));
