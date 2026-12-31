@@ -79,7 +79,8 @@ export function useStudyAi() {
       await session.agent.sendMessage(message, id, {
         onToken: (token) => setSending((current) => current && { ...current, reply: current.reply + token }),
       });
-    } catch {
+    } catch (error) {
+      console.error('Study AI couldn’t answer.', error);
       ok = false;
     }
     const messages = id ? await session.agent.threadHistory(id).catch(() => null) : null;

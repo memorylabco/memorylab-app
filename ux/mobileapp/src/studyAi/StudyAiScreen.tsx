@@ -128,15 +128,15 @@ export function StudyAiScreen() {
               </View>
             </View>
           )}
-          {ai.failed && !listing && (
-            <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-              Study AI couldn’t answer. Try again.
-            </Text>
-          )}
         </ScrollView>
 
         {!listing && (
           <>
+            {ai.failed && (
+              <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+                Study AI couldn’t answer. Try again.
+              </Text>
+            )}
             <DictationBar dictation={dictation} />
             <View style={[styles.composer, { borderColor: colors.border }]}>
               <TextInput
@@ -351,7 +351,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   failed: {
-    marginTop: 14,
+    marginHorizontal: 12,
+    marginVertical: 8,
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 18,

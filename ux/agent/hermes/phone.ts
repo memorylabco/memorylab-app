@@ -6,4 +6,4 @@ const { differencesFromPhone } = require('./globals') as typeof import('./global
 
 export const differences = differencesFromPhone();
 
-require('../../mobileapp/src/webCrypto');
+require('../../mobileapp/src/webGlobals');
