@@ -4,7 +4,7 @@ import { DeviceEventEmitter } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
-import { user } from './test/fakes';
+import { speech, user } from './test/fakes';
 import { onThePhone, reachesThePhone } from './test/onThePhone';
 import { act, configure, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { signedIn } from './test/signedIn';
@@ -177,16 +177,61 @@ test('a note deleted with changes closes without asking about them, and leaves n
 describe('during a revision session', () => {
   const openSession = (card: string) => renderRouter('./src/app', { initialUrl: `/revision?note=n-mito&card=${card}` });
 
-  test('a card being edited is asked about before Android’s back button ends the session', async () => {
+  test('Android’s back button closes a card’s editor, and Edit opens it again as it was written', async () => {
     await openSession('flashcard');
     await press('Edit flashcard');
     await type('Back', 'The inner one');
 
     await pressBack();
 
-    expect(asking()).toBeVisible();
-    await press('Keep editing');
+    expect(asking()).toBeNull();
+    expect(screen.queryByLabelText('Back')).toBeNull();
+    expect(screen.getByText('Card 1 of 1')).toBeVisible();
+    expect(stored()?.flashcard).toEqual(mitochondria.flashcard);
+    await press('Edit flashcard');
     expect(screen.getByLabelText('Back')).toHaveDisplayValue('The inner one');
+  });
+
+  test('Android’s back button closes a note’s editor, and Edit opens it again as it was written', async () => {
+    await openSession('recall');
+    await press('Edit note');
+    await editorPage();
+    await type('Title', 'Mitochondria, the powerhouse');
+
+    await pressBack();
+
+    expect(asking()).toBeNull();
+    expect(screen.queryByLabelText('Title')).toBeNull();
+    expect(stored()?.title).toBe('Mitochondria');
+    await press('Edit note');
+    await editorPage();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria, the powerhouse');
+  });
+
+  test('Android’s back button stops dictation first, keeping the words heard in the editor', async () => {
+    await openSession('flashcard');
+    await press('Edit flashcard');
+    await press('Dictate');
+    await waitFor(() => expect(speech.listening).toBe(true));
+    await act(async () => speech.say('and why', false));
+
+    await pressBack();
+
+    expect(speech.listening).toBe(false);
+    expect(screen.getByLabelText('Front')).toHaveDisplayValue('What folds into cristae? and why');
+    await pressBack();
+    expect(screen.queryByLabelText('Front')).toBeNull();
+  });
+
+  test('Android’s back button ends the session once the editor is closed', async () => {
+    await openSession('flashcard');
+    await press('Edit flashcard');
+
+    await pressBack();
+    expect(screen).toHavePathname('/revision');
+    await pressBack();
+
+    expect(screen).not.toHavePathname('/revision');
   });
 
   test('Cancel asks before dropping changes to a note’s title and text, and closes at once with none', async () => {
