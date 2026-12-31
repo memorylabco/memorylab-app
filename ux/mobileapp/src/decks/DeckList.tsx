@@ -1,9 +1,11 @@
 import { deckColor, deckColorName } from '@memorylab/core';
+import type { Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ChevronIcon, MoreIcon, NoteIcon, PlusIcon } from '@/components/icons';
+import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { DeckOptions } from './DeckOptions';
@@ -24,7 +26,8 @@ type Props = {
 export function DeckList({ compact, selected, onOpen }: Props) {
   const colors = useColors();
   const router = useRouter();
-  const library = useContent(readLibrary);
+  const tick = useRefreshWhileOpen();
+  const library = useContent(useCallback((db: Database, userId: string) => ({ tick, ...readLibrary(db, userId) }), [tick]));
   const [showArchived, setShowArchived] = useState(false);
   const sections = showArchived ? library.archived : library.sections;
   const [options, setOptions] = useState<{ deckId: string; topic?: string }>();

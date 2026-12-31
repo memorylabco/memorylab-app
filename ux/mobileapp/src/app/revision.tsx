@@ -45,6 +45,7 @@ import {
   type RevisionSettings,
   type ShownReview,
 } from '@/revise/revision';
+import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useToday } from '@/revise/useToday';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useWrite } from '@/storage/useContent';
@@ -758,11 +759,9 @@ function SessionComplete({
   const colors = useColors();
   const isTablet = useIsTablet();
   const endSession = useEndSession();
-  const userId = useAuth().user!.id;
-  const [{ due, tomorrow, days }] = useState(() => ({
-    ...comingUp(appDatabase(), userId),
-    days: streak(appDatabase(), userId),
-  }));
+  const tick = useRefreshWhileOpen();
+  const read = useCallback((db: Database, userId: string) => ({ tick, ...comingUp(db, userId), days: streak(db, userId) }), [tick]);
+  const { due, tomorrow, days } = useContent(read);
   const reviewed = Forgot + Hard + Easy;
   const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
   const width = isTablet ? styles.tabletCompleteWidth : styles.phoneWidth;

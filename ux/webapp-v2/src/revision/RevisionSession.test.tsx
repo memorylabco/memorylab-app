@@ -108,6 +108,53 @@ describe('a card', () => {
   });
 });
 
+const knownWell = (app: ReturnType<typeof revisionApp>, id: string) =>
+  [2, 1].forEach((daysAgo) =>
+    createDocument(app.db, reviewDocument(app.userId, id, 'Easy', new Date(Date.now() - daysAgo * day), { kind: 'recall' })),
+  );
+
+describe('a card’s question', () => {
+  type App = ReturnType<typeof revisionApp>;
+  const cards: [string, string, (app: App) => string][] = [
+    ['Flashcard', 'What share must be immune?', (app) => app.note({ title: 'Measles', flashcard: { front: 'What share must be **immune**?', back: '93%' } })],
+    ['Cloze', 'Oxygen is [1] and hydrogen is [2]', (app) => app.note({ title: 'Elements', cloze: { text: 'Oxygen is {{O}} and hydrogen is {{H}}' } })],
+    ['Note', 'Krebs cycle', (app) => app.note({ title: 'Krebs cycle', content: 'It turns twice for each glucose.' })],
+    [
+      'Explain',
+      'Golgi apparatus',
+      (app) => {
+        const id = app.note({ title: 'Golgi apparatus', content: 'Packages proteins.' });
+        createDocument(app.db, reviewDocument(app.userId, id, 'Hard', new Date(Date.now() - day), { kind: 'recall' }));
+        return id;
+      },
+    ],
+    [
+      'Relate',
+      'What technique does it lead to?',
+      (app) => {
+        const id = app.note({ title: 'Spaced repetition' });
+        const neighbour = app.note({ title: 'Forgetting curve' });
+        saveConnection(app.db, app.userId, { fromNoteId: neighbour, toNoteId: id, relation: 'causes', toQuestion: 'What technique does it lead to?' });
+        knownWell(app, id);
+        return id;
+      },
+    ],
+  ];
+
+  it.each(cards)('is the page’s level-one heading, before and after its answer shows: %s', async (kind, question, make) => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    app.open(`/revision/session?notes=${make(app)}`);
+    const card = await screen.findByRole('article', { name: kind });
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toEqual([within(card).getByRole('heading', { level: 1, name: question })]);
+
+    await user.keyboard(' ');
+    const shown = question.replace('[1]', 'O').replace('[2]', 'H');
+    expect(within(card).getByRole('heading', { level: 1, name: shown })).toBeInTheDocument();
+  });
+});
+
 describe('the exercise a card asks', () => {
   const asked = (
     app: ReturnType<typeof revisionApp>,
@@ -209,10 +256,6 @@ describe('the exercise a card asks', () => {
 });
 
 describe('a card asking through a connection', () => {
-  const knownWell = (app: ReturnType<typeof revisionApp>, id: string) =>
-    [2, 1].forEach((daysAgo) =>
-      createDocument(app.db, reviewDocument(app.userId, id, 'Easy', new Date(Date.now() - daysAgo * day), { kind: 'recall' })),
-    );
   const todaysReview = (app: ReturnType<typeof revisionApp>, id: string) => app.stored(`review-${id}-${localDate(new Date())}`);
 
   it('shows the neighbour and the connection’s question for the due note, then the note and why they connect', async () => {

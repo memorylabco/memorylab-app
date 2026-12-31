@@ -1,12 +1,23 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 
 import type { AiMode } from '@memorylab/core';
-import { allNotes, changeAiMode, createDocument, getDocument, type Database } from '@memorylab/storage';
+import {
+  allNotes,
+  archiveNote,
+  changeAiMode,
+  createDocument,
+  deleteDocument,
+  getDocument,
+  updateDocument,
+  type Database,
+} from '@memorylab/storage';
 import { openAppDatabase } from './storage/appDatabase';
 import { contentChanged } from './storage/useContent';
 import { content } from '@memorylab/storage/schema';
 import { editorPage, typeInEditor } from './test/editorPage';
 import { acceptIdToken, network, setOffline, user } from './test/fakes';
+import { killApp } from './test/killApp';
+import { reachesThePhone } from './test/onThePhone';
 import { signedIn } from './test/signedIn';
 
 const { openPages }: typeof import('../__mocks__/react-native-webview') = require('react-native-webview');
@@ -610,6 +621,220 @@ test('a failed deck-and-tags call leaves capture working by hand', async () => {
 
   expect((await saved()).topicId).toBe('cells');
   expect(screen).toHavePathname('/');
+});
+
+describe('a new note saved within a few seconds of its last word', () => {
+  const holdReply = () => {
+    let release!: () => void;
+    network.heldPath = { path: '/ai/completion', until: new Promise((resolve) => (release = resolve)) };
+    return async () => {
+      await act(async () => release());
+      await settle();
+    };
+  };
+  // Lets a reply that came be read and written.
+  const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 300))));
+
+  beforeEach(() => {
+    setMode('autopilot');
+    seedDeck(user.id, 'cells', 'Cell Biology');
+    seedDeck(user.id, 'genetics', 'Genetics');
+    seedTags(user.id, 'mine', ['membranes', 'energy']);
+    replying({ deckId: 'cells', tags: ['membranes'] });
+  });
+
+  test('is filed and tagged under Autopilot, though it was saved straight after the last word', async () => {
+    await openCapture();
+
+    await writeNote();
+    await save();
+    await saved();
+
+    await waitFor(async () => expect(await saved()).toMatchObject({ topicId: 'cells', tags: ['membranes'] }));
+    expect(suggestCalls()).toHaveLength(1);
+    expect(suggestCalls()[0]!.body.capture).toMatchObject({
+      noteId: (await saved()).id,
+      title: 'Mitochondria',
+      content: 'Mitochondria have two membranes.',
+    });
+  });
+
+  test('is filed by the reply already on its way as it was saved, without asking again', async () => {
+    const reply = holdReply();
+    await openCapture();
+
+    await writeNote();
+    await pause(2000);
+    await waitFor(() => expect(suggestCalls()).toHaveLength(1));
+    await save();
+    expect(await saved()).toMatchObject({ topicId: null, tags: [] });
+    await reply();
+
+    expect(await saved()).toMatchObject({ topicId: 'cells', tags: ['membranes'] });
+    expect(suggestCalls()).toHaveLength(1);
+  });
+
+  test('is asked about as saved when it was rewritten since the last ask', async () => {
+    network.suggest = ({ content }) => ({
+      flashcard: null,
+      cloze: null,
+      deckId: content.includes('Mendel') ? 'genetics' : 'cells',
+      tags: [],
+      newTags: [],
+    });
+    const reply = holdReply();
+    await openCapture();
+
+    await writeNote();
+    await pause(2000);
+    await waitFor(() => expect(suggestCalls()).toHaveLength(1));
+    await type('Mendel crossed peas and counted what each generation inherited.');
+    await save();
+    await saved();
+    await reply();
+
+    await waitFor(async () => expect((await saved()).topicId).toBe('genetics'));
+  });
+
+  test('is asked about no more when it was filed before it was saved, though it was rewritten and put back meanwhile', async () => {
+    await openCapture();
+
+    await writeNote();
+    await pause(2000);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Deck: Cell Biology' })).toBeVisible());
+    await type('Mendel crossed peas and counted what each generation inherited.');
+    await type('Mitochondria have two membranes.');
+    await save();
+    await saved();
+    await settle();
+
+    expect(suggestCalls()).toHaveLength(1);
+    expect(await saved()).toMatchObject({ topicId: 'cells', tags: ['membranes'] });
+  });
+
+  test('is not asked about or filed under Copilot', async () => {
+    setMode('copilot');
+    await openCapture();
+
+    await writeNote();
+    await save();
+    await saved();
+    await settle();
+
+    expect(suggestCalls()).toEqual([]);
+    expect(await saved()).toMatchObject({ topicId: null, tags: [] });
+  });
+
+  test('keeps the deck the person picked, here Ungrouped, and is tagged', async () => {
+    await openCapture();
+
+    await writeNote();
+    await press('Deck: Ungrouped');
+    await press('Ungrouped');
+    await save();
+
+    await waitFor(async () => expect(await saved()).toMatchObject({ topicId: null, tags: ['membranes'] }));
+  });
+
+  test('gets back no tag the person removed before saving it', async () => {
+    await openCapture();
+    await writeNote();
+    await pause(2000);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove tag membranes' })).toBeVisible());
+    await press('Remove tag membranes');
+    await type('Mendel crossed peas and counted what each generation inherited.');
+
+    replying({ deckId: 'cells', tags: ['membranes', 'energy'] });
+    await save();
+
+    await waitFor(async () => expect(await saved()).toMatchObject({ topicId: 'cells', tags: ['energy'] }));
+  });
+
+  test.each([
+    ['it is deleted', (id: string) => void deleteDocument(db, user.id, id)],
+    ['it is archived', (id: string) => void archiveNote(db, user.id, id)],
+    [
+      'it is rewritten',
+      (id: string) => void updateDocument(db, user.id, id, { content: 'The Peace of Westphalia ended the Thirty Years War in 1648.' }),
+    ],
+    ['the person switches to Copilot', () => setMode('copilot')],
+  ])('is left as it is when %s before the reply comes', async (_, change) => {
+    const reply = holdReply();
+    await openCapture();
+    await writeNote();
+    await save();
+    const { id } = await saved();
+    await waitFor(() => expect(suggestCalls()).toHaveLength(1));
+    change(id);
+    const before = getDocument(db, user.id, id);
+
+    await reply();
+
+    expect(getDocument(db, user.id, id)).toEqual(before);
+  });
+
+  test('keeps the deck it was moved to before the reply came', async () => {
+    const reply = holdReply();
+    await openCapture();
+    await writeNote();
+    await save();
+    const { id } = await saved();
+    await waitFor(() => expect(suggestCalls()).toHaveLength(1));
+    updateDocument(db, user.id, id, { topicId: 'genetics' });
+
+    await reply();
+
+    expect(await saved()).toMatchObject({ topicId: 'genetics', tags: ['membranes'] });
+  });
+
+  test('is not sent when the phone was offline while it was written', async () => {
+    setOffline(true);
+    await openCapture();
+    await writeNote();
+    await act(async () => setOffline(false));
+    await save();
+    await saved();
+    await settle();
+
+    expect(suggestCalls()).toEqual([]);
+    expect(await saved()).toMatchObject({ topicId: null, tags: [] });
+  });
+
+  test.each([
+    ['saved at once', 0],
+    ['left open for a pause first', 5000],
+  ])('is not sent when it was written offline and the app closed, then opened again online and %s', async (_, ms) => {
+    setOffline(true);
+    await openCapture();
+    await writeNote();
+    await reachesThePhone(db, 'Mitochondria have two membranes.');
+    await killApp(db);
+    await act(async () => setOffline(false));
+    jest.useRealTimers();
+
+    await openCapture();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria');
+    await pause(ms);
+    await save();
+    await saved();
+    await settle();
+
+    expect(suggestCalls()).toHaveLength(0);
+    expect(linkCalls()).toHaveLength(0);
+    expect(await saved()).toMatchObject({ topicId: null, tags: [] });
+  });
+
+  test('stays ungrouped when the AI fails', async () => {
+    network.suggestFails = 502;
+    await openCapture();
+    await writeNote();
+    await save();
+    await saved();
+    await waitFor(() => expect(suggestCalls()).toHaveLength(1));
+    await settle();
+
+    expect(await saved()).toMatchObject({ topicId: null, tags: [] });
+  });
 });
 
 test('replies that arrive after the user left capture are dropped', async () => {

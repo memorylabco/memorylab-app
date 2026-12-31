@@ -1,4 +1,5 @@
 import { deckColor, type ContentDocument } from '@memorylab/core';
+import type { Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -6,6 +7,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { cardRow, placeOf, type Place } from '@/components/cardRow';
 import { BackIcon, MoreIcon, PlusIcon, ReviseIcon } from '@/components/icons';
 import { textOf, titleOf } from '@/notes/notes';
+import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { DeckOptions } from './DeckOptions';
@@ -24,10 +26,8 @@ const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(),
 function when(note: ContentDocument, now: Date) {
   const next = note.reviewData?.nextReviewDate;
   if (typeof next !== 'string') return undefined;
-  const at = new Date(next);
-  if (at <= now) return { label: 'Due today', due: true };
-  const days = Math.round((startOfDay(at).getTime() - startOfDay(now).getTime()) / (24 * 60 * 60 * 1000));
-  if (days === 0) return { label: 'Later today', due: false };
+  const days = Math.round((startOfDay(new Date(next)).getTime() - startOfDay(now).getTime()) / (24 * 60 * 60 * 1000));
+  if (days <= 0) return { label: 'Due today', due: true };
   return { label: days === 1 ? 'Tomorrow' : `In ${days} days`, due: false };
 }
 
@@ -93,7 +93,15 @@ function DeckNote({ note, place, archived, wide, now }: NoteProps) {
 export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
   const colors = useColors();
   const router = useRouter();
-  const detail = useContent(useCallback((db, userId) => readDeck(db, userId, deckId), [deckId]));
+  const tick = useRefreshWhileOpen();
+  const read = useCallback(
+    (db: Database, userId: string) => {
+      const now = new Date();
+      return { tick, now, detail: readDeck(db, userId, deckId, now) };
+    },
+    [tick, deckId],
+  );
+  const { now, detail } = useContent(read);
   const [options, setOptions] = useState(false);
 
   if (!detail) {
@@ -113,7 +121,6 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
   const overline = [topic, archived && 'Archived'].filter(Boolean).join(' · ');
   const title = String(deck.title ?? '');
   const color = deckColor(deck);
-  const now = new Date();
   const reviseLabel = due > 0 ? `Revise ${due} due` : 'Revise';
   const addNote = () => router.push({ pathname: '/capture', params: { deck: deckId } });
   const optionsButton = (

@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 
 const refreshEvery = 60_000;
 
-// Notes fall due as time passes, so the count goes up while a screen is in view and when the app comes back to the foreground.
+// Midnight, or a move to another time zone, changes which notes are due today.
 export function useRefreshWhileOpen(): number {
   const [tick, setTick] = useState(0);
   useFocusEffect(

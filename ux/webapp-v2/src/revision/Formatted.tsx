@@ -197,6 +197,7 @@ const textIn = (node: JSONContent): string => node.text ?? (node.content ?? []).
  * Markdown formatted as a note reads it, with each note link as its text. With `blank`, each `{{answer}}` in it is
  * a cloze's blank, which `blank` draws. With `addresses`, each web link shows where it goes, and each
  * note link to no note says so. An `answer` is Study AI's own markdown, in which brackets always hold a formula.
+ * With `heading`, all of it is the page's level-one heading.
  */
 export function Formatted({
   markdown,
@@ -204,12 +205,14 @@ export function Formatted({
   blank,
   addresses = false,
   answer = false,
+  heading = false,
 }: {
   markdown: string;
   className: string;
   blank?: DrawBlank;
   addresses?: boolean;
   answer?: boolean;
+  heading?: boolean;
 }) {
   const isCloze = blank !== undefined;
   const { doc, answers } = useMemo((): { doc: JSONContent; answers: ReactNode[] } => {
@@ -239,5 +242,11 @@ export function Formatted({
         })
       : value;
 
-  return <div className={`formatted ${className}`}>{doc.content?.map((node, at) => draw(node, at, text))}</div>;
+  // An h1 can't hold blocks, such as a list or a table.
+  const role = heading ? { role: 'heading', 'aria-level': 1 } : undefined;
+  return (
+    <div {...role} className={`formatted ${className}`}>
+      {doc.content?.map((node, at) => draw(node, at, text))}
+    </div>
+  );
 }

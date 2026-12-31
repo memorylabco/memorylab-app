@@ -1,8 +1,7 @@
+import { changedSubstantially, MIN_WORDS, noteWords, type NoteText } from '@memorylab/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useOnline } from '../frame/frameData';
-import { MIN_WORDS } from '../linkPicker/notes';
-import { changedSubstantially, noteWords, type NoteText } from './noteWords';
 
 const pause = 2000;
 
