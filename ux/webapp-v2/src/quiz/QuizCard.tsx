@@ -217,7 +217,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   const [summary, setSummary] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [kept, setKept] = useState(false);
-  useUnsavedText(!kept && answers.some((answer) => answer.typed.trim() !== ''));
+  useUnsavedText(!kept && answers.some((answer) => answer.outcome !== undefined || answer.typed.trim() !== ''));
   const [thread] = useState(() =>
     quizThread({
       storage,

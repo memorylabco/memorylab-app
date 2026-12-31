@@ -295,7 +295,7 @@ function NoteForm({
             autoFocus={isNew}
             readOnly={mergedAway !== undefined}
           />
-          <EditorContent editor={editor} data-note-text />
+          <EditorContent editor={editor} data-kept-text />
           <LinkPicker editor={editor} userId={userId} noteId={id} title={() => titleRef.current} />
           <WritingAssist editor={editor} context={() => contextOf(read())} readOnly={readOnly || mergedAway !== undefined} />
         </article>

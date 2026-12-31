@@ -5,7 +5,6 @@ import { authorisedFetch } from '../../auth/authorisedFetch';
 import { contentApiUrl } from '../../auth/config';
 import { forgetForm, keepForm, takeForm } from '../../notes/unsavedForms';
 import { useStorage } from '../../storage/StorageProvider';
-import { useUnsavedText } from '../../update/typedText';
 import { draftMarkdown } from './draftMarkdown';
 import { extractNotes, type Draft } from './extractNotes';
 
@@ -165,8 +164,6 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
     );
 
   const settle = (saved: Draft[]) => keep((draft) => (saved.some(({ id }) => id === draft.id) ? null : draft));
-
-  useUnsavedText(drafted !== null);
 
   const save = (ids: string[]) => {
     const current = latest.current;

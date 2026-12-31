@@ -397,7 +397,7 @@ function PageForm({
           <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} what="page" plainText={pagePlainText} />
         )}
         <article className="note-sheet page-sheet">
-          <EditorContent editor={editor} data-note-text />
+          <EditorContent editor={editor} data-kept-text />
           {page && <SelectionTools editor={editor} extraction={extraction} />}
           <WritingAssist editor={editor} context={() => contextOf(read())} />
         </article>

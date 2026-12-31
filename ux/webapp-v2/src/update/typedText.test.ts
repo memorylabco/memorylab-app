@@ -50,7 +50,7 @@ test('text goes with its field, unless a screen says it holds it', () => {
 test('removed fields and editors cost nothing as someone goes on typing', () => {
   const read = vi.fn(() => 'Krebs cycle');
   for (let n = 0; n < 1000; n++) {
-    const note = type('<div contenteditable data-note-text></div>', 'Krebs cycle');
+    const note = type('<div contenteditable data-kept-text></div>', 'Krebs cycle');
     const field = type('<textarea></textarea>', 'Latin');
     for (const gone of [note, field]) {
       gone.remove();
@@ -66,7 +66,7 @@ test('removed fields and editors cost nothing as someone goes on typing', () => 
 });
 
 test('text kept as a draft is only in the way while it is being typed', () => {
-  type('<div contenteditable data-note-text></div>', 'Krebs cycle');
+  type('<div contenteditable data-kept-text></div>', 'Krebs cycle');
   expect(typedText()).toBe('interrupted');
 
   vi.advanceTimersByTime(10_000);

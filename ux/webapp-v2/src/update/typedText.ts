@@ -1,17 +1,17 @@
 import { useEffect } from 'react';
 
 /**
- * What a reload now would do to the text typed on this page: `note-lost` where a note's or page's text is kept nowhere,
- * `lost` where text elsewhere isn't saved, `interrupted` where a note is being typed in, and `kept` otherwise.
+ * What a reload now would do to the text typed on this page: `note-lost` where this browser refused to keep text it keeps,
+ * `lost` where text elsewhere isn't saved, `interrupted` where text it keeps is being typed, and `kept` otherwise.
  */
 export type TypedText = 'kept' | 'interrupted' | 'lost' | 'note-lost';
 
-// The fields on the page that someone typed in, leaving out notes' and pages', which keep drafts.
+// The fields on the page that someone typed in, leaving out those marked `data-kept-text`, whose text a reload brings back.
 const fields = new Set<Element>();
 const holders = new Set<symbol>();
-const unkeptNotes = new Set<string>();
+const unkept = new Set<string>();
 const listeners = new Set<() => void>();
-let noteTypedAt = 0;
+let keptTypedAt = 0;
 // Long enough to have stopped typing, as keys pressed while the page reloads go nowhere.
 const typingMs = 10_000;
 
@@ -28,7 +28,7 @@ const forgetRemoved = () => {
 function onInput({ target }: Event) {
   forgetRemoved();
   if (!(target instanceof Element) || (target instanceof HTMLInputElement && notText.has(target.type))) return;
-  if (target.closest('[data-note-text]')) noteTypedAt = Date.now();
+  if (target.closest('[data-kept-text]')) keptTypedAt = Date.now();
   else fields.add(target);
   tell();
 }
@@ -38,7 +38,7 @@ export function watchTyping() {
   return () => {
     document.removeEventListener('input', onInput, true);
     fields.clear();
-    noteTypedAt = 0;
+    keptTypedAt = 0;
   };
 }
 
@@ -66,10 +66,10 @@ export function useUnsavedText(holds: boolean) {
   }, [holds]);
 }
 
-/** Says whether a reload would bring back the text a note's or page's editor holds. */
-export function noteTextKept(editor: string, kept: boolean) {
-  if (kept) unkeptNotes.delete(editor);
-  else unkeptNotes.add(editor);
+/** Says whether a reload would bring back the text of an editor or form marked `data-kept-text`. */
+export function textKept(id: string, kept: boolean) {
+  if (kept) unkept.delete(id);
+  else unkept.add(id);
   tell();
 }
 
@@ -78,7 +78,7 @@ const holdsText = (field: Element) =>
 
 export function typedText(): TypedText {
   forgetRemoved();
-  if (unkeptNotes.size > 0) return 'note-lost';
+  if (unkept.size > 0) return 'note-lost';
   if (holders.size > 0 || [...fields].some(holdsText)) return 'lost';
-  return Date.now() - noteTypedAt < typingMs ? 'interrupted' : 'kept';
+  return Date.now() - keptTypedAt < typingMs ? 'interrupted' : 'kept';
 }
