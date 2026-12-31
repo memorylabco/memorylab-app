@@ -104,7 +104,8 @@ export function wholeLinks(doc: ProseMirrorNode, { from, to }: Range): Range {
   return { from: $from.pos, to: $to.pos };
 }
 
-// The formatting all of the range's text has, which the whole answer takes.
+// The formatting all of the range's text has, which the whole answer takes. A web link is among it only where it goes
+// on past the range: one selected whole is a link the answer may leave out.
 function sharedMarks(doc: ProseMirrorNode, range: Range): readonly Mark[] {
   if (range.from === range.to) return withoutSourceMarks(doc.resolve(range.from).marks());
   let shared: readonly Mark[] | null = null;
@@ -113,7 +114,8 @@ function sharedMarks(doc: ProseMirrorNode, range: Range): readonly Mark[] {
     const marks = withoutSourceMarks(node.marks).filter((mark) => mark.type.name !== 'noteLink');
     shared = shared ? shared.filter((mark) => mark.isInSet(marks)) : marks;
   });
-  return shared ?? [];
+  const around = [...(doc.resolve(range.from).nodeBefore?.marks ?? []), ...(doc.resolve(range.to).nodeAfter?.marks ?? [])];
+  return (shared ?? ([] as readonly Mark[])).filter((mark) => mark.type.name !== 'link' || mark.isInSet(around));
 }
 
 type Part = { text: string; marks: readonly Mark[] };
@@ -213,17 +215,21 @@ function carriedOver(state: EditorState, range: Range, lines: string[], base: re
   const runs = runsIn(state.doc, range, base);
   const made = ({ parts, brackets }: Run): Part[] =>
     brackets ? [{ text: '[[', marks: brackets.open }, ...parts, { text: ']]', marks: brackets.close }] : parts;
-  const kept = new Set<Run>();
-  for (const run of runs) {
-    if (run.brackets && pieces.some((line) => place(line, `[[${run.text}]]`, made(run)))) kept.add(run);
-  }
+  // The line each run is kept on.
+  const kept = new Map<Run, number>();
+  const keep = (run: Run, text: string) => {
+    const line = pieces.findIndex((answerLine) => place(answerLine, text, made(run)));
+    if (line >= 0) kept.set(run, line);
+  };
+  for (const run of runs) if (run.brackets) keep(run, `[[${run.text}]]`);
   pieces.forEach(keepWritten);
   // The longest first, so a link's text inside a longer one's isn't taken from it.
-  for (const run of [...runs].sort((a, b) => b.text.length - a.text.length)) {
-    if (!kept.has(run) && pieces.some((line) => place(line, run.text, made(run)))) kept.add(run);
-  }
+  for (const run of [...runs].sort((a, b) => b.text.length - a.text.length)) if (!kept.has(run)) keep(run, run.text);
+  // The answer's first line goes into a code block the range starts in, which holds no links.
+  const intoCode = !!state.doc.resolve(range.from).parent.type.spec.code;
+  const lost = (run: Run) => !kept.has(run) || (intoCode && kept.get(run) === 0);
   const nodes = pieces.map((line) => line.filter((piece) => piece.text).map((piece) => state.schema.text(piece.text, piece.marks)));
-  return { nodes, leftOut: runs.filter((run) => !kept.has(run) && isLink(run)).map((run) => run.text) };
+  return { nodes, leftOut: runs.filter((run) => lost(run) && isLink(run)).map((run) => run.text) };
 }
 
 // A range inside one code block takes the answer as the block's text.
