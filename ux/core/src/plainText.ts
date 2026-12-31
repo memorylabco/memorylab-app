@@ -60,7 +60,7 @@ function opened(line: string): { at: number; closer: string } | undefined {
 // What ends a table's rows, besides a blank line.
 const OTHER_BLOCK = /^(?: {4}| {0,3}(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#{1,6}(?:\s|$)|>|`{3}|~{3}|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$))/;
 // Markdown would end a cell at the bar in a note's link, but the link's id is never shown.
-const LINK_BAR = /(\[\[[^[\]|\\]+)\|(?=[^[\]|]+(?:\]\]|$))/g;
+const LINK_BAR = /(\[\[[^[\]|\\]+)\|(?=[^[\]|]+(?:\]\]|\]?$))/g;
 
 const indentOf = (line: string) => line.length - line.trimStart().length;
 
