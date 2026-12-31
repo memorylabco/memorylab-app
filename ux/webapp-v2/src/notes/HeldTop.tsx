@@ -38,12 +38,15 @@ export class HeldTop extends Component<Props> {
   override componentDidMount() {
     const note = this.note();
     this.resized?.observe(this.bar.current!);
+    const { editor } = this.props;
     note.addEventListener('focusin', this.show);
+    editor.on('selectionUpdate', this.moved);
     document.addEventListener('keydown', this.pressed, true);
     document.addEventListener('pointerdown', this.pressed, true);
     this.stop = () => {
       this.resized?.disconnect();
       note.removeEventListener('focusin', this.show);
+      editor.off('selectionUpdate', this.moved);
       document.removeEventListener('keydown', this.pressed, true);
       document.removeEventListener('pointerdown', this.pressed, true);
     };
@@ -64,6 +67,11 @@ export class HeldTop extends Component<Props> {
     if (target.matches('input, textarea')) target.scrollIntoView?.({ block: 'nearest' });
     // The browser scrolls to the start of the text itself, once this is over.
     else if (target === this.props.editor.view.dom && this.byKeyboard) requestAnimationFrame(() => this.bar.current && this.showLine());
+  };
+
+  // The editor scrolls to a caret the keyboard moved only if it hears of it within 50 ms.
+  private moved = () => {
+    if (this.byKeyboard && this.props.editor.view.hasFocus()) this.uncoverLine();
   };
 
   private showLine() {
