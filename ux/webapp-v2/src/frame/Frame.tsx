@@ -100,7 +100,7 @@ export function Frame({ data }: { data: FrameData }) {
   const toggleSidebar = () => {
     if (!sidebarGivesWay) setHidden((before) => !before);
     else if (shownOver !== null) setShownOver(null);
-    else if (dialog === null) {
+    else {
       focusedBefore.current = document.activeElement;
       setShownOver(visit);
     }
@@ -117,11 +117,13 @@ export function Frame({ data }: { data: FrameData }) {
 
   // A shortcut leaves an open dialog, and what's entered in it, alone.
   useFrameShortcuts({
-    toggleSidebar,
+    toggleSidebar: () => {
+      if (!sidebarGivesWay || over || !somethingOpen()) toggleSidebar();
+    },
     search: () => openDialog('search'),
     newNote: () => {
       // The sidebar shown over the screen is a dialog, and says N starts a note.
-      if (over || !somethingOpen()) navigate('/notes/new');
+      if (!somethingOpen(overRef.current)) navigate('/notes/new');
     },
   });
 
