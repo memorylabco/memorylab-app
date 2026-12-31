@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { placeNames, type NameToPlace, type PlacedName } from './graphNames';
+import { placeNames, type NoteToName, type PlacedName } from './graphNames';
 
 const size = { width: 800, height: 600 };
 
-const name = (id: string, x: number, y: number, more: Partial<NameToPlace> = {}): NameToPlace => ({ id, x, y, radius: 5, width: 100, ...more });
+const note = (id: string, x: number, y: number, more: Partial<NoteToName> = {}): NoteToName => ({ id, x, y, radius: 5, width: 100, ...more });
 
 const box = (placed: PlacedName) => ({ left: placed.left, right: placed.left + placed.width, top: placed.top, bottom: placed.top + placed.height });
 const touching = (a: ReturnType<typeof box>, b: ReturnType<typeof box>) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -14,12 +14,12 @@ const ids = (placed: PlacedName[]) => placed.map((each) => each.id).sort();
 function scattered(count: number) {
   let seed = 7;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-  return Array.from({ length: count }, (_, i) => name(`n${i}`, random() * size.width, random() * size.height, { width: 40 + random() * 150 }));
+  return Array.from({ length: count }, (_, i) => note(`n${i}`, random() * size.width, random() * size.height, { width: 40 + random() * 150 }));
 }
 
 describe('placeNames', () => {
   it('puts a name under its note, centred on it', () => {
-    const [placed] = placeNames([name('a', 400, 300)], size);
+    const [placed] = placeNames([note('a', 400, 300)], size);
 
     expect(placed!.left + placed!.width / 2).toBe(400);
     expect(placed!.top).toBeGreaterThan(305);
@@ -42,7 +42,7 @@ describe('placeNames', () => {
   });
 
   it('keeps the names that come first where there is no room for all', () => {
-    const crowd = ['a', 'b', 'c', 'd'].map((id, i) => name(id, 400 + i * 12, 300));
+    const crowd = ['a', 'b', 'c', 'd'].map((id, i) => note(id, 400 + i * 12, 300));
 
     expect(ids(placeNames(crowd, size))).toContain('a');
     expect(ids(placeNames([...crowd].reverse(), size))).toContain('d');
@@ -50,20 +50,32 @@ describe('placeNames', () => {
   });
 
   it('puts a name above its note when there is no room under it', () => {
-    const placed = placeNames([name('a', 400, 300), name('b', 460, 300)], size);
+    const placed = placeNames([note('a', 400, 300), note('b', 460, 300)], size);
 
     expect(ids(placed)).toEqual(['a', 'b']);
     expect(placed.find((each) => each.id === 'b')!.top).toBeLessThan(295);
   });
 
-  it('always places a name that must show, and drops those in its way', () => {
-    const crowd = [name('a', 400, 300), name('b', 402, 312, { must: true }), name('c', 398, 306)];
+  it('always places the names that must show, over other notes if it has to, but never over each other', () => {
+    const column = Array.from({ length: 9 }, (_, i) => note(`n${i}`, 400, 260 + i * 10, { must: i === 4 || i === 5 }));
 
-    expect(ids(placeNames(crowd, size))).toEqual(['b']);
+    const placed = placeNames(column, size);
+
+    expect(ids(placed)).toEqual(expect.arrayContaining(['n4', 'n5']));
+    for (const [i, a] of placed.entries()) for (const b of placed.slice(i + 1)) expect(touching(box(a), box(b)), `${a.id} over ${b.id}`).toBe(false);
+  });
+
+  it('puts no name where the screen is covered', () => {
+    const covered = [{ left: 350, right: 450, top: 306, bottom: 340 }];
+
+    const [placed] = placeNames([note('a', 400, 300)], size, covered);
+    expect(placed!.top).toBeLessThan(295);
+
+    expect(placeNames([note('a', 400, 320)], size, covered)).toEqual([]);
   });
 
   it('keeps a name inside the screen when its note is near the edge, and places none for a note off it', () => {
-    const placed = placeNames([name('left', 6, 300), name('right', 795, 300), name('bottom', 400, 596), name('off', -20, 300)], size);
+    const placed = placeNames([note('left', 6, 300), note('right', 795, 300), note('bottom', 400, 596), note('off', -20, 300)], size);
 
     expect(ids(placed)).toEqual(['bottom', 'left', 'right']);
     for (const each of placed) {

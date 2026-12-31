@@ -75,11 +75,14 @@ async function openGraph(tabs: Tabs, notes: number) {
   return tab;
 }
 
-/** The names that can't be read: those drawn faintly, and those over another. */
+/** The names that can't be read: those drawn faintly, those over another, and those under the graph's key or buttons. */
 async function unreadable(tab: AppTab) {
   const names = await drawn(tab.page);
-  const over = (a: Drawn, b: Drawn) => a !== b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-  return names.filter((name) => name.strength < 0.99 || names.some((other) => over(name, other))).map((name) => name.text);
+  const { x, y } = (await graph(tab).boundingBox())!;
+  const covers = await tab.page.locator('.connections-key, .connections-zoom').evaluateAll((elements) => elements.map((each) => each.getBoundingClientRect().toJSON() as DOMRect));
+  const covered = covers.map((box) => ({ left: box.left - x, right: box.right - x, top: box.top - y, bottom: box.bottom - y }));
+  const over = (a: Drawn, b: Omit<Drawn, 'text' | 'strength'>) => a !== b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  return names.filter((name) => name.strength < 0.99 || [...names, ...covered].some((other) => over(name, other))).map((name) => name.text);
 }
 
 test.beforeEach(({ context }) => context.addInitScript(recordNames));

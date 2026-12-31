@@ -101,7 +101,7 @@ export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty
       </ul>
       {selected && <ConnectionDetails ref={details} link={selected} nodes={nodes} onClose={close} />}
       {graph.nodes.length === 0 && <p className="connections-empty">{empty}</p>}
-      <div className="connections-zoom">
+      <div className="connections-zoom" data-over-graph="">
         <Button iconOnly aria-label="Zoom in" onClick={() => drawn.current?.zoom(zoomStep)}>
           <PlusIcon size={16} />
         </Button>
@@ -112,7 +112,7 @@ export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty
           <FitIcon />
         </Button>
       </div>
-      <div className="connections-key" aria-hidden="true">
+      <div className="connections-key" data-over-graph="" aria-hidden="true">
         <span>
           <span className="connections-key-note" />
           Note
@@ -139,7 +139,7 @@ function ConnectionDetails({
   onClose: () => void;
 }) {
   return (
-    <section ref={ref} tabIndex={-1} aria-label="Connection" className="connections-details">
+    <section ref={ref} tabIndex={-1} aria-label="Connection" className="connections-details" data-over-graph="">
       <div className="connections-details-heading">
         <p className="connections-details-type">{link.relation ? RELATION_NAMES[link.relation] : 'No type yet'}</p>
         <Button iconOnly size="sm" aria-label="Close" onClick={onClose}>
