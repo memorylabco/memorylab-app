@@ -1,4 +1,5 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
+import { join } from 'node:path';
 
 import { startContentApi, type ContentApi } from './contentApi';
 import type { CallArgs, CallResult, ReadName, WriteName } from '../calls';
@@ -159,10 +160,16 @@ type Fixtures = {
   };
 };
 
+/** A folder for the test's browser profile, named by its id. */
+export function profileDir(testInfo: TestInfo) {
+  // WebKit on Linux won't launch with a path outside ASCII, which the title can put in testInfo.outputPath().
+  return join(testInfo.project.outputDir, 'profiles', `${testInfo.testId}-${testInfo.repeatEachIndex}-${testInfo.retry}`);
+}
+
 export const test = base.extend<Fixtures>({
   // WebKit keeps no origin private file system for a context without a profile on disk, as in Safari's private windows.
   context: async ({ baseURL, browserName, playwright }, use, testInfo) => {
-    const context = await playwright[browserName].launchPersistentContext(testInfo.outputPath('profile'), { baseURL });
+    const context = await playwright[browserName].launchPersistentContext(profileDir(testInfo), { baseURL });
     await use(context);
     await context.close();
   },

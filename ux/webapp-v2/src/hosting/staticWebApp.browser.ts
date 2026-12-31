@@ -10,6 +10,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { startContentApi, type ContentApi } from '../storage/browser/contentApi';
+import { profileDir } from '../storage/browser/fixtures';
 
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
 const reportPath = '/test-csp-report';
@@ -278,7 +279,7 @@ const test = base.extend<
         unexpected,
       );
       // WebKit keeps no origin private file system for a context without a profile on disk.
-      const context: BrowserContext = await playwright[browserName].launchPersistentContext(testInfo.outputPath('profile'), {
+      const context: BrowserContext = await playwright[browserName].launchPersistentContext(profileDir(testInfo), {
         proxy: { server: internet.proxy },
         ignoreHTTPSErrors: true,
       });
