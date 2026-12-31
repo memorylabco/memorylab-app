@@ -38,6 +38,11 @@ export function connectionId(noteId: string, otherNoteId: string): string {
   return `${connectionType}-${first!.length}-${first}-${second}`;
 }
 
+/** The capture a note came from: its reference, which the notes of one capture share, or a Quick add note itself. */
+export function sourceOf(note: { id: string; referenceId?: unknown }): string {
+  return typeof note.referenceId === 'string' && note.referenceId ? note.referenceId : note.id;
+}
+
 /** The connection between two notes, as a person makes it unless the fields say otherwise. */
 export function connection(userId: string, fields: ConnectionFields): Connection {
   if (fields.fromNoteId === fields.toNoteId) throw new Error('A note cannot be connected to itself');

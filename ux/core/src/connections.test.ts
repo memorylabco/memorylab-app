@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { connection, relateQuestion, type ConnectionFields, type ConnectionRelation } from './connections';
+import { connection, relateQuestion, sourceOf, type ConnectionFields, type ConnectionRelation } from './connections';
 
 const causes = (fields: Partial<ConnectionFields> = {}) =>
   connection('uid-1', { fromNoteId: 'curve', toNoteId: 'spacing', relation: 'causes', ...fields });
@@ -53,5 +53,17 @@ describe('relateQuestion', () => {
 
     expect(relateQuestion(untyped, 'b', 'Krebs cycle')).toBe('What connects to Krebs cycle?');
     expect(relateQuestion(untyped, 'a', 'Krebs cycle')).toBe('What connects to Krebs cycle?');
+  });
+});
+
+describe('sourceOf', () => {
+  it('is the note’s reference, which the notes of one capture share', () => {
+    expect(sourceOf({ id: 'n1', referenceId: 'page-1' })).toBe('page-1');
+  });
+
+  it('is the note itself for a note with no reference, such as a Quick add', () => {
+    expect(sourceOf({ id: 'n1' })).toBe('n1');
+    expect(sourceOf({ id: 'n1', referenceId: '' })).toBe('n1');
+    expect(sourceOf({ id: 'n1', referenceId: null })).toBe('n1');
   });
 });
