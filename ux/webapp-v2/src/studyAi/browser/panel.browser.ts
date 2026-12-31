@@ -160,6 +160,40 @@ test("a question sent and the next one typed are both in the box again when Stud
   await expect(box(tab.page)).toHaveValue('Why do cristae matter?\n\nAnd then?');
 });
 
+for (const again of ['works', 'fails'] as const) {
+  test(`a question from the search is kept when Study AI's panel failed to load after it was closed, and the next try ${again}`, async ({ api, context, tabs }) => {
+    api.accept(TOKEN);
+    const ai = await fakeAiRoute(context, TOKEN);
+    let fail!: () => void;
+    const closed = new Promise<void>((resolve) => (fail = resolve));
+    let failed = 0;
+    await context.route('**/assets/StudyAiPanel-*.js', async (route) => {
+      await closed;
+      await route.abort();
+      failed += 1;
+    });
+    const tab = await tabs.openApp('/', { token: TOKEN });
+    await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+    await panel(tab.page).waitFor();
+    await tab.page.getByRole('button', { name: 'Close Study AI' }).click();
+    fail();
+    await expect.poll(() => failed).toBeGreaterThan(0);
+    await tab.page.waitForTimeout(200);
+    if (again === 'works') await context.unroute('**/assets/StudyAiPanel-*.js');
+    ai.reply('More room.');
+
+    await tab.page.getByRole('button', { name: /^Search/ }).first().click();
+    await tab.page.keyboard.type('Why cristae');
+    await tab.page.getByRole('option', { name: /^Ask Study AI about/ }).click();
+
+    if (again === 'works') await expect(panel(tab.page).getByRole('group', { name: 'Answer' })).toContainText('More room.', { timeout: 15_000 });
+    else {
+      await expect(panel(tab.page).getByRole('alert')).toContainText('Study AI couldn’t load.');
+      await expect(box(tab.page)).toHaveValue('Why cristae');
+    }
+  });
+}
+
 test('the offline panel opens at its top, however many threads it lists', async ({ api, context, tabs }) => {
   api.accept(TOKEN);
   const ai = await fakeAiRoute(context, TOKEN);
