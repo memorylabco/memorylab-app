@@ -1,0 +1,3 @@
+Name | Symbol
+--- | ---
+Oxygen | O

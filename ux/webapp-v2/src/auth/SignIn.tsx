@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { Button } from '../components/Button';
+import { useScreenTitle } from '../frame/screenTitle';
 import { useAuth } from './AuthProvider';
 import { providerName, sendEmailLink, type Provider } from './contentApi';
 import { isUsedOrExpired, pageParams, providerReturn, signInWithEmailLink, startProvider } from './flows';
@@ -42,6 +43,7 @@ function connectorLinkTarget(link: string) {
 }
 
 export function SignIn() {
+  useScreenTitle('Sign in');
   const { status, services } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();

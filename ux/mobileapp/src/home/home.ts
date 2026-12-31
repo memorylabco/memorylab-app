@@ -5,8 +5,10 @@ import { dueDecks } from '@/revise/revision';
 
 const shownDecks = 3;
 
+export const firstNoteText = 'Memory Lab brings each note back for you to revise, just before you’d forget it.';
+
 export type HomeDeck = { id: string; title: string; color?: string; notes: number; topic?: string; due: number };
-export type Home = { due: number; dueDecks: number; decks: HomeDeck[]; streak: number; week: WeekDay[] };
+export type Home = { notes: number; due: number; dueDecks: number; decks: HomeDeck[]; streak: number; week: WeekDay[] };
 
 // Due counts come from the Revise picker's own query, so Home never offers a different number.
 export function readHome(db: Database, userId: string, now: Date): Home {
@@ -28,6 +30,7 @@ export function readHome(db: Database, userId: string, now: Date): Home {
   const reviewed = reviewDates(db, userId);
 
   return {
+    notes: [...noteCounts.values()].reduce((sum, count) => sum + count, 0),
     due: due.reduce((sum, deck) => sum + deck.due, 0),
     dueDecks: due.length,
     decks: rows.slice(0, shownDecks),

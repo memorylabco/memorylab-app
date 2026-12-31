@@ -11,13 +11,14 @@ import {
   type SavedConnection,
 } from '@memorylab/core';
 import type { ExerciseCard } from '@memorylab/storage';
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { CloseIcon } from '../components/icons';
 import { Menu, MenuItem } from '../components/Menu';
 import { useToast } from '../components/Toast';
+import { useScreenTitle } from '../frame/screenTitle';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { EditPanel } from './EditPanel';
 import { Formatted } from './Formatted';
@@ -51,6 +52,7 @@ const idsIn = (value: string | null) => (value ? value.split(',').filter(Boolean
  * those notes in that order, due or not, as Home's "Practise these" starts it.
  */
 export function RevisionSession() {
+  useScreenTitle('Revise');
   const userId = useAuth().user!.id;
   const storage = useStorage();
   const [params] = useSearchParams();
@@ -250,7 +252,8 @@ function SessionRun({ cards: initialCards, asked: initialAsked, deckTitles, sett
   const keys = useRef({ revealed, offered, reveal, rate, done, edit });
   keys.current = { revealed, offered, reveal, rate, done, edit };
 
-  useEffect(() => {
+  // The card is on screen before useEffect runs, and a key pressed then would be lost.
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTyping(event.target) || somethingOpen()) return;

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Editor, type JSONContent } from '@tiptap/core';
+import { Marked } from 'marked';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { noteExtensions, writeNoteMarkdown } from './noteMarkdown';
@@ -11,6 +12,28 @@ const fixtures = resolve(__dirname, '../../../core/fixtures/note-markdown');
 const notes = readdirSync(fixtures)
   .filter((file) => file.endsWith('.md'))
   .map((file) => ({ name: file.slice(0, -'.md'.length), markdown: readFileSync(join(fixtures, file), 'utf8') }));
+
+// Markdown of every kind, which v2 and the phone are both tested against.
+const syntaxFixtures = resolve(__dirname, '../../../core/fixtures/markdown-syntax');
+const syntax = readdirSync(syntaxFixtures)
+  .filter((file) => file.endsWith('.md'))
+  .map((file) => ({ name: file.slice(0, -'.md'.length), markdown: readFileSync(join(syntaxFixtures, file), 'utf8') }));
+
+// What a markdown reader that knows all of markdown shows for it. TipTap adds its own rules to marked's shared copy.
+const reader = new Marked({
+  async: false,
+  gfm: true,
+  // The editor doesn't keep whether a list has blank lines between its items, which decides where marked puts a box.
+  walkTokens: (token) => {
+    if (token.type !== 'list_item' || !token.tokens) return;
+    for (const child of token.tokens) if (child.type === 'text') child.type = 'paragraph';
+    const [box, first] = token.tokens;
+    if (box?.type !== 'checkbox' || first?.type !== 'paragraph') return;
+    first.tokens = [box, ...(first.tokens ?? [])];
+    token.tokens.shift();
+  },
+});
+const html = (markdown: string) => reader.parse(markdown) as string;
 
 const editors: Editor[] = [];
 
@@ -44,6 +67,17 @@ function shownText(markdown: string) {
 describe('a note v2 opens and saves without an edit', () => {
   it.each(notes)('is saved byte for byte for $name', ({ markdown }) => {
     expect(saved(markdown)).toBe(markdown);
+  });
+});
+
+describe('a note v2 opens and saves after an edit elsewhere', () => {
+  it.each(syntax)('says what it said, and saves the same again, for $name', ({ markdown }) => {
+    const note = opened(markdown);
+    const once = note.getMarkdown();
+
+    expect(() => note.state.doc.check()).not.toThrow();
+    expect(html(once)).toBe(html(markdown));
+    expect(saved(once)).toBe(once);
   });
 });
 
@@ -162,6 +196,20 @@ describe.each([
   );
 });
 
+const pastedTable = `<h2>Wars</h2><p>Rome fought <strong>three</strong> wars.</p>
+<table><tr><th>War</th><th>Years</th></tr><tr><td>First</td><td>264-241 BC</td></tr>
+<tr><td><a href="https://example.com">Second</a></td><td>218 | 201 BC</td></tr></table><ul><li>Carthage</li></ul>`;
+const pastedTableMarkdown = `## Wars
+
+Rome fought **three** wars.
+
+| War | Years |
+| --- | --- |
+| First | 264-241 BC |
+| Second | 218 \\| 201 BC |
+
+- Carthage`;
+
 describe('text the user pastes', () => {
   it.each(['*not italic*', '**not bold** and __not bold__ and _not italic_', '~~not struck~~', '2 \\* 3'])(
     'shows and reads back as pasted, as plain text: %s',
@@ -180,5 +228,21 @@ describe('text the user pastes', () => {
     note.view.pasteHTML('<p><em>italic</em> and <strong>bold</strong></p>', new Event('paste') as ClipboardEvent);
 
     expect(writeNoteMarkdown(note)).toBe('*italic* and **bold**');
+  });
+
+  it('keeps a table pasted alone over text in a paragraph as a block of its own', () => {
+    const note = opened('hello world');
+    note.commands.setTextSelection({ from: 6, to: 7 });
+    note.view.pasteHTML('<table><tr><td>A</td><td>B</td></tr><tr><td>X</td><td>Y</td></tr></table>', new Event('paste') as ClipboardEvent);
+
+    expect(writeNoteMarkdown(note)).toBe('hello\n\n| A | B |\n| --- | --- |\n| X | Y |\n\nworld');
+  });
+
+  it('keeps the rows and cells of a table, as a markdown table', () => {
+    const note = editor('');
+    note.view.pasteHTML(pastedTable, new Event('paste') as ClipboardEvent);
+
+    expect(writeNoteMarkdown(note)).toBe(pastedTableMarkdown);
+    expect(() => note.state.doc.check()).not.toThrow();
   });
 });

@@ -84,10 +84,20 @@ export function movePage(db: Database, userId: string, id: string, parentId: str
   updateDocument(db, userId, id, { parentId });
 }
 
-/** Archives a page and every page beneath it, at any depth, in one transaction. */
-export function archivePage(db: Database, userId: string, id: string): void {
+/** Archives a page and every page beneath it, at any depth, in one transaction, and returns those it archived. */
+export function archivePage(db: Database, userId: string, id: string): string[] {
+  return db.transaction((tx) => {
+    const archived = family(tx, userId, id).filter((row) => !row.archived);
+    for (const row of archived) updateDocument(tx, userId, row.id, { isArchived: true });
+    return archived.map((row) => row.id);
+  });
+}
+
+/** Restores the archived pages among `ids`, such as those one archive took, and no page beneath them. */
+export function restorePages(db: Database, userId: string, ids: string[]): void {
+  const archived = new Set(pageRows(db, userId).filter((row) => row.archived).map((row) => row.id));
   db.transaction((tx) => {
-    for (const row of family(tx, userId, id)) if (!row.archived) updateDocument(tx, userId, row.id, { isArchived: true });
+    for (const id of ids) if (archived.has(id)) updateDocument(tx, userId, id, { isArchived: false });
   });
 }
 

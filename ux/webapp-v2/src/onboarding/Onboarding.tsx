@@ -8,6 +8,7 @@ import { AuthLayout, ErrorMessage } from '../auth/SignInParts';
 import { Button } from '../components/Button';
 import { CheckIcon, ChevronLeftIcon, ConnectionsIcon, ReviseIcon, StudyAIIcon } from '../components/icons';
 import { RadioGroup } from '../components/RadioGroup';
+import { useScreenTitle } from '../frame/screenTitle';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import './Onboarding.css';
 
@@ -116,6 +117,7 @@ function Steps({
   finishing: (finishing: boolean) => void;
   finish: () => void;
 }) {
+  useScreenTitle('Setup');
   const storage = useStorage();
   const { steps } = opened;
   // A reload can find fewer steps than the entries ahead were made for.
