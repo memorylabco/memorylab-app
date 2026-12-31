@@ -10,19 +10,11 @@ import {
   type Cloze,
   type Flashcard,
 } from './fields';
-import type { DraftCard } from './suggestions';
-import { useDrafting, type Drafting } from './useDrafting';
 
 type Props = {
   kind: CardKind;
   /** The card on the note, when this edits it rather than adds one. */
   card?: Flashcard | Cloze;
-  /** What the form opens with when it adds a card, such as the AI's draft. */
-  start?: Flashcard | Cloze;
-  /** Given while the AI may redraft the card from the note. */
-  draft?: DraftCard;
-  /** Whether `start` is the AI's draft. */
-  drafted?: boolean;
   saving: boolean;
   onSave: (card: Flashcard | Cloze) => void;
   onCancel: () => void;
@@ -31,42 +23,11 @@ type Props = {
 
 const names: Record<CardKind, string> = { flashcard: 'Flashcard', cloze: 'Cloze' };
 
-const adding: Record<Drafting, string> = {
-  ready: 'Click Redraft for a draft from your note.',
-  drafting: 'Drafting from your note…',
-  drafted: 'Drafted from your note. Edit anything, then add it.',
-  kept: 'Kept your edits. Click Redraft for a new draft.',
-  failed: 'Couldn’t draft this card. Write it yourself, or click Redraft.',
-};
-
-const replacing: Record<Drafting, string> = {
-  ...adding,
-  ready: 'Click Redraft to replace this card with a draft from your note.',
-  drafted: 'Drafted from your note. Cancel keeps the card as it was.',
-  failed: 'Couldn’t draft this card, so it’s unchanged. Click Redraft to try again.',
-};
-
-export function CardForm({ kind, card, start, draft, drafted, saving, onSave, onCancel, onRemove }: Props) {
-  const opened = card ?? start;
-  const [flashcard, setFlashcard] = useState<Flashcard>(
-    kind === 'flashcard' && opened ? (opened as Flashcard) : { front: '', back: '', hint: '' },
+export function CardForm({ kind, card, saving, onSave, onCancel, onRemove }: Props) {
+  const [flashcard, editFlashcard] = useState<Flashcard>(
+    kind === 'flashcard' && card ? (card as Flashcard) : { front: '', back: '', hint: '' },
   );
-  const [cloze, setCloze] = useState<Cloze>(kind === 'cloze' && opened ? (opened as Cloze) : { title: '', text: '' });
-  const drafting = useDrafting(
-    kind,
-    draft,
-    (next) => (kind === 'flashcard' ? setFlashcard(next as Flashcard) : setCloze(next as Cloze)),
-    drafted ? 'drafted' : 'ready',
-  );
-  const editFlashcard = (next: Flashcard) => {
-    drafting.keep();
-    setFlashcard(next);
-  };
-  const editCloze = (next: Cloze) => {
-    drafting.keep();
-    setCloze(next);
-  };
-  const aiMessage = (card ? replacing : adding)[drafting.status];
+  const [cloze, editCloze] = useState<Cloze>(kind === 'cloze' && card ? (card as Cloze) : { title: '', text: '' });
   const clozeText = useRef<HTMLTextAreaElement>(null);
   const ready = kind === 'flashcard' ? canSaveFlashcard(flashcard) : canSaveCloze(cloze);
   const blanks = clozeAnswers(cloze.text).length;
@@ -82,19 +43,6 @@ export function CardForm({ kind, card, start, draft, drafted, saving, onSave, on
     >
       <fieldset className="note-card-fieldset" disabled={saving}>
         <span className="note-card-kind">{names[kind]}</span>
-        {(drafting.available || drafting.status !== 'ready') && (
-          <div className="note-card-ai-strip">
-            <span className="note-card-ai">AI</span>
-            <span className="note-card-help" aria-live="polite">
-              {drafting.available || drafting.status !== 'failed' ? aiMessage : 'Couldn’t draft this card. Write it yourself.'}
-            </span>
-            {drafting.available && (
-              <Button size="sm" disabled={drafting.status === 'drafting'} onClick={drafting.redraft}>
-                Redraft
-              </Button>
-            )}
-          </div>
-        )}
         {kind === 'flashcard' ? (
           <>
             <Field

@@ -50,8 +50,6 @@ async function writeNote(user: User, title = 'Mitochondria', body = 'Mitochondri
 
 const linkButtons = (panel: HTMLElement) => within(panel).queryAllByRole('button', { name: /^Link / });
 
-const capture = (ai: ReturnType<typeof fakeAi>, kind: 'flashcard' | 'cloze' | null) => ai.sent.filter((sent) => sent.kind === kind);
-
 /**
  * Two decks and an archived one, tags on another note, and notes the vector search finds nearest to whatever it is
  * sent, `findsAny` one: every note on the server, the one asked about, archived and deleted ones too.
@@ -100,7 +98,7 @@ afterEach(() => {
 const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
 describe('a new note under Copilot', () => {
-  it('is sent after a pause in typing, and asks about a deck and each tag, and gets up to 3 related notes from your own', async () => {
+  it('is sent after a pause in typing, asking for no card, and asks about a deck and each tag, and gets up to 3 related notes from your own', async () => {
     const user = setup();
     const { app, ai, cells, genetics, newNote } = seed();
     const { id } = newNote();
@@ -123,9 +121,10 @@ describe('a new note under Copilot', () => {
     );
     expect(within(panel).getByText('Dashed items are AI suggestions. Click one to add it.')).toBeInTheDocument();
 
-    expect(capture(ai, null)).toHaveLength(1);
-    const [sent] = capture(ai, null);
+    expect(ai.sent).toHaveLength(1);
+    const [sent] = ai.sent;
     expect(sent).toMatchObject({ noteId: id(), title: 'Mitochondria', content: 'Mitochondria have two membranes and cristae.' });
+    expect(sent).not.toHaveProperty('kind');
     expect(sent!.decks.map((deck) => deck.id).sort()).toEqual([cells, genetics].sort());
     expect(sent!.tags.sort()).toEqual(['energy', 'membranes', 'organelles']);
     expect(ai.related).toEqual([
@@ -178,7 +177,7 @@ describe('a new note under Copilot', () => {
 
     await typeInNote(user, ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast');
     await pause(aPause);
-    await waitFor(() => expect(capture(ai, null)).toHaveLength(2));
+    await waitFor(() => expect(ai.sent).toHaveLength(2));
     await pause(typingGap);
 
     expect(asked(panel)).toEqual([askedTag('energy')]);
@@ -263,17 +262,17 @@ describe('a new note under Copilot', () => {
     }
     await pause(aPause);
     await screen.findByRole('group', { name: askedDeck('Cell Biology') });
-    expect(capture(ai, null)).toHaveLength(1);
+    expect(ai.sent).toHaveLength(1);
     expect(ai.related).toHaveLength(1);
 
     await typeInNote(user, 'too.');
     await pause(aPause);
-    expect(capture(ai, null)).toHaveLength(1);
+    expect(ai.sent).toHaveLength(1);
     expect(ai.related).toHaveLength(1);
 
     await typeInNote(user, ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast');
     await pause(aPause);
-    await waitFor(() => expect(capture(ai, null)).toHaveLength(2));
+    await waitFor(() => expect(ai.sent).toHaveLength(2));
     expect(ai.related).toHaveLength(2);
   }, 15_000);
 
@@ -285,7 +284,7 @@ describe('a new note under Copilot', () => {
 
     await writeNote(user);
     await pause(aPause);
-    await waitFor(() => expect(capture(ai, null)).toHaveLength(1));
+    await waitFor(() => expect(ai.sent).toHaveLength(1));
     const panel = await details();
     await user.click(within(panel).getByRole('button', { name: 'Deck: Ungrouped' }));
     await user.click(within(await screen.findByRole('dialog', { name: 'Deck' })).getByRole('option', { name: 'Genetics' }));
@@ -414,7 +413,7 @@ describe('a new note under Autopilot', () => {
     expect(within(panel).getByRole('button', { name: 'Remove tag membranes' })).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Remove tag energy' })).toBeInTheDocument();
     expect(asked(panel)).toEqual([]);
-    expect(capture(ai, null)[0]).toMatchObject({ noteId: id() });
+    expect(ai.sent[0]).toMatchObject({ noteId: id() });
   });
 
   it('adds back no tag you removed, and keeps the deck you moved it to, as the note changes', async () => {
@@ -433,7 +432,7 @@ describe('a new note under Autopilot', () => {
 
     await typeInNote(user, ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast');
     await pause(aPause);
-    await waitFor(() => expect(capture(ai, null)).toHaveLength(2));
+    await waitFor(() => expect(ai.sent).toHaveLength(2));
     await pause(aPause);
 
     expect(app.stored(id())).toMatchObject({ topicId: null, tags: ['energy'] });
@@ -448,7 +447,7 @@ describe('a new note under Autopilot', () => {
 
     await writeNote(user);
     await pause(aPause);
-    await waitFor(() => expect(capture(ai, null)).toHaveLength(1));
+    await waitFor(() => expect(ai.sent).toHaveLength(1));
     const panel = await details();
     await user.click(within(panel).getByRole('button', { name: 'Deck: Ungrouped' }));
     await user.click(within(await screen.findByRole('dialog', { name: 'Deck' })).getByRole('option', { name: 'Genetics' }));
@@ -491,9 +490,6 @@ describe('offline', () => {
     await pause(aPause);
     const panel = await details();
     expect(within(panel).getByText(/AI suggestions are paused/)).toBeInTheDocument();
-    await user.click(within(panel).getByRole('button', { name: 'Add flashcard' }));
-    expect(within(panel).queryByRole('button', { name: 'Redraft' })).toBeNull();
-    await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
 
     online.mockReturnValue(true);
     act(() => {
@@ -502,10 +498,7 @@ describe('offline', () => {
     await waitFor(() => expect(within(panel).queryByText(/AI suggestions are paused/)).toBeNull());
     await typeInNote(user, ' Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast.');
     await pause(aPause);
-    await user.click(within(panel).getByRole('button', { name: 'Add cloze' }));
-    await pause(aPause);
 
-    expect(within(panel).queryByRole('button', { name: 'Redraft' })).toBeNull();
     expect(asked(panel)).toEqual([]);
     expect(ai.sent).toEqual([]);
     expect(ai.related).toEqual([]);
@@ -520,7 +513,7 @@ describe('offline', () => {
 
     await writeNote(user);
     await pause(aPause);
-    await waitFor(() => expect(capture(ai, null)).toHaveLength(1));
+    await waitFor(() => expect(ai.sent).toHaveLength(1));
     online.mockReturnValue(false);
     act(() => {
       window.dispatchEvent(new Event('offline'));
@@ -534,6 +527,6 @@ describe('offline', () => {
 
     const panel = await details();
     expect(asked(panel)).toEqual([]);
-    expect(capture(ai, null)).toHaveLength(1);
+    expect(ai.sent).toHaveLength(1);
   });
 });

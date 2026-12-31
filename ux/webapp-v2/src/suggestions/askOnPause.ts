@@ -6,7 +6,7 @@ import { MIN_WORDS } from '../linkPicker/notes';
 const pause = 2000;
 
 /** The words of a note that decide its suggestions; links are left out, so adding one doesn't count as a change. */
-export function noteWords(title: string, markdown: string): string[] {
+function noteWords(title: string, markdown: string): string[] {
   return `${title} ${markdown.replace(/\[\[[^\]]*\]\]/g, ' ')}`
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)

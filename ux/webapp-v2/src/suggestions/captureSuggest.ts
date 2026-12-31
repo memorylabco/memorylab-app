@@ -13,7 +13,8 @@ export type CaptureSuggestion = {
 };
 
 export type CaptureInput = {
-  kind: 'flashcard' | 'cloze' | null;
+  /** The card to draft, when one is wanted. */
+  kind?: 'flashcard' | 'cloze';
   title: string;
   content: string;
   decks: { id: string; title: string }[];
@@ -26,7 +27,7 @@ const isString = (value: unknown): value is string => typeof value === 'string';
 
 /**
  * Asks the content API's capture-suggest preset, as the phone does, for a deck and tags for the note, and a card of
- * the kind asked for. The API returns only a deck id and tags it was sent.
+ * the kind asked for, if any. The API returns only a deck id and tags it was sent.
  */
 export async function suggestForCapture(
   send: AuthorisedFetch,

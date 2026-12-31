@@ -11,19 +11,9 @@ import { useQuery } from '../../storage/StorageProvider';
 import { NoteLinkIcon } from '../toolbarIcons';
 import { CardForm } from './CardForm';
 import { DeckChoices, deckChoices, Swatch, TagChoices, ungrouped, type DeckChoice } from './choices';
-import { CardText, DraftCard } from './DraftCard';
-import {
-  clozeOf,
-  flashcardOf,
-  sameTag,
-  storedCard,
-  tagsOf,
-  withTag,
-  type CardKind,
-  type Cloze,
-  type Flashcard,
-} from './fields';
-import type { DraftCard as Draft, PanelSuggestions } from './suggestions';
+import { CardText } from './CardText';
+import { clozeOf, flashcardOf, sameTag, storedCard, tagsOf, withTag, type CardKind } from './fields';
+import type { PanelSuggestions } from './suggestions';
 import { NoteConnections } from './NoteConnections';
 import { useNoteDetails } from './useNoteDetails';
 import './NoteDetails.css';
@@ -65,8 +55,8 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
           <span className="note-offline-text">
             <strong>You’re offline</strong>
             <span>
-              AI suggestions are paused. Pick the deck and tags yourself, and write cards by hand. Everything is saved
-              here and syncs when you’re back.
+              AI suggestions are paused. Pick the deck and tags yourself. Everything is saved here and syncs when
+              you’re back.
             </span>
           </span>
         </div>
@@ -140,7 +130,7 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
           {note && (
             <NoteConnections userId={userId} id={id} title={noteTitle(note)} onFailed={setConnectionFailed} />
           )}
-          <Cards note={note} disabled={disabled} change={change} draft={shown?.draft} />
+          <Cards note={note} disabled={disabled} change={change} />
           {(failed || connectionFailed) && (
             <p className="note-panel-failed" role="alert">
               Memory Lab couldn’t save that change. Try again.
@@ -344,26 +334,9 @@ function Tags({
   );
 }
 
-type Editing = {
-  kind: CardKind;
-  adding: boolean;
-  /** Shown as the AI's draft, before it is added or opened in the form. */
-  drafting?: boolean;
-  start?: Flashcard | Cloze;
-  drafted?: boolean;
-} | null;
+type Editing = { kind: CardKind; adding: boolean } | null;
 
-function Cards({
-  note,
-  disabled,
-  change,
-  draft,
-}: {
-  note: ContentDocument | undefined;
-  disabled: boolean;
-  change: Change;
-  draft?: Draft;
-}) {
+function Cards({ note, disabled, change }: { note: ContentDocument | undefined; disabled: boolean; change: Change }) {
   const [editing, setEditing] = useState<Editing>(null);
   const cards = { flashcard: flashcardOf(note), cloze: clozeOf(note) };
   const count = Number(Boolean(cards.flashcard)) + Number(Boolean(cards.cloze));
@@ -380,25 +353,10 @@ function Cards({
 
   const form = (kind: CardKind) => {
     if (editing?.kind !== kind || !note) return null;
-    if (editing.drafting) {
-      return (
-        <DraftCard
-          kind={kind}
-          draft={draft}
-          saving={saving}
-          onAdd={(card) => save(change(storedCard(note, kind, card)))}
-          onEdit={(card) => setEditing({ kind, adding: true, start: card, drafted: card !== undefined })}
-          onDiscard={() => setEditing(null)}
-        />
-      );
-    }
     return (
       <CardForm
         kind={kind}
         card={editing.adding ? undefined : cards[kind]}
-        start={editing.start}
-        drafted={editing.drafted}
-        draft={draft}
         saving={saving}
         onCancel={() => setEditing(null)}
         onSave={(card) => save(change(storedCard(note, kind, card)))}
@@ -446,7 +404,7 @@ function Cards({
               key={kind}
               aria-label={kind === 'flashcard' ? 'Add flashcard' : 'Add cloze'}
               disabled={busy}
-              onClick={() => setEditing({ kind, adding: true, drafting: draft !== undefined })}
+              onClick={() => setEditing({ kind, adding: true })}
             >
               {kind === 'flashcard' ? '+ Flashcard' : '+ Cloze'}
             </Button>

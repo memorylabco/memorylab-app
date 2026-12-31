@@ -372,38 +372,6 @@
   text-decoration: none;
 }
 
-.note-card-draft {
-  gap: var(--space-10);
-  border: 1.5px dashed var(--color-link);
-  background: var(--color-picked);
-}
-
-.note-card-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.note-card-ai {
-  font-size: 12px;
-  font-weight: var(--weight-semibold);
-  color: var(--color-link);
-}
-
-.note-card-ai-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--space-10);
-  border-radius: var(--radius-10);
-  background: var(--color-picked);
-}
-
-.note-card-ai-strip .note-card-help {
-  flex: 1 1 160px;
-}
-
 .note-connections {
   display: flex;
   flex-direction: column;

@@ -10,5 +10,5 @@ export async function suggestDeck(
   decks: { id: string; title: string }[],
   signal: AbortSignal,
 ): Promise<string | null> {
-  return (await suggestForCapture(send, { kind: null, noteId: id, title, content, decks, tags: [] }, signal)).deckId;
+  return (await suggestForCapture(send, { noteId: id, title, content, decks, tags: [] }, signal)).deckId;
 }

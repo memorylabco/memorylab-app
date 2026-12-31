@@ -8,7 +8,8 @@ import { relatedNotesReply, type Nearest } from '../../test/relatedNotesReply';
 type Kind = 'flashcard' | 'cloze' | null;
 
 type Capture = {
-  kind: Kind;
+  /** The card asked for, where null or missing asks for none. */
+  kind?: Kind;
   title: string;
   content: string;
   decks: { id: string; title: string }[];
@@ -38,7 +39,9 @@ const json = (status: number, body: unknown) => Response.json(body, { status });
 const isString = (value: unknown): value is string => typeof value === 'string';
 
 const isCapture = (capture: any): capture is Capture =>
-  [null, 'flashcard', 'cloze'].includes(capture?.kind) &&
+  typeof capture === 'object' &&
+  capture !== null &&
+  [undefined, null, 'flashcard', 'cloze'].includes(capture.kind) &&
   isString(capture.title) &&
   isString(capture.content) &&
   Array.isArray(capture.decks) &&
