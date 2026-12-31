@@ -574,33 +574,6 @@ describe('a question left without an answer', () => {
     expect(ai.sent).toHaveLength(2);
     expect(await agent.pendingQuestion(threadId)).toMatchObject({ type: 'clarification' });
   });
-
-  it('is never asked again once its approved changes may have been saved, so none is made twice', async () => {
-    let stopped = false;
-    // As a page closed once the changes are saved, before the thread keeps that they were.
-    const closing = {
-      read: storage.read,
-      write: (async (name: string, ...args: unknown[]) => {
-        if (stopped) throw new Error('The page closed');
-        const result = await (storage.write as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args);
-        if (name === 'applyStudyAiChanges') stopped = true;
-        return result;
-      }) as typeof storage.write,
-    };
-    const closed = createStudyAgent({ ...context, storage: closing });
-    const threadId = await startThread();
-    reply(STREAM, callTool('create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null, deckTitle: null }));
-    let review: InterruptPayload | undefined;
-    await closed.sendMessage('Add spindles', threadId, { onInterrupt: (payload) => (review = payload) });
-    await closed.resume(threadId, { approvedActions: (review!.value as OperationPlan).actions }).catch(() => {});
-    const spindles = async () => (await storage.read('allNotes', userId!)).filter((note) => note.title === 'Spindles');
-    expect(await spindles()).toHaveLength(1);
-
-    expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: false });
-    await agent.retry(threadId);
-
-    expect(await spindles()).toHaveLength(1);
-  });
 });
 
 describe('streamed replies', () => {

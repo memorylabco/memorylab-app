@@ -1,5 +1,14 @@
 import type { ContentDocument } from '@memorylab/core';
-import { archiveNote, createDocument, createNote, deleteDocument, updateDocument, type Database } from '@memorylab/storage';
+import {
+  agentCheckpoint,
+  archiveNote,
+  createDocument,
+  createNote,
+  deleteDocument,
+  saveAgentCheckpoint,
+  updateDocument,
+  type Database,
+} from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { and, eq } from 'drizzle-orm';
 
@@ -47,6 +56,42 @@ export function applyStudyAiChanges(db: Database, userId: string, writes: Staged
     (stageable[write.name] as StorageFunction)(db, ...write.args);
   }
   return [...before].map(([id, was]) => ({ id, before: was, after: storedDocument(db, userId, id)! }));
+}
+
+/** A turn whose changes this device was to save, by its thread and the model's message that asked for them. */
+export type Turn = { threadId: string; message: string };
+
+/** What a turn's changes did, and what its thread keeps of them. */
+export type AppliedTurn = { batch: string; changes: AppliedChange[]; output: string };
+
+// Kept with the checkpoints that stay on this device, under a name no step of the agent uses. A thread has one at a time.
+const TURN = 'applied-turn';
+
+/** Whether this device saved a turn's changes, only started to, or, when undefined, can't say. */
+export function studyAiTurn(db: Database, userId: string, { threadId, message }: Turn): AppliedTurn | 'started' | undefined {
+  const kept = agentCheckpoint(db, userId, threadId, TURN);
+  if (kept?.checkpointId !== message) return undefined;
+  return kept.checkpoint ? (JSON.parse(kept.checkpoint) as AppliedTurn) : 'started';
+}
+
+const keepTurn = (db: Database, userId: string, { threadId, message }: Turn, applied?: AppliedTurn) =>
+  saveAgentCheckpoint(db, userId, { threadId, namespace: TURN, checkpointId: message, checkpoint: applied ? JSON.stringify(applied) : '', metadata: '' });
+
+/** Records that this device is about to save a turn's changes, so that finding none saved means none were. */
+export function startStudyAiTurn(db: Database, userId: string, turn: Turn): void {
+  if (!studyAiTurn(db, userId, turn)) keepTurn(db, userId, turn);
+}
+
+/**
+ * Applies a turn's approved writes and records that it did, together, so a page that closes leaves both or neither. A
+ * turn applied before is left as it is, and gives what it gave then.
+ */
+export function applyStudyAiTurn(db: Database, userId: string, turn: Turn, writes: StagedWrite[], { batch, output }: { batch: string; output: string }): AppliedTurn {
+  const before = studyAiTurn(db, userId, turn);
+  if (before && before !== 'started') return before;
+  const applied = { batch, changes: applyStudyAiChanges(db, userId, writes), output };
+  keepTurn(db, userId, turn, applied);
+  return applied;
 }
 
 // Every write sets updatedAt, one that isn't an edit sets lastEdit, and a sync can change only the ETag.

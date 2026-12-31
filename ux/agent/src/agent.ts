@@ -2,7 +2,7 @@ import { AIMessage, HumanMessage, ToolMessage, type BaseMessage, type ToolCall }
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { Command, END, GraphInterrupt, START, StateGraph, type Interrupt } from '@langchain/langgraph';
 
-import type { AppliedBatch } from './changes';
+import type { AppliedBatch, AppliedTurn } from './changes';
 import { StorageCheckpointSaver } from './checkpointSaver';
 import { ask, outsideAnyRun } from './interrupts';
 import type { AgentContext } from './context';
@@ -59,8 +59,11 @@ export type ResumeOptions = RunCallbacks & {
   question?: InterruptPayload;
 };
 
-/** A message left without an answer; `at` names where its run ended. */
-export type Unanswered = { canRetry: boolean; at: string };
+/**
+ * A message left without an answer; `at` names where its run ended. `applied` is what was saved of the changes it was
+ * cut off on, given the first time it is asked.
+ */
+export type Unanswered = { canRetry: boolean; at: string; applied?: AppliedBatch };
 
 const TOOL_STATUS: Record<string, string> = {
   search_notes: 'Searching notes...',
@@ -101,6 +104,46 @@ function nextDifficulty(difficulty: QuizDifficulty, correct: boolean): QuizDiffi
 }
 
 const lastMessage = (state: AgentStateType) => state.messages[state.messages.length - 1] as AIMessage;
+
+const NOT_SAVED = 'Tool error: Nothing was changed: Study AI was cut off before this was saved.';
+const MAYBE_SAVED =
+  'Tool error: Study AI was cut off as this was saved, so it may or may not have been made. Read the notes it is about before you propose it again.';
+const CUT_OFF = 'Tool error: Study AI was cut off before this was answered.';
+
+/** The ids of the calls the tools node makes changes for: those the user approved. */
+const savesFor = (state: AgentStateType): string[] =>
+  (lastMessage(state).tool_calls ?? [])
+    .filter(({ id, name }) => WRITE_TOOLS.has(name) && !(state.pendingDeclinedIds ?? []).includes(id!) && state.pendingReview?.settled[id!] === undefined)
+    .map(({ id }) => id!);
+
+type ToolsOutput = { messages: BaseMessage[]; pendingQuiz?: QuizSession };
+
+// What the tools node leaves of a review once it has run.
+const settled = { pendingReview: null, pendingDeclinedIds: [], pendingOperationResults: [], pendingArgOverrides: {} };
+
+type KeptMessage = { answers?: string; content: string; kwargs: Record<string, unknown> };
+
+const outputText = ({ messages, pendingQuiz }: ToolsOutput): string =>
+  JSON.stringify({
+    messages: messages.map((message): KeptMessage => ({
+      ...(message instanceof ToolMessage ? { answers: message.tool_call_id } : {}),
+      content: message.content as string,
+      kwargs: message.additional_kwargs,
+    })),
+    pendingQuiz,
+  });
+
+/** What the tools node gave, as kept with the changes it saved. */
+function outputOf({ output }: AppliedTurn): Partial<AgentStateType> {
+  const { messages, pendingQuiz } = JSON.parse(output) as { messages: KeptMessage[]; pendingQuiz?: QuizSession };
+  return {
+    messages: messages.map(({ answers, content, kwargs }) =>
+      answers === undefined ? new HumanMessage({ content, additional_kwargs: kwargs }) : new ToolMessage({ tool_call_id: answers, content, additional_kwargs: kwargs }),
+    ),
+    ...settled,
+    ...(pendingQuiz ? { pendingQuiz } : {}),
+  };
+}
 
 /**
  * The Study AI for one signed-in session: its tools read and write through storage, and threads are `thread` documents.
@@ -305,6 +348,15 @@ export function createStudyAgent(
     let pendingQuiz: QuizSession | null = null;
 
     const calls = lastMessage(state).tool_calls ?? [];
+    const turn = { threadId: config.configurable!.thread_id as string, message: lastMessage(state).id! };
+    if (savesFor(state).length > 0) {
+      const before = await context.storage.read('studyAiTurn', signedInUser(context), turn);
+      if (before && before !== 'started') {
+        emitApplied({ id: before.batch, changes: before.changes });
+        return outputOf(before);
+      }
+      await context.storage.write('startStudyAiTurn', signedInUser(context), turn);
+    }
     drafted = draftIds(state.messages);
     const answered = new Map<string, ToolMessage>();
     const changed = new Set<string>();
@@ -399,38 +451,35 @@ export function createStudyAgent(
     }
     const writes = staging.close();
 
-    let batch: string | undefined;
-    let failed = false;
-    if (writes.length > 0) {
-      try {
-        const changes = await context.storage.write('applyStudyAiChanges', signedInUser(context), writes);
-        batch = crypto.randomUUID();
-        emitApplied({ id: batch, changes });
-      } catch (error) {
-        failed = true;
-        for (const id of changed) {
-          const content = `Tool error: Nothing was changed, as the changes couldn't be saved: ${messageOf(error)}`;
-          answered.set(id, new ToolMessage({ tool_call_id: id, content }));
-        }
-      }
-    }
-    const reviewed = (state.pendingOperationResults ?? []).map((message) => {
-      const result = message.additional_kwargs?.operationResult as Record<string, unknown> | undefined;
-      if (!result?.approved) return message;
-      // A tool that failed, or found nothing to change, made no change.
-      const outcome = !changed.has(result.call as string) ? { unchanged: true } : failed ? { failed: true } : { batch };
-      const plan = 'batch' in outcome ? planMade(result.plan as OperationPlan, answered.get(result.call as string)!.content as string) : result.plan;
-      return new HumanMessage({ content: '', additional_kwargs: { operationResult: { ...result, plan, ...outcome } } });
+    const output = (saved: { batch?: string; failed?: true }): ToolsOutput => ({
+      messages: [
+        ...calls.map((call) => answered.get(call.id!)!),
+        ...clarifications,
+        ...(state.pendingOperationResults ?? []).map((message) => {
+          const result = message.additional_kwargs?.operationResult as Record<string, unknown> | undefined;
+          if (!result?.approved) return message;
+          // A tool that failed, or found nothing to change, made no change.
+          const outcome = changed.has(result.call as string) ? saved : { unchanged: true };
+          const plan = 'batch' in outcome ? planMade(result.plan as OperationPlan, answered.get(result.call as string)!.content as string) : result.plan;
+          return new HumanMessage({ content: '', additional_kwargs: { operationResult: { ...result, plan, ...outcome } } });
+        }),
+      ],
+      ...(pendingQuiz ? { pendingQuiz } : {}),
     });
 
-    return {
-      messages: [...calls.map((call) => answered.get(call.id!)!), ...clarifications, ...reviewed],
-      pendingReview: null,
-      pendingDeclinedIds: [],
-      pendingOperationResults: [],
-      pendingArgOverrides: {},
-      ...(pendingQuiz ? { pendingQuiz } : {}),
-    };
+    if (writes.length === 0) return { ...output({}), ...settled };
+    try {
+      const batch = crypto.randomUUID();
+      const applied = await context.storage.write('applyStudyAiTurn', signedInUser(context), turn, writes, { batch, output: outputText(output({ batch })) });
+      emitApplied({ id: applied.batch, changes: applied.changes });
+      return outputOf(applied);
+    } catch (error) {
+      for (const id of changed) {
+        const content = `Tool error: Nothing was changed, as the changes couldn't be saved: ${messageOf(error)}`;
+        answered.set(id, new ToolMessage({ tool_call_id: id, content }));
+      }
+      return { ...output({ failed: true }), ...settled };
+    }
   }
 
   // Generating apart from asking means a replay after the user answers keeps the question they saw.
@@ -607,15 +656,54 @@ export function createStudyAgent(
     return questionOf(state.tasks.flatMap((task) => task.interrupts)[0] as Interrupt<InterruptPayload> | undefined);
   }
 
+  /** The step a thread was cut off in as it saved approved changes, and what became of them, if it was. */
+  async function cutOffSaving(threadId: string) {
+    const { next, tasks, values } = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
+    const state = values as AgentStateType;
+    if (!next.includes('tools') || tasks.some((task) => task.interrupts.length > 0) || savesFor(state).length === 0) return undefined;
+    return { state, turn: await context.storage.read('studyAiTurn', signedInUser(context), { threadId, message: lastMessage(state).id! }) };
+  }
+
+  const endTools = (threadId: string, output: Partial<AgentStateType>) => outsideAnyRun(() => graph.updateState(threadConfig(threadId), output, 'tools'));
+
+  /**
+   * Ends a step that was cut off as it saved approved changes, before anything is added to the thread. Left unanswered,
+   * its calls would be told to the model as cancelled, and it could ask for changes that were made again.
+   */
+  async function endCutOff(threadId: string) {
+    const cut = await cutOffSaving(threadId);
+    if (!cut) return;
+    const { state, turn } = cut;
+    if (turn && turn !== 'started') {
+      await endTools(threadId, outputOf(turn));
+      return;
+    }
+    const saves = new Set(savesFor(state));
+    const declined = new Set(state.pendingDeclinedIds ?? []);
+    const why = turn ? NOT_SAVED : MAYBE_SAVED;
+    const answers = (lastMessage(state).tool_calls ?? []).map(({ id }) => {
+      const content = saves.has(id!) ? why : declined.has(id!) ? 'User declined.' : (state.pendingReview?.settled[id!] ?? CUT_OFF);
+      return new ToolMessage({ tool_call_id: id!, content });
+    });
+    const results = (state.pendingOperationResults ?? []).flatMap((message) => {
+      const result = message.additional_kwargs?.operationResult as Record<string, unknown> | undefined;
+      if (!result?.approved) return [message];
+      return turn ? [new HumanMessage({ content: '', additional_kwargs: { operationResult: { ...result, unchanged: true } } })] : [];
+    });
+    await endTools(threadId, { messages: [...answers, ...results], ...settled });
+  }
+
   async function unanswered(threadId: string): Promise<Unanswered | undefined> {
-    const { next, tasks, values, config } = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
+    const cut = await cutOffSaving(threadId);
+    let applied: AppliedBatch | undefined;
+    if (cut?.turn && cut.turn !== 'started') {
+      await endTools(threadId, outputOf(cut.turn));
+      applied = { id: cut.turn.batch, changes: cut.turn.changes };
+    }
+    const { next, tasks, config } = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
     if (!next.length || tasks.some((task) => task.interrupts.length > 0)) return undefined;
-    const { messages, pendingDeclinedIds = [], pendingReview } = values as AgentStateType;
-    // The changes are saved before the thread keeps that they were, so running this step again could make them twice.
-    const saving =
-      next.includes('tools') &&
-      ((messages.at(-1) as AIMessage).tool_calls ?? []).some((call) => WRITE_TOOLS.has(call.name) && !pendingDeclinedIds.includes(call.id!) && pendingReview?.settled[call.id!] === undefined);
-    return { canRetry: !saving, at: String(config.configurable?.checkpoint_id) };
+    // Another device can have saved the changes, so running the step again here could make them twice.
+    return { canRetry: !cut || cut.turn !== undefined, at: String(config.configurable?.checkpoint_id), ...(applied ? { applied } : {}) };
   }
 
   const requireThread = (threadId: string) => {
@@ -634,6 +722,7 @@ export function createStudyAgent(
     async sendMessage(message: string, threadId: string, options: SendOptions = {}): Promise<string> {
       if (!message?.trim()) throw new Error('Message must not be empty');
       requireThread(threadId);
+      await endCutOff(threadId);
       const input = {
         messages: [
           new HumanMessage({
@@ -699,6 +788,7 @@ export function createStudyAgent(
      */
     async recordQuiz(threadId: string, record: QuizRecord, ask?: string): Promise<void> {
       requireThread(threadId);
+      await endCutOff(threadId);
       const messages = [
         ...(ask ? [new HumanMessage({ id: `${record.id}-ask`, content: ask })] : []),
         new HumanMessage({ id: record.id, content: '', additional_kwargs: { quizRecord: record } }),
@@ -717,6 +807,7 @@ export function createStudyAgent(
         .flatMap((message) => (message.role === 'assistant' ? (message.drafts ?? []) : []))
         .find((candidate) => candidate.id === draftId);
       if (!draft) throw new Error(`No draft ${draftId} in this thread`);
+      await endCutOff(threadId);
       const message = new HumanMessage({ content: '', additional_kwargs: { draftMark: { draftId, title: draft.title, ...markOf(mark), ...(savedAs ? { savedAs } : {}) } } });
       await outsideAnyRun(() => graph.updateState(threadConfig(threadId), { messages: [message] }, 'agent'));
     },

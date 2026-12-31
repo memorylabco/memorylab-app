@@ -1394,7 +1394,7 @@ describe('changes it proposes', () => {
     await openStudyAi(user);
     ai.reply(STREAM, toolCalls(['archive_note', { id: 'sleep' }]));
     await ask(user, 'Archive sleep');
-    refuseNext('applyStudyAiChanges');
+    refuseNext('applyStudyAiTurn');
 
     ai.reply(STREAM, streamReply({ content: 'That failed.' }));
     await user.click(within(await card('1 change to review')).getByRole('button', { name: 'Apply 1 change' }));

@@ -227,12 +227,16 @@ export function useStudyAi({
     await runEnded.current;
     if (await isRunning(id).catch(() => false)) return;
     const left = await leftUnanswered(id);
+    // Asking can have added to the thread what became of the changes it was cut off on.
+    const settled = left && (await agent.current.threadHistory(id));
+    if (shown.current === id && !inFlight.current && settled) setHistory(settled);
     // A question that never reached the thread stays, as only the screen has it.
     if (shown.current === id && !inFlight.current) setUnanswered((before) => (before?.text !== undefined ? before : left));
   }
 
   async function leftUnanswered(id: string): Promise<Unanswered | null> {
     const left = await agent.current?.unanswered(id).catch(() => undefined);
+    if (left?.applied) batches.set(left.applied.id, { userId, changes: left.applied.changes, undo: { status: 'ready' } });
     return left ? (left.canRetry ? { again: () => latest.current.retry(id, left.at) } : { saving: true }) : null;
   }
 
