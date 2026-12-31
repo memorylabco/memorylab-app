@@ -90,17 +90,16 @@ export function aiClient(send: ApiFetch): Ai {
   };
 }
 
-const CLOSING_TAG = /<\/([\w-]*)(?:\s*>)?/g;
+const CLOSING_TAG = /<\/([\w-]*)(\s*>)?/g;
 
-/**
- * The title without the tags the model can leave in it, or part of one, unless the message has them. An opening tag
- * goes only with its closing one, as `List<String>` and `a < b` are the title's own.
- */
+// An opening tag goes only with a closing one, as `List<String>` and `a < b` are the title's own.
 function withoutTags(title: string, message: string): string {
-  const left = [...title.matchAll(CLOSING_TAG)].filter(([tag]) => !message.includes(tag)).map(([, name]) => name);
+  const closed = [...title.matchAll(CLOSING_TAG)].filter(([tag]) => !message.includes(tag));
+  const opened = (name: string, before: string) =>
+    closed.some(([, closing, end]) => closing === name || (!end && name.startsWith(closing!) && !/\w$/.test(before)));
   return title
+    .replace(/<([\w-]+)(?:\s[^<>]*)?>/g, (tag, name: string, at: number) => (opened(name, title.slice(0, at)) ? '' : tag))
     .replace(CLOSING_TAG, (tag) => (message.includes(tag) ? tag : ''))
-    .replace(/<([\w-]+)(?:\s[^<>]*)?>/g, (tag, name: string) => (left.includes(name) ? '' : tag))
     .trim();
 }
 
