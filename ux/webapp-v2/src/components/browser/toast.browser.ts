@@ -134,3 +134,29 @@ test('the keyboard reaches each message in turn, newest first, and shows the one
   await page.keyboard.press('Enter');
   await connected(alpha).toBeVisible();
 });
+
+test('a message naming a very long title stays inside a small window, with what happened and its Undo in sight', async ({ tabs }) => {
+  const title = 'W'.repeat(1200);
+  const seeder = await tabs.openApp('/');
+  await seeder.holds();
+  await seeder.write('createNote', 'alice', 'n1', { title, content: 'One.', tags: [], topicId: null });
+  await seeder.write('createNote', 'alice', 'n2', { title: 'Mitochondria', content: 'Two.', tags: [], topicId: null });
+  await seeder.write('saveConnection', 'alice', { fromNoteId: 'n1', toNoteId: 'n2' });
+
+  const { page: other } = await tabs.openApp('/notes/n2');
+  await other.setViewportSize({ width: 390, height: 600 });
+  await other.getByRole('button', { name: /^Remove connection to W/ }).click();
+  const removed = other.getByRole('dialog', { name: /^Removed the connection to W/ });
+  await expect(removed).toBeInViewport({ ratio: 1 });
+  await expect(removed.getByRole('button', { name: 'Undo' })).toBeInViewport({ ratio: 1 });
+
+  const { page } = await tabs.openApp('/notes/n1');
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.getByRole('button', { name: 'Note options' }).click();
+  await page.getByRole('menuitem', { name: 'Archive note' }).click();
+  const archived = page.getByRole('dialog', { name: /^W+… archived\.$/ });
+  await expect(archived).toBeInViewport({ ratio: 1 });
+  await expect(archived.getByRole('button', { name: 'Undo' })).toBeInViewport({ ratio: 1 });
+  const cutShort = await archived.getByRole('heading').evaluate((text) => text.scrollHeight > text.clientHeight + 1);
+  expect(cutShort, 'archived. is out of sight').toBe(false);
+});
