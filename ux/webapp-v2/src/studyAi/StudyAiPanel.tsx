@@ -284,6 +284,7 @@ function Conversation({ answering }: { answering: Answering }) {
             {ai.sentText}
           </div>
         ),
+        ai.working?.before.trim() && <Reply key="before" markdown={ai.working.before} />,
         ai.working && <Steps key="steps" working={ai.working} />,
         ai.working?.text && (
           <Fragment key={answerKey(answersIn(ai.history))}>

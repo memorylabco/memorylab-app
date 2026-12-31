@@ -20,8 +20,8 @@ export type Level = 'Simpler' | 'Standard' | 'Deeper';
 /** `sourceId` is the note or page the quote was selected in. */
 export type Explaining = { quote: string; source: string; sourceId?: string; level: Level };
 
-/** The run in flight: what it has written so far, and the steps it has taken. */
-export type Working = { text: string; steps: string[]; current: string };
+/** The run in flight: what it has written of its answer, and before it, between its tools, and the steps it has taken. */
+export type Working = { before: string; text: string; steps: string[]; current: string };
 
 // Text the thread keeps no copy of, such as a stopped answer or a quiz answer's feedback, shown after the message it follows.
 // `partial` is an answer a lost connection cut off, which asking again replaces.
@@ -73,7 +73,7 @@ const isRunning = async (threadId: string) => !!(await locks?.query())?.held?.so
 
 const questionsIn = (messages: Message[]) => messages.filter((message) => message.role === 'user').length;
 
-const starting: Working = { text: '', steps: [], current: 'Thinking' };
+const starting: Working = { before: '', text: '', steps: [], current: 'Thinking' };
 
 /** What a quiz asked for in chat covers when the model names no notes and no page: the screen beside the panel. */
 function screenScope(place: Place, total: number): QuizScope | null {
@@ -340,7 +340,7 @@ export function useStudyAi({
     const steps: string[] = [];
     let step = 'Thinking';
     let tool = '';
-    const update = () => setWorking({ text: earlier + text, steps: [...steps], current: step });
+    const update = () => setWorking({ before: earlier, text, steps: [...steps], current: step });
     try {
       await go({
         onToken: (token) => {
