@@ -286,3 +286,19 @@ test('losing the connection for a moment starts the wait before a tab says it ca
   await expect(state).toContainText('Synced', { timeout: 3000 });
   await expect(state).toContainText('Can’t sync · saved on this device', { timeout: 15_000 });
 });
+
+test('a tab out of view still lets the database file go after the browser goes offline', async ({ api, tabs }) => {
+  const a = await tabs.open({ token: 'token-a' });
+  await a.holds();
+  await expect(a.finished).toHaveText('true');
+  await a.setVisible(false);
+  const open = async () => (await a.test('status')).open;
+  await expect.poll(open).toBe(false);
+  const before = api.received.length;
+
+  await a.page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await wait(500);
+
+  await expect.poll(open).toBe(false);
+  expect(api.received.length).toBe(before);
+});
