@@ -16,6 +16,7 @@ import { PageRow } from '@/pages/PageRow';
 import { ReadOnly } from '@/pages/ReadOnly';
 import { readPage } from '@/pages/readPage';
 import { useContent } from '@/storage/useContent';
+import { StudyAiButton } from '@/studyAi/StudyAiButton';
 import { fonts, useColors } from '@/theme';
 
 function savedNotes(db: Database, userId: string, pageId: string): NoteRowData[] {
@@ -84,6 +85,7 @@ export default function PageScreen() {
             {meta !== '' && <Text style={[styles.meta, { color: colors.secondary }]}>{meta}</Text>}
           </View>
           <ReadOnly>You can edit this page in the web app.</ReadOnly>
+          <StudyAiButton over={{ page: id }} />
           {page.blocks.length ? (
             <Blocks blocks={page.blocks} style={[styles.text, { color: colors.ink }]} />
           ) : (
