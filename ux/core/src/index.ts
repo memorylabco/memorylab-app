@@ -26,6 +26,7 @@ export type { ReviewRating } from './reviewRating';
 export { laterWrite, sameRevision, type PushRow } from './syncConflicts';
 export { pageContentOf, pageContentText, pagePlainText } from './pageContent';
 export {
+  canDrawTable,
   followsBlankLine,
   markdownSourceText,
   markdownTable,
@@ -35,11 +36,12 @@ export {
   withItemsOpeningWithParagraphs,
   withParagraphFirst,
   writeNoteMarkdown,
+  writeTable,
   type MarkdownToken,
   type NoteMarkdownCodec,
   type NoteNode,
 } from './noteMarkdown';
-export { FORMULA_IMAGE, isDrawn, tableRows, writeAsText, type Pasted, type PastedTable } from './pastedText';
+export { FORMULA_IMAGE, isDrawn, tableGrid, tableRows, writeAsText, type Pasted, type PastedTable } from './pastedText';
 export { listLines } from './listLines';
 export { plainText } from './plainText';
 export { runsOn, typedBlocks, typedFormat, type TypedFormat } from './typedMarkdown';

@@ -104,7 +104,7 @@ function withoutTrailingEmptyParagraphs(doc: NoteNode): NoteNode {
  * markdown would otherwise read it as formatting.
  */
 export function writeNoteMarkdown(shown: NoteNode, codec: NoteMarkdownCodec): string {
-  const doc = withoutTrailingEmptyParagraphs(shown);
+  const doc = withTablesAsRead(withoutTrailingEmptyParagraphs(shown), codec);
   const wanted = blocks(doc);
   const escaping = new Map<NoteNode, Escaping>();
 
@@ -119,6 +119,43 @@ export function writeNoteMarkdown(shown: NoteNode, codec: NoteMarkdownCodec): st
     if (raised.length === 0) return markdown;
     for (const node of raised) escaping.set(node, ((escaping.get(node) ?? 0) + 1) as Escaping);
   }
+}
+
+// What a reader sees of a drawn table: each cell's text with formatting, and how its columns are aligned.
+const tableKey = (table: NoteNode | undefined) =>
+  JSON.stringify((table?.content ?? []).map((row) => (row.content ?? []).map((cell) => [cell.attrs?.align ?? null, inlineKey(cell.content?.[0]?.content)])));
+
+// Marks each drawn table that still says what its markdown does, to be written as it was.
+function withTablesAsRead(node: NoteNode, codec: NoteMarkdownCodec): NoteNode {
+  if (node.type !== 'table') return node.content ? { ...node, content: node.content.map((child) => withTablesAsRead(child, codec)) } : node;
+  const { source } = node.attrs ?? {};
+  if (typeof source !== 'string' || tableKey(codec.read(source).content?.[0]) !== tableKey(node)) return node;
+  return { ...node, attrs: { ...node.attrs, asRead: true } };
+}
+
+type Align = 'left' | 'center' | 'right' | null;
+
+/** A table's cells, each as markdown, as a markdown table. The first row is its header, whose alignment its columns take. */
+export function writeTable(rows: { text: string; align: Align }[][]): string {
+  const width = Math.max(1, ...rows.map((row) => row.length));
+  // A bar ends a cell unless an odd number of backslashes comes before it.
+  const cell = (text = '') => text.replace(/\s*\n\s*/g, ' ').trim().replace(/(\\*)\|/g, (bar, before: string) => (before.length % 2 ? bar : `${before}\\|`));
+  const line = (cells: string[]) => `| ${cells.join(' | ')} |`;
+  const columns = Array.from({ length: width }, (_, column) => column);
+  const written = rows.map((row) => line(columns.map((column) => cell(row[column]?.text))));
+  const rule = { left: ':---', center: ':---:', right: '---:' };
+  const delimiter = line(columns.map((column) => rule[rows[0]?.[column]?.align as keyof typeof rule] ?? '---'));
+  return [written[0] ?? line(columns.map(() => '')), delimiter, ...written.slice(1)].join('\n');
+}
+
+/**
+ * Whether an editor can draw a markdown table and lose nothing: markdown drops a cell past the header's last, and a
+ * tag in a cell, such as a line break or a list, needs more than the one line of text a drawn cell holds.
+ */
+export function canDrawTable(markdown: string): boolean {
+  const [header = '', , ...rows] = markdown.split('\n').map((line) => line.trim());
+  const width = cells(header).length;
+  return rows.every((row) => cells(row).length <= width) && !/(?:^|[^\\])<\/?[a-z][^>]*>/i.test(markdown);
 }
 
 /** A table's rows of cell text as a markdown table, with its first row as the header. */
@@ -152,7 +189,7 @@ export function followsBlankLine(item: NoteNode, index: number): boolean {
   const above = rest[index - 2];
   if (block?.type === 'paragraph' || above?.type === 'orderedList') return true;
   // A blank line after the marker alone ends the item.
-  if (block?.type === 'markdownSource') return above !== undefined || !isEmptyParagraph(opening);
+  if (block?.type === 'markdownSource' || block?.type === 'table') return above !== undefined || !isEmptyParagraph(opening);
   // Only a list numbered from 1 can break into a paragraph, unless it is the item's first.
   return block?.type === 'orderedList' && above !== undefined && (block.attrs?.start ?? 1) !== 1;
 }

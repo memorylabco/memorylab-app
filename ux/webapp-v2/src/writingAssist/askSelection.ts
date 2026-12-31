@@ -1,11 +1,12 @@
-import { plainText, tableCells, tableLength } from '@memorylab/core';
+import { markdownTable, plainText, tableCells, tableLength } from '@memorylab/core';
 import { Extension, type Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import { canJoin } from '@tiptap/pm/transform';
-import { Fragment, Mark, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
+import { Fragment, Mark, Slice, type Node as ProseMirrorNode, type ResolvedPos, type Schema } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
+import { cellAt } from '../editor/table';
 import { withShortcutKey } from '../frame/shortcuts';
 
 export type Range = { from: number; to: number };
@@ -100,11 +101,31 @@ export const stopFollowing = (editor: Editor) => {
 
 const isTable = (text: string) => tableLength(text.split('\n'), 0) > 0;
 
-// A table, or a link's address, which a note shows as its markdown in a block of its own. A page keeps a table as code.
+// A table, or a link's address or a table that can't be drawn, which a note shows as its markdown. A page keeps a table
+// as code.
 function isSource({ type, attrs, textContent }: ProseMirrorNode) {
-  if (type.schema.nodes.markdownSource) return type.name === 'markdownSource';
+  if (type.schema.nodes.markdownSource) return type.name === 'markdownSource' || type.name === 'table';
   return type.name === 'codeBlock' && attrs.language === 'markdown' && isTable(textContent);
 }
+
+// The markdown the AI reads a source as, with a drawn table's text as it is shown.
+const sourceText = (source: ProseMirrorNode) =>
+  source.type.name === 'table'
+    ? markdownTable(Array.from({ length: source.childCount }, (_, row) => Array.from({ length: source.child(row).childCount }, (_, column) => source.child(row).child(column).textContent)))
+    : source.textContent;
+
+/** The source a position is in, from its first place for a caret to its last, and where it starts and ends as a block. */
+function sourceAt($pos: ResolvedPos) {
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    if (!isSource($pos.node(depth))) continue;
+    // A drawn table's text is a row, a cell and a paragraph deep.
+    const inner = $pos.node(depth).type.name === 'table' ? 3 : 0;
+    return { start: $pos.start(depth) + inner, end: $pos.end(depth) - inner, before: $pos.before(depth), after: $pos.after(depth) };
+  }
+  return null;
+}
+
+const inOneCell = (doc: ProseMirrorNode, { from, to }: Range) => cellAt(doc.resolve(from)) !== null && doc.resolve(from).sameParent(doc.resolve(to));
 
 /**
  * The range grown to take in each table it holds part of along with text beside it, and drawn back from one it only
@@ -114,8 +135,11 @@ function wholeSources(doc: ProseMirrorNode, { from, to }: Range): Range {
   const $from = doc.resolve(from);
   const $to = doc.resolve(to);
   if ($from.sameParent($to)) return { from, to };
-  const start = !isSource($from.parent) ? from : from < $from.end() ? $from.start() : textFrom(doc, $from.after(), 1);
-  const end = !isSource($to.parent) ? to : to > $to.start() ? $to.end() : textFrom(doc, $to.before(), -1);
+  const first = sourceAt($from);
+  const last = sourceAt($to);
+  if (first && last && first.before === last.before) return { from: first.start, to: last.end };
+  const start = !first ? from : from < first.end ? first.start : textFrom(doc, first.after, 1);
+  const end = !last ? to : to > last.start ? last.end : textFrom(doc, last.before, -1);
   return { from: start, to: Math.max(start, end) };
 }
 
@@ -125,10 +149,13 @@ const textFrom = (doc: ProseMirrorNode, pos: number, direction: 1 | -1) => Selec
 function textIn(doc: ProseMirrorNode, { from, to }: Range): string {
   let text = '';
   let above: ProseMirrorNode | null = null;
+  const inCell = inOneCell(doc, { from, to });
   doc.nodesBetween(from, to, (node, pos) => {
-    if (!node.isTextblock) return true;
+    const drawn = !inCell && node.type.name === 'table';
+    if (!node.isTextblock && !drawn) return true;
     if (above) text += isSource(above) || isSource(node) ? '\n\n' : '\n';
-    text += node.textBetween(Math.max(0, from - pos - 1), Math.min(node.content.size, to - pos - 1));
+    if (drawn) text += sourceText(node);
+    else text += node.textBetween(Math.max(0, from - pos - 1), Math.min(node.content.size, to - pos - 1));
     above = node;
     return false;
   });
@@ -297,6 +324,7 @@ function inCode(doc: ProseMirrorNode, range: Range) {
 
 function sourcesIn(doc: ProseMirrorNode, { from, to }: Range): ProseMirrorNode[] {
   const sources: ProseMirrorNode[] = [];
+  if (inOneCell(doc, { from, to })) return sources;
   doc.nodesBetween(from, to, (node) => {
     if (isSource(node)) sources.push(node);
   });
@@ -314,11 +342,12 @@ type Block = { source: ProseMirrorNode } | { line: string };
  * and one the AI changed as the AI wrote it. Also the selection's tables and links' addresses that the answer leaves out.
  */
 function blocksOf(state: EditorState, range: Range, answer: string): { blocks: Block[]; leftOut: string[] } {
-  const { nodes } = state.schema;
+  // A cell holds one line.
+  if (inOneCell(state.doc, range)) return { blocks: [{ line: linesOf(answer).map((line) => line.trim()).join(' ') }], leftOut: [] };
   const lines = allLinesOf(answer);
   const left = sourcesIn(state.doc, range);
   const take = (matches: (text: string) => boolean) => {
-    const at = left.findIndex((source) => matches(source.textContent));
+    const at = left.findIndex((source) => matches(sourceText(source)));
     return at < 0 ? undefined : left.splice(at, 1)[0];
   };
   const blocks: Block[] = [];
@@ -336,7 +365,7 @@ function blocksOf(state: EditorState, range: Range, answer: string): { blocks: B
     const repeated = take((source) => repeats(source, at));
     if (repeated) {
       blocks.push({ source: repeated });
-      at += repeated.textContent.split('\n').length;
+      at += sourceText(repeated).split('\n').length;
       continue;
     }
     const length = tableLength(lines, at);
@@ -345,7 +374,7 @@ function blocksOf(state: EditorState, range: Range, answer: string): { blocks: B
       const cells = tableCells(text);
       const kept = take((source) => !isAddress(source) && sameCells(tableCells(source), cells));
       if (!kept) changed.push(cells);
-      blocks.push({ source: kept ?? tableOf(nodes, state.schema.text(text)) });
+      blocks.push({ source: kept ?? tableOf(state.schema, text, sourcesIn(state.doc, range)) });
       at += length;
       continue;
     }
@@ -355,11 +384,34 @@ function blocksOf(state: EditorState, range: Range, answer: string): { blocks: B
   // The rest are the selection's own with something rewritten, first those with the same header.
   const rewritten = changed.filter((cells) => !take((source) => !isAddress(source) && sameCells(tableCells(source).slice(0, 1), cells.slice(0, 1))));
   for (const _ of rewritten) take((source) => !isAddress(source));
-  return { blocks, leftOut: left.map((source) => source.textContent) };
+  return { blocks, leftOut: left.map(sourceText) };
 }
 
-const tableOf = (nodes: Schema['nodes'], text: ProseMirrorNode) =>
-  nodes.markdownSource ? nodes.markdownSource.create(null, text) : nodes.codeBlock!.create({ language: 'markdown' }, text);
+// A table as the AI wrote it, with the formatting of each cell whose text the selection's tables hold.
+function tableOf(schema: Schema, markdown: string, sources: ProseMirrorNode[]): ProseMirrorNode {
+  const { table, tableRow, tableHeader, tableCell, paragraph, codeBlock } = schema.nodes;
+  if (!table) return codeBlock!.create({ language: 'markdown' }, schema.text(markdown));
+  const known = new Map<string, Fragment>();
+  for (const source of sources) {
+    source.descendants((node) => {
+      if (node.isTextblock && node.childCount) known.set(node.textContent, node.content);
+    });
+  }
+  const rows = tableCells(markdown);
+  const width = Math.max(...rows.map((row) => row.length));
+  return table.create(
+    null,
+    rows.map((row, at) =>
+      tableRow!.create(
+        null,
+        Array.from({ length: width }, (_, column) => {
+          const written = row[column] ?? '';
+          return (at === 0 ? tableHeader! : tableCell!).create(null, paragraph!.create(null, known.get(written) ?? (written ? schema.text(written) : null)));
+        }),
+      ),
+    ),
+  );
+}
 
 /** What the answer leaves out of the range: the text of each link, each table's header, and the address of each link. */
 export type LeftOut = { links: string[]; tables: string[][]; addresses: string[] };
@@ -376,7 +428,7 @@ export function leftOut(state: EditorState, range: Range, answer: string, shape:
   if (shape === 'list') {
     return leftOutOf(
       carriedOver(state, range, listItems(answer), []).leftOut,
-      sourcesIn(doc, range).map((source) => source.textContent),
+      sourcesIn(doc, range).map(sourceText),
     );
   }
   if (inCode(doc, range)) return leftOutOf([], []);
@@ -424,11 +476,14 @@ function answerOver(state: EditorState, range: Range, answer: string): { slice: 
   const last = nodes.at(-1);
   const tableFirst = !!first && isSource(first);
   const tableLast = !!last && isSource(last);
-  const before = isSource($from.parent) || (tableFirst && $from.parentOffset === 0);
-  const after = isSource($to.parent) || (tableLast && $to.parentOffset === $to.parent.content.size);
-  const spot = { from: before ? $from.before() : range.from, to: after ? $to.after() : range.to };
-  if (nodes.length === 1 && !tableFirst && !before && !after) return { slice: new Slice(first!.content, 0, 0), spot };
-  return { slice: new Slice(Fragment.from(nodes), before || tableFirst ? 0 : 1, after || tableLast ? 0 : 1), spot };
+  const inCell = inOneCell(doc, range);
+  const over = inCell ? null : sourceAt($from);
+  const under = inCell ? null : sourceAt($to);
+  const before = over?.before ?? (tableFirst && $from.parentOffset === 0 ? $from.before() : null);
+  const after = under?.after ?? (tableLast && $to.parentOffset === $to.parent.content.size ? $to.after() : null);
+  const spot = { from: before ?? range.from, to: after ?? range.to };
+  if (nodes.length === 1 && !tableFirst && before === null && after === null) return { slice: new Slice(first!.content, 0, 0), spot };
+  return { slice: new Slice(Fragment.from(nodes), before !== null || tableFirst ? 0 : 1, after !== null || tableLast ? 0 : 1), spot };
 }
 
 /**
@@ -468,8 +523,10 @@ export function applyAnswer(
   shape: Shape = 'text',
 ): { undo: () => void; forget: () => void } {
   const { state } = editor;
-  const list = shape === 'list' ? bulletList(state, range, answer) : null;
-  const over = placement === 'replace' && !list ? answerOver(state, range, answer) : null;
+  // A table's cell has no room for a list.
+  const asLine = shape === 'list' && placement === 'replace' && inOneCell(state.doc, range);
+  const list = shape === 'list' && !asLine ? bulletList(state, range, answer) : null;
+  const over = placement === 'replace' && !list ? answerOver(state, range, asLine ? listItems(answer).join(', ') : answer) : null;
   const spot = over?.spot ?? (list && placement === 'replace' ? listPlace(state, range) : range);
   const before = placement === 'replace' ? state.doc.slice(spot.from, spot.to) : Slice.empty;
   let tr: Transaction;
@@ -484,7 +541,7 @@ export function applyAnswer(
     }
   } else {
     const $to = state.doc.resolve(range.to);
-    const after = $to.after($to.depth);
+    const after = sourceAt($to)?.after ?? $to.after($to.depth);
     const added = Fragment.from(list ?? nodesOf(state, range, blocksOf(state, range, answer).blocks, []));
     tr = state.tr.insert(after, added);
     at = { from: after, to: after + added.size };
