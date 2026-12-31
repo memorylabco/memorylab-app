@@ -390,8 +390,7 @@ describe('the cards', () => {
 
     await waitFor(() => expect(app.stored('n1')?.cloze).toEqual({ title: '', text: `The roots are {{${formula}}}`, answers: [formula] }));
     const card = within(panel).getByText(/The roots are/);
-    expect(await within(card).findByRole('math')).toBeInTheDocument();
-    expect(within(card).getByRole('math').closest('mark')).toBeInTheDocument();
+    expect((await within(card).findByRole('math')).closest('mark')).toBeInTheDocument();
     expect(card).not.toHaveTextContent('{{');
   });
 

@@ -510,7 +510,7 @@ describe('a card’s formatting', () => {
     expect(within(card).getByText(/Half is/)).toHaveTextContent('Half is [1] and energy is [2].');
     await reveal(user);
     expect(await within(card).findAllByRole('math')).toHaveLength(2);
-    expect(card).not.toHaveTextContent(/[{}]{2}/);
+    expect(card).not.toHaveTextContent(/\{\{|\}\}/);
   });
 
   it('shows a cloze with a blank inside a formula as written, with its blank', async () => {

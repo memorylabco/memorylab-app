@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { clozeAnswers, fillBlanks, type ContentDocument } from '@memorylab/core';
 import type { NoteFields } from '@memorylab/storage';
 
 // The fields the web's note editor (RevisionNoteEditor) keeps for each card.
@@ -36,11 +36,7 @@ export function draftOf(note: ContentDocument): NoteDraft {
 export const emptyFlashcard: Flashcard = { front: '', back: '', hint: '' };
 export const emptyCloze: Cloze = { title: '', text: '' };
 
-const blank = /\{\{([^}]+)\}\}/g;
-
-export const clozeAnswers = (text: string) => [...text.matchAll(blank)].map((match) => match[1].trim());
-
-export const clozePreview = (text: string) => text.replace(blank, '_____');
+export const clozePreview = (text: string) => fillBlanks(text, () => '_____');
 
 export const storedCloze = (cloze: Cloze) => ({ ...cloze, answers: clozeAnswers(cloze.text) });
 

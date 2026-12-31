@@ -1,4 +1,5 @@
 import {
+  clozeAnswers,
   fold,
   gapNames,
   isRevising,
@@ -43,7 +44,6 @@ import { Text } from '@/components/Text';
 import { useAndroidBack } from '@/components/useAndroidBack';
 import { plural } from '@/decks/library';
 import { deckTitle, deckTitles, titleOf } from '@/notes/notes';
-import { clozeParts } from '@/markdown/cloze';
 import { Cloze, Markdown } from '@/markdown/Markdown';
 import {
   comingUp,
@@ -696,7 +696,7 @@ function blanksHint(count: number, revealed: boolean) {
 }
 
 function ClozeBody({ note, revealed, colors }: { note: ContentDocument; revealed: boolean; colors: Colors }) {
-  const answers = clozeParts(note.cloze.text).flatMap((part) => ('answer' in part ? [fold(part.answer.trim())] : []));
+  const answers = clozeAnswers(note.cloze.text).map((answer) => fold(answer));
   const hint = blanksHint(answers.length, revealed);
   const title: string = note.cloze.title || '';
   const titleTells = answers.some((answer) => answer && fold(title).includes(answer));

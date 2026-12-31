@@ -1,6 +1,6 @@
+import { clozeAnswers } from '@memorylab/core';
 import { getDocument, updateDocument, type Database } from '@memorylab/storage';
 
-import { clozeAnswers } from '../notes/details/fields';
 
 /** The card fields the revision panel edits. */
 export type CardFields = { front: string; back: string } | { text: string };
