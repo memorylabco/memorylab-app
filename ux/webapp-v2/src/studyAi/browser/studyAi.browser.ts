@@ -102,7 +102,7 @@ test('a request in flight ends cleanly when the connection drops, and Study AI i
   await expect(panel(tab.page)).toContainText('They make ATP.');
 });
 
-test('a table wider than the panel scrolls inside it and takes focus, and a formula is drawn', async ({ api, context, tabs }) => {
+test('a table wider than the panel scrolls inside it and takes focus, and a formula is drawn', async ({ api, browserName, context, tabs }) => {
   api.accept(TOKEN);
   const ai = await fakeAiRoute(context, TOKEN);
   const tab = await tabs.openApp('/', { token: TOKEN });
@@ -116,15 +116,22 @@ test('a table wider than the panel scrolls inside it and takes focus, and a form
   await box.fill('Compare them');
   await panel.getByRole('button', { name: 'Send' }).click();
 
-  const table = panel.getByRole('table');
+  // The saved answer replaces the one being written, with a table of its own.
+  const answer = panel.getByRole('group', { name: 'Answer' });
+  const table = answer.getByRole('table');
   await expect(table).toBeVisible({ timeout: 15_000 });
-  await expect(panel.locator('.katex-html .mfrac')).toBeVisible();
+  await expect(answer.locator('.katex-html .mfrac')).toBeVisible();
   const width = await panel.evaluate((element) => [element.scrollWidth, element.clientWidth]);
   expect(width[0]).toBe(width[1]);
   const last = table.getByRole('columnheader', { name: 'Column 8' });
   await expect(last).not.toBeInViewport();
   await table.locator('..').focus();
   await expect(table.locator('..')).toBeFocused();
+  // Playwright's WebKit scrolls nothing for an arrow key, on any page.
+  if (browserName !== 'webkit') {
+    await tab.page.keyboard.press('ArrowRight');
+    await expect.poll(() => table.locator('..').evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  }
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
 });
@@ -143,10 +150,11 @@ test('a formula in a sentence wider than the panel scrolls by itself, and a shor
   await box.fill('Add them');
   await panel.getByRole('button', { name: 'Send' }).click();
 
-  await expect(panel.locator('.katex-html')).toHaveCount(3, { timeout: 15_000 });
+  const answer = panel.getByRole('group', { name: 'Answer' });
+  await expect(answer.locator('.katex-html')).toHaveCount(3, { timeout: 15_000 });
   const body = await panel.locator('.study-ai-body').evaluate((element) => [element.scrollWidth, element.clientWidth]);
   expect(body[0]).toBe(body[1]);
-  const layout = await panel.evaluate((element) => {
+  const layout = await answer.evaluate((element) => {
     const [short] = element.querySelectorAll('.formula-inline');
     const line = document.createRange();
     line.selectNodeContents(short!.parentElement!.firstChild!);
