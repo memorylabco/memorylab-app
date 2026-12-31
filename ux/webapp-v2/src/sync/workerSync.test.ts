@@ -460,6 +460,51 @@ describe('a request that is slow', () => {
   });
 });
 
+describe('a push so large that it may take over ten minutes', () => {
+  // Six megabytes, given eleven minutes.
+  const large = 'x'.repeat(6_000_000);
+
+  it('counts as failing once it is given up on, and still does after the next', async () => {
+    await open();
+    status = 'silent';
+    write('n1', large);
+    sync.sync();
+
+    await pass(11.5 * minute);
+    expect(failing()).toBe(true);
+    await pass(11.5 * minute);
+
+    expect(failing()).toBe(true);
+  });
+
+  it('does not count a sleep that cut it short', async () => {
+    await open();
+    status = 'silent';
+    write('n1', large);
+    sync.sync();
+    await pass(1000);
+    vi.setSystemTime(Date.now() + 60 * minute);
+    status = 'up';
+
+    sync.sync();
+    await pass(1000);
+
+    expect(failing()).toBe(false);
+    expect(server.get('n1')).toBeDefined();
+  });
+
+  it('is given up on after a minute while it waits for an ID token', async () => {
+    await open();
+    signIn = 'silent';
+    write('n1', large);
+    sync.sync();
+
+    await pass(minute + 1000);
+
+    expect(failing()).toBe(true);
+  });
+});
+
 describe('a sign-in that has expired', () => {
   it('counts as failing, and the edit is sent once the token is good again', async () => {
     await open();
