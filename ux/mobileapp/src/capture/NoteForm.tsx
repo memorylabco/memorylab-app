@@ -127,11 +127,13 @@ export function NoteForm({
         mode,
         suggested: {
           deckId: decks.some((option) => option.id === suggested.deckId) ? suggested.deckId : null,
-          tags: suggested.tags.filter((tag) => knownTags.includes(tag)),
+          tags: suggested.tags,
+          newTags: suggested.newTags,
         },
         note: draft,
         deckChosen,
         settled,
+        knownTags,
       })
     : undefined;
   const askedDeck = decks.find((option) => option.id === filing?.ask.deckId);

@@ -202,6 +202,7 @@ test('under Copilot, a pause asks about the suggested deck and each tag, and sav
   expect(suggestCalls()).toHaveLength(1);
   expect(suggestCalls()[0].body.capture).toEqual({
     noteId: expect.any(String),
+    suggestNewTags: true,
     title: 'Mitochondria',
     content: 'Mitochondria have two membranes.',
     decks: [

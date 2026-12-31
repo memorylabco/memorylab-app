@@ -49,7 +49,7 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
   const shown = online ? suggestions : undefined;
   const choices = decks && topics ? deckChoices(decks, topics) : [];
   const tags = tagsOf(note);
-  const filing = useFiling(userId, note, change, choices, shown, suggestions?.decided);
+  const filing = useFiling(userId, note, change, choices, knownTags, shown, suggestions?.decided);
   const askedDeck = choices.find((choice) => choice.id !== null && choice.id === filing.ask.deckId);
   const links = shown?.links;
   const hasSuggestions = (links?.related.length ?? 0) > 0;
@@ -169,6 +169,7 @@ function useFiling(
   note: ContentDocument | undefined,
   change: Change,
   choices: DeckChoice[],
+  knownTags: string[] | undefined,
   shown: PanelSuggestions | undefined,
   decided: PanelSuggestions['decided'],
 ) {
@@ -187,13 +188,14 @@ function useFiling(
   const tags = tagsOf(note);
   const suggestedDeck = choices.find((choice) => choice.id !== null && choice.id === shown?.deckId)?.id ?? null;
   const filing =
-    mode && note
+    mode && note && knownTags
       ? fileNewNote({
           mode,
-          suggested: { deckId: suggestedDeck, tags: shown?.tags ?? [] },
+          suggested: { deckId: suggestedDeck, tags: shown?.tags ?? [], newTags: shown?.newTags ?? [] },
           note: { deckId: typeof note.topicId === 'string' && note.topicId ? note.topicId : null, tags },
           deckChosen,
           settled,
+          knownTags,
         })
       : { apply: { tags: [] }, ask: { tags: [] } };
 
