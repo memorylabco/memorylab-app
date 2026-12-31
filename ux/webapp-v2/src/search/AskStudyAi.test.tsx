@@ -40,6 +40,12 @@ async function openSearch(user: User) {
   return search();
 }
 
+async function askFromSearch(user: User, query: string) {
+  await openSearch(user);
+  await user.keyboard(query);
+  await user.click(askRow(query));
+}
+
 describe('asking Study AI from the search', () => {
   it('ends the results with a row asking Study AI about the query, once one is typed', async () => {
     openWithNotes();
@@ -123,6 +129,54 @@ describe('asking Study AI from the search', () => {
     expect(opened).not.toHaveBeenCalled();
     expect(search()).toBeInTheDocument();
     expect(asked()).toEqual([]);
+  });
+
+  it('sends nothing when Study AI is closed while an earlier question is still starting', async () => {
+    const { hold } = openWithNotes();
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const release = hold();
+    await ask(user, 'First');
+    await askFromSearch(user, 'Second');
+
+    await user.click(within(panel()).getByRole('button', { name: 'Close Study AI' }));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(asked()).toEqual([]);
+  });
+
+  it('sends nothing when another thread is started while an earlier question is still starting', async () => {
+    const { hold } = openWithNotes();
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const release = hold();
+    await ask(user, 'First');
+    await askFromSearch(user, 'Second');
+
+    await user.click(within(panel()).getByRole('button', { name: 'Start a new thread' }));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(asked()).toEqual([]);
+  });
+
+  it('asks only the later of two questions from the search made while an earlier one is still starting', async () => {
+    const { hold } = openWithNotes();
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const release = hold();
+    await ask(user, 'First');
+    await askFromSearch(user, 'Second');
+    await askFromSearch(user, 'Third');
+
+    ai.reply(STREAM, streamReply({ content: 'Answering the third.' }));
+    release();
+
+    expect(await within(panel()).findByText('Answering the third.')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(asked()).toHaveLength(1);
+    expect(lastSent().body.messages.at(-1)!.content).toMatch(/^Third/);
   });
 
   it('says offline that Study AI needs a connection, and sends nothing when the row is chosen', async () => {
