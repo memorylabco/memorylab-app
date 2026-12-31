@@ -121,3 +121,43 @@ export function markdownTable(rows: string[][]): string {
   const [header = [], ...body] = rows;
   return [line(header), `| ${Array.from({ length: width }, () => '---').join(' | ')} |`, ...body.map(line)].join('\n');
 }
+
+/**
+ * A table's or a definition's markdown as the editor keeps it. TipTap's reader of a numbered list strips two spaces
+ * from the lines of an item's blocks, which leaves those after a block's first line indented by the rest.
+ */
+export function markdownSourceText(raw: string): string {
+  const [first = '', ...rest] = raw.replace(/\n+$/, '').split('\n');
+  const indent = Math.min(...rest.filter((line) => line.trim()).map((line) => line.length - line.trimStart().length));
+  if (/^\s/.test(first) || !Number.isFinite(indent) || indent === 0) return [first, ...rest].join('\n');
+  return [first, ...rest.map((line) => line.slice(Math.min(indent, line.length - line.trimStart().length)))].join('\n');
+}
+
+const TABLE = /^[^\n]*\|[^\n]*\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*(?:\n|$)/;
+
+const paragraphText = (node: NoteNode | undefined) => {
+  const [only, ...more] = node?.type === 'paragraph' ? (node.content ?? []) : [];
+  return only?.type === 'text' && !more.length ? only.text : undefined;
+};
+
+/** A list item as the editor's schema holds one: opening with a paragraph, an empty one where it opens with a block. */
+export function withParagraphFirst(item: NoteNode): NoteNode {
+  const content = item.content ?? [];
+  if (content[0]?.type !== 'paragraph') return { ...item, content: [{ type: 'paragraph' }, ...content] };
+  // TipTap's reader of a numbered list reads a table written on an item's first line as the item's text: TipTap 3.13's
+  // as a paragraph of its first line and one of the rest.
+  for (const lines of [1, 2]) {
+    const texts = content.slice(0, lines).map(paragraphText);
+    const text = texts.length === lines && texts.every((line) => line !== undefined) ? texts.join('\n') : '';
+    if (!TABLE.test(text)) continue;
+    const table: NoteNode = { type: 'markdownSource', content: [{ type: 'text', text: markdownSourceText(text) }] };
+    return { ...item, content: [{ type: 'paragraph' }, table, ...content.slice(lines)] };
+  }
+  return item;
+}
+
+/** A list as the editor's schema holds one, with each of its items opening with a paragraph. */
+export const withItemsOpeningWithParagraphs = (list: NoteNode): NoteNode => ({
+  ...list,
+  content: list.content?.map((item) => (item.type === 'listItem' ? withParagraphFirst(item) : item)),
+});

@@ -1,6 +1,7 @@
-import { markdownTable } from '@memorylab/core';
+import { markdownSourceText, markdownTable } from '@memorylab/core';
 import { Extension, Mark, Node, type MarkdownParseHelpers, type MarkdownToken } from '@tiptap/core';
-import { Fragment, type Schema } from '@tiptap/pm/model';
+import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
+import { Plugin } from '@tiptap/pm/state';
 
 // The note editor has no inline code or HTML, so a code span, a tag or an entity in a note is text, as v1 reads it.
 
@@ -63,7 +64,7 @@ export const ImageAsText = Extension.create({
 });
 
 const asSource = (token: MarkdownToken, helpers: MarkdownParseHelpers) =>
-  helpers.createNode('markdownSource', {}, [helpers.createTextNode((token.raw ?? '').replace(/\n+$/, ''))]);
+  helpers.createNode('markdownSource', {}, [helpers.createTextNode(markdownSourceText(token.raw ?? ''))]);
 
 const tableContent = (table: HTMLElement, schema: Schema) => {
   const rows = Array.from(table.querySelectorAll('tr'), (row) =>
@@ -88,6 +89,18 @@ export const MarkdownSource = Node.create({
     { tag: 'table', getContent: (table, schema) => tableContent(table as HTMLElement, schema) },
   ],
   renderHTML: () => ['p', { 'data-markdown-source': '' }, 0],
+  // A table pasted at either end of what is pasted stays a block of its own, not joined to the text around it.
+  addProseMirrorPlugins: () => [
+    new Plugin({
+      props: {
+        transformPasted: (slice) => {
+          const isSource = (node: ProseMirrorNode | null) => node?.type.name === 'markdownSource';
+          const { content } = slice;
+          return new Slice(content, isSource(content.firstChild) ? 0 : slice.openStart, isSource(content.lastChild) ? 0 : slice.openEnd);
+        },
+      },
+    }),
+  ],
   markdownTokenName: 'table',
   parseMarkdown: asSource,
   renderMarkdown: (node, helpers) => helpers.renderChildren(node.content ?? []),

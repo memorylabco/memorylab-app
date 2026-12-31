@@ -1,4 +1,4 @@
-import { writeNoteMarkdown } from '@memorylab/core';
+import { withItemsOpeningWithParagraphs, withParagraphFirst, writeNoteMarkdown } from '@memorylab/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Bold } from '@tiptap/extension-bold';
 import { CodeBlock } from '@tiptap/extension-code-block';
@@ -27,8 +27,13 @@ const FencedCodeBlock = CodeBlock.extend({
   },
 });
 
-// TipTap's list item numbers itself from 1, whatever the list's start.
+// TipTap's list item numbers itself from 1, whatever the list's start. TipTap reads a numbered list's items itself,
+// without the list item's reader.
 const NumberedFromItsStart = OrderedList.extend({
+  parseMarkdown: (token, helpers) => {
+    const parsed = OrderedList.config.parseMarkdown(token, helpers);
+    return parsed && !Array.isArray(parsed) ? withItemsOpeningWithParagraphs(parsed) : parsed;
+  },
   renderMarkdown: (node, helpers) => {
     const start = node.attrs?.start ?? 1;
     return (node.content ?? [])
@@ -42,13 +47,15 @@ const withoutPasteRules = { addPasteRules: () => [] };
 
 const TASK_BOX = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+(\[[ xX]\] )/;
 
-// The editor has no task lists, so a task's box is text at the start of its item.
+// The editor has no task lists, so a task's box is text at the start of its item, in a paragraph of its own where
+// the item opens with another block.
 function withCheckboxAsText(token) {
   const [first, ...rest] = token.tokens ?? [];
   const [, box] = (token.task && TASK_BOX.exec(token.raw ?? '')) || [];
-  if (!box || !first) return token;
+  if (!box) return token;
   const text = { type: 'text', raw: box, text: box };
-  return { ...token, tokens: [{ ...first, tokens: [text, ...(first.tokens ?? [])] }, ...rest] };
+  if (first?.type === 'paragraph') return { ...token, tokens: [{ ...first, tokens: [text, ...(first.tokens ?? [])] }, ...rest] };
+  return { ...token, tokens: [{ type: 'paragraph', raw: box, tokens: [text] }, ...(first ? [first] : []), ...rest] };
 }
 
 // Marked 15 reads each paragraph of an item with blank lines in it as bare text, which TipTap 3.13 puts in the item as it is.
@@ -58,10 +65,7 @@ const withTextAsParagraphs = (token) => ({
 });
 
 // A list item opens with a paragraph, so an item that opens with a code block or a table opens with an empty one.
-const withParagraphFirst = (parsed) =>
-  !parsed || Array.isArray(parsed) || parsed.content?.[0]?.type === 'paragraph'
-    ? parsed
-    : { ...parsed, content: [{ type: 'paragraph' }, ...(parsed.content ?? [])] };
+const opensWithParagraph = (parsed) => (parsed && !Array.isArray(parsed) ? withParagraphFirst(parsed) : parsed);
 
 // TipTap lifts an image alone in its paragraph out of it, for an image node this editor doesn't have.
 const NoteParagraph = Paragraph.extend({
@@ -73,7 +77,7 @@ const NoteParagraph = Paragraph.extend({
 
 const NoteListItem = ListItem.extend({
   parseMarkdown: (token, helpers) =>
-    withParagraphFirst(ListItem.config.parseMarkdown(withCheckboxAsText(withTextAsParagraphs(token)), helpers)),
+    opensWithParagraph(ListItem.config.parseMarkdown(withCheckboxAsText(withTextAsParagraphs(token)), helpers)),
   renderMarkdown: (node, helpers, context) => {
     // Marked reads a marker with a space and nothing after it as text.
     const marker = context.parentType === 'orderedList' ? `${context.index + 1}.` : '-';
@@ -83,9 +87,12 @@ const NoteListItem = ListItem.extend({
     for (const child of rest) {
       const written = helpers.renderChildren([child]);
       if (!written) continue;
-      // A paragraph after a blank line stays a paragraph of its own.
-      if (child.type === 'paragraph') output.push('');
-      output.push(...written.split('\n').map((line) => (line ? helpers.indent(line) : line)));
+      // A table or a definition is indented the marker's width, or markdown reads it as the item's text.
+      const source = child.type === 'markdownSource';
+      const indent = (line) => (source ? `${' '.repeat(marker.length + 1)}${line}` : helpers.indent(line));
+      // A paragraph after a blank line stays a paragraph of its own, but a blank line after the marker alone ends the item.
+      if (child.type === 'paragraph' || (source && opening)) output.push('');
+      output.push(...written.split('\n').map((line) => (line ? indent(line) : line)));
     }
     return output.join('\n');
   },
@@ -93,9 +100,12 @@ const NoteListItem = ListItem.extend({
 
 // Where markdown would end a link's address early, it is written between angle brackets.
 const linkDestination = (href) => {
-  const opened = (href.match(/\(/g) ?? []).length;
-  const closed = (href.match(/\)/g) ?? []).length;
-  return /[\s<>]/.test(href) || opened !== closed ? `<${href.replace(/</g, '%3C').replace(/>/g, '%3E')}>` : href;
+  let depth = 0;
+  for (const character of href) {
+    if (character === '(') depth += 1;
+    else if (character === ')' && --depth < 0) break;
+  }
+  return /[\s<>]/.test(href) || depth !== 0 ? `<${href.replace(/</g, '%3C').replace(/>/g, '%3E')}>` : href;
 };
 
 const NoteLinkMark = Link.extend({

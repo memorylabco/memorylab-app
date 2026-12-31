@@ -1,6 +1,7 @@
-import { markdownTable } from '@memorylab/core';
+import { markdownSourceText, markdownTable } from '@memorylab/core';
 import { Extension, Node } from '@tiptap/core';
-import { Fragment } from '@tiptap/pm/model';
+import { Fragment, Slice } from '@tiptap/pm/model';
+import { Plugin } from '@tiptap/pm/state';
 import { restoreNoteLinks } from './custom';
 
 const asText = (token, helpers) => helpers.createTextNode(restoreNoteLinks(token.raw));
@@ -13,7 +14,7 @@ export const ImageAsText = Extension.create({
 });
 
 const asSource = (token, helpers) =>
-  helpers.createNode('markdownSource', {}, [helpers.createTextNode(restoreNoteLinks(token.raw).replace(/\n+$/, ''))]);
+  helpers.createNode('markdownSource', {}, [helpers.createTextNode(markdownSourceText(restoreNoteLinks(token.raw)))]);
 
 const tableContent = (table, schema) => {
   const rows = Array.from(table.querySelectorAll('tr'), (row) =>
@@ -38,6 +39,18 @@ export const MarkdownSource = Node.create({
     { tag: 'table', getContent: (table, schema) => tableContent(table, schema) },
   ],
   renderHTML: () => ['p', { 'data-markdown-source': '' }, 0],
+  // A table pasted at either end of what is pasted stays a block of its own, not joined to the text around it.
+  addProseMirrorPlugins: () => [
+    new Plugin({
+      props: {
+        transformPasted: (slice) => {
+          const isSource = (node) => node?.type.name === 'markdownSource';
+          const { content } = slice;
+          return new Slice(content, isSource(content.firstChild) ? 0 : slice.openStart, isSource(content.lastChild) ? 0 : slice.openEnd);
+        },
+      },
+    }),
+  ],
   markdownTokenName: 'table',
   parseMarkdown: asSource,
   renderMarkdown: (node, helpers) => (node.content ? helpers.renderChildren(node.content) : ''),

@@ -23,10 +23,14 @@ const syntax = readdirSync(syntaxFixtures)
 const reader = new Marked({
   async: false,
   gfm: true,
-  // The editor doesn't keep whether a list has blank lines between its items.
+  // The editor doesn't keep whether a list has blank lines between its items, which decides where marked puts a box.
   walkTokens: (token) => {
-    if (token.type !== 'list_item') return;
-    for (const child of token.tokens ?? []) if (child.type === 'text') child.type = 'paragraph';
+    if (token.type !== 'list_item' || !token.tokens) return;
+    for (const child of token.tokens) if (child.type === 'text') child.type = 'paragraph';
+    const [box, first] = token.tokens;
+    if (box?.type !== 'checkbox' || first?.type !== 'paragraph') return;
+    first.tokens = [box, ...(first.tokens ?? [])];
+    token.tokens.shift();
   },
 });
 const html = (markdown: string) => reader.parse(markdown) as string;
