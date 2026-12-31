@@ -714,6 +714,54 @@ test.describe('a database a later release has opened', () => {
     await expect(body(page)).toHaveText('Kept nowhere');
   });
 
+  test('saves after the reload what was made more than an hour before it', async ({ site, built }) => {
+    const { page } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    const second = await openLater(site, later);
+    site.deploy(before);
+    await second.close();
+    await comeBackTo(page);
+    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'New deck' }).click();
+    await page.getByRole('dialog').getByRole('textbox').first().fill('Latin');
+    await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
+    site.deploy(later);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    const reload = page.getByRole('button', { name: 'Reload' });
+    await expect(reload).toBeVisible({ timeout: 15_000 });
+
+    await page.evaluate(() => {
+      for (const key of Object.keys(sessionStorage).filter((name) => name.endsWith('unsent-writes'))) {
+        const writes = JSON.parse(sessionStorage.getItem(key)!) as { sentAt: number }[];
+        sessionStorage.setItem(key, JSON.stringify(writes.map((write) => ({ ...write, sentAt: write.sentAt - 5 * 60 * 60 * 1000 }))));
+      }
+    });
+    await reload.click();
+
+    await expect(deckNames(page).filter({ hasText: 'Latin' })).toHaveCount(1, { timeout: 15_000 });
+  });
+
+  test('leaves the email typed on a signed-out tab in its box', async ({ site, built }) => {
+    const { origin, page, context } = site;
+    const [before, later] = [await built(production.mode), await built(production.mode, true)];
+    await page.goto(`${origin}/login`);
+    const email = page.getByRole('textbox', { name: 'Email' });
+    await email.fill('alex@example.com');
+    site.deploy(later);
+    const second = await context.newPage();
+    await second.goto(`${origin}/login`);
+    await expect(second.getByRole('textbox', { name: 'Email' })).toBeVisible({ timeout: 15_000 });
+    // A read, so the later release has the database open and changed.
+    await second.waitForTimeout(1000);
+    site.deploy(before);
+    await second.close();
+
+    await comeBackTo(page);
+
+    await expect(updated(page)).toBeVisible({ timeout: 30_000 });
+    await expect(email).toHaveValue('alex@example.com');
+  });
+
   test('is left unopened by the release before, which says so, and opens in the later one with its notes', async ({ site, built }) => {
     const { origin, page } = site;
     const [before, later] = [await built(production.mode), await built(production.mode, true)];
