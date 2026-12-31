@@ -175,7 +175,9 @@ const openers: Record<string, Opener> = {
     reach: async (tab) => {
       await button(tab, 'New deck').click();
       await tab.page.getByRole('combobox', { name: 'Topic' }).click();
-      await tab.page.getByRole('option', { name: 'New topic' }).hover();
+      await expect(tab.page.getByRole('option', { name: 'No topic' })).toBeFocused();
+      await tab.page.keyboard.press('End');
+      await expect(tab.page.getByRole('option', { name: 'New topic' })).toBeFocused();
     },
     open: (tab) => tab.page.keyboard.press('Enter'),
     into: (tab) => field(tab, 'New topic name'),
@@ -283,8 +285,9 @@ const openers: Record<string, Opener> = {
       await button(tab, 'Open Study AI').click();
       await field(tab, 'Ask Study AI').fill('Add spindles');
       await field(tab, 'Ask Study AI').press('Enter');
+      await expect(button(tab, 'Edit')).toBeEnabled({ timeout: 15_000 });
     },
-    open: (tab) => press(studyAi(tab).getByRole('group', { name: '1 change to review' }).getByRole('button', { name: 'Edit' })),
+    open: (tab) => press(button(tab, 'Edit')),
     into: (tab) => studyAi(tab).getByRole('textbox', { name: 'Title' }),
   },
   'the next question of a quiz': {

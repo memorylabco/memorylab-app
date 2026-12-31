@@ -14,6 +14,7 @@ import { routes } from '../routes';
 import { StorageProvider } from '../storage/StorageProvider';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { testAuthServices } from '../test/renderApp';
+import { studyAiLoaded } from '../test/studyAiLoaded';
 import { testStorage } from '../test/testStorage';
 import { typedText } from '../update/typedText';
 
@@ -812,7 +813,7 @@ describe('a whole quiz', () => {
     await waitFor(() => expect(documentsToPush(db, userId).map((doc) => doc.contentType)).toEqual(['thread']));
     await user.click(within(quiz()).getByRole('button', { name: 'Ask why in Study AI' }));
 
-    await screen.findByRole('textbox', { name: 'Ask Study AI' });
+    await studyAiLoaded();
     const panel = screen.getByRole('complementary', { name: 'Study AI' });
     expect(await within(panel).findByRole('button', { name: /Cell Biology quiz/ })).toBeInTheDocument();
     const log = await within(panel).findByRole('log', { name: 'Conversation' });
@@ -872,7 +873,8 @@ describe('a quiz is never offered unasked', () => {
 
 async function openStudyAi(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
-  const box = await screen.findByRole('textbox', { name: 'Ask Study AI' });
+  await studyAiLoaded();
+  const box = screen.getByRole('textbox', { name: 'Ask Study AI' });
   // The agent loads when the panel first opens.
   await waitFor(() => expect(box).toBeEnabled(), { timeout: 15_000 });
   return screen.getByRole('complementary', { name: 'Study AI' });
