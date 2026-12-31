@@ -1,10 +1,10 @@
-import { isRevising, type ContentDocument } from '@memorylab/core';
-
-import { localDays, shortDate } from '../../decks/deckRows';
+import type { ContentDocument } from './contentDocument';
+import { localDays, shortDate } from './days';
+import { isRevising } from './revising';
 
 const withinDays = 30;
 
-/** When a stored note next comes up for revision, said beside its cards, or nothing for one taken out of revision. */
+/** When a stored note next comes up for revision, or nothing for one taken out of revision. */
 export function nextReview(note: ContentDocument, today: Date, deckArchived: boolean): string | undefined {
   if (note.isArchived === true) return 'Not in revision while archived';
   if (!isRevising(note)) return undefined;
