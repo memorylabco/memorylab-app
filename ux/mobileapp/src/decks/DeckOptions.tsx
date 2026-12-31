@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Choices, type Choice } from '@/components/Choices';
 import { ArchiveIcon, ChevronIcon, FolderIcon, PencilIcon, TrashIcon } from '@/components/icons';
 import { stacked, useLargeText } from '@/components/largeText';
+import { sayArchived } from '@/components/Message';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { useWrite } from '@/storage/useContent';
@@ -46,6 +47,7 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
   };
   const toggleArchive = () => {
     write(archiveDeck(deck.id, !archived));
+    if (!archived) sayArchived(title, () => write(archiveDeck(deck.id, false)), 'It won’t come up in revision.');
     onClose();
   };
   const remove = (itsNotes: DeckNotes) => {
