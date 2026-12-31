@@ -12,7 +12,7 @@ import { ImagesLeftOut } from '../editor/imagesLeftOut';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
-import { changeTable } from '../editor/table';
+import { changeTable, insertTable } from '../editor/table';
 import type { TableCommand } from '../editor/tableTools';
 import { useOnline } from '../frame/frameData';
 import { useScreenTitle } from '../frame/screenTitle';
@@ -378,7 +378,26 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
       {tool('Bulleted list', active.bulletList, command((chain) => chain.toggleBulletList()), <BulletListIcon />)}
       {tool('Numbered list', active.orderedList, command((chain) => chain.toggleOrderedList()), <NumberedListIcon />)}
       {tool('Code', active.codeBlock, command((chain) => chain.toggleCodeBlock()), <CodeIcon />)}
-      {active.table && <TableTool editor={editor} disabled={disabled} />}
+      {active.table ? (
+        <TableTool editor={editor} disabled={disabled} />
+      ) : (
+        // A page has no tables of its own.
+        editor.schema.nodes.table && (
+          <button
+            type="button"
+            className="note-tool"
+            aria-label="Insert table"
+            title="Insert table"
+            disabled={disabled}
+            onClick={() => {
+              focusNow(editor).run();
+              insertTable(editor);
+            }}
+          >
+            <TableIcon />
+          </button>
+        )
+      )}
       {onLinkNote && (
         <>
           <span className="note-toolbar-divider" aria-hidden="true" />

@@ -288,6 +288,7 @@ describe('a new table', () => {
   it('is taken back by one Undo', async () => {
     const editor = await opened('Rome.');
     insertTable(editor);
+    expect(editor.getMarkdown()).toContain(empty);
     press(editor, 'z', { ctrlKey: true });
 
     expect(editor.getMarkdown()).toBe('Rome.');
