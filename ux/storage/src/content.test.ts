@@ -365,6 +365,78 @@ test('search finds notes by title or by text inside their markdown content, igno
   expect(ids(searchNotes(db, alice, '**krebs**'))).toEqual(['by-content']);
 });
 
+const inOrder = (docs: { id: string }[]) => docs.map((doc) => doc.id);
+
+test('search finds the notes that hold every word typed, in any order, wherever in the note each one is', () => {
+  note(alice, 'title', { title: 'Working memory' });
+  note(alice, 'content', { title: 'Recall', content: 'Memory fades.\n\nKeep working at it.' });
+  note(alice, 'across', { title: 'Memory', content: 'Still working.' });
+  note(alice, 'with-card', { title: 'Memory', flashcard: { front: 'What is it?', back: 'A working store' } });
+  note(alice, 'one-word', { title: 'Working hours' });
+  note(alice, 'neither', { title: 'Sleep' });
+
+  expect(ids(searchNotes(db, alice, 'memory  working'))).toEqual(['across', 'content', 'title', 'with-card']);
+});
+
+test('search puts the notes holding the exact text first, titles before text, then those with more of the words in their title', () => {
+  const at = (minute: number) => vi.setSystemTime(new Date(Date.UTC(2026, 2, 1, 9, minute)));
+  at(1);
+  note(alice, 'exact-title', { title: 'Working memory' });
+  at(2);
+  note(alice, 'exact-text', { title: 'Baddeley', content: 'His model of working memory.' });
+  at(3);
+  note(alice, 'title-words', { title: 'Memory, working and long-term' });
+  at(4);
+  note(alice, 'half-title', { title: 'Memory', content: 'Working on it.' });
+  at(5);
+  note(alice, 'text-words-older', { title: 'Older', content: 'Memory that is working.' });
+  at(6);
+  note(alice, 'text-words', { title: 'Newer', content: 'Memory that is working.' });
+
+  expect(inOrder(searchNotes(db, alice, 'working memory'))).toEqual([
+    'exact-title',
+    'exact-text',
+    'title-words',
+    'half-title',
+    'text-words',
+    'text-words-older',
+  ]);
+});
+
+test('search finds either apostrophe by the other', () => {
+  note(alice, 'straight', { title: "The cell's wall" });
+  note(alice, 'curly', { title: 'Walls', content: 'A cell’s outer layer.' });
+  note(alice, 'none', { title: 'Cells' });
+
+  expect(ids(searchNotes(db, alice, 'cell’s'))).toEqual(['curly', 'straight']);
+  expect(ids(searchNotes(db, alice, "cell's"))).toEqual(['curly', 'straight']);
+  expect(ids(searchNotes(db, alice, "layer cell's"))).toEqual(['curly']);
+});
+
+test('search takes a whole page pasted into it', () => {
+  const pasted = Array.from({ length: 5000 }, (_, i) => `word${i}`).join(' ');
+  note(alice, 'whole', { content: pasted });
+  note(alice, 'part', { content: 'word1 word2' });
+
+  expect(ids(searchNotes(db, alice, pasted))).toEqual(['whole']);
+});
+
+test('search finds the cards and decks that hold every word typed, the exact text first', () => {
+  note(alice, 'words', { title: 'n', flashcard: { front: 'Which membrane folds?', back: 'The inner one' } });
+  note(alice, 'exact', { title: 'n', cloze: { text: 'The {{cristae}} fold the inner membrane' } });
+  note(alice, 'split', { title: 'n', flashcard: { front: 'membrane', back: '' }, cloze: { text: '{{inner}}' } });
+  createDocument(db, { id: 'd-words', userId: alice, contentType: 'deck', title: 'Biology of the cell' });
+  createDocument(db, { id: 'd-exact', userId: alice, contentType: 'deck', title: 'Cell biology' });
+  createDocument(db, { id: 'd-one', userId: alice, contentType: 'deck', title: 'Cells' });
+
+  expect(searchCards(db, alice, 'inner membrane').map((match) => [match.note.id, match.card])).toEqual([
+    ['exact', 'cloze'],
+    ['words', 'flashcard'],
+  ]);
+  expect(ids(searchNotes(db, alice, 'inner membrane'))).toEqual(['split']);
+  expect(inOrder(searchDecks(db, alice, 'cell biology'))).toEqual(['d-exact', 'd-words']);
+});
+
 test('search treats % and _ as plain characters', () => {
   note(alice, 'percent', { title: '100% sure' });
   note(alice, 'plain', { title: '100 sure' });

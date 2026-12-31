@@ -141,6 +141,18 @@ describe('search', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
+  test('finds the notes that hold every word typed, in any order, with either apostrophe', async () => {
+    await seed(note('baddeley', 'Baddeley’s model', { content: 'Four parts of working memory.' }));
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('mitochondria cellular');
+    expect(await screen.findByText('Notes · 1')).toBeVisible();
+    expect(result('Cellular respiration')).toBeVisible();
+
+    await search("memory baddeley's");
+    expect(result('Baddeley’s model')).toBeVisible();
+  });
+
   test('ignores case', async () => {
     await renderRouter('./src/app', { initialUrl: '/search' });
 

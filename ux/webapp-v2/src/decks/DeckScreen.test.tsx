@@ -196,6 +196,18 @@ describe('a deck', () => {
     expect(screen.getByText('Showing 2 of 3 notes')).toBeInTheDocument();
   });
 
+  it('searches for every word typed, in any order', async () => {
+    const user = userEvent.setup();
+    home.note('a', { title: 'Mitochondria', content: 'Powerhouse', topicId: 'cells' });
+    home.note('b', { title: 'Ribosomes', content: 'Make proteins', topicId: 'cells' });
+    await openDeck('cells');
+    await waitFor(() => expect(rows()).toHaveLength(2));
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search this deck' }), 'proteins ribosomes');
+
+    await waitFor(() => expect(shownNotes()).toEqual(['Ribosomes']));
+  });
+
   it('says when a search could not run, and shows no notes for it', async () => {
     const user = userEvent.setup();
     home.note('a', { title: 'Mitochondria', topicId: 'cells' });

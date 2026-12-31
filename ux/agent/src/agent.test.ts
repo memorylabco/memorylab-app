@@ -121,6 +121,17 @@ describe('searchNotes', () => {
     expect(found[0]).not.toHaveProperty('content');
   });
 
+  it('finds notes holding every word of the query, in any order, those with the exact text first', async () => {
+    seedNote({ title: 'Recall', content: 'Memory that is still working' });
+    seedNote({ title: 'Memory, working and long-term' });
+    seedNote({ title: 'Baddeley', content: 'A model of working memory' });
+    seedNote({ title: 'Working hours' });
+
+    const found = JSON.parse(await invoke('search_notes', { query: 'working memory' }));
+
+    expect(found.map((n: { title: string }) => n.title)).toEqual(['Baddeley', 'Memory, working and long-term', 'Recall']);
+  });
+
   it('searches archived notes instead when asked', async () => {
     seedNote({ title: 'Kept' });
     const archived = seedNote({ title: 'Archived', isArchived: true });
