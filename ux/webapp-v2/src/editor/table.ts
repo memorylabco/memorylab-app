@@ -2,6 +2,7 @@ import { canDrawTable, markdownSourceText, tableGrid, writeTable, type PastedTab
 import { Extension, Node, type Editor, type JSONContent, type MarkdownToken } from '@tiptap/core';
 import { DOMParser, Fragment, Slice, type Node as ProseMirrorNode, type ResolvedPos, type Schema } from '@tiptap/pm/model';
 import { Plugin, TextSelection, type EditorState } from '@tiptap/pm/state';
+import type { CellSelection } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
 
 import type { TableCommand } from './tableTools';
@@ -149,9 +150,12 @@ function goDown(view: EditorView): boolean {
 // Selects the text of the next cell or the one before, after the last one in a new row. Tab leaves the note from
 // anywhere but a table.
 function goAlong(view: EditorView, by: 1 | -1): boolean {
-  const at = placeNow(view);
+  let at = placeNow(view);
   if (!at) return false;
-  const { tr, schema } = view.state;
+  const { doc, schema, selection, tr } = view.state;
+  // Of cells selected by dragging, either way, it goes on from the later end.
+  const { $anchorCell, $headCell } = selection as Partial<CellSelection>;
+  if ($anchorCell && $headCell) at = cellAt(doc.resolve(Math.max($anchorCell.pos, $headCell.pos) + 1)) ?? at;
   const columns = at.table.child(at.row).childCount;
   let [row, column] = [at.row, at.column + by];
   if (column < 0) [row, column] = [row - 1, row > 0 ? at.table.child(row - 1).childCount - 1 : 0];
