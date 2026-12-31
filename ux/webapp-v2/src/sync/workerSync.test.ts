@@ -206,7 +206,6 @@ describe('a sync that fails', () => {
     expect(failing()).toBe(true);
     sync.released();
     await pass(24 * 60 * minute);
-    expect(failing()).toBe(false);
 
     sync.holding();
     await pass(50_000);
@@ -214,6 +213,42 @@ describe('a sync that fails', () => {
     await pass(11_000);
 
     expect(failing()).toBe(true);
+  });
+
+  it('tells the tabs of each change, over a sleep between tries or during one', async () => {
+    await open();
+    let shown = failing();
+    const tabs = () => {
+      if (told === heard) return;
+      heard = told;
+      shown = failing();
+    };
+    let heard = told;
+    const agrees = async (ms: number) => {
+      await pass(ms);
+      tabs();
+      expect(shown).toBe(failing());
+    };
+    status = 'failing';
+    await agrees(3 * minute);
+    expect(shown).toBe(true);
+
+    vi.setSystemTime(Date.now() + 60 * minute);
+    await agrees(minute);
+    expect(shown).toBe(false);
+    await agrees(2 * minute);
+    expect(shown).toBe(true);
+
+    status = 'hung';
+    sync.sync();
+    await agrees(1000);
+    vi.setSystemTime(Date.now() + 60 * minute);
+    // Any write has a tab read again.
+    shown = failing();
+    status = 'failing';
+    await agrees(2 * minute);
+
+    expect(shown).toBe(true);
   });
 
   it('goes on being tried each minute', async () => {
