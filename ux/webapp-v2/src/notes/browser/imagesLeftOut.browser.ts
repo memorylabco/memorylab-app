@@ -62,3 +62,33 @@ test('a pasted image file says notes cannot hold images, once', async ({ tabs })
   await tab.page.waitForTimeout(300);
   await expect(tab.page.getByText('Notes can’t hold images.', { exact: true })).toHaveCount(1);
 });
+
+test('a paste after a drop of images says nothing when it holds no image', async ({ tabs }) => {
+  const tab = await dropOnNote(tabs, { html: '<p>drop<img src="https://example.com/x.png"></p>' });
+  await expect(tab.page.getByText('Notes can’t hold images, so only the text was pasted.')).toHaveCount(1);
+
+  await tab.page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'hello');
+    document.querySelector('.ProseMirror')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+
+  await expect(tab.page.getByRole('textbox', { name: 'Note' })).toContainText('hello');
+  await tab.page.waitForTimeout(300);
+  await expect(tab.page.getByText('Notes can’t hold images, so only the text was pasted.')).toHaveCount(1);
+});
+
+test('a pasted image file with its address puts in the address, and says only the text went in', async ({ tabs }) => {
+  const tab = await openNote(tabs);
+  await tab.page.getByRole('textbox', { name: 'Note' }).click();
+
+  await tab.page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['png'], 'map.png', { type: 'image/png' }));
+    data.setData('text/uri-list', 'https://example.com/x.png');
+    document.querySelector('.ProseMirror')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+
+  await expect(tab.page.getByText('Notes can’t hold images, so only the text was pasted.')).toBeVisible();
+  await expect(tab.page.getByRole('textbox', { name: 'Note' })).toContainText('https://example.com/x.png');
+});
