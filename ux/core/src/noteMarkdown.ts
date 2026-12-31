@@ -21,8 +21,9 @@ const ALL_PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]/g;
 const INLINE_MARKUP = /[\\`*_[\]~<]/g;
 const LINE_START_MARKUP = /^(?:[#>+\-=]|\d{1,9}(?=[.)]))/;
 
-// How hard a block's typed text is escaped: not at all, where markdown would read it as markup, or every punctuation mark.
-type Escaping = 0 | 1 | 2;
+// How hard a block's typed text is escaped: not at all, only the brackets in a link's text, where markdown would read it
+// as markup, or every punctuation mark.
+type Escaping = 0 | 1 | 2 | 3;
 
 const hasMark = (node: NoteNode, type: string) => node.marks?.some((mark) => mark.type === type) ?? false;
 
@@ -33,7 +34,8 @@ function escapeText(node: NoteNode, escaping: Escaping, atLineStart: boolean, co
     return { ...node, text: text.replace(ALL_PUNCTUATION, '\\$&'), marks: node.marks?.filter((mark) => mark.type !== 'escapedCharacter') };
   }
   if (escaping === 0) return node;
-  if (escaping === 2) return { ...node, text: text.replace(ALL_PUNCTUATION, '\\$&') };
+  if (escaping === 1) return hasMark(node, 'link') ? { ...node, text: text.replace(/[[\]]/g, '\\$&') } : node;
+  if (escaping === 3) return { ...node, text: text.replace(ALL_PUNCTUATION, '\\$&') };
   const inline = text.replace(INLINE_MARKUP, '\\$&');
   return { ...node, text: atLineStart ? inline.replace(LINE_START_MARKUP, (start) => (/\d/.test(start) ? `${start}\\` : `\\${start}`)) : inline };
 }
@@ -53,11 +55,15 @@ function escapeBlocks(node: NoteNode, escaping: Map<NoteNode, Escaping>, codec: 
 
 type Block = { node: NoteNode; key: string };
 
+// Of a link pasted from a page, markdown keeps only where it goes and its title.
+const attributesOf = ({ type, attrs = {} }: { type: string; attrs?: Record<string, unknown> }) =>
+  type === 'link' ? [attrs.href, attrs.title ?? null] : attrs;
+
 const markKey = (marks: NoteNode['marks']) =>
   JSON.stringify(
     (marks ?? [])
       .filter((mark) => mark.type !== 'escapedCharacter')
-      .map((mark) => [mark.type, mark.attrs ?? {}])
+      .map((mark) => [mark.type, attributesOf(mark)])
       .sort(([a], [b]) => String(a).localeCompare(String(b))),
   );
 
@@ -107,7 +113,7 @@ export function writeNoteMarkdown(shown: NoteNode, codec: NoteMarkdownCodec): st
     const misread = wanted
       .filter(({ key }, index) => read[index]?.key !== key || (splitLast && index === wanted.length - 1))
       .map(({ node }) => node);
-    const raised = misread.filter((node) => (escaping.get(node) ?? 0) < 2);
+    const raised = misread.filter((node) => (escaping.get(node) ?? 0) < 3);
     if (raised.length === 0) return markdown;
     for (const node of raised) escaping.set(node, ((escaping.get(node) ?? 0) + 1) as Escaping);
   }

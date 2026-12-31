@@ -1,0 +1,51 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { Editor, type Extensions } from '@tiptap/core';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { pageExtensions } from '../pages/pageExtensions';
+import { noteExtensions } from './noteMarkdown';
+
+// What a person copies from the web, Word and Google Docs, which v2 and the phone are both tested against.
+const cases: { name: string; html: string; saved: string }[] = JSON.parse(
+  readFileSync(resolve(__dirname, '../../../core/fixtures/pasted-text/cases.json'), 'utf8'),
+);
+
+const editors: Editor[] = [];
+
+afterEach(() => {
+  editors.splice(0).forEach((editor) => editor.destroy());
+});
+
+function pastedInto(extensions: Extensions, html: string) {
+  const editor = new Editor({ element: document.createElement('div'), extensions, content: '' });
+  editors.push(editor);
+  editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
+  return editor;
+}
+
+describe('pasted in a note', () => {
+  it.each(cases)('means what it did: $name', ({ html, saved }) => {
+    const note = pastedInto(noteExtensions(), html);
+    const markdown = note.getMarkdown();
+    const reopened = new Editor({ element: document.createElement('div'), extensions: noteExtensions(), content: markdown, contentType: 'markdown' });
+    editors.push(reopened);
+
+    expect(markdown).toBe(saved);
+    expect(reopened.getText().trimEnd()).toBe(note.getText().trimEnd());
+  });
+});
+
+describe('a formula of many nested parts', () => {
+  it('is read as fast as its size allows', () => {
+    const nested = '<mrow>'.repeat(60) + '<msup><mi>x</mi><mn>2</mn></msup>' + '</mrow>'.repeat(60);
+
+    expect(pastedInto(noteExtensions(), `<p>so <math>${nested}</math></p>`).getMarkdown()).toBe('so $x^{2}$');
+  });
+});
+
+describe('pasted in a page', () => {
+  it('keeps powers and indexes', () => {
+    expect(pastedInto(pageExtensions, '<p>6.02 × 10<sup>23</sup> of H<sub>2</sub>O</p>').getText()).toBe('6.02 × 10²³ of H₂O');
+  });
+});

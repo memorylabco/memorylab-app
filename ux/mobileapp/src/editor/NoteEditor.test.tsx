@@ -220,6 +220,24 @@ describe('typed in a note', () => {
   });
 });
 
+// What a person copies from the web, Word and Google Docs, which v2 and the phone are both tested against.
+const pastedText: { name: string; html: string; saved: string }[] = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '../../../core/fixtures/pasted-text/cases.json'), 'utf8'),
+);
+
+test('keeps what is pasted meaning what it did', async () => {
+  const { page, document } = await openNote('');
+  const { editor } = document.querySelector('.ProseMirror') as Element & { editor: Editor };
+
+  await act(async () => {
+    for (const { name, html, saved } of pastedText) {
+      editor.chain().clearContent().focus('end').run();
+      editor.view.pasteHTML(html, new page.Event('paste') as ClipboardEvent);
+      expect({ name, saved: editor.getMarkdown() }).toEqual({ name, saved });
+    }
+  });
+});
+
 test('reports the markdown of a note the user edits', async () => {
   const editor = createRef<NoteEditorHandle>();
   const onChange = jest.fn();

@@ -18,6 +18,7 @@ import Strike from '@tiptap/extension-strike';
 import StarterKit from '@tiptap/starter-kit';
 
 import { NoteLink, NoteLinkBracket } from './noteLink';
+import { PastedText } from './pastedText';
 import {
   CodeSpanAsText,
   DefinitionAsSource,
@@ -170,6 +171,7 @@ export const noteExtensions = ({
   EscapedCharacter,
   NoteLink,
   NoteLinkBracket,
+  PastedText,
   TypedMarkdown,
   ...editing,
 ];
