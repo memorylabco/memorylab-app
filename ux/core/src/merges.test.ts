@@ -76,6 +76,12 @@ test('the kept note takes a card of a kind it has none of', () => {
   expect(mergedNote({ ...kept, flashcard: { hint: 'Only a hint' } }, { ...repeat, flashcard }).flashcard).toEqual(flashcard);
 });
 
+test('a formula blanked in the other note’s cloze is added as the formula, with no braces left over', () => {
+  const merged = mergedNote({ ...kept, cloze: { text: 'Reviews are {{spread}} out.' } }, { ...repeat, cloze: { text: 'Half is {{$\\frac{1}{2}$}}.' } });
+
+  expect(merged.content).toContain('Half is **$\\frac{1}{2}$**.');
+});
+
 test('a card of a kind both notes have stays the kept note’s, and the other’s is added as text below its own', () => {
   const merged = mergedNote(
     { ...kept, cloze: { text: 'Reviews are {{spread}} out.' } },

@@ -370,6 +370,31 @@ describe('the cards', () => {
     );
   });
 
+  it('make a blank of a formula with braces in it, and show it as the formula', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    app.open('/notes/n1');
+    const panel = await details();
+
+    await user.click(within(panel).getByRole('button', { name: 'Add cloze' }));
+    const text = within(panel).getByRole('textbox', { name: 'Cloze text' }) as HTMLTextAreaElement;
+    const formula = '$x = \\frac{-b}{2a}$';
+    await user.click(text);
+    await user.paste(`The roots are ${formula}`);
+    text.setSelectionRange('The roots are '.length, text.value.length);
+    await user.click(within(panel).getByRole('button', { name: 'Make blank' }));
+
+    expect(within(panel).getByText(/1 blank so far/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Add card' }));
+
+    await waitFor(() => expect(app.stored('n1')?.cloze).toEqual({ title: '', text: `The roots are {{${formula}}}`, answers: [formula] }));
+    const card = within(panel).getByText(/The roots are/);
+    expect(await within(card).findByRole('math')).toBeInTheDocument();
+    expect(within(card).getByRole('math').closest('mark')).toBeInTheDocument();
+    expect(card).not.toHaveTextContent('{{');
+  });
+
   it('can be added only once a flashcard has a front and a back, or a cloze has a blank', async () => {
     const user = userEvent.setup();
     const app = noteApp();

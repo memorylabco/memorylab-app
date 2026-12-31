@@ -500,6 +500,19 @@ describe('a card’s formatting', () => {
     expect(card).toHaveTextContent('This is [not a link] and (not a formula), for $5 to $10.');
   });
 
+  it('asks for a blanked formula with braces in it, and answers with the formula', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Fractions', cloze: { text: 'Half is {{$\\frac{1}{2}$}} and energy is {{$m c^{2}$}}.' } });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    expect(within(card).getByText(/Half is/)).toHaveTextContent('Half is [1] and energy is [2].');
+    await reveal(user);
+    expect(await within(card).findAllByRole('math')).toHaveLength(2);
+    expect(card).not.toHaveTextContent(/[{}]{2}/);
+  });
+
   it('shows a cloze with a blank inside a formula as written, with its blank', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
