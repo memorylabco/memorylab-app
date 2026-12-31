@@ -8,6 +8,7 @@ import { NoteForm } from '@/capture/NoteForm';
 import { rememberCapture } from '@/home/latestCapture';
 import { createNote } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
+import { forgetWriting, newNotePlace } from '@/writing/keptWriting';
 
 export default function CaptureScreen() {
   const router = useRouter();
@@ -20,15 +21,21 @@ export default function CaptureScreen() {
   return (
     <NoteForm
       heading="New note"
+      place={newNotePlace}
+      discards="note"
       noteId={id}
       initial={{ ...emptyDraft, deckId }}
       suggestions
       decks={stored.decks}
       knownTags={stored.tags}
-      askToDiscard
       onClose={() => router.back()}
       onSave={(fields) => {
-        write((db, userId) => createNote(db, userId, id, fields));
+        write((db, userId) =>
+          db.transaction((tx) => {
+            createNote(tx, userId, id, fields);
+            forgetWriting(tx, userId, newNotePlace);
+          }),
+        );
         void rememberCapture(id).catch(() => {});
         router.back();
       }}

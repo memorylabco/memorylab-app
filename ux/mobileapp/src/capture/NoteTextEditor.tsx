@@ -4,28 +4,52 @@ import { StyleSheet, Text, View } from 'react-native';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import { fonts, useColors } from '@/theme';
+import { useWritingLeft } from '@/writing/useKeptWriting';
+import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
+import { ChangedElsewhere } from './ChangedElsewhere';
+import { changedFields, draftChanged, ontoNote, type NoteDraft, type NoteField } from './draft';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
 import { useDictation } from './useDictation';
 
 type Fields = { title: string; content: string };
 
+type TextWriting = { from: NoteDraft; draft: NoteDraft; clashes: NoteField[] };
+
 type Props = {
-  initial: Fields;
+  /** Where its writing is kept on the phone until it is saved or discarded. */
+  place: string;
+  initial: NoteDraft;
   onSave(fields: Fields): void;
-  /** Closes the editor, leaving the note as it was. */
+  /** Closes the editor, once any changes are discarded, leaving the note as it was. */
   onCancel(): void;
 };
 
 /** Edits a note's title and text alone. */
-export function NoteTextEditor({ initial, onSave, onCancel }: Props) {
+export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
   const colors = useColors();
   const editor = useRef<NoteEditorHandle>(null);
-  const [title, setTitle] = useState(initial.title);
-  const [content, setContent] = useState(initial.content);
+  const left = useWritingLeft<TextWriting>(place);
+  const [opened] = useState(() => {
+    if (!left) return { draft: initial, clashes: [] };
+    const { draft, clashes } = ontoNote(left.draft, left.from, initial);
+    return { draft, clashes: [...left.clashes, ...clashes] };
+  });
+  const [title, setTitle] = useState(opened.draft.title);
+  const [content, setContent] = useState(opened.draft.content);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const dictation = useDictation((text) => editor.current?.insertDictation(text));
+
+  const draft = { ...initial, title, content };
+  const changed = draftChanged(draft, initial) || dictation.heard.trim() !== '';
+  const writing: TextWriting = { from: initial, draft, clashes: opened.clashes };
+  const unsaved = useUnsavedWriting(place, changed ? writing : null, {
+    discards: 'changes',
+    onAsk: () => {
+      if (dictation.listening) dictation.stop();
+    },
+  });
 
   const save = async () => {
     if (!editor.current || saving) return;
@@ -33,23 +57,28 @@ export function NoteTextEditor({ initial, onSave, onCancel }: Props) {
     setSaveFailed(false);
     try {
       const markdown = (await editor.current.getMarkdown()).trim();
-      if (markdown) return onSave({ title, content: markdown });
+      if (markdown) {
+        unsaved.finish();
+        return onSave({ title, content: markdown });
+      }
     } catch {
       setSaveFailed(true);
     }
+    unsaved.resume();
     setSaving(false);
   };
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { borderColor: colors.border }]}>
-        <PillButton label="Cancel" variant="outline" onPress={onCancel} />
+        <PillButton label="Cancel" variant="outline" onPress={() => unsaved.close(onCancel)} />
         <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
           Edit note
         </Text>
         <PillButton label="Save" disabled={content.trim() === '' || dictation.listening || saving} onPress={save} />
       </View>
       <View style={styles.body}>
+        {changedFields(draft, initial).some((field) => opened.clashes.includes(field)) && <ChangedElsewhere />}
         {saveFailed && (
           <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
             Memory Lab couldn’t save this note. Try again.
@@ -64,11 +93,12 @@ export function NoteTextEditor({ initial, onSave, onCancel }: Props) {
           style={[styles.title, { color: colors.ink }]}
         />
         <View style={styles.editor}>
-          <NoteEditor ref={editor} markdown={initial.content} onChange={setContent} />
+          <NoteEditor ref={editor} markdown={opened.draft.content} onChange={setContent} />
         </View>
       </View>
       <DictationBar dictation={dictation} />
       <NoteToolbar editor={editor} dictation={dictation} />
+      {unsaved.question}
     </View>
   );
 }

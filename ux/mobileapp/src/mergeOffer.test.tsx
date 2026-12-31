@@ -376,6 +376,7 @@ test('a note merged elsewhere while it holds unsaved writing keeps the writing o
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 
   await fireEvent.press(screen.getByRole('link', { name: 'Open “Spaced repetition”' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Discard' }));
 
   await waitFor(() => expect(screen).toHavePathname('/note/older'));
 });

@@ -1,0 +1,762 @@
+import { allNotes, createDocument, getDocument, updateDocument, type Database } from '@memorylab/storage';
+import { content } from '@memorylab/storage/schema';
+import { and, eq, sql } from 'drizzle-orm';
+
+import { saveSession } from './auth/session';
+import { openAppDatabase } from './storage/appDatabase';
+import { editorPage, editorText, typeInEditor } from './test/editorPage';
+import { acceptIdToken, network, speech, user, type AgentReply } from './test/fakes';
+import { killApp } from './test/killApp';
+import { onThePhone, reachesThePhone } from './test/onThePhone';
+import { act, configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
+import { signedIn, syncedBefore } from './test/signedIn';
+
+// Storage, the editor's page and the agent do their real work here, which a busy machine slows.
+configure({ asyncUtilTimeout: 10_000 });
+
+let db: Database;
+
+beforeEach(async () => {
+  acceptIdToken('stored-id-token');
+  db = await openAppDatabase();
+  db.run(sql`drop trigger if exists full_disk`);
+  db.delete(content).run();
+  await signedIn();
+  createDocument(db, { id: 'd-cell', userId: user.id, contentType: 'deck', title: 'Cell Biology' });
+  createDocument(db, { id: 'd-gen', userId: user.id, contentType: 'deck', title: 'Genetics' });
+});
+
+const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
+const type = (label: string, text: string) => fireEvent.changeText(screen.getByLabelText(label), text);
+
+// renderRouter fakes the timers, and a wait would then run out before Study AI's real work is done.
+async function open(url: string) {
+  await renderRouter('./src/app', { initialUrl: url });
+  jest.useRealTimers();
+}
+
+async function openForm(url: string) {
+  await renderRouter('./src/app', { initialUrl: url });
+  await editorPage();
+  jest.useRealTimers();
+}
+
+async function save() {
+  const button = screen.getByRole('button', { name: 'Save' });
+  await waitFor(() => expect(button).toBeEnabled());
+  await fireEvent.press(button);
+}
+
+async function addTag(tag: string) {
+  await press('Add tag');
+  await type('New tag', tag);
+  await fireEvent(screen.getByLabelText('New tag'), 'submitEditing');
+}
+
+describe('a new note, once the app is closed half-way', () => {
+  test('comes back with its title, text, deck, tags and cards, and can be saved', async () => {
+    await openForm('/capture');
+    await type('Title', 'Mitochondria');
+    await typeInEditor('Two membranes');
+    await reachesThePhone(db, 'Two membranes');
+    await press('Deck: Ungrouped');
+    await press('Cell Biology');
+    await addTag('organelles');
+    await press('Add flashcard');
+    await type('Front', 'Why folds?');
+    await type('Back', 'Surface area');
+    await press('Add card');
+
+    await killApp(db);
+    await openForm('/capture');
+
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria');
+    expect(editorText()).toBe('Two membranes');
+    expect(allNotes(db, user.id)).toEqual([]);
+    await save();
+    await waitFor(() => expect(allNotes(db, user.id)).toHaveLength(1));
+    expect(allNotes(db, user.id)[0]).toMatchObject({
+      title: 'Mitochondria',
+      content: 'Two membranes',
+      topicId: 'd-cell',
+      tags: ['organelles'],
+      flashcard: { front: 'Why folds?', back: 'Surface area', hint: '' },
+    });
+  });
+
+  test('comes back with the card still being written', async () => {
+    await openForm('/capture');
+    await type('Title', 'Mitochondria');
+    await press('Add flashcard');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Cloze' }));
+    await type('Cloze text', 'The {{matrix}} holds');
+
+    await killApp(db);
+    await openForm('/capture');
+
+    expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The {{matrix}} holds');
+    await press('Add card');
+    expect(screen.getByRole('button', { name: 'Edit cloze' })).toBeVisible();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria');
+  });
+
+  test('is what Study AI’s button offers to go on with', async () => {
+    await openForm('/capture');
+    await type('Title', 'Mitochondria');
+    await killApp(db);
+
+    await open('/');
+    await press('New note');
+    await press('Continue your note');
+
+    await editorPage();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria');
+  });
+
+  test.each([
+    ['discarded', async () => {
+      await press('Close');
+      await press('Discard');
+    }],
+    ['saved', save],
+  ])('doesn’t come back once %s', async (_, finish) => {
+    await openForm('/capture');
+    await typeInEditor('Two membranes');
+    await reachesThePhone(db, 'Two membranes');
+    await killApp(db);
+    await openForm('/capture');
+    await finish();
+    await waitFor(() => expect(screen).toHavePathname('/'));
+
+    await killApp(db);
+    await openForm('/capture');
+
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('');
+    expect(editorText()).toBe('');
+  });
+
+  test('keeps its writing when saving fails', async () => {
+    db.run(sql`create trigger full_disk before insert on content begin select raise(fail, 'database or disk is full'); end`);
+    await openForm('/capture');
+    await typeInEditor('Two membranes');
+    await save();
+    await screen.findByText('Memory Lab couldn’t save this note. Try again.');
+
+    await killApp(db);
+    await openForm('/capture');
+
+    expect(editorText()).toBe('Two membranes');
+  });
+
+  test.each([
+    ['another deck', '/capture?deck=d-cell', 'Cell Biology'],
+    ['no deck', '/capture', 'Ungrouped'],
+  ])('comes back in the deck it was in, %s, when New note is opened from a deck', async (_, from, deck) => {
+    await openForm(from);
+    await type('Title', 'Mitochondria');
+    await killApp(db);
+
+    await openForm('/capture?deck=d-gen');
+
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria');
+    expect(screen.getByRole('button', { name: `Deck: ${deck}` })).toBeVisible();
+  });
+
+  test('comes back in no deck when its deck was deleted since', async () => {
+    await openForm('/capture');
+    await type('Title', 'Mitochondria');
+    await press('Deck: Ungrouped');
+    await press('Cell Biology');
+    await killApp(db);
+    updateDocument(db, user.id, 'd-cell', { _deleted: true });
+
+    await openForm('/capture');
+    await typeInEditor('Two membranes');
+    await save();
+
+    await waitFor(() => expect(allNotes(db, user.id)).toHaveLength(1));
+    expect(allNotes(db, user.id)[0].topicId).toBeNull();
+  });
+});
+
+const flashcard = { front: 'What folds into cristae?', back: 'The inner membrane', hint: 'Not the outer one' };
+
+function seedNote(fields: Record<string, unknown> = {}) {
+  createDocument(db, {
+    id: 'n-mito',
+    userId: user.id,
+    contentType: 'note',
+    title: 'Mitochondria',
+    content: 'Two membranes, folded into cristae.',
+    tags: ['organelles'],
+    topicId: 'd-cell',
+    flashcard,
+    ...fields,
+  });
+}
+
+const storedNote = () => getDocument(db, user.id, 'n-mito');
+const changedElsewhere =
+  'This note was changed somewhere else while you were editing it. Your changes aren’t saved yet. Save to keep your version, or close and discard it to use the other.';
+
+const cardChangedElsewhere =
+  'This note was changed somewhere else while you were editing it. Your changes aren’t saved yet. Keep your version with the button below, or discard it to use the other.';
+
+describe('changes to a note, once the app is closed half-way', () => {
+  test('come back when the note is opened again, and can be saved', async () => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await type('Title', 'Mitochondria, the powerhouse');
+    await typeInEditor('Two membranes and a matrix.');
+    await reachesThePhone(db, 'Two membranes and a matrix.');
+    await press('Deck: Cell Biology');
+    await press('Genetics');
+    await addTag('energy');
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+    await press('Done');
+
+    await killApp(db);
+    expect(storedNote()).toMatchObject({ title: 'Mitochondria', topicId: 'd-cell', flashcard });
+    await openForm('/note/n-mito');
+
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria, the powerhouse');
+    expect(editorText()).toBe('Two membranes and a matrix.');
+    expect(screen.queryByText(changedElsewhere)).toBeNull();
+    await save();
+    await waitFor(() => expect(storedNote()?.title).toBe('Mitochondria, the powerhouse'));
+    expect(storedNote()).toMatchObject({
+      content: 'Two membranes and a matrix.',
+      topicId: 'd-gen',
+      tags: ['organelles', 'energy'],
+      flashcard: { ...flashcard, back: 'The inner one' },
+    });
+  });
+
+  test('come back with the note moved out of its deck', async () => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await press('Deck: Cell Biology');
+    await press('Ungrouped');
+
+    await killApp(db);
+    await openForm('/note/n-mito');
+
+    expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
+  });
+
+  test('come back with the card being edited', async () => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+
+    await killApp(db);
+    await openForm('/note/n-mito');
+
+    expect(screen.getByRole('header', { name: 'Edit card' })).toBeVisible();
+    expect(screen.getByLabelText('Back')).toHaveDisplayValue('The inner one');
+  });
+
+  test.each([
+    ['discarded', async () => {
+      await press('Close');
+      await press('Discard');
+    }],
+    ['put back as they were', () => type('Title', 'Mitochondria')],
+  ])('don’t come back once %s', async (_, finish) => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await type('Title', 'Changed my mind');
+    await killApp(db);
+    await openForm('/note/n-mito');
+    await finish();
+
+    await killApp(db);
+    await openForm('/note/n-mito');
+
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria');
+  });
+
+  test('don’t come back over a change made since they were saved', async () => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await type('Title', 'Mitochondria, the powerhouse');
+    await save();
+    await waitFor(() => expect(storedNote()?.title).toBe('Mitochondria, the powerhouse'));
+    updateDocument(db, user.id, 'n-mito', { title: 'Renamed on the web' });
+
+    await killApp(db);
+    await openForm('/note/n-mito');
+
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Renamed on the web');
+  });
+
+  test('come back without a card only opened, which another device has changed since', async () => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await type('Title', 'Mitochondria, the powerhouse');
+    await press('Edit flashcard');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { flashcard: { ...flashcard, back: 'Rewritten on the web' } });
+
+    await openForm('/note/n-mito');
+
+    expect(screen.queryByText(changedElsewhere)).toBeNull();
+    await save();
+    await waitFor(() => expect(storedNote()?.title).toBe('Mitochondria, the powerhouse'));
+    expect(storedNote()?.flashcard).toEqual({ ...flashcard, back: 'Rewritten on the web' });
+  });
+
+  // Leaves both kinds of card half-written, the cloze in front, then has another device add a flashcard.
+  async function leaveBothCards() {
+    seedNote({ flashcard: undefined });
+    await openForm('/note/n-mito');
+    await press('Add flashcard');
+    await type('Front', 'Why folds?');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Cloze' }));
+    await type('Cloze text', 'The {{matrix}} holds');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { flashcard });
+    await openForm('/note/n-mito');
+  }
+
+  test('come back with a new card’s editor holding all that was written for either kind, and say which another device added since', async () => {
+    await leaveBothCards();
+
+    expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The {{matrix}} holds');
+    expect(screen.queryByText(cardChangedElsewhere)).toBeNull();
+    await press('Add card');
+    expect(screen.getByLabelText('Front')).toHaveDisplayValue('Why folds?');
+    expect(screen.getByText(cardChangedElsewhere)).toBeVisible();
+    await press('Discard');
+    await save();
+    await waitFor(() => expect(storedNote()?.cloze?.text).toBe('The {{matrix}} holds'));
+    expect(storedNote()?.flashcard).toEqual(flashcard);
+  });
+
+  test('come back with one kind of card still being written after the other is removed', async () => {
+    await leaveBothCards();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Flashcard' }));
+    await press('Remove card');
+
+    expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The {{matrix}} holds');
+    await killApp(db);
+    await openForm('/note/n-mito');
+    expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The {{matrix}} holds');
+  });
+
+  test('say nothing of a card changed somewhere else once that change was discarded', async () => {
+    await leaveBothCards();
+    await press('Discard');
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+    expect(screen.queryByText(cardChangedElsewhere)).toBeNull();
+
+    await killApp(db);
+    await openForm('/note/n-mito');
+
+    expect(screen.getByLabelText('Back')).toHaveDisplayValue('The inner one');
+    expect(screen.queryByText(cardChangedElsewhere)).toBeNull();
+  });
+
+  test('say nothing of a title changed somewhere else once that title is taken', async () => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await type('Title', 'Mitochondria, the powerhouse');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { title: 'Renamed on the web' });
+    await openForm('/note/n-mito');
+    expect(screen.getByText(changedElsewhere)).toBeVisible();
+
+    await type('Title', 'Renamed on the web');
+    await press('Remove tag organelles');
+
+    expect(screen.queryByText(changedElsewhere)).toBeNull();
+  });
+
+  test('stay with their own note', async () => {
+    seedNote();
+    createDocument(db, { id: 'n-ribo', userId: user.id, contentType: 'note', title: 'Ribosomes', content: 'Make proteins.' });
+    await openForm('/note/n-mito');
+    await type('Title', 'Mitochondria, the powerhouse');
+
+    await killApp(db);
+    await openForm('/note/n-ribo');
+
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ribosomes');
+  });
+
+  test('come back beside what another device changed since, without undoing it', async () => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await type('Title', 'Mitochondria, the powerhouse');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { content: 'Rewritten on the web.', tags: ['synced'] });
+
+    await openForm('/note/n-mito');
+
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria, the powerhouse');
+    expect(editorText()).toBe('Rewritten on the web.');
+    expect(screen.queryByText(changedElsewhere)).toBeNull();
+    await save();
+    await waitFor(() => expect(storedNote()?.title).toBe('Mitochondria, the powerhouse'));
+    expect(storedNote()).toMatchObject({ content: 'Rewritten on the web.', tags: ['synced'] });
+  });
+
+  test('say so when another device changed the same text since, and Discard uses the other version', async () => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await type('Title', 'Mitochondria, the powerhouse');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { title: 'Renamed on the web' });
+
+    await openForm('/note/n-mito');
+
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria, the powerhouse');
+    expect(screen.getByText(changedElsewhere)).toBeVisible();
+    await press('Close');
+    await press('Discard');
+    await waitFor(() => expect(screen).toHavePathname('/'));
+    expect(storedNote()?.title).toBe('Renamed on the web');
+    await killApp(db);
+    await openForm('/note/n-mito');
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Renamed on the web');
+  });
+});
+
+describe('an edit made during a revision session, once the app is closed half-way', () => {
+  const reviewData = { easeFactor: 2.3, interval: 4, repetitions: 3, nextReviewDate: '2026-01-01T09:00:00.000Z' };
+
+  test('to a card comes back when Edit is pressed again, until it is discarded', async () => {
+    seedNote({ reviewData });
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+
+    await killApp(db);
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+
+    expect(screen.getByLabelText('Back')).toHaveDisplayValue('The inner one');
+    await press('Discard');
+    await press('Edit flashcard');
+    expect(screen.getByLabelText('Back')).toHaveDisplayValue('The inner membrane');
+  });
+
+  test('to a card says so when another device changed that card since, and leaves the note’s other card alone', async () => {
+    const cloze = { title: '', text: 'The {{matrix}} holds', answers: ['matrix'] };
+    seedNote({ reviewData, cloze });
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { cloze: { ...cloze, title: 'Matrix' } });
+
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+    expect(screen.queryByText(cardChangedElsewhere)).toBeNull();
+    await type('Back', flashcard.back);
+    await killApp(db);
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { flashcard: { ...flashcard, back: 'Rewritten on the web' } });
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+
+    expect(screen.getByLabelText('Back')).toHaveDisplayValue('The inner one');
+    expect(screen.getByText(cardChangedElsewhere)).toBeVisible();
+    await press('Discard');
+    expect(storedNote()?.flashcard?.back).toBe('Rewritten on the web');
+  });
+
+  test('to a card doesn’t come back once saved', async () => {
+    seedNote({ reviewData });
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+    await press('Done');
+    updateDocument(db, user.id, 'n-mito', { flashcard: { ...flashcard, back: 'Rewritten on the web' } });
+
+    await killApp(db);
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+
+    expect(screen.getByLabelText('Back')).toHaveDisplayValue('Rewritten on the web');
+  });
+
+  test('to a note’s title and text comes back when Edit is pressed again, and can be saved', async () => {
+    seedNote({ reviewData, flashcard: undefined });
+    await open('/revision?note=n-mito&card=recall');
+    await press('Edit note');
+    await editorPage();
+    await type('Title', 'Mitochondria, the powerhouse');
+    await typeInEditor('Two membranes and a matrix.');
+    await reachesThePhone(db, 'Two membranes and a matrix.');
+
+    await killApp(db);
+    await open('/revision?note=n-mito&card=recall');
+    await press('Edit note');
+    await editorPage();
+
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria, the powerhouse');
+    expect(editorText()).toBe('Two membranes and a matrix.');
+    await save();
+    await waitFor(() => expect(storedNote()?.content).toBe('Two membranes and a matrix.'));
+    await press('Edit note');
+    await editorPage();
+    await press('Cancel');
+    expect(screen.queryByText('Discard your changes?')).toBeNull();
+  });
+});
+
+test('an edit left in a revision session keeps what another device changed in the note since', async () => {
+  seedNote({ flashcard: undefined });
+  await open('/revision?note=n-mito&card=recall');
+  await press('Edit note');
+  await editorPage();
+  await type('Title', 'Mitochondria, the powerhouse');
+  await killApp(db);
+  updateDocument(db, user.id, 'n-mito', { content: 'Rewritten on the web.' });
+
+  await open('/revision?note=n-mito&card=recall');
+  await press('Edit note');
+  await editorPage();
+
+  expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria, the powerhouse');
+  expect(editorText()).toBe('Rewritten on the web.');
+});
+
+const ubiquitous = {
+  title: 'Ubiquitous',
+  content: 'Found everywhere at once.',
+  flashcard: { front: 'What does "ubiquitous" mean?', back: 'Found everywhere', hint: '' },
+};
+
+// Drafts one note for a message, and says it did.
+function model(until?: Promise<void>) {
+  network.model = () => '';
+  network.agent = (request): AgentReply =>
+    request.messages.at(-1)!.role === 'tool'
+      ? { tokens: ['Here is your draft.'] }
+      : { toolCalls: [{ id: 'call_1', name: 'draft_note', arguments: JSON.stringify(ubiquitous) }], until };
+}
+
+async function openStudyAi() {
+  await open('/');
+  await press('New note');
+  await screen.findByLabelText('Message');
+}
+
+async function send(message: string) {
+  await type('Message', message);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+  await press('Send');
+}
+
+const message = () => screen.getByLabelText('Message');
+const draft = async () => within(await screen.findByLabelText('Draft: Ubiquitous'));
+
+describe('what is typed to Study AI', () => {
+  test('is in its box again after the app is closed', async () => {
+    await openStudyAi();
+    await type('Message', 'Add the word ubiq');
+
+    await killApp(db);
+    await openStudyAi();
+
+    expect(message()).toHaveDisplayValue('Add the word ubiq');
+  });
+
+  test('is in its box again after Study AI is closed, until it is cleared', async () => {
+    await openStudyAi();
+    await type('Message', 'Add the word ubiq');
+    await press('Close');
+    await press('New note');
+    expect(await screen.findByLabelText('Message')).toHaveDisplayValue('Add the word ubiq');
+
+    await type('Message', '');
+    await press('Close');
+    await press('New note');
+
+    expect(await screen.findByLabelText('Message')).toHaveDisplayValue('');
+  });
+
+  test('comes back in the conversation it was for', async () => {
+    model();
+    await openStudyAi();
+    await send('Add the word ubiquitous');
+    await screen.findByText('Here is your draft.');
+    await type('Message', 'Make it simp');
+
+    await killApp(db);
+    await openStudyAi();
+
+    expect(await screen.findByText('Here is your draft.')).toBeVisible();
+    expect(message()).toHaveDisplayValue('Make it simp');
+    await (await draft()).findByRole('button', { name: 'Save' });
+  });
+
+  test('is in its box again when the app is closed before the answer', async () => {
+    model(new Promise(() => {}));
+    await openStudyAi();
+    await send('Add the word ubiquitous');
+    await screen.findByText('Thinking…');
+
+    await killApp(db);
+    model();
+    await openStudyAi();
+
+    await waitFor(() => expect(message()).toHaveDisplayValue('Add the word ubiquitous'));
+  });
+
+  test('doesn’t come back once answered', async () => {
+    model();
+    await openStudyAi();
+    await send('Add the word ubiquitous');
+    await screen.findByText('Here is your draft.');
+
+    await killApp(db);
+    await openStudyAi();
+
+    expect(message()).toHaveDisplayValue('');
+    expect(screen.getByText('What do you want to remember?')).toBeVisible();
+  });
+});
+
+describe('a Study AI draft being edited', () => {
+  async function editDraft() {
+    model();
+    await openStudyAi();
+    await send('Add the word ubiquitous');
+    await fireEvent.press((await draft()).getByRole('button', { name: 'Edit' }));
+    await editorPage();
+    await type('Title', 'Ubiquitous (adj.)');
+  }
+
+  const formSave = () => screen.getAllByRole('button', { name: 'Save' }).at(-1)!;
+  const formOpen = () => screen.queryByRole('header', { name: 'New note' });
+
+  test('opens again over its conversation after the app is closed, and can be saved', async () => {
+    await editDraft();
+
+    await killApp(db);
+    await openStudyAi();
+
+    await editorPage();
+    expect(formOpen()).toBeVisible();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ubiquitous (adj.)');
+    await waitFor(() => expect(formSave()).toBeEnabled());
+    await fireEvent.press(formSave());
+    expect(await (await draft()).findByText('Saved · first review tomorrow')).toBeVisible();
+    expect(allNotes(db, user.id).map((note) => note.title)).toEqual(['Ubiquitous (adj.)']);
+
+    await killApp(db);
+    await openStudyAi();
+    expect(screen.getByText('What do you want to remember?')).toBeVisible();
+    expect(formOpen()).toBeNull();
+  });
+
+  test('asks before it closes with changes, and Discard keeps the draft as it was', async () => {
+    await editDraft();
+
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+    expect(screen.getByRole('header', { name: 'Discard your changes?' })).toBeVisible();
+    await press('Keep editing');
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ubiquitous (adj.)');
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await press('Discard');
+
+    await waitFor(() => expect(formOpen()).toBeNull());
+    expect((await draft()).getByRole('button', { name: 'Save' })).toBeEnabled();
+    await killApp(db);
+    await openStudyAi();
+    expect(formOpen()).toBeNull();
+  });
+});
+
+describe('what was being written on this phone', () => {
+  async function leaveWriting() {
+    seedNote();
+    db.update(content).set({ pendingPush: false }).where(and(eq(content.userId, user.id))).run();
+    await openForm('/capture');
+    await type('Title', 'Secret new note');
+    await killApp(db);
+    await openForm('/note/n-mito');
+    await type('Title', 'Secret change');
+    await killApp(db);
+    await openStudyAi();
+    await type('Message', 'Secret question');
+    await killApp(db);
+    expect(onThePhone(db).match(/Secret/g)).toHaveLength(3);
+    db.update(content).set({ pendingPush: false }).run();
+  }
+
+  async function signInAgain(as = user) {
+    await saveSession({ user: as, idToken: 'stored-id-token', refreshToken: 'stored-refresh-token', expiresAt: Date.now() + 60 * 60 * 1000 });
+    await syncedBefore(as.id);
+  }
+
+  test('is gone once the account signs out, for the next person and for the same one', async () => {
+    await leaveWriting();
+    await open('/profile');
+    await press('Sign out');
+    await screen.findByRole('button', { name: 'Continue with Google' });
+
+    expect(onThePhone(db)).not.toContain('Secret');
+    await killApp(db);
+    await signInAgain();
+    await openForm('/capture');
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('');
+  });
+
+  test('is gone once the account is deleted', async () => {
+    await leaveWriting();
+    await open('/profile');
+    await press('Delete account…');
+    await fireEvent.press(await screen.findByRole('checkbox', { name: 'I understand this can’t be undone.' }));
+    await press('Delete my account');
+    await screen.findByRole('button', { name: 'Continue with Google' });
+
+    expect(onThePhone(db)).not.toContain('Secret');
+  });
+
+  test('stays for its account alone when the sign-in is lost as it is written, and goes once that account signs out', async () => {
+    let refuse!: () => void;
+    network.heldPath = { path: '/authenticate/refresh', until: new Promise((resolve) => (refuse = resolve)) };
+    await saveSession({ user, idToken: 'expired-id', refreshToken: 'rejected-refresh', expiresAt: Date.now() - 1000 });
+    await openForm('/capture');
+    await type('Title', 'Secret new note');
+
+    await act(async () => refuse());
+    await screen.findByRole('button', { name: 'Continue with Google' });
+    await killApp(db);
+    await signInAgain();
+    await openForm('/capture');
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Secret new note');
+    await killApp(db);
+    await open('/profile');
+    await press('Sign out');
+    if (screen.queryByRole('button', { name: 'Sign out anyway' })) await press('Sign out anyway');
+    await screen.findByRole('button', { name: 'Continue with Google' });
+
+    expect(onThePhone(db)).not.toContain('Secret');
+  });
+
+  test('is not shown to someone else who signs in, and stays for its own account when only the sign-in was lost', async () => {
+    await openForm('/capture');
+    await type('Title', 'Mitochondria');
+    await killApp(db);
+
+    await signInAgain({ ...user, id: 'uid-2' });
+    await openForm('/capture');
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('');
+    await killApp(db);
+
+    await signInAgain();
+    await openForm('/capture');
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria');
+  });
+});

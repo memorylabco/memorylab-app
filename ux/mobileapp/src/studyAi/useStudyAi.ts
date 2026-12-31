@@ -1,23 +1,28 @@
 import type { Draft, DraftMark, Message } from '@memorylab/agent';
-import type { NoteFields } from '@memorylab/storage';
+import { getDocument, type NoteFields } from '@memorylab/storage';
 import { useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { noteFields } from '@/capture/draft';
+import { appDatabase } from '@/storage/appDatabase';
 import { noteDraftOf, withMarks } from './draftNotes';
 import type { StudyAiSession } from './session';
 
 /** A message on its way, and the reply streamed for it so far. */
 export type Sending = { message: string; reply: string };
 
-/** Study AI's conversation on the screen: one thread, started by the first message. */
-export function useStudyAi() {
+/**
+ * Study AI's conversation on the screen: one thread, started by the first message, or `goOnIn` if the user still has
+ * that one.
+ */
+export function useStudyAi(goOnIn?: string | null) {
   const auth = useAuth();
   const userId = auth.user?.id ?? null;
   const send = useRef(auth.authorizedFetch);
   const [session, setSession] = useState<StudyAiSession | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [history, setHistory] = useState<Message[]>([]);
+  const [opened, setOpened] = useState(!goOnIn);
   const [sending, setSending] = useState<Sending | null>(null);
   // The message whose reply failed.
   const [failed, setFailed] = useState<string | null>(null);
@@ -42,6 +47,16 @@ export function useStudyAi() {
     const started = startStudyAi(userId, (path, init) => send.current(path, init));
     open.current = true;
     setSession(started);
+    if (goOnIn && getDocument(appDatabase(), userId, goOnIn)) {
+      void started.agent
+        .threadHistory(goOnIn)
+        .then((messages) => {
+          if (!open.current || !messages.length) return;
+          setThreadId(goOnIn);
+          setHistory(messages);
+        })
+        .finally(() => setOpened(true));
+    } else setOpened(true);
     return () => {
       open.current = false;
       started.agent.abort();
@@ -51,7 +66,7 @@ export function useStudyAi() {
   /** Sends a message unless one is on its way, and says whether it was taken. */
   function sendMessage(text: string) {
     const message = text.trim();
-    if (!message || !session || inFlight.current) return false;
+    if (!message || !session || !opened || inFlight.current) return false;
     inFlight.current = true;
     shown.current++;
     setFailed(null);
@@ -153,7 +168,7 @@ export function useStudyAi() {
   };
 
   return {
-    ready: session !== null,
+    ready: session !== null && opened,
     threadId,
     history,
     sending,

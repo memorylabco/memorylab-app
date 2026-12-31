@@ -379,12 +379,13 @@ test('cancelling a deletion keeps the note open and stored', async () => {
   expect(storedNote()).toEqual(mitochondria);
 });
 
-test('closing without saving leaves the note as it was', async () => {
+test('closing without saving, once its changes are discarded, leaves the note as it was', async () => {
   seed();
   await openNote();
 
   await fireEvent.changeText(screen.getByLabelText('Title'), 'Changed my mind');
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Discard' }));
 
   expect(storedNote()).toEqual(mitochondria);
 });
