@@ -32,6 +32,13 @@ const storage = startStorage({
       }
     : {}),
 });
+// The tests' accounts read as having completed onboarding, unless the page is opened with `onboarding`.
+const appStorage: Storage = params.has('onboarding')
+  ? storage
+  : {
+      ...storage,
+      read: (name, ...args) => (name === 'onboardingCompleted' ? Promise.resolve(true as never) : storage.read(name, ...args)),
+    };
 const token = params.get('token') ?? '';
 const user: SignedInUser = { id: params.get('user') ?? 'alice', email: 'ada@example.com', idToken: async () => token };
 
@@ -91,7 +98,7 @@ const opening = contentApiUrl
 const render = () =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <StorageProvider storage={storage}>
+      <StorageProvider storage={appStorage}>
         <ThemeProvider>
           <ToastProvider>
             <AuthProvider services={services}>
