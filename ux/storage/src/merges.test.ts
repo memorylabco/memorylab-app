@@ -253,6 +253,19 @@ test.each([
   expect(documentsToPush(db, alice)).toEqual(before);
 });
 
+test('merging the result shown fails and changes nothing once either note has changed it', () => {
+  seedPair();
+  const { result } = mergeOffer(db, alice, 'newer')!;
+  updateDocument(db, alice, 'older', { cloze: { title: '', text: 'Reviews are {{spread}} out.' } });
+  const before = documentsToPush(db, alice);
+
+  expect(() => mergeNotes(db, alice, offerId, result)).toThrow();
+  expect(documentsToPush(db, alice)).toEqual(before);
+
+  expect(mergeNotes(db, alice, offerId, mergeOffer(db, alice, 'newer')!.result)).toMatchObject({ id: 'older' });
+  expect(stored('newer')).toBeUndefined();
+});
+
 test('a merge that fails part-way leaves both notes, their connections and links as they were', () => {
   seedPair();
   seedNote('cramming');

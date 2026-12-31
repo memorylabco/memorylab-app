@@ -92,6 +92,8 @@ export function useNoteSaver({
 }) {
   const [status, setStatus] = useState<SaveStatus>(adopted ? 'conflict' : isNew ? 'new' : 'saved');
   const [conflict, setConflict] = useState<NoteText | null>(adopted?.stored ?? null);
+  // Whether storage refused an edit because the note had been deleted.
+  const [dropped, setDropped] = useState(false);
   const latest = useRef({ storage, userId, id, read, hasText, onCreated, load });
   latest.current = { storage, userId, id, read, hasText, onCreated, load };
   const [opened] = useState(() => (adopted ? (adopted.draft.bases[0] ?? null) : isNew ? null : read()));
@@ -158,6 +160,7 @@ export function useNoteSaver({
           return readAgain();
         }
         // A note deleted elsewhere stays deleted, and its edits go with it.
+        if (saved.kind === 'deleted') setDropped(true);
         if (revision > state.saved) state.base = text;
         state.saved = Math.max(state.saved, revision);
         if (state.saved === state.sent) state.failed = false;
@@ -288,5 +291,5 @@ export function useNoteSaver({
     };
   }, []);
 
-  return { status, changed, conflict, keepMine, takeOther, flush };
+  return { status, changed, conflict, dropped, keepMine, takeOther, flush };
 }

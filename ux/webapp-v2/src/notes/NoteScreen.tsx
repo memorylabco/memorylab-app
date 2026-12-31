@@ -1,7 +1,7 @@
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
@@ -9,6 +9,7 @@ import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
 import { LinkPicker } from '../linkPicker/LinkPicker';
+import { noteTitle } from '../linkPicker/notes';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useTextOnScreen } from '../studyAi/onScreen';
 import { insertNoteLink } from '../suggestions/relatedNotes';
@@ -16,6 +17,7 @@ import { useNoteSuggestions } from '../suggestions/useNoteSuggestions';
 import { AskSelection } from '../writingAssist/askSelection';
 import { WritingAssist } from '../writingAssist/WritingAssist';
 import { ConflictNotice } from './ConflictNotice';
+import { MergeOffer } from './MergeOffer';
 import { NoteDetails } from './details/NoteDetails';
 import { NoteOptions, RevisionState } from './NoteOptions';
 import { QuizMe } from './details/QuizMe';
@@ -95,12 +97,15 @@ function SavedNote({
   readOnly?: boolean;
 }) {
   const { data: note, error } = useQuery('getDocument', userId, id);
+  const { data: mergedInto } = useQuery('noteMergedInto', userId, id);
   // The form opens with the note as first read, or with a draft it takes up, and then follows the note itself.
   const [initial, setInitial] = useState<NoteText | null>(null);
   if (!initial && note) {
     setInitial(adopted?.draft.text ?? { title: text(note.title), content: text(note.content) });
   }
   if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} adopted={adopted} flush={flush} readOnly={readOnly} />;
+  // A link can still name a note merged since into another.
+  if (!flush && mergedInto) return <Navigate to={`/notes/${mergedInto}`} replace />;
   if (error) return <p className="note-missing">This note couldn’t be opened.</p>;
   return null;
 }
@@ -161,7 +166,10 @@ function NoteForm({
     onLink: (linked) => editorRef.current && insertNoteLink(editorRef.current, linked),
   });
 
-  const { status, changed, conflict, keepMine, takeOther, flush: save } = useNoteSaver({
+  const { data: mergedInto } = useQuery('noteMergedInto', userId, id);
+  // An embedding screen keeps its own place, and its panel shows what storage holds.
+  const mergedAway = flush ? undefined : mergedInto;
+  const { status, changed, conflict, dropped, keepMine, takeOther, flush: save } = useNoteSaver({
     storage,
     userId,
     id,
@@ -204,22 +212,26 @@ function NoteForm({
   editorRef.current = editor;
   if (flush) flush.current = save;
   // Not an edit, so it mustn't count as one.
-  useEffect(() => editor.setEditable(!readOnly, false), [editor, readOnly]);
+  useEffect(() => editor.setEditable(!readOnly && !mergedAway, false), [editor, readOnly, mergedAway]);
+  // Edits the merge didn't take can only be copied: storage no longer holds the note.
+  const copyOnly = mergedAway !== undefined && (dropped || status !== 'saved');
 
   return (
     <div className={flush ? 'note-embedded' : 'note-screen'}>
       <div className="note-column">
         <div className="note-tools">
-          <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} />
+          <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} disabled={mergedAway !== undefined} />
           <span className="note-tools-gap" />
           <span className="note-status" role="status">
-            {statusLabel(status, online)}
+            {copyOnly ? 'Not saved' : statusLabel(status, online)}
           </span>
-          {!flush && <QuizMe scope={isNew ? undefined : { kind: 'note', noteId: id }} />}
-          {!flush && !isNew && note && <NoteOptions userId={userId} note={note} onFailed={setRevisionFailed} />}
+          {!flush && !mergedAway && <QuizMe scope={isNew ? undefined : { kind: 'note', noteId: id }} />}
+          {!flush && !mergedAway && !isNew && note && <NoteOptions userId={userId} note={note} onFailed={setRevisionFailed} />}
         </div>
         {!flush && !isNew && note && <RevisionState note={note} failed={revisionFailed} />}
-        {conflict && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
+        {conflict && !copyOnly && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
+        {mergedAway && <MergedAway userId={userId} into={mergedAway} unsaved={copyOnly} />}
+        {!flush && !mergedAway && <MergeOffer userId={userId} id={id} save={save} />}
         <article className="note-sheet">
           <input
             className="note-title"
@@ -227,6 +239,7 @@ function NoteForm({
             aria-label="Title"
             placeholder="Title"
             value={title}
+            readOnly={mergedAway !== undefined}
             onChange={(event) => {
               titleRef.current = event.target.value;
               setTitle(event.target.value);
@@ -236,7 +249,7 @@ function NoteForm({
           />
           <EditorContent editor={editor} />
           <LinkPicker editor={editor} userId={userId} noteId={id} title={() => titleRef.current} />
-          <WritingAssist editor={editor} context={() => contextOf(read())} readOnly={readOnly} />
+          <WritingAssist editor={editor} context={() => contextOf(read())} readOnly={readOnly || mergedAway !== undefined} />
         </article>
       </div>
       {!flush && <NoteDetails userId={userId} id={id} isNew={isNew} suggestions={suggestions.panel} />}
@@ -244,8 +257,29 @@ function NoteForm({
   );
 }
 
+/**
+ * Opens the note this one was merged into, unless the editor holds changes the merge didn't take, which stay on screen
+ * to copy.
+ */
+function MergedAway({ userId, into, unsaved }: { userId: string; into: string; unsaved: boolean }) {
+  const { data: kept } = useQuery('getDocument', userId, into);
+  if (!unsaved) return <Navigate to={`/notes/${into}`} replace />;
+  if (!kept) return null;
+  const title = noteTitle(kept);
+  return (
+    <div className="note-conflict">
+      <p role="alert">This note was merged into {title}, without the changes you made here since. Copy what you need into it.</p>
+      <div className="note-conflict-actions">
+        <Link to={`/notes/${into}`} replace className="note-linked">
+          Open {title}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 /** The editor's formatting buttons; Link a note is offered only with `onLinkNote`. */
-export function Toolbar({ editor, onLinkNote }: { editor: Editor; onLinkNote?: () => void }) {
+export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Editor; onLinkNote?: () => void; disabled?: boolean }) {
   const active = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
@@ -260,7 +294,7 @@ export function Toolbar({ editor, onLinkNote }: { editor: Editor; onLinkNote?: (
   const command = (run: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () => run(editor.chain().focus()).run();
 
   const tool = (label: string, pressed: boolean, onClick: () => void, icon: ReactNode) => (
-    <button type="button" className="note-tool" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick}>
+    <button type="button" className="note-tool" aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
       {icon}
     </button>
   );
@@ -275,7 +309,7 @@ export function Toolbar({ editor, onLinkNote }: { editor: Editor; onLinkNote?: (
       {tool('Numbered list', active.orderedList, command((chain) => chain.toggleOrderedList()), <NumberedListIcon />)}
       {tool('Code', active.codeBlock, command((chain) => chain.toggleCodeBlock()), <CodeIcon />)}
       <span className="note-toolbar-divider" aria-hidden="true" />
-      <button type="button" className="note-tool" aria-label="Link a note" title="Link a note" disabled={!onLinkNote} onClick={onLinkNote}>
+      <button type="button" className="note-tool" aria-label="Link a note" title="Link a note" disabled={disabled || !onLinkNote} onClick={onLinkNote}>
         <NoteLinkIcon />
       </button>
     </div>
