@@ -84,6 +84,15 @@ describe('placeNames', () => {
     }
   });
 
+  it('leaves the other note that must show uncovered', () => {
+    const crowd = [note('a', 400, 290, { must: true }), note('b', 450, 312, { must: true }), note('c', 455, 326), note('d', 445, 290)];
+
+    const placed = placeNames(crowd, size);
+
+    const dot = { left: 395, right: 405, top: 285, bottom: 295 };
+    expect(touching(box(placed.find((each) => each.id === 'b')!), dot)).toBe(false);
+  });
+
   it('names a note half off the screen, and one too big for its name to fit above or below', () => {
     expect(ids(placeNames([note('half', -2, 300)], size))).toEqual(['half']);
     expect(ids(placeNames([note('big', 400, 300, { radius: 310 })], size))).toEqual(['big']);

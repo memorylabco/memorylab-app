@@ -58,8 +58,8 @@ const inside = (box: Box, size: Size) => box.left >= 0 && box.right <= size.widt
 
 const overlap = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-/** The nearest place to a note, off it if possible, for a name that must show where neither place beside the note is free. */
-function nearestFree(note: NoteToName, width: number, size: Size, dot: Box, free: (box: Box) => boolean): Box | undefined {
+/** The nearest place to a note for a name that must show where neither place beside the note is free, off the `marked` dots if possible. */
+function nearestFree(note: NoteToName, width: number, size: Size, dot: Box, marked: readonly Box[], free: (box: Box) => boolean): Box | undefined {
   const middle = note.y - height / 2;
   const lefts = [note.x - width / 2, dot.right + gap, dot.left - gap - width].map((left) => clamp(left, 0, size.width - width));
   let best: { box: Box; cost: number } | undefined;
@@ -67,7 +67,7 @@ function nearestFree(note: NoteToName, width: number, size: Size, dot: Box, free
     for (const left of lefts) {
       const box = { left, right: left + width, top, bottom: top + height };
       if (top < 0 || !free(box)) continue;
-      const cost = Math.abs(left - lefts[0]!) + Math.abs(top - middle) + (overlap(box, dot) ? size.width + size.height : 0);
+      const cost = Math.abs(left - lefts[0]!) + Math.abs(top - middle) + marked.filter((each) => overlap(box, each)).length * (size.width + size.height);
       if (!best || cost < best.cost) best = { box, cost };
     }
   }
@@ -94,6 +94,7 @@ export function placeNames(notes: readonly NoteToName[], size: Size, covered: re
   }
 
   const inView = [...dots.keys()];
+  const marked = inView.filter((each) => each.must).map((each) => dots.get(each)!);
   const placed: PlacedName[] = [];
   for (const note of [...inView.filter((each) => each.must), ...inView.filter((each) => !each.must)]) {
     const { width } = note;
@@ -106,7 +107,7 @@ export function placeNames(notes: readonly NoteToName[], size: Size, covered: re
     const spots = beside.length > 0 ? beside : [at(clamp(note.y - height / 2, 0, size.height - height))];
     const box =
       spots.find((spot) => !written.meets(spot) && !dotted.meets(spot, dot)) ??
-      (note.must ? nearestFree(note, width, size, dot, (spot) => !written.meets(spot)) : undefined);
+      (note.must ? nearestFree(note, width, size, dot, marked, (spot) => !written.meets(spot)) : undefined);
     if (!box) continue;
     written.add(box);
     placed.push({ id: note.id, left: box.left, top: box.top, width, height });
