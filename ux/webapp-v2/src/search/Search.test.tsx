@@ -42,7 +42,8 @@ async function openSearch(path = '/', storage: Storage = home.storage) {
 
 const search = () => screen.getByRole('dialog', { name: 'Search' });
 const field = () => within(search()).getByLabelText('Search notes, decks and pages');
-const results = () => within(search()).queryAllByRole('option');
+// The options for notes, decks and pages, leaving out the last one, which asks Study AI.
+const results = () => within(search()).queryAllByRole('option').filter((option) => !option.textContent?.startsWith('Ask Study AI about'));
 const resultTexts = () => results().map((option) => option.textContent);
 
 describe('⌘K search', () => {
