@@ -3,13 +3,14 @@ import { documentsToPush, getDocument, storePull } from '@memorylab/storage';
 import { IDBFactory } from 'fake-indexeddb';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, test, vi } from 'vitest';
+import { sql } from 'drizzle-orm';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { finishFirstSync } from '../sync/syncStatus';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, findApp, openApp, queryApp } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
-import { databaseNames, v1Browser, v1GuestSession, v1SignInOverGuest } from '../test/v1Browser';
+import { databaseNames, inIndexedDB, v1Browser, v1GuestSession, v1SignInOverGuest, writeInOpenV1 } from '../test/v1Browser';
 
 const offerHeading = 'Notes from the old Memory Lab';
 
@@ -305,4 +306,132 @@ test('of two tabs choosing at once, only the first choice is kept', async () => 
 
   await waitFor(() => expect(within(second.container).getByRole('navigation', { name: 'Main' })).toBeInTheDocument());
   expect(getDocument(v2.db, v2.ada, 'hola')).toBeUndefined();
+});
+
+describe('a browser v1 kept another person’s notes in', () => {
+  /** The same browser, where bob signs in to v2 once ada has gone. */
+  function sharedBrowser() {
+    const v2 = v2Browser();
+    const bobsFirebase = v2.firebase.separate({ signedInAs: 'bob@example.com', restoredBeforeSubscribing: true });
+    let bob = '';
+    bobsFirebase.onUserChanged((user) => (bob = user!.id))();
+    const bobSignsIn = () => {
+      closeApps();
+      openApp('/', bobsFirebase, v2.storage);
+    };
+    return { ...v2, bob, bobSignsIn };
+  }
+
+  const bobsNote = (bob: string) => ({ id: 'bobs', userId: bob, contentType: 'note', title: 'Bob’s, never sent', content: '' });
+  const titles = () => offered().map((box) => box.getAttribute('aria-label'));
+
+  test('keeps them when the person signed in has nothing to choose, and offers them once their owner signs in', async () => {
+    const v2 = sharedBrowser();
+    storePull(v2.db, v2.ada, adasAccount(v2.ada), { token: 'ada' });
+    const v1 = await v1Browser();
+    await v1.sync(v2.ada, adasAccount(v2.ada));
+    await v1.insert(bobsNote(v2.bob));
+    await v1.close();
+
+    openApp('/', v2.firebase, v2.storage);
+    await findApp();
+    await waitFor(async () => expect(await inIndexedDB()).not.toContain('Mitosis'));
+    expect(await inIndexedDB()).toContain('Bob’s, never sent');
+
+    v2.bobSignsIn();
+    await screen.findByRole('heading', { name: offerHeading });
+    expect(titles()).toEqual(['Bob’s, never sent']);
+  });
+
+  test.each([['Add 2 notes'], ['Don’t add them']])('keeps them after “%s”, deletes only what was offered, and the database once nobody’s are left', async (answer) => {
+    const user = userEvent.setup();
+    const v2 = sharedBrowser();
+    const v1 = await v1Browser();
+    v1GuestSession('guest-1');
+    await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: '' });
+    await v1.insert({ id: 'mine', userId: v2.ada, contentType: 'note', title: 'Written offline', content: '' });
+    await v1.insert(bobsNote(v2.bob));
+    await v1.close();
+    openApp('/', v2.firebase, v2.storage);
+    await screen.findByRole('heading', { name: offerHeading });
+    expect(titles()).toEqual(['Hola', 'Written offline']);
+
+    await user.click(screen.getByRole('button', { name: answer }));
+
+    await findApp();
+    await waitFor(async () => expect(await inIndexedDB()).not.toMatch(/Hola|Written offline/));
+    expect(await inIndexedDB()).toContain('Bob’s, never sent');
+
+    v2.bobSignsIn();
+    await screen.findByRole('heading', { name: offerHeading });
+    expect(titles()).toEqual(['Bob’s, never sent']);
+    await user.click(screen.getByRole('button', { name: 'Add 1 note' }));
+    await findApp();
+    expect(getDocument(v2.db, v2.bob, 'bobs')).toMatchObject({ title: 'Bob’s, never sent' });
+    await waitFor(async () => expect(await databaseNames()).toEqual([]));
+  });
+
+  test('keeps where their Study AI threads had got to, and deletes that of the person who chose', async () => {
+    const v2 = sharedBrowser();
+    const v1 = await v1Browser();
+    await v1.insert({ id: 'adas-thread', userId: v2.ada, contentType: 'thread', name: 'Cells' });
+    await v1.insert({ id: 'bobs-thread', userId: v2.bob, contentType: 'thread', name: 'Osmosis' });
+    await v1.checkpoint('adas-thread');
+    await v1.checkpoint('bobs-thread');
+    await v1.close();
+
+    openApp('/', v2.firebase, v2.storage);
+
+    await findApp();
+    await waitFor(async () => expect(await inIndexedDB()).not.toContain('adas-thread'));
+    expect(await inIndexedDB()).toContain('{\\"of\\":\\"bobs-thread\\"}');
+  });
+
+  test('offers them though a release before recorded one choice for the whole browser', async () => {
+    const v2 = sharedBrowser();
+    v2.db.run(sql`create table if not exists v1_leftovers_chosen (chosen integer primary key)`);
+    v2.db.run(sql`insert into v1_leftovers_chosen (chosen) values (1)`);
+    const v1 = await v1Browser();
+    await v1.insert(bobsNote(v2.bob));
+    await v1.close();
+
+    v2.bobSignsIn();
+
+    await screen.findByRole('heading', { name: offerHeading });
+  });
+});
+
+describe('a note written in a tab with v1 still open', () => {
+  /** ada's browser once she has turned down what v1 left, where v1's database stays for someone else's note. */
+  async function chosen(whileOffered = async (_ada: string) => {}) {
+    const user = userEvent.setup();
+    const v2 = v2Browser();
+    const v1 = await v1Browser();
+    await v1.insert({ id: 'mine', userId: v2.ada, contentType: 'note', title: 'Written offline', content: '' });
+    await v1.insert({ id: 'bobs', userId: 'bob', contentType: 'note', title: 'Bob’s', content: '' });
+    await v1.close();
+    openApp('/', v2.firebase, v2.storage);
+    await screen.findByRole('heading', { name: offerHeading });
+    await whileOffered(v2.ada);
+    await user.click(screen.getByRole('button', { name: 'Don’t add them' }));
+    await findApp();
+    await waitFor(async () => expect(await inIndexedDB()).not.toContain('Written offline'));
+    return v2;
+  }
+
+  const later = (userId: string) => writeInOpenV1({ id: 'later', userId, contentType: 'note', title: 'Written since', content: '' });
+
+  test.each([
+    ['after the person chose', async () => {}, later],
+    ['while the others were offered', later, async () => {}],
+  ])('%s is offered the next time, and not the ones turned down', async (_, during, after) => {
+    const v2 = await chosen(during);
+    await after(v2.ada);
+    closeApps();
+
+    openApp('/', v2.firebase, v2.storage);
+
+    await screen.findByRole('heading', { name: offerHeading });
+    expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Written since']);
+  });
 });
