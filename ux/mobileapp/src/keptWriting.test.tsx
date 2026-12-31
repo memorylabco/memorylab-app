@@ -308,7 +308,8 @@ describe('changes to a note, once the app is closed half-way', () => {
     expect(storedNote()?.flashcard).toEqual({ ...flashcard, back: 'Rewritten on the web' });
   });
 
-  test('come back with a new card’s editor holding all that was written for either kind, though another device added one since', async () => {
+  // Leaves both kinds of card half-written, the cloze in front, then has another device add a flashcard.
+  async function leaveBothCards() {
     seedNote({ flashcard: undefined });
     await openForm('/note/n-mito');
     await press('Add flashcard');
@@ -317,17 +318,61 @@ describe('changes to a note, once the app is closed half-way', () => {
     await type('Cloze text', 'The {{matrix}} holds');
     await killApp(db);
     updateDocument(db, user.id, 'n-mito', { flashcard });
-
     await openForm('/note/n-mito');
+  }
+
+  test('come back with a new card’s editor holding all that was written for either kind, and say which another device added since', async () => {
+    await leaveBothCards();
 
     expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The {{matrix}} holds');
-    expect(screen.getByText(cardChangedElsewhere)).toBeVisible();
+    expect(screen.queryByText(cardChangedElsewhere)).toBeNull();
     await press('Add card');
     expect(screen.getByLabelText('Front')).toHaveDisplayValue('Why folds?');
+    expect(screen.getByText(cardChangedElsewhere)).toBeVisible();
     await press('Discard');
     await save();
     await waitFor(() => expect(storedNote()?.cloze?.text).toBe('The {{matrix}} holds'));
     expect(storedNote()?.flashcard).toEqual(flashcard);
+  });
+
+  test('come back with one kind of card still being written after the other is removed', async () => {
+    await leaveBothCards();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Flashcard' }));
+    await press('Remove card');
+
+    expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The {{matrix}} holds');
+    await killApp(db);
+    await openForm('/note/n-mito');
+    expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The {{matrix}} holds');
+  });
+
+  test('say nothing of a card changed somewhere else once that change was discarded', async () => {
+    await leaveBothCards();
+    await press('Discard');
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+    expect(screen.queryByText(cardChangedElsewhere)).toBeNull();
+
+    await killApp(db);
+    await openForm('/note/n-mito');
+
+    expect(screen.getByLabelText('Back')).toHaveDisplayValue('The inner one');
+    expect(screen.queryByText(cardChangedElsewhere)).toBeNull();
+  });
+
+  test('say nothing of a title changed somewhere else once that title is taken', async () => {
+    seedNote();
+    await openForm('/note/n-mito');
+    await type('Title', 'Mitochondria, the powerhouse');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { title: 'Renamed on the web' });
+    await openForm('/note/n-mito');
+    expect(screen.getByText(changedElsewhere)).toBeVisible();
+
+    await type('Title', 'Renamed on the web');
+    await press('Remove tag organelles');
+
+    expect(screen.queryByText(changedElsewhere)).toBeNull();
   });
 
   test('stay with their own note', async () => {
