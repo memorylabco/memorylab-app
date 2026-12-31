@@ -450,10 +450,26 @@ describe('find_related_notes', () => {
     const { matches } = JSON.parse(await related([krebs]));
 
     expect(matches).toEqual([
-      { id: respiration, title: 'Cellular respiration', relationType: 'partOf', explanation: `Krebs cycle is part of Cellular respiration. ${reason}` },
-      { id: glycolysis, title: 'Glycolysis', relationType: 'prerequisite', explanation: 'Glycolysis is a prerequisite of Krebs cycle.' },
+      {
+        id: respiration,
+        title: 'Cellular respiration',
+        source: 'connection',
+        relationType: 'partOf',
+        explanation: `Krebs cycle is part of Cellular respiration. ${reason}`,
+      },
+      { id: glycolysis, title: 'Glycolysis', source: 'connection', relationType: 'prerequisite', explanation: 'Glycolysis is a prerequisite of Krebs cycle.' },
     ]);
     expect(ai.sent).toEqual([]);
+  });
+
+  it('returns a link a person made with no type or reason as a connection, saying only that the notes are connected', async () => {
+    const anchor = seedNote({ title: 'Caliente' });
+    const linked = seedNote({ title: 'Verano' });
+    connect({ fromNoteId: anchor, toNoteId: linked });
+
+    const { matches } = JSON.parse(await related([anchor]));
+
+    expect(matches).toEqual([{ id: linked, title: 'Verano', source: 'connection', explanation: 'Caliente is connected to Verano.' }]);
   });
 
   it('leaves out a connection no one has applied, and one to an archived note', async () => {
@@ -480,6 +496,7 @@ describe('find_related_notes', () => {
     expect(matches[1]).toEqual({
       id: templado,
       title: 'Templado',
+      source: 'meaning',
       explanation: 'Close in meaning to Caliente, but no connection between them says how.',
     });
     expect(fakeRelated.sent).toEqual([{ title: 'Caliente', content: 'Hot, as in Temperature.', exclude: [anchor, frio] }]);
@@ -496,8 +513,8 @@ describe('find_related_notes', () => {
     const { matches } = JSON.parse(await related([a, b]));
 
     expect(matches).toEqual([
-      { id: b, title: 'ATP', relationType: 'causes', explanation: 'Mitochondria causes ATP. Mitochondria make ATP.' },
-      { id: c, title: 'Chloroplast', relationType: 'causes', explanation: 'Chloroplast causes ATP.' },
+      { id: b, title: 'ATP', source: 'connection', relationType: 'causes', explanation: 'Mitochondria causes ATP. Mitochondria make ATP.' },
+      { id: c, title: 'Chloroplast', source: 'connection', relationType: 'causes', explanation: 'Chloroplast causes ATP.' },
     ]);
     expect(fakeRelated.sent).toEqual([
       { title: 'Mitochondria\nATP', content: 'The powerhouse of the cell.\n\nThe cell’s energy currency.', exclude: [a, b, c] },
@@ -531,6 +548,16 @@ describe('find_related_notes', () => {
     expect(await ids(['translation'])).toEqual([ardiente]);
     expect(await ids(['antonym'])).toEqual([frio]);
     expect(await related([anchor], ['cognate'])).toContain('3 candidate(s) found but excluded by the type filter');
+  });
+
+  it('says a word kind was matched by a broader connection type, which is not evidence of that word relation', async () => {
+    const anchor = seedNote({ title: 'Mitosis' });
+    connect({ fromNoteId: anchor, toNoteId: seedNote({ title: 'Meiosis' }), relation: 'contrastsWith' });
+
+    const { notice } = JSON.parse(await related([anchor], ['antonym']));
+
+    expect(notice).toContain('antonym was matched as contrastsWith');
+    expect(notice).toMatch(/broader/);
   });
 
   it('mentions the filter when results were found but all filtered out', async () => {
