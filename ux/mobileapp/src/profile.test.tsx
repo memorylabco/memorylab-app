@@ -4,8 +4,9 @@ import { useAccount } from './account/useAccount';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 
 import { saveSession } from './auth/session';
-import { createDocument, documentsToPush, getDocument } from '@memorylab/storage';
-import { openAppDatabase } from './storage/appDatabase';
+import { createDocument, deleteDocument, documentsToPush, getDocument } from '@memorylab/storage';
+import { appDatabaseName, openAppDatabase } from './storage/appDatabase';
+import { databaseFiles } from './storage/nodeDriver';
 import { content } from '@memorylab/storage/schema';
 import { acceptIdToken, network, secureStoreHolds, secureStoreWrites, user } from './test/fakes';
 import { syncedBefore } from './test/signedIn';
@@ -74,6 +75,28 @@ test('signing out with nothing unsynced returns to sign-in and removes the token
   await signedOut();
   expect(await stored('n1')).toBeUndefined();
   expect(await stored('other-n1', 'uid-2')).toBeDefined();
+});
+
+test('signing out leaves none of the account’s text in the phone’s files, a deleted note’s included', async () => {
+  await signedIn();
+  const db = await openAppDatabase();
+  const text = (words: string) => `${words}. `.repeat(1500);
+  createDocument(db, { id: 'gone', userId: user.id, contentType: 'note', title: 'Gone', content: text('Deleted long before') });
+  deleteDocument(db, user.id, 'gone');
+  createDocument(db, { id: 'n1', userId: user.id, contentType: 'note', title: 'Kept', content: text('Quokkas sleep by day') });
+  await syncedNote('other-n2', 'uid-2');
+  const left = () => {
+    const files = databaseFiles(appDatabaseName).toLowerCase();
+    return ['deleted long before', 'quokkas sleep by day'].filter((words) => files.includes(words));
+  };
+  expect(left()).toContain('quokkas sleep by day');
+  await renderRouter('./src/app', { initialUrl: '/profile' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
+
+  await signedOut();
+  expect(left()).toEqual([]);
+  expect(await stored('other-n2', 'uid-2')).toBeDefined();
 });
 
 test('a sign-out the phone cannot finish says so and can be tried again', async () => {

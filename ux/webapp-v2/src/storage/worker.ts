@@ -60,6 +60,7 @@ let stalled = false;
 let muted = false;
 let requestsIgnored = 0;
 let filesHeld: (() => void)[] | undefined;
+let fileChanges = 0;
 let backlog: (() => void)[] | undefined;
 let unheard: (() => void)[] | undefined;
 const whenAwake = (task: () => void) => (backlog ? backlog.push(task) : task());
@@ -457,10 +458,36 @@ async function start(databaseName: string, startsVisible: boolean, settings: Syn
   requestLock(visible);
 }
 
+/** Ends this worker at its nth change to a file, letting none of the later ones through. */
+function crashAt(change: number) {
+  const handle = (self as unknown as { FileSystemSyncAccessHandle: { prototype: Record<string, (...args: unknown[]) => unknown> } })
+    .FileSystemSyncAccessHandle.prototype;
+  fileChanges = 0;
+  for (const name of ['write', 'truncate', 'flush']) {
+    const real = handle[name];
+    handle[name] = function (...args) {
+      if (++fileChanges < change) return real.apply(this, args);
+      self.close();
+      throw new Error('The worker has ended');
+    };
+  }
+}
+
 function test(action: TestAction): unknown {
+  if (action.startsWith('crash:')) {
+    crashAt(Number(action.slice('crash:'.length)));
+    return null;
+  }
   switch (action) {
     case 'status':
-      return { holder: !!hold, open: !!db, vfs: db?.$client.dbVfsName(), requestsIgnored, filesHeld: filesHeld?.length ?? 0 };
+      return {
+        holder: !!hold,
+        open: !!db,
+        vfs: db?.$client.dbVfsName(),
+        requestsIgnored,
+        filesHeld: filesHeld?.length ?? 0,
+        fileChanges,
+      };
     case 'stall':
       stalled = true;
       return null;
