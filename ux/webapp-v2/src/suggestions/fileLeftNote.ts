@@ -1,5 +1,5 @@
 import { fileNewNote, type Filing } from '@memorylab/core';
-import { aiMode, getDocument, updateDocument, type Database } from '@memorylab/storage';
+import { aiMode, getDocument, tags as knownTags, updateDocument, type Database } from '@memorylab/storage';
 
 import { tagsOf } from '../notes/details/fields';
 import { changedSubstantially, noteWords, type NoteText } from './noteWords';
@@ -19,9 +19,13 @@ export function fileLeftNote(db: Database, userId: string, id: string, asked: No
   if (changedSubstantially(noteWords(asked), noteWords({ title: text(note.title), content: text(note.content) }))) return;
   const deck = suggested.deckId === null ? undefined : getDocument(db, userId, suggested.deckId);
   const tags = tagsOf(note);
+  const known = new Set(knownTags(db, userId));
   const { apply } = fileNewNote({
     mode: aiMode(db, userId),
-    suggested: { deckId: deck?.contentType === 'deck' && deck.isArchived !== true ? deck.id : null, tags: suggested.tags },
+    suggested: {
+      deckId: deck?.contentType === 'deck' && deck.isArchived !== true ? deck.id : null,
+      tags: suggested.tags.filter((tag) => known.has(tag)),
+    },
     note: { deckId: text(note.topicId) || null, tags },
     ...decided,
   });
