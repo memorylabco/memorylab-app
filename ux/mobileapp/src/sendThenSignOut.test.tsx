@@ -60,27 +60,25 @@ test('changes can be sent before signing out, with how many are left, and the ph
 
 test('sending starts at once, and counts down as changes are sent', async () => {
   network.contentApiDown = true;
+  // An account with nothing on the server is given settings, which would be one change more.
+  server.save({ id: 'older', title: 'Older' });
   // A push takes 50 at a time.
   for (let n = 0; n < 60; n++) note(`n${n}`);
   await askToSignOut();
   network.contentApiDown = false;
-  let releases: (() => void)[] = [];
+  let release = () => {};
   const push = server.push.bind(server);
-  let held: Promise<void> | undefined;
   server.push = (body) => {
-    const reply = push(body);
-    // The next request waits, once this one is answered.
-    held = new Promise((resolve) => releases.push(resolve));
-    network.heldPath = { path: '/sync/push', until: held };
-    return reply;
+    // The next push waits, once this one is answered.
+    network.heldPath ??= { path: '/sync/push', until: new Promise((resolve) => (release = resolve)) };
+    return push(body);
   };
 
   await press('Send them, then sign out');
   await wait(second);
 
   expect(screen.getByText('Sending 10 changes…')).toBeVisible();
-  network.heldPath = undefined;
-  await act(async () => releases.forEach((release) => release()));
+  await act(async () => release());
   await wait(second);
   expect(signedOut()).toBe(true);
 });
