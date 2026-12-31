@@ -12,6 +12,7 @@
     "./asyncLocalStorage": "./src/asyncLocalStorageShim.ts",
     "./changes": "./src/changes.ts",
     "./quizRecord": "./src/quizRecord.ts",
+    "./sources": "./src/sources.ts",
     "./steps": "./src/steps.ts",
     "./test/extensionThread.json": "./src/test/extensionThread.json",
     "./test/fakeAiEndpoint": "./src/test/fakeAiEndpoint.ts",

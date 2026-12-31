@@ -2,6 +2,7 @@ import { createDocument, deleteDocument, type Database } from '@memorylab/storag
 import { content } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
+import { contentChanged } from './storage/useContent';
 import { acceptIdToken, network, user, type AgentRequest } from './test/fakes';
 import { act, fireEvent, renderRouter, screen, within } from './test/router';
 import { signedIn } from './test/signedIn';
@@ -56,7 +57,7 @@ test('an answer names the notes it was given, and one opens on a tap, with the c
   await fireEvent.press(screen.getByRole('link', { name: 'Osmosis' }));
 
   expect(screen).toHavePathname('/note/n-osmosis');
-  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
   expect(screen).toHavePathname('/study-ai');
   expect(screen.getByText('Answered: What is osmosis?')).toBeVisible();
   expect(screen.getByRole('link', { name: 'Osmosis' })).toBeVisible();
@@ -108,7 +109,7 @@ test('a note deleted since shows its title and opens nothing, and so does a page
 
   await act(async () => {
     deleteDocument(db, user.id, 'n-osmosis');
-    await ask('Thanks');
+    contentChanged();
   });
 
   expect(screen.getByText('Osmosis')).toBeVisible();
