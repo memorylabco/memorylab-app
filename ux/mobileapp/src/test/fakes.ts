@@ -83,6 +83,30 @@ export const fakeSecureStore = {
 
 export const secureStoreHolds = (text: string) => [...secureStore.values()].some((value) => value.includes(text));
 
+// --- expo-updates --------------------------------------------------------------
+
+// The update the server has for this app, if any, and what the phone did about it.
+export const updates = { enabled: true, offline: false, available: false, downloaded: false, restarted: false, reloadFails: false };
+
+export const fakeUpdates = {
+  get isEnabled() {
+    return updates.enabled;
+  },
+  checkForUpdateAsync: async () => {
+    if (!updates.enabled || updates.offline) throw new Error('Failed to check for update');
+    return { isAvailable: updates.available, isRollBackToEmbedded: false };
+  },
+  fetchUpdateAsync: async () => {
+    if (updates.offline) throw new Error('Failed to download the update');
+    updates.downloaded = updates.available;
+    return { isNew: updates.available, isRollBackToEmbedded: false };
+  },
+  reloadAsync: async () => {
+    if (updates.reloadFails) throw new Error('Could not reload application');
+    updates.restarted = updates.downloaded;
+  },
+};
+
 // --- expo-crypto -------------------------------------------------------------
 
 export const fakeCrypto = {
@@ -859,6 +883,7 @@ export function resetFakes() {
   secureStoreWrites.held = undefined;
   secureStoreWrites.failSets = false;
   secureStoreWrites.failDeletes = false;
+  Object.assign(updates, { enabled: true, offline: false, available: false, downloaded: false, restarted: false, reloadFails: false });
   google.cancels = false;
   google.fails = undefined;
   google.idToken = 'google-id-token';
