@@ -6,7 +6,7 @@ const DONE: Record<string, string> = {
   'Fetching notes...': 'Read your notes',
   'Fetching note...': 'Read a note',
   'Fetching tags...': 'Read your tags',
-  'Finding related notes...': 'Found related notes',
+  'Finding related notes...': 'Looked for related notes',
 };
 
 /** The run in flight: what it has written of its answer, and before it, between its tools, and the steps it has taken. */
