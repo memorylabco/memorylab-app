@@ -236,3 +236,14 @@
   padding: var(--space-28) 40px;
   color: var(--color-secondary);
 }
+
+/* Below this width Study AI is at its narrowest, so the text beside it takes the room of the margins. */
+@media (max-width: 963px) {
+  .frame-main:has(+ .frame-study-ai) .note-screen {
+    padding-inline: var(--space-24);
+  }
+
+  .frame-main:has(+ .frame-study-ai) .note-sheet {
+    padding-inline: var(--space-28);
+  }
+}

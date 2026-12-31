@@ -15,6 +15,8 @@ vi.doMock('../studyAi/StudyAiPanel', () => {
 });
 
 it("says Study AI couldn't load, and keeps the rest of the app, when its code can't be fetched", async () => {
+  // Wide enough for the sidebar to stay beside the panel.
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1280);
   const user = userEvent.setup();
   render(
     <StorageProvider storage={testStorage().storage}>

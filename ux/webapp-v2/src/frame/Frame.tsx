@@ -1,5 +1,6 @@
+import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Outlet, useNavigate } from 'react-router';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 import { NewDeck } from '../decks/NewDeck';
 import { QuizProvider } from '../quiz/QuizProvider';
 import { SearchDialog } from '../search/SearchDialog';
@@ -10,6 +11,8 @@ import { useFrameShortcuts } from './shortcuts';
 import { Sidebar } from './Sidebar';
 import { StudyAiBoundary } from './StudyAiBoundary';
 import { TopBar } from './TopBar';
+import { useNarrowerThan } from './windowWidth';
+import '../components/dialog.css';
 import './Frame.css';
 
 const loadStudyAiPanel = () =>
@@ -46,6 +49,9 @@ function storeHidden(hidden: boolean) {
   }
 }
 
+// The sidebar, a 624 px screen and Study AI fit side by side from this width.
+const widthForAll = 1280;
+
 type FrameDialog = 'search' | 'new-deck';
 
 export function Frame({ data }: { data: FrameData }) {
@@ -58,9 +64,18 @@ export function Frame({ data }: { data: FrameData }) {
   const [studyAiThread, setStudyAiThread] = useState<{ id: string } | null>(null);
   // A question to ask in a new thread, such as the search's; cleared when the panel closes, so it's asked once.
   const [studyAiQuestion, setStudyAiQuestion] = useState<{ text: string } | null>(null);
+  // The visit the sidebar was shown over, so going anywhere closes it.
+  const [shownOver, setShownOver] = useState<string | null>(null);
+  const visit = useLocation().key;
+  const narrow = useNarrowerThan(widthForAll);
+  const sidebarGivesWay = studyAIOpen && narrow;
+  const docked = !hidden && !sidebarGivesWay;
+  if (shownOver !== null && !(sidebarGivesWay && shownOver === visit)) setShownOver(null);
   const hideRef = useRef<HTMLButtonElement>(null);
   const showRef = useRef<HTMLButtonElement>(null);
   const focusToggle = useRef(false);
+  const overRef = useRef<HTMLDivElement>(null);
+  const focusedBefore = useRef<Element | null>(null);
 
   useEffect(() => {
     storeHidden(hidden);
@@ -69,16 +84,38 @@ export function Frame({ data }: { data: FrameData }) {
     (hidden ? showRef : hideRef).current?.focus();
   }, [hidden]);
 
-  const toggleSidebar = () => setHidden((before) => !before);
+  // The dialog would give focus back even after the screen its link opened, or the search, has taken it.
+  const over = shownOver !== null;
+  useEffect(() => {
+    if (over) return;
+    const before = focusedBefore.current;
+    focusedBefore.current = null;
+    if (!before || dialog !== null || (document.activeElement !== document.body && !overRef.current?.contains(document.activeElement))) return;
+    (before instanceof HTMLElement && before !== document.body && before.isConnected ? before : showRef.current)?.focus();
+  }, [over]);
+
+  const toggleSidebar = () => {
+    if (!sidebarGivesWay) setHidden((before) => !before);
+    else if (shownOver !== null) setShownOver(null);
+    else if (dialog === null) {
+      focusedBefore.current = document.activeElement;
+      setShownOver(visit);
+    }
+  };
   const toggleFromButton = () => {
-    focusToggle.current = true;
+    focusToggle.current = !sidebarGivesWay;
     toggleSidebar();
+  };
+
+  const openDialog = (next: FrameDialog) => {
+    setShownOver(null);
+    setDialog((open) => open ?? next);
   };
 
   // A shortcut leaves an open dialog, and what's entered in it, alone.
   useFrameShortcuts({
     toggleSidebar,
-    search: () => setDialog((open) => open ?? 'search'),
+    search: () => openDialog('search'),
     newNote: () => {
       if (dialog === null) navigate('/notes/new');
     },
@@ -105,34 +142,42 @@ export function Frame({ data }: { data: FrameData }) {
     setStudyAiQuestion(null);
   };
 
+  const sidebar = (
+    <Sidebar
+      place={place}
+      due={data.due}
+      notes={data.notes}
+      deckGroups={data.deckGroups}
+      pages={data.pages}
+      hideRef={hideRef}
+      onHide={toggleFromButton}
+      onSearch={() => openDialog('search')}
+      onNewDeck={() => openDialog('new-deck')}
+      onNewPage={() => navigate('/pages/new')}
+    />
+  );
+
   const frame = (
     <div className="frame">
-      {!hidden && (
-        <div className="frame-sidebar">
-          <Sidebar
-            place={place}
-            due={data.due}
-            notes={data.notes}
-            deckGroups={data.deckGroups}
-            pages={data.pages}
-            hideRef={hideRef}
-            onHide={toggleFromButton}
-            onSearch={() => setDialog('search')}
-            onNewDeck={() => setDialog('new-deck')}
-            onNewPage={() => navigate('/pages/new')}
-          />
-        </div>
-      )}
+      {docked && <div className="frame-sidebar">{sidebar}</div>}
+      <BaseDialog.Root open={over} onOpenChange={(open) => !open && setShownOver(null)}>
+        <BaseDialog.Portal>
+          <BaseDialog.Backdrop className="ml-dialog-backdrop" />
+          <BaseDialog.Popup ref={overRef} finalFocus={false} className="frame-sidebar-over" aria-label="Sidebar">
+            {sidebar}
+          </BaseDialog.Popup>
+        </BaseDialog.Portal>
+      </BaseDialog.Root>
 
       <div className="frame-content">
         <TopBar
           crumbs={crumbsFor(place, data)}
           sync={data.sync}
-          sidebarHidden={hidden}
+          sidebarHidden={!docked}
           studyAIOpen={studyAIOpen}
           showSidebarRef={showRef}
           onShowSidebar={toggleFromButton}
-          onSearch={() => setDialog('search')}
+          onSearch={() => openDialog('search')}
           onStudyAI={() => {
             if (studyAIOpen) return closeStudyAi();
             studyAiPanel();
