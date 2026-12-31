@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { emptyCheckpoint } from '@langchain/langgraph-checkpoint';
-import { createDocument, getDocument, saveConnection, storePull, syncContent } from '@memorylab/storage';
+import { createDocument, getDocument, saveAgentCheckpointWrites, saveConnection, storePull, syncContent } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest } from '@memorylab/storage/test/contentServer';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { createStudyAgent } from './agent';
 import { threadTitle } from './ai';
 import { StorageCheckpointSaver } from './checkpointSaver';
 import extensionThread from './test/extensionThread.json';
+import secondQuestionThread from './test/secondQuestionThread.json';
 import { completionReply, generatingReply, streamReply } from './test/fakeAiEndpoint';
 import {
   agent,
@@ -296,6 +297,22 @@ describe('two questions asked in one turn', () => {
       { role: 'tool', toolCallId: 'call_1', content: 'Azure' },
       { role: 'tool', toolCallId: 'call_2', content: expect.stringMatching(/^Not asked/) },
       { role: 'user', content: '[Clarification: "Which deck?" → "Azure"]' },
+    ]);
+  });
+
+  it('are both answered in a thread an earlier release left waiting on the second', async () => {
+    const { thread, writes } = secondQuestionThread;
+    storePull(db, userId!, [{ ...thread, userId: userId!, serverEtag: '"1"' } as never], { token: 'save-1' });
+    saveAgentCheckpointWrites(db, userId!, writes);
+    const question = await agent.pendingQuestion(thread.id);
+    expect(question).toMatchObject({ value: [{ question: 'Which tag?' }] });
+    reply('/ai/completion/stream', streamReply({ content: 'Filed.' }));
+
+    expect(await agent.resume(thread.id, ['cells'], { question })).toBe('Filed.');
+
+    expect(ai.sent[0]!.body.messages.slice(-2).map((message) => message.content)).toEqual([
+      '[Clarification: "Which deck?" → "Azure"]',
+      '[Clarification: "Which tag?" → "cells"]',
     ]);
   });
 

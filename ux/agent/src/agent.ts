@@ -4,7 +4,7 @@ import { Command, END, GraphInterrupt, START, StateGraph, type Interrupt } from 
 
 import type { AppliedBatch } from './changes';
 import { StorageCheckpointSaver } from './checkpointSaver';
-import { ask, outsideAnyRun } from './interrupts';
+import { answersGiven, ask, outsideAnyRun } from './interrupts';
 import type { AgentContext } from './context';
 import { signedInUser } from './context';
 import { argsShown, leftOut, operationPlan, planMade } from './plans';
@@ -309,7 +309,15 @@ export function createStudyAgent(
     const answered = new Map<string, ToolMessage>();
     const changed = new Set<string>();
     // A question stops the node, which runs again from the start once it's answered, so questions go before any change.
-    const order = [...calls.filter((call) => call.name === 'ask_user'), ...calls.filter((call) => call.name !== 'ask_user')];
+    // Only one is asked, as the thread keeps its answer only once the node ends. An earlier release asked them all, and
+    // a thread it left waiting on a later one brings the answers to those before.
+    const questions = calls.filter((call) => call.name === askUser.name);
+    const asked = questions.slice(0, Math.max(1, answersGiven(config)));
+    for (const call of questions.slice(asked.length)) {
+      const content = 'Not asked: ask the user one question at a time. If you still need to know this, ask it next.';
+      answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content }));
+    }
+    const order = [...asked, ...calls.filter((call) => call.name !== askUser.name)];
     staging.open();
     for (const call of order) {
       if (declined.has(call.id!)) {
