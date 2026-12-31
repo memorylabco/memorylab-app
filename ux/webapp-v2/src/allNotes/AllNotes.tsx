@@ -110,7 +110,7 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
         >
           <div className="all-notes-panel">
             {(selected.length > 0 || actions.failed) && (
-              <div className="all-notes-actions">
+              <div ref={measureActions} className="all-notes-actions">
                 {selected.length > 0 && (
                   <SelectionBar
                     userId={userId}
@@ -143,6 +143,15 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
       )}
     </div>
   );
+}
+
+/** Gives the panel the height of the actions over it, which wrap in a narrow window. */
+function measureActions(actions: HTMLDivElement | null) {
+  const panel = actions?.parentElement;
+  if (!actions || !panel || typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(() => panel.style.setProperty('--actions-height', `${actions.offsetHeight}px`));
+  observer.observe(actions);
+  return () => observer.disconnect();
 }
 
 function ReadFailed({ error, stale }: { error: Error; stale: boolean }) {

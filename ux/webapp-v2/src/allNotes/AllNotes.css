@@ -150,9 +150,9 @@
   background: var(--color-background);
 }
 
-/* The keyboard moves up to a row clear of the actions, on however many lines they wrap. */
-.all-notes-actions ~ .all-notes-table-frame .all-notes-row :is(a, button, input) {
-  scroll-margin-top: 200px;
+/* The keyboard moves up the table clear of the actions. */
+.all-notes-actions ~ .all-notes-table-frame :is(a, button, input) {
+  scroll-margin-top: calc(var(--actions-height, 0px) + var(--space-24));
 }
 
 .all-notes-error {
