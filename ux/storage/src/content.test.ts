@@ -533,6 +533,8 @@ test.each([
   ['a code block made by indenting', 'Use:\n\n    \\[x\\]\n\nsnake\\_case', '\\[x\\]'],
   ['a line indented in a list', '- one\n\n    snake\\_case', 'snake_case'],
   ['a code block in a quote that ends with it', '> ```\n> \\[x\\]\nsnake\\_case', 'snake_case'],
+  ['a code block in a list that ends with it', '- ```\n  \\[x\\]\n\nsnake\\_case', 'snake_case'],
+  ['a code block in a list', '1. Use:\n\n   ```\n   \\[x\\]\n   ```\n2. two', '\\[x\\]'],
 ])('search finds a note by its text after or in %s', (_, content, query) => {
   note(alice, 'n1', { content });
 
