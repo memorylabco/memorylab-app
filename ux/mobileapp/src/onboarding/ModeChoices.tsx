@@ -1,7 +1,9 @@
 import type { AiMode } from '@memorylab/core';
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { CheckIcon } from '@/components/icons';
+import { useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { aiModeChoices } from '@/settings/aiModes';
 import { fonts, useColors } from '@/theme';
 
@@ -40,6 +42,7 @@ export function ModeChoices({ label, chosen, onChoose }: { label: string; chosen
 
 function Example({ mode }: { mode: AiMode }) {
   const colors = useColors();
+  const large = useLargeText();
   const chip =
     mode === 'autopilot'
       ? { borderColor: colors.chip, backgroundColor: colors.chip }
@@ -47,7 +50,7 @@ function Example({ mode }: { mode: AiMode }) {
   return (
     <View style={[styles.example, { borderColor: colors.border, backgroundColor: colors.card }]}>
       <View style={styles.exampleRow}>
-        <Text style={[styles.exampleNote, { color: colors.ink }]}>Present subjunctive</Text>
+        <Text style={[styles.exampleNote, large && styles.wholeRow, { color: colors.ink }]}>Present subjunctive</Text>
         {mode === 'autopilot' ? (
           <View style={styles.filed}>
             <CheckIcon color={colors.success} size={12} />
@@ -85,7 +88,8 @@ const styles = StyleSheet.create({
   modeName: { fontFamily: fonts.bodyBold, fontSize: 16, lineHeight: 20 },
   modeLine: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
   example: { marginTop: 4, gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderWidth: 1, borderRadius: 12 },
-  exampleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  exampleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  wholeRow: { flexBasis: '100%' },
   exampleNote: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 13, lineHeight: 16 },
   exampleSmall: { fontFamily: fonts.body, fontSize: 12, lineHeight: 16 },
   bold: { fontFamily: fonts.bodyBold },

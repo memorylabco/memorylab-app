@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { fonts, useColors } from '@/theme';
 
@@ -60,5 +61,5 @@ const styles = StyleSheet.create({
   chip: { minHeight: 34, maxWidth: '100%', paddingHorizontal: 14, paddingVertical: 6, borderWidth: 1, borderRadius: 17, justifyContent: 'center' },
   chipLabel: { fontFamily: fonts.bodySemiBold, fontSize: 13 },
   chipChecked: { fontFamily: fonts.bodyBold },
-  field: { height: 50, paddingHorizontal: 14, borderWidth: 1, borderRadius: 14, fontFamily: fonts.body, fontSize: 15 },
+  field: { minHeight: 50, paddingHorizontal: 14, borderWidth: 1, borderRadius: 14, fontFamily: fonts.body, fontSize: 15 },
 });

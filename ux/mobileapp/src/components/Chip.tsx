@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 
 export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress(): void }) {
@@ -23,7 +24,8 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
 
 const styles = StyleSheet.create({
   chip: {
-    height: 34,
+    minHeight: 34,
+    paddingVertical: 6,
     paddingHorizontal: 14,
     borderRadius: 999,
     justifyContent: 'center',

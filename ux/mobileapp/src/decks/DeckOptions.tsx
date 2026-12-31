@@ -1,9 +1,11 @@
 import { deckColor, type ContentDocument } from '@memorylab/core';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ArchiveIcon, ChevronIcon, FolderIcon, PencilIcon, TrashIcon } from '@/components/icons';
+import { stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -21,6 +23,7 @@ type Props = {
 
 export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
   const colors = useColors();
+  const large = useLargeText();
   const write = useWrite();
   const [view, setView] = useState<'menu' | 'rename' | 'move' | 'delete'>('menu');
   const [name, setName] = useState(String(deck.title ?? ''));
@@ -73,17 +76,19 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
         {view === 'delete' ? (
           <View style={styles.centre} pointerEvents="box-none">
             <View accessibilityRole="alert" style={[styles.alert, { backgroundColor: colors.card }]}>
-              <View style={[styles.alertIcon, { backgroundColor: colors.dangerTint }]}>
-                <TrashIcon color={colors.danger} size={24} />
-              </View>
-              <Text accessibilityRole="header" style={[styles.alertTitle, { color: colors.ink }]}>
-                Delete “{title}”?
-              </Text>
-              <Text style={[styles.alertBody, { color: colors.onChip }]}>
-                The deck goes away, but nothing you wrote does. Its{' '}
-                <Text style={styles.strong}>{plural(notes, 'note')}</Text> and their cards move to{' '}
-                <Text style={styles.strong}>Ungrouped</Text> and stay on your revision schedule.
-              </Text>
+              <ScrollView style={styles.scroll} contentContainerStyle={styles.sheetBody}>
+                <View style={[styles.alertIcon, { backgroundColor: colors.dangerTint }]}>
+                  <TrashIcon color={colors.danger} size={24} />
+                </View>
+                <Text accessibilityRole="header" style={[styles.alertTitle, { color: colors.ink }]}>
+                  Delete “{title}”?
+                </Text>
+                <Text style={[styles.alertBody, { color: colors.onChip }]}>
+                  The deck goes away, but nothing you wrote does. Its{' '}
+                  <Text style={styles.strong}>{plural(notes, 'note')}</Text> and their cards move to{' '}
+                  <Text style={styles.strong}>Ungrouped</Text> and stay on your revision schedule.
+                </Text>
+              </ScrollView>
               <View style={styles.alertButtons}>
                 <Button label="Delete deck" variant="danger" onPress={remove} />
                 <Button label="Cancel" variant="outline" onPress={() => setView('menu')} />
@@ -97,86 +102,90 @@ export function DeckOptions({ deck, topic, notes, onClose, onDeleted }: Props) {
             style={[styles.sheet, { backgroundColor: colors.card }]}
           >
             <View style={[styles.handle, { backgroundColor: colors.sheetHandle }]} />
-            <View style={styles.summary}>
-              <Swatch color={color} size={40} radius={12} />
-              <View style={styles.summaryText}>
-                <Text style={[styles.summaryTitle, { color: colors.ink }]}>{title}</Text>
-                <Text style={[styles.meta, { color: colors.secondary }]}>
-                  {[topic, plural(notes, 'note')].filter(Boolean).join(' · ')}
-                </Text>
-              </View>
-            </View>
-
-            {view === 'rename' ? (
-              <View style={styles.rename}>
-                <Text style={[styles.fieldLabel, { color: colors.onChip }]}>Deck name</Text>
-                <TextField
-                  accessibilityLabel="Deck name"
-                  autoFocus
-                  value={name}
-                  onChangeText={setName}
-                  onSubmitEditing={name.trim() ? rename : undefined}
-                  returnKeyType="done"
-                  style={[styles.input, { color: colors.ink, borderColor: colors.ink }]}
-                />
-                <View style={styles.renameButtons}>
-                  <Button label="Cancel" variant="outline" onPress={() => setView('menu')} style={styles.flex} />
-                  <Button label="Save" variant="accent" disabled={!name.trim()} onPress={rename} style={styles.flex} />
+            <ScrollView style={styles.scroll} contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+              <View style={styles.summary}>
+                <Swatch color={color} size={40} radius={12} />
+                <View style={styles.summaryText}>
+                  <Text style={[styles.summaryTitle, { color: colors.ink }]}>{title}</Text>
+                  <Text style={[styles.meta, { color: colors.secondary }]}>
+                    {[topic, plural(notes, 'note')].filter(Boolean).join(' · ')}
+                  </Text>
                 </View>
               </View>
-            ) : (
-              <>
-                <View style={[styles.colours, { backgroundColor: colors.background }]}>
-                  <ColourPicker value={color} onChange={(hex) => write(colorDeck(deck.id, hex))} />
-                </View>
 
-                <View style={[styles.group, { borderColor: colors.border }]}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Rename deck"
-                    onPress={() => setView('rename')}
-                    style={[styles.item, { backgroundColor: colors.card }]}
-                  >
-                    <PencilIcon color={colors.ink} />
-                    <Text style={[styles.itemLabel, { color: colors.ink }]}>Rename deck</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Move to topic: ${topic ?? 'No topic'}`}
-                    onPress={() => setView('move')}
-                    style={[styles.item, { backgroundColor: colors.card, borderTopColor: colors.divider, borderTopWidth: 1 }]}
-                  >
-                    <FolderIcon color={colors.ink} />
-                    <Text style={[styles.itemLabel, { color: colors.ink }]}>Move to topic</Text>
-                    <Text style={[styles.itemValue, { color: colors.secondary }]}>{topic ?? 'No topic'}</Text>
-                    <ChevronIcon color={colors.secondary} />
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={archiving.label}
-                    accessibilityHint={archiving.hint}
-                    onPress={toggleArchive}
-                    style={[styles.item, styles.tallItem, { backgroundColor: colors.card, borderTopColor: colors.divider, borderTopWidth: 1 }]}
-                  >
-                    <ArchiveIcon color={colors.ink} />
-                    <View style={styles.itemText}>
-                      <Text style={[styles.itemTitle, { color: colors.ink }]}>{archiving.label}</Text>
-                      <Text style={[styles.itemHint, { color: colors.secondary }]}>{archiving.hint}</Text>
-                    </View>
-                  </Pressable>
+              {view === 'rename' ? (
+                <View style={styles.rename}>
+                  <Text style={[styles.fieldLabel, { color: colors.onChip }]}>Deck name</Text>
+                  <TextField
+                    accessibilityLabel="Deck name"
+                    autoFocus
+                    value={name}
+                    onChangeText={setName}
+                    onSubmitEditing={name.trim() ? rename : undefined}
+                    returnKeyType="done"
+                    style={[styles.input, { color: colors.ink, borderColor: colors.ink }]}
+                  />
+                  <View style={[styles.renameButtons, large && styles.stackedButtons]}>
+                    <Button label="Cancel" variant="outline" onPress={() => setView('menu')} style={!large && styles.flex} />
+                    <Button label="Save" variant="accent" disabled={!name.trim()} onPress={rename} style={!large && styles.flex} />
+                  </View>
                 </View>
+              ) : (
+                <>
+                  <View style={[styles.colours, { backgroundColor: colors.background }]}>
+                    <ColourPicker value={color} onChange={(hex) => write(colorDeck(deck.id, hex))} />
+                  </View>
 
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Delete deck…"
-                  onPress={() => setView('delete')}
-                  style={[styles.item, styles.delete, { backgroundColor: colors.dangerTint, borderColor: colors.dangerBorder }]}
-                >
-                  <TrashIcon color={colors.danger} />
-                  <Text style={[styles.deleteLabel, { color: colors.danger }]}>Delete deck…</Text>
-                </Pressable>
-              </>
-            )}
+                  <View style={[styles.group, { borderColor: colors.border }]}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Rename deck"
+                      onPress={() => setView('rename')}
+                      style={[styles.item, { backgroundColor: colors.card }]}
+                    >
+                      <PencilIcon color={colors.ink} />
+                      <Text style={[styles.itemLabel, styles.flex, { color: colors.ink }]}>Rename deck</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Move to topic: ${topic ?? 'No topic'}`}
+                      onPress={() => setView('move')}
+                      style={[styles.item, { backgroundColor: colors.card, borderTopColor: colors.divider, borderTopWidth: 1 }]}
+                    >
+                      <FolderIcon color={colors.ink} />
+                      <View style={[styles.flex, styles.itemPair, large && stacked]}>
+                        <Text style={[styles.itemLabel, !large && styles.flex, { color: colors.ink }]}>Move to topic</Text>
+                        <Text style={[styles.itemValue, { color: colors.secondary }]}>{topic ?? 'No topic'}</Text>
+                      </View>
+                      <ChevronIcon color={colors.secondary} />
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={archiving.label}
+                      accessibilityHint={archiving.hint}
+                      onPress={toggleArchive}
+                      style={[styles.item, { backgroundColor: colors.card, borderTopColor: colors.divider, borderTopWidth: 1 }]}
+                    >
+                      <ArchiveIcon color={colors.ink} />
+                      <View style={styles.itemText}>
+                        <Text style={[styles.itemTitle, { color: colors.ink }]}>{archiving.label}</Text>
+                        <Text style={[styles.itemHint, { color: colors.secondary }]}>{archiving.hint}</Text>
+                      </View>
+                    </Pressable>
+                  </View>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete deck…"
+                    onPress={() => setView('delete')}
+                    style={[styles.item, styles.delete, { backgroundColor: colors.dangerTint, borderColor: colors.dangerBorder }]}
+                  >
+                    <TrashIcon color={colors.danger} />
+                    <Text style={[styles.deleteLabel, { color: colors.danger }]}>Delete deck…</Text>
+                  </Pressable>
+                </>
+              )}
+            </ScrollView>
           </SafeAreaView>
         )}
       </KeyboardAvoidingView>
@@ -198,6 +207,14 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingHorizontal: 20,
     paddingBottom: 20,
+    gap: 14,
+    maxHeight: '90%',
+  },
+  scroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  sheetBody: {
     gap: 14,
   },
   handle: {
@@ -236,21 +253,20 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   item: {
-    height: 56,
+    minHeight: 56,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 14,
   },
   itemLabel: {
-    flex: 1,
     fontFamily: fonts.bodySemiBold,
     fontSize: 15,
   },
-  tallItem: {
-    height: undefined,
-    minHeight: 56,
-    paddingVertical: 8,
+  itemPair: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   itemText: {
     flex: 1,
@@ -273,6 +289,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   deleteLabel: {
+    flexShrink: 1,
     fontFamily: fonts.bodyBold,
     fontSize: 15,
   },
@@ -284,7 +301,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   input: {
-    height: 48,
+    minHeight: 48,
     borderWidth: 2,
     borderRadius: 14,
     paddingHorizontal: 12,
@@ -296,16 +313,21 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingTop: 6,
   },
+  stackedButtons: {
+    flexDirection: 'column',
+  },
   centre: {
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 24,
+    paddingVertical: 48,
   },
   alert: {
     borderRadius: 28,
     padding: 24,
     gap: 14,
     maxWidth: 420,
+    maxHeight: '100%',
     width: '100%',
     alignSelf: 'center',
   },

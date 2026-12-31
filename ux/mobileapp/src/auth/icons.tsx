@@ -1,6 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
+import { Text } from '@/components/Text';
 import { fonts } from '@/theme';
 
 import { colors } from './ui';

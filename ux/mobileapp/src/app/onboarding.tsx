@@ -10,8 +10,9 @@ import {
 } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { ModeChoices } from '@/onboarding/ModeChoices';
 import { firstOffered, ReminderStep } from '@/onboarding/ReminderStep';
 import { SubjectPicker, subjects } from '@/onboarding/SubjectPicker';

@@ -1,10 +1,12 @@
 import { deckSwatches } from '@memorylab/core';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChevronIcon, FolderIcon } from '@/components/icons';
+import { barText, stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { createDeck, readTopicChoices } from '@/decks/library';
 import { TopicPicker } from '@/decks/TopicPicker';
@@ -14,6 +16,7 @@ import { fonts, useColors, useHasSplitView } from '@/theme';
 
 export default function NewDeckScreen() {
   const colors = useColors();
+  const large = useLargeText();
   const split = useHasSplitView();
   const router = useRouter();
   const write = useWrite();
@@ -36,9 +39,9 @@ export default function NewDeckScreen() {
     <SafeAreaView edges={['top', 'bottom']} style={[styles.screen, { backgroundColor: colors.card }]}>
       <View style={[styles.header, { borderBottomColor: colors.divider }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} style={styles.cancel}>
-          <Text style={[styles.cancelLabel, { color: colors.ink }]}>Cancel</Text>
+          <Text {...barText} style={[styles.cancelLabel, { color: colors.ink }]}>Cancel</Text>
         </Pressable>
-        <Text accessibilityRole="header" style={[styles.headerTitle, { color: colors.ink }]}>
+        <Text {...barText} accessibilityRole="header" style={[styles.headerTitle, { color: colors.ink }]}>
           New deck
         </Text>
         <Pressable
@@ -49,7 +52,7 @@ export default function NewDeckScreen() {
           onPress={create}
           style={[styles.create, { backgroundColor: name ? colors.accent : colors.sunken }]}
         >
-          <Text style={[styles.createLabel, { color: name ? colors.onAccent : colors.secondary }]}>Create</Text>
+          <Text {...barText} style={[styles.createLabel, { color: name ? colors.onAccent : colors.secondary }]}>Create</Text>
         </Pressable>
       </View>
 
@@ -59,9 +62,9 @@ export default function NewDeckScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <View style={styles.nameRow}>
+        <View style={[styles.nameRow, large && [stacked, styles.stackedName]]}>
           <Swatch color={color} size={72} radius={20} />
-          <View style={styles.field}>
+          <View style={!large ? styles.field : styles.stackedField}>
             <Text style={[styles.label, { color: colors.onChip }]}>Name</Text>
             <TextField
               accessibilityLabel="Name"
@@ -85,7 +88,7 @@ export default function NewDeckScreen() {
             placeholderTextColor={colors.secondary}
             value={description}
             onChangeText={setDescription}
-            style={[styles.description, { color: colors.ink, borderColor: colors.border }]}
+            style={[styles.description, large && styles.tallDescription, { color: colors.ink, borderColor: colors.border }]}
           />
         </View>
 
@@ -148,7 +151,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   create: {
-    height: 40,
+    minHeight: 40,
+    paddingVertical: 4,
     paddingHorizontal: 18,
     borderRadius: 999,
     justifyContent: 'center',
@@ -167,8 +171,14 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 14,
   },
+  stackedName: {
+    alignItems: 'stretch',
+  },
   field: {
     flex: 1,
+    gap: 6,
+  },
+  stackedField: {
     gap: 6,
   },
   label: {
@@ -179,7 +189,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
   },
   nameInput: {
-    height: 48,
+    minHeight: 48,
     borderWidth: 2,
     borderRadius: 14,
     paddingHorizontal: 12,
@@ -196,8 +206,12 @@ const styles = StyleSheet.create({
     lineHeight: 23,
     textAlignVertical: 'top',
   },
+  tallDescription: {
+    height: 160,
+  },
   topic: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: 4,
     borderWidth: 1.5,
     borderRadius: 14,
     paddingHorizontal: 12,

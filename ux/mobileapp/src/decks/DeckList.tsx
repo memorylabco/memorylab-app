@@ -1,9 +1,11 @@
 import { deckColor, deckColorName } from '@memorylab/core';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ChevronIcon, MoreIcon, NoteIcon, PlusIcon } from '@/components/icons';
+import { barText, stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { DeckOptions } from './DeckOptions';
@@ -23,6 +25,7 @@ type Props = {
 
 export function DeckList({ compact, selected, onOpen }: Props) {
   const colors = useColors();
+  const large = useLargeText();
   const router = useRouter();
   const library = useContent(readLibrary);
   const [showArchived, setShowArchived] = useState(false);
@@ -52,7 +55,7 @@ export function DeckList({ compact, selected, onOpen }: Props) {
             style={[styles.newDeck, { borderColor: colors.border, backgroundColor: colors.card }]}
           >
             <PlusIcon color={colors.ink} size={16} />
-            <Text style={[styles.newDeckLabel, { color: colors.ink }]}>New deck</Text>
+            <Text {...barText} style={[styles.newDeckLabel, { color: colors.ink }]}>New deck</Text>
           </Pressable>
         )}
       </View>
@@ -69,6 +72,7 @@ export function DeckList({ compact, selected, onOpen }: Props) {
               style={[styles.statusTab, selected && { backgroundColor: colors.card }]}
             >
               <Text
+                {...barText}
                 style={[
                   styles.statusLabel,
                   selected && styles.statusSelected,
@@ -88,13 +92,14 @@ export function DeckList({ compact, selected, onOpen }: Props) {
           onPress={() => router.push('/all-notes')}
           style={[
             styles.allNotes,
+            large && !compact && stacked,
             compact ? styles.compactAllNotes : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 },
           ]}
         >
           <View style={[styles.allNotesIcon, compact && styles.compactAllNotesIcon, { backgroundColor: colors.plus }]}>
             {!compact && <NoteIcon color={colors.onPlus} />}
           </View>
-          <View style={styles.flex}>
+          <View style={(compact || !large) && styles.flex}>
             <Text style={[styles.deckTitle, { color: colors.ink }]}>All notes</Text>
             {!compact && (
               <Text style={[styles.meta, { color: colors.secondary }]}>
@@ -105,7 +110,7 @@ export function DeckList({ compact, selected, onOpen }: Props) {
           {compact ? (
             <Text style={[styles.meta, { color: colors.secondary }]}>{library.notes}</Text>
           ) : (
-            <ChevronIcon color={colors.secondary} />
+            !large && <ChevronIcon color={colors.secondary} />
           )}
         </Pressable>
       )}
@@ -118,7 +123,7 @@ export function DeckList({ compact, selected, onOpen }: Props) {
 
       {sections.map((section) => (
         <View key={section.topicId ?? ''} accessibilityLabel={`${section.title} decks`} style={styles.section}>
-          <View style={styles.sectionHeader}>
+          <View style={[styles.sectionHeader, large && stacked]}>
             <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.secondary }]}>
               {section.title}
             </Text>
@@ -179,6 +184,7 @@ function DeckRow({
   onOptions(): void;
 }) {
   const colors = useColors();
+  const large = useLargeText();
   const { deck, notes, due } = summary;
   const title = String(deck.title ?? '');
   const color = deckColor(deck);
@@ -215,16 +221,16 @@ function DeckRow({
         accessibilityLabel={label}
         accessibilityValue={{ text: [plural(notes, 'note'), dueLabel].filter(Boolean).join(', ') }}
         onPress={onOpen}
-        style={styles.rowMain}
+        style={[styles.rowMain, large && stacked]}
       >
         <Swatch color={color} size={36} radius={10} />
-        <View style={styles.flex}>
+        <View style={!large && styles.flex}>
           <Text style={[styles.deckTitle, { color: colors.ink }]}>{title}</Text>
           <Text style={[styles.meta, { color: colors.secondary }]}>{plural(notes, 'note')}</Text>
         </View>
         {dueLabel && <Text style={due > 0 ? pill : [styles.upToDate, { color: colors.secondary }]}>{dueLabel}</Text>}
       </Pressable>
-      <IconButton label={`Options for ${title}`} onPress={onOptions} style={styles.options}>
+      <IconButton label={`Options for ${title}`} onPress={onOptions} style={[styles.options, large && styles.corner]}>
         <MoreIcon color={colors.secondary} vertical />
       </IconButton>
     </View>
@@ -247,6 +253,7 @@ const styles = StyleSheet.create({
   },
   titleRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
@@ -260,7 +267,8 @@ const styles = StyleSheet.create({
     fontSize: 26,
   },
   newDeck: {
-    height: 40,
+    minHeight: 40,
+    paddingVertical: 4,
     paddingLeft: 12,
     paddingRight: 16,
     borderRadius: 999,
@@ -315,7 +323,8 @@ const styles = StyleSheet.create({
   },
   statusTab: {
     flex: 1,
-    height: 38,
+    minHeight: 38,
+    paddingVertical: 6,
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
@@ -341,6 +350,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   sectionTitle: {
+    flexShrink: 1,
     fontFamily: fonts.bodyBold,
     fontSize: 13,
     letterSpacing: 0.4,
@@ -368,6 +378,11 @@ const styles = StyleSheet.create({
   },
   options: {
     marginRight: -8,
+  },
+  corner: {
+    position: 'absolute',
+    top: 6,
+    right: 14,
   },
   deckTitle: {
     fontFamily: fonts.bodySemiBold,

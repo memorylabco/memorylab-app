@@ -1,9 +1,11 @@
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { matches } from '@/notes/notes';
 import { fonts, useColors } from '@/theme';
 import { cardRow, type Place } from './cardRow';
+import { stacked, useLargeText } from './largeText';
 
 export type NoteRowData = {
   id: string;
@@ -35,6 +37,7 @@ type Props = { note: NoteRowData; place: Place; query?: string; snippetLines?: n
 export function NoteRow({ note, place, query = '', snippetLines = 2 }: Props) {
   const colors = useColors();
   const router = useRouter();
+  const large = useLargeText();
 
   return (
     <Pressable
@@ -43,8 +46,8 @@ export function NoteRow({ note, place, query = '', snippetLines = 2 }: Props) {
       onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
       style={[styles.row, cardRow(place, colors)]}
     >
-      <View style={styles.titleLine}>
-        <Highlighted text={note.title} query={query} lines={2} style={[styles.title, { color: colors.ink }]} />
+      <View style={[styles.titleLine, large && stacked]}>
+        <Highlighted text={note.title} query={query} lines={large ? 3 : 2} style={[styles.title, { color: colors.ink }]} />
         {note.edited && <Text style={[styles.edited, { color: colors.secondary }]}>{note.edited}</Text>}
       </View>
       {note.snippet !== '' && (

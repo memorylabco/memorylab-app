@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type TextStyle } from 'react-native';
+import { ScrollView, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
+import { useTextScale } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { drawingOf, sizeOf } from './Formula';
 import type { Cell, FormulaRun, Run } from './read';
@@ -62,14 +63,14 @@ function columnWidths(columns: { line: number; word: number }[], fontSize: numbe
 /** A table that fits the space there is, or scrolls sideways where its columns can't. */
 export function Table({ header, rows, style }: { header: Cell[]; rows: Cell[][]; style?: StyleProp<TextStyle> }) {
   const colors = useColors();
-  const { fontScale } = useWindowDimensions();
   const [available, setAvailable] = useState(Infinity);
   const all = [header, ...rows];
 
   const { fontSize: around = 16, lineHeight } = StyleSheet.flatten(style) ?? {};
   const fontSize = around * SMALLER;
+  const scale = useTextScale({ fontSize });
   const cellStyle = [style, { fontSize, lineHeight: lineHeight && Math.max(lineHeight * SMALLER, fontSize * 1.45), letterSpacing: 0 }];
-  const scaled = fontSize * fontScale;
+  const scaled = fontSize * scale;
   const formulaWidth = (formula: FormulaRun) => {
     const drawing = drawingOf(formula);
     return drawing ? sizeOf(drawing, scaled).width : textWidth(formula.tex) * scaled;

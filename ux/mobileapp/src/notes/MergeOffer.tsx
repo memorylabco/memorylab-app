@@ -1,11 +1,12 @@
 import type { ContentDocument } from '@memorylab/core';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { NoteFormState } from '@/capture/NoteForm';
 import { PillButton } from '@/capture/parts';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { MergeIcon } from '@/components/icons';
+import { Text } from '@/components/Text';
 import { appDatabase } from '@/storage/appDatabase';
 import { contentChanged, useContent, useUserId, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -171,6 +172,7 @@ const styles = StyleSheet.create({
   },
   buttons: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     gap: 8,
     paddingTop: 4,

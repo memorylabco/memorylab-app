@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SignOutFailed, SignOutWarning, useSignOut } from '@/account/SignOut';
 import { useAccount } from '@/account/useAccount';
 import { useConnectivity } from '@/capture/useConnectivity';
+import { Text } from '@/components/Text';
 import { useContent } from '@/storage/useContent';
 import { documentsReceived } from '@/sync/firstSync';
 import { fonts, useColors } from '@/theme';
@@ -20,7 +21,7 @@ export default function FirstSyncScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={styles.body}>
+      <ScrollView contentContainerStyle={styles.body}>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
           {offline ? 'Waiting for a connection' : 'Getting your notes'}
         </Text>
@@ -33,7 +34,7 @@ export default function FirstSyncScreen() {
             ? 'The rest download when you’re back online. Memory Lab opens once everything has arrived.'
             : 'This happens once on each phone. Memory Lab opens once everything has arrived.'}
         </Text>
-      </View>
+      </ScrollView>
       {signOut.failed && <SignOutFailed />}
       {signOut.warning ? (
         <View style={[styles.warning, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -60,7 +61,7 @@ export default function FirstSyncScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
-  body: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 },
+  body: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 18 },
   title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5, textAlign: 'center' },
   count: { alignItems: 'center', gap: 2 },
   number: { fontFamily: fonts.display, fontSize: 48, lineHeight: 56 },

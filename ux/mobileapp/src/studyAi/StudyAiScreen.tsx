@@ -2,7 +2,7 @@ import type { Message } from '@memorylab/agent';
 import { getDocument, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { appendWords } from '@/capture/draft';
@@ -12,6 +12,8 @@ import { useDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
 import { ChevronDownIcon, CloseIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
+import { barText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { useContent } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
@@ -168,6 +170,7 @@ export function StudyAiScreen() {
               <View style={styles.actions}>
                 <DictateButton dictation={dictation} />
                 <PillButton
+                  {...barText}
                   label={unfinishedNote ? 'Continue your note' : 'Write it myself'}
                   variant="plain"
                   onPress={() => {
@@ -175,8 +178,7 @@ export function StudyAiScreen() {
                     router.replace('/capture');
                   }}
                 />
-                <View style={styles.spacer} />
-                <PillButton label="Send" disabled={!canSend || !text.trim()} onPress={sendField} />
+                <PillButton {...barText} label="Send" disabled={!canSend || !text.trim()} onPress={sendField} style={styles.send} />
               </View>
             </View>
           </>
@@ -214,7 +216,7 @@ function ThreadTitle({
       onPress={onPress}
       style={styles.titleButton}
     >
-      <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: colors.ink }]}>
+      <Text {...barText} accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: colors.ink }]}>
         {name}
       </Text>
       <View style={listing && styles.flipped}>
@@ -397,10 +399,11 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
   },
-  spacer: {
-    flex: 1,
+  send: {
+    marginLeft: 'auto',
   },
 });

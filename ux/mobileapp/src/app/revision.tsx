@@ -14,7 +14,7 @@ import {
 import { archivedDecks, cardExercises, getDocument, stopRevising, updateDocument, type Database } from '@memorylab/storage';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -26,6 +26,8 @@ import { useCardDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
 import { CloseIcon, PencilIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
+import { barText, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { plural } from '@/decks/library';
 import { deckTitle, deckTitles, titleOf } from '@/notes/notes';
 import { clozeParts } from '@/markdown/cloze';
@@ -312,10 +314,10 @@ function Progress({ position, total }: { position: number; total: number }) {
           style={[styles.endPill, { backgroundColor: colors.card, borderColor: colors.border }]}
         >
           <CloseIcon color={colors.ink} size={18} />
-          <Text style={[styles.endPillText, { color: colors.ink }]}>End session</Text>
+          <Text {...barText} style={[styles.endPillText, { color: colors.ink }]}>End session</Text>
         </Pressable>
         {bar}
-        <Text style={[styles.progressText, { color: colors.secondary }]}>{`${label} · ${left}`}</Text>
+        <Text {...barText} style={[styles.progressText, { color: colors.secondary }]}>{`${label} · ${left}`}</Text>
       </View>
     );
   }
@@ -331,8 +333,8 @@ function Progress({ position, total }: { position: number; total: number }) {
       </Pressable>
       <View style={styles.progress}>
         <View style={styles.progressLabels}>
-          <Text style={[styles.progressText, { color: colors.secondary }]}>{label}</Text>
-          <Text style={[styles.progressText, { color: colors.secondary }]}>{left}</Text>
+          <Text {...barText} style={[styles.progressText, { color: colors.secondary }]}>{label}</Text>
+          <Text {...barText} style={[styles.progressText, { color: colors.secondary }]}>{left}</Text>
         </View>
         {bar}
       </View>
@@ -366,6 +368,7 @@ function CardView({
   const { note, deck, relate } = card;
   const colors = useColors();
   const isTablet = useIsTablet();
+  const large = useLargeText();
   const exercises = exercisesOf(note);
   const [exercise, setExercise] = useState<ExerciseKind>(card.exercise ?? exercises[0]);
   const [revealed, setRevealed] = useState(false);
@@ -411,7 +414,7 @@ function CardView({
         style={[styles.card, isTablet && styles.tabletCard, width, { backgroundColor: colors.card, borderColor: colors.border }]}
       >
         <View style={styles.cardTop}>
-          <View style={styles.chipRow}>
+          <View style={[styles.chipRow, large && styles.wrapped]}>
             <Chip exercise={exercise} colors={colors} />
             {deck && <Text style={[styles.deck, { color: colors.secondary }]}>{deck}</Text>}
           </View>
@@ -423,7 +426,7 @@ function CardView({
                 </Pressable>
                 {exercise !== 'flashcard' && (
                   <Pressable accessibilityRole="button" onPress={() => setRevealed(false)} style={styles.topAction}>
-                    <Text style={[styles.topActionText, { color: colors.secondary }]}>Hide</Text>
+                    <Text {...barText} style={[styles.topActionText, { color: colors.secondary }]}>Hide</Text>
                   </Pressable>
                 )}
               </>
@@ -541,7 +544,7 @@ function Chip({ exercise, colors }: { exercise: ExerciseKind; colors: Colors }) 
     explain: { label: 'Explain', background: colors.chip, color: colors.body },
     relate: { label: 'Relate', background: colors.accent, color: colors.onAccent },
   }[exercise];
-  return <Text style={[styles.chip, { backgroundColor: look.background, color: look.color }]}>{look.label}</Text>;
+  return <Text {...barText} style={[styles.chip, { backgroundColor: look.background, color: look.color }]}>{look.label}</Text>;
 }
 
 function FlashcardBody({
@@ -709,6 +712,7 @@ function Feedback({
   colors: Colors;
   onAnswer: (rating: ReviewRating) => void;
 }) {
+  const large = useLargeText();
   const today = useToday();
   const gaps = ratingGaps(note.reviewData, settings, today);
   const offered = ratingsOffered(settings);
@@ -726,6 +730,7 @@ function Feedback({
         onPress={() => onAnswer(rating)}
         style={[
           styles.answerButton,
+          !large && styles.grow,
           easy
             ? { backgroundColor: colors.accent }
             : { backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.strongBorder },
@@ -741,7 +746,7 @@ function Feedback({
   return (
     <View style={styles.feedback}>
       <Text style={[styles.feedbackPrompt, { color: colors.secondary }]}>How well did you remember it?</Text>
-      <View style={styles.answerRow}>
+      <View style={[styles.answerRow, large && styles.stackedAnswers]}>
         {offered.map(button)}
       </View>
     </View>
@@ -757,6 +762,7 @@ function SessionComplete({
 }: Record<ReviewRating, number> & { forgotButton: boolean; startedAt: number }) {
   const colors = useColors();
   const isTablet = useIsTablet();
+  const large = useLargeText();
   const endSession = useEndSession();
   const userId = useAuth().user!.id;
   const [{ due, tomorrow, days }] = useState(() => ({
@@ -789,7 +795,7 @@ function SessionComplete({
           )}
         </View>
 
-        <View style={[styles.stats, width, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.stats, large && styles.stackedStats, width, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Stat label="Reviewed" value={String(reviewed)} colors={colors} />
           <Stat label="Time" value={`${minutes} min`} colors={colors} divided />
           <Stat label="Day streak" value={String(days)} colors={colors} divided />
@@ -830,8 +836,9 @@ function SessionComplete({
 }
 
 function Stat({ label, value, colors, divided }: { label: string; value: string; colors: Colors; divided?: boolean }) {
+  const large = useLargeText();
   return (
-    <View accessibilityLabel={label} style={[styles.stat, divided && { borderLeftWidth: 1, borderLeftColor: colors.divider }]}>
+    <View accessibilityLabel={label} style={[styles.stat, !large && [styles.grow, divided && { borderLeftWidth: 1, borderLeftColor: colors.divider }]]}>
       <Text style={[styles.statValue, { color: colors.ink }]}>{value}</Text>
       <Text style={[styles.statLabel, { color: colors.secondary }]}>{label}</Text>
     </View>
@@ -874,7 +881,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   endPill: {
-    height: 44,
+    minHeight: 44,
+    paddingVertical: 4,
     paddingLeft: 12,
     paddingRight: 16,
     borderRadius: 22,
@@ -893,6 +901,7 @@ const styles = StyleSheet.create({
   },
   progressLabels: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
   },
   progressText: {
@@ -953,6 +962,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     flexShrink: 1,
+  },
+  wrapped: {
+    flexWrap: 'wrap',
   },
   chip: {
     fontFamily: fonts.bodyBold,
@@ -1092,12 +1104,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   reveal: {
-    height: 56,
+    minHeight: 56,
+    paddingVertical: 8,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
   buttonText: {
+    textAlign: 'center',
     fontFamily: fonts.bodyBold,
     fontSize: 16,
   },
@@ -1127,15 +1141,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
   },
+  stackedAnswers: {
+    flexDirection: 'column',
+  },
   answerButton: {
-    flex: 1,
-    height: 64,
+    minHeight: 64,
+    paddingVertical: 8,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 1,
   },
   again: {
+    textAlign: 'center',
     fontFamily: fonts.body,
     fontSize: 12,
   },
@@ -1171,8 +1189,11 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     paddingVertical: 14,
   },
+  stackedStats: {
+    flexDirection: 'column',
+    gap: 12,
+  },
   stat: {
-    flex: 1,
     alignItems: 'center',
     gap: 2,
   },
@@ -1199,6 +1220,7 @@ const styles = StyleSheet.create({
   },
   legend: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
   },
   legendItem: {

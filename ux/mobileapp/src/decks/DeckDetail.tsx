@@ -1,10 +1,12 @@
 import { deckColor, type ContentDocument } from '@memorylab/core';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 
 import { cardRow, placeOf, type Place } from '@/components/cardRow';
 import { BackIcon, MoreIcon, PlusIcon, ReviseIcon } from '@/components/icons';
+import { stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { textOf, titleOf } from '@/notes/notes';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -40,6 +42,7 @@ type NoteProps = { note: ContentDocument; place: Place; archived: boolean; wide:
 function DeckNote({ note, place, archived, wide, now }: NoteProps) {
   const colors = useColors();
   const router = useRouter();
+  const large = useLargeText();
   const next = archived ? undefined : when(note, now);
   const noteKinds = kinds(note);
   const whenText = next && (
@@ -61,7 +64,7 @@ function DeckNote({ note, place, archived, wide, now }: NoteProps) {
       style={[styles.note, wide && styles.wideNote, cardRow(place, colors, { width: 1, separator: colors.divider })]}
     >
       <View style={[styles.noteMain, wide && styles.flex]}>
-        <View style={styles.noteTitleRow}>
+        <View style={[styles.noteTitleRow, large && stacked]}>
           <Text style={[styles.noteTitle, { color: colors.ink }]}>{titleOf(note)}</Text>
           {!wide && whenText}
         </View>
@@ -93,6 +96,7 @@ function DeckNote({ note, place, archived, wide, now }: NoteProps) {
 export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
   const colors = useColors();
   const router = useRouter();
+  const large = useLargeText() && !wide;
   const detail = useContent(useCallback((db, userId) => readDeck(db, userId, deckId), [deckId]));
   const [options, setOptions] = useState(false);
 
@@ -155,14 +159,14 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
               </View>
             )}
 
-            <View style={styles.heading}>
+            <View style={[styles.heading, large && stacked]}>
               {wide && onBack && (
                 <IconButton label="Back to decks" onPress={onBack} style={styles.back}>
                   <BackIcon color={colors.ink} />
                 </IconButton>
               )}
               <Swatch color={color} size={wide ? 56 : 52} radius={wide ? 16 : 14} />
-              <View style={styles.flex}>
+              <View style={!large && styles.flex}>
                 {overline && <Text style={[styles.topic, { color: colors.secondary }]}>{overline}</Text>}
                 <Text accessibilityRole="header" style={[styles.title, wide && styles.wideTitle, { color: colors.ink }]}>
                   {title}
@@ -189,6 +193,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
               style={[
                 styles.stats,
                 wide ? styles.wideStats : [styles.statsCard, { backgroundColor: colors.card, borderColor: colors.border }],
+                large && styles.stackedStats,
               ]}
             >
               {stats.map((stat, index) => (
@@ -196,10 +201,10 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
                   key={stat.label}
                   accessibilityLabel={stat.label}
                   style={[
-                    styles.stat,
+                    large ? styles.stackedStat : styles.stat,
                     wide
                       ? [styles.wideStat, { backgroundColor: colors.card, borderColor: colors.border }]
-                      : index > 0 && { borderLeftWidth: 1, borderLeftColor: colors.divider },
+                      : index > 0 && !large && { borderLeftWidth: 1, borderLeftColor: colors.divider },
                   ]}
                 >
                   <Text style={[styles.statValue, { color: colors.ink }]}>{stat.value}</Text>
@@ -209,14 +214,14 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
             </View>
 
             {!wide && (
-              <View style={styles.actions}>
+              <View style={[styles.actions, large && styles.stackedActions]}>
                 {!archived && (
                   <Button
                     label={reviseLabel}
                     variant="accent"
                     icon={<ReviseIcon color={colors.onAccent} size={18} />}
                     onPress={() => router.push({ pathname: '/revise', params: { deck: deckId } })}
-                    style={styles.flex}
+                    style={!large && styles.flex}
                   />
                 )}
                 <Button
@@ -224,7 +229,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
                   variant="outline"
                   icon={<PlusIcon color={colors.ink} size={16} />}
                   onPress={addNote}
-                  style={archived && styles.flex}
+                  style={archived && !large && styles.flex}
                 />
               </View>
             )}
@@ -307,7 +312,7 @@ const styles = StyleSheet.create({
     lineHeight: 36,
   },
   wideButton: {
-    height: 44,
+    minHeight: 44,
     borderRadius: 14,
   },
   stats: {
@@ -325,6 +330,17 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     gap: 2,
+  },
+  stackedStats: {
+    flexDirection: 'column',
+    gap: 4,
+    paddingHorizontal: 16,
+  },
+  stackedStat: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: 8,
   },
   wideStat: {
     alignItems: 'flex-start',
@@ -344,6 +360,9 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     gap: 10,
+  },
+  stackedActions: {
+    flexDirection: 'column',
   },
   note: {
     gap: 6,
@@ -389,6 +408,7 @@ const styles = StyleSheet.create({
   },
   kinds: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 6,
   },
   kind: {

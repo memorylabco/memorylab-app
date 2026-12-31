@@ -1,7 +1,8 @@
 import { deckSwatches } from '@memorylab/core';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 
 export function Swatch({ color, size, radius }: { color: string | undefined; size: number; radius: number }) {
@@ -112,6 +113,7 @@ const styles = StyleSheet.create({
   },
   swatches: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
   },
   iconButton: {
@@ -122,7 +124,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   button: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: 8,
     borderRadius: 16,
     paddingHorizontal: 16,
     flexDirection: 'row',
@@ -133,5 +136,7 @@ const styles = StyleSheet.create({
   buttonLabel: {
     fontFamily: fonts.bodyBold,
     fontSize: 16,
+    flexShrink: 1,
+    textAlign: 'center',
   },
 });
