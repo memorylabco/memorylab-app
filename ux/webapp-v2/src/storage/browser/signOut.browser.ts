@@ -315,9 +315,14 @@ for (const offline of [true, false]) {
 
     await a.page.getByRole('button', { name: 'Sign out' }).click();
 
-    const buttons = a.page.getByRole('alertdialog').getByRole('button');
-    await expect(buttons).toHaveCount(3);
-    const tops = await Promise.all((await buttons.all()).map(async (button) => (await button.boundingBox())!.y));
+    const dialog = a.page.getByRole('alertdialog');
+    await expect(dialog.getByRole('button')).toHaveCount(3);
+    // Measured at once, in the app's fonts, once the dialog has finished opening.
+    const tops = await dialog.evaluate(async (element) => {
+      await document.fonts.ready;
+      await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
+      return [...element.querySelectorAll('button')].map((button) => Math.round(button.getBoundingClientRect().top));
+    });
     expect(new Set(tops).size).toBe(1);
   });
 }
