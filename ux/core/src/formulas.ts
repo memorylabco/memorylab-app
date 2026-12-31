@@ -70,6 +70,25 @@ export const formulaTokenizers = (inNote: boolean): FormulaTokenizer[] => [
   },
 ];
 
+export type FormulaPlace = { from: number; to: number; tex: string; display: boolean };
+
+/** Where the formulas in a paragraph's markdown are, by the rules a note's reader finds them by. */
+export function formulasIn(text: string): FormulaPlace[] {
+  if (!/\$|\\[[(]/.test(text)) return [];
+  const [, inline] = formulaTokenizers(true);
+  const readable = withCodeBlank(text);
+  const found: FormulaPlace[] = [];
+  for (let at = 0; at < readable.length; ) {
+    const formula = /^(?:\$|\\[[(])/.test(readable.slice(at, at + 2)) ? inline!.tokenize(readable.slice(at), [{ raw: readable.slice(0, at) }]) : undefined;
+    if (formula) {
+      found.push({ from: at, to: at + formula.raw.length, tex: formula.tex, display: formula.display });
+      at += formula.raw.length;
+      // An escaped character starts nothing.
+    } else at += readable[at] === '\\' ? 2 : 1;
+  }
+  return found;
+}
+
 const closesItsBrackets = (tex: string) => {
   let open = 0;
   for (const character of tex) {

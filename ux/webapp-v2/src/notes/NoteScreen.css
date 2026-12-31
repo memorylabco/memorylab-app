@@ -333,6 +333,26 @@
   pointer-events: none;
 }
 
+/* A formula's text stays in the note under its drawing. */
+.note-body .note-formula-source {
+  display: none;
+}
+
+.note-body .note-formula {
+  cursor: text;
+}
+
+.note-body .note-formula-block {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2em 0;
+}
+
+.note-body .note-formula-block .katex-display {
+  margin: 0;
+}
+
 .note-body a {
   color: var(--color-link);
 }

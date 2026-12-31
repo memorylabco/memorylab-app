@@ -31,6 +31,7 @@ export { pageContentOf, pageContentText, pagePlainText } from './pageContent';
 export {
   canDrawTable,
   followsBlankLine,
+  formulasInContent,
   markdownSourceText,
   markdownTable,
   numberedListTokenizer,

@@ -1,3 +1,4 @@
+import { formulasIn, withBarsInFormulas, type FormulaPlace } from './formulas';
 import { listLines } from './listLines';
 
 /** A note's document in the editor's JSON, as TipTap's `getJSON()` gives it. */
@@ -17,6 +18,8 @@ export type NoteMarkdownCodec = {
   serialize: (doc: NoteNode) => string;
   read: (markdown: string) => NoteNode;
   readsAsWritten?: (text: NoteNode) => boolean;
+  /** Whether the editor reads a formula's markdown as it is written, with every backslash. */
+  readsFormulas?: boolean;
 };
 
 const ALL_PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]/g;
@@ -44,12 +47,63 @@ function escapeText(node: NoteNode, escaping: Escaping, atLineStart: boolean, co
 
 const isTextblock = (node: NoteNode) => node.type === 'paragraph' || node.type === 'heading';
 
+// What no formula is part of: a character the note escaped, a link's brackets, or anything but text.
+const NOT_TEXT = '\ufffc';
+
+/** Where the formulas are in a paragraph's content, each in text formatted alike throughout. */
+export function formulasInContent(content: NoteNode[] = []): FormulaPlace[] {
+  const pieces = content.map((node) => {
+    const text = node.type === 'text' ? (node.text ?? '') : node.type === 'hardBreak' ? '\n' : NOT_TEXT;
+    return hasMark(node, 'escapedCharacter') || hasMark(node, 'noteLinkBracket') ? NOT_TEXT.repeat(text.length) : text;
+  });
+  const starts: number[] = [];
+  let length = 0;
+  for (const piece of pieces) {
+    starts.push(length);
+    length += piece.length;
+  }
+  const within = (from: number, to: number) => {
+    const at = starts.reduce((found, start, index) => (start <= from ? index : found), 0);
+    return to <= starts[at]! + pieces[at]!.length;
+  };
+  return formulasIn(pieces.join('')).filter(({ from, to }) => within(from, to));
+}
+
+// The content with each formula's text on its own, to be written as it is.
+function withFormulasApart(content: NoteNode[]): { node: NoteNode; formula: boolean }[] {
+  const formulas = formulasInContent(content);
+  let start = 0;
+  return content.flatMap((node) => {
+    const text = node.type === 'text' ? (node.text ?? '') : ' ';
+    const from = start;
+    start += text.length;
+    const inside = formulas.filter((formula) => formula.from >= from && formula.to <= start);
+    if (node.type !== 'text' || !inside.length) return [{ node, formula: false }];
+    const parts: { node: NoteNode; formula: boolean }[] = [];
+    let at = from;
+    const add = (to: number, formula: boolean) => {
+      if (to > at) parts.push({ node: { ...node, text: text.slice(at - from, to - from) }, formula });
+      at = to;
+    };
+    for (const formula of inside) {
+      add(formula.from, false);
+      add(formula.to, true);
+    }
+    add(start, false);
+    return parts;
+  });
+}
+
 function escapeBlocks(node: NoteNode, escaping: Map<NoteNode, Escaping>, codec: NoteMarkdownCodec): NoteNode {
   if (isTextblock(node)) {
     const level = escaping.get(node) ?? 0;
     return {
       ...node,
-      content: node.content?.map((child, index) => (child.type === 'text' ? escapeText(child, level, index === 0, codec) : child)),
+      content:
+        node.content &&
+        (codec.readsFormulas ? withFormulasApart(node.content) : node.content.map((child) => ({ node: child, formula: false }))).map(({ node: child, formula }, index) =>
+          child.type === 'text' && !formula ? escapeText(child, level, index === 0, codec) : child,
+        ),
     };
   }
   return node.content ? { ...node, content: node.content.map((child) => escapeBlocks(child, escaping, codec)) } : node;
@@ -167,6 +221,8 @@ const TAG = /(?:^|[^\\])<\/?[a-z][a-z\d-]*(?:\s[^<>]*)?\/?>/i;
  */
 export function canDrawTable(markdown: string): boolean {
   const [header = '', , ...rows] = markdown.split('\n').map((line) => line.trim());
+  // A bar in a formula ends a cell to markdown, and not to a reader of formulas.
+  if (withBarsInFormulas(markdown) !== markdown) return false;
   const width = cells(header).length;
   return rows.every((row) => cells(row).length <= width) && ![header, ...rows].some((row) => cells(row).some((cell) => TAG.test(cell)));
 }
