@@ -1,5 +1,5 @@
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,18 +9,20 @@ import { NoteForm } from '@/capture/NoteForm';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
 import { Text } from '@/components/Text';
+import { deckOf, restoredTo } from '@/decks/ArchivedNotes';
+import { ArchivedNotice } from '@/notes/ArchivedNotice';
 import { MergeOffer } from '@/notes/MergeOffer';
 import { NoteActions } from '@/notes/NoteActions';
 import { NoteConnections } from '@/notes/NoteConnections';
 import { titleOf } from '@/notes/notes';
 import { isRevising, nextReview } from '@memorylab/core';
 import {
-  archivedDecks,
   archiveNote,
   deleteDocument,
   editNote,
   getDocument,
   noteMergedInto,
+  restoreNote,
   resumeRevising,
   stopRevising,
   type Database,
@@ -34,15 +36,14 @@ export default function NoteScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const write = useWrite();
+  // The button a restore was pressed on, which says beside it how it went.
+  const [restored, setRestored] = useState<{ by: 'notice' | 'actions'; failed: boolean } | null>(null);
   const today = useToday();
   const stored = useContent(
     useCallback(
       (db: Database, userId: string) => {
         const note = getDocument(db, userId, id);
-        if (note?.contentType === 'note') {
-          const deckArchived = archivedDecks(db, userId).some((deck) => deck.id === note.topicId);
-          return { note, deckArchived, ...noteChoices(db, userId, note.topicId) };
-        }
+        if (note?.contentType === 'note') return { note, deck: deckOf(db, userId, note), ...noteChoices(db, userId, note.topicId) };
         const keptId = noteMergedInto(db, userId, id);
         const kept = keptId ? getDocument(db, userId, keptId) : undefined;
         return { mergedInto: kept ? { id: kept.id, title: titleOf(kept) } : undefined };
@@ -60,6 +61,17 @@ export default function NoteScreen() {
   const last = shown.current;
   if (!last) return mergedInto ? <Redirect href={{ pathname: '/note/[id]', params: { id: mergedInto.id } }} /> : <NotOnThisPhone onBack={close} />;
   if (!mergedInto && !('note' in stored)) return <NotOnThisPhone onBack={close} />;
+
+  const archived = last.note.isArchived === true;
+  const restore = (by: 'notice' | 'actions') => {
+    write((db, userId) => restoreNote(db, userId, id));
+    setRestored({ by, failed: false });
+  };
+  const said = (by: 'notice' | 'actions') => {
+    if (restored?.by !== by) return null;
+    if (restored.failed) return 'Memory Lab couldn’t restore this note. Try again.';
+    return archived ? null : `Restored ${restoredTo(last.deck)}`;
+  };
 
   return (
     <NoteForm
@@ -86,7 +98,20 @@ export default function NoteScreen() {
         mergedInto ? (
           <MergedElsewhere edited={form.edited} into={mergedInto} onOpen={() => open(mergedInto.id)} />
         ) : (
-          <MergeOffer noteId={id} form={form} onMerged={open} />
+          <>
+            <ArchivedNotice
+              archived={archived}
+              said={said('notice')}
+              onRestore={() => {
+                try {
+                  restore('notice');
+                } catch {
+                  setRestored({ by: 'notice', failed: true });
+                }
+              }}
+            />
+            <MergeOffer noteId={id} form={form} onMerged={open} />
+          </>
         )
       }
       footer={
@@ -96,11 +121,14 @@ export default function NoteScreen() {
             <NoteActions
               title={typeof last.note.title === 'string' ? last.note.title : ''}
               revising={isRevising(last.note)}
-              review={nextReview(last.note, today, last.deckArchived)}
+              review={nextReview(last.note, today, last.deck?.archived === true)}
               onRevising={(revising) =>
                 write((db, userId) => (revising ? resumeRevising(db, userId, id) : stopRevising(db, userId, id)))
               }
-              onArchive={() => {
+              archived={archived}
+              restored={said('actions')}
+              onArchived={(archive) => {
+                if (!archive) return restore('actions');
                 write((db, userId) => archiveNote(db, userId, id));
                 close();
               }}
