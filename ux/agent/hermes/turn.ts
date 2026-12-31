@@ -9,6 +9,8 @@ import initSqlJs from 'sql.js/dist/sql-asm.js';
 
 import { createStudyAgent, databaseStorage, type ApiFetch, type InterruptPayload, type Message } from '../src';
 import { aiClient } from '../src/ai';
+import { changeText } from '../src/changeLines';
+import { textEdits } from '../src/textEdits';
 import { answerRequests, type NativeReply } from './expoNative';
 
 declare const print: (...values: unknown[]) => void;
@@ -116,6 +118,10 @@ async function turn() {
   const asked = await agent.sendMessage('Add a note on mitochondria', threadId, { onInterrupt: (payload) => (review = payload) });
   check(asked === '' && review?.type === 'operation-review', 'stops for the user to review a write');
   check(api.sent.length === 2, "reads the user's decks through a tool, and offers the write tools");
+  const change = review?.type === 'operation-review' ? changeText(review.value.actions[0]!) : '';
+  check(change === 'Create note Mitochondria in Cell biology', 'says in words what the change does');
+  const edits = textEdits('Make ATP for the cell.', 'Make most of the ATP for the cell.');
+  check(edits?.map((edit) => edit.kind).join() === 'same,added,same', 'marks the words an edit changes');
 
   let applied = 0;
   let streamedText = '';

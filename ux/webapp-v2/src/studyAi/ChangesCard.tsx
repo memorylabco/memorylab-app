@@ -1,11 +1,11 @@
 import type { InterruptPayload, Message, OperationAction, OperationDecision, OperationPlan } from '@memorylab/agent';
+import { changeLines, changeText, type ChangeIcon } from '@memorylab/agent/changeLines';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from '../components/Button';
 import { CheckIcon } from '../components/icons';
 import { useUnsavedText } from '../update/typedText';
 import { ChangeBody } from './ChangeBody';
-import { changeLines, changeText, type ChangeIcon } from './changeLines';
 import type { UndoState } from './useStudyAi';
 
 type Review = Extract<InterruptPayload, { type: 'operation-review' }>;
