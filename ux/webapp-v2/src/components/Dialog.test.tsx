@@ -34,6 +34,29 @@ describe('Dialog', () => {
     await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
   });
 
+  it('stays open on Enter pressed as soon as it opens', async () => {
+    const user = userEvent.setup();
+    render(<NewDeck />);
+    await user.click(screen.getByRole('button', { name: 'New deck' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New deck' });
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+
+    await user.keyboard('{Enter}');
+
+    expect(screen.getByRole('dialog', { name: 'New deck' })).toBeInTheDocument();
+  });
+
+  it('leaves the cursor in a field that takes it', async () => {
+    render(
+      <Dialog open title="New deck">
+        <input aria-label="Name" autoFocus />
+      </Dialog>,
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus();
+  });
+
   it.each([
     ['Escape', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
     ['its close button', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Close' }))],
