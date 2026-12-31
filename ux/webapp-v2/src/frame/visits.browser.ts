@@ -41,14 +41,18 @@ async function openAt(tabs: Tabs, path: string) {
 
 const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 
-/** Scrolls down in steps, as the rows are drawn only near the window, until the link is in view, and returns how far that is. */
+/** Scrolls to the link and returns how far down it is, in steps until its row is drawn, as only the rows near the window are. */
 async function scrollTo(page: Page, name: string | RegExp) {
   const link = page.getByRole('main').getByRole('link', { name });
   await expect(async () => {
-    await page.evaluate(() => window.scrollBy(0, 500));
-    await expect(link).toBeInViewport({ timeout: 100 });
+    await page.evaluate(async () => {
+      window.scrollBy(0, 500);
+      // The rows there are drawn a frame later, and a slow browser would otherwise be scrolled past them first.
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    });
+    expect(await link.count()).toBe(1);
   }).toPass({ timeout: 30_000, intervals: [0] });
-  // A click would otherwise scroll a link half out of view.
+  // The row can be drawn outside the window, and a click would scroll to it.
   await link.scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
   return { link, down: await scrolled(page) };

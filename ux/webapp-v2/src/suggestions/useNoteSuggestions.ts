@@ -1,4 +1,4 @@
-import type { NoteRef } from '@memorylab/core';
+import { nothingSettled, type NoteRef } from '@memorylab/core';
 import type { RelatedNote } from '@memorylab/storage';
 import { useMemo, useRef, useState } from 'react';
 
@@ -44,7 +44,7 @@ export function useNoteSuggestions({
   const { data: topics } = useQuery('topics', userId);
   const { data: knownTags } = useQuery('tags', userId);
   const { data: mode } = useQuery('aiMode', userId);
-  const decided = useRef<Decided>({ deckChosen: false, settled: { deckIds: [], tags: [] } });
+  const decided = useRef<Decided>({ deckChosen: false, settled: nothingSettled });
 
   const sentDecks = useMemo(
     () =>
@@ -59,7 +59,7 @@ export function useNoteSuggestions({
   const suggest = (note: NoteText, signal: AbortSignal) =>
     suggestForCapture(
       authorisedFetch(contentApiUrl, signedIn!.idToken),
-      { noteId: id, ...note, decks: sentDecks!, tags: knownTags! },
+      { noteId: id, ...note, decks: sentDecks!, tags: knownTags!, suggestNewTags: true },
       signal,
     );
   const file = async ({ note, reply }: Left<CaptureSuggestion>) => {
@@ -67,8 +67,8 @@ export function useNoteSuggestions({
       const stored = await storage.read('getDocument', userId, id);
       if (!stored || stored.isArchived === true) return;
     }
-    const { deckId, tags } = await (reply ?? suggest(note, new AbortController().signal));
-    await storage.write('fileLeftNote', userId, id, note, { deckId, tags }, decided.current);
+    const { deckId, tags, newTags } = await (reply ?? suggest(note, new AbortController().signal));
+    await storage.write('fileLeftNote', userId, id, note, { deckId, tags, newTags }, decided.current);
   };
   const suggested = useAskOnPause(
     isNew && ready,
@@ -95,7 +95,8 @@ export function useNoteSuggestions({
     ? {
         deckId: suggested?.deckId,
         decided,
-        tags: (suggested?.tags ?? []).filter((tag) => knownTags?.includes(tag)),
+        tags: suggested?.tags,
+        newTags: suggested?.newTags,
         links: {
           linked,
           related: related.slice(0, mostRelated),

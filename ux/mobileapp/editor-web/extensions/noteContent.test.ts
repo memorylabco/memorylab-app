@@ -64,6 +64,34 @@ describe('a note the phone opens and saves after an edit elsewhere', () => {
   });
 });
 
+// Lists as v1, v2 and the phone saved them, with nested items two spaces in under any marker.
+const savedLists: { name: string; saved: string; shows: string[]; savesAs: string }[] = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '../../../core/fixtures/lists-saved-two-spaces-in/lists.json'), 'utf8'),
+);
+
+// Each block of text, with how many lists deep it is.
+function depths(note: Editor) {
+  const shown: string[] = [];
+  note.state.doc.descendants((block, pos) => {
+    if (!block.isTextblock) return true;
+    const $pos = note.state.doc.resolve(pos);
+    const items = Array.from({ length: $pos.depth + 1 }, (_, depth) => $pos.node(depth)).filter((node) => node.type.name === 'listItem');
+    if (items.length) shown.push(`${items.length}: ${block.textContent}`);
+    return false;
+  });
+  return shown;
+}
+
+describe('a note saved with its nested lists two spaces in', () => {
+  test.each(savedLists)('opens nested, and saves as markdown reads it nested, for $name', ({ saved: before, shows, savesAs }) => {
+    const note = opened(before);
+
+    expect(depths(note)).toEqual(shows);
+    expect(note.getMarkdown()).toBe(savesAs);
+    expect(depths(opened(savesAs))).toEqual(shows);
+  });
+});
+
 const text = (value: string, marks?: JSONContent['marks']): JSONContent => ({ type: 'text', text: value, ...(marks && { marks }) });
 const paragraph = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
 const item = (value: string): JSONContent => ({ type: 'listItem', content: [paragraph(text(value))] });

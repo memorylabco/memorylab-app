@@ -10,6 +10,8 @@ export type CaptureSuggestion = {
   cloze: DraftedCloze | null;
   deckId: string | null;
   tags: string[];
+  /** Up to two tags the person doesn't have, when they were asked for and none of theirs fits. */
+  newTags: string[];
 };
 
 export type CaptureInput = {
@@ -21,13 +23,14 @@ export type CaptureInput = {
   tags: string[];
   /** The note asked about, which the API leaves out of the notes nearest it, as it may already hold the note. */
   noteId?: string;
+  suggestNewTags?: boolean;
 };
 
 const isString = (value: unknown): value is string => typeof value === 'string';
 
 /**
  * Asks the content API's capture-suggest preset, as the phone does, for a deck and tags for the note, and a card of
- * the kind asked for, if any. The API returns only a deck id and tags it was sent.
+ * the kind asked for, if any. The API returns only a deck id and tags it was sent, besides any new tags asked for.
  */
 export async function suggestForCapture(
   send: AuthorisedFetch,
@@ -52,5 +55,6 @@ export async function suggestForCapture(
     cloze: isString(cloze?.text) ? { title: isString(cloze.title) ? cloze.title : '', text: cloze.text } : null,
     deckId: isString(reply?.deckId) ? reply.deckId : null,
     tags: Array.isArray(reply?.tags) ? reply.tags.filter(isString) : [],
+    newTags: Array.isArray(reply?.newTags) ? reply.newTags.filter(isString) : [],
   };
 }

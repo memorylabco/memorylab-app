@@ -96,22 +96,19 @@ const read = (file: string) => fs.readFileSync(path.join(fixtures, file), 'utf8'
 
 const notes = fs
   .readdirSync(fixtures)
-  .filter((file) => file.endsWith('.md') && !file.endsWith('.reloaded.md'))
+  .filter((file) => /^[^.]+\.md$/.test(file))
   .map((file) => {
     const name = file.slice(0, -'.md'.length);
-    const reloaded = `${name}.reloaded.md`;
-    return {
-      name,
-      markdown: read(file),
-      webReloads: fs.existsSync(path.join(fixtures, reloaded)) ? read(reloaded) : read(file),
-    };
+    // What v1 saves after reading its own note again, or what the phone saves where it differs from v1.
+    const resaved = [`${name}.phone.md`, `${name}.reloaded.md`].find((other) => fs.existsSync(path.join(fixtures, other)));
+    return { name, markdown: read(file), saves: read(resaved ?? file) };
   });
 
-test.each(notes)('saves $name exactly as the web saves it after reading it', async ({ markdown, webReloads }) => {
+test.each(notes)('saves $name as v1 saves it after reading it, unless its fixture says otherwise', async ({ markdown, saves }) => {
   const editor = createRef<NoteEditorHandle>();
   await render(<NoteEditor ref={editor} markdown={markdown} />);
 
-  expect(await editor.current!.getMarkdown()).toBe(webReloads);
+  expect(await editor.current!.getMarkdown()).toBe(saves);
 });
 
 // The notes v1, v2 and the phone are all tested against.

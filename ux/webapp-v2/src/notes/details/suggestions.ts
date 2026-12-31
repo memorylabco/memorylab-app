@@ -7,6 +7,7 @@ import type { Decided } from '../../suggestions/fileLeftNote';
 export type PanelSuggestions = {
   deckId?: string | null;
   tags?: string[];
+  newTags?: string[];
   /** Kept up to date with what the person decides, for filing the note once they leave it. */
   decided?: RefObject<Decided>;
   /** The note's own links, and the related notes it could link to. */

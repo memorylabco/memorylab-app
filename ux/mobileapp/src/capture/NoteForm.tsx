@@ -10,7 +10,7 @@ import { CloseIcon, TrashIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
-import { fileNewNote, type NewNoteFiling } from '@memorylab/core';
+import { fileNewNote, nothingSettled, type NewNoteFiling } from '@memorylab/core';
 import { aiMode, type NoteFields } from '@memorylab/storage';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -87,7 +87,7 @@ export function NoteForm({
   const unlinked = links.filter((note) => !linked.some((link) => link.id === note.id));
   const [pickingDeck, setPickingDeck] = useState(false);
   const [deckChosen, setDeckChosen] = useState(false);
-  const [settled, setSettled] = useState<{ deckIds: string[]; tags: string[] }>({ deckIds: [], tags: [] });
+  const [settled, setSettled] = useState(nothingSettled);
   const mode = useContent(aiMode);
   const [typingTag, setTypingTag] = useState<string | null>(null);
   const [card, setCard] = useState<CardKind | null>(null);
@@ -127,11 +127,13 @@ export function NoteForm({
         mode,
         suggested: {
           deckId: decks.some((option) => option.id === suggested.deckId) ? suggested.deckId : null,
-          tags: suggested.tags.filter((tag) => knownTags.includes(tag)),
+          tags: suggested.tags,
+          newTags: suggested.newTags,
         },
         note: draft,
         deckChosen,
         settled,
+        knownTags,
       })
     : undefined;
   const askedDeck = decks.find((option) => option.id === filing?.ask.deckId);
@@ -139,6 +141,7 @@ export function NoteForm({
     setSettled((current) => ({
       deckIds: filed.deckId === undefined ? current.deckIds : [...current.deckIds, filed.deckId],
       tags: [...current.tags, ...filed.tags],
+      newTags: filing?.newTags ?? current.newTags,
     }));
   const file = (filed: NewNoteFiling['apply']) => {
     setDraft((current) => ({
@@ -321,7 +324,7 @@ export function NoteForm({
               {filing?.ask.tags.map((tag) => (
                 <AskToFile
                   key={tag}
-                  question={`Tag it #${tag}?`}
+                  question={knownTags.includes(tag) ? `Tag it #${tag}?` : `Tag it #${tag}, a new tag?`}
                   addLabel={`Add #${tag}`}
                   declineLabel={`Not now, #${tag}`}
                   onAdd={() => file({ tags: [tag] })}
