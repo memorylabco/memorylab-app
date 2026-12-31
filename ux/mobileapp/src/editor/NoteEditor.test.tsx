@@ -238,6 +238,25 @@ test('keeps what is pasted meaning what it did', async () => {
   });
 });
 
+test('keeps a table copied from a note a table, and a word of one a word', async () => {
+  const { page, document } = await openNote('| War | Years |\n| --- | --- |\n| First | 264 |');
+  const { editor } = document.querySelector('.ProseMirror') as Element & { editor: Editor };
+  const copied = (from: number, to: number) => editor.view.serializeForClipboard(editor.state.doc.slice(from, to, true)).dom.innerHTML;
+  const word = copied(33, 38);
+  const table = copied(1, 46);
+
+  const pastedInto = async (html: string) => {
+    await act(async () => {
+      editor.chain().setContent('<p>startend</p>').setTextSelection(6).run();
+      editor.view.pasteHTML(html, new page.Event('paste') as ClipboardEvent);
+    });
+    return editor.getMarkdown();
+  };
+
+  expect(await pastedInto(word)).toBe('startFirstend');
+  expect(await pastedInto(table)).toBe('start\n\n| War | Years |\n| --- | --- |\n| First | 264 |\n\nend');
+});
+
 test('reports the markdown of a note the user edits', async () => {
   const editor = createRef<NoteEditorHandle>();
   const onChange = jest.fn();
