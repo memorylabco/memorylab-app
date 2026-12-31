@@ -100,8 +100,8 @@ const lastMessage = (state: AgentStateType) => state.messages[state.messages.len
 
 /**
  * The Study AI for one signed-in session: its tools read and write through storage, and threads are `thread` documents.
- * `writes` names the write tools the model is offered, or gives all or none. A `drafting` agent only drafts notes,
- * which save nothing, and is offered no other tool but reading the user's decks and tags.
+ * `writes` names the write tools the model is offered, or gives all or none. A `drafting` agent answers
+ * from the user's content too, but only drafts new notes, which saves nothing, and is offered no write tool.
  */
 export function createStudyAgent(
   context: AgentContext,
@@ -121,7 +121,7 @@ export function createStudyAgent(
         .map((tool) => (WRITE_TOOLS.has(tool.name) ? writing.find((candidate) => candidate.name === tool.name)! : tool))
         .filter((tool) => offered(tool.name));
   const definitions = tools.map((tool) => tool.definition);
-  const preset = drafting ? 'capture-agent' : 'agent';
+  const preset = drafting ? 'phone-agent' : 'agent';
 
   // One run goes at a time, as the screen allows one message in flight.
   let callbacks: RunCallbacks = {};
@@ -162,8 +162,8 @@ export function createStudyAgent(
       config.signal,
     );
     if (!toolCalls?.length) {
-      // Kept, an empty reply would end the thread's turn. A drafting turn's drafts show with its reply, even an empty one.
-      if (!content.trim() && !drafting) throw new Error(NO_REPLY);
+      // Kept, an empty reply would end the thread's turn. A turn's drafts show with its reply, even an empty one.
+      if (!content.trim() && !draftedSinceAsked(state.messages)) throw new Error(NO_REPLY);
       return { messages: [new AIMessage({ content })] };
     }
     return {
@@ -532,7 +532,7 @@ export function createStudyAgent(
     const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
     const messages = (state.values?.messages ?? []) as BaseMessage[];
     const reply = [...messages].reverse().find((m) => m instanceof AIMessage && !m.tool_calls?.length);
-    return (reply?.content as string | undefined) || undefined;
+    return reply?.content as string | undefined;
   }
 
   type Outcome = { text: string; interrupted: boolean; stopped: boolean };
@@ -787,6 +787,12 @@ function draftIds(messages: BaseMessage[]): Set<string> {
     }
   }
   return ids;
+}
+
+function draftedSinceAsked(messages: BaseMessage[]): boolean {
+  let from = messages.length;
+  while (from > 0 && !(messages[from - 1] instanceof HumanMessage && messages[from - 1]!.content)) from--;
+  return draftIds(messages.slice(from)).size > 0;
 }
 
 function history(messages: BaseMessage[]): Message[] {

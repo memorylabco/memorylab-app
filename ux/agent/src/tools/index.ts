@@ -12,10 +12,9 @@ export function agentTools(context: AgentContext) {
   return [...readTools(context), relatedNotesTool(context), askUser, ...writeTools(context), startQuiz];
 }
 
-/** The tools the model is offered for drafting notes, none of which change the user's content. */
+/** The tools the model is offered where a new note is only drafted, none of which change the user's content. */
 export function draftingTools(context: AgentContext, drafted: (id: string) => boolean) {
-  const reads = readTools(context);
-  return [...['get_decks', 'get_tags'].map((name) => reads.find((tool) => tool.name === name)!), draftNote(context, drafted)];
+  return [...readTools(context), relatedNotesTool(context), draftNote(context, drafted)];
 }
 
 /** The tools that change the user's content, which wait for the user to approve each call. */

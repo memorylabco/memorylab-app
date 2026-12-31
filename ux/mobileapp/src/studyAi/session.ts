@@ -26,7 +26,7 @@ function appStorage(): AgentStorage {
   };
 }
 
-/** Study AI for the signed-in user, which only drafts notes: nothing is saved until the user saves a draft. */
+/** Study AI for the signed-in user, which answers from their notes and drafts new ones: nothing is saved until the user saves a draft. */
 export function startStudyAi(userId: string, send: ApiFetch) {
   const ai = aiClient(send);
   const storage = appStorage();
