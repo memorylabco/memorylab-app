@@ -10,7 +10,10 @@ import { extractNotes, type Draft } from './extractNotes';
 
 export type Source = 'selection' | 'page';
 
-type Drafts = { from: Source; drafts: Draft[] };
+/** `submitted` once sent to be saved, until storage answers: whether its note is stored isn't known if the page is left first. */
+export type KeptDraft = Draft & { submitted?: boolean };
+
+type Drafts = { from: Source; drafts: KeptDraft[] };
 
 type Asked = { text: string; from: Source };
 
@@ -19,6 +22,8 @@ export type Extraction = {
   state: 'idle' | 'extracting' | 'nothing' | 'failed' | 'stopped';
   /** The drafts neither saved nor discarded, and what they were drafted from. */
   drafted: Drafts | null;
+  /** False until the drafts left by an earlier visit are known, which new ones would replace. */
+  ready: boolean;
   online: boolean;
   saving: boolean;
   saveFailed: boolean;
@@ -46,12 +51,14 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
   const [state, setState] = useState<Extraction['state']>('idle');
   const [drafted, setDrafted] = useState<Drafts | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
+  const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const request = useRef<AbortController | null>(null);
   const savingNow = useRef(false);
   const latest = useRef(drafted);
   const open = useRef(true);
+  const readyNow = useRef(false);
 
   const show = (next: Drafts | null) => {
     latest.current = next;
@@ -66,16 +73,25 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
 
   useEffect(() => {
     let current = true;
-    void (async () => {
+    const restore = async () => {
       const left = (await takeForm(userId, pageId, 'extracted-notes')) as Drafts | undefined;
-      if (!left) return;
-      // The page can be left between a draft's save and its answer.
-      const saved = await storage.read('notesFromPage', userId, pageId).catch(() => []);
-      if (!current || latest.current) return;
-      const drafts = left.drafts.filter((draft) => !saved.some((note) => note.id === draft.id));
-      if (drafts.length > 0) show({ ...left, drafts });
-      else forgetForm(userId, pageId, 'extracted-notes');
-    })();
+      if (!current || !left) return;
+      show(left);
+      const submitted = left.drafts.filter((draft) => draft.submitted);
+      if (submitted.length === 0) return;
+      // Sent again as they were: storage skips a note it has, archived or deleted ones too.
+      await send(submitted).then(
+        () => settle(submitted),
+        () => open.current && setSaveFailed(true),
+      );
+    };
+    void restore()
+      .catch(() => undefined)
+      .then(() => {
+        if (!current) return;
+        readyNow.current = true;
+        setReady(true);
+      });
     return () => {
       current = false;
     };
@@ -121,7 +137,7 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
 
   const extract = (text: string, from: Source) => {
     const trimmed = text.trim();
-    if (request.current || !trimmed || !navigator.onLine) return;
+    if (request.current || !readyNow.current || !trimmed || !navigator.onLine) return;
     if (latest.current) setAsked({ text: trimmed, from });
     else start({ text: trimmed, from });
   };
@@ -131,33 +147,42 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
     if (agreed && asked) start(asked);
   };
 
-  const keep = (keepDraft: (draft: Draft) => Draft | null) => {
+  const keep = (keepDraft: (draft: KeptDraft) => KeptDraft | null) => {
     const last = latest.current;
     // A save can answer after the page was left, and opened again with drafts since edited.
     if (!last || !open.current) return;
-    const drafts = last.drafts.map(keepDraft).filter((draft): draft is Draft => draft !== null);
+    const drafts = last.drafts.map(keepDraft).filter((draft): draft is KeptDraft => draft !== null);
     replace(drafts.length > 0 ? { ...last, drafts } : null);
   };
+
+  const send = (drafts: Draft[]) =>
+    storage.write(
+      'saveExtractedNotes',
+      userId,
+      pageId,
+      drafts.map(({ id, title, content }) => ({ id, title: title.trim(), content: draftMarkdown(content) })),
+    );
+
+  const settle = (saved: Draft[]) => keep((draft) => (saved.some(({ id }) => id === draft.id) ? null : draft));
 
   const save = (ids: string[]) => {
     const current = latest.current;
     if (savingNow.current || !current) return;
     const chosen = current.drafts.filter((draft) => ids.includes(draft.id) && savable(draft));
     if (chosen.length === 0) return;
-    const saved = new Set(chosen.map((draft) => draft.id));
     savingNow.current = true;
     setSaving(true);
     setSaveFailed(false);
-    const notes = chosen.map((draft) => ({
-      id: draft.id,
-      title: draft.title.trim(),
-      content: draftMarkdown(draft.content),
-    }));
-    storage
-      .write('saveExtractedNotes', userId, pageId, notes)
+    keep((draft) => (chosen.includes(draft) ? { ...draft, submitted: true } : draft));
+    send(chosen)
       .then(
-        () => keep((draft) => (saved.has(draft.id) ? null : draft)),
-        () => setSaveFailed(true),
+        () => settle(chosen),
+        () => {
+          // One submitted on an earlier visit may be stored all the same.
+          const refused = chosen.filter((draft) => !draft.submitted).map((draft) => draft.id);
+          keep((draft) => (refused.includes(draft.id) ? { ...draft, submitted: false } : draft));
+          setSaveFailed(true);
+        },
       )
       .finally(() => {
         savingNow.current = false;
@@ -165,9 +190,13 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
       });
   };
 
+  // Until storage answers, a draft submitted on an earlier visit is most likely saved.
+  const shown = ready ? drafted : drafted && { ...drafted, drafts: drafted.drafts.filter((draft) => !draft.submitted) };
+
   return {
     state,
-    drafted,
+    drafted: shown && shown.drafts.length > 0 ? shown : null,
+    ready,
     online,
     saving,
     saveFailed,
@@ -176,7 +205,7 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
     answer,
     // A change made while drafts save would be dropped with the draft once the save lands.
     change: (id, changed) => {
-      if (!savingNow.current) keep((draft) => (draft.id === id ? { ...draft, ...changed } : draft));
+      if (!savingNow.current) keep((draft) => (draft.id === id && !draft.submitted ? { ...draft, ...changed } : draft));
     },
     discard: (id) => keep((draft) => (draft.id === id ? null : draft)),
     save,

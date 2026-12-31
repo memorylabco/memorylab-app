@@ -7,9 +7,8 @@ import { Button } from '../../components/Button';
 import { OfflineIcon } from '../../components/icons';
 import { ConnectionCard, useRemoveConnection } from '../../notes/details/NoteConnections';
 import { useQuery } from '../../storage/StorageProvider';
-import type { Draft } from './extractNotes';
 import type { SavedFromPage } from './extractStore';
-import { savable, type Extraction } from './useExtraction';
+import { savable, type Extraction, type KeptDraft } from './useExtraction';
 import '../../notes/details/NoteDetails.css';
 import './Extract.css';
 
@@ -99,7 +98,7 @@ export function ExtractPanel({
         )}
         <Button
           variant={drafted ? 'ghost' : 'secondary'}
-          disabled={!online || state === 'extracting'}
+          disabled={!online || !extraction.ready || state === 'extracting'}
           onClick={() => extraction.extract(pageText(), 'page')}
         >
           Extract from the whole page
@@ -125,7 +124,7 @@ export function ExtractPanel({
   );
 }
 
-function DraftCard({ draft, extraction }: { draft: Draft; extraction: Extraction }) {
+function DraftCard({ draft, extraction }: { draft: KeptDraft; extraction: Extraction }) {
   const [editing, setEditing] = useState(false);
 
   return (
@@ -167,7 +166,7 @@ function DraftCard({ draft, extraction }: { draft: Draft; extraction: Extraction
         >
           Save note
         </Button>
-        <Button size="sm" disabled={extraction.saving} onClick={() => setEditing(!editing)}>
+        <Button size="sm" disabled={extraction.saving || draft.submitted} onClick={() => setEditing(!editing)}>
           {editing ? 'Done' : 'Edit'}
         </Button>
         <Button variant="ghost" size="sm" disabled={extraction.saving} onClick={() => extraction.discard(draft.id)}>
