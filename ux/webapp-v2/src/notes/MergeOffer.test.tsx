@@ -1,5 +1,5 @@
 import { connectionId } from '@memorylab/core';
-import { mergeNotes, saveConnection } from '@memorylab/storage';
+import { mergeNotes, saveConnection, updateDocument } from '@memorylab/storage';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -100,6 +100,62 @@ describe('a note that repeats an older note', () => {
       tags: ['memory', 'study'],
       cloze: { text: '{{Spreading}} reviews out beats cramming.' },
     });
+  });
+
+  it('is asked about on a note written here since it was created, once the offer arrives', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    const { path } = app.open('/notes/new');
+    await user.type(await noteTitle(), 'Spacing again');
+    await waitFor(() => expect(path()).toMatch(/^\/notes\/(?!new)/), { timeout: 4000 });
+    const created = path().slice('/notes/'.length);
+
+    await app.storage.write('saveConnection', app.userId, { fromNoteId: created, toNoteId: 'older', relation: 'sameIdea', madeBy: 'ai', state: 'toMerge' });
+
+    expect(await offer()).toBeInTheDocument();
+  });
+
+  it('shows the merge again, saying so, when either note changes while it is shown', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    app.open('/notes/newer');
+    await user.click(within(await offer()).getByRole('button', { name: 'Merge' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Merge into Spaced repetition?' });
+
+    await app.storage.write('updateDocument', app.userId, 'older', { content: 'Reviews spread out, as edited elsewhere.' });
+
+    await waitFor(() => expect(dialog).toHaveTextContent('These notes changed. The merge now reads as below.'));
+    expect(dialog).toHaveTextContent('Reviews spread out, as edited elsewhere.');
+    await user.click(within(dialog).getByRole('button', { name: 'Merge notes' }));
+    await waitFor(() => expect(app.stored('older')?.content).toMatch(/^Reviews spread out, as edited elsewhere\./));
+  });
+
+  it('merges nothing it didn’t show, and shows the merge again instead', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    app.open('/notes/newer');
+    await user.click(within(await offer()).getByRole('button', { name: 'Merge' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Merge into Spaced repetition?' });
+    updateDocument(app.db, app.userId, 'older', { cloze: { title: '', text: 'Reviews are {{spread}} out.' } });
+
+    await user.click(within(dialog).getByRole('button', { name: 'Merge notes' }));
+
+    await waitFor(() => expect(dialog).toHaveTextContent('These notes changed. The merge now reads as below.'));
+    expect(dialog).toHaveTextContent('Reviews are spread out.');
+    expect(app.stored('newer')).toBeDefined();
+  });
+
+  it('closes the merge when the offer is answered elsewhere while it is shown', async () => {
+    const user = userEvent.setup();
+    const app = mergeApp();
+    app.open('/notes/newer');
+    await user.click(within(await offer()).getByRole('button', { name: 'Merge' }));
+    await screen.findByRole('dialog');
+
+    await app.storage.write('keepBothNotes', app.userId, offerId);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('group', { name: /^Merge with/ })).not.toBeInTheDocument();
   });
 
   it('keeps both notes when the merge is cancelled', async () => {
