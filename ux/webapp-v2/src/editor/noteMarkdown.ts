@@ -1,4 +1,4 @@
-import { withItemsOpeningWithParagraphs, withParagraphFirst, withTableOnFirstLine, writeNoteMarkdown as writeMarkdown } from '@memorylab/core';
+import { followsBlankLine, numberedListTokenizer, withItemsOpeningWithParagraphs, withParagraphFirst, writeNoteMarkdown as writeMarkdown } from '@memorylab/core';
 import {
   Extension,
   type Editor,
@@ -25,7 +25,6 @@ import {
   ImageAsText,
   MarkdownSource,
   MarkupAsText,
-  TableSourceAsSource,
 } from './sourceText';
 
 const longestFence = (code: string) => Math.max(0, ...[...code.matchAll(/^ {0,3}(`+)/gm)].map((match) => match[1]!.length));
@@ -51,6 +50,12 @@ function withCheckboxAsText(token: MarkdownToken): MarkdownToken {
   return { ...token, tokens: [{ type: 'paragraph', raw: checkbox.raw, tokens: [box] }, ...(next ? [next] : []), ...rest] };
 }
 
+// Marked reads an item's paragraphs as bare text, which TipTap puts in the item as it is after the first.
+const withTextAsParagraphs = (token: MarkdownToken): MarkdownToken => ({
+  ...token,
+  tokens: token.tokens?.map((child) => (child.type === 'text' ? { ...child, type: 'paragraph' } : child)),
+});
+
 // In an item with blank lines in it, marked puts the box in the item's first paragraph.
 const CheckboxAsText = Extension.create({
   name: 'checkboxAsText',
@@ -62,11 +67,18 @@ const CheckboxAsText = Extension.create({
 const opensWithParagraph = (parsed: MarkdownParseResult): MarkdownParseResult =>
   parsed && !Array.isArray(parsed) ? (withParagraphFirst(parsed) as JSONContent) : parsed;
 
+type Tokenize = Parameters<typeof numberedListTokenizer>[0];
+
+const tiptapsNumberedList = OrderedList.config.markdownTokenizer!;
+
 // TipTap reads a numbered list's items itself, without the list item's reader.
 const NoteOrderedList = OrderedList.extend({
+  markdownTokenizer: {
+    ...tiptapsNumberedList,
+    tokenize: numberedListTokenizer(tiptapsNumberedList.tokenize as Tokenize) as typeof tiptapsNumberedList.tokenize,
+  },
   parseMarkdown: (token, helpers) => {
-    const items = (token.items as MarkdownToken[] | undefined)?.map(withTableOnFirstLine);
-    const parsed = OrderedList.config.parseMarkdown?.({ ...token, items }, helpers) ?? [];
+    const parsed = OrderedList.config.parseMarkdown?.(token, helpers) ?? [];
     return parsed && !Array.isArray(parsed) ? (withItemsOpeningWithParagraphs(parsed) as JSONContent) : parsed;
   },
 });
@@ -81,10 +93,10 @@ const NoteParagraph = Paragraph.extend({
 
 type ChildRenderer = { renderChild?: (node: JSONContent, index: number) => string };
 
-// Nested items are indented two spaces under any marker, as v1 and the phone write them. A table or a definition is
-// indented the marker's width and follows a blank line, or markdown reads it as the item's text.
+// An item's blocks are indented its marker's width, or markdown reads them as outside it.
 const NoteListItem = ListItem.extend({
-  parseMarkdown: (token, helpers) => opensWithParagraph(ListItem.config.parseMarkdown?.(withCheckboxAsText(token), helpers) ?? []),
+  parseMarkdown: (token, helpers) =>
+    opensWithParagraph(ListItem.config.parseMarkdown?.(withCheckboxAsText(withTextAsParagraphs(token)), helpers) ?? []),
   renderMarkdown: (node, helpers, context) => {
     const start = Number(context.meta?.parentAttrs?.start ?? 1);
     const marker = context.parentType === 'orderedList' ? `${start + (context.index ?? 0)}. ` : '- ';
@@ -93,12 +105,8 @@ const NoteListItem = ListItem.extend({
     rest.forEach((child, index) => {
       const content = (helpers as ChildRenderer).renderChild?.(child, index + 1) ?? helpers.renderChildren([child]);
       if (content === undefined || content === null) return;
-      const source = child.type === 'markdownSource';
-      const indent = (line: string) => (source ? `${' '.repeat(marker.length)}${line}` : helpers.indent(line));
-      const lines = content.split('\n').map(indent).join('\n');
-      // After an empty first paragraph, a blank line would end the item.
-      const blank = child.type === 'paragraph' || (source && written !== marker);
-      written += blank ? `\n\n${lines}` : `\n${lines}`;
+      const lines = content.split('\n').map((line) => `${' '.repeat(marker.length)}${line}`).join('\n');
+      written += followsBlankLine(node, index + 1) ? `\n\n${lines}` : `\n${lines}`;
     });
     // Marked reads a marker with a space and nothing after it as text.
     return written.startsWith(`${marker}\n`) ? `${marker.trimEnd()}${written.slice(marker.length)}` : written;
@@ -160,7 +168,6 @@ export const noteExtensions = ({
   ...MarkupAsText,
   CheckboxAsText,
   MarkdownSource,
-  TableSourceAsSource,
   DefinitionAsSource,
   EscapedCharacter,
   NoteLink,
