@@ -183,6 +183,23 @@ describe('N for a new note', () => {
     expect(router.state.location.pathname).toBe('/notes/new');
   });
 
+  it('does nothing while another dialog is open over the sidebar shown over the screen', async () => {
+    onPlatform('MacIntel');
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1024);
+    const user = userEvent.setup();
+    const { router } = await openApp('/connections');
+    await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
+    await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
+    await screen.findByRole('dialog', { name: 'Sidebar' });
+    const quiz = document.body.appendChild(document.createElement('div'));
+    quiz.setAttribute('role', 'dialog');
+
+    await user.keyboard('n');
+    quiz.remove();
+
+    expect(router.state.location.pathname).toBe('/connections');
+  });
+
   it('leaves ⌘N and Ctrl+N to the browser', async () => {
     const user = userEvent.setup();
     const { router } = await openApp('/connections');
@@ -410,6 +427,17 @@ describe('Study AI in a window too narrow for the sidebar, the screen and the pa
     await waitFor(() => expect(sidebar()).not.toBeInTheDocument());
 
     expect(screen.getByRole('textbox', { name: 'First field' })).toHaveFocus();
+  });
+
+  it('keeps ⌘\\ from showing the sidebar over another dialog', async () => {
+    const { user } = await openStudyAi(1024);
+    const quiz = document.body.appendChild(document.createElement('div'));
+    quiz.setAttribute('role', 'dialog');
+
+    await user.keyboard('{Meta>}\\{/Meta}');
+    quiz.remove();
+
+    expect(sidebar()).not.toBeInTheDocument();
   });
 
   it('opens search from the sidebar shown over the screen, with the cursor in it', async () => {
