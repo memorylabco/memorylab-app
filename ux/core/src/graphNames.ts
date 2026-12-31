@@ -52,32 +52,61 @@ function boxes() {
   };
 }
 
+type Size = { width: number; height: number };
+
+const inside = (box: Box, size: Size) => box.left >= 0 && box.right <= size.width && box.top >= 0 && box.bottom <= size.height;
+
+const overlap = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** The nearest place to a note, off it if possible, for a name that must show where neither place beside the note is free. */
+function nearestFree(note: NoteToName, width: number, size: Size, dot: Box, free: (box: Box) => boolean): Box | undefined {
+  const middle = note.y - height / 2;
+  const lefts = [note.x - width / 2, dot.right + gap, dot.left - gap - width].map((left) => clamp(left, 0, size.width - width));
+  let best: { box: Box; cost: number } | undefined;
+  for (let top = middle % gap; top + height <= size.height; top += gap) {
+    for (const left of lefts) {
+      const box = { left, right: left + width, top, bottom: top + height };
+      if (top < 0 || !free(box)) continue;
+      const cost = Math.abs(left - lefts[0]!) + Math.abs(top - middle) + (overlap(box, dot) ? size.width + size.height : 0);
+      if (!best || cost < best.cost) best = { box, cost };
+    }
+  }
+  return best?.box;
+}
+
 /**
  * Where the names of notes go on a screen, in its points: each under its note, or above it, clear of every other name and
  * note, and of what `covered` hides. A name with no room is left out, and the notes earlier in the list are named first.
  */
-export function placeNames(notes: readonly NoteToName[], size: { width: number; height: number }, covered: readonly Box[] = []): PlacedName[] {
-  const inView = notes.filter(({ x, y }) => x >= 0 && x <= size.width && y >= 0 && y <= size.height);
+export function placeNames(notes: readonly NoteToName[], size: Size, covered: readonly Box[] = []): PlacedName[] {
+  const screen = { left: 0, top: 0, right: size.width, bottom: size.height };
   const written = boxes();
   for (const box of covered) written.add(box);
   const dotted = boxes();
   const dots = new Map<NoteToName, Box>();
-  for (const note of inView) {
-    const { x, y, radius } = note;
-    const dot = { left: x - radius, right: x + radius, top: y - radius, bottom: y + radius };
+  for (const note of notes) {
+    // The pointer reaches a note from just outside it, so one that must show can be just off the screen.
+    const reach = note.radius + (note.must ? gap : 0);
+    if (!overlap({ left: note.x - reach, right: note.x + reach, top: note.y - reach, bottom: note.y + reach }, screen)) continue;
+    const dot = { left: note.x - note.radius, right: note.x + note.radius, top: note.y - note.radius, bottom: note.y + note.radius };
     dots.set(note, dot);
     dotted.add(dot);
   }
 
+  const inView = [...dots.keys()];
   const placed: PlacedName[] = [];
   for (const note of [...inView.filter((each) => each.must), ...inView.filter((each) => !each.must)]) {
     const { width } = note;
     if (width === undefined) continue;
+    const dot = dots.get(note)!;
     const left = clamp(note.x - width / 2, 0, size.width - width);
     const at = (top: number): Box => ({ left, right: left + width, top, bottom: top + height });
-    const spots = [at(note.y + note.radius + gap), at(note.y - note.radius - gap - height)].filter((box) => box.top >= 0 && box.bottom <= size.height);
-    const free = spots.filter((spot) => !written.meets(spot));
-    const box = free.find((spot) => !dotted.meets(spot, dots.get(note))) ?? (note.must ? (free[0] ?? spots[0]) : undefined);
+    const beside = [at(dot.bottom + gap), at(dot.top - gap - height)].filter((box) => inside(box, size));
+    // A note that fills the screen has its name on it.
+    const spots = beside.length > 0 ? beside : [at(clamp(note.y - height / 2, 0, size.height - height))];
+    const box =
+      spots.find((spot) => !written.meets(spot) && !dotted.meets(spot, dot)) ??
+      (note.must ? nearestFree(note, width, size, dot, (spot) => !written.meets(spot)) : undefined);
     if (!box) continue;
     written.add(box);
     placed.push({ id: note.id, left: box.left, top: box.top, width, height });

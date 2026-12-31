@@ -44,6 +44,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
   function draw() {
     if (!context || size.width === 0) return;
     const ratio = window.devicePixelRatio || 1;
+    context.globalAlpha = 1;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, size.width, size.height);
     if (!scene.viewed) return;
@@ -121,8 +122,11 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
     const shows = (body: GraphBody) => marked(body) || (k >= namesFrom && (!settling || named.has(body.id)));
     if (!scene.bodies.some(shows)) return named.clear();
     const inView = scene.bodies
-      .map((body) => ({ body, x: x + body.x * k, y: y + body.y * k }))
-      .filter((at) => at.x >= 0 && at.x <= size.width && at.y >= 0 && at.y <= size.height)
+      .map((body) => ({ body, x: x + body.x * k, y: y + body.y * k, radius: body.radius * k }))
+      .filter(({ x, y, radius }) => {
+        const reach = radius + 10;
+        return x > -reach && x < size.width + reach && y > -reach && y < size.height + reach;
+      })
       .sort((a, b) => b.body.radius - a.body.radius);
     const { left: canvasLeft, top: canvasTop } = canvas.getBoundingClientRect();
     const covered = [...canvas.parentElement!.querySelectorAll('[data-over-graph]')].map((element) => {
@@ -134,7 +138,6 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
       inView.map(({ body, ...at }) => ({
         ...at,
         id: body.id,
-        radius: body.radius * k,
         width: shows(body) ? nameOf(body.node.title, weightOf(body)).width : undefined,
         must: marked(body),
       })),
@@ -150,7 +153,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
       const body = bodies.get(id)!;
       const { text } = nameOf(body.node.title, weightOf(body));
       context!.font = nameFont(weightOf(body));
-      context!.globalAlpha = near.size > 0 && !near.has(body) ? 0.55 : 1;
+      context!.globalAlpha = near.size > 0 && !near.has(body) && !marked(body) ? 0.55 : 1;
       context!.fillStyle = colours.card;
       context!.beginPath();
       context!.roundRect(left, top, width, height, 6);
@@ -158,7 +161,6 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
       context!.fillStyle = colours.ink;
       context!.fillText(text, left + width / 2, top + height / 2);
     }
-    context!.globalAlpha = 1;
   }
 
   function step(time: number) {
