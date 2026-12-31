@@ -5,7 +5,7 @@ import { fireEvent, renderRouter, screen, waitFor } from './test/router';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
-import { editorPage, editorText, typeInEditor } from './test/editorPage';
+import { editorPage, editorText, selectInEditor, typeInEditor } from './test/editorPage';
 import { user } from './test/fakes';
 import { signedIn } from './test/signedIn';
 
@@ -217,17 +217,11 @@ test('a note archived from search is still found there, marked as archived', asy
 });
 
 test('each tool shows whether the cursor is in its formatting', async () => {
-  seed();
+  createDocument(db, { id: 'd-cell', userId: user.id, contentType: 'deck', title: 'Cell Biology' });
   pulled({ ...mitochondria, content: '## Parts\n\n- **cristae**\n\n1. *matrix*\n\n```\nATP\n```\n\nplain' });
   await openNote();
-  const page = await editorPage();
   const names = ['Bold', 'Italic', 'Heading', 'Bulleted list', 'Numbered list', 'Code'];
   const on = () => names.filter((name) => screen.getByRole('button', { name }).props.accessibilityState?.selected);
-  const placeCursorIn = (text: string) =>
-    act(async () => {
-      const walker = page.document.createTreeWalker(page.document.querySelector('.ProseMirror')!, page.NodeFilter.SHOW_TEXT);
-      while (walker.nextNode()) if (walker.currentNode.textContent === text) page.getSelection()!.collapse(walker.currentNode, 2);
-    });
 
   for (const [text, tools] of [
     ['Parts', ['Heading']],
@@ -236,7 +230,7 @@ test('each tool shows whether the cursor is in its formatting', async () => {
     ['ATP', ['Code']],
     ['plain', []],
   ] as const) {
-    await placeCursorIn(text);
+    await selectInEditor(text, 2);
     await waitFor(() => expect(on()).toEqual(tools));
   }
 });

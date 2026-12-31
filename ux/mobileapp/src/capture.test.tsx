@@ -8,6 +8,7 @@ import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/ro
 
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
+import { selectInEditor } from './test/editorPage';
 import { acceptIdToken, network, speech, user } from './test/fakes';
 import { signedIn } from './test/signedIn';
 
@@ -350,8 +351,7 @@ test.each([
 ])('%s formats what is written, shows it is on, and saves as the web writes it', async (name, saved) => {
   await openCapture();
   await typeInEditor('ser');
-  const [page] = openPages;
-  await act(async () => page.getSelection()!.selectAllChildren(page.document.querySelector('.ProseMirror p')!));
+  await selectInEditor('ser');
   expect(tool(name)).not.toBeSelected();
 
   await fireEvent.press(tool(name));

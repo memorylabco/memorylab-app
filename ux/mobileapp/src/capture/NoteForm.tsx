@@ -12,7 +12,7 @@ import { barText, stacked, useLargeText } from '@/components/largeText';
 import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
-import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
+import { NoteEditor, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
 import { fileNewNote, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText, type SettledFiling } from '@memorylab/core';
 import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
 import { linkTarget } from '@/notes/linkTarget';
@@ -158,6 +158,7 @@ export function NoteForm({
   const router = useRouter();
   const userId = useUserId();
   const editor = useRef<NoteEditorHandle>(null);
+  const [formats, setFormats] = useState<NoteFormat[]>([]);
   const aboveKeyboard = useKeyboardLift();
   const left = useWritingLeft<FormWriting>(place);
   const [opened] = useState(() => ({
@@ -443,6 +444,7 @@ export function NoteForm({
                 ref={editor}
                 markdown={opened.draft.content}
                 onChange={(content) => update({ content })}
+                onFormats={setFormats}
                 onOpenLink={linksAsText ? undefined : ({ noteId: id, title }) => openLink({ id, title })}
               />
             </View>
@@ -576,7 +578,7 @@ export function NoteForm({
             </View>
           )}
           <DictationBar dictation={card === null ? dictation : { ...dictation, problem: null, listening: false }} />
-          <NoteToolbar editor={editor} dictation={dictation} />
+          <NoteToolbar editor={editor} formats={formats} dictation={dictation} />
         </View>
 
         {card !== null && (

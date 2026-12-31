@@ -1,15 +1,36 @@
 import { useKeyboard } from '@10play/tentap-editor';
 import type { ReactNode, RefObject } from 'react';
-import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { KeyboardDownIcon } from '@/components/icons';
-import type { NoteEditorHandle } from '@/editor/NoteEditor';
+import type { NoteEditorHandle, NoteFormat } from '@/editor/NoteEditor';
 import { useColors } from '@/theme';
 import { DictateButton } from './parts';
 import type { Dictation } from './useDictation';
 
-export function NoteToolbar({ editor, dictation }: { editor: RefObject<NoteEditorHandle | null>; dictation: Dictation }) {
+// The web's tools, in its order, with its icons.
+const tools: { format: NoteFormat; label: string; paths: string[] }[] = [
+  { format: 'bold', label: 'Bold', paths: ['M7 4h6a4 4 0 0 1 0 8H7z', 'M7 12h7a4 4 0 0 1 0 8H7z'] },
+  { format: 'italic', label: 'Italic', paths: ['M14 4h-4M14 20h-4M14 4l-4 16'] },
+  { format: 'heading', label: 'Heading', paths: ['M6 4v16M18 4v16M6 12h12'] },
+  { format: 'bulletList', label: 'Bulleted list', paths: ['M9 6h11M9 12h11M9 18h11', 'M4 6h.01M4 12h.01M4 18h.01'] },
+  {
+    format: 'orderedList',
+    label: 'Numbered list',
+    paths: ['M10 6h10M10 12h10M10 18h10', 'M4 5l1.5-1v5M3.5 14.5a1.5 1.5 0 1 1 2.5 1.2L3.5 19h3'],
+  },
+  { format: 'codeBlock', label: 'Code', paths: ['M8 8l-4 4 4 4M16 8l4 4-4 4'] },
+];
+
+type Props = {
+  editor: RefObject<NoteEditorHandle | null>;
+  /** The formatting the cursor is in. */
+  formats: NoteFormat[];
+  dictation: Dictation;
+};
+
+export function NoteToolbar({ editor, formats, dictation }: Props) {
   const colors = useColors();
   const { isKeyboardUp } = useKeyboard();
 
@@ -20,15 +41,22 @@ export function NoteToolbar({ editor, dictation }: { editor: RefObject<NoteEdito
 
   return (
     <View style={[styles.toolbar, { borderColor: colors.border }]}>
-      <ToolButton label="Bold" onPress={() => editor.current?.toggleBold()}>
-        <Path d="M7 4h6a4 4 0 0 1 0 8H7z" />
-        <Path d="M7 12h7a4 4 0 0 1 0 8H7z" />
-      </ToolButton>
-      <ToolButton label="Bulleted list" onPress={() => editor.current?.toggleBulletList()}>
-        <Path d="M9 6h11M9 12h11M9 18h11" />
-        <Path d="M4 6h.01M4 12h.01M4 18h.01" />
-      </ToolButton>
-      <View style={styles.spacer} />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        // A tap would otherwise close the keyboard first.
+        keyboardShouldPersistTaps="always"
+        style={styles.tools}
+        contentContainerStyle={styles.toolRow}
+      >
+        {tools.map(({ format, label, paths }) => (
+          <ToolButton key={format} label={label} on={formats.includes(format)} onPress={() => editor.current?.toggle(format)}>
+            {paths.map((d) => (
+              <Path key={d} d={d} />
+            ))}
+          </ToolButton>
+        ))}
+      </ScrollView>
       <DictateButton dictation={dictation} />
       {isKeyboardUp && (
         <Pressable
@@ -44,11 +72,17 @@ export function NoteToolbar({ editor, dictation }: { editor: RefObject<NoteEdito
   );
 }
 
-function ToolButton({ label, onPress, children }: { label: string; onPress(): void; children: ReactNode }) {
+function ToolButton({ label, on, onPress, children }: { label: string; on: boolean; onPress(): void; children: ReactNode }) {
   const colors = useColors();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.tool}>
-      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      style={[styles.tool, on && { backgroundColor: colors.accentTint }]}
+    >
+      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={on ? colors.onAccentTint : colors.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
         {children}
       </Svg>
     </Pressable>
@@ -72,8 +106,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  spacer: {
+  tools: {
     flex: 1,
+  },
+  toolRow: {
+    gap: 4,
   },
   hideKeyboard: {
     marginLeft: 4,
