@@ -15,12 +15,14 @@ const texts = Object.values(kept);
 
 const note = (title: string, content: string) => ({ title, content, tags: [], topicId: null });
 
+type Browser = { context: BrowserContext; baseURL: string | undefined; tabs: Tabs };
+
 /** Everything a page of this origin can read back from the browser, whichever tab stored it. */
-async function stored(context: BrowserContext, baseURL: string): Promise<string> {
+async function stored({ context, baseURL, tabs }: Browser): Promise<string> {
   const page = await context.newPage();
   await page.route('**/blank', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await page.goto(`${baseURL}/blank`);
-  const text = await page.evaluate(async () => {
+  const text = await page.evaluate(async (own) => {
     const out: string[] = [];
     const files = async (directory: FileSystemDirectoryHandle) => {
       for await (const [name, handle] of (directory as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) {
@@ -28,7 +30,9 @@ async function stored(context: BrowserContext, baseURL: string): Promise<string>
         else out.push(name, new TextDecoder('latin1').decode(await (await (handle as FileSystemFileHandle).getFile()).arrayBuffer()));
       }
     };
-    await files(await navigator.storage.getDirectory());
+    const root = await navigator.storage.getDirectory();
+    // Playwright's WebKit keeps other tests' databases here too.
+    await files(await root.getDirectoryHandle(own));
     out.push(JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }));
     const settled = <T>(request: IDBRequest<T>) =>
       new Promise<T>((resolve, reject) => {
@@ -45,14 +49,14 @@ async function stored(context: BrowserContext, baseURL: string): Promise<string>
       for (const request of await cache.keys()) out.push(request.url, await (await cache.match(request))!.text());
     }
     return out.join('\n');
-  });
+  }, `.${tabs.name}`);
   await page.close();
   return text;
 }
 
 /** The person's texts still in the browser, in any case, as search keeps a lowered copy. */
-const left = async (context: BrowserContext, baseURL: string, of = texts) => {
-  const all = (await stored(context, baseURL)).toLowerCase();
+const left = async (browser: Browser, of = texts) => {
+  const all = (await stored(browser)).toLowerCase();
   return of.filter((text) => all.includes(text.toLowerCase()));
 };
 
@@ -94,7 +98,7 @@ for (const action of ['signOut', 'deleteAccount'] as const) {
     await b.editor.click();
     await b.page.keyboard.type(kept.draft);
     await expect.poll(() => b.drafts()).toHaveLength(1);
-    expect(await left(context, baseURL!)).toEqual(expect.arrayContaining([kept.note, kept.card, kept.page, kept.thread, kept.draft]));
+    expect(await left({ context, baseURL, tabs })).toEqual(expect.arrayContaining([kept.note, kept.card, kept.page, kept.thread, kept.draft]));
 
     await a.fire('out', action);
     expect(await a.settled('out')).toMatchObject({ ok: true });
@@ -102,7 +106,7 @@ for (const action of ['signOut', 'deleteAccount'] as const) {
     await expect.poll(() => b.path()).toBe('/login');
 
     await expect.poll(() => b.drafts()).toEqual([]);
-    expect(await left(context, baseURL!)).toEqual([]);
+    expect(await left({ context, baseURL, tabs })).toEqual([]);
   });
 }
 
@@ -114,7 +118,7 @@ test('signing out leaves another account on the browser its notes and its unsent
   await a.fire('out', 'signOut');
   expect(await a.settled('out')).toMatchObject({ ok: true });
 
-  expect(await left(context, baseURL!)).toEqual([]);
+  expect(await left({ context, baseURL, tabs })).toEqual([]);
   const bob = await tabs.openApp('/', { user: 'bob' });
   await bob.holds();
   expect(await bob.read('getDocument', 'bob', 'b1')).toMatchObject({ title: 'Written by Bob', content: 'Never sent' });
@@ -146,7 +150,7 @@ test('a sign-out cut short at any point is finished by the next tab, or never be
   const removal = async (crash: number) => {
     const a = await tabs.openApp('/', { user: 'alice' });
     await a.holds();
-    await a.write('signInAccount' as never, ...(['alice', Date.now(), []] as never[]));
+    for (const user of ['alice', 'bob']) await a.write('signInAccount' as never, ...([user, Date.now(), []] as never[]));
     await a.write('createNote', 'bob', `b${crash}`, note('Written by Bob', 'Never sent'));
     await a.write('createNote', 'alice', `n${crash}`, note(kept.note, `${kept.note}. `.repeat(1500)));
     await a.test(`crash:${crash}`);
@@ -173,9 +177,11 @@ test('a sign-out cut short at any point is finished by the next tab, or never be
     await next.holds();
     expect(await next.read('getDocument', 'bob', `b${crash}`), `at change ${crash} of ${fileChanges}`).toMatchObject({ title: 'Written by Bob' });
     const signedOut = (await next.read('signedOutAccounts')).includes('alice');
-    const found = await left(context, baseURL!, [kept.note]);
+    const found = await left({ context, baseURL, tabs }, [kept.note]);
     expect(found, `at change ${crash} of ${fileChanges}`).toEqual(signedOut ? [] : [kept.note]);
     outcomes.add(signedOut ? 'finished' : 'never began');
+    // Each round starts with as much to remove as the first, so its changes to the files are the same.
+    for (const user of ['alice', 'bob']) await next.write('removeAccount' as never, user as never);
     await next.close();
   }
   expect([...outcomes].sort()).toEqual(['finished', 'never began']);
