@@ -67,6 +67,10 @@
   font-size: var(--text-15);
 }
 
+a.ml-combobox-item {
+  text-decoration: none;
+}
+
 .ml-combobox-item[data-kind='create'] {
   font-size: var(--text-14);
 }

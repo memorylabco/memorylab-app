@@ -5,12 +5,15 @@ import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { Combobox, type ComboboxGroup } from '../components/Combobox';
 import { PageIcon } from '../components/icons';
+import { shortcutKeyLabel } from '../frame/shortcuts';
 import { useQuery } from '../storage/StorageProvider';
 import type { SearchGroup, SearchHit, SearchResults } from './searchContent';
 import '../components/dialog.css';
 import './Search.css';
 
 const paths: Record<SearchHit['kind'], string> = { note: '/notes', deck: '/decks', page: '/pages' };
+
+const pathOf = (hit: SearchHit) => `${paths[hit.kind]}/${encodeURIComponent(hit.id)}`;
 
 /** The text with each place it holds the query marked, ignoring case. */
 function Marked({ text, query }: { text: string; query: string }) {
@@ -74,7 +77,7 @@ function SearchBody({ onClose }: { onClose: () => void }) {
 
   const open = (hit: SearchHit) => {
     onClose();
-    navigate(`${paths[hit.kind]}/${encodeURIComponent(hit.id)}`);
+    navigate(pathOf(hit));
   };
 
   return (
@@ -91,6 +94,7 @@ function SearchBody({ onClose }: { onClose: () => void }) {
         itemKey={(hit) => `${hit.kind}:${hit.id}`}
         itemLabel={(hit) => hit.title}
         renderItem={(hit) => <Result hit={hit} query={answered} />}
+        itemHref={pathOf}
         onChoose={open}
         empty={empty}
       />
@@ -103,6 +107,9 @@ function SearchBody({ onClose }: { onClose: () => void }) {
         </span>
         <span>
           <kbd>↵</kbd> to open
+        </span>
+        <span>
+          <kbd>{shortcutKeyLabel()} ↵</kbd> to open in a new tab
         </span>
         <span>
           <kbd>Esc</kbd> to close
