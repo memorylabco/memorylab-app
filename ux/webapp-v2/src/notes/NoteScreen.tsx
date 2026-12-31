@@ -1,7 +1,7 @@
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
@@ -28,32 +28,37 @@ import './NoteScreen.css';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
-type Session = { key: string; id: string; isNew: boolean; locationKey: string };
+type Session = { key: string; id: string; isNew: boolean; locationKey: string; deckId?: string };
 
-const begin = (noteId: string | undefined, locationKey: string): Session =>
+const begin = (noteId: string | undefined, locationKey: string, deckId: string | null): Session =>
   noteId
     ? { key: noteId, id: noteId, isNew: false, locationKey }
-    : { key: `new-${locationKey}`, id: crypto.randomUUID(), isNew: true, locationKey };
+    : { key: `new-${locationKey}`, id: crypto.randomUUID(), isNew: true, locationKey, ...(deckId ? { deckId } : {}) };
 
 // A new note keeps its editor when it moves to its own address, and each visit to /notes/new starts another.
 function useSession(): Session {
   const { noteId } = useParams();
   const { key: locationKey } = useLocation();
-  const [session, setSession] = useState(() => begin(noteId, locationKey));
+  const [search] = useSearchParams();
+  const deckId = search.get('deck');
+  const [session, setSession] = useState(() => begin(noteId, locationKey, deckId));
   const current = noteId ? session.id === noteId : session.isNew && session.locationKey === locationKey;
   if (current) return session;
-  const next = begin(noteId, locationKey);
+  const next = begin(noteId, locationKey, deckId);
   setSession(next);
   return next;
 }
 
-/** `/notes/new` and `/notes/:noteId`: a note's title and text, saved as you write. */
+/**
+ * `/notes/new` and `/notes/:noteId`: a note's title and text, saved as you write. `/notes/new?deck=` starts a note in
+ * a deck.
+ */
 export function NoteScreen() {
   const { user } = useAuth();
   const session = useSession();
   if (!user) return null;
   return session.isNew ? (
-    <NoteForm key={session.key} userId={user.id} id={session.id} isNew initial={{ title: '', content: '' }} />
+    <NoteForm key={session.key} userId={user.id} id={session.id} isNew deckId={session.deckId} initial={{ title: '', content: '' }} />
   ) : (
     <AfterDrafts key={session.key} userId={user.id} noteId={session.id}>
       {(adopted) => <SavedNote userId={user.id} id={session.id} adopted={adopted} />}
@@ -131,6 +136,7 @@ function NoteForm({
   userId,
   id,
   isNew,
+  deckId,
   initial,
   adopted,
   flush,
@@ -139,6 +145,8 @@ function NoteForm({
   userId: string;
   id: string;
   isNew: boolean;
+  /** The deck a new note is created in. */
+  deckId?: string;
   initial: NoteText;
   adopted?: AdoptedDraft;
   /** Set when the form is embedded in another screen, which shows no details and saves through it. */
@@ -186,6 +194,7 @@ function NoteForm({
       suggestions.changed();
     },
     adopted,
+    deckId,
   });
 
   const editor = useEditor({
@@ -252,7 +261,7 @@ function NoteForm({
           <WritingAssist editor={editor} context={() => contextOf(read())} readOnly={readOnly || mergedAway !== undefined} />
         </article>
       </div>
-      {!flush && <NoteDetails userId={userId} id={id} isNew={isNew} suggestions={suggestions.panel} />}
+      {!flush && <NoteDetails userId={userId} id={id} isNew={isNew} deckId={deckId} suggestions={suggestions.panel} />}
     </div>
   );
 }

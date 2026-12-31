@@ -25,12 +25,14 @@ type Props = {
   id: string;
   /** A new note takes details only once the editor has created it. */
   isNew: boolean;
+  /** The deck a new note is created in, shown until it is. */
+  deckId?: string;
   /** The AI's suggestions, applied, asked about or shown only while there is a connection. */
   suggestions?: PanelSuggestions;
 };
 
 /** The note's deck, tags and cards, each saved on its own as it changes. */
-export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
+export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
   const online = useOnline();
   const { note, change, failed } = useNoteDetails(userId, id);
   const [connectionFailed, setConnectionFailed] = useState(false);
@@ -69,7 +71,7 @@ export function NoteDetails({ userId, id, isNew, suggestions }: Props) {
             </h2>
             <div className="note-panel-field">
               <span className="note-panel-label">Deck</span>
-              <DeckPicker note={note} choices={choices} disabled={disabled} change={change} onChosen={filing.chooseDeck} />
+              <DeckPicker note={note} newDeckId={deckId} choices={choices} disabled={disabled} change={change} onChosen={filing.chooseDeck} />
               {askedDeck && (
                 <Ask
                   question={`Add to ${askedDeck.title}?`}
@@ -234,19 +236,22 @@ function Ask({
 
 function DeckPicker({
   note,
+  newDeckId,
   choices,
   disabled,
   change,
   onChosen,
 }: {
   note: ContentDocument | undefined;
+  newDeckId: string | undefined;
   choices: DeckChoice[];
   disabled: boolean;
   change: Change;
   onChosen: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const current = choices.find((choice) => choice.id !== null && choice.id === note?.topicId) ?? ungrouped;
+  const deckId = note ? note.topicId : newDeckId;
+  const current = choices.find((choice) => choice.id !== null && choice.id === deckId) ?? ungrouped;
 
   return (
     <div className="note-deck-row">

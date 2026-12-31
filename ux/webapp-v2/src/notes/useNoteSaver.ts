@@ -71,6 +71,7 @@ export function useNoteSaver({
   load,
   adopted,
   page,
+  deckId,
   textOf = noteTextOf,
 }: {
   storage: Storage;
@@ -87,6 +88,8 @@ export function useNoteSaver({
   adopted?: AdoptedDraft;
   /** Set when the text is a page's, which saves as a page. */
   page?: Page;
+  /** The deck a new note is created in. */
+  deckId?: string;
   /** The title and text the editor holds of a stored document. */
   textOf?: (doc: ContentDocument) => NoteText;
 }) {
@@ -125,6 +128,7 @@ export function useNoteSaver({
       bases: basesOf(state),
       mayCreate: state.created !== 'yes',
       ...(page ? { page } : {}),
+      ...(deckId ? { deckId } : {}),
     });
   };
 
@@ -147,7 +151,7 @@ export function useNoteSaver({
     const bases = basesOf(state);
     const picks = state.picks;
     state.inFlight.set(revision, text);
-    const reply = saveText(storage, userId, id, text, { bases, mayCreate: state.created !== 'yes', page }).then(
+    const reply = saveText(storage, userId, id, text, { bases, mayCreate: state.created !== 'yes', page, deckId }).then(
       (saved) => {
         if (creating) state.created = 'yes';
         state.inFlight.delete(revision);
