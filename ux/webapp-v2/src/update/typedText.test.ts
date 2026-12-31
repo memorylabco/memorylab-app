@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { typedText, useUnsavedText, watchTyping } from './typedText';
+import { onTypedText, typedText, useUnsavedText, watchTyping } from './typedText';
 
 let stop = () => {};
 
@@ -18,7 +18,10 @@ afterEach(() => {
 
 function type(html: string, text: string) {
   document.body.insertAdjacentHTML('beforeend', html);
-  const field = document.body.lastElementChild!;
+  return typeInto(document.body.lastElementChild!, text);
+}
+
+function typeInto(field: Element, text: string) {
   if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = text;
   else field.textContent = text;
   field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -32,6 +35,21 @@ test('text in a field that keeps no draft would be lost, however long ago it was
 
   field.value = '';
   expect(typedText()).toBe('kept');
+});
+
+test('is told of typing only once the app has taken what was typed, or a redraw then could undo it', () => {
+  const order: string[] = [];
+  const stopListening = onTypedText(() => order.push(`told, ${typedText()}`));
+  const field = type('<input>', '');
+  vi.runAllTimers();
+  order.length = 0;
+  field.addEventListener('input', () => order.push('taken'));
+
+  typeInto(field, 'K');
+  vi.runAllTimers();
+
+  expect(order).toEqual(['taken', 'told, lost']);
+  stopListening();
 });
 
 test('text goes with its field, unless a screen says it holds it', () => {
