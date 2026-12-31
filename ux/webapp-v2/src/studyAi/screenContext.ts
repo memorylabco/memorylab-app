@@ -58,14 +58,16 @@ export async function readScreenContext(storage: Storage, userId: string, place:
   return { title, linked: 0, attachments: [attachment(doc, 'page', title, content)] };
 }
 
-/** The screen's context to send with a message, as it is when asked for. */
-export async function screenToSend(storage: Storage, userId: string, place: Place) {
-  const context = await readScreenContext(storage, userId, place).catch(() => null);
-  return { context, attachments: context?.attachments ?? [] };
-}
+/** The screen a question is asked on, and its context, as they are when this is called. */
+export type AskedOn = { place: Place; context: Promise<ScreenContext | null> };
 
-/** A question asked before the panel could take it, with the thread it goes in, or null for a new one, and the screen it was asked on. */
-export type EarlyQuestion = { text: string; thread: string | null; screen: ReturnType<typeof screenToSend> };
+export const screenNow = (storage: Storage, userId: string, place: Place): AskedOn => ({
+  place,
+  context: readScreenContext(storage, userId, place).catch(() => null),
+});
+
+/** A question asked before the panel could take it. It goes in `thread`, or in a new one when that is null. */
+export type EarlyQuestion = { text: string; thread: string | null; screen: AskedOn };
 
 /** The screen's context as it is now, read again after every write. */
 export function useScreenContext(userId: string, place: Place): ScreenContext | null {

@@ -10,13 +10,11 @@ import { QuizResult } from '../quiz/QuizResult';
 import { useQuiz } from '../quiz/QuizProvider';
 import { useQuery } from '../storage/StorageProvider';
 import { Answer } from './AnswerActions';
-import { Composer } from './Composer';
 import { Reply } from './Reply';
 import { useScreenContext, type EarlyQuestion, type ScreenContext } from './screenContext';
 import type { ThreadOutline } from './threads';
 import { ProposedChanges, ReviewedChanges } from './ChangesCard';
-import { takeEarlyText, useBoxFocus, type Early } from './StudyAiLoading';
-import { useMainSelection } from './useMainSelection';
+import { useBoxFocus } from './useBoxFocus';
 import { selectedIn, useStudyAi, type Explaining, type Level, type StudyAi, type Unanswered } from './useStudyAi';
 import './StudyAi.css';
 
@@ -359,44 +357,47 @@ function Offline({ threads, onOpen }: { threads: ThreadOutline[]; onOpen: (id: s
   );
 }
 
-/** The Study AI panel beside the screen, which reads what the screen shows. */
-export function StudyAiPanel({
-  place,
-  online,
-  thread,
-  question,
-  early,
-  onClose,
-}: {
+/** How the box under the panel is to be, which stays outside it. */
+export type ComposerState = { off: boolean; busy: boolean; explaining: boolean };
+
+export type StudyAiPanelProps = {
   place: Place;
   online: boolean;
   /** A thread to open, a new object each time it should open. */
-  thread?: { id: string } | null;
+  thread: { id: string } | null;
   /** A question to ask, a new object each time it should be asked. */
-  question?: EarlyQuestion | null;
-  /** What was typed and selected while this panel loaded. */
-  early: RefObject<Early>;
+  question: EarlyQuestion | null;
+  /** The text selected on the screen beside the panel. */
+  selection: string | null;
+  box: RefObject<HTMLTextAreaElement | null>;
+  /** Set to what the box does, for as long as the panel is there. */
+  actions: RefObject<Pick<StudyAi, 'send' | 'stop'> | null>;
+  onComposer: (state: ComposerState) => void;
   onClose: () => void;
-}) {
+};
+
+/** What Study AI shows above its box, which reads what the screen shows. */
+export function StudyAiPanel({ place, online, thread, question, selection, box, actions, onComposer, onClose }: StudyAiPanelProps) {
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const ai = useStudyAi({ place, online, thread, question });
   const quiz = useQuiz();
   const context = useScreenContext(userId, place);
-  const selection = useMainSelection(JSON.stringify(place), early.current.selection)?.text;
   const threads = useQuery('studyAiThreads', userId).data ?? [];
   const current = threads.find((thread) => thread.id === ai.threadId);
   const title = current?.name ?? (ai.threadId ? 'New thread' : online ? 'New thread' : 'Study AI');
   const showOffline = !online && !ai.threadId;
 
-  const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
-    early.current.selection = null;
-    takeEarlyText(early, box.current!);
-  }, [early]);
+    actions.current = ai;
+  });
+  const { loadFailed: off, busy } = ai;
+  const explaining = ai.explaining !== null;
+  useLayoutEffect(() => onComposer({ off, busy, explaining }), [onComposer, off, busy, explaining]);
+
   // A thread chosen from the panel's own menu, a new object each time.
   const [chosen, setChosen] = useState<{ id: string } | null>(null);
-  useBoxFocus(box, [thread, question, chosen]);
+  useBoxFocus(box, [chosen]);
 
   // The conversation follows what is added to it while the reader is at its end, and from every new message.
   const body = useRef<HTMLDivElement>(null);
@@ -429,7 +430,7 @@ export function StudyAiPanel({
   });
 
   return (
-    <aside aria-label="Study AI" className="study-ai">
+    <>
       <div className="study-ai-header">
         <span className="study-ai-mark">
           <ChatIcon />
@@ -531,15 +532,6 @@ export function StudyAiPanel({
           )}
         </div>
       )}
-      <Composer
-        online={online}
-        off={ai.loadFailed}
-        busy={ai.busy}
-        placeholder={ai.explaining ? 'Ask a follow-up' : undefined}
-        onSend={ai.send}
-        onStop={ai.stop}
-        boxRef={box}
-      />
-    </aside>
+    </>
   );
 }

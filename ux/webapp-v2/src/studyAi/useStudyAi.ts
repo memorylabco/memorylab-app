@@ -12,7 +12,7 @@ import { onQuizSaved } from '../quiz/record';
 import type { QuizScope } from '../quiz/types';
 import { useStorage } from '../storage/StorageProvider';
 import { useUnsavedText } from '../update/typedText';
-import { screenToSend, type EarlyQuestion } from './screenContext';
+import { screenNow, type AskedOn, type EarlyQuestion } from './screenContext';
 import type { Session } from './session';
 
 export type Level = 'Simpler' | 'Standard' | 'Deeper';
@@ -332,7 +332,8 @@ export function useStudyAi({
     return true;
   }
 
-  async function run(id: string, current: () => boolean, go: (callbacks: Callbacks) => Promise<string>) {
+  /** `askedOn` is the screen its question was asked on. */
+  async function run(id: string, current: () => boolean, go: (callbacks: Callbacks) => Promise<string>, askedOn = place) {
     if (!current()) return;
     // A question waiting for its answer stays on screen until another run starts.
     setQuestion(null);
@@ -385,7 +386,7 @@ export function useStudyAi({
               }
             : pageId
               ? { kind: 'page', pageId, total }
-              : screenScope(place, total);
+              : screenScope(askedOn, total);
           return scope && quiz ? quiz.start(scope, { threadId: id, after: runEnded.current, quiet: true }) : null;
         },
       });
@@ -421,14 +422,14 @@ export function useStudyAi({
     return id;
   }
 
-  const attachments = () => screenToSend(storage, userId, place);
+  const screen = () => screenNow(storage, userId, place);
 
   /** Sends `message` in the open thread, once the agent has loaded, and says whether it was taken. */
   function send(message: string) {
     if (session) return sendIn(threadId, message);
     const text = message.trim();
     if (!text || !online || loadFailed || waiting.current) return false;
-    waiting.current = { text, ticket: generation.current, thread: threadId, screen: attachments() };
+    waiting.current = { text, ticket: generation.current, thread: threadId, screen: screen() };
     setSentText(text);
     setWorking(starting);
     return true;
@@ -436,14 +437,15 @@ export function useStudyAi({
 
   /**
    * Sends `message` in thread `inThread`, or in a new thread when it's null, with what the screen shows now, or
-   * `screen`, read when it was asked.
+   * `askedOn`, when it was asked before it could be sent.
    */
-  function sendIn(inThread: string | null, message: string, screen?: ReturnType<typeof attachments>) {
+  function sendIn(inThread: string | null, message: string, askedOn?: AskedOn) {
     const text = message.trim();
     if (!text) return false;
     return exclusive(text, async (current) => {
       // The screen is read before any new thread is made, so a run cancelled meanwhile leaves none behind.
-      const { attachments: sent } = await (screen ??= attachments());
+      askedOn ??= screen();
+      const sent = (await askedOn.context)?.attachments ?? [];
       let id = inThread;
       if (!id) {
         id = await startThread('New thread', current);
@@ -455,13 +457,14 @@ export function useStudyAi({
         );
       }
       const thread = id;
-      await run(thread, current, (callbacks) => whileRunning(thread, turn.current.signal, () => session!.agent.sendMessage(text, thread, { ...callbacks, attachments: sent })));
-    }, () => latest.current.sendIn(shown.current, text, screen));
+      await run(thread, current, (callbacks) => whileRunning(thread, turn.current.signal, () => session!.agent.sendMessage(text, thread, { ...callbacks, attachments: sent })), askedOn.place);
+    }, () => latest.current.sendIn(shown.current, text, askedOn));
   }
 
   function explain(quote: string) {
     return exclusive(null, async (current) => {
-      const { context, attachments: sent } = await attachments();
+      const context = await screen().context;
+      const sent = context?.attachments ?? [];
       if (!current()) return;
       const source = context?.title ?? 'this screen';
       const message = `Explain this passage from “${source}”:\n\n“${quote}”`;
