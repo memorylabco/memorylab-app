@@ -128,6 +128,21 @@ test('an archived note opens from the list, says it is archived, and can be rest
   expect(getDocument(db, user.id, 'n-mito')).toMatchObject({ isArchived: false, title: 'Mitochondria' });
 });
 
+test('restoring from the bottom of the note’s screen says there where it went, and that its deck is still archived', async () => {
+  deck('d-old', 'Old deck', { isArchived: true });
+  note('n-old', 'Volcanoes', { topicId: 'd-old' });
+  archived('n-old', 1);
+  await renderRouter('./src/app', { initialUrl: '/note/n-old' });
+  await editorPage();
+
+  await press('Restore note');
+
+  const actions = screen.getByRole('button', { name: 'Delete note…' }).parent!;
+  expect(within(actions).getByRole('alert')).toHaveTextContent(
+    'Restored to Old deck. It won’t come up for revision until Old deck is restored.',
+  );
+});
+
 test('a restore is confirmed where the note was, so it shows however far down the list', async () => {
   for (const [at, title] of ['First', 'Second', 'Third'].entries()) {
     note(`n-${at}`, title);
