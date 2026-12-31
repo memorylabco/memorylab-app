@@ -23,6 +23,10 @@ function isTyping(target: EventTarget | null) {
   );
 }
 
+/** Whether a dialog or a menu is open. A toast is a dialog too, but inside a live region, and it takes no keys. */
+export const somethingOpen = () =>
+  [...document.querySelectorAll('[role="menu"], [role="dialog"], [role="alertdialog"]')].some((open) => !open.closest('[aria-live]'));
+
 export type FrameShortcuts = {
   toggleSidebar: () => void;
   search: () => void;

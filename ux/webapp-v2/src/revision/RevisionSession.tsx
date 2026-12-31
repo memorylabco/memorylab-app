@@ -19,6 +19,7 @@ import { CloseIcon } from '../components/icons';
 import { Menu, MenuItem } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { useScreenTitle } from '../frame/screenTitle';
+import { somethingOpen } from '../frame/shortcuts';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { EditPanel } from './EditPanel';
 import { Formatted } from './Formatted';
@@ -112,12 +113,6 @@ function isTyping(target: EventTarget | null) {
     target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
   );
 }
-
-// A toast is a dialog too, but inside a live region, and it takes no keys.
-const somethingOpen = () =>
-  [...document.querySelectorAll('[role="menu"], [role="dialog"], [role="alertdialog"]')].some(
-    (open) => !open.closest('[aria-live]'),
-  );
 
 function SessionRun({ cards: initialCards, asked: initialAsked, deckTitles, settings, scheduled }: Session) {
   const userId = useAuth().user!.id;

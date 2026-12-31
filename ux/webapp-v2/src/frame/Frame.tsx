@@ -8,7 +8,7 @@ import { crumbsFor, kindOf } from './crumbs';
 import type { FrameData } from './frameData';
 import { usePlace } from './place';
 import { useKindTitle } from './screenTitle';
-import { useFrameShortcuts } from './shortcuts';
+import { somethingOpen, useFrameShortcuts } from './shortcuts';
 import { Sidebar } from './Sidebar';
 import { StudyAiBoundary } from './StudyAiBoundary';
 import { TopBar } from './TopBar';
@@ -120,7 +120,8 @@ export function Frame({ data }: { data: FrameData }) {
     toggleSidebar,
     search: () => openDialog('search'),
     newNote: () => {
-      if (dialog === null) navigate('/notes/new');
+      // The sidebar shown over the screen is a dialog, and says N starts a note.
+      if (over || !somethingOpen()) navigate('/notes/new');
     },
   });
 

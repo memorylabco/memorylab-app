@@ -365,7 +365,7 @@ describe('answering', () => {
 
     expect(within(quiz()).getByText('Not quite')).toBeInTheDocument();
     expect(choice(/The cristae/)).toHaveTextContent('The cristae hold the electron transport chain.');
-    expect(within(quiz()).getByText(/its enzymes sit in the matrix/)).toBeInTheDocument();
+    expect(within(quiz()).getByText(/Its enzymes sit in the matrix/)).toBeInTheDocument();
   });
 
   it('asks why in the user’s own words, has Study AI mark the answer, and takes “I was right”', async () => {
@@ -384,7 +384,7 @@ describe('answering', () => {
     await user.click(within(quiz()).getByRole('button', { name: 'Check answer' }));
 
     expect(await within(quiz()).findByText('Partly right')).toBeInTheDocument();
-    expect(within(quiz()).getByText('the membrane holds the electron transport chain.')).toBeInTheDocument();
+    expect(within(quiz()).getByText('The membrane holds the electron transport chain.')).toBeInTheDocument();
     const sent = JSON.parse(sentWith('quiz-marking').at(-1)!.body.messages[0]!.content!);
     expect(sent).toMatchObject({ question: CRISTAE.question, answer: CRISTAE.answer, response: 'Muscles need more energy.' });
     expect(sent.note).toMatchObject({ title: 'Mitochondria' });
@@ -552,10 +552,10 @@ describe('the quiz’s wording', () => {
     expect(line()).toHaveTextContent('Mixed formats');
 
     await user.click(mode('Quick check'));
-    expect(line()).toHaveTextContent('All multiple choice');
+    expect(line()).toHaveTextContent('Multiple choice');
 
     await user.click(mode('Own words'));
-    expect(line()).toHaveTextContent('All in your own words');
+    expect(line()).toHaveTextContent('Your own words');
   });
 
   it('says each label once, and starts what the model wrote with a capital', async () => {
