@@ -13,9 +13,6 @@ const { openPages }: typeof import('../__mocks__/react-native-webview') = requir
 
 const other = 'uid-2';
 
-const DRAFTED = 'Drafted from your note. Edit anything, then add it.';
-const KEPT = 'Kept your edits. Tap Redraft for a new draft.';
-const FAILED = 'Couldn’t draft this card. Write it yourself, or tap Redraft.';
 const askDeck = (deck: string) => `Add to ${deck}?`;
 const askTag = (tag: string) => `Tag it #${tag}?`;
 const ASKED = /^(Add to .*|Tag it #.*)\?$/;
@@ -63,13 +60,8 @@ function replying(fields: { deckId?: string | null; tags?: string[] } = {}) {
   });
 }
 
-const suggestCalls = (kind?: 'flashcard' | 'cloze' | null) =>
-  network.requests.filter(
-    (r) =>
-      r.url.pathname.endsWith('/ai/completion') &&
-      r.body?.preset === 'capture-suggest' &&
-      (kind === undefined || r.body.capture.kind === kind),
-  );
+const suggestCalls = () =>
+  network.requests.filter((r) => r.url.pathname.endsWith('/ai/completion') && r.body?.preset === 'capture-suggest');
 
 const linkCalls = () => network.requests.filter((r) => r.url.pathname.endsWith('/notes/related'));
 
@@ -134,163 +126,55 @@ const saved = () => waitFor(() => {
 
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 
-test('+ Flashcard drafts the card in one call, sending only the user’s decks and tags, and Redraft asks once more', async () => {
-  seedDeck(user.id, 'cells', 'Cell Biology');
-  seedDeck(other, 'theirs', 'Their Deck');
-  seedTags(user.id, 'mine', ['organelles']);
-  seedTags(other, 'their-note', ['secret']);
-  let drafts = 0;
-  network.suggest = (capture) => {
-    drafts += Number(capture.kind === 'flashcard');
-    return {
-      flashcard: capture.kind === 'flashcard' ? { front: `Front ${drafts}`, back: `Back ${drafts}`, hint: '' } : null,
-      cloze: null,
-      deckId: null,
-      tags: [],
-    };
-  };
-  await openCapture();
-
-  await writeNote();
-  await press('Add flashcard');
-  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue('Front 1'));
-  expect(screen.getByLabelText('Back')).toHaveDisplayValue('Back 1');
-  expect(screen.getByText(DRAFTED)).toBeVisible();
-  expect(suggestCalls('flashcard')).toHaveLength(1);
-  expect(suggestCalls('flashcard')[0].body.capture).toEqual({
-    noteId: expect.any(String),
-    kind: 'flashcard',
-    title: 'Mitochondria',
-    content: 'Mitochondria have two membranes.',
-    decks: [{ id: 'cells', title: 'Cell Biology' }],
-    tags: ['organelles'],
-  });
-
-  await press('Redraft');
-  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue('Front 2'));
-  expect(suggestCalls('flashcard')).toHaveLength(2);
-  expect(suggestCalls('cloze')).toEqual([]);
-});
-
-test('+ Cloze drafts a cloze, which is saved once the user adds it', async () => {
+test('capture asks the AI for no card: + Flashcard and + Cloze open empty, and save what the user writes', async () => {
   replying();
   await openCapture();
 
   await writeNote();
-  await press('Add cloze');
-  await waitFor(() => expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue(cloze.text));
-  expect(screen.getByLabelText('Title (optional)')).toHaveDisplayValue(cloze.title);
-  expect(suggestCalls('cloze')).toHaveLength(1);
-  await press('Add card');
-  await save();
-
-  expect((await saved()).cloze).toEqual(cloze);
-  expect(await saved()).not.toHaveProperty('flashcard');
-});
-
-test('a draft that arrives after the user started writing the card leaves what they wrote', async () => {
-  replying();
-  let release!: () => void;
-  network.held = new Promise((resolve) => (release = resolve));
-  await openCapture();
-
-  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(suggestCalls()).toHaveLength(1));
   await press('Add flashcard');
-  await waitFor(() => expect(suggestCalls('flashcard')).toHaveLength(1));
-  await fireEvent.changeText(screen.getByLabelText('Front'), 'My own question');
-  await act(async () => release());
   await pause(1000);
-
-  expect(screen.getByLabelText('Front')).toHaveDisplayValue('My own question');
+  expect(screen.getByLabelText('Front')).toHaveDisplayValue('');
   expect(screen.getByLabelText('Back')).toHaveDisplayValue('');
-  expect(screen.getByText(KEPT)).toBeVisible();
-  await fireEvent.changeText(screen.getByLabelText('Back'), 'My own answer');
-  await press('Add card');
-  await save();
-
-  expect((await saved()).flashcard).toEqual({ front: 'My own question', back: 'My own answer', hint: '' });
-});
-
-test('a draft the user discards, before or after it arrives, is not saved', async () => {
-  replying();
-  await openCapture();
-
-  await writeNote();
-  await press('Add flashcard');
-  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue(flashcard.front));
-  await press('Discard');
-
-  let release!: () => void;
-  network.held = new Promise((resolve) => (release = resolve));
-  await press('Add cloze');
-  await waitFor(() => expect(suggestCalls('cloze')).toHaveLength(1));
-  await press('Discard');
-  await act(async () => release());
-  await pause(1000);
-
-  expect(screen.getByText('Cards · 0')).toBeVisible();
-  await save();
-  const note = await saved();
-  expect(note).not.toHaveProperty('flashcard');
-  expect(note).not.toHaveProperty('cloze');
-});
-
-test.each([400, 502] as const)('a draft that fails with %i says so on the card, which can still be written by hand', async (status) => {
-  network.suggestFails = status;
-  await openCapture();
-
-  await writeNote();
-  await press('Add flashcard');
-  expect(await screen.findByText(FAILED)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
   await fireEvent.changeText(screen.getByLabelText('Front'), 'Why folds?');
   await fireEvent.changeText(screen.getByLabelText('Back'), 'Surface area');
   await press('Add card');
+  await press('Add cloze');
+  await pause(1000);
+  expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('');
+  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Cloze text'), cloze.text);
+  await press('Add card');
   await save();
 
-  expect((await saved()).flashcard).toEqual({ front: 'Why folds?', back: 'Surface area', hint: '' });
+  const note = await saved();
+  expect(note.flashcard).toEqual({ front: 'Why folds?', back: 'Surface area', hint: '' });
+  expect(note.cloze).toEqual({ title: '', text: cloze.text, answers: cloze.answers });
+  expect(suggestCalls()).toHaveLength(1);
+  expect(suggestCalls()[0].body.capture).not.toHaveProperty('kind');
 });
 
-test('offline, no draft, deck or tags are asked for, and none for that note once back online', async () => {
+test('offline, no deck or tags are asked for, and none for that note once back online', async () => {
   seedDeck(user.id, 'cells', 'Cell Biology');
   replying({ deckId: 'cells' });
   setOffline(true);
   await openCapture();
 
+  expect(
+    await screen.findByText('Offline. AI suggestions are off. Your note saves on this phone and syncs when you’re back online.'),
+  ).toBeVisible();
   await writeNote();
   await pause(5000);
-  await press('Add flashcard');
-  expect(screen.queryByText(DRAFTED)).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
-  await press('Discard');
 
   await act(async () => setOffline(false));
   await waitFor(() => expect(screen.queryByText(/^Offline\./)).toBeNull());
   await type('Mitochondria have two membranes, and the inner one folds into cristae for ATP synthase.');
   await pause(5000);
-  await press('Add cloze');
-  await pause(1000);
 
   expect(suggestCalls()).toEqual([]);
   expect(screen.queryByText(ASKED)).toBeNull();
-});
-
-test('a draft on its way when the phone drops offline fills nothing, even once it reconnects', async () => {
-  replying();
-  let release!: () => void;
-  network.held = new Promise((resolve) => (release = resolve));
-  await openCapture();
-
-  await writeNote();
-  await press('Add flashcard');
-  await waitFor(() => expect(suggestCalls('flashcard')).toHaveLength(1));
-  await act(async () => setOffline(true));
-  await act(async () => setOffline(false));
-  await act(async () => release());
-  await pause(1000);
-
-  expect(screen.getByLabelText('Front')).toHaveDisplayValue('');
-  expect(screen.queryByText(DRAFTED)).toBeNull();
-  expect(suggestCalls('flashcard')).toHaveLength(1);
 });
 
 const otherTopic = 'Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast';
@@ -314,10 +198,9 @@ test('under Copilot, a pause asks about the suggested deck and each tag, and sav
   expect(screen.getByText(askTag('energy'))).toBeVisible();
   expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Remove tag membranes' })).toBeNull();
-  expect(suggestCalls(null)).toHaveLength(1);
-  expect(suggestCalls(null)[0].body.capture).toEqual({
+  expect(suggestCalls()).toHaveLength(1);
+  expect(suggestCalls()[0].body.capture).toEqual({
     noteId: expect.any(String),
-    kind: null,
     title: 'Mitochondria',
     content: 'Mitochondria have two membranes.',
     decks: [
@@ -326,10 +209,11 @@ test('under Copilot, a pause asks about the suggested deck and each tag, and sav
     ],
     tags: ['energy', 'membranes', 'organelles'],
   });
+  expect(suggestCalls()[0].body.capture).not.toHaveProperty('kind');
   await save();
 
   const note = await saved();
-  expect(note.id).toBe(suggestCalls(null)[0].body.capture.noteId);
+  expect(note.id).toBe(suggestCalls()[0].body.capture.noteId);
   expect(note.topicId).toBeNull();
   expect(note.tags).toEqual([]);
 });
@@ -374,7 +258,7 @@ test('under Copilot, a declined deck or tag is not asked about again for the not
   await pause(2000);
 
   await waitFor(() => expect(screen.getByText(askTag('organelles'))).toBeVisible());
-  expect(suggestCalls(null)).toHaveLength(2);
+  expect(suggestCalls()).toHaveLength(2);
   expect(screen.getByText(askTag('energy'))).toBeVisible();
   expect(screen.queryByText(askTag('membranes'))).toBeNull();
   expect(screen.queryByText(askDeck('Cell Biology'))).toBeNull();
@@ -394,9 +278,9 @@ test('a pause sends the user’s decks as v2 does, by title and a blank one as U
 
   await writeNote();
   await pause(2000);
-  await waitFor(() => expect(suggestCalls(null)).toHaveLength(1));
+  await waitFor(() => expect(suggestCalls()).toHaveLength(1));
 
-  const sent: { id: string; title: string }[] = suggestCalls(null)[0].body.capture.decks;
+  const sent: { id: string; title: string }[] = suggestCalls()[0].body.capture.decks;
   expect(sent).toHaveLength(202);
   expect(sent[0]).toEqual({ id: 'first', title: 'Anatomy' });
   expect(sent[1]).toEqual({ id: 'd0', title: 'Deck 000' });
@@ -432,7 +316,7 @@ test('switching to Autopilot during capture files nothing the AI suggested for t
   await fireEvent.changeText(screen.getByLabelText('Title'), 'The Treaty of Westphalia');
   await type('The Peace of Westphalia ended the Thirty Years War in 1648.');
   await pause(2000);
-  await waitFor(() => expect(suggestCalls(null)).toHaveLength(2));
+  await waitFor(() => expect(suggestCalls()).toHaveLength(2));
   await switchMode('autopilot');
 
   expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
@@ -455,7 +339,7 @@ test('under Autopilot, a reply for text rewritten and then put back before the n
 
   expect(screen.getByRole('button', { name: 'Deck: Cell Biology' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Remove tag membranes' })).toBeVisible();
-  expect(suggestCalls(null)).toHaveLength(1);
+  expect(suggestCalls()).toHaveLength(1);
 });
 
 test('under Autopilot, a pause files the new note in the suggested deck and gives it the suggested tags, asking nothing', async () => {
@@ -501,7 +385,7 @@ test('under Autopilot, a later suggestion leaves the deck the person picked, and
   await pause(2000);
 
   await waitFor(() => expect(screen.getByRole('button', { name: 'Remove tag energy' })).toBeVisible());
-  expect(suggestCalls(null)).toHaveLength(2);
+  expect(suggestCalls()).toHaveLength(2);
   expect(screen.getByRole('button', { name: 'Deck: Genetics' })).toBeVisible();
   expect(screen.queryByText(ASKED)).toBeNull();
   await save();
@@ -526,23 +410,18 @@ test('typing asks for a deck and tags as often as for links: once, and again onl
   }
   await pause(2000);
   await waitFor(() => expect(screen.getByText(askDeck('Cell Biology'))).toBeVisible());
-  expect(suggestCalls(null)).toHaveLength(1);
+  expect(suggestCalls()).toHaveLength(1);
   expect(linkCalls()).toHaveLength(1);
 
   await type(`${sentence} too.`);
   await pause(5000);
-  await press('Add flashcard');
-  await waitFor(() => expect(screen.getByText(DRAFTED)).toBeVisible());
-  await press('Add card');
-  expect(suggestCalls(null)).toHaveLength(1);
-  expect(suggestCalls('flashcard')).toHaveLength(1);
+  expect(suggestCalls()).toHaveLength(1);
   expect(linkCalls()).toHaveLength(1);
 
   await type('Photosynthesis turns light, water and carbon dioxide into sugar in the chloroplast');
   await pause(2000);
-  await waitFor(() => expect(suggestCalls(null)).toHaveLength(2));
+  await waitFor(() => expect(suggestCalls()).toHaveLength(2));
   expect(linkCalls()).toHaveLength(2);
-  expect(suggestCalls('flashcard')).toHaveLength(1);
 });
 
 test.each([
@@ -560,7 +439,7 @@ test.each([
 
   await writeNote();
   await pause(2000);
-  await waitFor(() => expect(suggestCalls(null)).toHaveLength(1));
+  await waitFor(() => expect(suggestCalls()).toHaveLength(1));
   await press('Deck: Ungrouped');
   await press('Genetics');
   await press('Add tag');
@@ -615,7 +494,7 @@ test('a failed deck-and-tags call leaves capture working by hand', async () => {
 
   await writeNote();
   await pause(2000);
-  await waitFor(() => expect(suggestCalls(null)).toHaveLength(1));
+  await waitFor(() => expect(suggestCalls()).toHaveLength(1));
   await press('Deck: Ungrouped');
   await press('Cell Biology');
   await save();
@@ -633,10 +512,7 @@ test('replies that arrive after the user left capture are dropped', async () => 
 
   await writeNote();
   await pause(2000);
-  await waitFor(() => expect(suggestCalls(null)).toHaveLength(1));
-  await press('Add flashcard');
-  await waitFor(() => expect(suggestCalls('flashcard')).toHaveLength(1));
-  await press('Discard');
+  await waitFor(() => expect(suggestCalls()).toHaveLength(1));
   await press('Close');
   await press('Discard');
   await waitFor(() => expect(openPages.size).toBe(0));
@@ -646,37 +522,6 @@ test('replies that arrive after the user left capture are dropped', async () => 
   expect(screen).toHavePathname('/');
   expect(errors).not.toHaveBeenCalled();
   errors.mockRestore();
-});
-
-test('a card added on the + screen reopens with its text and Redraft, and asks for nothing until Redraft is tapped', async () => {
-  let drafts = 0;
-  network.suggest = (capture) => {
-    drafts += Number(capture.kind === 'flashcard');
-    return {
-      flashcard: capture.kind === 'flashcard' ? { front: `Front ${drafts}`, back: `Back ${drafts}`, hint: '' } : null,
-      cloze: null,
-      deckId: null,
-      tags: [],
-    };
-  };
-  await openCapture();
-
-  await writeNote();
-  await press('Add flashcard');
-  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue('Front 1'));
-  await press('Add card');
-  await press('Edit flashcard');
-  expect(screen.getByLabelText('Front')).toHaveDisplayValue('Front 1');
-  expect(screen.getByRole('button', { name: 'Redraft' })).toBeVisible();
-  await pause(1000);
-  expect(suggestCalls('flashcard')).toHaveLength(1);
-
-  await press('Redraft');
-  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue('Front 2'));
-  await press('Done');
-  await save();
-
-  expect((await saved()).flashcard).toEqual({ front: 'Front 2', back: 'Back 2', hint: '' });
 });
 
 const written = { front: 'What folds into cristae?', back: 'The inner membrane', hint: 'Not the outer one' };
@@ -703,12 +548,12 @@ async function openNote() {
 const storedNote = () => getDocument(db, user.id, 'n-mito');
 
 test.each(['autopilot', 'copilot'] as const)(
-  'under %s, a note’s screen drafts + Flashcard and + Cloze from the note as it is on screen, and files, tags and links nothing',
+  'under %s, a note’s screen asks the AI nothing: its cards open empty or as written, and it files, tags and links nothing',
   async (mode) => {
     setMode(mode);
     seedDeck(user.id, 'cells', 'Cell Biology');
     seedTags(user.id, 'mine', ['organelles']);
-    seedNote();
+    seedNote({ flashcard: written });
     replying({ deckId: 'cells', tags: ['organelles'] });
     network.nearest = () => ['n-mito'];
     await openNote();
@@ -716,155 +561,37 @@ test.each(['autopilot', 'copilot'] as const)(
     await fireEvent.changeText(screen.getByLabelText('Title'), 'Mitochondria, the powerhouse');
     await type('Mitochondria have two membranes, and the inner one folds into cristae.');
     await pause(5000);
-    await press('Add flashcard');
-    await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue(flashcard.front));
-    expect(screen.getByText(DRAFTED)).toBeVisible();
-    expect(suggestCalls('flashcard')).toHaveLength(1);
-    expect(suggestCalls('flashcard')[0].body.capture).toEqual({
-      noteId: 'n-mito',
-      kind: 'flashcard',
-      title: 'Mitochondria, the powerhouse',
-      content: 'Mitochondria have two membranes, and the inner one folds into cristae.',
-      decks: [{ id: 'cells', title: 'Cell Biology' }],
-      tags: ['organelles'],
-    });
-    await press('Add card');
+    await press('Edit flashcard');
+    await pause(1000);
+    expect(screen.getByLabelText('Front')).toHaveDisplayValue(written.front);
+    expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
+    await press('Done');
     await press('Add cloze');
-    await waitFor(() => expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue(cloze.text));
-    expect(suggestCalls('cloze')).toHaveLength(1);
+    await pause(1000);
+    expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('');
+    expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Cloze text'), writtenCloze.text);
+    await fireEvent.changeText(screen.getByLabelText('Title (optional)'), writtenCloze.title);
     await press('Add card');
     await pause(5000);
 
-    expect(suggestCalls(null)).toEqual([]);
+    expect(suggestCalls()).toEqual([]);
     expect(linkCalls()).toEqual([]);
     expect(screen.queryByText(ASKED)).toBeNull();
     expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
     await save();
-    await waitFor(() => expect(storedNote()?.flashcard).toEqual(flashcard));
-    expect(storedNote()?.cloze).toEqual(cloze);
+    await waitFor(() => expect(storedNote()?.cloze).toEqual(writtenCloze));
+    expect(storedNote()?.flashcard).toEqual(written);
     expect(storedNote()?.topicId).toBeNull();
     expect(storedNote()?.tags).toEqual([]);
   },
 );
 
-test('a note’s screen drafts a card only once the note on screen has three words', async () => {
-  replying();
-  seedNote({ content: 'Organelles.' });
-  await openNote();
-
-  await press('Add flashcard');
-  await pause(1000);
-  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
-  await press('Discard');
-  await type('Two membranes.');
-  await press('Add flashcard');
-  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue(flashcard.front));
-
-  expect(suggestCalls()).toHaveLength(1);
-  expect(suggestCalls('flashcard')[0].body.capture).toMatchObject({ title: 'Mitochondria', content: 'Two membranes.' });
-});
-
-test('offline, a note’s screen says AI drafting is off and asks for no draft, even once back online', async () => {
-  replying();
-  seedNote({ flashcard: written });
+test('offline, a note’s screen shows no AI banner, as it asks the AI nothing', async () => {
+  seedNote();
   setOffline(true);
   await openNote();
-
-  await waitFor(() => expect(screen.getByText(/^Offline\./)).toBeVisible());
-  await press('Add cloze');
-  await pause(1000);
-  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
-  await press('Discard');
-  await press('Edit flashcard');
-  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
-  await press('Done');
-
-  await act(async () => setOffline(false));
-  await waitFor(() => expect(screen.queryByText(/^Offline\./)).toBeNull());
-  await press('Add cloze');
-  await pause(1000);
-  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
-  await press('Discard');
-  await press('Edit flashcard');
-  expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull();
-
-  expect(suggestCalls()).toEqual([]);
-});
-
-test('a written card on a note’s screen opens with its text and Redraft, and is drafted only when Redraft is tapped', async () => {
-  replying();
-  seedNote({ flashcard: written });
-  await openNote();
-
-  await press('Edit flashcard');
-  expect(screen.getByLabelText('Front')).toHaveDisplayValue(written.front);
-  expect(screen.getByLabelText('Back')).toHaveDisplayValue(written.back);
-  expect(screen.getByRole('button', { name: 'Redraft' })).toBeVisible();
-  await pause(5000);
-  expect(suggestCalls()).toEqual([]);
-
-  await press('Redraft');
-  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue(flashcard.front));
-  expect(screen.getByLabelText('Back')).toHaveDisplayValue(flashcard.back);
-  expect(suggestCalls()).toHaveLength(1);
-  expect(suggestCalls('flashcard')[0].body.capture).toMatchObject({ title: 'Mitochondria', content: 'Mitochondria have two membranes.' });
-  await press('Done');
-  await save();
-
-  await waitFor(() => expect(storedNote()?.flashcard).toEqual(flashcard));
-});
-
-test('Discard, before or after a redraft arrives, leaves the written card as it was before the editor opened', async () => {
-  replying();
-  seedNote({ flashcard: written, cloze: writtenCloze });
-  await openNote();
-
-  await press('Edit flashcard');
-  await press('Redraft');
-  await waitFor(() => expect(screen.getByLabelText('Front')).toHaveDisplayValue(flashcard.front));
-  await press('Discard');
-  expect(screen.getByText(written.front)).toBeVisible();
-
-  let release!: () => void;
-  network.held = new Promise((resolve) => (release = resolve));
-  await press('Edit cloze');
-  await press('Redraft');
-  await waitFor(() => expect(suggestCalls('cloze')).toHaveLength(1));
-  await press('Discard');
-  await act(async () => release());
-  await pause(1000);
-  expect(screen.getByText(writtenCloze.text)).toBeVisible();
-
-  await press('Edit flashcard');
-  expect(screen.getByLabelText('Front')).toHaveDisplayValue(written.front);
-  expect(screen.getByLabelText('Back')).toHaveDisplayValue(written.back);
-  expect(screen.getByLabelText('Hint (optional)')).toHaveDisplayValue(written.hint);
-  await press('Done');
-  await save();
-
-  await waitFor(() => expect(screen).toHavePathname('/'));
-  expect(storedNote()).toMatchObject({ flashcard: written, cloze: writtenCloze });
-});
-
-test('a redraft that arrives after the user edited the written card leaves their edits', async () => {
-  replying();
-  seedNote({ flashcard: written });
-  let release!: () => void;
-  network.held = new Promise((resolve) => (release = resolve));
-  await openNote();
-
-  await press('Edit flashcard');
-  await press('Redraft');
-  await waitFor(() => expect(suggestCalls('flashcard')).toHaveLength(1));
-  await fireEvent.changeText(screen.getByLabelText('Back'), 'The folded inner membrane');
-  await act(async () => release());
   await pause(1000);
 
-  expect(screen.getByLabelText('Front')).toHaveDisplayValue(written.front);
-  expect(screen.getByLabelText('Back')).toHaveDisplayValue('The folded inner membrane');
-  expect(screen.getByText(KEPT)).toBeVisible();
-  await press('Done');
-  await save();
-
-  await waitFor(() => expect(storedNote()?.flashcard).toEqual({ ...written, back: 'The folded inner membrane' }));
+  expect(screen.queryByText(/^Offline\./)).toBeNull();
 });
