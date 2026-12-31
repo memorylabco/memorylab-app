@@ -1,3 +1,5 @@
+import { listLines } from './listLines';
+
 /** A note's document in the editor's JSON, as TipTap's `getJSON()` gives it. */
 export type NoteNode = {
   type?: string;
@@ -258,7 +260,7 @@ export const numberedListTokenizer =
   (src, tokens, lexer) => {
     // TipTap leaves out the items before the first one that isn't indented.
     if (!/^\d+\.(?:\s|$)/.test(src)) return undefined;
-    const lines = src.split('\n');
+    const lines = listLines(src, (line, afterBlank) => afterBlank && /^\S/.test(line) && !/^\d+\.(?:\s|$)/.test(line));
     // TipTap reads a number with nothing after it as text.
     const numbered = withNumbersAloneAsItems(lines);
     const list = tokenize(numbered.join('\n'), tokens, readsNothing);
