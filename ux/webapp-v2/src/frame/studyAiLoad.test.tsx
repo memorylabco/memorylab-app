@@ -32,6 +32,11 @@ it('counts a question typed before its code failed to load as text a reload woul
   );
   await user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
   await user.keyboard('Why cristae?{Enter}');
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Close Study AI' }));
+  expect(typedText()).toBe('lost');
+  await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
+  expect(screen.getByRole('textbox', { name: 'Ask Study AI' })).toHaveValue('Why cristae?');
+  await user.keyboard('{Enter}');
 
   await act(async () => fail());
 
