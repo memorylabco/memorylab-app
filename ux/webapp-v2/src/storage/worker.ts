@@ -345,10 +345,11 @@ function startSync(settings: SyncSettings) {
     {
       hold: () => hold,
       open: (held) => run(() => openFor(held)),
-      token: (refresh) =>
+      token: (refresh, signal) =>
         new Promise((resolve, reject) => {
           const id = crypto.randomUUID();
           tokens.set(id, { resolve, reject });
+          signal.addEventListener('abort', () => tokens.delete(id), { once: true });
           post({ kind: 'token', id, refresh });
         }),
       stored: changed,

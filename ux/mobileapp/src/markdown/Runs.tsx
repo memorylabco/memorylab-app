@@ -1,23 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
+import { Text, useTextScale } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { drawingOf, FormulaBlock, FormulaInLine, lineHeightFor, sizeOf } from './Formula';
-import type { FormulaRun, Run } from './read';
-
-const isBlank = (run: Run) => 'text' in run && !run.text.trim();
-
-/** The runs of a line between two formulas on lines of their own, without the space at its ends. */
-function trimmed(runs: Run[]): Run[] {
-  const from = runs.findIndex((run) => !isBlank(run));
-  if (from === -1) return [];
-  const kept = runs.slice(from, runs.findLastIndex((run) => !isBlank(run)) + 1);
-  return kept.map((run, at) => {
-    if (!('text' in run)) return run;
-    const text = at === 0 ? run.text.trimStart() : run.text;
-    return { ...run, text: at === kept.length - 1 ? text.trimEnd() : text };
-  });
-}
+import { trimmed, type FormulaRun, type Run } from './read';
 
 const spoken = (run: Run) => ('text' in run ? run.text : 'tex' in run ? run.tex : `Blank ${run.blank}`);
 
@@ -51,11 +38,11 @@ const startsLine = (runs: Run[], at: number) => {
 /** Text with its formatting. A formula on a line of its own, or too wide for this one, splits it. */
 export function Runs({ runs, style }: { runs: Run[]; style?: StyleProp<TextStyle> }) {
   const colors = useColors();
-  const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(Infinity);
   const { fontSize, lineHeight } = sizesIn(style);
+  const scale = useTextScale({ fontSize });
   const { color = colors.ink } = StyleSheet.flatten(style) ?? {};
-  const scaled = fontSize * fontScale;
+  const scaled = fontSize * scale;
 
   const isAlone = (run: Run): run is FormulaRun => {
     if (!('tex' in run)) return false;
@@ -79,7 +66,7 @@ export function Runs({ runs, style }: { runs: Run[]; style?: StyleProp<TextStyle
   ];
 
   const drawn = (run: Run, key: number, height: number): ReactNode => {
-    if ('blank' in run) return <Blank key={key} number={run.blank} answer={run.answer} />;
+    if ('blank' in run) return <Blank key={key} number={run.blank} answer={run.answer} scale={scale} />;
     const drawing = 'tex' in run ? drawingOf(run) : undefined;
     if ('tex' in run && drawing) {
       return (
@@ -88,7 +75,7 @@ export function Runs({ runs, style }: { runs: Run[]; style?: StyleProp<TextStyle
           tex={run.tex}
           drawing={drawing}
           fontSize={scaled}
-          lineHeight={height * fontScale}
+          lineHeight={height * scale}
           color={run.filled ? colors.onAccentTint : color}
           background={run.filled ? colors.accentTint : undefined}
         />
@@ -143,7 +130,7 @@ export function Runs({ runs, style }: { runs: Run[]; style?: StyleProp<TextStyle
   );
 }
 
-function Blank({ number, answer }: { number: number; answer: string }) {
+function Blank({ number, answer, scale }: { number: number; answer: string; scale: number }) {
   const colors = useColors();
   return (
     <View
@@ -151,13 +138,14 @@ function Blank({ number, answer }: { number: number; answer: string }) {
       style={[
         styles.blank,
         {
-          width: 24 + Math.max(2, Math.min(10, answer.trim().length)) * 11,
+          width: (24 + Math.max(2, Math.min(10, answer.trim().length)) * 11) * scale,
+          height: 30 * scale,
           backgroundColor: colors.chip,
           borderColor: colors.radio,
         },
       ]}
     >
-      <Text style={[styles.blankNumber, { color: colors.secondary }]}>{number}</Text>
+      <Text maxFontSizeMultiplier={scale} style={[styles.blankNumber, { color: colors.secondary }]}>{number}</Text>
     </View>
   );
 }
@@ -182,7 +170,6 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline line-through',
   },
   blank: {
-    height: 30,
     borderRadius: 8,
     borderWidth: 1.5,
     borderStyle: 'dashed',

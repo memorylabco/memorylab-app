@@ -14,6 +14,8 @@ const questions = {
 export type UnsavedWriting = {
   /** Closes by calling `leave`, once the person agrees to discard any writing. */
   close(leave: () => void): void;
+  /** Closes by calling `leave`, keeping `writing` on the phone for when the form is next opened. */
+  closeKeeping(writing: object | null, leave: () => void): void;
   /** Forgets the writing, then closes by calling `leave`. */
   discard(leave: () => void): void;
   /** The writing is being saved, so the screen can close without asking. */
@@ -56,6 +58,10 @@ export function useUnsavedWriting(
 
   return {
     close: (leave) => (writing === null || kept.finished() ? leave() : ask(leave)),
+    closeKeeping: (writing, leave) => {
+      kept.keepLast(writing);
+      leave();
+    },
     discard,
     finish: kept.finish,
     resume: kept.resume,

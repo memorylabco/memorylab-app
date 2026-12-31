@@ -1,6 +1,6 @@
 import { hasLeft } from '../account/left';
 import { textKept } from '../update/typedText';
-import { attempt, client, isOpen, locks, tab } from './drafts';
+import { attempt, client, isOpen, locks, openElsewhere, tab } from './drafts';
 
 /**
  * What a form that saves only when asked holds, kept in localStorage until it is saved or discarded. A form left by a
@@ -78,6 +78,23 @@ export function clearUnstored(userId: string) {
     unstored.delete(key);
     textKept(key, true);
   }
+}
+
+/** What each tab's forms of a user's hold, whether or not it is anything to save. */
+export async function keptForms(userId: string): Promise<{ documentId: string; form: FormName; value: unknown; elsewhere: boolean }[]> {
+  const isElsewhere = await openElsewhere();
+  const start = `${prefix}${encodeURIComponent(userId)}/`;
+  const here = [...unstored].filter(([key]) => key.startsWith(start)).map(([key, value]) => ({ key, value, client }));
+  const kept = keysOf(start)
+    .filter((key) => !unstored.has(key))
+    .flatMap((key) => {
+      const form = read(key);
+      return form ? [{ key, value: form.value, client: form.client }] : [];
+    });
+  return [...kept, ...here].map(({ key, value, client }) => {
+    const [documentId, form, owner] = key.slice(start.length).split('/') as [string, FormName, string];
+    return { documentId: decodeURIComponent(documentId), form, value, elsewhere: isElsewhere(owner, client) };
+  });
 }
 
 /** What this tab last kept of a form, or else the newest a closed tab left, which becomes this tab's. */

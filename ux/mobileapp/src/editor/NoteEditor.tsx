@@ -21,6 +21,8 @@ type Props = {
   /** The note's content, in the markdown the web's editor writes. */
   markdown: string;
   onChange?: (markdown: string) => void;
+  /** The page has been written in; `onChange` follows once it has given its markdown. */
+  onEdit?: () => void;
   ref?: Ref<NoteEditorHandle>;
 };
 
@@ -34,9 +36,11 @@ const themeCss = (colors: Colors) => `
   .ProseMirror hr { border: 0; border-top: 1px solid ${colors.border}; }
 `;
 
-export function NoteEditor({ markdown, onChange, ref }: Props) {
+export function NoteEditor({ markdown, onChange, onEdit, ref }: Props) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onEditRef = useRef(onEdit);
+  onEditRef.current = onEdit;
   const colors = useColors();
 
   const editor = useEditorBridge({
@@ -45,7 +49,10 @@ export function NoteEditor({ markdown, onChange, ref }: Props) {
     initialContent: markdown,
     // Otherwise RichText's style replaces the WebView's own layout instead of adding to it.
     mergeStyles: true,
-    onChange: async () => onChangeRef.current?.(await (editor as NoteEditorBridge).getMarkdown()),
+    onChange: async () => {
+      onEditRef.current?.();
+      onChangeRef.current?.(await (editor as NoteEditorBridge).getMarkdown());
+    },
   }) as NoteEditorBridge;
 
   useEffect(() => {

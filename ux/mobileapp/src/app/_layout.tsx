@@ -5,10 +5,11 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Text, useColorScheme, View } from 'react-native';
+import { useColorScheme, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
+import { Text } from '@/components/Text';
 import { useOnboardingCompleted } from '@/onboarding/useOnboardingCompleted';
 import { DailyReminders } from '@/reminders/dailyReminder';
 import { ReminderOfferProvider, useOfferedIn, useReminderOfferStore } from '@/reminders/reminderOffered';
@@ -111,6 +112,8 @@ function Routes() {
             <Stack.Screen name="new-deck" options={{ presentation: 'modal' }} />
             <Stack.Screen name="search" options={{ animation: 'fade' }} />
             <Stack.Screen name="all-notes" />
+            <Stack.Screen name="pages" />
+            <Stack.Screen name="page/[id]" />
             <Stack.Screen name="note/[id]" dangerouslySingular />
             <Stack.Screen name="connect/[id]" options={{ presentation: 'modal' }} />
           </Stack.Protected>

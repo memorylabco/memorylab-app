@@ -1,4 +1,4 @@
-import { deckSwatches } from '@memorylab/core';
+import { deckSwatches, pageTrail, type PageNode } from '@memorylab/core';
 import { useEffect, useId, useState, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../components/Button';
@@ -16,7 +16,7 @@ import {
   ReviseIcon,
   SearchIcon,
 } from '../components/icons';
-import { pageTrail, type DeckGroup, type FrameData, type PageNode, type SidebarDeck } from './frameData';
+import type { DeckGroup, FrameData, SidebarDeck } from './frameData';
 import type { Place } from './place';
 import { shortcutKeyLabel } from './shortcuts';
 import './Sidebar.css';

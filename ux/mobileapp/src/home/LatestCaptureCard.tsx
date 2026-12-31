@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ChevronIcon, CloseIcon } from '@/components/icons';
+import { Text } from '@/components/Text';
 import { titleOf } from '@/notes/notes';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';

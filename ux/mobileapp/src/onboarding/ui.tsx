@@ -1,9 +1,12 @@
-import { useEffect, type ReactNode } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackIcon, LogoMark } from '@/components/icons';
+import { barText, stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
+import { useAndroidBack } from '@/components/useAndroidBack';
 import { fonts, useColors } from '@/theme';
 
 type StepProps = {
@@ -19,14 +22,8 @@ type StepProps = {
 /** One screen of onboarding: "Back", its step dots and "Skip setup", those it has, at the top, and its buttons at the bottom. */
 export function Step({ step = 0, of, onBack, onSkip, actions, children }: StepProps) {
   const colors = useColors();
-  useEffect(() => {
-    if (!onBack) return;
-    const pressed = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
-      return true;
-    });
-    return () => pressed.remove();
-  }, [onBack]);
+  const large = useLargeText();
+  useAndroidBack(onBack);
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.column}>
@@ -35,7 +32,7 @@ export function Step({ step = 0, of, onBack, onSkip, actions, children }: StepPr
             {onBack && (
               <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={12} onPress={onBack} style={styles.backButton}>
                 <BackIcon color={colors.secondary} size={18} />
-                <Text style={[styles.topLabel, { color: colors.secondary }]}>Back</Text>
+                <Text {...barText} style={[styles.topLabel, { color: colors.secondary }]}>Back</Text>
               </Pressable>
             )}
           </View>
@@ -49,7 +46,7 @@ export function Step({ step = 0, of, onBack, onSkip, actions, children }: StepPr
           <View style={styles.skip}>
             {onSkip && (
               <Pressable accessibilityRole="button" hitSlop={12} onPress={onSkip}>
-                <Text style={[styles.topLabel, { color: colors.secondary }]}>Skip setup</Text>
+                <Text {...barText} style={[styles.topLabel, { color: colors.secondary }]}>Skip setup</Text>
               </Pressable>
             )}
           </View>
@@ -62,8 +59,9 @@ export function Step({ step = 0, of, onBack, onSkip, actions, children }: StepPr
           style={styles.scroll}
         >
           {children}
+          {large && <View style={styles.actions}>{actions}</View>}
         </ScrollView>
-        <View style={styles.actions}>{actions}</View>
+        {!large && <View style={styles.actions}>{actions}</View>}
       </View>
     </SafeAreaView>
   );
@@ -137,10 +135,11 @@ const icons = {
 
 export function Features({ items }: { items: readonly Feature[] }) {
   const colors = useColors();
+  const large = useLargeText();
   return (
     <View style={styles.features}>
       {items.map((item) => (
-        <View key={item.title} style={styles.feature}>
+        <View key={item.title} style={[styles.feature, large && stacked]}>
           <View style={[styles.featureIcon, { backgroundColor: colors.accentTint }]}>
             <Svg
               width={22}
@@ -155,7 +154,7 @@ export function Features({ items }: { items: readonly Feature[] }) {
               {icons[item.icon]}
             </Svg>
           </View>
-          <View style={styles.featureText}>
+          <View style={[styles.featureText, !large && styles.grow]}>
             <Text style={[styles.featureTitle, { color: colors.ink }]}>{item.title}</Text>
             <Text style={[styles.featureLine, { color: colors.secondary }]}>{item.text}</Text>
           </View>
@@ -168,7 +167,7 @@ export function Features({ items }: { items: readonly Feature[] }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
   column: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  top: { height: 44, flexDirection: 'row', alignItems: 'center' },
+  top: { minHeight: 44, flexDirection: 'row', alignItems: 'center' },
   // As wide as each other, so the dots stay in the middle.
   back: { flex: 1, alignItems: 'flex-start' },
   skip: { flex: 1, alignItems: 'flex-end' },
@@ -179,8 +178,8 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   body: { gap: 20, paddingTop: 8, paddingBottom: 16 },
   actions: { gap: 10 },
-  button: { height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  buttonLabel: { fontFamily: fonts.bodyBold, fontSize: 16 },
+  button: { minHeight: 54, paddingVertical: 8, paddingHorizontal: 16, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  buttonLabel: { fontFamily: fonts.bodyBold, fontSize: 16, textAlign: 'center' },
   hint: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, textAlign: 'center' },
   heading: { gap: 10 },
   logo: { marginBottom: 6 },
@@ -189,7 +188,8 @@ const styles = StyleSheet.create({
   features: { gap: 18 },
   feature: { flexDirection: 'row', gap: 14 },
   featureIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  featureText: { flex: 1, gap: 2 },
+  grow: { flex: 1 },
+  featureText: { gap: 2 },
   featureTitle: { fontFamily: fonts.bodyBold, fontSize: 15, lineHeight: 20 },
   featureLine: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
 });

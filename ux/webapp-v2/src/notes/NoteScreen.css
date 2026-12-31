@@ -51,9 +51,30 @@
   gap: var(--space-10);
 }
 
+/* The status and the buttons wrap under the toolbar together, and stay at the right. */
+.note-tools-end {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-10);
+}
+
+.note-actions {
+  display: flex;
+  gap: var(--space-10);
+}
+
+.note-actions:empty {
+  display: none;
+}
+
 /* A width of its own, so what it says never moves the tools beside it. */
 .note-status {
-  flex: 1 1 52px;
+  flex-grow: 1;
+  width: 52px;
   text-align: right;
   font-size: var(--text-13);
   color: var(--color-secondary);

@@ -1,4 +1,12 @@
-import { pageContentOf, pageContentText, pagePlainText, type ContentDocument } from '@memorylab/core';
+import {
+  pageContentOf,
+  pageContentText,
+  pagePlainText,
+  pageTrail,
+  pageTree,
+  type ContentDocument,
+  type PageNode,
+} from '@memorylab/core';
 import { generateJSON, getSchema, type Content, type JSONContent } from '@tiptap/core';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
@@ -16,7 +24,7 @@ import { shortTitle, useToast } from '../components/Toast';
 import { ImagesLeftOut } from '../editor/imagesLeftOut';
 import { showDocument } from '../editor/noteMarkdown';
 import { drawAtOnce, DrawAtOnceLink } from '../frame/DrawAtOnceLink';
-import { pageTrail, pageTree, useOnline, type PageNode } from '../frame/frameData';
+import { useOnline } from '../frame/frameData';
 import { useScreenTitle } from '../frame/screenTitle';
 import { ArchivedNotice } from '../notes/ArchivedNotice';
 import { ConflictNotice } from '../notes/ConflictNotice';

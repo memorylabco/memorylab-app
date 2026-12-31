@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { TrashIcon } from '@/components/icons';
+import { barText, useLargeText } from '@/components/largeText';
+import { largestScale, Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { ChangedElsewhere } from './ChangedElsewhere';
 import {
@@ -47,6 +49,7 @@ type Field = 'front' | 'back' | 'hint' | 'title' | 'text';
 
 export function CardEditor(props: Props) {
   const colors = useColors();
+  const large = useLargeText();
   const { left } = props;
   const [kind, setKind] = useState(left?.kind ?? props.kind);
   const [flashcard, setFlashcard] = useState(left?.flashcard ?? props.flashcard ?? emptyFlashcard);
@@ -81,13 +84,15 @@ export function CardEditor(props: Props) {
       <TextInput
         accessibilityLabel={label}
         multiline
+        maxFontSizeMultiplier={largestScale(styles.input)}
         value={value}
         onChangeText={onChange}
         onFocus={() => setField(name)}
         onSelectionChange={name === 'text' ? (event) => setSelection(event.nativeEvent.selection) : undefined}
         style={[
           styles.input,
-          { height, color: colors.ink, backgroundColor: colors.card, borderColor: field === name ? colors.ink : colors.border },
+          large ? { minHeight: height } : { height },
+          { color: colors.ink, backgroundColor: colors.card, borderColor: field === name ? colors.ink : colors.border },
         ]}
       />
     </View>
@@ -96,11 +101,16 @@ export function CardEditor(props: Props) {
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { borderColor: colors.border }]}>
-        <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+        <Text {...barText} accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
           {written ? 'Edit card' : 'New card'}
         </Text>
       </View>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         {props.clashes?.includes(kind) && <ChangedElsewhere to="card" />}
         {props.saveFailed && (
           <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
@@ -117,7 +127,7 @@ export function CardEditor(props: Props) {
                 onPress={() => switchTo(option)}
                 style={[styles.tab, option === kind && { backgroundColor: colors.card }]}
               >
-                <Text style={[styles.tabText, { color: option === kind ? colors.ink : colors.secondary }]}>
+                <Text {...barText} style={[styles.tabText, { color: option === kind ? colors.ink : colors.secondary }]}>
                   {option === 'flashcard' ? 'Flashcard' : 'Cloze'}
                 </Text>
               </Pressable>
@@ -180,13 +190,21 @@ export function CardEditor(props: Props) {
       <DictationBar dictation={props.dictation} />
       <View style={[styles.footer, { borderColor: colors.border }]}>
         <DictateButton dictation={props.dictation} />
-        <View style={styles.spacer} />
-        <PillButton label="Discard" variant="outline" disabled={props.dictation.listening} onPress={props.onDiscard} />
-        <PillButton
-          label={written ? 'Done' : 'Add card'}
-          disabled={!ready || props.dictation.listening}
-          onPress={() => props.onAdd(kind === 'flashcard' ? { flashcard } : { cloze })}
-        />
+        <View style={styles.finish}>
+          <PillButton
+            {...barText}
+            label="Discard"
+            variant="outline"
+            disabled={props.dictation.listening}
+            onPress={props.onDiscard}
+          />
+          <PillButton
+            {...barText}
+            label={written ? 'Done' : 'Add card'}
+            disabled={!ready || props.dictation.listening}
+            onPress={() => props.onAdd(kind === 'flashcard' ? { flashcard } : { cloze })}
+          />
+        </View>
       </View>
     </View>
   );
@@ -202,6 +220,9 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyBold,
     fontSize: 15,
   },
+  scroll: {
+    flex: 1,
+  },
   body: {
     padding: 20,
     gap: 14,
@@ -214,7 +235,8 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    height: 38,
+    minHeight: 38,
+    paddingVertical: 6,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -259,7 +281,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   remove: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -284,6 +307,7 @@ const styles = StyleSheet.create({
   },
   footer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 16,
@@ -291,7 +315,9 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  spacer: {
-    flex: 1,
+  finish: {
+    flexDirection: 'row',
+    gap: 8,
+    marginLeft: 'auto',
   },
 });

@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/Text';
 import { DeckDetail } from '@/decks/DeckDetail';
 import { DeckList } from '@/decks/DeckList';
 import { fonts, useColors, useHasSplitView } from '@/theme';

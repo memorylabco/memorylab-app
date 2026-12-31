@@ -1,31 +1,22 @@
-import { clozeParts } from '../../revision/revision';
+import { Formatted } from '../../revision/Formatted';
 import type { CardKind, Cloze, Flashcard } from './fields';
 
+/** A card's text as revision shows it, with a cloze's blanks filled in. */
 export function CardText({ kind, card }: { kind: CardKind; card: Flashcard | Cloze }) {
   if (kind === 'flashcard') {
     const { front, back } = card as Flashcard;
     return (
       <>
-        <span className="note-card-front">{front}</span>
-        <span className="note-card-back">{back}</span>
+        <Formatted markdown={front} className="note-card-front" />
+        <Formatted markdown={back} className="note-card-back" />
       </>
     );
   }
   const { title, text } = card as Cloze;
   return (
     <>
-      {title && <span className="note-card-front">{title}</span>}
-      <span className="note-card-cloze">
-        {clozeParts(text).map((part, at) =>
-          'answer' in part ? (
-            <mark key={at} className="note-card-blank">
-              {part.answer}
-            </mark>
-          ) : (
-            <span key={at}>{part.text}</span>
-          ),
-        )}
-      </span>
+      {title && <Formatted markdown={title} className="note-card-front" />}
+      <Formatted markdown={text} className="note-card-cloze" blank={(answer) => <mark className="note-card-blank">{answer}</mark>} />
     </>
   );
 }

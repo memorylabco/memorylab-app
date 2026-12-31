@@ -1,7 +1,10 @@
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { barText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
+import { useAndroidBack } from '@/components/useAndroidBack';
 import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
@@ -21,12 +24,17 @@ type Props = {
   place: string;
   initial: NoteDraft;
   onSave(fields: Fields): void;
-  /** Closes the editor, once any changes are discarded, leaving the note as it was. */
-  onCancel(): void;
+  /** Closes the editor, leaving the note as it was. */
+  onClose(): void;
 };
 
+/** The page's answer, or undefined if it gives none in time, as when the phone has closed the page. */
+function answerWithin(ms: number, answer: Promise<string> | undefined): Promise<string | undefined> {
+  return Promise.race([answer, new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms))]).catch(() => undefined);
+}
+
 /** Edits a note's title and text alone. */
-export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
+export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
   const colors = useColors();
   const editor = useRef<NoteEditorHandle>(null);
   const left = useWritingLeft<TextWriting>(place);
@@ -43,13 +51,30 @@ export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
 
   const draft = { ...initial, title, content };
   const changed = draftChanged(draft, initial) || dictation.heard.trim() !== '';
-  const writing: TextWriting = { from: initial, draft, clashes: opened.clashes };
-  const unsaved = useUnsavedWriting(place, changed ? writing : null, {
+  const writingOf = (draft: NoteDraft): TextWriting => ({ from: initial, draft, clashes: opened.clashes });
+  const unsaved = useUnsavedWriting(place, changed ? writingOf(draft) : null, {
     discards: 'changes',
     onAsk: () => {
       if (dictation.listening) dictation.stop();
     },
   });
+
+  const edited = useRef(false);
+  const closing = useRef(false);
+  const latest = useRef(draft);
+  latest.current = draft;
+
+  // The page may hold words it hasn't reported yet, such as the last ones dictated.
+  const closeKeeping = async () => {
+    if (closing.current || saving) return;
+    closing.current = true;
+    const markdown = await answerWithin(1000, editor.current?.getMarkdown());
+    // Save or Cancel has closed it meanwhile.
+    if (!editor.current) return;
+    const last = edited.current && markdown !== undefined ? { ...latest.current, content: markdown } : latest.current;
+    unsaved.closeKeeping(draftChanged(last, initial) ? writingOf(last) : null, onClose);
+  };
+  useAndroidBack(dictation.listening ? dictation.stop : closeKeeping);
 
   const save = async () => {
     if (!editor.current || saving) return;
@@ -71,11 +96,11 @@ export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { borderColor: colors.border }]}>
-        <PillButton label="Cancel" variant="outline" onPress={() => unsaved.close(onCancel)} />
-        <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
+        <PillButton {...barText} label="Cancel" variant="outline" onPress={() => unsaved.close(onClose)} />
+        <Text {...barText} accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>
           Edit note
         </Text>
-        <PillButton label="Save" disabled={content.trim() === '' || dictation.listening || saving} onPress={save} />
+        <PillButton {...barText} label="Save" disabled={content.trim() === '' || dictation.listening || saving} onPress={save} />
       </View>
       <View style={styles.body}>
         {changedFields(draft, initial).some((field) => opened.clashes.includes(field)) && <ChangedElsewhere />}
@@ -93,7 +118,7 @@ export function NoteTextEditor({ place, initial, onSave, onCancel }: Props) {
           style={[styles.title, { color: colors.ink }]}
         />
         <View style={styles.editor}>
-          <NoteEditor ref={editor} markdown={opened.draft.content} onChange={setContent} />
+          <NoteEditor ref={editor} markdown={opened.draft.content} onChange={setContent} onEdit={() => (edited.current = true)} />
         </View>
       </View>
       <DictationBar dictation={dictation} />
