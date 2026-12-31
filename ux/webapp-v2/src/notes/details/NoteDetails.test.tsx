@@ -657,24 +657,39 @@ describe('a card being written', () => {
     expect(app.stored('n1')?.flashcard?.back).toBe('The membrane');
   });
 
-  it.each([
-    ['cancelled', 'Cancel'],
-    ['added', 'Add card'],
-  ])('is gone when you come back to the note once %s', async (_, button) => {
+  it('is gone when you come back to the note once cancelled', async () => {
     const user = userEvent.setup();
     const app = noteApp();
     app.mitochondria();
     const opened = app.open('/notes/n1');
     await user.click(within(await details()).getByRole('button', { name: 'Add flashcard' }));
-    await user.type(screen.getByRole('textbox', { name: 'Front' }), 'What folds into cristae?');
-    await user.type(screen.getByRole('textbox', { name: 'Back' }), 'The inner membrane');
-    await user.click(screen.getByRole('button', { name: button }));
-    await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument());
+    await user.type(screen.getByRole('textbox', { name: 'Front' }), 'What folds?');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
     const panel = await leaveAndComeBack(user, opened);
 
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(within(panel).queryByRole('form')).not.toBeInTheDocument();
+  });
+
+  it('is gone when you come back to the note once added, though the card has changed on another device since', async () => {
+    const user = userEvent.setup();
+    const app = noteApp();
+    app.mitochondria();
+    const opened = app.open('/notes/n1');
+    await user.click(within(await details()).getByRole('button', { name: 'Add flashcard' }));
+    await user.type(screen.getByRole('textbox', { name: 'Front' }), 'What folds?');
+    await user.type(screen.getByRole('textbox', { name: 'Back' }), 'The membrane');
+    await user.click(screen.getByRole('button', { name: 'Add card' }));
+    await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument());
+    const newer = { front: 'What folds?', back: 'The inner membrane', hint: '' };
+    await act(() => app.storage.write('updateDocument', app.userId, 'n1', { flashcard: newer }));
+
+    const panel = await leaveAndComeBack(user, opened);
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(within(panel).queryByRole('form')).not.toBeInTheDocument();
+    expect(within(panel).getByText('The inner membrane')).toBeInTheDocument();
   });
 
   it('is not reopened when it says only what the note’s card does', async () => {
