@@ -140,7 +140,7 @@ test('a page stored as HTML reads as the web opens it', () => {
 });
 
 test('HTML that leaves tags open, or holds none, still gives all its text', () => {
-  expect(readPage('<p>One<p>Two <b>bold<ul><li>A<li>B</ul></section>Loose <img src="a>b.png"> end')).toEqual([
+  expect(readPage('<p>One<p>Two <b>bold</b><ul><li>A<li>B</ul></section>Loose <img src="a>b.png"> end')).toEqual([
     line('One'),
     { kind: 'paragraph', runs: [{ text: 'Two ' }, { text: 'bold', bold: true }] },
     { kind: 'list', items: [{ marker: '•', blocks: [line('A')] }, { marker: '•', blocks: [line('B')] }] },

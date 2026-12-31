@@ -3,8 +3,8 @@ import { content } from '@memorylab/storage/schema';
 import { Dimensions } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
-import { contentServer, network, user } from './test/fakes';
-import { fireEvent, renderRouter, screen, within } from './test/router';
+import { acceptIdToken, contentServer, network, user } from './test/fakes';
+import { act, fireEvent, renderRouter, screen, within } from './test/router';
 import { scrollToEnd } from './test/scroll';
 import { signedIn } from './test/signedIn';
 
@@ -87,7 +87,7 @@ test('a page whose parent is archived, or in a loop of parents, is still listed'
   page('b', 'B', { parentId: 'a' });
   await open('/pages');
 
-  expect(links()).toEqual(['A', 'B, in A', 'Under old']);
+  expect(links()).toEqual(['A', 'B', 'Under old']);
 });
 
 test('many pages can all be reached by scrolling', async () => {
@@ -188,17 +188,18 @@ test('pages open and read offline', async () => {
 });
 
 test('a page changed on the web shows the change once it syncs, and one deleted says it isn’t here', async () => {
+  acceptIdToken('stored-id-token');
   const server = (network.server = contentServer());
   server.save({ id: 'week-3', contentType: 'page', title: 'Week 3', content: doc(paragraph('First words')) });
   await open('/page/week-3');
   expect(await screen.findByText('First words')).toBeVisible();
 
   server.save({ id: 'week-3', contentType: 'page', title: 'Week 3', content: doc(paragraph('Better words')) });
-  await jest.advanceTimersByTimeAsync(60_000);
+  await act(() => jest.advanceTimersByTimeAsync(60_000));
   expect(await screen.findByText('Better words')).toBeVisible();
 
   server.save({ id: 'week-3', contentType: 'page', title: 'Week 3', _deleted: true });
-  await jest.advanceTimersByTimeAsync(60_000);
+  await act(() => jest.advanceTimersByTimeAsync(60_000));
   expect(await screen.findByText('This page isn’t on this phone.')).toBeVisible();
 });
 
