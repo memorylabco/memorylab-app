@@ -144,6 +144,20 @@ describe('starting a quiz', () => {
     expect(material.find((item: { id: string }) => item.id === 'mito').content).toContain('More cristae make more ATP.');
   });
 
+  test.each([
+    '1',
+    'null',
+    '{',
+    '{"kind":"deck"}',
+    '{"kind":"notes","topic":"Cells","notes":[null]}',
+    '{"kind":"selection","text":3}',
+    '{"kind":"planet"}',
+  ])('a link to a quiz on %s says there is nothing to quiz on', async (scope) => {
+    await renderRouter('./src/app', { initialUrl: `/quiz?scope=${encodeURIComponent(scope)}` });
+
+    expect(screen.getByRole('header', { name: 'Nothing to quiz on' })).toBeVisible();
+  });
+
   test('Quiz me is off while offline, and says why', async () => {
     await openDeck();
     expect(screen.getByRole('button', { name: 'Quiz me' })).toBeEnabled();
@@ -286,6 +300,38 @@ describe('answering', () => {
     expect(asked.at(-1)!.request.response).toBe('It has more membrane so more ATP');
   });
 
+  test('a note still listening, or about to, stops for a quiz on it, which can then be dictated to', async () => {
+    writes(CRISTAE);
+    await renderRouter('./src/app', { initialUrl: '/note/mito' });
+    await editorPage();
+    jest.useRealTimers();
+    await press('Dictate');
+    await waitFor(() => expect(speech.listening).toBe(true));
+
+    await press('Quiz me');
+    await screen.findByText('Question 1 of 1');
+    await waitFor(() => expect(speech.listening).toBe(false));
+    await press('Dictate');
+    await waitFor(() => expect(speech.listening).toBe(true));
+    await act(async () => speech.say('It has more membrane'));
+
+    expect(answerField()).toHaveDisplayValue('It has more membrane');
+    await press('Stop');
+    await press('End quiz');
+    await fireEvent.press(screen.getAllByRole('button', { name: 'End quiz' }).at(-1)!);
+    await waitFor(() => expect(screen).toHavePathname('/note/mito'));
+
+    const permission = held();
+    speech.permissionHeld = permission.until;
+    const started = speech.startedWith.length;
+    await press('Dictate');
+    await press('Quiz me');
+    await screen.findByText('Question 1 of 1');
+    await act(async () => permission.release());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(speech.startedWith).toHaveLength(started);
+  });
+
   test('dictation stops once its question is answered another way', async () => {
     await startQuiz(CRISTAE);
     await press('Dictate');
@@ -376,7 +422,7 @@ describe('a finished quiz the phone can’t save', () => {
     db.run(sql`drop trigger full`);
   });
 
-  test('says so, and asks before it closes', async () => {
+  test('says so, and asks before it closes or is played again', async () => {
     await startQuiz();
     await choose('The matrix');
     await press('See results');
@@ -386,6 +432,14 @@ describe('a finished quiz the phone can’t save', () => {
 
     expect(screen.getByText('Your answer won’t be saved.')).toBeVisible();
     expect(screen).toHavePathname('/quiz');
+    await press('Keep going');
+
+    await press('Play again');
+    expect(screen.getByText('Your answer won’t be saved.')).toBeVisible();
+    expect(quizAsks()).toHaveLength(1);
+    await fireEvent.press(screen.getAllByRole('button', { name: 'End quiz' }).at(-1)!);
+    expect(await screen.findByText('Question 1 of 1')).toBeVisible();
+    expect(quizAsks()).toHaveLength(2);
   });
 });
 
