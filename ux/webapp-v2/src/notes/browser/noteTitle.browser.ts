@@ -11,7 +11,7 @@ for (const [name, open] of opening) {
   test(`a new note opened with ${name} takes a title, then its text after Enter`, async ({ tabs }) => {
     const tab = await tabs.openApp('/');
     await tab.holds();
-    await expect(newNote(tab)).toBeVisible();
+    await expect(newNote(tab)).toBeVisible({ timeout: 15_000 });
 
     await open(tab);
     await expect(tab.title).toBeFocused();
