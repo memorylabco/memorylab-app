@@ -67,14 +67,18 @@ function pointLinks(db: Database, userId: string, from: string, to: string) {
   }
 }
 
+const looks = (note: ContentDocument) => JSON.stringify([note.title, note.content, note.tags, note.flashcard, note.cloze]);
+
 /**
  * Merges the offer's newer note into the older note it repeats, in one write: the older note takes the newer note's
- * title, text, cards, tags, connections and the links to it, and the newer note is deleted with its reviews.
+ * title, text, cards, tags, connections and the links to it, and the newer note is deleted with its reviews. Given the
+ * result a person was shown, it merges only while the notes still give that result.
  */
-export function mergeNotes(db: Database, userId: string, connectionId: string, _shown?: ContentDocument): ContentDocument {
+export function mergeNotes(db: Database, userId: string, connectionId: string, shown?: ContentDocument): ContentDocument {
   return db.transaction((tx) => {
     const found = standingOffer(tx, userId, connectionId);
     const { kept, merged, result } = found;
+    if (shown && looks(shown) !== looks(result)) throw new Error('The notes have changed since the merge was shown');
     const updated = updateDocument(tx, userId, kept.id, {
       content: result.content,
       tags: result.tags,
