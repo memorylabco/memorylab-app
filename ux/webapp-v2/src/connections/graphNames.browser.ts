@@ -1,0 +1,135 @@
+import { connection, deckSwatches, type ContentDocument } from '@memorylab/core';
+import type { Page } from '@playwright/test';
+
+import { expect, test, type AppTab, type Tabs } from '../storage/browser/fixtures';
+
+type Drawn = { text: string; strength: number; left: number; right: number; top: number; bottom: number };
+
+/** Keeps the names drawn in the graph's latest frame, as the canvas was asked to draw them. */
+function recordNames() {
+  const names: Drawn[] = [];
+  Object.assign(window, { names });
+  const { clearRect, fillText } = CanvasRenderingContext2D.prototype;
+  CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+    names.length = 0;
+    clearRect.apply(this, args);
+  };
+  CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+    const half = this.measureText(text).width / 2;
+    names.push({ text, strength: this.globalAlpha, left: x - half, right: x + half, top: y - 7, bottom: y + 7 });
+    fillText.call(this, text, x, y, ...rest);
+  };
+}
+
+const drawn = (page: Page) => page.evaluate(() => (window as unknown as { names: Drawn[] }).names);
+
+const words = ['Mitochondria', 'Krebs cycle', 'Electron transport chain', 'ATP', 'Second law of thermodynamics', 'Causes of the First World War', 'Osmosis'];
+
+// The number comes first, so a title cut short still says which note it is.
+const titleOf = (i: number) => `${i} ${words[i % words.length]}`;
+
+/** Notes in five decks, about as many connections as notes, and a tenth of the notes with none. */
+function library(notes: number): ContentDocument[] {
+  const decks = Array.from({ length: 5 }, (_, i) => ({
+    id: `deck-${i}`,
+    userId: 'alice',
+    contentType: 'deck',
+    title: `Deck ${i}`,
+    customization: { color: deckSwatches[i]!.hex },
+  }));
+  const written = Array.from({ length: notes }, (_, i) => ({
+    id: `note-${i}`,
+    userId: 'alice',
+    contentType: 'note',
+    title: titleOf(i),
+    content: '',
+    tags: [],
+    topicId: `deck-${i % 5}`,
+  }));
+  let seed = 7;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const linked = Math.ceil(notes * 0.9);
+  const lines = new Map<string, ContentDocument>();
+  while (lines.size < notes) {
+    const from = Math.floor(random() * linked);
+    const to = random() < 0.8 ? (from + 1 + Math.floor(random() * 8)) % linked : Math.floor(random() * linked);
+    if (from === to) continue;
+    const made = connection('alice', { fromNoteId: `note-${from}`, toNoteId: `note-${to}`, relation: 'causes', reason: 'Because.' });
+    lines.set(made.id, made as unknown as ContentDocument);
+  }
+  return [...decks, ...written, ...lines.values()] as ContentDocument[];
+}
+
+const graph = (tab: AppTab) => tab.page.getByRole('img', { name: /^Graph of/ });
+const atRest = (tab: AppTab) => expect(graph(tab)).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+
+async function openGraph(tabs: Tabs, notes: number) {
+  const harness = await tabs.open({ user: 'alice' });
+  await harness.holds();
+  await harness.write('storePull', 'alice', library(notes), { token: null });
+  await harness.close();
+  const tab = await tabs.openApp('/connections');
+  await tab.page.setViewportSize({ width: 1280, height: 800 });
+  await expect(graph(tab)).toHaveAccessibleName(`Graph of ${notes} notes`, { timeout: 15_000 });
+  await atRest(tab);
+  return tab;
+}
+
+/** The names that can't be read: those drawn faintly, and those over another. */
+async function unreadable(tab: AppTab) {
+  const names = await drawn(tab.page);
+  const over = (a: Drawn, b: Drawn) => a !== b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  return names.filter((name) => name.strength < 0.99 || names.some((other) => over(name, other))).map((name) => name.text);
+}
+
+test.beforeEach(({ context }) => context.addInitScript(recordNames));
+
+for (const notes of [20, 55, 500]) {
+  test(`each name on a graph of ${notes} notes can be read, or is not drawn, wherever it comes to rest`, async ({ tabs }) => {
+    const tab = await openGraph(tabs, notes);
+    expect(await unreadable(tab), 'on opening').toEqual([]);
+
+    await tab.page.getByRole('switch', { name: 'Show orphans' }).click();
+    await expect(graph(tab)).toHaveAttribute('aria-busy', 'true');
+    await atRest(tab);
+    expect(await unreadable(tab), 'without orphans').toEqual([]);
+
+    await tab.page.getByRole('combobox', { name: 'Topic or deck' }).click();
+    await tab.page.getByRole('option', { name: 'Deck 1' }).click();
+    await expect(graph(tab)).not.toHaveAccessibleName(`Graph of ${notes} notes`);
+    await atRest(tab);
+    expect(await unreadable(tab), 'one deck').toEqual([]);
+
+    for (const press of ['Zoom in', 'Zoom in', 'Zoom out', 'Zoom out', 'Zoom out', 'Fit to screen']) {
+      await tab.page.getByRole('button', { name: press }).click();
+      await tab.page.waitForTimeout(100);
+      expect(await unreadable(tab), press).toEqual([]);
+    }
+  });
+}
+
+test('a graph of 55 notes names some of them on opening, and each one once zoomed in to it', async ({ tabs }) => {
+  const tab = await openGraph(tabs, 55);
+  expect((await drawn(tab.page)).length).toBeGreaterThan(5);
+
+  for (let press = 0; press < 8; press++) await tab.page.getByRole('button', { name: 'Zoom in' }).click();
+  const notes = tab.page.getByRole('list', { name: 'Notes in the graph' });
+  for (let i = 0; i < 55; i++) {
+    // Focusing a note off the screen brings it to the middle.
+    const note = notes.getByRole('button', { name: titleOf(i), exact: true });
+    await note.focus();
+    await note.blur();
+    await expect.poll(async () => (await drawn(tab.page)).some((name) => name.text.startsWith(`${i} `)), { message: titleOf(i) }).toBe(true);
+  }
+  expect(await unreadable(tab)).toEqual([]);
+});
+
+test('a note whose name has no room shows it while it is focused', async ({ tabs }) => {
+  const tab = await openGraph(tabs, 500);
+  const shown = await drawn(tab.page);
+  const i = Array.from({ length: 500 }, (_, i) => i).find((i) => !shown.some((name) => name.text.startsWith(`${i} `)))!;
+
+  await tab.page.getByRole('list', { name: 'Notes in the graph' }).getByRole('button', { name: titleOf(i), exact: true }).focus();
+
+  await expect.poll(async () => (await drawn(tab.page)).find((name) => name.text.startsWith(`${i} `))?.strength).toBe(1);
+});
