@@ -1,7 +1,9 @@
-import { createDocument, getDocument, type Database } from '@memorylab/storage';
+import { createDocument, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
+import { Platform } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
+import { contentChanged } from './storage/useContent';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { acceptIdToken, network, setOffline, speech, user, type AgentRequest } from './test/fakes';
 import { act, configure, fireEvent, renderRouter, screen, waitFor } from './test/router';
@@ -12,6 +14,8 @@ configure({ asyncUtilTimeout: 10_000 });
 jest.setTimeout(30_000);
 
 let db: Database;
+
+afterEach(() => jest.restoreAllMocks());
 
 const note = (id: string, title: string, text: string, topicId: string | null = null) =>
   createDocument(db, { id, userId: user.id, contentType: 'note', title, content: text, tags: [], topicId });
@@ -104,6 +108,80 @@ test('words being dictated into the note are kept in it as Study AI opens', asyn
   expect(await screen.findByText('Water moves.')).toBeVisible();
   expect(speech.listening).toBe(false);
   expect(said()).toContain('Salt draws it.');
+});
+
+test('it reads the note as the form shows it, not as another device has changed it since', async () => {
+  model();
+  await openNote();
+  await act(async () => {
+    updateDocument(db, user.id, 'n-osmosis', { title: 'Tonicity', content: 'Rewritten elsewhere.' });
+    contentChanged();
+  });
+
+  await press('Study AI');
+  expect(await screen.findByText('Reading Osmosis and 2 linked notes')).toBeVisible();
+  await press('Explain this note');
+
+  expect(await screen.findByText('Water moves.')).toBeVisible();
+  expect(said()).toContain('Water crosses');
+  expect(said()).not.toContain('Rewritten elsewhere.');
+});
+
+test('the first message waits for the last words dictated into the note, however late they settle', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  model();
+  let end = () => {};
+  speech.endHeld = new Promise((resolve) => (end = resolve));
+  await openNote();
+  await press('Dictate');
+  await waitFor(() => expect(speech.listening).toBe(true));
+  await act(async () => speech.say('Salt draws it.', false));
+
+  await press('Study AI');
+  await press('Explain this note');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await act(async () => end());
+
+  expect(await screen.findByText('Water moves.')).toBeVisible();
+  expect(said()).toContain('Salt draws it.');
+  await press('Close');
+  await waitFor(() => expect(editorText()).toContain('Salt draws it.'));
+});
+
+/** Presses Dictate while the phone is still asking to allow it, and returns what allows it. */
+async function dictateUnanswered() {
+  let allow = () => {};
+  speech.permissionHeld = new Promise((resolve) => (allow = resolve));
+  await press('Dictate');
+  await waitFor(() => expect(speech.permissionRequests).toBe(1));
+  return () => act(async () => allow());
+}
+
+test('dictation still waiting to start in a note does not start once Study AI is open', async () => {
+  model();
+  await openNote();
+  const allow = await dictateUnanswered();
+
+  await press('Study AI');
+  await screen.findByText('Reading Osmosis and 2 linked notes');
+  await allow();
+
+  expect(speech.startedWith).toEqual([]);
+});
+
+test('dictation still waiting to start in Study AI does not start once a note it read is open', async () => {
+  model();
+  await openNote();
+  await press('Study AI');
+  await press('Explain this note');
+  await screen.findByText('Water moves.');
+  const allow = await dictateUnanswered();
+
+  await fireEvent.press(screen.getByRole('link', { name: 'Cell membranes' }));
+  expect(screen).toHavePathname('/note/n-membrane');
+  await allow();
+
+  expect(speech.startedWith).toEqual([]);
 });
 
 test('Study AI opened from a deck knows which deck a question is about, and offers one', async () => {

@@ -18,6 +18,7 @@ import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
 import { linkTarget } from '@/notes/linkTarget';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId, useWrite } from '@/storage/useContent';
+import { useShownOnScreen } from '@/studyAi/onScreen';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
@@ -62,8 +63,8 @@ export type NoteFormState = {
   fields(): Promise<NoteFields | undefined>;
   /** Tells the form the fields it last gave were saved, so changes count from them. */
   saved(): void;
-  /** Puts what is being dictated in the note, as another screen opens over the form. */
-  settle(): void;
+  /** Stops dictation, or a start still on its way, as another screen opens over the form. */
+  stopDictation(): void;
 };
 
 /** What a form left on the phone held. */
@@ -135,6 +136,8 @@ type Props = {
   linksAsText?: boolean;
 };
 
+const LONGEST_READ = 2000;
+
 /** The note form capture opens, and an opened note is edited in. */
 export function NoteForm({
   ref,
@@ -191,6 +194,15 @@ export function NoteForm({
   const [deadLink, setDeadLink] = useState<string | null>(null);
 
   const { dictation, onDictationTarget } = useCardDictation((text) => editor.current?.insertDictation(text));
+
+  const latestDraft = useRef(draft);
+  latestDraft.current = draft;
+  useShownOnScreen(noteId, async () => {
+    await dictation.finish();
+    // The editor tells the form of its text a moment after it changes.
+    const content = await Promise.race([editor.current?.getMarkdown(), new Promise<undefined>((resolve) => setTimeout(resolve, LONGEST_READ))]);
+    return { title: latestDraft.current.title, content: content ?? latestDraft.current.content };
+  });
 
   const changed = draftChanged(draft, saved);
   const cardWritten = cardWriting !== null && cardChanged(cardWriting, draft);
@@ -341,9 +353,7 @@ export function NoteForm({
     saved: () => {
       if (given.current) setSaved(given.current);
     },
-    settle: () => {
-      if (dictation.listening) dictation.stop();
-    },
+    stopDictation: dictation.stop,
   };
 
   return (
