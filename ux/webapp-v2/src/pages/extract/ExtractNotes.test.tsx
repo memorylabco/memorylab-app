@@ -1,5 +1,5 @@
 import { connection, type ConnectionFields, type ContentDocument } from '@memorylab/core';
-import { connections, createDocument, deleteDocument } from '@memorylab/storage';
+import { connections, createDocument, deleteDocument, updateDocument } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -419,6 +419,67 @@ describe('drafts not yet saved', () => {
     await act(async () => app.releaseReply());
     await leaveAndComeBack(user, app);
     expect((await draft(left)).getByText(`${drafted[1]!.content} By 1970.`)).toBeInTheDocument();
+  });
+
+  /** Saves the first draft with the answer held, and leaves the page before it comes. */
+  async function leaveWhileSaving(user: ReturnType<typeof userEvent.setup>, app: ReturnType<typeof openPage>) {
+    await extractFromPage(user);
+    await draft('Chemiosmotic theory');
+    app.holdReplies();
+    await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Save note' }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Home' }));
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Notes from this page' })).not.toBeInTheDocument());
+    await act(async () => app.releaseReply());
+  }
+
+  it('leave out one saved as you left the page, though its note was archived since', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await leaveWhileSaving(user, app);
+    updateDocument(app.db, app.userId, app.notesSaved()[0]!.document.id, { isArchived: true });
+
+    await act(() => app.router.navigate(-1));
+    await draft('Reception of Mitchell’s theory');
+    await act(async () => app.releaseReply());
+
+    expect(screen.queryByRole('article', { name: 'Chemiosmotic theory' })).not.toBeInTheDocument();
+    expect(app.notesSaved()).toHaveLength(1);
+  });
+
+  it('show one saved as you left the page, but not to edit, while storage can’t say it was saved', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await leaveWhileSaving(user, app);
+    app.refuseNext('saveExtractedNotes');
+
+    await act(() => app.router.navigate(-1));
+    await draft('Reception of Mitchell’s theory');
+    await act(async () => app.releaseReply());
+
+    expect(await (await aside()).findByRole('alert')).toHaveTextContent('Memory Lab couldn’t save');
+    const doubtful = await draft('Chemiosmotic theory');
+    expect(doubtful.getByRole('button', { name: 'Edit' })).toBeDisabled();
+    await user.click(doubtful.getByRole('button', { name: 'Save note' }));
+    await act(async () => app.releaseReply());
+    await waitFor(() => expect(screen.queryByRole('article', { name: 'Chemiosmotic theory' })).not.toBeInTheDocument());
+    expect(app.notesSaved()).toHaveLength(1);
+  });
+
+  it('can’t be extracted over until it is known which are left', async () => {
+    const user = userEvent.setup();
+    const app = openPage();
+    await leaveWhileSaving(user, app);
+
+    await act(() => app.router.navigate(-1));
+    await draft('Reception of Mitchell’s theory');
+
+    expect((await aside()).getByRole('button', { name: 'Extract from the whole page' })).toBeDisabled();
+    await select(user, mitchell);
+    const toolbar = within(await screen.findByRole('toolbar', { name: 'Selection' }));
+    expect(toolbar.getByRole('button', { name: 'Extract notes' })).toBeDisabled();
+    await act(async () => app.releaseReply());
+    await waitFor(() => expect(toolbar.getByRole('button', { name: 'Extract notes' })).toBeEnabled());
+    expect((await aside()).getByRole('button', { name: 'Extract from the whole page' })).toBeEnabled();
   });
 
   it('stay gone once discarded', async () => {
