@@ -134,6 +134,25 @@
   flex-direction: column;
   gap: var(--space-20);
   margin-top: var(--space-8);
+  /* Keeps the actions' z-index under the popups. */
+  isolation: isolate;
+}
+
+.all-notes-actions {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: calc(-1 * var(--space-12));
+  padding-top: var(--space-12);
+  background: var(--color-background);
+}
+
+/* The keyboard moves up to a row clear of the actions, on however many lines they wrap. */
+.all-notes-actions ~ .all-notes-table-frame .all-notes-row :is(a, button, input) {
+  scroll-margin-top: 200px;
 }
 
 .all-notes-error {

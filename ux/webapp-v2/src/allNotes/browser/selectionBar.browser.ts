@@ -63,13 +63,12 @@ for (const width of [1280, 700]) {
   });
 }
 
-test('moving up the list by keyboard keeps the row it is on clear of the actions', async ({ tabs }) => {
+test('moving the focus up the list keeps the row it is on clear of the actions', async ({ tabs }) => {
   const page = await tickHalfWay(tabs, 1280);
 
+  // As Shift+Tab does, which in Safari reaches a checkbox only with a setting on.
   for (let note = 31; note <= 42; note++) {
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Shift+Tab');
-    await expect(tick(page, note)).toBeFocused();
+    await tick(page, note).focus();
     expect(await uncovered(tick(page, note)), `Note ${note}`).toBe(true);
   }
 });
