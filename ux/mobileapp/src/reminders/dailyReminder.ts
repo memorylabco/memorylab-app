@@ -132,7 +132,8 @@ let writes = 0;
 
 export async function saveReminder(reminder: DailyReminder): Promise<void> {
   writes += 1;
-  await SecureStore.setItemAsync(key, JSON.stringify(reminder));
+  // Kept to this phone, so an iPhone restored from its backup doesn't inherit a reminder it never offered.
+  await SecureStore.setItemAsync(key, JSON.stringify(reminder), { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
   tell({ reminder });
   reschedule();
 }

@@ -7,7 +7,7 @@ import { reminderSet } from './dailyReminder';
 const key = 'reminderOffered';
 
 export async function markReminderOffered(): Promise<void> {
-  await SecureStore.setItemAsync(key, 'true');
+  await SecureStore.setItemAsync(key, 'true', { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
 }
 
 // A reminder set in Profile before the phone offered it, on or off, counts as an answer. A phone that can't read
