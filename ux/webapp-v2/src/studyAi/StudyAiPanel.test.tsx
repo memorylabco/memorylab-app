@@ -1110,6 +1110,46 @@ describe('changes it proposes', () => {
     expect(review).toHaveTextContent('#brain, #waves');
   });
 
+  it('says a new note will be in no deck, before Apply and after, and tells Study AI', async () => {
+    openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null }]));
+    await ask(user, 'Add a note on spindles');
+
+    const review = await card('1 change to review');
+    expect(review).toHaveTextContent('Create note Spindles, not in a deck');
+    ai.reply(STREAM, streamReply({ content: 'Added.' }));
+    await user.click(within(review).getByRole('button', { name: 'Apply 1 change' }));
+
+    expect(await card('1 change applied')).toHaveTextContent('Create note Spindles, not in a deck');
+    expect(toolAnswers()).toEqual([expect.stringContaining('in no deck')]);
+  });
+
+  it('says so when an edit would change nothing in a note', async () => {
+    openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', addTags: ['brain'] }]));
+    await ask(user, 'Tag my sleep note brain');
+
+    expect(await card('1 change to review')).toHaveTextContent('Edit SleepNothing to change');
+  });
+
+  it('says which notes a bulk change would leave as they are', async () => {
+    openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['bulk_update_notes', { noteIds: ['sleep', 'naps'], addTags: ['brain'] }]));
+    await ask(user, 'Tag my sleep notes brain');
+
+    const review = await card('1 change to review');
+
+    expect(review).toHaveTextContent('Change 1 note: add #brain');
+    const list = within(review).getByRole('list', { name: 'Notes to change' });
+    expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Sleep stays as it is', 'Naps']);
+  });
+
   it('shows the text of a note it would delete', async () => {
     openApp('/', seedSleep);
     const user = userEvent.setup();
