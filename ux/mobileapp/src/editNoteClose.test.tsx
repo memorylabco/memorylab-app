@@ -5,6 +5,7 @@ import { DeviceEventEmitter } from 'react-native';
 import { openAppDatabase } from './storage/appDatabase';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { user } from './test/fakes';
+import { reachesThePhone } from './test/onThePhone';
 import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -84,7 +85,7 @@ test.each(exits)('%s asks before dropping changes, Keep editing returns to them,
   const before = stored();
   await openNote();
   await typeInEditor('Two membranes and a matrix.');
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await reachesThePhone(db, 'Two membranes and a matrix.');
 
   await leave();
   await waitFor(() => expect(asking()).toBeVisible());

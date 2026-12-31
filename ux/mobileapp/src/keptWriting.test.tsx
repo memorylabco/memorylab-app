@@ -7,6 +7,7 @@ import { openAppDatabase } from './storage/appDatabase';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { acceptIdToken, network, speech, user, type AgentReply } from './test/fakes';
 import { killApp } from './test/killApp';
+import { onThePhone, reachesThePhone } from './test/onThePhone';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn, syncedBefore } from './test/signedIn';
 
@@ -43,9 +44,6 @@ async function save() {
   await fireEvent.press(button);
 }
 
-// The form has the editor's text once Save is on offer, or once it differs from the note's.
-const writtenInForm = () => waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
-
 async function addTag(tag: string) {
   await press('Add tag');
   await type('New tag', tag);
@@ -57,7 +55,7 @@ describe('a new note, once the app is closed half-way', () => {
     await openForm('/capture');
     await type('Title', 'Mitochondria');
     await typeInEditor('Two membranes');
-    await writtenInForm();
+    await reachesThePhone(db, 'Two membranes');
     await press('Deck: Ungrouped');
     await press('Cell Biology');
     await addTag('organelles');
@@ -121,7 +119,7 @@ describe('a new note, once the app is closed half-way', () => {
   ])('doesn’t come back once %s', async (_, finish) => {
     await openForm('/capture');
     await typeInEditor('Two membranes');
-    await writtenInForm();
+    await reachesThePhone(db, 'Two membranes');
     await killApp(db);
     await openForm('/capture');
     await finish();
@@ -190,6 +188,7 @@ describe('changes to a note, once the app is closed half-way', () => {
     await openForm('/note/n-mito');
     await type('Title', 'Mitochondria, the powerhouse');
     await typeInEditor('Two membranes and a matrix.');
+    await reachesThePhone(db, 'Two membranes and a matrix.');
     await press('Deck: Cell Biology');
     await press('Genetics');
     await addTag('energy');
@@ -352,7 +351,7 @@ describe('an edit made during a revision session, once the app is closed half-wa
     await editorPage();
     await type('Title', 'Mitochondria, the powerhouse');
     await typeInEditor('Two membranes and a matrix.');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await reachesThePhone(db, 'Two membranes and a matrix.');
 
     await killApp(db);
     await open('/revision?note=n-mito&card=recall');
@@ -536,12 +535,6 @@ describe('a Study AI draft being edited', () => {
 });
 
 describe('what was being written on this phone', () => {
-  // Everything the phone's database holds, whichever table it is in.
-  const onThePhone = () => {
-    const tables = db.values<[string]>(sql`select name from sqlite_master where type = 'table' and name not like 'sqlite_%'`);
-    return JSON.stringify(tables.map(([name]) => db.values(sql.raw(`select * from "${name}"`))));
-  };
-
   async function leaveWriting() {
     seedNote();
     db.update(content).set({ pendingPush: false }).where(and(eq(content.userId, user.id))).run();
@@ -554,7 +547,7 @@ describe('what was being written on this phone', () => {
     await openStudyAi();
     await type('Message', 'Secret question');
     await killApp(db);
-    expect(onThePhone().match(/Secret/g)).toHaveLength(3);
+    expect(onThePhone(db).match(/Secret/g)).toHaveLength(3);
     db.update(content).set({ pendingPush: false }).run();
   }
 
@@ -569,7 +562,7 @@ describe('what was being written on this phone', () => {
     await press('Sign out');
     await screen.findByRole('button', { name: 'Continue with Google' });
 
-    expect(onThePhone()).not.toContain('Secret');
+    expect(onThePhone(db)).not.toContain('Secret');
     await killApp(db);
     await signInAgain();
     await openForm('/capture');
@@ -584,7 +577,29 @@ describe('what was being written on this phone', () => {
     await press('Delete my account');
     await screen.findByRole('button', { name: 'Continue with Google' });
 
-    expect(onThePhone()).not.toContain('Secret');
+    expect(onThePhone(db)).not.toContain('Secret');
+  });
+
+  test('stays for its account alone when the sign-in is lost as it is written, and goes once that account signs out', async () => {
+    let refuse!: () => void;
+    network.heldPath = { path: '/authenticate/refresh', until: new Promise((resolve) => (refuse = resolve)) };
+    await saveSession({ user, idToken: 'expired-id', refreshToken: 'rejected-refresh', expiresAt: Date.now() - 1000 });
+    await openForm('/capture');
+    await type('Title', 'Secret new note');
+
+    await act(async () => refuse());
+    await screen.findByRole('button', { name: 'Continue with Google' });
+    await killApp(db);
+    await signInAgain();
+    await openForm('/capture');
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Secret new note');
+    await killApp(db);
+    await open('/profile');
+    await press('Sign out');
+    if (screen.queryByRole('button', { name: 'Sign out anyway' })) await press('Sign out anyway');
+    await screen.findByRole('button', { name: 'Continue with Google' });
+
+    expect(onThePhone(db)).not.toContain('Secret');
   });
 
   test('is not shown to someone else who signs in, and stays for its own account when only the sign-in was lost', async () => {

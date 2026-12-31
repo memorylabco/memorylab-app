@@ -20,15 +20,10 @@ const draftPlaces = 'study-ai-draft/';
 export const draftPlace = (threadId: string, draftId: string) =>
   `${draftPlaces}${encodeURIComponent(threadId)}/${encodeURIComponent(draftId)}`;
 
-/** Keeps what is written in a place, unless the account has left this phone or the phone has no room for it. */
+/** Keeps what is written in a place, unless the phone has no room for it. */
 export function keepWriting(db: Database, userId: string, place: string, value: string) {
   try {
-    // Signing out forgets the account's first sync, and a screen can still be writing as it does.
-    db.run(sql`
-      insert into kept_writing (user_id, place, value)
-      select ${userId}, ${place}, ${value} where exists (select 1 from first_syncs where user_id = ${userId})
-      on conflict (user_id, place) do update set value = excluded.value
-    `);
+    db.run(sql`insert or replace into kept_writing (user_id, place, value) values (${userId}, ${place}, ${value})`);
   } catch {
     // The writing is still on the screen.
   }
