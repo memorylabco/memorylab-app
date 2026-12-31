@@ -260,6 +260,8 @@ const test = base.extend<
       // Playwright's WebKit keeps the origin private file system across runs, so each test signs in a user new to it.
       const userId = `alice-${Date.now()}`;
       const api = await startContentApi({ userId });
+      // Completed, so the app opens without onboarding.
+      api.server.save({ id: `settings-${userId}`, contentType: 'settings', onboardingCompleted: true });
       const customToken = `custom-token-${userId}`;
       const auth = firebase(customToken, userId);
       api.accept(auth.first);
