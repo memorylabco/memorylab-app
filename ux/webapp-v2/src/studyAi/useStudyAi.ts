@@ -61,14 +61,16 @@ export type Unanswered = { text?: string; again?: () => void; saving?: boolean }
 // Held while a thread's run is under way, so another tab doesn't take its question as left without an answer.
 const runLock = (threadId: string) => `memorylab-study-ai-run/${threadId}`;
 
-const whileRunning = <T>(threadId: string, run: () => Promise<T>): Promise<T> =>
-  locks ? (locks.request(runLock(threadId), { mode: 'shared' }, run) as Promise<T>) : run();
+const whileRunning = <T>(threadId: string, signal: AbortSignal, run: () => Promise<T>): Promise<T> =>
+  locks ? (locks.request(runLock(threadId), { mode: 'shared', signal }, run) as Promise<T>) : run();
 
 /** Waits for any run of the thread, in another tab too, to end, and keeps others waiting until `run` has. */
 const afterOtherRuns = <T>(threadId: string, signal: AbortSignal, run: () => Promise<T>): Promise<T> =>
   locks ? (locks.request(runLock(threadId), { signal }, run) as Promise<T>) : run();
 
 const isRunning = async (threadId: string) => !!(await locks?.query())?.held?.some((lock) => lock.name === runLock(threadId));
+
+const questionsIn = (messages: Message[]) => messages.filter((message) => message.role === 'user').length;
 
 const starting: Working = { text: '', steps: [], current: 'Thinking' };
 
@@ -122,7 +124,10 @@ export function useStudyAi({
   const stopping = useRef(false);
   // The run that a lost connection stopped, as its place in `generation`.
   const cutOff = useRef<number | null>(null);
-  const waitingTurn = useRef<AbortController | null>(null);
+  // Aborted with the run, which can still be waiting for another tab's.
+  const turn = useRef(new AbortController());
+  // The question of the run in flight, and how many the thread on screen held before it.
+  const asking = useRef<{ text: string | null; after: number }>({ text: null, after: 0 });
   const shown = useRef<string | null>(null);
   // One run at a time: the agent shares its callbacks and its abort between runs.
   const inFlight = useRef(false);
@@ -159,6 +164,7 @@ export function useStudyAi({
     () => () => {
       generation.current++;
       agent.current?.abort();
+      turn.current.abort();
     },
     [],
   );
@@ -203,7 +209,7 @@ export function useStudyAi({
     stopping.current = true;
     generation.current++;
     agent.current?.abort();
-    waitingTurn.current?.abort();
+    turn.current.abort();
   }, []);
 
   useEffect(() => {
@@ -233,27 +239,30 @@ export function useStudyAi({
     return left ? (left.canRetry ? { again: () => latest.current.retry(id, left.at) } : { saving: true }) : null;
   }
 
-  /** What to show of a run that failed: a question the thread doesn't hold stays on screen, and `resend` asks it again. */
-  async function failure(sent: string | null, resend?: () => void): Promise<Unanswered> {
+  /**
+   * What to show of a run that failed or was cut off, or null when its question was answered all the same. A question
+   * the thread doesn't hold stays on screen, and `resend` asks it again.
+   */
+  async function failure(resend?: () => void): Promise<Unanswered | null> {
     const id = shown.current;
-    if (id) {
-      const left = await leftUnanswered(id);
-      if (left) return left;
-      const waiting = await agent.current?.pendingQuestion(id).catch(() => undefined);
-      if (waiting) {
-        setQuestion(waiting);
-        return {};
-      }
-    }
-    return { ...(sent ? { text: sent } : {}), again: resend };
+    const { text, after } = asking.current;
+    const messages = id && agent.current ? await agent.current.threadHistory(id) : [];
+    // Another tab can have added a question of its own.
+    const held = questionsIn(messages) > after && messages.findLast((message) => message.role === 'user')?.content === text;
+    if (text !== null && !held) return { text, again: resend };
+    if (!id) return { again: resend };
+    const left = await leftUnanswered(id);
+    if (left) return left;
+    const waiting = await agent.current?.pendingQuestion(id).catch(() => undefined);
+    if (waiting) setQuestion(waiting);
+    return null;
   }
 
   function retry(id: string, at: string) {
     exclusive(null, async (current) => {
       setKept((before) => before.filter((entry) => !entry.partial));
-      const turn = (waitingTurn.current = new AbortController());
       let went = false;
-      await afterOtherRuns(id, turn.signal, () =>
+      await afterOtherRuns(id, turn.current.signal, () =>
         run(id, current, (callbacks) => {
           const onStatus = (status: string) => {
             went = true;
@@ -281,6 +290,8 @@ export function useStudyAi({
     const ticket = ++generation.current;
     stopping.current = false;
     cutOff.current = null;
+    turn.current = new AbortController();
+    asking.current = { text: sent, after: questionsIn(latest.current.history) };
     setUnanswered(null);
     setSentText(sent);
     setWorking(starting);
@@ -289,12 +300,12 @@ export function useStudyAi({
         await work(() => generation.current === ticket);
       } catch {
         if (!stopping.current) {
-          const left = await failure(sent, resend);
-          if (generation.current === ticket) setUnanswered(left);
+          const left = await failure(resend);
+          if (generation.current === ticket) setUnanswered(left ?? {});
         }
       } finally {
         if (cutOff.current !== null) {
-          const left = await failure(sent, resend);
+          const left = await failure(resend);
           if (generation.current === cutOff.current) setUnanswered(left);
         }
         inFlight.current = false;
@@ -423,7 +434,7 @@ export function useStudyAi({
         );
       }
       const thread = id;
-      await run(thread, current, (callbacks) => whileRunning(thread, () => session!.agent.sendMessage(text, thread, { ...callbacks, attachments: sent })));
+      await run(thread, current, (callbacks) => whileRunning(thread, turn.current.signal, () => session!.agent.sendMessage(text, thread, { ...callbacks, attachments: sent })));
     }, () => latest.current.sendIn(shown.current, text));
   }
 
@@ -434,12 +445,13 @@ export function useStudyAi({
       const source = context?.title ?? 'this screen';
       const message = `Explain this passage from “${source}”:\n\n“${quote}”`;
       setSentText(message);
+      asking.current = { text: message, after: 0 };
       const id = await startThread(`Explain: ${shortQuote(quote)}`, current);
       if (!id) return;
       setExplaining({ quote, source, ...selectedIn(place), level: 'Standard' });
       setHistory([]);
       setKept([]);
-      await run(id, current, (callbacks) => whileRunning(id, () => session!.agent.sendMessage(message, id, { ...callbacks, attachments: sent })));
+      await run(id, current, (callbacks) => whileRunning(id, turn.current.signal, () => session!.agent.sendMessage(message, id, { ...callbacks, attachments: sent })));
     }, () => latest.current.explain(quote));
   }
 
@@ -448,7 +460,7 @@ export function useStudyAi({
     if (!explaining || !id) return false;
     return exclusive(AGAIN[level], async (current) => {
       setExplaining({ ...explaining, level });
-      await run(id, current, (callbacks) => whileRunning(id, () => session!.agent.sendMessage(AGAIN[level], id, callbacks)));
+      await run(id, current, (callbacks) => whileRunning(id, turn.current.signal, () => session!.agent.sendMessage(AGAIN[level], id, callbacks)));
     }, () => latest.current.changeLevel(level));
   }
 
@@ -457,7 +469,7 @@ export function useStudyAi({
     if (!id) return false;
     // Another tab may have answered the question on screen already.
     const asked = question ?? undefined;
-    return exclusive(null, (current) => run(id, current, (callbacks) => whileRunning(id, () => session!.agent.resume(id, value, { ...callbacks, question: asked }))));
+    return exclusive(null, (current) => run(id, current, (callbacks) => whileRunning(id, turn.current.signal, () => session!.agent.resume(id, value, { ...callbacks, question: asked }))));
   }
 
   function undoState(batch: string | undefined): UndoState | undefined {
@@ -491,8 +503,8 @@ export function useStudyAi({
   }
 
   // Try again can be pressed long after its question failed, when the connection or the screen has changed.
-  const latest = useRef({ retry, sendIn, explain, changeLevel });
-  latest.current = { retry, sendIn, explain, changeLevel };
+  const latest = useRef({ history, retry, sendIn, explain, changeLevel });
+  latest.current = { history, retry, sendIn, explain, changeLevel };
 
   function leave(next: string | null) {
     if (busy) stop();
