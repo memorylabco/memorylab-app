@@ -115,7 +115,8 @@ test('gives the guest’s number as the least, when the account’s own notes ma
 
   await v2.signOut();
 
-  expect(await screen.findByRole('alertdialog', { name: 'At least 1 note is only in this browser' })).toBeInTheDocument();
+  const question = await screen.findByRole('alertdialog', { name: 'At least 1 note is only in this browser' });
+  expect(question).toHaveAccessibleDescription(/whether your account has the others isn’t known/);
 });
 
 test('asks without a number when v1’s notes can’t be read', async () => {

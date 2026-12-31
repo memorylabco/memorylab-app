@@ -72,6 +72,16 @@ export async function v1Content(userId: string): Promise<ContentDocument[] | und
   });
 }
 
+// Reading v1's database waits behind a deletion still under way.
+const readWithinMs = 5_000;
+
+/** What a read of v1's database gives, or undefined if it takes too long. */
+export function within<T>(work: Promise<T>): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), readWithinMs)));
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 /** Deletes v1's database. A tab still holding it open delays that until it closes. */
 export async function deleteV1Content(): Promise<void> {
   await Promise.all(
