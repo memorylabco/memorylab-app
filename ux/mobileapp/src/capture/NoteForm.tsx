@@ -627,7 +627,6 @@ export function NoteForm({
             />
           </View>
         )}
-
       </View>
 
       {unsaved.question}

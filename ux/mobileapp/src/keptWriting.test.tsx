@@ -670,6 +670,21 @@ describe('a Study AI draft being edited', () => {
     expect(modals).toHaveLength(1);
   });
 
+  test('is asked about over a form a screen reader can’t reach, and Android’s back goes on with it', async () => {
+    await editDraft();
+    const form = screen.getAllByLabelText('Title').at(-1)!;
+    let modal = form.parent!;
+    while (modal.type !== 'Modal') modal = modal.parent!;
+
+    await act(async () => modal.props.onRequestClose());
+    expect(screen.getByRole('header', { name: 'Discard your changes?' })).toBeVisible();
+    expect(screen.queryByLabelText('Title')).toBeNull();
+
+    await act(async () => modal.props.onRequestClose());
+    expect(screen.queryByRole('header', { name: 'Discard your changes?' })).toBeNull();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ubiquitous (adj.)');
+  });
+
   test('asks before it closes with changes, and Discard keeps the draft as it was', async () => {
     await editDraft();
 
