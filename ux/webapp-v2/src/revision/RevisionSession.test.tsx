@@ -291,6 +291,180 @@ describe('a card asking through a connection', () => {
   });
 });
 
+describe('a card’s formatting', () => {
+  const askedBefore = (app: ReturnType<typeof revisionApp>, id: string, kinds: Exclude<ExerciseKind, 'relate'>[]) =>
+    kinds.forEach((kind, at) =>
+      createDocument(
+        app.db,
+        reviewDocument(app.userId, id, 'Easy', new Date(Date.now() - (kinds.length - at) * day), { kind }),
+      ),
+    );
+  const noMarkup = (card: HTMLElement) => expect(card.textContent).not.toMatch(/[*`#]|\[\[|\]\]|(^|\s)-\s/);
+
+  it('shows a flashcard’s front, hint and back formatted', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({
+      title: 'Mitochondria',
+      flashcard: {
+        front: 'Why is the **inner membrane** folded?',
+        hint: 'Think about *what happens* on it.',
+        back: '- More `surface` area\n- More room for [[n1|ATP synthase]]',
+      },
+    });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Flashcard' });
+    expect(within(card).getByRole('strong')).toHaveTextContent('inner membrane');
+    expect(within(card).getByRole('emphasis')).toHaveTextContent('what happens');
+    noMarkup(card);
+    await reveal(user);
+    const items = within(card).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(['More surface area', 'More room for ATP synthase']);
+    expect(within(items[0]!).getByRole('code')).toHaveTextContent('surface');
+    noMarkup(card);
+  });
+
+  it('shows a cloze formatted, its blanks hidden until the answer shows, in formatting too', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({
+      title: 'Respiration',
+      cloze: { text: '**The Krebs cycle** runs in the {{matrix}}.\n\n- It makes **{{NADH}}**\n- And *FADH2*' },
+    });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    const [title, blank] = within(card).getAllByRole('strong');
+    expect(title).toHaveTextContent('The Krebs cycle');
+    expect(blank).toHaveTextContent(/^\[2\]$/);
+    expect(within(card).getByText('[1]')).toBeInTheDocument();
+    expect(within(card).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(card).getByRole('emphasis')).toHaveTextContent('FADH2');
+    expect(within(card).queryByText(/matrix|NADH/)).not.toBeInTheDocument();
+    noMarkup(card);
+
+    await reveal(user);
+    expect(within(card).getByText('matrix')).toBeInTheDocument();
+    expect(within(card).getAllByRole('strong')[1]).toHaveTextContent(/^NADH$/);
+    expect(within(card).queryByText(/\[\d\]/)).not.toBeInTheDocument();
+  });
+
+  it('shows a blank’s answer formatted, a note link in it as its text', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Respiration', cloze: { text: 'It makes {{[[n1|ATP]]}} and {{**NADH**}}.' } });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    await reveal(user);
+    expect(within(card).getByText('ATP')).toBeInTheDocument();
+    expect(within(card).getByRole('strong')).toHaveTextContent(/^NADH$/);
+    expect(card.textContent).not.toContain('n1');
+    noMarkup(card);
+  });
+
+  it('shows a blank’s answer that markdown would read as a block’s marker as written', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Sums', cloze: { text: '1 {{+}} 2 = 3, {{#}} counts, and {{1. Argentina}} won.' } });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    await reveal(user);
+    expect(within(card).getByText('+')).toBeInTheDocument();
+    expect(within(card).getByText('#')).toBeInTheDocument();
+    expect(within(card).getByText('1. Argentina')).toBeInTheDocument();
+  });
+
+  it('keeps a cloze’s table and its blanks, as text', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Elements', cloze: { text: 'Name | Symbol\n--- | ---\nOxygen | {{O}}\n\nAnd {{H}} too.' } });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    expect(card).toHaveTextContent(/Name \| Symbol\s*Oxygen \| \[1\]/);
+    expect(within(card).getByText('[2]')).toBeInTheDocument();
+    await reveal(user);
+    expect(within(card).getByText('O')).toBeInTheDocument();
+    expect(within(card).getByText('H')).toBeInTheDocument();
+  });
+
+  it('shows a cloze whose blank sits where markdown shows no text, such as a link’s address, unformatted with all its blanks', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Respiration', cloze: { text: 'The **Krebs** cycle, see [the page](https://example.com/{{matrix}}).' } });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Cloze' });
+    expect(within(card).getByText('[1]')).toBeInTheDocument();
+    await reveal(user);
+    expect(within(card).getByText('matrix')).toBeInTheDocument();
+  });
+
+  it('keeps a note’s table and the lines markdown reads as link definitions, as text', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Elements', content: 'Name | Symbol\n--- | ---\nOxygen | **O**\n\nSee note[^1].\n\n[^1]: https://example.com/oxygen' });
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Note' });
+    await reveal(user);
+    expect(card).toHaveTextContent(/Name \| Symbol\s*Oxygen \| O/);
+    expect(within(card).getByRole('strong')).toHaveTextContent('O');
+    expect(card).toHaveTextContent('[^1]: https://example.com/oxygen');
+  });
+
+  it.each([
+    ['Note', []],
+    ['Explain', ['recall']],
+  ] as const)('shows the note’s content formatted on the %s card, its links as their text', async (name, kinds) => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({
+      title: 'Respiration',
+      content: '## Stages\n\n1. **Glycolysis** splits `C6H12O6`\n2. The [[k1|Krebs cycle]] and [[Electron transport]]',
+    });
+    askedBefore(app, id, [...kinds]);
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name });
+    await reveal(user);
+    expect(within(card).getByRole('heading', { name: 'Stages' })).toBeInTheDocument();
+    const list = within(card).getByRole('list');
+    expect(list.tagName).toBe('OL');
+    expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Glycolysis splits C6H12O6',
+      'The Krebs cycle and Electron transport',
+    ]);
+    expect(within(list).getByRole('strong')).toHaveTextContent('Glycolysis');
+    expect(within(list).getByRole('code')).toHaveTextContent('C6H12O6');
+    expect(card.textContent).not.toContain('k1');
+    noMarkup(card);
+  });
+
+  it('shows the note’s content formatted on a card asking through a connection', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note({ title: 'Spaced repetition', content: '- **Spacing** counters forgetting\n- Reviews grow *further* apart' });
+    const neighbour = app.note({ title: 'Forgetting curve' });
+    saveConnection(app.db, app.userId, { fromNoteId: neighbour, toNoteId: id, relation: 'causes' });
+    askedBefore(app, id, ['recall', 'recall']);
+    app.open(`/revision/session?notes=${id}`);
+
+    const card = await screen.findByRole('article', { name: 'Relate' });
+    await reveal(user);
+    expect(within(card).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Spacing counters forgetting',
+      'Reviews grow further apart',
+    ]);
+    expect(within(card).getByRole('strong')).toHaveTextContent('Spacing');
+    expect(within(card).getByRole('emphasis')).toHaveTextContent('further');
+    noMarkup(card);
+  });
+});
+
 describe('rating', () => {
   it('shows on Hard and Easy the gap that rating gives, and saves the review', async () => {
     const user = userEvent.setup();

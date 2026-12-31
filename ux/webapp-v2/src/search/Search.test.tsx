@@ -35,14 +35,15 @@ async function openSearch(path = '/', storage: Storage = home.storage) {
   const user = userEvent.setup();
   openApp(path, home.firebase, storage);
   await screen.findByRole('navigation', { name: 'Main' });
-  await user.keyboard('{Meta>}k{/Meta}');
+  await user.click(screen.getByRole('button', { name: /^Search/ }));
   const dialog = screen.getByRole('dialog', { name: 'Search' });
   return { user, dialog };
 }
 
 const search = () => screen.getByRole('dialog', { name: 'Search' });
 const field = () => within(search()).getByLabelText('Search notes, decks and pages');
-const results = () => within(search()).queryAllByRole('option');
+// The options for notes, decks and pages, leaving out the last one, which asks Study AI.
+const results = () => within(search()).queryAllByRole('option').filter((option) => !option.textContent?.startsWith('Ask Study AI about'));
 const resultTexts = () => results().map((option) => option.textContent);
 
 describe('⌘K search', () => {
@@ -196,6 +197,75 @@ describe('⌘K search', () => {
     await within(search()).findByRole('option', { name: /^Week 3/ });
     await first.user.keyboard('{Enter}');
     await waitFor(() => expect(currentPath()).toBe('/pages/week-3'));
+  });
+
+  it('opens the highlighted result in a new tab with Cmd+Enter, leaving this tab and its search as they were', async () => {
+    // jsdom opens no tabs.
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { user } = await openSearch('/notes');
+    await user.keyboard('mitochond');
+    await waitFor(() => expect(results()).toHaveLength(4));
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+
+    await user.keyboard('{Meta>}{Enter}{/Meta}');
+
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(opened.mock.calls[0]![0]).toBe('/decks/mito-deck');
+    expect(opened.mock.calls[0]![1]).toBe('_blank');
+    expect(currentPath()).toBe('/notes');
+    expect(field()).toHaveValue('mitochond');
+    expect(field()).toHaveFocus();
+    expect(within(search()).getByRole('option', { name: /^Mitochondria drills/ })).toHaveAttribute('data-highlighted');
+  });
+
+  it('opens the highlighted result in a new tab with Ctrl+Enter off Apple devices, and not with the Windows key', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { user } = await openSearch('/notes');
+    await user.keyboard('cristae');
+    await within(search()).findByRole('option', { name: /^Mitochondria/ });
+
+    await user.keyboard('{Meta>}{Enter}{/Meta}');
+    expect(opened).not.toHaveBeenCalled();
+
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(opened.mock.calls[0]![0]).toBe('/notes/structure');
+    expect(currentPath()).toBe('/notes');
+    expect(search()).toBeInTheDocument();
+  });
+
+  it('makes each result a link to its own path, for the browser to open in a new tab', async () => {
+    const { user } = await openSearch();
+
+    await user.keyboard('mitochond');
+
+    await waitFor(() => expect(results()).toHaveLength(4));
+    expect(within(search()).getByRole('option', { name: /^Mitochondria — structure/ })).toHaveAttribute('href', '/notes/structure');
+    expect(within(search()).getByRole('option', { name: /^Mitochondria drills/ })).toHaveAttribute('href', '/decks/mito-deck');
+    expect(within(search()).getByRole('option', { name: /^Week 3/ })).toHaveAttribute('href', '/pages/week-3');
+  });
+
+  it('opens a result clicked without a modifier in this tab', async () => {
+    const { user } = await openSearch('/notes');
+    await user.keyboard('mitochond');
+    await waitFor(() => expect(results()).toHaveLength(4));
+
+    await user.click(within(search()).getByRole('option', { name: /^Mitochondria drills/ }));
+
+    await waitFor(() => expect(currentPath()).toBe('/decks/mito-deck'));
+    expect(screen.queryByRole('dialog', { name: 'Search' })).not.toBeInTheDocument();
+  });
+
+  it('names the key that opens a result in a new tab, as each platform has it', async () => {
+    const mac = await openSearch();
+    expect(within(search()).getByText('to open in a new tab').closest('span')).toHaveTextContent('⌘ ↵ to open in a new tab');
+    await mac.user.keyboard('{Escape}');
+    closeApps();
+
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64');
+    await openSearch();
+    expect(within(search()).getByText('to open in a new tab').closest('span')).toHaveTextContent('Ctrl ↵ to open in a new tab');
   });
 
   it('closes with Escape, staying where you were, and opens empty next time', async () => {

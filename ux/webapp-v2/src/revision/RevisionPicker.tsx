@@ -1,3 +1,4 @@
+import { sessionSize } from '@memorylab/core';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
@@ -5,7 +6,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
 import { useQuery } from '../storage/StorageProvider';
-import { deckRows, minutesFor, notes, sessionSize, type DeckRow } from './revision';
+import { deckRows, minutesFor, notes, type DeckRow } from './revision';
 import { useRevisionSettings } from './useRevisionSettings';
 import { useToday } from './useToday';
 import './Revision.css';
@@ -30,9 +31,8 @@ export function RevisionPicker() {
   const dueRows = rows.filter((row) => row.due > 0);
   const only = params.get('deck');
   const picked = chosen ?? new Set(dueRows.filter((row) => !only || row.key === only).map((row) => row.key));
-  const sessionLimit = settings?.sessionLimit ?? 0;
   const available = dueRows.filter((row) => picked.has(row.key)).reduce((sum, row) => sum + row.due, 0);
-  const count = sessionSize(available, sessionLimit);
+  const count = settings ? sessionSize(available, settings.sessionLimit) : 0;
   const allDue = dueRows.reduce((sum, row) => sum + row.due, 0);
   const everything = dueRows.length > 0 && dueRows.every((row) => picked.has(row.key));
 

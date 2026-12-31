@@ -1,5 +1,6 @@
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { withShortcutKey } from '../frame/shortcuts';
 import { PlusIcon, SearchIcon } from './icons';
 import './popup.css';
 import './Combobox.css';
@@ -18,6 +19,9 @@ export type ComboboxProps<Item> = ItemSource<Item> & {
   // Used to filter, and shown in the input once an item is the value.
   itemLabel: (item: Item) => string;
   renderItem?: (item: Item) => ReactNode;
+  // Makes each item with a URL a link, which ⌘↵, a middle-click or a ⌘-click opens in a new tab.
+  itemHref?: (item: Item) => string | undefined;
+  itemDisabled?: (item: Item) => boolean;
   // Matches the label anywhere, ignoring case and accents, unless replaced; null shows the items as given.
   filter?: ((item: Item, query: string) => boolean) | null;
   query?: string;
@@ -26,6 +30,8 @@ export type ComboboxProps<Item> = ItemSource<Item> & {
   // Passing a value, even null, makes this a picker that keeps the chosen item in its input.
   value?: Item | null;
   empty?: ReactNode;
+  // Shown above the items, whether or not there are any.
+  status?: ReactNode;
   create?: { label: (query: string) => ReactNode; onCreate: (query: string) => void };
   // Shows the list under the input, always open, as in a search dialog.
   inline?: boolean;
@@ -39,9 +45,26 @@ type Entry<Item> =
 type EntryGroup<Item> = { label: string; items: Entry<Item>[] };
 
 export function Combobox<Item>(props: ComboboxProps<Item>) {
-  const { label, hideLabel, placeholder, itemKey, itemLabel, renderItem, filter, onChoose, value, empty, create, inline, autoFocus } =
-    props;
+  const {
+    label,
+    hideLabel,
+    placeholder,
+    itemKey,
+    itemLabel,
+    renderItem,
+    itemHref,
+    itemDisabled,
+    filter,
+    onChoose,
+    value,
+    empty,
+    status,
+    create,
+    inline,
+    autoFocus,
+  } = props;
   const id = useId();
+  const highlighted = useRef<Entry<Item> | undefined>(undefined);
   const picker = value !== undefined;
   const chosen = value !== null && value !== undefined;
   const valueLabel = chosen ? itemLabel(value) : '';
@@ -82,8 +105,31 @@ export function Combobox<Item>(props: ComboboxProps<Item>) {
     entries = createEntry ? [...flat, createEntry] : flat;
   }
 
+  const href = (entry: Entry<Item>) => (entry.kind === 'item' ? itemHref?.(entry.item) : undefined);
+
+  const choose = (entry: Entry<Item> & { kind: 'item' }) => {
+    onChoose(entry.item);
+    setQuery(picker ? entry.label : '');
+  };
+
   const renderEntry = (entry: Entry<Item>) => (
-    <BaseCombobox.Item key={`${entry.kind}:${entry.key}`} value={entry} className="ml-popup-item ml-combobox-item" data-kind={entry.kind}>
+    <BaseCombobox.Item
+      key={`${entry.kind}:${entry.key}`}
+      value={entry}
+      className="ml-popup-item ml-combobox-item"
+      data-kind={entry.kind}
+      disabled={entry.kind === 'item' && !!itemDisabled?.(entry.item)}
+      {...(href(entry) !== undefined && {
+          // Focus stays in the input, which takes the keys that move between items and choose one.
+          render: <a href={href(entry)} tabIndex={-1} />,
+          // Base UI leaves a link's clicks to the browser, so a plain one is chosen here.
+          onClick: (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || entry.kind !== 'item') return;
+            event.preventDefault();
+            choose(entry);
+          },
+        })}
+    >
       {entry.kind === 'create' ? (
         <>
           <PlusIcon />
@@ -97,6 +143,7 @@ export function Combobox<Item>(props: ComboboxProps<Item>) {
 
   const list = (
     <>
+      {status !== undefined && <BaseCombobox.Status className="ml-combobox-empty">{status}</BaseCombobox.Status>}
       <BaseCombobox.Empty className="ml-combobox-empty">{empty}</BaseCombobox.Empty>
       <BaseCombobox.List className="ml-combobox-list">
         {props.groups
@@ -122,6 +169,9 @@ export function Combobox<Item>(props: ComboboxProps<Item>) {
       onInputValueChange={(next) => setQuery(next)}
       value={chosen ? toEntry(value) : null}
       itemToStringLabel={(entry) => entry.label}
+      onItemHighlighted={(entry) => {
+        highlighted.current = entry;
+      }}
       isItemEqualToValue={(a, b) => a.kind === b.kind && a.key === b.key}
       onValueChange={(entry) => {
         if (!entry) return;
@@ -130,8 +180,7 @@ export function Combobox<Item>(props: ComboboxProps<Item>) {
           setQuery('');
           return;
         }
-        onChoose(entry.item);
-        setQuery(picker ? entry.label : '');
+        choose(entry);
       }}
     >
       <div className="ml-combobox" data-inline={inline || undefined}>
@@ -141,7 +190,19 @@ export function Combobox<Item>(props: ComboboxProps<Item>) {
         <div className="ml-combobox-field">
           {inline && <SearchIcon className="ml-combobox-search-icon" />}
           {/* Base UI hides the rest of the page from screen readers while the list is open, the label too. */}
-          <BaseCombobox.Input id={id} aria-labelledby={`${id}-label`} placeholder={placeholder} className="ml-combobox-input" autoFocus={autoFocus} />
+          <BaseCombobox.Input
+            id={id}
+            aria-labelledby={`${id}-label`}
+            placeholder={placeholder}
+            className="ml-combobox-input"
+            autoFocus={autoFocus}
+            onKeyDown={(event) => {
+              const url = highlighted.current && href(highlighted.current);
+              if (event.key !== 'Enter' || !withShortcutKey(event.nativeEvent) || url === undefined) return;
+              event.preventDefault();
+              window.open(url, '_blank', 'noopener');
+            }}
+          />
         </div>
         {inline ? (
           <div className="ml-combobox-inline-list">{list}</div>

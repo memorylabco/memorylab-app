@@ -30,7 +30,7 @@ function appStorage(): AgentStorage {
 export function startStudyAi(userId: string, send: ApiFetch) {
   const ai = aiClient(send);
   const storage = appStorage();
-  const agent = createStudyAgent({ storage, userId: () => userId, ai }, { drafting: true });
+  const agent = createStudyAgent({ storage, userId: () => userId, ai, api: send }, { drafting: true });
   return {
     agent,
     /** Names a new thread after its first message. */

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { emptyCheckpoint } from '@langchain/langgraph-checkpoint';
-import { createDocument, getDocument, storePull, syncContent } from '@memorylab/storage';
+import { createDocument, getDocument, saveConnection, storePull, syncContent } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest } from '@memorylab/storage/test/contentServer';
 import { describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,7 @@ import {
   db,
   invoke,
   newUser,
+  related as fakeRelated,
   reply,
   seed,
   seedDeck,
@@ -427,69 +428,180 @@ describe('a run stopped before its first token', () => {
 describe('find_related_notes', () => {
   const related = (anchorIds: string[], relationTypes?: string[]) =>
     invoke('find_related_notes', { anchorIds, ...(relationTypes ? { relationTypes } : {}) });
+  const connect = (fields: Parameters<typeof saveConnection>[2]) => saveConnection(db, userId!, fields);
 
-  it('says so without asking the model when no anchor is the user’s note', async () => {
+  it('says so without asking the server when no anchor is the user’s note', async () => {
     seedNote({ title: 'Other' });
     const theirs = seedNoteOfAnotherUser();
 
     expect(await related(['missing-id', theirs])).toBe('No related notes found.');
+    expect(fakeRelated.sent).toEqual([]);
     expect(ai.sent).toEqual([]);
   });
 
-  it('says so without asking the model when there is nothing else to relate to', async () => {
-    const anchor = seedNote({ title: 'Caliente', content: 'Hot.' });
+  it('returns the notes connected to the anchor, each explained by its connection, without asking the model', async () => {
+    const krebs = seedNote({ title: 'Krebs cycle', content: 'Acetyl-CoA joins oxaloacetate.' });
+    const respiration = seedNote({ title: 'Cellular respiration' });
+    const glycolysis = seedNote({ title: 'Glycolysis' });
+    const reason = 'The Krebs cycle is the second stage of cellular respiration.';
+    connect({ fromNoteId: krebs, toNoteId: respiration, relation: 'partOf', reason, madeBy: 'ai', confidence: 0.9 });
+    connect({ fromNoteId: glycolysis, toNoteId: krebs, relation: 'prerequisite' });
+
+    const { matches } = JSON.parse(await related([krebs]));
+
+    expect(matches).toEqual([
+      {
+        id: respiration,
+        title: 'Cellular respiration',
+        source: 'connection',
+        relationType: 'partOf',
+        explanation: `Krebs cycle is part of Cellular respiration. ${reason}`,
+      },
+      { id: glycolysis, title: 'Glycolysis', source: 'connection', relationType: 'prerequisite', explanation: 'Glycolysis is a prerequisite of Krebs cycle.' },
+    ]);
+    expect(ai.sent).toEqual([]);
+  });
+
+  it('returns a link a person made with no type or reason as a connection, saying only that the notes are connected', async () => {
+    const anchor = seedNote({ title: 'Caliente' });
+    const linked = seedNote({ title: 'Verano' });
+    connect({ fromNoteId: anchor, toNoteId: linked });
+
+    const { matches } = JSON.parse(await related([anchor]));
+
+    expect(matches).toEqual([{ id: linked, title: 'Verano', source: 'connection', explanation: 'Caliente is connected to Verano.' }]);
+  });
+
+  it('leaves out a connection no one has applied, and one to an archived note', async () => {
+    const anchor = seedNote({ title: 'Caliente' });
+    const archived = seedNote({ title: 'Archived', isArchived: true });
+    connect({ fromNoteId: anchor, toNoteId: seedNote({ title: 'Removed' }), relation: 'sameIdea', state: 'removed' });
+    connect({ fromNoteId: anchor, toNoteId: seedNote({ title: 'Proposed' }), relation: 'sameIdea', state: 'toCheck', madeBy: 'ai' });
+    connect({ fromNoteId: anchor, toNoteId: archived, relation: 'sameIdea' });
 
     expect(await related([anchor])).toBe('No related notes found.');
-    expect(ai.sent).toEqual([]);
   });
 
-  it('recalls by title, then reranks the recalled notes by content, and returns the explanation verbatim', async () => {
-    // The recall is offered the most recently changed notes first, so Templado, written last, is index 0.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(1_000);
-    const anchor = seedNote({ title: 'Caliente', content: 'Hot.' });
-    seedNote({ title: 'Frío', content: 'Cold.' });
-    seedNote({ title: 'Archived', isArchived: true });
-    vi.setSystemTime(2_000);
-    const templado = seedNote({ title: 'Templado', content: 'Mild or warm.' });
-    const explanation = 'Templado shares the same warmth-related meaning as caliente, just less intense.';
-    reply('/ai/completion', completionReply(JSON.stringify({ indices: [0] })));
-    reply('/ai/completion', completionReply(JSON.stringify({ matches: [{ index: 0, relationType: 'synonym', confidence: 0.8, explanation }] })));
+  it('adds the notes nearest in meaning that no connection lists, saying no connection explains them', async () => {
+    const anchor = seedNote({ title: 'Caliente', content: 'Hot, as in [[n9|Temperature]].' });
+    const frio = seedNote({ title: 'Frío' });
+    const templado = seedNote({ title: 'Templado' });
+    const archived = seedNote({ title: 'Archived', isArchived: true });
+    connect({ fromNoteId: anchor, toNoteId: frio, relation: 'contrastsWith' });
+    fakeRelated.nearest = () => [frio, archived, 'not-on-this-device', templado];
 
-    const result = JSON.parse(await related([anchor]));
+    const { matches } = JSON.parse(await related([anchor]));
 
-    expect(ai.sent.map((request) => request.body.preset)).toEqual(['relate-recall', 'relate-rerank']);
-    const recall = ai.sent[0]!.body.messages[0]!.content!;
-    expect(recall).toContain('Templado');
-    expect(recall).toContain('Frío');
-    expect(recall).not.toContain('Archived');
-    expect(ai.sent[1]!.body.messages[0]!.content).toContain('Mild or warm.');
-    expect(result.matches).toEqual([expect.objectContaining({ id: templado, relationType: 'synonym', explanation })]);
+    expect(matches.map((match: { id: string }) => match.id)).toEqual([frio, templado]);
+    expect(matches[1]).toEqual({
+      id: templado,
+      title: 'Templado',
+      source: 'meaning',
+      explanation: 'Close in meaning to Caliente, but no connection between them says how.',
+    });
+    expect(fakeRelated.sent).toEqual([{ title: 'Caliente', content: 'Hot, as in Temperature.', exclude: [anchor, frio] }]);
   });
 
-  it('mentions the filter when results were found but filtered out', async () => {
-    const anchor = seedNote({ title: 'Caliente', content: 'Hot.' });
-    seedNote({ title: 'Frío', content: 'Cold.' });
-    reply('/ai/completion', completionReply(JSON.stringify({ indices: [0] })));
-    reply('/ai/completion', completionReply(JSON.stringify({ matches: [{ index: 0, relationType: 'antonym', confidence: 0.9, explanation: 'Opposite.' }] })));
+  it('finds the connections of every anchor, among them, and the notes close in meaning to all of them together', async () => {
+    const a = seedNote({ title: 'Mitochondria', content: 'The powerhouse of the cell.' });
+    const b = seedNote({ title: 'ATP', content: 'The cell’s energy currency.' });
+    const c = seedNote({ title: 'Chloroplast' });
+    connect({ fromNoteId: a, toNoteId: b, relation: 'causes', reason: 'Mitochondria make ATP.' });
+    connect({ fromNoteId: c, toNoteId: b, relation: 'causes' });
+    fakeRelated.nearest = () => [c];
 
-    const result = await related([anchor], ['synonym']);
+    const { matches } = JSON.parse(await related([a, b]));
+
+    expect(matches).toEqual([
+      { id: b, title: 'ATP', source: 'connection', relationType: 'causes', explanation: 'Mitochondria causes ATP. Mitochondria make ATP.' },
+      { id: c, title: 'Chloroplast', source: 'connection', relationType: 'causes', explanation: 'Chloroplast causes ATP.' },
+    ]);
+    expect(fakeRelated.sent).toEqual([
+      { title: 'Mitochondria\nATP', content: 'The powerhouse of the cell.\n\nThe cell’s energy currency.', exclude: [a, b, c] },
+    ]);
+  });
+
+  it('keeps only the types asked for, and says how many others it left out', async () => {
+    const anchor = seedNote({ title: 'Caliente' });
+    const frio = seedNote({ title: 'Frío' });
+    connect({ fromNoteId: anchor, toNoteId: seedNote({ title: 'Ardiente' }), relation: 'sameIdea' });
+    connect({ fromNoteId: anchor, toNoteId: frio, relation: 'contrastsWith' });
+    fakeRelated.nearest = () => [seedNote({ title: 'Templado' })];
+
+    const { matches, filteredOut } = JSON.parse(await related([anchor], ['contrastsWith']));
+
+    expect(matches).toEqual([expect.objectContaining({ id: frio, relationType: 'contrastsWith' })]);
+    expect(filteredOut).toBe(2);
+  });
+
+  it('takes the word kinds the agent preset names, a synonym or translation being the same idea and an antonym a contrast', async () => {
+    const anchor = seedNote({ title: 'Caliente' });
+    const ardiente = seedNote({ title: 'Ardiente' });
+    const frio = seedNote({ title: 'Frío' });
+    connect({ fromNoteId: anchor, toNoteId: ardiente, relation: 'sameIdea' });
+    connect({ fromNoteId: anchor, toNoteId: frio, relation: 'contrastsWith' });
+    connect({ fromNoteId: anchor, toNoteId: seedNote({ title: 'Temperatura' }), relation: 'partOf' });
+
+    const ids = async (types: string[]) => JSON.parse(await related([anchor], types)).matches.map((match: { id: string }) => match.id);
+
+    expect(await ids(['synonym'])).toEqual([ardiente]);
+    expect(await ids(['translation'])).toEqual([ardiente]);
+    expect(await ids(['antonym'])).toEqual([frio]);
+    expect(await related([anchor], ['cognate'])).toContain('3 candidate(s) found but excluded by the type filter');
+  });
+
+  it('says a word kind was matched by a broader connection type, which is not evidence of that word relation', async () => {
+    const anchor = seedNote({ title: 'Mitosis' });
+    connect({ fromNoteId: anchor, toNoteId: seedNote({ title: 'Meiosis' }), relation: 'contrastsWith' });
+
+    const { notice } = JSON.parse(await related([anchor], ['antonym']));
+
+    expect(notice).toContain('antonym was matched as contrastsWith');
+    expect(notice).toMatch(/broader/);
+  });
+
+  it('mentions the filter when results were found but all filtered out', async () => {
+    const anchor = seedNote({ title: 'Caliente' });
+    connect({ fromNoteId: anchor, toNoteId: seedNote({ title: 'Frío' }), relation: 'contrastsWith' });
+
+    const result = await related([anchor], ['sameIdea']);
 
     expect(result).toContain('excluded by the type filter');
     expect(result).toContain('1 candidate');
   });
 
-  it('sends all anchors together, so a match must relate to all of them', async () => {
-    const a = seedNote({ title: 'Mitochondria', content: 'The powerhouse of the cell.' });
-    const b = seedNote({ title: 'Baroque Music', content: 'A style of European classical music.' });
-    seedNote({ title: 'Unrelated Note' });
-    reply('/ai/completion', completionReply(JSON.stringify({ indices: [] })));
+  it('still returns the connections while the server has finding by meaning off, and says only they were searched', async () => {
+    const anchor = seedNote({ title: 'Caliente' });
+    const frio = seedNote({ title: 'Frío' });
+    connect({ fromNoteId: anchor, toNoteId: frio, relation: 'contrastsWith' });
+    fakeRelated.status = 404;
 
-    expect(await related([a, b])).toBe('No related notes found.');
-    const recall = ai.sent[0]!.body.messages[0]!.content!;
-    expect(recall).toContain('Mitochondria');
-    expect(recall).toContain('Baroque Music');
-    expect(ai.sent).toHaveLength(1);
+    const result = JSON.parse(await related([anchor]));
+
+    expect(result.matches).toEqual([expect.objectContaining({ id: frio })]);
+    expect(result.notice).toMatch(/off/);
+  });
+
+  it('says only connections were searched when it finds none while finding by meaning is off', async () => {
+    const anchor = seedNote({ title: 'Caliente' });
+    fakeRelated.status = 404;
+
+    const result = await related([anchor]);
+
+    expect(result).toMatch(/^No related notes found\./);
+    expect(result).toMatch(/only .*connections/);
+  });
+
+  it('still returns the connections when finding by meaning fails', async () => {
+    const anchor = seedNote({ title: 'Caliente' });
+    const frio = seedNote({ title: 'Frío' });
+    connect({ fromNoteId: anchor, toNoteId: frio, relation: 'contrastsWith' });
+    fakeRelated.status = 500;
+
+    const result = JSON.parse(await related([anchor]));
+
+    expect(result.matches).toEqual([expect.objectContaining({ id: frio })]);
+    expect(result.notice).toMatch(/failed/);
   });
 });
 

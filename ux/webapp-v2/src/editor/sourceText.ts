@@ -11,7 +11,7 @@ const ESCAPE = /^\\([!-/:-@[-`{-~])/;
 
 const asText = (token: MarkdownToken, helpers: MarkdownParseHelpers) => helpers.createTextNode(token.raw ?? '');
 
-const CodeSpanAsText = Extension.create({
+export const CodeSpanAsText = Extension.create({
   name: 'codeSpanAsText',
   markdownTokenName: 'codespan',
   parseMarkdown: asText,
@@ -48,7 +48,6 @@ const HtmlBlockAsParagraph = Extension.create({
 });
 
 export const MarkupAsText = [
-  CodeSpanAsText,
   inlineAsText('tagAsText', TAG, '<'),
   inlineAsText('entityAsText', ENTITY, '&'),
   HtmlBlockAsParagraph,
