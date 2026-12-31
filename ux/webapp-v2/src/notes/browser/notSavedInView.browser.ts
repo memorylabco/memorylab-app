@@ -223,17 +223,41 @@ test('the tools stay where they are as the note saves and stops saving', async (
   expect(await row()).toEqual(saved);
 });
 
-test('going back up a note\'s details by the keyboard shows each control clear of the tools held at the top', async ({ tabs }) => {
+const clearOfTools = async (tab: AppTab, control: Locator) => {
+  await expect(control).toBeFocused();
+  const [held, box] = [(await tab.page.locator('.note-held').boundingBox())!, (await control.boundingBox())!];
+  expect(box.y).toBeGreaterThanOrEqual(held.y + held.height);
+  await expect(control).toBeInViewport();
+};
+
+test('Shift+Tab from the text shows the title it goes to, clear of the tools held at the top', async ({ tabs }) => {
   const tab = await tabs.openApp('/notes/long');
   await tab.holds();
   await kinds[0]!.seed(tab, 80);
-  await tab.page.setViewportSize({ width: 860, height: 400 });
-  const addTag = tab.page.getByRole('button', { name: 'Add tag' });
-  await tab.page.getByRole('button', { name: 'Add cloze' }).focus();
-  await tab.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await tab.page.setViewportSize({ width: 1257, height: 720 });
+  await tab.editor.getByText('Line 1', { exact: true }).click();
+  await expect.poll(() => tab.page.evaluate(() => getSelection()?.anchorNode?.textContent)).toBe('Line 1');
+  await tab.page.evaluate(() => window.scrollTo(0, 180));
 
-  await addTag.focus();
+  await tab.page.keyboard.press('Shift+Tab');
 
-  const tools = (await tab.page.getByRole('toolbar', { name: 'Formatting' }).boundingBox())!;
-  expect((await addTag.boundingBox())!.y).toBeGreaterThanOrEqual(tools.y + tools.height);
+  await clearOfTools(tab, tab.title);
 });
+
+for (const stopped of [false, true]) {
+  test(`Shift+Tab up a note's details shows each control clear of the tools${stopped ? ' and of what says it is not saved' : ''}`, async ({ tabs }) => {
+    const { b, stop } = await openTwo(tabs, kinds[0]!, 80, { width: 860, height: 600 });
+    await b.editor.getByText('Line 80').click();
+    if (stopped) {
+      await stop();
+      await expect(b.page.getByRole('button', { name: 'Keep my version' })).toBeVisible();
+    }
+    await b.page.getByRole('button', { name: 'Add cloze' }).focus();
+    await b.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+    for (const name of ['Add flashcard', 'Connect a note', 'Add tag', /^Deck: /]) {
+      await b.page.keyboard.press('Shift+Tab');
+      await clearOfTools(b, b.page.getByRole('button', { name }));
+    }
+  });
+}
