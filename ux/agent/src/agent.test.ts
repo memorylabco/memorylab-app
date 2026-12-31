@@ -401,7 +401,7 @@ describe('a question left without an answer', () => {
     fail();
     const attachments = [{ type: 'mention' as const, id: 'n1', title: 'VMs', contentType: 'note' as const, content: 'Compute.' }];
     await expect(agent.sendMessage('What is this?', threadId, { attachments })).rejects.toThrow();
-    expect(await agent.unanswered(threadId)).toEqual({ canRetry: true });
+    expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: true });
     reply(STREAM, streamReply({ content: 'A virtual machine.' }));
 
     expect(await agent.retry(threadId)).toBe('A virtual machine.');
@@ -425,15 +425,33 @@ describe('a question left without an answer', () => {
     expect(ai.sent[2]!.body.messages.filter((message) => message.role === 'tool')).toHaveLength(1);
   });
 
+  it('is asked again only while the thread is still at it, not at a later question', async () => {
+    const threadId = await startThread();
+    fail();
+    await expect(agent.sendMessage('First?', threadId)).rejects.toThrow();
+    const first = (await agent.unanswered(threadId))!;
+    reply(STREAM, streamReply({ content: 'One.' }));
+    await agent.retry(threadId, { at: first.at });
+    fail();
+    await expect(agent.sendMessage('Second?', threadId)).rejects.toThrow();
+    const sent = ai.sent.length;
+
+    expect(await agent.retry(threadId, { at: first.at })).toBe('');
+
+    expect(ai.sent).toHaveLength(sent);
+    reply(STREAM, streamReply({ content: 'Two.' }));
+    expect(await agent.retry(threadId, { at: (await agent.unanswered(threadId))!.at })).toBe('Two.');
+  });
+
   it('is one whose reply came back empty, on the first try and when asked again', async () => {
     const threadId = await startThread();
     reply(STREAM, streamReply({ content: '' }));
     await expect(agent.sendMessage('What are VMs?', threadId)).rejects.toThrow('Agent failed to generate a response');
     expect((await agent.threadHistory(threadId)).map((message) => message.role)).toEqual(['user']);
-    expect(await agent.unanswered(threadId)).toEqual({ canRetry: true });
+    expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: true });
     reply(STREAM, streamReply({ content: ' \n' }));
     await expect(agent.retry(threadId)).rejects.toThrow('Agent failed to generate a response');
-    expect(await agent.unanswered(threadId)).toEqual({ canRetry: true });
+    expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: true });
     reply(STREAM, streamReply({ content: 'Compute.' }));
 
     expect(await agent.retry(threadId)).toBe('Compute.');
@@ -478,7 +496,7 @@ describe('a question left without an answer', () => {
     const spindles = async () => (await storage.read('allNotes', userId!)).filter((note) => note.title === 'Spindles');
     expect(await spindles()).toHaveLength(1);
 
-    expect(await agent.unanswered(threadId)).toEqual({ canRetry: false });
+    expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: false });
     await agent.retry(threadId);
 
     expect(await spindles()).toHaveLength(1);

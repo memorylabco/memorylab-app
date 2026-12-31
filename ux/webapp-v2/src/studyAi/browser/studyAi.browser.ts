@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, test } from '../../storage/browser/fixtures';
+import { expect, test, type Tabs } from '../../storage/browser/fixtures';
 import { fakeAiRoute } from './fakeAiRoute';
 
 const TOKEN = 'browser-token';
@@ -208,9 +208,8 @@ test('a question cut off by a reload can be asked again, and not while another t
   expect(ai.stream()[1]!.body.messages).toEqual(ai.stream()[0]!.body.messages);
 });
 
-test('Try again pressed in two tabs asks the question once, and both show the answer', async ({ api, context, tabs }) => {
-  api.accept(TOKEN);
-  const ai = await fakeAiRoute(context, TOKEN);
+/** A question that failed, open in two tabs. */
+async function failedInTwoTabs(tabs: Tabs) {
   const open = async () => {
     const tab = await tabs.openApp('/', { token: TOKEN });
     await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
@@ -227,6 +226,13 @@ test('Try again pressed in two tabs asks the question once, and both show the an
   await second.panel.getByRole('button', { name: 'New thread', exact: true }).click();
   await second.tab.page.getByRole('menuitem', { name: /Why do cristae/ }).click();
   await expect(second.again).toBeVisible();
+  return { first, second };
+}
+
+test('Try again pressed in two tabs asks the question once, and both show the answer', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const { first, second } = await failedInTwoTabs(tabs);
 
   const answer = ai.replyLater('More room.');
   await first.again.click();
@@ -242,4 +248,24 @@ test('Try again pressed in two tabs asks the question once, and both show the an
   await expect(second.panel).toContainText('More room.');
   await expect(second.panel.getByRole('button', { name: 'Send' })).toBeVisible();
   expect(ai.stream()).toHaveLength(2);
+});
+
+test('Try again under a question another tab has moved on from asks nothing, and shows the thread as it is now', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const { first, second } = await failedInTwoTabs(tabs);
+  ai.reply('More room.');
+  await first.again.click();
+  await expect(first.panel).toContainText('More room.');
+  await first.panel.getByRole('textbox', { name: 'Ask Study AI' }).fill('And the matrix?');
+  await first.panel.getByRole('button', { name: 'Send' }).click();
+  await expect(first.again).toBeVisible();
+  expect(ai.stream()).toHaveLength(3);
+
+  await second.again.click();
+
+  await expect(second.panel).toContainText('And the matrix?');
+  await expect(second.panel).toContainText('More room.');
+  await expect(second.again).toBeVisible();
+  expect(ai.stream()).toHaveLength(3);
 });
