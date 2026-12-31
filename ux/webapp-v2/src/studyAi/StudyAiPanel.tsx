@@ -18,6 +18,9 @@ import { useMainSelection } from './useMainSelection';
 import { selectedIn, useStudyAi, type Explaining, type Level, type StudyAi } from './useStudyAi';
 import './StudyAi.css';
 
+// Less than the gap between messages, so none of the one before shows.
+const ABOVE_QUESTION = 12;
+
 const LEVELS: Level[] = ['Simpler', 'Standard', 'Deeper'];
 
 function ChatIcon({ size = 16 }: { size?: number }) {
@@ -397,8 +400,21 @@ export function StudyAiPanel({
   useEffect(() => {
     if (ai.busy) following.current = true;
   }, [ai.busy]);
+  const asked = useRef<HTMLDivElement>(null);
+  const placed = useRef<InterruptPayload | null>(null);
   useLayoutEffect(() => {
-    if (following.current && body.current) body.current.scrollTop = body.current.scrollHeight;
+    const element = body.current;
+    if (!element) return;
+    if (!ai.question || !asked.current) {
+      placed.current = null;
+      if (following.current) element.scrollTop = element.scrollHeight;
+      return;
+    }
+    // A question longer than the panel opens at its start, and stays put as the user reads down it.
+    if (placed.current === ai.question) return;
+    // The run's steps above it go as the run ends, which moves it.
+    if (!ai.busy) placed.current = ai.question;
+    element.scrollTop += asked.current.getBoundingClientRect().top - element.getBoundingClientRect().top - ABOVE_QUESTION;
   });
 
   return (
@@ -458,7 +474,11 @@ export function StudyAiPanel({
                   : undefined,
               }}
             />
-            {ai.question && <Question question={ai.question} disabled={ai.busy || !online} onAnswer={(value) => ai.answer(value)} />}
+            {ai.question && (
+              <div ref={asked} className="study-ai-asked">
+                <Question question={ai.question} disabled={ai.busy || !online} onAnswer={(value) => ai.answer(value)} />
+              </div>
+            )}
             {!online && (
               <div className="study-ai-offline-note">
                 <h2>Study AI needs a connection</h2>

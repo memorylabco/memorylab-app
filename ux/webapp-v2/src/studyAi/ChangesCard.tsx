@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 
 import { Button } from '../components/Button';
 import { CheckIcon } from '../components/icons';
+import { ChangeBody } from './ChangeBody';
 import { changeLines, changeText, type ChangeIcon } from './changeLines';
 import type { UndoState } from './useStudyAi';
 
@@ -31,9 +32,10 @@ function Icon({ icon }: { icon: ChangeIcon }) {
   );
 }
 
-function Line({ action }: { action: OperationAction }) {
+function Line({ action, withNotes = true }: { action: OperationAction; withNotes?: boolean }) {
   const line = changeLines[action.type]?.(action);
   if (!line) return <span>{action.label}</span>;
+  const detail = withNotes || !action.payload?.list ? line.detail : undefined;
   return (
     <span className="study-ai-change-text">
       <span>
@@ -41,7 +43,7 @@ function Line({ action }: { action: OperationAction }) {
         <strong>{line.name}</strong>
         {line.tail}
       </span>
-      {line.detail && <span className="study-ai-change-detail">{line.detail}</span>}
+      {detail && <span className="study-ai-change-detail">{detail}</span>}
     </span>
   );
 }
@@ -56,6 +58,58 @@ function Change({ action }: { action: OperationAction }) {
 }
 
 type Draft = { title: string; content: string };
+
+const proposed = ({ payload = {} }: OperationAction): Draft => ({
+  title: String(payload.title ?? payload.noteTitle ?? ''),
+  content: String(payload.content ?? ''),
+});
+
+const editable = ({ type, payload = {} }: OperationAction) => ({
+  title: type === 'create_note' || (type === 'update_note' && (payload.title !== undefined || payload.content !== undefined)),
+  content: type === 'create_note' || (type === 'update_note' && payload.content !== undefined),
+});
+
+/** The change with the user's edits, which leave a note's title alone unless the change or the user renames it. */
+function edited(action: OperationAction, draft: Draft | undefined): OperationAction {
+  if (!draft) return action;
+  if (action.type === 'create_note') return { ...action, label: draft.title, payload: { ...action.payload, ...draft } };
+  const renames = action.payload?.title !== undefined || draft.title !== proposed(action).title;
+  return {
+    ...action,
+    payload: {
+      ...action.payload,
+      ...(renames ? { title: draft.title } : {}),
+      ...(editable(action).content ? { content: draft.content } : {}),
+    },
+  };
+}
+
+// About as many lines as the text takes in the card, within reason.
+const rowsFor = (content: string) => Math.min(14, Math.max(4, content.split('\n').reduce((rows, line) => rows + 1 + Math.floor(line.length / 42), 0)));
+
+function Fields({ action, draft, disabled, onChange }: { action: OperationAction; draft: Draft; disabled: boolean; onChange: (draft: Draft) => void }) {
+  return (
+    <span className="study-ai-change-edit">
+      <input
+        aria-label="Title"
+        className="study-ai-answer"
+        value={draft.title}
+        disabled={disabled}
+        onChange={(event) => onChange({ ...draft, title: event.target.value })}
+      />
+      {editable(action).content && (
+        <textarea
+          aria-label="Text"
+          className="study-ai-answer study-ai-change-content"
+          rows={rowsFor(proposed(action).content)}
+          value={draft.content}
+          disabled={disabled}
+          onChange={(event) => onChange({ ...draft, content: event.target.value })}
+        />
+      )}
+    </span>
+  );
+}
 
 /** The changes the agent proposed in one turn, to apply, edit or cancel together. */
 export function ProposedChanges({ review, disabled, onAnswer }: { review: Review; disabled: boolean; onAnswer: (value: OperationDecision) => void }) {
@@ -72,10 +126,7 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
   const decide = (apply: boolean): OperationDecision[] =>
     plans.map((plan, i) => {
       if (!apply || !ticked[i]) return { approvedActions: [] };
-      const draft = drafts[i];
-      const [action] = plan.actions;
-      if (!draft || !action) return { approvedActions: plan.actions };
-      return { approvedActions: [{ ...action, label: draft.title, payload: { ...action.payload, ...draft } }] };
+      return { approvedActions: plan.actions.map((action) => edited(action, drafts[i])) };
     });
   const send = (apply: boolean) => {
     if (off) return;
@@ -95,38 +146,31 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
           {plans.map((plan, i) => {
             const action = plan.actions[0];
             if (!action) return null;
-            const draft = drafts[i] ?? { title: String(action.payload?.title ?? ''), content: String(action.payload?.content ?? '') };
-            if (!editing) return <Change key={i} action={action} />;
+            const fields = editing && ticked[i] && editable(action).title;
             return (
-              <li key={i} className="study-ai-change" data-off={!ticked[i] || undefined}>
-                <input
-                  type="checkbox"
-                  className="study-ai-change-tick"
-                  aria-label={changeText(action)}
-                  checked={ticked[i]}
-                  disabled={off}
-                  onChange={(event) => setTicked((before) => before.map((value, j) => (j === i ? event.target.checked : value)))}
-                />
-                {action.type === 'create_note' && ticked[i] ? (
-                  <span className="study-ai-change-edit">
-                    <input
-                      aria-label="Title"
-                      className="study-ai-answer"
-                      value={draft.title}
-                      disabled={off}
-                      onChange={(event) => setDrafts((before) => ({ ...before, [i]: { ...draft, title: event.target.value } }))}
-                    />
-                    <textarea
-                      aria-label="Text"
-                      className="study-ai-answer study-ai-change-content"
-                      rows={4}
-                      value={draft.content}
-                      disabled={off}
-                      onChange={(event) => setDrafts((before) => ({ ...before, [i]: { ...draft, content: event.target.value } }))}
-                    />
-                  </span>
+              <li key={i} className="study-ai-change study-ai-change-review" data-off={!ticked[i] || undefined}>
+                {editing ? (
+                  <input
+                    type="checkbox"
+                    className="study-ai-change-tick"
+                    aria-label={changeText(action)}
+                    checked={ticked[i]}
+                    disabled={off}
+                    onChange={(event) => setTicked((before) => before.map((value, j) => (j === i ? event.target.checked : value)))}
+                  />
                 ) : (
-                  <Line action={action} />
+                  <Icon icon={changeLines[action.type]?.(action).icon ?? 'edit'} />
+                )}
+                <Line action={edited(action, drafts[i])} withNotes={false} />
+                {fields ? (
+                  <Fields
+                    action={action}
+                    draft={drafts[i] ?? proposed(action)}
+                    disabled={off}
+                    onChange={(draft) => setDrafts((before) => ({ ...before, [i]: draft }))}
+                  />
+                ) : (
+                  ticked[i] && <ChangeBody action={action} />
                 )}
               </li>
             );
