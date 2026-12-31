@@ -190,12 +190,17 @@ export function createStudyAgent(
       for (const call of calls) {
         const tool = tools.find((candidate) => candidate.name === call.name);
         if (!WRITE_TOOLS.has(call.name) || !tool) continue;
-        const refusal = (await tool.refusal(call.args)) ?? (call.name === 'update_note' ? await losesUnread(staged, messages, call.args) : undefined);
+        const refusal = await tool.refusal(call.args);
         if (refusal !== undefined) {
           review.settled[call.id!] = `Tool error: ${refusal}`;
           continue;
         }
         const plan = await operationPlan(staged, context, call.name, call.args);
+        const unread = losesUnread(messages, plan);
+        if (unread !== undefined) {
+          review.settled[call.id!] = `Tool error: ${unread}`;
+          continue;
+        }
         const args = argsShown(call.name, call.args, plan);
         const before = staging.size();
         // The user is shown that it changes nothing, so it must not come to change something by the time they approve it.

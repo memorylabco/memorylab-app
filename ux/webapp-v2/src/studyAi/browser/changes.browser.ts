@@ -172,27 +172,28 @@ test('asked to add to a long note, Study AI puts the whole note to the user, and
   const ai = await fakeAiRoute(context, TOKEN);
   const tab = await tabs.openApp('/', { token: TOKEN });
   await tab.holds();
-  const start = 'The Krebs cycle runs in the matrix of the mitochondrion. '.repeat(12);
+  // Longer than the model can write out in one answer.
+  const start = 'The Krebs cycle runs in the matrix of the mitochondrion. '.repeat(500);
   const whole = `${start}Its acids start with citrate and end with oxaloacetate.`;
-  const added = ' Hans Krebs described it in 1937.';
+  const added = 'Hans Krebs described it in 1937.';
   await tab.write('createNote', 'alice', 'krebs', { title: 'Krebs cycle', content: whole, tags: [], topicId: null, isArchived: false });
   await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
   ai.callTools([call('call_1', 'search_notes', { query: 'Krebs cycle' })]);
-  ai.callTools([call('call_2', 'update_note', { id: 'krebs', content: `${start.slice(0, 500)}${added}` })]);
-  ai.callTools([call('call_3', 'get_notes_by_id', { noteId: 'krebs' })]);
-  ai.callTools([call('call_4', 'update_note', { id: 'krebs', content: `${whole}${added}` })]);
+  ai.callTools([call('call_2', 'update_note', { id: 'krebs', content: `${start.slice(0, 500)} ${added}` })]);
+  ai.callTools([call('call_3', 'update_note', { id: 'krebs', add: { text: added } })]);
   await ask(tab.page, 'Add to my note on the Krebs cycle that Hans Krebs described it in 1937');
   const review = card(tab.page, '1 change to review');
 
-  await expect(review.getByRole('insertion')).toHaveText(added.trim());
+  await expect(review.getByRole('insertion')).toHaveText(added);
   await expect(review.getByRole('deletion')).toHaveCount(0);
   await expect(review).not.toContainText('removing');
   ai.reply('Added.');
   await review.getByRole('button', { name: 'Apply 1 change' }).click();
   await expect(panel(tab.page)).toContainText('Added.');
-  expect((await tab.read('getDocument', 'alice', 'krebs'))?.content).toBe(`${whole}${added}`);
+  expect((await tab.read('getDocument', 'alice', 'krebs'))?.content).toBe(`${whole} ${added}`);
 
-  ai.callTools([call('call_5', 'update_note', { id: 'krebs', content: `${start.trim()}${added}` })]);
+  ai.callTools([call('call_4', 'get_notes_by_id', { noteId: 'krebs' })]);
+  ai.callTools([call('call_5', 'update_note', { id: 'krebs', content: `${start}${added}` })]);
   await ask(tab.page, 'Tidy it up');
 
   await expect(card(tab.page, '1 change to review')).toContainText('Change its text, removing 9 words');

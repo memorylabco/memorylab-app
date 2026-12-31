@@ -2,7 +2,7 @@ import type { ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from './context';
 import { ownDocument } from './context';
-import { deckTitled, fieldsChanged, linksChecked, tagsChanged, type NoteChange } from './tools/effects';
+import { deckTitled, fieldsChanged, linksChecked, newContent, tagsChanged, type NoteChange } from './tools/effects';
 import type { OperationPlan } from './types';
 
 // The review names at most this many notes, and counts the rest.
@@ -98,7 +98,8 @@ export async function operationPlan(
         payload.title = args.title;
         before.title = currentTitle ?? '';
       }
-      const content = args.content === undefined ? undefined : (await linksChecked(context, args.content as string, note?.content)).content;
+      const given = newContent(note, args);
+      const content = given === undefined ? undefined : (await linksChecked(context, given, note?.content)).content;
       if (content !== undefined && content !== note?.content) {
         payload.content = content;
         if (now?.content) before.content = now.content;

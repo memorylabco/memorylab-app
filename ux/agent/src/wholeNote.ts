@@ -3,7 +3,6 @@ import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langcha
 import type { AgentContext } from './context';
 import { ownDocument } from './context';
 import { losesText } from './textEdits';
-import { linksChecked } from './tools/effects';
 import type { MessageAttachment, OperationPlan } from './types';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -35,19 +34,18 @@ function textsKnown(messages: BaseMessage[]): Set<string> {
 }
 
 /**
- * Why an update_note call can't be put to the user, if its new text loses some of a note that the thread never gave the
- * model whole, as it is now. The model can't have meant to change what it hasn't read.
+ * Why a change of a note's text can't be put to the user, if it loses some of a note that the thread never gave the
+ * model whole, as the review would show it. The model can't have meant to change what it hasn't read.
  */
-export async function losesUnread(context: AgentContext, messages: BaseMessage[], args: Record<string, unknown>): Promise<string | undefined> {
-  if (typeof args.content !== 'string') return undefined;
-  const note = await ownDocument(context, String(args.id), 'note');
-  const before = text(note?.content);
-  if (!before.trim() || textsKnown(messages).has(before)) return undefined;
-  const { content } = await linksChecked(context, args.content, before);
-  if (!losesText(before, content)) return undefined;
+export function losesUnread(messages: BaseMessage[], plan: OperationPlan): string | undefined {
+  const [action] = plan.actions;
+  if (action?.type !== 'update_note' || action.payload?.content === undefined) return undefined;
+  const before = text(action.before?.content);
+  if (!losesText(before, text(action.payload.content)) || textsKnown(messages).has(before)) return undefined;
+  const id = text(action.payload.id);
   return (
     "Nothing was put to the user: this new text leaves out some of the note, and you haven't read the whole note as it is now. " +
-    `Call get_notes_by_id with noteId="${String(args.id)}", then call update_note with its whole text and only the change the user asked for.`
+    `To add to it, call update_note with add. For any other change, call get_notes_by_id with noteId="${id}", then update_note with its whole text and only the change the user asked for.`
   );
 }
 
