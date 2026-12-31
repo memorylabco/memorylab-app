@@ -118,8 +118,12 @@ test('a result waits for the reply that opened its quiz, and both are kept', asy
   expect(screen.getByText('Your quiz is open.')).toBeVisible();
 });
 
-test('“Quiz me on this” quizzes the note Study AI was opened from, with what isn’t saved in it', async () => {
-  quizzes({});
+// The model names the open note as its instructions say to, or nothing.
+test.each([
+  ['named by the model', { notes: [{ id: 'n-osmosis', title: 'Osmosis', content: 'Water crosses a membrane towards salt.' }] }, 'Biology'],
+  ['not named', {}, 'Osmosis'],
+])('“Quiz me on this” quizzes the note Study AI was opened from, %s, with what isn’t saved in it', async (_, args, title) => {
+  quizzes(args);
   await renderRouter('./src/app', { initialUrl: '/note/n-osmosis' });
   await editorPage();
   jest.useRealTimers();
@@ -128,7 +132,7 @@ test('“Quiz me on this” quizzes the note Study AI was opened from, with what
 
   await ask('Quiz me on this');
 
-  expect(await screen.findByRole('header', { name: 'Osmosis · from 1 note' })).toBeVisible();
+  expect(await screen.findByRole('header', { name: `${title} · from 1 note` })).toBeVisible();
   await waitFor(() => expect(asked).toHaveLength(1));
   expect(asked[0]).toMatchObject({ count: 3, material: [{ id: 'n-osmosis', content: 'Water crosses a membrane towards salt.' }] });
 });
