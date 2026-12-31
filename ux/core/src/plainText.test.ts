@@ -148,6 +148,7 @@ describe('tables', () => {
     ['a table in a list item', '- Wars\n\n  | War | Years |\n  | --- | --- |\n  | First | 264 |', 'Wars\nWar Years\nFirst 264'],
     ['empty cells', '|  | Years |\n| --- | --- |\n| First |  |', 'Years\nFirst'],
     ['a link to a note', '| War | Note |\n| --- | --- |\n| First | [[n2\\|Rome]] |', 'War Note\nFirst Rome'],
+    ['a link to a note whose bar has no backslash', '| War | Note |\n| --- | --- |\n| First | [[n2|Rome]] |', 'War Note\nFirst Rome'],
     ['a bar in a cell', '| Or | And |\n| --- | --- |\n| a \\| b | c |', 'Or And\na | b c'],
     ['a formula with bars in a cell', '| Size | Of |\n| --- | --- |\n| $|x|$ | x |', 'Size Of\n|x| x'],
   ])('%s reads as its cells\u2019 text', (_what, markdown, text) => {
@@ -194,6 +195,7 @@ describe('formulas', () => {
 describe('a table or a formula cut short', () => {
   it.each([
     ['in a link to a note', '| War | Note |\n| --- | --- |\n| First | [[n2\\|Krebs cyc', 'War Note\nFirst Krebs cyc'],
+    ['in one whose bar has no backslash', '| War | Note |\n| --- | --- |\n| First | [[n2|Krebs cyc', 'War Note\nFirst Krebs cyc'],
     ['in the id of one', '| War | Note |\n| --- | --- |\n| First | [[dcde84b4-dc', 'War Note\nFirst'],
     ['in the row of dashes', '| War | Note |\n| --- | -', 'War Note'],
     ['in a formula', 'So $E = mc^', 'So E = mc^'],
@@ -203,3 +205,16 @@ describe('a table or a formula cut short', () => {
     expect(plainText(markdown, { cut: true })).toBe(text);
   });
 });
+
+test.each([
+  ['prices', '- $5\n'],
+  ['two dollar signs never closed', '- a $$ b\n'],
+  ['brackets never closed', '- a \\( b\n'],
+  ['bars over dashes', 'a | b - c\n'],
+  ['tables', '| a |\n| --- |\n- x\n'],
+])('a long list of %s is read as fast as its size allows', (_what, line) => {
+  const started = performance.now();
+  plainText(line.repeat(10_000));
+  // Read again from each line, it would take minutes.
+  expect(performance.now() - started).toBeLessThan(2000);
+}, 20_000);
