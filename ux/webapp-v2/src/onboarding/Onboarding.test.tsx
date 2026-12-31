@@ -568,3 +568,35 @@ test('counts a subject typed that is already picked once', async () => {
   await findApp();
   await waitFor(() => expect(sidebarDecks()).toEqual(['Biology']));
 });
+
+/** Continues on Autopilot, goes back, picks Copilot, and moves on with the browser's Forward. */
+async function moveForwardOnCopilot(browser: ReturnType<typeof newBrowser>, before = () => {}) {
+  const user = await openDecks(browser);
+  await user.click(button('Back'));
+  await heading(mode);
+  await user.click(screen.getByRole('radio', { name: 'Copilot' }));
+  before();
+  window.history.forward();
+  await heading(decks);
+  return user;
+}
+
+test('saves a mode changed on the way back when the browser’s Forward leaves its step', async () => {
+  const browser = newBrowser();
+
+  await moveForwardOnCopilot(browser);
+
+  await waitFor(() => expect(settings(browser.db, browser.ada)).toMatchObject({ aiMode: 'copilot' }));
+});
+
+test('says so when a mode left by Forward can’t be saved, and saves it before setup finishes', async () => {
+  const browser = newBrowser();
+  const user = await moveForwardOnCopilot(browser, () => browser.refuseNext('changeAiMode'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save your choice. Try again.');
+  expect(settings(browser.db, browser.ada)).toMatchObject({ aiMode: 'autopilot' });
+
+  await user.click(button('I’ll add decks later'));
+
+  await findApp();
+  expect(settings(browser.db, browser.ada)).toMatchObject({ aiMode: 'copilot', onboardingCompleted: true });
+});
