@@ -6,7 +6,7 @@ type Tool = { name: string; description: string; parameters: string };
 
 export type AiRequest = { path: string; body: { messages: Message[]; tools?: Tool[]; preset?: string } };
 
-type Reply = { kind: 'stream'; content: string[]; toolCalls?: ToolCall[] } | { kind: 'held'; release: Promise<void> };
+type Reply = { kind: 'stream'; content: string[]; toolCalls?: ToolCall[]; from?: Promise<void> } | { kind: 'held'; release: Promise<void> };
 
 const API = 'http://localhost:7072/api';
 const STREAM = '/ai/completion/stream';
@@ -54,6 +54,7 @@ export async function fakeAiRoute(context: BrowserContext, token: string) {
       await Promise.race([released, next.release]);
       return;
     }
+    await next.from;
     const unoffered = (next.toolCalls ?? []).filter((call) => !body.tools?.some((tool) => tool.name === call.name));
     if (unoffered.length) return route.fulfill({ status: 500, headers: cors, body: 'Tool not offered' });
     const events = [
@@ -72,6 +73,12 @@ export async function fakeAiRoute(context: BrowserContext, token: string) {
     },
     callTools(toolCalls: ToolCall[]) {
       queued.push({ kind: 'stream', content: [], toolCalls });
+    },
+    /** A reply that comes once the function returned is called. */
+    replyLater(content: string) {
+      let send!: () => void;
+      queued.push({ kind: 'stream', content: [content], from: new Promise((resolve) => (send = resolve)) });
+      return send;
     },
     /** A reply that never comes, as a model still generating; `drop()` cuts its connection. */
     hold() {

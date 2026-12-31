@@ -687,6 +687,30 @@ describe('a question left without an answer', () => {
     expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['before anything is written', undefined],
+    ['part-way', 'Cristae are'],
+  ])('can be asked again once back online, when the connection dropped %s', async (_, written) => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, generatingReply(written));
+    await ask(user, 'Why do cristae matter?');
+    await waitFor(() => expect(ai.sent.filter((request) => request.path === STREAM)).toHaveLength(1));
+    if (written) await within(panel()).findByText(written);
+    goOffline();
+    await within(panel()).findByRole('button', { name: 'Send' });
+    expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
+
+    goOnline();
+    ai.reply(STREAM, streamReply({ content: 'Cristae are folds.' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
+
+    expect(await within(panel()).findByText('Cristae are folds.')).toBeInTheDocument();
+    expect(within(panel()).queryByText('Cristae are')).not.toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+  });
+
   it('can be asked again only online, in a thread opened offline too', async () => {
     openApp('/');
     const user = userEvent.setup();
@@ -698,12 +722,12 @@ describe('a question left without an answer', () => {
     await user.click(within(panel()).getByRole('button', { name: 'Start a new thread' }));
     goOffline();
     await user.click(await within(panel()).findByRole('button', { name: /Cristae/ }));
-    const again = await within(panel()).findByRole('button', { name: 'Try again' });
-    expect(again).toBeDisabled();
+    await within(panel()).findByText('Why do cristae matter?', { selector: '.study-ai-user' });
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
 
     goOnline();
     ai.reply(STREAM, streamReply({ content: 'More room.' }));
-    await user.click(again);
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
 
     expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
   });

@@ -425,6 +425,22 @@ describe('a question left without an answer', () => {
     expect(ai.sent[2]!.body.messages.filter((message) => message.role === 'tool')).toHaveLength(1);
   });
 
+  it('is one whose reply came back empty, on the first try and when asked again', async () => {
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ content: '' }));
+    await expect(agent.sendMessage('What are VMs?', threadId)).rejects.toThrow('Agent failed to generate a response');
+    expect((await agent.threadHistory(threadId)).map((message) => message.role)).toEqual(['user']);
+    expect(await agent.unanswered(threadId)).toEqual({ canRetry: true });
+    reply(STREAM, streamReply({ content: ' \n' }));
+    await expect(agent.retry(threadId)).rejects.toThrow('Agent failed to generate a response');
+    expect(await agent.unanswered(threadId)).toEqual({ canRetry: true });
+    reply(STREAM, streamReply({ content: 'Compute.' }));
+
+    expect(await agent.retry(threadId)).toBe('Compute.');
+
+    expect(await users(threadId)).toHaveLength(1);
+  });
+
   it('is not one that was answered, or that waits for the user, and neither is asked again', async () => {
     const threadId = await startThread();
     reply(STREAM, streamReply({ content: 'Hello.' }));
