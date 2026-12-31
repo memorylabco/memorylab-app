@@ -5,22 +5,22 @@ import { expect, test, type Tabs } from '../../storage/browser/fixtures';
 const created = Date.parse('2026-01-01T09:00:00.000Z');
 const base = { userId: 'alice', createdAt: created, updatedAt: created, _deleted: false };
 
-// Three of the decks have a note due.
-const documents = Array.from({ length: 30 }, (_, i) => String(i + 1).padStart(2, '0')).flatMap((n, i) => [
+/** Thirty decks, the first `due` of them with a note due. */
+const documents = (due: number) => Array.from({ length: 30 }, (_, i) => String(i + 1).padStart(2, '0')).flatMap((n, i) => [
   { ...base, id: `d${n}`, contentType: 'deck', title: `Deck ${n}` },
-  ...(i < 3
+  ...(i < due
     ? [{ ...base, id: `n${n}`, contentType: 'note', title: `Note ${n}`, content: 'Text.', tags: [], topicId: `d${n}`, reviewData: { nextReviewDate: new Date(created).toISOString() } }]
     : []),
 ]);
 
-async function openPicker(tabs: Tabs, width: number, height: number) {
+async function openPicker(tabs: Tabs, width: number, height: number, due = 3) {
   const seeder = await tabs.openApp('/');
   await seeder.holds();
-  await seeder.write('storePull', 'alice', documents as never, { token: 'seeded' });
+  await seeder.write('storePull', 'alice', documents(due) as never, { token: 'seeded' });
   const tab = await tabs.openApp('/revision');
   await tab.page.setViewportSize({ width, height });
   const dialog = tab.page.getByRole('dialog', { name: 'Start revision' });
-  await expect(dialog.getByText('3 notes', { exact: true }).last()).toBeAttached();
+  await expect(dialog.getByText('Deck 30')).toBeAttached();
   return { ...tab, dialog, start: dialog.getByRole('button', { name: 'Start' }) };
 }
 
@@ -69,4 +69,20 @@ test('the keyboard scrolls to the decks with nothing due, and Enter still starts
   expect(await inSight(start)).toBe(true);
   await page.keyboard.press('Enter');
   await expect(page.getByText('1 of 3', { exact: true })).toBeVisible({ timeout: 15_000 });
+});
+
+test('the mouse can still scroll to Start where the window is too short for it under the decks', async ({ tabs }) => {
+  // More due than one session takes, which adds a line beside Start, in a window 800 by 500 zoomed to 200%.
+  const { page, dialog, start } = await openPicker(tabs, 400, 250, 30);
+  await expect(dialog.getByText('10 of 30 notes')).toBeAttached();
+  await expect.poll(() => dialog.evaluate((node) => node.getAnimations().length)).toBe(0);
+
+  await page.mouse.move(200, 225);
+  await page.mouse.wheel(0, 2000);
+  await page.mouse.move(200, 30);
+  await page.mouse.wheel(0, 2000);
+
+  await expect.poll(() => inSight(start)).toBe(true);
+  await start.click();
+  await expect(page.getByText('1 of 10', { exact: true })).toBeVisible({ timeout: 15_000 });
 });
