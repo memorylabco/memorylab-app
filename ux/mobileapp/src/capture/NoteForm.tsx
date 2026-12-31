@@ -62,6 +62,8 @@ type FormWriting = {
   card: CardWriting | null;
   deckChosen: boolean;
   settled: SettledFiling;
+  /** Whether the phone was offline at any point as it was written. */
+  wasOffline?: boolean;
   /** The fields the draft changes that were changed somewhere else too. */
   clashes: NoteField[];
   /** The same of the cards being written. */
@@ -151,7 +153,7 @@ export function NoteForm({
   // What the form last saved or opened with: a note synced while open changes `initial`, not what the form holds.
   const [saved, setSaved] = useState(opened.saved);
   const given = useRef<NoteDraft | null>(null);
-  const gate = useAiGate(suggestions);
+  const gate = useAiGate(suggestions, left?.wasOffline);
   const links = useLinkSuggestions(suggestions && gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
   const unlinked = links.filter((note) => !linked.some((link) => link.id === note.id));
@@ -181,6 +183,7 @@ export function NoteForm({
     card: cardWritten ? cardWriting : null,
     deckChosen,
     settled,
+    wasOffline: gate.wasOffline,
     clashes: opened.clashes,
     cardClashes,
   };

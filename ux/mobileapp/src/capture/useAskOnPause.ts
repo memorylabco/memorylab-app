@@ -7,17 +7,21 @@ export const PAUSE_MS = 2000;
 
 /**
  * Whether capture may send the note to the AI: online, and never offline since capture opened.
- * Once a note has been offline, it is never sent.
+ * Once a note has been offline, it is never sent, nor when capture opens again with it: `writtenOffline` says it was.
  */
-export function useAiGate(enabled: boolean) {
+export function useAiGate(enabled: boolean, writtenOffline = false) {
   const connectivity = useConnectivity();
-  const [wasOffline, setWasOffline] = useState(false);
+  const [wasOffline, setWasOffline] = useState(writtenOffline);
 
   useEffect(() => {
     if (enabled && connectivity === 'offline') setWasOffline(true);
   }, [enabled, connectivity]);
 
-  return { offline: enabled && connectivity === 'offline', allowed: enabled && !wasOffline && connectivity === 'online' };
+  return {
+    offline: enabled && connectivity === 'offline',
+    wasOffline,
+    allowed: enabled && !wasOffline && connectivity === 'online',
+  };
 }
 
 export type Ask<T> = (note: NoteText, signal: AbortSignal) => Promise<T>;
