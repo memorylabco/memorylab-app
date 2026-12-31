@@ -1,9 +1,10 @@
 import { createDocument, type Database } from '@memorylab/storage';
+import { Dimensions, StyleSheet } from 'react-native';
 import { content } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { user } from './test/fakes';
-import { fireEvent, renderRouter, screen, within } from './test/router';
+import { cleanup, fireEvent, renderRouter, screen, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
 let db: Database;
@@ -12,6 +13,10 @@ beforeEach(async () => {
   db = await openAppDatabase();
   db.delete(content).run();
   await signedIn();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 type Fields = { content?: string; flashcard?: Record<string, string>; cloze?: { text: string } };
@@ -29,6 +34,12 @@ async function reveal() {
 async function showNote(markdown: string) {
   await openCard({ content: markdown });
   await reveal();
+}
+
+const { get } = Dimensions;
+
+function setTextSize(fontScale: number) {
+  jest.spyOn(Dimensions, 'get').mockImplementation((dim) => (dim === 'window' ? { ...get(dim), fontScale } : get(dim)));
 }
 
 const formulas = () => screen.queryAllByRole('img').map((formula) => formula.props.accessibilityLabel as string);
@@ -116,6 +127,21 @@ test('a flashcard draws the formulas in its question, hint and answer', async ()
   await reveal();
 
   expect(formulas()).toEqual(['F', 'F = ma']);
+});
+
+test('at iOS’s largest text size, a formula grows as much as the words around it', async () => {
+  const largest = 3.571;
+  const formulaWidth = () => StyleSheet.flatten(screen.getByRole('img', { name: 'F' }).props.style).width;
+  setTextSize(1);
+  await openCard({ flashcard: { front: 'What is $F$?', back: 'Force' } }, 'flashcard');
+  const width = formulaWidth();
+  await cleanup();
+
+  setTextSize(largest);
+  await renderRouter('./src/app', { initialUrl: '/revision?note=n1&card=flashcard' });
+
+  const grown = Math.min(largest, screen.getByText(/^What is/).props.maxFontSizeMultiplier || Infinity);
+  expect(formulaWidth() / width).toBeCloseTo(grown);
 });
 
 test('a cloze keeps its blanks in a list, a table and formatting, and shows a formula as an answer', async () => {

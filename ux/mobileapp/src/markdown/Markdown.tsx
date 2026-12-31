@@ -1,6 +1,7 @@
 import { withoutBegun } from '@memorylab/core/formulas';
-import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { readCloze, readMarkdown, type Blanks, type Block } from './read';
 import { besideLine, Runs } from './Runs';

@@ -5,10 +5,11 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Text, useColorScheme, View } from 'react-native';
+import { useColorScheme, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
+import { Text } from '@/components/Text';
 import { useOnboardingCompleted } from '@/onboarding/useOnboardingCompleted';
 import { DailyReminders } from '@/reminders/dailyReminder';
 import { ReminderOfferProvider, useOfferedIn, useReminderOfferStore } from '@/reminders/reminderOffered';

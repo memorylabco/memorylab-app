@@ -1,12 +1,13 @@
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { chooseDictationLanguage, iosRecognisesOnDevice, languageName, useDictationLanguage } from '@/capture/dictationLanguage';
 import { goBack } from '@/components/goBack';
 import { BackIcon, CheckIcon } from '@/components/icons';
+import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 
 type Languages = { all: string[]; downloaded: Set<string> };

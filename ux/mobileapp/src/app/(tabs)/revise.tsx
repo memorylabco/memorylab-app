@@ -1,10 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { phoneTabBarHeight } from '@/components/TabBar';
+import { stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { firstNoteText } from '@/home/home';
 import { comingReminders, useDailyReminder, whenReminded } from '@/reminders/dailyReminder';
 import { comingUp, dueDecks, hasNotes, minutesFor, notes, revisionSettings, type DueDeck } from '@/revise/revision';
@@ -151,28 +153,31 @@ function DeckRow({
   colors: Colors;
   onPress: () => void;
 }) {
+  const large = useLargeText();
   return (
     <Pressable
       accessibilityRole="checkbox"
       accessibilityLabel={deck.title}
       accessibilityState={{ checked: on }}
       onPress={onPress}
-      style={[styles.row, !first && { borderTopWidth: 1, borderTopColor: colors.divider }]}
+      style={[styles.row, large && stacked, !first && { borderTopWidth: 1, borderTopColor: colors.divider }]}
     >
-      <View
-        style={[
-          styles.box,
-          on ? { backgroundColor: colors.accent } : { borderWidth: 2, borderColor: colors.radio },
-        ]}
-      >
-        {on && (
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.onAccent} strokeWidth={3}>
-            <Path d="M5 12l5 5 9-10" strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
-        )}
+      <View style={styles.marks}>
+        <View
+          style={[
+            styles.box,
+            on ? { backgroundColor: colors.accent } : { borderWidth: 2, borderColor: colors.radio },
+          ]}
+        >
+          {on && (
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.onAccent} strokeWidth={3}>
+              <Path d="M5 12l5 5 9-10" strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          )}
+        </View>
+        <View style={[styles.swatch, { backgroundColor: deck.color ?? colors.border }]} />
       </View>
-      <View style={[styles.swatch, { backgroundColor: deck.color ?? colors.border }]} />
-      <View style={styles.rowText}>
+      <View style={[styles.rowText, !large && styles.grow]}>
         <Text style={[styles.deckTitle, { color: colors.ink }]}>{deck.title}</Text>
         {deck.topic && <Text style={[styles.small, { color: colors.secondary }]}>{deck.topic}</Text>}
       </View>
@@ -319,8 +324,15 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 5,
   },
-  rowText: {
+  marks: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  grow: {
     flex: 1,
+  },
+  rowText: {
     gap: 2,
   },
   deckTitle: {
@@ -337,14 +349,17 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   start: {
-    height: 58,
+    minHeight: 58,
+    paddingVertical: 8,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 1,
     marginTop: 8,
+    paddingHorizontal: 12,
   },
   startText: {
+    textAlign: 'center',
     fontFamily: fonts.bodyBold,
     fontSize: 16,
   },
@@ -376,6 +391,7 @@ const styles = StyleSheet.create({
   },
   comingUpRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     paddingVertical: 10,
     paddingHorizontal: 16,

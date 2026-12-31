@@ -1,12 +1,13 @@
 import { pageTree, type PageNode } from '@memorylab/core';
 import { pageOutlines, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { placeOf } from '@/components/cardRow';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
+import { Text } from '@/components/Text';
 import { PageRow } from '@/pages/PageRow';
 import { ReadOnly } from '@/pages/ReadOnly';
 import { useContent } from '@/storage/useContent';

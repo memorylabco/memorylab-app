@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { deckColor, plainText, tagsFound, type ContentDocument } from '@memorylab/core';
 import { noteCounts, searchCards, searchDecks, searchNotes, type CardMatch, type Database } from '@memorylab/storage';
+import { barText, stacked, useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import { plural } from '@/decks/library';
 import { Swatch } from '@/decks/ui';
 import { cardRow, placeOf, type Place } from '@/components/cardRow';
@@ -152,7 +154,7 @@ export default function SearchScreen() {
           />
         </View>
         <Pressable accessibilityRole="button" onPress={() => goBack(router, '/')} style={styles.cancel}>
-          <Text style={[styles.cancelText, { color: colors.ink }]}>Cancel</Text>
+          <Text {...barText} style={[styles.cancelText, { color: colors.ink }]}>Cancel</Text>
         </Pressable>
       </View>
       <View style={styles.filters}>
@@ -202,7 +204,7 @@ const styles = StyleSheet.create({
   },
   field: {
     flex: 1,
-    height: 48,
+    minHeight: 48,
     borderRadius: 16,
     borderWidth: 2,
     flexDirection: 'row',
@@ -226,6 +228,7 @@ const styles = StyleSheet.create({
   },
   filters: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     paddingHorizontal: 20,
     paddingBottom: 14,
