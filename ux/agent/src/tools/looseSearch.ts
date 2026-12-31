@@ -8,7 +8,7 @@ const ASKING = new Set(
   (
     'a an and any about as at be been are is was were by can could did do does for from had has have how i if in into it its me my of on or ' +
     'should so some than that the their them then there these they this those to was we what when where which who whom whose why will with would you your ' +
-    'explain explains explained describe describes tell show find give list note notes work works worked working mean means happen happens'
+    'explain explains explained describe describes tell show find give list note notes work works mean means happen happens'
   ).split(' '),
 );
 
@@ -19,7 +19,7 @@ const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script
 // Long enough that what is left of a word still says which word it was.
 const SHORTEST = 4;
 
-/** The word without its English ending, so "spacing" finds "spaced" and "memories" finds "memory". */
+/** The word without its English ending, which "spacing" shares with "spaced", and "memories" with "memory". */
 function stem(word: string): string {
   const base = word.replace(/'s$/, '');
   for (const ending of ['ings', 'ing', 'ies', 'ed', 'es', 's', 'e', 'y']) {
@@ -28,17 +28,27 @@ function stem(word: string): string {
   return base;
 }
 
-function holds(text: string, start: string): boolean {
-  if (UNSPACED.test(start)) return text.includes(start);
-  for (let at = text.indexOf(start); at >= 0; at = text.indexOf(start, at + 1)) {
+/** Whether the text holds the word, at the start of one of its own, or another form of it. */
+function holds(text: string, word: string): boolean {
+  if (UNSPACED.test(word)) return text.includes(word);
+  const form = stem(word);
+  // Most notes hold no form of it, and a long text takes time to split.
+  if (!text.includes(form)) return false;
+  if (wordsIn(text).some((each) => stem(each) === form)) return true;
+  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
     if (at === 0 || !LETTER.test(text[at - 1]!)) return true;
   }
   return false;
 }
 
-/** The words of a query that say what it is about, without the punctuation around them, or all of them if none do. */
+/** The words of a text as search compares it, without the punctuation around them. */
+export const wordsIn = (text: string): string[] => [
+  ...new Set(text.split(/[^\p{L}\p{N}\p{M}'+#-]+/u).map((word) => word.replace(/^['+#-]+|['-]+$/g, '')).filter(Boolean)),
+];
+
+/** The words of a query that say what it is about, or all of them if none do. */
 export function subjectWords(query: string): string[] {
-  const words = [...new Set(searchText(query).split(/[^\p{L}\p{N}\p{M}'+#-]+/u).map((word) => word.replace(/^['+#-]+|['-]+$/g, '')).filter(Boolean))];
+  const words = wordsIn(searchText(query));
   const subject = words.filter((word) => !ASKING.has(word));
   return subject.length ? subject : words;
 }
@@ -48,11 +58,10 @@ export function subjectWords(query: string): string[] {
  * hold counts for more, and one in the title for more than one in the text.
  */
 export function holdingSome<T>(notes: T[], words: string[], searched: (note: T) => Searched): { note: T; holds: string[] }[] {
-  const stems = words.map((word) => ({ word, start: stem(word) }));
   const found = notes.flatMap((note) => {
     const { title, text } = searched(note);
-    const inTitle = stems.filter(({ start }) => holds(title, start)).map(({ word }) => word);
-    const held = stems.filter(({ word, start }) => inTitle.includes(word) || holds(text, start)).map(({ word }) => word);
+    const inTitle = words.filter((word) => holds(title, word));
+    const held = words.filter((word) => inTitle.includes(word) || holds(text, word));
     return held.length ? [{ note, holds: held, inTitle }] : [];
   });
   const weight = new Map(words.map((word) => [word, Math.log(1 + notes.length / Math.max(1, found.filter((each) => each.holds.includes(word)).length))]));

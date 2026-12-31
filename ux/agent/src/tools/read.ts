@@ -4,7 +4,7 @@ import type { AgentContext } from '../context';
 import { ownDocument } from '../context';
 import { pageContentText, pagePlainText, searchRank, searchTerms, searchText } from '@memorylab/core';
 import { boolean, defineTool, string, strings } from './define';
-import { holdingSome, subjectWords } from './looseSearch';
+import { holdingSome, subjectWords, wordsIn } from './looseSearch';
 
 const SEARCH_LIMIT = 5;
 
@@ -73,17 +73,16 @@ export function readTools(context: AgentContext) {
         : filtered;
       if (!terms.phrase) return ranked.length ? JSON.stringify(ranked.slice(0, limit).map(entry)) : 'No matching notes found.';
 
-      const found = new Set(ranked);
-      const words = subjectWords(query!);
-      const some = holdingSome(
-        filtered.filter((doc) => !found.has(doc)),
-        words,
-        (doc) => ({ title: compared(doc.title), text: compared(`${doc.content ?? ''}\n${tagsOf(doc).join('\n')}`) }),
-      );
+      const searched = (doc: ContentDocument) => ({ title: compared(doc.title), text: compared(`${doc.content ?? ''}\n${tagsOf(doc).join('\n')}`) });
       if (ranked.length) {
-        const otherForms = some.filter(({ holds }) => holds.length === words.length).map(({ note }) => note);
+        const found = new Set(ranked);
+        const all = wordsIn(compared(query));
+        const others = holdingSome(filtered.filter((doc) => !found.has(doc)), all, searched);
+        const otherForms = others.filter(({ holds }) => holds.length === all.length).map(({ note }) => note);
         return JSON.stringify([...ranked, ...otherForms].slice(0, limit).map(entry));
       }
+      const words = subjectWords(query!);
+      const some = holdingSome(filtered, words, searched);
       const quoted = words.map((word) => `"${word}"`).join(', ');
       if (!some.length) return `No matching notes found: no note holds any of ${quoted}. The user's notes may use other words for it.`;
       return JSON.stringify({
