@@ -44,6 +44,7 @@ export function browserAuthServices(): AuthServices {
     extensionFirebase: () =>
       (extension ??= wrap(initializeAuth(initializeApp(firebaseConfig, 'extension'), { persistence: inMemoryPersistence }))),
     leavePage: (url) => window.location.assign(url),
+    replacePage: (url) => window.location.replace(url),
     closeTab: () => window.close(),
     sendToExtension: extensionMessenger(window),
   };
