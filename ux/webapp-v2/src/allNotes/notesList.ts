@@ -34,9 +34,9 @@ const isListed = (userId: string) => [
   eq(content.archived, false),
 ];
 
-// SQLite gives an array as its JSON, and v1 could store something else.
+// SQLite gives an array as its JSON.
 function parsedTags(json: string | null): string[] {
-  const tags: unknown[] = json?.startsWith('[') ? JSON.parse(json) : [];
+  const tags: unknown[] = json === null ? [] : JSON.parse(json);
   return tags.filter((tag) => typeof tag === 'string');
 }
 
@@ -52,7 +52,7 @@ export function notesList(db: Database, userId: string): NotesList {
       cloze: filled('$.cloze.text'),
       createdAt: sql<unknown>`${field('$.createdAt')}`,
       nextReviewDate: content.nextReviewDate,
-      tags: sql<string | null>`${field('$.tags')}`,
+      tags: sql<string | null>`case when json_type(${content.document}, '$.tags') = 'array' then ${field('$.tags')} end`,
     })
     .from(content)
     .where(and(...isListed(userId)))
