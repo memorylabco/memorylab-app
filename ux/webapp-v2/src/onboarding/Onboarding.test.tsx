@@ -524,6 +524,28 @@ test('going back while a choice is being saved stays on the step gone back to', 
   expect(screen.getByRole('heading', { name: welcome })).toBeInTheDocument();
 });
 
+test('a choice saved just as the browser goes back doesn’t move setup on from the step gone back to', async () => {
+  const user = userEvent.setup();
+  const browser = newBrowser();
+  openAfter('/before', browser, '/notes');
+  await heading(welcome);
+  await user.click(button('Get started'));
+  await heading(mode);
+  const release = browser.hold();
+  await user.click(button('Continue'));
+  // The browser has moved by now, and the page hasn't yet drawn the step moved to.
+  window.addEventListener('popstate', release, { once: true });
+
+  window.history.back();
+
+  await heading(welcome);
+  await waitFor(() => expect(settings(browser.db, browser.ada)).toMatchObject({ aiMode: 'autopilot' }));
+  await waitFor(() => expect(button('Get started')).toBeEnabled());
+  expect(dots()).toHaveAccessibleName('Step 1 of 3');
+  window.history.back();
+  await waitFor(() => expect(currentPath()).toBe('/before'));
+});
+
 test('a save that failed on one step isn’t said on the step gone back to', async () => {
   const user = userEvent.setup();
   const browser = newBrowser();
