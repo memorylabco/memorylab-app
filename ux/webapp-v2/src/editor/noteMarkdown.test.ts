@@ -192,6 +192,20 @@ describe.each([
   );
 });
 
+const pastedTable = `<h2>Wars</h2><p>Rome fought <strong>three</strong> wars.</p>
+<table><tr><th>War</th><th>Years</th></tr><tr><td>First</td><td>264-241 BC</td></tr>
+<tr><td><a href="https://example.com">Second</a></td><td>218 | 201 BC</td></tr></table><ul><li>Carthage</li></ul>`;
+const pastedTableMarkdown = `## Wars
+
+Rome fought **three** wars.
+
+| War | Years |
+| --- | --- |
+| First | 264-241 BC |
+| Second | 218 \\| 201 BC |
+
+- Carthage`;
+
 describe('text the user pastes', () => {
   it.each(['*not italic*', '**not bold** and __not bold__ and _not italic_', '~~not struck~~', '2 \\* 3'])(
     'shows and reads back as pasted, as plain text: %s',
@@ -210,5 +224,13 @@ describe('text the user pastes', () => {
     note.view.pasteHTML('<p><em>italic</em> and <strong>bold</strong></p>', new Event('paste') as ClipboardEvent);
 
     expect(writeNoteMarkdown(note)).toBe('*italic* and **bold**');
+  });
+
+  it('keeps the rows and cells of a table, as a markdown table', () => {
+    const note = editor('');
+    note.view.pasteHTML(pastedTable, new Event('paste') as ClipboardEvent);
+
+    expect(writeNoteMarkdown(note)).toBe(pastedTableMarkdown);
+    expect(() => note.state.doc.check()).not.toThrow();
   });
 });
