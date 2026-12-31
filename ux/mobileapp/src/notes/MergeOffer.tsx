@@ -1,6 +1,6 @@
 import type { ContentDocument } from '@memorylab/core';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import type { NoteFormState } from '@/capture/NoteForm';
 import { PillButton } from '@/capture/parts';
@@ -22,6 +22,12 @@ type Props = {
 
 const tagsOf = (note: ContentDocument) => (Array.isArray(note.tags) ? note.tags.filter((tag) => typeof tag === 'string') : []);
 
+const failures = {
+  merge: 'Memory Lab couldn’t merge these notes. Try again.',
+  keep: 'Memory Lab couldn’t keep both notes. Try again.',
+  unsaved: 'This note’s changes can’t be saved yet, so it can’t be merged.',
+};
+
 const shownOf = (note: ContentDocument) =>
   JSON.stringify([note.title, note.content, tagsOf(note), note.flashcard ?? null, note.cloze ?? null]);
 
@@ -37,7 +43,7 @@ export function MergeOffer({ noteId, form, onMerged }: Props) {
   const offer = useContent(read);
   // The result as the dialog first showed it, so a change after can be pointed out.
   const [opened, setOpened] = useState<string | null>(null);
-  const [failed, setFailed] = useState<'merge' | 'keep' | null>(null);
+  const [failed, setFailed] = useState<keyof typeof failures | null>(null);
   if (!offer) return null;
 
   const keepBoth = () => {
@@ -51,13 +57,15 @@ export function MergeOffer({ noteId, form, onMerged }: Props) {
 
   const startMerge = async () => {
     try {
-      const fields = form.edited ? await form.fields() : undefined;
-      const current = fields
-        ? write((db, user) => {
-            editNote(db, user, noteId, fields);
-            return mergeOffer(db, user, noteId);
-          })
-        : offer;
+      let current: typeof offer | undefined = offer;
+      if (form.edited) {
+        const fields = await form.fields();
+        if (!fields) return setFailed('unsaved');
+        current = write((db, user) => {
+          editNote(db, user, noteId, fields);
+          return mergeOffer(db, user, noteId);
+        });
+      }
       setFailed(null);
       if (current) setOpened(shownOf(current.result));
     } catch {
@@ -100,7 +108,7 @@ export function MergeOffer({ noteId, form, onMerged }: Props) {
       </View>
       {failed && (
         <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink }]}>
-          {failed === 'merge' ? 'Memory Lab couldn’t merge these notes. Try again.' : 'Memory Lab couldn’t keep both notes. Try again.'}
+          {failures[failed]}
         </Text>
       )}
 
@@ -120,10 +128,9 @@ export function MergeOffer({ noteId, form, onMerged }: Props) {
               These notes changed. The merge now reads as below.
             </Text>
           )}
-          <ScrollView
+          <View
             accessibilityLabel="The merged note"
             style={[styles.preview, { borderColor: colors.border, backgroundColor: colors.background }]}
-            contentContainerStyle={styles.previewContent}
           >
             <Text style={[styles.previewTitle, { color: colors.ink }]}>{titleOf(result)}</Text>
             {text !== '' && <Text style={[styles.previewText, { color: colors.ink }]}>{text}</Text>}
@@ -136,7 +143,7 @@ export function MergeOffer({ noteId, form, onMerged }: Props) {
             {tags.length > 0 && (
               <Text style={[styles.previewTags, { color: colors.secondary }]}>{tags.map((tag) => `#${tag}`).join(' ')}</Text>
             )}
-          </ScrollView>
+          </View>
         </ConfirmDialog>
       )}
     </View>
@@ -173,13 +180,10 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   preview: {
-    maxHeight: 240,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 14,
-  },
-  previewContent: {
     gap: 6,
     padding: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
   },
   previewTitle: {
     fontFamily: fonts.bodySemiBold,

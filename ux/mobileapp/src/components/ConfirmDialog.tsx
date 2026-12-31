@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/decks/ui';
 import { fonts, useColors } from '@/theme';
@@ -33,12 +33,15 @@ export function ConfirmDialog({ icon, title, message, confirm, cancel, backdropL
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
         />
         <View accessibilityRole="alert" style={[styles.alert, { backgroundColor: colors.card }]}>
-          <View style={[styles.icon, { backgroundColor: colors.dangerTint }]}>{icon}</View>
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-            {title}
-          </Text>
-          <Text style={[styles.message, { color: colors.onChip }]}>{message}</Text>
-          {children}
+          {/* Long text scrolls, so the buttons stay on screen. */}
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+            <View style={[styles.icon, { backgroundColor: colors.dangerTint }]}>{icon}</View>
+            <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+              {title}
+            </Text>
+            <Text style={[styles.message, { color: colors.onChip }]}>{message}</Text>
+            {children}
+          </ScrollView>
           <View style={styles.buttons}>
             <Button label={confirm} variant="danger" onPress={onConfirm} />
             <Button label={cancel} variant="outline" onPress={onCancel} />
@@ -54,12 +57,22 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 24,
+    paddingVertical: 48,
+  },
+  scroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  body: {
+    gap: 14,
   },
   alert: {
     borderRadius: 28,
     padding: 24,
     gap: 14,
     maxWidth: 420,
+    maxHeight: '100%',
+    flexShrink: 1,
     width: '100%',
     alignSelf: 'center',
   },

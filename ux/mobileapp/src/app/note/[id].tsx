@@ -1,5 +1,5 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef } from 'react';
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -100,12 +100,14 @@ export default function NoteScreen() {
   );
 }
 
-/** Opens the note this one was merged into, unless the form holds writing the merge didn't take. */
+/** Opens the note this one was merged into, once it is the screen shown, unless the form holds writing the merge didn't take. */
 function MergedElsewhere({ edited, into, onOpen }: { edited: boolean; into: { id: string; title: string }; onOpen(): void }) {
   const colors = useColors();
-  useEffect(() => {
-    if (!edited) onOpen();
-  }, [edited]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!edited) onOpen();
+    }, [edited]),
+  );
   if (!edited) return null;
   return (
     <View accessibilityRole="alert" style={[styles.merged, { borderColor: colors.border, backgroundColor: colors.card }]}>

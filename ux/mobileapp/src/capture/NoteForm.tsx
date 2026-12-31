@@ -28,9 +28,9 @@ export type DeckOption = { id: string; title: string; color?: string };
 
 /** What a banner can read of the form. */
 export type NoteFormState = {
-  /** Whether the form holds changes to the note it opened with. */
+  /** Whether the form holds changes to the note it opened with, a card or dictation still being written included. */
   edited: boolean;
-  /** The note's fields as written in the form, or none if it can't be saved. */
+  /** The note's fields as written in the form, or none while it can't be saved. */
   fields(): Promise<NoteFields | undefined>;
 };
 
@@ -76,6 +76,8 @@ export function NoteForm({
   const editor = useRef<NoteEditorHandle>(null);
   const aboveKeyboard = useKeyboardLift();
   const [draft, setDraft] = useState(initial);
+  // A note synced while open changes `initial`, not what the form holds.
+  const [opened] = useState(initial);
   const gate = useAiGate(suggestions);
   const links = useLinkSuggestions(suggestions && gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
@@ -177,9 +179,13 @@ export function NoteForm({
 
   const missing = (['flashcard', 'cloze'] as const).filter((kind) => !draft[kind]);
   const form: NoteFormState = {
-    edited: JSON.stringify(noteFields(draft)) !== JSON.stringify(noteFields(initial)),
+    edited:
+      JSON.stringify(noteFields(draft)) !== JSON.stringify(noteFields(opened)) ||
+      cardWritten ||
+      dictation.listening ||
+      dictation.heard.trim() !== '',
     fields: async () => {
-      if (!editor.current) return undefined;
+      if (!editor.current || dictation.listening) return undefined;
       const ready = { ...draft, content: await editor.current.getMarkdown() };
       return canSave(ready) ? noteFields(ready) : undefined;
     },
