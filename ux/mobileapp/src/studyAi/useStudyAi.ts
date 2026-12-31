@@ -85,6 +85,8 @@ export function useStudyAi(goOnIn: string | null | undefined, over: OpenDocument
     let ok = true;
     try {
       const context = over && (await readOpenDocument(userId!, over).catch(() => null));
+      // Closed while the note settled: the message is in the field when Study AI opens there again.
+      if (!open.current) return;
       if (!id) {
         id = await session.agent.createThread('New thread');
         if (!open.current) {
