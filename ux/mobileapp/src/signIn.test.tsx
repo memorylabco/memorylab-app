@@ -33,6 +33,13 @@ test.each(['/', '/decks', '/revise', '/profile', '/capture'])('a signed-out user
   expect(screen.queryByRole('button', { name: 'New note' })).toBeNull();
 });
 
+test('the sign-in screen says what Memory Lab does under its heading', async () => {
+  await renderRouter('./src/app');
+
+  expect(await screen.findByRole('header', { name: 'Capture it once. Remember it for good.' })).toBeVisible();
+  expect(screen.getByText('Write down what you learn. Memory Lab connects it, and brings it back before you forget it.')).toBeVisible();
+});
+
 test('Google sign-in sends the Firebase ID token to authenticate and keeps the tokens in secure storage', async () => {
   await renderRouter('./src/app');
 
