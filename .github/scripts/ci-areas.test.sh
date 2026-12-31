@@ -90,6 +90,9 @@ expect_every_browser "the browser tests' config" true ux/webapp-v2/playwright.co
 expect_every_browser "v2's build config, which bundles the storage worker" true ux/webapp-v2/vite.config.ts
 expect_every_browser "v2's Static Web Apps config, as only WebKit loads Google's sign-in frame" true \
   ux/webapp-v2/staticwebapp.config.json
+expect_every_browser "the content API address production's build names in its policy" true ux/webapp-v2/.env.production
+expect_every_browser "the content API address staging's build names in its policy" true ux/webapp-v2/.env.staging
+expect_every_browser "the dev server's settings" false ux/webapp-v2/.env.development
 expect_every_browser 'web app v2 dependencies' true ux/webapp-v2/package.json
 expect_every_browser 'the root package' true package.json
 expect_every_browser 'the lockfile' true package-lock.json

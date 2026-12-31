@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
-import type { Plugin } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // v2 isn't cross-origin isolated: its database doesn't need it, and a popup keeps its opener.
@@ -20,11 +21,34 @@ function headersOutsideHarnessPages(): Plugin {
   };
 }
 
+const appRoot = fileURLToPath(new URL('.', import.meta.url));
+const apiOrigin = (mode: string) => new URL(loadEnv(mode, appRoot).VITE_CONTENT_API_URL).origin;
+
+// staticwebapp.config.json is production's. A build for another mode ships it naming that mode's content API instead.
+function staticWebAppConfig(mode: string): Plugin {
+  return {
+    name: 'static-web-app-config',
+    apply: 'build',
+    generateBundle() {
+      const config = JSON.parse(readFileSync(`${appRoot}/staticwebapp.config.json`, 'utf8'));
+      const [production, own] = [apiOrigin('production'), apiOrigin(mode)];
+      const policy: string = config.globalHeaders['Content-Security-Policy'];
+      const directives = policy.split('; ');
+      const connect = directives.findIndex((directive) => directive.startsWith('connect-src '));
+      const sources = directives[connect]?.split(' ') ?? [];
+      if (!sources.includes(production)) this.error(`staticwebapp.config.json's connect-src doesn't name ${production}`);
+      directives[connect] = sources.map((source) => (source === production ? own : source)).join(' ');
+      config.globalHeaders['Content-Security-Policy'] = directives.join('; ');
+      this.emitFile({ type: 'asset', fileName: 'staticwebapp.config.json', source: `${JSON.stringify(config, null, 2)}\n` });
+    },
+  };
+}
+
 // A zone ahead of UTC, with daylight saving, so a local day and a UTC day differ near midnight on every machine.
 if (process.env.VITEST) process.env.TZ = 'Australia/Sydney';
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), ...(mode === 'harness' ? [headersOutsideHarnessPages()] : [])],
+  plugins: [react(), ...(mode === 'harness' ? [headersOutsideHarnessPages()] : [staticWebAppConfig(mode)])],
   resolve: {
     // npm hoists Base UI to the repository root, where `react` is React 18. ux/storage installs its own
     // drizzle-orm, and the worker's driver and the schema must share one copy.
