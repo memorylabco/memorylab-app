@@ -106,7 +106,7 @@ describe('Manage tags', () => {
     await user.click(within(await row(dialog, 'exam 1')).getByRole('link', { name: '2 notes with #exam 1' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tags' })).not.toBeInTheDocument());
-    expect(path()).toBe('/notes?tag=exam%201');
+    expect(path()).toBe('/notes?tag=exam+1');
     const table = within(await screen.findByRole('table', { name: 'Notes' }));
     await waitFor(() => expect(table.getAllByRole('link')).toHaveLength(2));
     expect(table.queryByText('Sleep')).not.toBeInTheDocument();
@@ -250,7 +250,7 @@ describe('Renaming a tag', () => {
     expect(tagsOn(app, other, deleted)).toEqual([['cells'], ['membranes']]);
     expect(pendingPush(app, live, archived, other, deleted)).toEqual([true, true, false, false]);
     expect(await screen.findByText('#membranes renamed to #Lipid bilayer.')).toBeInTheDocument();
-    expect(await rows(dialog)).toEqual(['#cells 2 notes', '#Lipid bilayer 2 notes']);
+    expect(await rows(dialog)).toEqual(['#cells 2 notes', '#Lipid bilayer 1 note · 1 archived']);
   });
 
   it('changes only the case when renamed to itself in another case, leaving each note with one tag', async () => {

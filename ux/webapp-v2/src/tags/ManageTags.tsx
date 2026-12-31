@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { Link } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
@@ -8,7 +9,8 @@ import { useToast } from '../components/Toast';
 import { plural } from '../home/homeData';
 import { folded } from '../notes/details/fields';
 import { useQuery, useStorage } from '../storage/StorageProvider';
-import type { ListedTag, TagChange } from './tagList';
+import type { ListedTag } from './listTags';
+import type { TagChange } from './tagList';
 import './ManageTags.css';
 
 export function ManageTags() {
@@ -145,7 +147,7 @@ function TagManager({ escape }: { escape: RefObject<() => boolean> }) {
                   <div key="plain" className="tags-plain">
                     <span className="tags-row-label">
                       <span className="tags-row-name">{`#${tag.name}`}</span>
-                      <span className="tags-row-count">{plural(tag.notes, 'note')}</span>
+                      <TagCount tag={tag} />
                     </span>
                     <Button size="sm" aria-label={`Rename tag ${tag.name}`} disabled={busy} onClick={() => start('rename', tag)}>
                       Rename
@@ -168,6 +170,23 @@ function TagManager({ escape }: { escape: RefObject<() => boolean> }) {
         </ul>
       )}
     </div>
+  );
+}
+
+/** How many notes have the tag, linking to them in All notes, which leaves out the archived ones. */
+function TagCount({ tag }: { tag: ListedTag }) {
+  const listed = tag.notes - tag.archived;
+  const count = plural(listed, 'note');
+  return (
+    <span className="tags-row-count">
+      {listed > 0 && (
+        <Link to={`/notes?${new URLSearchParams({ tag: tag.name })}`} aria-label={`${count} with #${tag.name}`}>
+          {count}
+        </Link>
+      )}
+      {listed > 0 && tag.archived > 0 && ' · '}
+      {tag.archived > 0 && `${tag.archived} archived`}
+    </span>
   );
 }
 

@@ -3,16 +3,12 @@ import { content } from '@memorylab/storage/schema';
 import { and, eq, sql } from 'drizzle-orm';
 
 import { folded, tagsOf } from '../notes/details/fields';
-
-/** A tag as Manage tags lists it, its spellings in every case counted as one. */
-export type ListedTag = { name: string; notes: number };
-
-type Tagging = { id: string; tag: string };
+import { listTags, type ListedTag, type Tagging } from './listTags';
 
 /** Each tag spelling on each note not deleted, archived ones too, since renaming or removing a tag reaches them. */
 function taggings(db: Database, userId: string): Tagging[] {
   return db
-    .select({ id: content.id, tag: sql<string>`tag.value` })
+    .select({ id: content.id, tag: sql<string>`tag.value`, archived: content.archived })
     .from(content)
     .innerJoin(sql`json_each(${content.document}, '$.tags') as tag`, sql`tag.type = 'text'`)
     .where(
@@ -26,25 +22,8 @@ function taggings(db: Database, userId: string): Tagging[] {
     .all();
 }
 
-const byName = (a: string, b: string) => a.localeCompare(b);
-
-/** Every tag, most used first, named by the spelling most notes use. */
-export function tagList(db: Database, userId: string): ListedTag[] {
-  const tags = new Map<string, { notes: Set<string>; spellings: Map<string, Set<string>> }>();
-  for (const { id, tag } of taggings(db, userId)) {
-    const key = folded(tag);
-    const found = tags.get(key) ?? { notes: new Set(), spellings: new Map() };
-    tags.set(key, found);
-    found.notes.add(id);
-    found.spellings.set(tag, (found.spellings.get(tag) ?? new Set()).add(id));
-  }
-  return [...tags.values()]
-    .map(({ notes, spellings }) => ({
-      name: [...spellings].sort(([a, m], [b, n]) => n.size - m.size || byName(a, b))[0]![0],
-      notes: notes.size,
-    }))
-    .sort((a, b) => b.notes - a.notes || byName(a.name, b.name));
-}
+/** Every tag, archived notes' ones too. */
+export const tagList = (db: Database, userId: string): ListedTag[] => listTags(taggings(db, userId));
 
 const notesTagged = (all: Tagging[], keys: ReadonlySet<string>) => [
   ...new Set(all.filter(({ tag }) => keys.has(folded(tag))).map(({ id }) => id)),

@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -17,7 +17,11 @@ const paths: Record<SearchHit['kind'], string> = { note: '/notes', deck: '/decks
 const pathOf = (hit: SearchHit) => `${paths[hit.kind]}/${encodeURIComponent(hit.id)}`;
 
 function Result({ hit, query }: { hit: SearchHit; query: string }) {
-  const detail = [hit.context, hit.snippet].filter(Boolean);
+  const detail = [
+    hit.context,
+    ...(hit.tags ?? []).map((tag) => <Marked text={tag} query={query} />),
+    hit.snippet && <Marked text={hit.snippet} query={query} />,
+  ].filter(Boolean);
   return (
     <span className="search-result">
       {hit.kind === 'page' ? (
@@ -34,9 +38,12 @@ function Result({ hit, query }: { hit: SearchHit; query: string }) {
         </span>
         {detail.length > 0 && (
           <span className="search-result-detail">
-            {hit.context}
-            {detail.length === 2 && ' · '}
-            {hit.snippet && <Marked text={hit.snippet} query={query} />}
+            {detail.map((part, index) => (
+              <Fragment key={index}>
+                {index > 0 && ' · '}
+                {part}
+              </Fragment>
+            ))}
           </span>
         )}
       </span>

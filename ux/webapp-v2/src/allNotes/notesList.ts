@@ -15,6 +15,7 @@ export type NoteRow = {
   cloze: boolean;
   createdAt: unknown;
   nextReviewDate: string | null;
+  tags: string[];
 };
 
 export type DeckRow = { id: string; title: unknown; color: unknown; archived: boolean };
@@ -33,6 +34,12 @@ const isListed = (userId: string) => [
   eq(content.archived, false),
 ];
 
+// SQLite gives an array as its JSON, and v1 could store something else.
+function parsedTags(json: string | null): string[] {
+  const tags: unknown[] = json?.startsWith('[') ? JSON.parse(json) : [];
+  return tags.filter((tag) => typeof tag === 'string');
+}
+
 /** Every note allNotes lists, newest first, without its body, and every deck a note can name. */
 export function notesList(db: Database, userId: string): NotesList {
   const notes = db
@@ -45,12 +52,13 @@ export function notesList(db: Database, userId: string): NotesList {
       cloze: filled('$.cloze.text'),
       createdAt: sql<unknown>`${field('$.createdAt')}`,
       nextReviewDate: content.nextReviewDate,
+      tags: sql<string | null>`${field('$.tags')}`,
     })
     .from(content)
     .where(and(...isListed(userId)))
     .orderBy(desc(field('$.createdAt')), content.id)
     .all()
-    .map((row) => ({ ...row, flashcard: Boolean(row.flashcard), cloze: Boolean(row.cloze) }));
+    .map((row) => ({ ...row, flashcard: Boolean(row.flashcard), cloze: Boolean(row.cloze), tags: parsedTags(row.tags) }));
   const decks = db
     .select({
       id: content.id,
@@ -67,7 +75,7 @@ export function notesList(db: Database, userId: string): NotesList {
 export type Matching = { query: string; ids: string[] };
 
 /**
- * The ids of the listed notes whose title and markdown hold every word of the query, as the web's search matches,
+ * The ids of the listed notes whose title, markdown and tags hold every word of the query, as the web's search matches,
  * with the query they answer, as a screen can still hold an earlier query's answer.
  */
 export function noteIdsMatching(db: Database, userId: string, query: string): Matching {
@@ -76,7 +84,7 @@ export function noteIdsMatching(db: Database, userId: string, query: string): Ma
   const ids = db
     .select({ id: content.id })
     .from(content)
-    .where(and(...isListed(userId), columnsHoldWords([content.titleLower, content.contentLower], terms)))
+    .where(and(...isListed(userId), columnsHoldWords([content.titleLower, content.contentLower, content.tagsLower], terms)))
     .all()
     .map((row) => row.id);
   return { query, ids };

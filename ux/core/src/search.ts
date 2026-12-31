@@ -23,6 +23,18 @@ export function searchRank(title: string, text: string, terms: SearchTerms): num
   return phrased * (words.length + 1) + words.filter((word) => title.includes(word)).length;
 }
 
+/** A document's tags as search reads them: each after a #, so a query finds one with the # or without it. */
+export const tagsText = (tags: unknown): string => tagLines(tags).join('\n');
+
+const tagLines = (tags: unknown) => (Array.isArray(tags) ? tags.filter((tag) => typeof tag === 'string').map((tag) => `#${tag}`) : []);
+
+/** The tags, each after a #, that hold a word of the query which none of a found note's other texts holds. */
+export function tagsFound(tags: unknown, texts: unknown[], query: string): string[] {
+  const others = texts.map((text) => (typeof text === 'string' ? searchText(text) : ''));
+  const missing = searchTerms(query).words.filter((word) => !others.some((text) => text.includes(word)));
+  return tagLines(tags).filter((tag) => missing.some((word) => searchText(tag).includes(word)));
+}
+
 export type TextRange = { start: number; end: number };
 
 /** The places in `text` to mark for the query: the exact phrase where the text holds it, or else each of its words. */

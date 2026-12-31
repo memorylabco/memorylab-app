@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { deckColor, plainText, type ContentDocument } from '@memorylab/core';
+import { deckColor, plainText, tagsFound, type ContentDocument } from '@memorylab/core';
 import { noteCounts, searchCards, searchDecks, searchNotes, type CardMatch, type Database } from '@memorylab/storage';
 import { plural } from '@/decks/library';
 import { Swatch } from '@/decks/ui';
@@ -17,7 +17,7 @@ import { deckTitle, deckTitles, snippet, textOf, titleOf, ungrouped } from '@/no
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
-type NoteItem = { kind: 'note'; id: string; note: ContentDocument; deck: string };
+type NoteItem = { kind: 'note'; id: string; note: ContentDocument; meta: string };
 type CardItem = { kind: 'card'; id: string; match: CardMatch };
 type DeckItem = { kind: 'deck'; id: string; title: string; color: string | undefined; notes: number };
 type Item = NoteItem | CardItem | DeckItem;
@@ -42,7 +42,10 @@ function results(db: Database, userId: string, query: string): Results {
       kind: 'note',
       id: note.id,
       note,
-      deck: deckTitle(note, titles) ?? ungrouped,
+      meta: [
+        deckTitle(note, titles) ?? ungrouped,
+        ...tagsFound(note.tags, [note.title, note.content, note.flashcard?.front, note.flashcard?.back, note.cloze?.text], query),
+      ].join(' · '),
     })),
     cards: searchCards(db, userId, query).map((match) => ({
       kind: 'card',
@@ -175,7 +178,7 @@ export default function SearchScreen() {
           const place = placeOf(index, section.data.length);
           if (item.kind === 'card') return <CardResult match={item.match} place={place} query={query} />;
           if (item.kind === 'deck') return <DeckResult deck={item} place={place} query={query} />;
-          const note = { id: item.id, title: titleOf(item.note), snippet: snippet(textOf(item.note), query), meta: item.deck };
+          const note = { id: item.id, title: titleOf(item.note), snippet: snippet(textOf(item.note), query), meta: item.meta };
           return <NoteRow note={note} place={place} query={query} />;
         }}
         ListEmptyComponent={<Text style={[styles.message, { color: colors.secondary }]}>{empty}</Text>}

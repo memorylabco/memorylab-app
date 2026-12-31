@@ -8,6 +8,7 @@ import {
   searchRank,
   searchTerms,
   searchText,
+  tagsText,
   withoutEscapes,
   rateNote,
   reviewDay,
@@ -44,6 +45,7 @@ function loweredColumns(doc: ContentDocument) {
     frontLower: loweredMarkdown(doc.flashcard?.front),
     backLower: loweredMarkdown(doc.flashcard?.back),
     clozeLower: loweredMarkdown(doc.cloze?.text),
+    tagsLower: tagsText(doc.tags).toLowerCase(),
   };
 }
 
@@ -66,7 +68,7 @@ export function fillLoweredColumns(db: Database): void {
   const rows = db
     .select({ userId: content.userId, id: content.id, document: content.document })
     .from(content)
-    .where(isNull(content.frontLower))
+    .where(or(isNull(content.frontLower), isNull(content.tagsLower)))
     .all();
   db.transaction((tx) => {
     for (const row of rows) {
@@ -335,12 +337,12 @@ export function noteCountsByDeck(db: Database, userId: string): DeckCount[] {
 // Among equal matches, the latest edited comes first.
 const latestEdited = [desc(sql`json_extract(${content.document}, '$.updatedAt')`), asc(content.id)];
 
-const noteText = [content.titleLower, content.contentLower];
+const noteText = [content.titleLower, content.contentLower, content.tagsLower];
 const flashcardText = [content.frontLower, content.backLower];
 const clozeText = [content.clozeLower];
 
 /**
- * The notes that hold every word of the query, best matches first. A note is matched on its markdown, without the
+ * The notes that hold every word of the query, best matches first. A note is matched on its tags and its markdown, without the
  * editor's escapes, as the web's search does, and on its cards for the words the rest of it lacks: searchCards lists a card that holds every word.
  */
 export function searchNotes(db: Database, userId: string, query: string): ContentDocument[] {
