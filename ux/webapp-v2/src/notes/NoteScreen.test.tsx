@@ -445,6 +445,63 @@ describe('text pasted into a note’s title', () => {
   });
 });
 
+// What the clipboard holds after copying part of a page, or an image alone.
+function clipboard({ html = '', text = '', files = [] as File[] }) {
+  const types = [...(html ? ['text/html'] : []), ...(text ? ['text/plain'] : []), ...(files.length ? ['Files'] : [])];
+  const items = files.map((file) => ({ kind: 'file', type: file.type, getAsFile: () => file }));
+  return { types, files, items, getData: (type: string) => (type === 'text/html' ? html : type === 'text/plain' ? text : '') } as unknown as DataTransfer;
+}
+
+const image = () => new File(['png'], 'map.png', { type: 'image/png' });
+
+describe('something pasted into a note’s text', () => {
+  async function pasteInto(data: DataTransfer) {
+    const app = openApp('/notes/n1', aNote('Rome.'));
+    const user = userEvent.setup();
+    const body = await editor();
+    await user.click(body);
+    putCaretAtEnd(body.lastElementChild ?? body);
+    await user.paste(data);
+    return app;
+  }
+
+  it('that holds images puts in its text, and says the images were left out', async () => {
+    const app = await pasteInto(
+      clipboard({
+        html: '<p>Rome fought three wars.</p><img src="https://example.com/x.png" alt="map"><p>Hannibal crossed the Alps.</p>',
+        text: 'Rome fought three wars.\nHannibal crossed the Alps.',
+      }),
+    );
+
+    expect(await screen.findByText('Notes can’t hold images, so only the text was pasted.')).toBeInTheDocument();
+    await waitFor(() => expect(app.note('n1')?.content).toContain('Hannibal crossed the Alps.'), saved);
+  });
+
+  it('that is an image alone puts nothing in, and says notes can’t hold images', async () => {
+    await pasteInto(clipboard({ files: [image()] }));
+
+    expect(await screen.findByText('Notes can’t hold images.')).toBeInTheDocument();
+  });
+
+  it('that holds no image says nothing', async () => {
+    const app = await pasteInto(clipboard({ html: '<p>Hannibal crossed the Alps.</p>', text: 'Hannibal crossed the Alps.' }));
+
+    await waitFor(() => expect(app.note('n1')?.content).toContain('Hannibal crossed the Alps.'), saved);
+    expect(screen.queryByText(/hold images/)).not.toBeInTheDocument();
+  });
+});
+
+describe('an image dropped on a note’s text', () => {
+  it('puts nothing in, and says notes can’t hold images', async () => {
+    openApp('/notes/n1', aNote('Rome.'));
+    const body = await editor();
+
+    fireEvent.drop(body, { dataTransfer: clipboard({ files: [image()] }) });
+
+    expect(await screen.findByText('Notes can’t hold images.')).toBeInTheDocument();
+  });
+});
+
 describe('a new note', () => {
   it.each([
     ['N', (user: UserEvent) => user.keyboard('n')],
