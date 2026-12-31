@@ -532,6 +532,7 @@ test('an edit left in a revision session keeps what another device changed in th
 const ubiquitous = {
   title: 'Ubiquitous',
   content: 'Found everywhere at once.',
+  deckId: null,
   flashcard: { front: 'What does "ubiquitous" mean?', back: 'Found everywhere', hint: '' },
 };
 
@@ -557,7 +558,7 @@ async function send(message: string) {
 }
 
 const message = () => screen.getByLabelText('Message');
-const draft = async () => within(await screen.findByLabelText('Draft: Ubiquitous'));
+const draft = async (title = 'Ubiquitous') => within(await screen.findByLabelText(`Draft: ${title}`));
 
 describe('what is typed to Study AI', () => {
   test('is in its box again after the app is closed', async () => {
@@ -650,7 +651,7 @@ describe('a Study AI draft being edited', () => {
     expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ubiquitous (adj.)');
     await waitFor(() => expect(formSave()).toBeEnabled());
     await fireEvent.press(formSave());
-    expect(await (await draft()).findByText('Saved · first review tomorrow')).toBeVisible();
+    expect(await (await draft('Ubiquitous (adj.)')).findByText('Saved · first review tomorrow')).toBeVisible();
     expect(allNotes(db, user.id).map((note) => note.title)).toEqual(['Ubiquitous (adj.)']);
 
     await killApp(db);
