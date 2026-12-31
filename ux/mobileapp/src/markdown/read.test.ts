@@ -16,7 +16,11 @@ function depths(blocks: Block[], depth = 0): string[] {
   return blocks.flatMap((block) => {
     switch (block.kind) {
       case 'list':
-        return block.items.flatMap((item) => (item.blocks.length ? depths(item.blocks, depth + 1) : [`${depth + 1}: `]));
+        // An item that opens with a list has no text of its own.
+        return block.items.flatMap(({ blocks: [first, ...rest] }) => [
+          ...(!first || first.kind === 'list' ? [`${depth + 1}: `] : []),
+          ...(first ? depths([first, ...rest], depth + 1) : []),
+        ]);
       case 'quote':
         return depths(block.blocks, depth);
       case 'table':
