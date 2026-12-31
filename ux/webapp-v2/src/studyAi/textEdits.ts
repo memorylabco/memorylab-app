@@ -1,5 +1,7 @@
 import { diffWordsWithSpace } from 'diff';
 
+import { codeIn } from '../revision/code';
+
 export type Edit = { kind: 'same' | 'removed' | 'added'; text: string };
 
 // Beyond this many changed words, or with less than this much kept, marking each word reads worse than the two texts.
@@ -8,11 +10,9 @@ const LEAST_KEPT = 0.6;
 
 const LINK = /\[\[([^\]|]+)\|([^\]]+)\]\]/g;
 
-const CODE = /(```|~~~)[\s\S]*?(?:\1|(?![\s\S]))|(`+)[^`][\s\S]*?\2|^(?: {4}|\t).*$/gm;
-
 /** Leaves the ids out of the note links in unchanged text, which starts at `from` in `whole`, but not out of code. */
 function withoutIds(text: string, from: number, whole: string): string {
-  const code = [...whole.matchAll(CODE)].map((match) => [match.index, match.index + match[0].length] as const);
+  const code = codeIn(whole);
   return text.replace(LINK, (link: string, _id: string, title: string, at: number) =>
     code.some(([start, end]) => from + at >= start && from + at < end) ? link : `[[${title}]]`,
   );

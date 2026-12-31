@@ -25,9 +25,14 @@ describe('the words an edit changes', () => {
     expect(unchanged('See [[n1|Sleep]] for two details.', 'See [[n1|Sleep]] for three details.')).toBe('See [[Sleep]] for  details.');
   });
 
+  it('leave the id out of a note link in a nested list', () => {
+    expect(unchanged('1. Read\n    - [[n1|Sleep]] two times', '1. Read\n    - [[n1|Sleep]] three times')).toContain('- [[Sleep]]');
+  });
+
   it.each([
     ['a code span', 'Type `[[red|x]]` in the box two times.', 'Type `[[red|x]]` in the box three times.'],
     ['a code block', '```\n[[red|x]]\n```\n\nRun it two times.', '```\n[[red|x]]\n```\n\nRun it three times.'],
+    ['indented code', '    [[red|x]]\n\nRun it two times.', '    [[red|x]]\n\nRun it three times.'],
   ])('keep text written like a link in %s as it is', (_, before, after) => {
     expect(unchanged(before, after)).toContain('[[red|x]]');
   });
