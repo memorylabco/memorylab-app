@@ -16,6 +16,8 @@ type BridgeInstances = MarkdownEditorInstance & DictationEditorInstance & NoteLi
 export type NoteEditorHandle = BridgeInstances & {
     toggleBold: () => void;
     toggleBulletList: () => void;
+    /** Puts the caret at the start of the text, and opens the keyboard. */
+    focus: () => void;
     blur: () => void;
   };
 
@@ -74,6 +76,7 @@ export function NoteEditor({ markdown, onChange, onEdit, onOpenLink, ref }: Prop
       insertNoteLink: (noteId, title) => editor.insertNoteLink(noteId, title),
       toggleBold: () => editor.toggleBold(),
       toggleBulletList: () => editor.toggleBulletList(),
+      focus: () => editor.focus('start'),
       blur: () => editor.blur(),
     }),
     [editor],
