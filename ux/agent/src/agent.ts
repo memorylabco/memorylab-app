@@ -57,6 +57,9 @@ export type ResumeOptions = RunCallbacks & {
   question?: InterruptPayload;
 };
 
+/** A message left without an answer; `at` names where its run ended. */
+export type Unanswered = { canRetry: boolean; at: string };
+
 const TOOL_STATUS: Record<string, string> = {
   search_notes: 'Searching notes...',
   get_topics: 'Fetching topics...',
@@ -517,15 +520,15 @@ export function createStudyAgent(
     return questionOf(state.tasks.flatMap((task) => task.interrupts)[0] as Interrupt<InterruptPayload> | undefined);
   }
 
-  async function unanswered(threadId: string): Promise<{ canRetry: boolean } | undefined> {
-    const { next, tasks, values } = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
+  async function unanswered(threadId: string): Promise<Unanswered | undefined> {
+    const { next, tasks, values, config } = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
     if (!next.length || tasks.some((task) => task.interrupts.length > 0)) return undefined;
     const { messages, pendingDeclinedIds = [] } = values as AgentStateType;
     // The changes are saved before the thread keeps that they were, so running this step again could make them twice.
     const saving =
       next.includes('tools') &&
       ((messages.at(-1) as AIMessage).tool_calls ?? []).some((call) => WRITE_TOOLS.has(call.name) && !pendingDeclinedIds.includes(call.id!));
-    return { canRetry: !saving };
+    return { canRetry: !saving, at: String(config.configurable?.checkpoint_id) };
   }
 
   const requireThread = (threadId: string) => {
@@ -562,17 +565,20 @@ export function createStudyAgent(
      * Whether the thread's last message was left without an answer, by a failure or a closed page, and if so whether
      * `retry` can go on with it.
      */
-    async unanswered(threadId: string): Promise<{ canRetry: boolean } | undefined> {
+    async unanswered(threadId: string): Promise<Unanswered | undefined> {
       if (!threadId?.trim()) return undefined;
       return unanswered(threadId);
     },
 
-    /** Goes on with a message left without an answer from where its run ended, and returns the reply, or '' if it can't. */
-    async retry(threadId: string, options: RunCallbacks = {}): Promise<string> {
+    /**
+     * Goes on with a message left without an answer from where its run ended, and returns the reply, or '' if it can't.
+     * Given `at`, from `unanswered`, it goes on only if nothing has been added to the thread since.
+     */
+    async retry(threadId: string, options: RunCallbacks & { at?: string } = {}): Promise<string> {
       requireThread(threadId);
       const controller = (abortController = new AbortController());
       const left = await unanswered(threadId);
-      if (!left?.canRetry || controller.signal.aborted) return '';
+      if (!left?.canRetry || (options.at && options.at !== left.at) || controller.signal.aborted) return '';
       const result = await run(null, threadId, [], options, controller);
       return (await finish(threadId, result, options.onToken)) ?? '';
     },

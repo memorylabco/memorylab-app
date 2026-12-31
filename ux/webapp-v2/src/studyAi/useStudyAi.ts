@@ -230,7 +230,7 @@ export function useStudyAi({
 
   async function leftUnanswered(id: string): Promise<Unanswered | null> {
     const left = await agent.current?.unanswered(id).catch(() => undefined);
-    return left ? (left.canRetry ? { again: () => latest.current.retry(id) } : { saving: true }) : null;
+    return left ? (left.canRetry ? { again: () => latest.current.retry(id, left.at) } : { saving: true }) : null;
   }
 
   /** What to show of a run that failed: a question the thread doesn't hold stays on screen, and `resend` asks it again. */
@@ -248,7 +248,7 @@ export function useStudyAi({
     return { ...(sent ? { text: sent } : {}), again: resend };
   }
 
-  function retry(id: string) {
+  function retry(id: string, at: string) {
     exclusive(null, async (current) => {
       setKept((before) => before.filter((entry) => !entry.partial));
       const turn = (waitingTurn.current = new AbortController());
@@ -259,7 +259,7 @@ export function useStudyAi({
             went = true;
             callbacks.onStatus?.(status);
           };
-          return session!.agent.retry(id, { ...callbacks, onStatus });
+          return session!.agent.retry(id, { ...callbacks, onStatus, at });
         }),
       );
       // Another tab went on with it meanwhile, and it may now wait for the user or for another try.
