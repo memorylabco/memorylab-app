@@ -414,7 +414,7 @@ function FoundHard({ hard }: { hard: HomeData['hard'] }) {
               ))}
             </ul>
             <Link to={practiseLink(hard.map((note) => note.id))} className="home-practise">
-              <span>Practise these {hard.length}</span>
+              <span>{hard.length === 1 ? 'Practise this note' : `Practise these ${hard.length}`}</span>
               <ArrowIcon size={16} />
             </Link>
           </>
