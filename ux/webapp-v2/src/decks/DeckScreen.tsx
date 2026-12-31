@@ -216,11 +216,21 @@ function NotesTable({ rows, empty, now, archived }: { rows: DeckNoteRow[]; empty
       <table className="deck-table" aria-label="Notes" aria-rowcount={rows.length + (message ? 2 : 1)}>
         <thead>
           <tr aria-rowindex={1}>
-            <th scope="col">Note</th>
-            <th scope="col">Cards</th>
-            <th scope="col">Tags</th>
-            <th scope="col">Next review</th>
-            <th scope="col">Edited</th>
+            <th scope="col" className="deck-note-heading">
+              Note
+            </th>
+            <th scope="col" className="deck-column deck-kinds-heading">
+              Cards
+            </th>
+            <th scope="col" className="deck-column deck-tags-heading">
+              Tags
+            </th>
+            <th scope="col" className="deck-column">
+              Next review
+            </th>
+            <th scope="col" className="deck-column deck-edited-heading">
+              Edited
+            </th>
           </tr>
         </thead>
         <tbody ref={body}>
@@ -267,7 +277,7 @@ const Row = memo(function Row({ note, index }: { note: NoteRow; index: number })
         navigate(to);
       }}
     >
-      <td>
+      <td className="deck-note-cell">
         <div className="deck-note">
           <Link to={to} className="deck-note-title">
             {note.title}
@@ -276,7 +286,7 @@ const Row = memo(function Row({ note, index }: { note: NoteRow; index: number })
         </div>
       </td>
       <td className="deck-kinds">{note.kinds}</td>
-      <td className="deck-muted">{note.tags}</td>
+      <td className="deck-muted deck-tags">{note.tags}</td>
       <td>{note.due ? <span className="deck-due">{note.next}</span> : <span className="deck-later">{note.next}</span>}</td>
       <td className="deck-muted deck-edited">{note.edited}</td>
     </tr>

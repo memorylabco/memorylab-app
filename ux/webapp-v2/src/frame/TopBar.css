@@ -1,8 +1,8 @@
 .top-bar {
   box-sizing: border-box;
+  container-type: inline-size;
   min-height: 64px;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12);
   padding: var(--space-12) var(--space-24) var(--space-12) var(--space-28);
@@ -13,6 +13,7 @@
 }
 
 .top-bar-tools {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -31,7 +32,8 @@
 }
 
 .top-bar-crumbs {
-  flex: 1 1 280px;
+  container-type: inline-size;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -40,13 +42,13 @@
   padding: 0;
   list-style: none;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-6);
   font-size: var(--text-14);
 }
 
 .top-bar-crumbs li {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-6);
@@ -54,9 +56,71 @@
   font-weight: var(--weight-semibold);
 }
 
+.top-bar-crumbs .top-bar-more {
+  flex-shrink: 0;
+  display: none;
+}
+
+/* The page's own name shortens before the path to it does, as its heading has it whole. */
+.top-bar-crumbs li:last-child {
+  flex-shrink: 100;
+  min-width: 80px;
+}
+
+.top-bar-crumbs li:first-child:not(:last-child) {
+  flex-shrink: 0;
+}
+
 .top-bar-crumbs li > a,
 .top-bar-crumbs li > span {
+  min-width: 0;
   padding: var(--space-4) var(--space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The crumbs between the first and the last give way to … where there is no room to read them all. */
+@container (width > 210px) {
+  .top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 8)) .top-bar-between {
+    display: none;
+  }
+
+  .top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 8)) .top-bar-more {
+    display: flex;
+  }
+}
+
+@container (210px < width <= 700px) {
+  .top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 5)) .top-bar-between {
+    display: none;
+  }
+
+  .top-bar-crumbs ol:has(.top-bar-between:nth-of-type(n + 5)) .top-bar-more {
+    display: flex;
+  }
+}
+
+@container (210px < width <= 440px) {
+  .top-bar-crumbs ol:has(.top-bar-between) .top-bar-between {
+    display: none;
+  }
+
+  .top-bar-crumbs ol:has(.top-bar-between) .top-bar-more {
+    display: flex;
+  }
+}
+
+/* Less than the first, the … and a readable part of the last need. */
+@container (max-width: 210px) {
+  .top-bar-crumbs li:not(:last-child),
+  .top-bar-crumbs li:last-child .top-bar-separator {
+    display: none;
+  }
+
+  .top-bar-crumbs li:last-child {
+    min-width: 0;
+  }
 }
 
 .top-bar-crumbs a {
@@ -74,10 +138,12 @@
 }
 
 .top-bar-separator {
+  flex-shrink: 0;
   color: var(--color-secondary);
 }
 
 .top-bar-actions {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: var(--space-8);
@@ -104,6 +170,32 @@
   background: var(--color-hero);
   color: var(--color-on-hero);
   font-weight: var(--weight-bold);
+}
+
+@container (max-width: 860px) {
+  .top-bar-saved {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container (max-width: 440px) {
+  .top-bar-study-ai span {
+    display: none;
+  }
+
+  .top-bar-synced-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .top-bar-unsynced svg {

@@ -32,7 +32,7 @@ describe('the top bar', () => {
     showTopBar({ sync: 'synced' });
 
     expect(screen.getByText('Synced')).toBeInTheDocument();
-    expect(screen.queryByText('Offline · saved on this device')).not.toBeInTheDocument();
+    expect(screen.getByRole('banner')).not.toHaveTextContent('saved on this device');
     const studyAI = screen.getByRole('button', { name: 'Open Study AI' });
     expect(opacity(studyAI)).toBe(1);
   });
@@ -40,7 +40,7 @@ describe('the top bar', () => {
   it('says edits are saved on this device while offline, with Study AI dimmed and labelled offline', () => {
     showTopBar({ sync: 'offline' });
 
-    expect(screen.getByText('Offline · saved on this device')).toBeInTheDocument();
+    expect(screen.getByRole('banner')).toHaveTextContent('Offline · saved on this device');
     expect(screen.queryByText('Synced')).not.toBeInTheDocument();
     const studyAI = screen.getByRole('button', { name: 'Study AI is offline' });
     expect(opacity(studyAI)).toBeLessThan(1);
@@ -49,7 +49,7 @@ describe('the top bar', () => {
   it('says it can’t sync, with edits saved on this device, and Study AI ready', () => {
     showTopBar({ sync: 'failing' });
 
-    expect(screen.getByText('Can’t sync · saved on this device')).toBeInTheDocument();
+    expect(screen.getByRole('banner')).toHaveTextContent('Can’t sync · saved on this device');
     expect(screen.queryByText('Synced')).not.toBeInTheDocument();
     expect(opacity(screen.getByRole('button', { name: 'Open Study AI' }))).toBe(1);
   });
