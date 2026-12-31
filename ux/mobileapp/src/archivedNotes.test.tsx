@@ -128,6 +128,19 @@ test('an archived note opens from the list, says it is archived, and can be rest
   expect(getDocument(db, user.id, 'n-mito')).toMatchObject({ isArchived: false, title: 'Mitochondria' });
 });
 
+test('a restore is confirmed where the note was, so it shows however far down the list', async () => {
+  for (const [at, title] of ['First', 'Second', 'Third'].entries()) {
+    note(`n-${at}`, title);
+    archived(`n-${at}`, at);
+  }
+  await openArchived();
+
+  await press('Restore Second');
+
+  const lines = within(list()).getAllByText(/^(First|Second.*|Third)$/).map((line) => line.props.children);
+  expect(lines).toEqual(['First', 'Second restored to Ungrouped.', 'Third']);
+});
+
 test('with no decks archived, Archived still lists the notes, and says what shows there once it is empty', async () => {
   note('n-loose', 'Opportunity cost');
   archived('n-loose', 1);

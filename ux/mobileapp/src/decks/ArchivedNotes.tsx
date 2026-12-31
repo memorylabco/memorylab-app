@@ -1,7 +1,7 @@
 import type { ContentDocument } from '@memorylab/core';
 import { archivedNotes, getDocument, restoreNote, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { PillButton } from '@/capture/parts';
@@ -42,26 +42,32 @@ export function ArchivedNotes({ children }: { children: ReactNode }) {
   const write = useWrite();
   const today = useToday();
   const notes = useContent(read);
-  const [said, setSaid] = useState<string | null>(null);
+  // What the last restore did, and the row it shows above.
+  const [said, setSaid] = useState<{ text: string; at: number } | null>(null);
 
-  const restore = ({ id, title, deck }: (typeof notes)[number]) => {
+  const restore = ({ id, title, deck }: (typeof notes)[number], at: number) => {
     try {
       write((db, userId) => restoreNote(db, userId, id));
-      setSaid(`${title} restored ${restoredTo(deck)}`);
+      setSaid({ text: `${title} restored ${restoredTo(deck)}`, at });
     } catch {
-      setSaid(`Memory Lab couldn’t restore ${title}. Try again.`);
+      setSaid({ text: `Memory Lab couldn’t restore ${title}. Try again.`, at });
     }
   };
 
+  const divided = (index: number) => index > 0 && { borderTopWidth: 1, borderTopColor: colors.divider };
+  const saidRow = said && (
+    <Text
+      accessibilityRole="alert"
+      style={[styles.said, { color: colors.onAccentTint, backgroundColor: colors.accentTint }, divided(Math.min(said.at, notes.length))]}
+    >
+      {said.text}
+    </Text>
+  );
+
   return (
     <>
-      {said && (
-        <Text accessibilityRole="alert" style={[styles.said, { color: colors.onAccentTint, backgroundColor: colors.accentTint }]}>
-          {said}
-        </Text>
-      )}
       {notes.length === 0 && children}
-      {notes.length > 0 && (
+      {(notes.length > 0 || said) && (
         <View accessibilityLabel="Archived notes" style={styles.section}>
           <View style={[styles.sectionHeader, large && stacked]}>
             <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.secondary }]}>
@@ -74,30 +80,31 @@ export function ArchivedNotes({ children }: { children: ReactNode }) {
               const deck = note.deck?.title ?? ungrouped;
               const when = `Archived ${dayLabel(note.archivedAt, today.getTime())}`;
               return (
-                <View
-                  key={note.id}
-                  style={[styles.row, large && stacked, index > 0 && { borderTopWidth: 1, borderTopColor: colors.divider }]}
-                >
-                  <Pressable
-                    accessibilityRole="link"
-                    accessibilityLabel={`${note.title}, ${deck}, ${when}`}
-                    onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
-                    style={[styles.open, !large && styles.grow]}
-                  >
-                    <Text numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
-                      {note.title}
-                    </Text>
-                    <Text style={[styles.meta, { color: colors.secondary }]}>{`${deck} · ${when}`}</Text>
-                  </Pressable>
-                  <PillButton
-                    label="Restore"
-                    accessibilityLabel={`Restore ${note.title}`}
-                    variant="outline"
-                    onPress={() => restore(note)}
-                  />
-                </View>
+                <Fragment key={note.id}>
+                  {said?.at === index && saidRow}
+                  <View style={[styles.row, large && stacked, divided(index + (said && said.at <= index ? 1 : 0))]}>
+                    <Pressable
+                      accessibilityRole="link"
+                      accessibilityLabel={`${note.title}, ${deck}, ${when}`}
+                      onPress={() => router.push({ pathname: '/note/[id]', params: { id: note.id } })}
+                      style={[styles.open, !large && styles.grow]}
+                    >
+                      <Text numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
+                        {note.title}
+                      </Text>
+                      <Text style={[styles.meta, { color: colors.secondary }]}>{`${deck} · ${when}`}</Text>
+                    </Pressable>
+                    <PillButton
+                      label="Restore"
+                      accessibilityLabel={`Restore ${note.title}`}
+                      variant="outline"
+                      onPress={() => restore(note, index)}
+                    />
+                  </View>
+                </Fragment>
               );
             })}
+            {said && said.at >= notes.length && saidRow}
           </View>
         </View>
       )}
@@ -110,9 +117,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 14,
     lineHeight: 20,
-    padding: 12,
-    borderRadius: 12,
-    overflow: 'hidden',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
   section: {
     gap: 8,
