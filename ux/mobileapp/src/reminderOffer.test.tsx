@@ -353,6 +353,16 @@ test('a phone with the reminder already on ends onboarding without it', async ()
   expect(reminderStep()).toBeNull();
 });
 
+test('a phone with the reminder turned off in Profile doesn’t offer it', async () => {
+  await newPhone();
+  await saveReminder({ on: false, hour: 7, minute: 15 });
+
+  await renderRouter('./src/app');
+
+  expect(await home()).toBeVisible();
+  expect(reminderStep()).toBeNull();
+});
+
 test('a phone that can’t read whether it has offered the reminder opens Home', async () => {
   await newPhone();
   secureStoreReads.failKey = 'reminderOffered';
