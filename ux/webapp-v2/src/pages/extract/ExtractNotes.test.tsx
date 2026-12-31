@@ -188,6 +188,7 @@ describe('extracting notes from a page', () => {
     await user.click(
       within(await screen.findByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Extract notes' }),
     );
+    await user.click(await screen.findByRole('button', { name: 'Replace drafts' }));
 
     await waitFor(() => expect(app.ai.sent.map((sent) => sent.text)).toEqual(['ser\nestar', 'ser\nestar']));
   });
@@ -400,18 +401,24 @@ describe('drafts not yet saved', () => {
     expect(screen.queryByRole('article', { name: 'Chemiosmotic theory' })).not.toBeInTheDocument();
   });
 
-  it('leave out one whose save landed after you left the page', async () => {
+  it('leave out one saved as you left the page, and keep what you write before its save is heard back', async () => {
     const user = userEvent.setup();
     const app = openPage();
     await extractFromPage(user);
-    const release = app.hold();
+    await draft('Chemiosmotic theory');
+    app.holdReplies();
     await user.click((await draft('Chemiosmotic theory')).getByRole('button', { name: 'Save note' }));
 
     await leaveAndComeBack(user, app);
 
-    await draft('Reception of Mitchell’s theory');
+    const left = 'Reception of Mitchell’s theory';
+    await draft(left);
     expect(screen.queryByRole('article', { name: 'Chemiosmotic theory' })).not.toBeInTheDocument();
-    release();
+    await user.click((await draft(left)).getByRole('button', { name: 'Edit' }));
+    await user.type((await draft(left)).getByRole('textbox', { name: 'Note' }), ' By 1970.');
+    await act(async () => app.releaseReply());
+    await leaveAndComeBack(user, app);
+    expect((await draft(left)).getByText(`${drafted[1]!.content} By 1970.`)).toBeInTheDocument();
   });
 
   it('stay gone once discarded', async () => {

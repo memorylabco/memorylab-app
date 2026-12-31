@@ -6,7 +6,7 @@ import { attempt, client, isOpen, locks, tab } from './drafts';
  */
 type Kept = { value: unknown; at: number; client?: string };
 
-export type FormName = 'card';
+export type FormName = 'card' | 'extracted-notes';
 
 const prefix = 'memorylab-form/';
 

@@ -2,6 +2,7 @@ import { deckColor } from '@memorylab/core';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 
+import { AlertDialog, AlertDialogClose } from '../../components/AlertDialog';
 import { Button } from '../../components/Button';
 import { OfflineIcon } from '../../components/icons';
 import { ConnectionCard, useRemoveConnection } from '../../notes/details/NoteConnections';
@@ -30,7 +31,9 @@ export function ExtractPanel({
 }) {
   const { state, online, saving, saveFailed } = extraction;
   const headingId = useId();
-  const drafts = state.kind === 'drafts' ? state.drafts : [];
+  const drafted = state === 'extracting' ? null : extraction.drafted;
+  const drafts = drafted?.drafts ?? [];
+  const left = extraction.drafted?.drafts.length ?? 0;
   const { data: saved } = useQuery('notesFromPage', userId, pageId);
 
   return (
@@ -45,10 +48,10 @@ export function ExtractPanel({
         </div>
       )}
       <section className="note-panel" aria-labelledby={headingId}>
-        {state.kind === 'drafts' ? (
+        {drafted ? (
           <div className="extract-heading">
             <h2 id={headingId} className="note-panel-heading">
-              {notes(drafts.length)} from {state.from === 'selection' ? 'your selection' : 'this page'}
+              {notes(drafts.length)} from {drafted.from === 'selection' ? 'your selection' : 'this page'}
             </h2>
             <span className="extract-hint">AI drafts. Save the ones you want to revise.</span>
           </div>
@@ -62,18 +65,18 @@ export function ExtractPanel({
             </span>
           </div>
         )}
-        {state.kind === 'extracting' && (
+        {state === 'extracting' && (
           <p role="status" className="extract-message">
             Extracting notes…
           </p>
         )}
-        {state.kind === 'nothing' && <p className="extract-message">The AI found nothing to make a note of here.</p>}
-        {state.kind === 'failed' && (
+        {state === 'nothing' && <p className="extract-message">The AI found nothing to make a note of here.</p>}
+        {state === 'failed' && (
           <p role="alert" className="note-panel-failed">
             The AI couldn’t extract notes. Try again.
           </p>
         )}
-        {state.kind === 'stopped' && (
+        {state === 'stopped' && (
           <p className="extract-message">You went offline, so the AI stopped. Extract again once you’re back.</p>
         )}
         {drafts.map((draft) => (
@@ -95,13 +98,27 @@ export function ExtractPanel({
           </Button>
         )}
         <Button
-          variant={state.kind === 'drafts' ? 'ghost' : 'secondary'}
-          disabled={!online || state.kind === 'extracting'}
+          variant={drafted ? 'ghost' : 'secondary'}
+          disabled={!online || state === 'extracting'}
           onClick={() => extraction.extract(pageText(), 'page')}
         >
           Extract from the whole page
         </Button>
       </section>
+      <AlertDialog
+        title="Replace your drafts?"
+        description={`${left === 1 ? '1 draft isn’t' : `${left} drafts aren’t`} saved yet. New drafts replace ${left === 1 ? 'it' : 'them'}, with any changes you made.`}
+        open={extraction.asking}
+        onOpenChange={(open) => !open && extraction.answer(false)}
+        actions={
+          <>
+            <AlertDialogClose>Keep drafts</AlertDialogClose>
+            <Button variant="danger" size="lg" onClick={() => extraction.answer(true)}>
+              Replace drafts
+            </Button>
+          </>
+        }
+      />
       <SavedFromThisPage userId={userId} saved={saved} />
       <ConnectsToWhatYouRead userId={userId} saved={saved} />
     </aside>

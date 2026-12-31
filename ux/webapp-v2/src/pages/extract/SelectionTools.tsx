@@ -60,7 +60,7 @@ export function SelectionTools({ editor, extraction }: { editor: Editor; extract
   }, [shown, editor, from, to]);
 
   if (!shown) return null;
-  const off = !extraction.online || extraction.state.kind === 'extracting';
+  const off = !extraction.online || extraction.state === 'extracting';
 
   return (
     <div
