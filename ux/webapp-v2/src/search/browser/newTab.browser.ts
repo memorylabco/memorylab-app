@@ -61,3 +61,28 @@ test('opens a search result in a new tab by Cmd+Enter, a middle-click or a Cmd-c
   await expect.poll(() => tab.path()).toBe(firstPath);
   expect(page.url()).toBe(appUrl);
 });
+
+test('keeps the results out of the tab order, so Tab leaves Cmd+Enter opening a new tab', async ({ tabs, context }) => {
+  await context.route(/\/(notes|decks|pages)\/[^/]+$/, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Opened</title>' }));
+  const tab = await tabs.openApp('/notes');
+  const { page } = tab;
+  await tab.holds();
+  for (const [id, title] of [['n1', 'Mitochondria'], ['n2', 'Mitosis'], ['n3', 'Mitotic spindle']]) {
+    await tab.write('createNote', 'alice', id!, { title: title!, content: '', tags: [], topicId: null });
+  }
+  const key = await shortcutKey(page);
+  await page.keyboard.press(`${key}+k`);
+  await page.keyboard.type('mito');
+  await expect(dialog(page).getByRole('option')).toHaveCount(3);
+
+  await page.keyboard.press('Tab');
+  await expect(dialog(page).locator('[role="option"]:focus')).toHaveCount(0);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  const highlighted = dialog(page).locator('[role="option"][data-highlighted]');
+  const third = (await highlighted.getAttribute('href'))!;
+
+  expect(await nextTab(context, () => page.keyboard.press(`${key}+Enter`))).toBe(third);
+  await expect(dialog(page)).toBeVisible();
+  expect(await tab.path()).toBe('/notes');
+});
