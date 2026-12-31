@@ -201,6 +201,8 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
     unexpected.push(req.url ?? '');
     res.writeHead(404).end();
   });
+  // Node no longer counts a tunnel as the proxy's connection, and the proxy closes only once every tunnel has.
+  const tunnels = new Set<() => void>();
   proxy.on('connect', (_req, client, head) => {
     const { port } = https.address() as AddressInfo;
     const server = connect(port, '127.0.0.1', () => {
@@ -211,9 +213,12 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
     const end = () => {
       server.destroy();
       client.destroy();
+      tunnels.delete(end);
     };
+    tunnels.add(end);
     server.on('error', end);
     client.on('error', end);
+    client.on('close', end);
   });
   const listen = (server: Server) => new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   await Promise.all([listen(https), listen(proxy)]);
@@ -225,6 +230,7 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
     proxy: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
     close: () => {
       closing = true;
+      for (const end of tunnels) end();
       return Promise.all([close(https), close(proxy)]);
     },
   };
