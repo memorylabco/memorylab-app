@@ -193,11 +193,11 @@
   border: 1px solid var(--color-border);
   border-radius: 20px;
   overflow-x: auto;
+  container-type: inline-size;
 }
 
 .deck-table {
   width: 100%;
-  min-width: 760px;
   border-collapse: collapse;
   font-size: var(--text-14);
 }
@@ -211,6 +211,21 @@
   letter-spacing: 0.4px;
   text-align: left;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.deck-table th:not(:first-child) {
+  box-sizing: border-box;
+  min-width: 120px;
+}
+
+/* The note takes the room the other columns leave, and is cut to it. */
+.deck-table th:first-child {
+  width: 100%;
+}
+
+.deck-table td:first-child {
+  max-width: 0;
 }
 
 .deck-table td {
@@ -287,6 +302,12 @@
   white-space: nowrap;
 }
 
+.deck-tags {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .deck-due {
   padding: 3px 10px;
   border-radius: var(--radius-pill);
@@ -308,6 +329,19 @@
   font-size: var(--text-13);
   color: var(--color-secondary);
   text-align: center;
+}
+
+@container (max-width: 760px) {
+  .deck-table :is(th, td):nth-child(3),
+  .deck-table :is(th, td):nth-child(5) {
+    display: none;
+  }
+}
+
+@container (max-width: 560px) {
+  .deck-table :is(th, td):nth-child(2) {
+    display: none;
+  }
 }
 
 @media (max-width: 720px) {

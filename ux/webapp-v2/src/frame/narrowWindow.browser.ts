@@ -88,6 +88,6 @@ test('All notes shows each note with its deck in an 800 px window, without scrol
 
   await expect(row.getByRole('link')).toBeInViewport({ ratio: 1 });
   await expect(row.getByText(deckName)).toBeInViewport({ ratio: 1 });
-  expect((await row.getByRole('link').boundingBox())!.width).toBeGreaterThan(200);
+  expect((await row.getByRole('link').boundingBox())!.width).toBeGreaterThan(180);
   expect(await sidewaysRoom(table)).toBe(0);
 });

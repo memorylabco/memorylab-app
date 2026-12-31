@@ -1,8 +1,8 @@
 .top-bar {
   box-sizing: border-box;
+  container-type: inline-size;
   min-height: 64px;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12);
   padding: var(--space-12) var(--space-24) var(--space-12) var(--space-28);
@@ -13,6 +13,7 @@
 }
 
 .top-bar-tools {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -31,7 +32,7 @@
 }
 
 .top-bar-crumbs {
-  flex: 1 1 280px;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -40,13 +41,15 @@
   padding: 0;
   list-style: none;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-6);
   font-size: var(--text-14);
 }
 
 .top-bar-crumbs li {
+  /* The crumbs before the current one shorten first. */
+  flex: 0 4 auto;
+  min-width: 28px;
   display: flex;
   align-items: center;
   gap: var(--space-6);
@@ -54,9 +57,17 @@
   font-weight: var(--weight-semibold);
 }
 
+.top-bar-crumbs li:last-child {
+  flex-shrink: 1;
+}
+
 .top-bar-crumbs li > a,
 .top-bar-crumbs li > span {
+  min-width: 0;
   padding: var(--space-4) var(--space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .top-bar-crumbs a {
@@ -74,10 +85,12 @@
 }
 
 .top-bar-separator {
+  flex-shrink: 0;
   color: var(--color-secondary);
 }
 
 .top-bar-actions {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: var(--space-8);
@@ -104,6 +117,17 @@
   background: var(--color-hero);
   color: var(--color-on-hero);
   font-weight: var(--weight-bold);
+}
+
+@container (max-width: 640px) {
+  .top-bar-saved {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .top-bar-unsynced svg {

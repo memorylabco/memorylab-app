@@ -274,7 +274,7 @@ const Row = memo(function Row({ note, index }: { note: NoteRow; index: number })
         </div>
       </td>
       <td className="deck-kinds">{note.kinds}</td>
-      <td className="deck-muted">{note.tags}</td>
+      <td className="deck-muted deck-tags">{note.tags}</td>
       <td>{note.due ? <span className="deck-due">{note.next}</span> : <span className="deck-later">{note.next}</span>}</td>
       <td className="deck-muted deck-edited">{note.edited}</td>
     </tr>
