@@ -17,6 +17,7 @@ import { usePlace } from './place';
 import { useKindTitle } from './screenTitle';
 import { somethingOpen, useFrameShortcuts } from './shortcuts';
 import { Sidebar } from './Sidebar';
+import { StudyAiColumn } from './StudyAiColumn';
 import { TopBar } from './TopBar';
 import { useNarrowerThan } from './windowWidth';
 import '../components/dialog.css';
@@ -205,7 +206,7 @@ export function Frame({ data }: { data: FrameData }) {
             <Outlet />
           </main>
           {studyAIOpen && (
-            <div className="frame-study-ai">
+            <StudyAiColumn>
               <StudyAi
                 place={place}
                 online={data.sync !== 'offline'}
@@ -216,7 +217,7 @@ export function Frame({ data }: { data: FrameData }) {
                 onAsk={(text) => askStudyAi(text, studyAiThread?.id)}
                 onClose={closeStudyAi}
               />
-            </div>
+            </StudyAiColumn>
           )}
         </div>
       </div>

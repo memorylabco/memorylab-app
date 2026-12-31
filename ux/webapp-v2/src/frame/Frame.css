@@ -82,14 +82,18 @@
 }
 
 .frame-study-ai {
-  box-sizing: border-box;
-  position: sticky;
-  top: 0;
   /* It narrows before the screen beside it goes below the 624 px it has in a 1280 px window. */
   width: clamp(340px, 100vw - 624px, 400px);
-  /* The top bar is above it. */
-  height: calc(100vh - 64px);
   flex-shrink: 0;
+}
+
+/* Held to the bottom of the window, so the message box stays put as its top follows the top bar out of sight. */
+.frame-study-ai-panel {
+  box-sizing: border-box;
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: inherit;
   border-left: 1px solid var(--color-border);
   background: var(--color-card);
 }
