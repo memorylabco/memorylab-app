@@ -7,6 +7,7 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
 import { createStudyAgent } from './agent';
+import type { AgentContext } from './context';
 import { databaseStorage } from './storage';
 import { streamReply } from './test/fakeAiEndpoint';
 import phoneThread from './test/phoneThread.json';
@@ -93,6 +94,46 @@ describe('an agent made for drafting', () => {
     await phone.resume(threadId, { approvedActions: review!.type === 'operation-review' ? review!.value.actions : [] }, { question: review });
 
     expect(notes().map((row) => row.document.title)).toEqual(['Spindles']);
+  });
+
+  /** A model that asks for these tools whatever it is offered, as the API passes on, then answers "Done.". */
+  function heedless(...toolCalls: { id: string; name: string; args: Record<string, unknown> }[]) {
+    const answers: Record<string, string> = {};
+    const stream: AgentContext['ai']['stream'] = async ({ messages }) => {
+      for (const message of messages) if (message.role === 'tool') answers[message.toolCallId!] = message.content!;
+      if (messages.at(-1)!.role !== 'user' || Object.keys(answers).length > 0) return { content: 'Done.', toolCalls: null };
+      return { content: '', toolCalls: toolCalls.map(({ id, name, args }) => ({ id, name, arguments: JSON.stringify(args) })) };
+    };
+    return { answers, context: { ...context, ai: { ...context.ai, stream } } };
+  }
+
+  it.each<[string, Parameters<typeof createStudyAgent>[1]]>([
+    ['a drafting agent', { drafting: true, writes: ['update_note'] }],
+    ['an agent that changes nothing', { writes: false }],
+  ])('neither proposes nor makes a change with a tool the model was not offered, in %s', async (_, options) => {
+    const model = heedless({ id: 'call_make', name: 'create_note', args: { title: 'Spindles', content: 'Bursts.', deckId: null, deckTitle: null } });
+    const agent = createStudyAgent(model.context, options);
+    const threadId = await startThread();
+
+    expect(await agent.sendMessage('Add spindles', threadId)).toBe('Done.');
+
+    expect(notes()).toEqual([]);
+    expect(model.answers.call_make).toMatch(/^Tool error: Nothing was changed: create_note isn’t offered here\./);
+  });
+
+  it('proposes only the changes it offers, of those in one turn', async () => {
+    const id = seedNote({ title: 'Osmosis', tags: [] });
+    const model = heedless({ id: 'call_delete', name: 'delete_note', args: { id } }, { id: 'call_tag', name: 'update_note', args: { id, addTags: ['cells'] } });
+    const agent = createStudyAgent(model.context, { drafting: true, writes: ['update_note'] });
+    const threadId = await startThread();
+    await agent.sendMessage('Tidy osmosis', threadId);
+    const review = await agent.pendingQuestion(threadId);
+    expect(review).toMatchObject({ type: 'operation-review', total: 1, value: { actions: [{ type: 'update_note' }] } });
+
+    await agent.resume(threadId, { approvedActions: review!.type === 'operation-review' ? review!.value.actions : [] });
+
+    expect(getDocument(db, userId!, id)).toMatchObject({ tags: ['cells'], _deleted: false });
+    expect(model.answers.call_delete).toMatch(/^Tool error: Nothing was changed: delete_note isn’t offered here\./);
   });
 
   it("answers a question from the user's notes, and says which it read", async () => {
