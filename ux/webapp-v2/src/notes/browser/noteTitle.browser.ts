@@ -98,3 +98,16 @@ test('a long page title shows whole at every width', async ({ tabs }) => {
   await expect(title).toHaveValue(long);
   await showsAllOf(title);
 });
+
+test('a page title keeps a row of its own beside Study AI in a narrow window', async ({ tabs }) => {
+  const tab = await tabs.openApp('/pages/p1');
+  await tab.write('createDocument', { id: 'p1', userId: 'alice', contentType: 'page', title: 'Week 3', content: { type: 'doc', content: [{ type: 'paragraph' }] } });
+  await tab.page.setViewportSize({ width: 960, height: 800 });
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  await expect(tab.page.getByRole('complementary', { name: 'Study AI' })).toBeVisible();
+
+  const title = (await tab.page.getByRole('textbox', { name: 'Page title' }).boundingBox())!;
+  const subPage = (await tab.page.getByRole('main').getByRole('link', { name: 'Sub-page' }).boundingBox())!;
+
+  expect(subPage.y).toBeGreaterThanOrEqual(title.y + title.height);
+});

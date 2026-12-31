@@ -184,7 +184,7 @@
 }
 
 @media (max-width: 963px) {
-  .frame-main:has(+ .frame-study-ai) .page-heading {
+  .frame-main:has(+ .frame-study-ai) .note-title {
     flex-basis: 100%;
   }
 }
