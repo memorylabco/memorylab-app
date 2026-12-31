@@ -726,6 +726,23 @@ describe('changes it proposes', () => {
     expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual(titles.map((title) => `${title} from Brain`));
   });
 
+  it('says a note is already in the deck only when it is, not when its deck has the same name', async () => {
+    openApp('/', (db, userId) => {
+      createDocument(db, { id: 'one', userId, contentType: 'deck', title: 'Week 1' });
+      createDocument(db, { id: 'two', userId, contentType: 'deck', title: 'Week 1' });
+      createNote(db, userId, 'moves', { title: 'Moves', content: '', tags: [], topicId: 'one' });
+      createNote(db, userId, 'stays', { title: 'Stays', content: '', tags: [], topicId: 'two' });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['move_note', { noteIds: ['moves', 'stays'], deckId: 'two' }]));
+    await ask(user, 'File my notes');
+
+    const list = within(await card('1 change to review')).getByRole('list', { name: 'Notes to move' });
+
+    expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Moves from Week 1', 'Stays already in Week 1']);
+  });
+
   it('names every note a bulk change would make', async () => {
     const titles = ['N1', 'N2', 'N3', 'REM', 'Spindles', 'K-complexes'];
     openApp('/', (db, userId) => {

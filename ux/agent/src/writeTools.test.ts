@@ -484,6 +484,19 @@ describe('the approval card', () => {
     ]);
   });
 
+  it('marks a note already in the deck it moves to, and not one in another deck of the same name', async () => {
+    const from = seedDeck('Week 1');
+    const to = seedDeck('Week 1');
+    const noteIds = [seedNote({ title: 'Moves', topicId: from }), seedNote({ title: 'Stays', topicId: to })];
+
+    const review = await proposal(await startThread(), 'move_note', { noteIds, deckId: to });
+
+    expect(actionsOf(review)[0]!.payload!.list).toEqual([
+      { title: 'Moves', deckTitle: 'Week 1' },
+      { title: 'Stays', deckTitle: 'Week 1', stays: true },
+    ]);
+  });
+
   it('lists every note a bulk change makes', async () => {
     const titles = ['A', 'B', 'C', 'D', 'E', 'F'];
     const noteIds = titles.map((title) => seedNote({ title }));
