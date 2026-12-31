@@ -445,6 +445,7 @@ test.describe('setup', () => {
     // At the same address, as Playwright's WebKit can crash going forward from one site to another.
     const before = `${origin}${otherPage}`;
     await signInWithGoogle(site);
+    await expect(page.getByRole('heading', welcome)).toBeVisible({ timeout: 15_000 });
     await page.goto(before);
     await page.goto(`${origin}/notes`);
     await expect(page.getByRole('heading', welcome)).toBeVisible({ timeout: 15_000 });
