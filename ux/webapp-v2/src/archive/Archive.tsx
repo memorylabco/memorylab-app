@@ -1,3 +1,4 @@
+import type { DeckNotes } from '@memorylab/storage';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
@@ -10,7 +11,6 @@ import { useToast } from '../components/Toast';
 import { plural } from '../home/homeData';
 import { useToday } from '../revision/useToday';
 import { useQuery, useStorage } from '../storage/StorageProvider';
-import type { DeckNotes } from '../decks/deckWrites';
 import type { ArchivedDeck, ArchivedNote, ArchivedPage } from './archiveContent';
 import { archivedOn } from './archivedOn';
 import './Archive.css';

@@ -143,12 +143,25 @@ export function deleteDocument(db: Database, userId: string, id: string): void {
   updateDocument(db, userId, id, { _deleted: true });
 }
 
-// The deck's notes stay, with no deck, as on the web.
-export function deleteDeck(db: Database, userId: string, deckId: string): void {
-  deleteDocument(db, userId, deckId);
-  for (const doc of documents(db, userId, eq(content.topicId, deckId))) {
-    updateDocument(db, userId, doc.id, { topicId: null });
-  }
+/** What happens to a deck's notes as it is deleted. */
+export type DeckNotes = 'keep' | 'delete';
+
+/**
+ * Deletes the deck in one transaction. Its notes are kept, in no deck, or deleted, except archived ones, which are
+ * always kept, as the deck counts only the rest. It returns how many notes it kept or deleted, not counting archived ones.
+ */
+export function removeDeck(db: Database, userId: string, deckId: string, notes: DeckNotes): number {
+  return db.transaction((tx) => {
+    if (getDocument(tx, userId, deckId)?.contentType !== 'deck') throw new Error('This deck isn’t here any more.');
+    deleteDocument(tx, userId, deckId);
+    let counted = 0;
+    for (const note of documents(tx, userId, eq(content.contentType, 'note'), eq(content.topicId, deckId))) {
+      const archived = note.isArchived === true;
+      if (!archived) counted++;
+      updateDocument(tx, userId, note.id, notes === 'delete' && !archived ? { _deleted: true } : { topicId: null });
+    }
+    return counted;
+  });
 }
 
 function documents(db: Database, userId: string, ...conditions: SQL[]) {

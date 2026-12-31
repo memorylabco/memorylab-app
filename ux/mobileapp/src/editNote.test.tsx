@@ -5,7 +5,7 @@ import { fireEvent, renderRouter, screen, waitFor } from './test/router';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
-import { editorPage, editorText, typeInEditor } from './test/editorPage';
+import { editorPage, editorText, selectInEditor, typeInEditor } from './test/editorPage';
 import { user } from './test/fakes';
 import { signedIn } from './test/signedIn';
 
@@ -214,6 +214,25 @@ test('a note archived from search is still found there, marked as archived', asy
   await waitFor(() => expect(screen).toHavePathname('/search'));
   expect(await screen.findByRole('link', { name: 'Mitochondria, archived' })).toHaveTextContent(/Cell Biology · Archived$/);
   expect(screen.queryByRole('link', { name: 'Mitochondria' })).toBeNull();
+});
+
+test('each tool shows whether the cursor is in its formatting', async () => {
+  createDocument(db, { id: 'd-cell', userId: user.id, contentType: 'deck', title: 'Cell Biology' });
+  pulled({ ...mitochondria, content: '## Parts\n\n- **cristae**\n\n1. *matrix*\n\n```\nATP\n```\n\nplain' });
+  await openNote();
+  const names = ['Bold', 'Italic', 'Heading', 'Bulleted list', 'Numbered list', 'Code'];
+  const on = () => names.filter((name) => screen.getByRole('button', { name }).props.accessibilityState?.selected);
+
+  for (const [text, tools] of [
+    ['Parts', ['Heading']],
+    ['cristae', ['Bold', 'Bulleted list']],
+    ['matrix', ['Italic', 'Numbered list']],
+    ['ATP', ['Code']],
+    ['plain', []],
+  ] as const) {
+    await selectInEditor(text, 2);
+    await waitFor(() => expect(on()).toEqual(tools));
+  }
 });
 
 const { nextReviewDate: _, ...stoppedReviewData } = reviewData;

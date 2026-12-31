@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { useAndroidBack } from '@/components/useAndroidBack';
-import { NoteEditor, type NoteEditorHandle } from '@/editor/NoteEditor';
+import { NoteEditor, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
@@ -37,6 +37,7 @@ function answerWithin(ms: number, answer: Promise<string> | undefined): Promise<
 export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
   const colors = useColors();
   const editor = useRef<NoteEditorHandle>(null);
+  const [formats, setFormats] = useState<NoteFormat[]>([]);
   const left = useWritingLeft<TextWriting>(place);
   const [opened] = useState(() => {
     if (!left) return { draft: initial, clashes: [] };
@@ -118,11 +119,11 @@ export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
         )}
         <TitleField value={title} onChangeText={setTitle} onNext={() => editor.current?.focus()} />
         <View style={styles.editor}>
-          <NoteEditor ref={editor} markdown={opened.draft.content} onChange={setContent} onEdit={() => (edited.current = true)} />
+          <NoteEditor ref={editor} markdown={opened.draft.content} onChange={setContent} onEdit={() => (edited.current = true)} onFormats={setFormats} />
         </View>
       </ScrollView>
       <DictationBar dictation={dictation} />
-      <NoteToolbar editor={editor} dictation={dictation} />
+      <NoteToolbar editor={editor} formats={formats} dictation={dictation} />
       {unsaved.question}
     </View>
   );
