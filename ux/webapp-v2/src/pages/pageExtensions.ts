@@ -1,5 +1,6 @@
 import { Extension } from '@tiptap/core';
 import CodeBlock from '@tiptap/extension-code-block';
+import { Fragment } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 
@@ -7,7 +8,7 @@ import { PastedText } from '../editor/pastedText';
 import { pastedTable, tablesStayBlocks } from '../editor/sourceText';
 import { cellAt, Table } from '../editor/table';
 import { TypedMarkdown } from '../editor/typedMarkdown';
-import { isTableCode, TABLE_LANGUAGE } from './pageTables';
+import { isTableCode, noteTableMarkdown, TABLE_LANGUAGE } from './pageTables';
 
 const StoredCodeBlock = CodeBlock.extend({
   parseHTML() {
@@ -28,6 +29,12 @@ const CodeBlockOrTable = CodeBlock.extend({
         preserveWhitespace: 'full' as const,
         getAttrs: (element) => (isTableCode(TABLE_LANGUAGE, element.textContent ?? '') ? { language: TABLE_LANGUAGE } : false),
       },
+      {
+        tag: 'table[data-note-links]',
+        priority: 60,
+        getAttrs: () => ({ language: TABLE_LANGUAGE }),
+        getContent: (table, schema) => Fragment.from(schema.text(noteTableMarkdown(table as HTMLElement))),
+      },
       ...(this.parent?.() ?? []),
     ];
   },
@@ -38,7 +45,19 @@ const CodeBlockOrTable = CodeBlock.extend({
     return [tag, marked, ...content] as never;
   },
   addProseMirrorPlugins() {
-    return [...(this.parent?.() ?? []), tablesStayBlocks((node) => node.type.name === 'codeBlock' && node.attrs.language === TABLE_LANGUAGE)];
+    // A page's own table takes such cells as text, as code has no place in a cell.
+    const noteLinksAsCode = new Plugin({
+      props: {
+        transformPastedHTML: (html, view) => {
+          if (!html.includes('note-link') || cellAt(view.state.selection.$from)) return html;
+          const template = document.createElement('template');
+          template.innerHTML = html;
+          for (const table of template.content.querySelectorAll('.note-table > table')) table.toggleAttribute('data-note-links', table.querySelector('.note-link') !== null);
+          return template.innerHTML;
+        },
+      },
+    });
+    return [...(this.parent?.() ?? []), noteLinksAsCode, tablesStayBlocks((node) => node.type.name === 'codeBlock' && node.attrs.language === TABLE_LANGUAGE)];
   },
 });
 

@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core';
 
 import { cellAt } from '../../editor/table';
-import { sourceText } from '../../writingAssist/askSelection';
+import { sourceText, wholeSources } from '../../writingAssist/askSelection';
 
 // Blocks and line breaks each start a new line, and a table is markdown with a blank line around it.
 function textBetween({ state: { doc } }: Editor, from: number, to: number): string {
@@ -23,8 +23,10 @@ function textBetween({ state: { doc } }: Editor, from: number, to: number): stri
 export function selectedText(editor: Editor) {
   // Cells selected by dragging are ranges of their own.
   const { ranges } = editor.state.selection;
-  const from = Math.min(...ranges.map(({ $from }) => $from.pos));
-  const to = Math.max(...ranges.map(({ $to }) => $to.pos));
+  const { from, to } = wholeSources(editor.state.doc, {
+    from: Math.min(...ranges.map(({ $from }) => $from.pos)),
+    to: Math.max(...ranges.map(({ $to }) => $to.pos)),
+  });
   return textBetween(editor, from, to).trim();
 }
 

@@ -1,5 +1,6 @@
 import { tableLength, writeNoteMarkdown, type NoteNode } from '@memorylab/core';
 import { getSchema, type JSONContent } from '@tiptap/core';
+import { DOMParser } from '@tiptap/pm/model';
 import { MarkdownManager } from '@tiptap/markdown';
 
 import { noteExtensions } from '../editor/noteMarkdown';
@@ -21,6 +22,7 @@ function noteCodec() {
   // writeNoteMarkdown escapes text itself.
   (manager as unknown as { encodeTextForMarkdown: (text: string) => string }).encodeTextForMarkdown = (text) => text;
   return {
+    schema,
     serialize: (doc: NoteNode) => manager.serialize(doc),
     readsFormulas: true,
     read: (markdown: string) => schema.nodeFromJSON(manager.parse(markdown)).toJSON() as NoteNode,
@@ -51,6 +53,13 @@ function drawn(markdown: string): JSONContent | null {
   if (table?.type !== 'table' || rest.length) return null;
   const shown = inPageMarks({ ...table, attrs: { ...table.attrs, source: markdown } } as JSONContent);
   return written(shown) === markdown ? shown : null;
+}
+
+/** The markdown of a table copied from a note, with its links to notes, which a page has none of. */
+export function noteTableMarkdown(table: HTMLElement): string {
+  // Its parent marks it as copied from the editor.
+  const { content } = DOMParser.fromSchema(codec().schema).parseSlice(table.parentElement ?? table);
+  return written(content.firstChild!.toJSON() as JSONContent);
 }
 
 const replaced = (node: JSONContent, by: (node: JSONContent) => JSONContent | null): JSONContent =>

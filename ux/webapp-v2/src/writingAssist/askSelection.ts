@@ -133,7 +133,7 @@ const inOneCell = (doc: ProseMirrorNode, { from, to }: Range) => cellAt(doc.reso
  * The range grown to take in each table it holds part of along with text beside it, and drawn back from one it only
  * reaches the edge of.
  */
-function wholeSources(doc: ProseMirrorNode, { from, to }: Range): Range {
+export function wholeSources(doc: ProseMirrorNode, { from, to }: Range): Range {
   const $from = doc.resolve(from);
   const $to = doc.resolve(to);
   if ($from.sameParent($to)) return { from, to };

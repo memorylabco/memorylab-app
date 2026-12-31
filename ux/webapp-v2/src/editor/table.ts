@@ -27,10 +27,14 @@ function lineOf(content: Fragment): Fragment {
 
 function pastedRows(table: HTMLElement, schema: Schema): Fragment {
   const { tableRow, tableHeader, tableCell, paragraph } = schema.nodes;
-  const rows = tableGrid(table as unknown as PastedTable).map((row, at) =>
+  const grid = tableGrid(table as unknown as PastedTable);
+  // A web page or a document sets it on cells nobody aligned.
+  const ours = table.parentElement?.className === 'note-table';
+  const aligns = grid[0]?.map((cell) => (ours && (cell as unknown as HTMLElement | undefined)?.style.textAlign) || null) ?? [];
+  const rows = grid.map((row, at) =>
     tableRow!.create(
       null,
-      row.map((cell) => (at === 0 ? tableHeader! : tableCell!).create(null, paragraph!.create(null, cell && lineOf(DOMParser.fromSchema(schema).parseSlice(cell as unknown as HTMLElement).content)))),
+      row.map((cell, column) => (at === 0 ? tableHeader! : tableCell!).create({ align: aligns[column] ?? null }, paragraph!.create(null, cell && lineOf(DOMParser.fromSchema(schema).parseSlice(cell as unknown as HTMLElement).content)))),
     ),
   );
   return Fragment.from(rows);
