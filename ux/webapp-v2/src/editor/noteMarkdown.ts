@@ -18,7 +18,15 @@ import Strike from '@tiptap/extension-strike';
 import StarterKit from '@tiptap/starter-kit';
 
 import { NoteLink, NoteLinkBracket } from './noteLink';
-import { CodeSpanAsText, DefinitionAsSource, EscapedCharacter, ImageAsText, MarkdownSource, MarkupAsText } from './sourceText';
+import {
+  CodeSpanAsText,
+  DefinitionAsSource,
+  EscapedCharacter,
+  ImageAsText,
+  MarkdownSource,
+  MarkupAsText,
+  TableSourceAsSource,
+} from './sourceText';
 
 const longestFence = (code: string) => Math.max(0, ...[...code.matchAll(/^ {0,3}(`+)/gm)].map((match) => match[1]!.length));
 
@@ -152,6 +160,7 @@ export const noteExtensions = ({
   ...MarkupAsText,
   CheckboxAsText,
   MarkdownSource,
+  TableSourceAsSource,
   DefinitionAsSource,
   EscapedCharacter,
   NoteLink,

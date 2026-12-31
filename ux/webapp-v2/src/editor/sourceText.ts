@@ -106,6 +106,13 @@ export const MarkdownSource = Node.create({
   renderMarkdown: (node, helpers) => helpers.renderChildren(node.content ?? []),
 });
 
+/** A table that TipTap's reader of a numbered list took for an item's text, read back from its markdown. */
+export const TableSourceAsSource = Extension.create({
+  name: 'tableSourceAsSource',
+  markdownTokenName: 'tableSource',
+  parseMarkdown: asSource,
+});
+
 export const DefinitionAsSource = Extension.create({
   name: 'definitionAsSource',
   markdownTokenName: 'def',

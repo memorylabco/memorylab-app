@@ -60,6 +60,13 @@ const DEFINITION =
   /^ {0,3}\[((?!\s*\])(?:\\[\s\S]|[^[\]\\])+)\]: *(?:\n[ \t]*)?([^<\s][^\s]*|<.*?>)(?:(?: +(?:\n[ \t]*)?| *\n[ \t]*)("(?:\\"?|[^"\\])*"|'[^'\n]*(?:\n[^'\n]+)*\n?'|\([^()]*\)))? *(?:\n+|$)/;
 const unescape = (text) => text.replace(/\\([!-/:-@[-`{-~])/g, '$1');
 
+/** A table that TipTap's reader of a numbered list took for an item's text, read back from its markdown. */
+export const TableSourceAsSource = Extension.create({
+  name: 'tableSourceAsSource',
+  markdownTokenName: 'tableSource',
+  parseMarkdown: asSource,
+});
+
 // TipTap 3.13's marked keeps a link's definition only for the links that use it, so the line is read here, as marked does.
 export const DefinitionAsSource = Extension.create({
   name: 'definitionAsSource',

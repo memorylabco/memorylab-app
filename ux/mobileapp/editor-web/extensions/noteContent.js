@@ -11,7 +11,7 @@ import { Markdown } from '@tiptap/markdown';
 import { NoteLink, NoteLinkBracket } from './NoteLink';
 import { MarkupAsText } from './MarkupAsText';
 import { EscapedCharacter } from './EscapedCharacter';
-import { DefinitionAsSource, ImageAsText, MarkdownSource } from './MarkdownSource';
+import { DefinitionAsSource, ImageAsText, MarkdownSource, TableSourceAsSource } from './MarkdownSource';
 import { preprocessNoteLinks } from './custom';
 
 const longestFence = (code) => Math.max(0, ...[...code.matchAll(/^ {0,3}(`+)/gm)].map((match) => match[1].length));
@@ -169,6 +169,7 @@ export const noteContentExtensions = ({ noteLink = NoteLink, editing = [] } = {}
   ...MarkupAsText,
   ImageAsText,
   MarkdownSource,
+  TableSourceAsSource,
   DefinitionAsSource,
   EscapedCharacter,
   ...editing,

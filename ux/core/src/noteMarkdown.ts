@@ -153,7 +153,8 @@ const cells = (line: string) => line.replace(/\\\|/g, '').replace(/^\|/, '').rep
 const DELIMITER_CELL = /^[ \t]*:?-+:?[ \t]*$/;
 
 /**
- * A numbered list's item with a table written on its first line read as a table. TipTap's reader of a numbered list
+ * A numbered list's item with a table written on its first line read as a `tableSource` token, which holds only the
+ * table's markdown. TipTap's reader of a numbered list
  * reads those lines as the item's text: TipTap 3.24's as one paragraph, 3.13's as one of the first line and one of the rest.
  */
 export function withTableOnFirstLine(item: MarkdownToken): MarkdownToken {
@@ -174,5 +175,5 @@ export function withTableOnFirstLine(item: MarkdownToken): MarkdownToken {
     taken += 1;
   }
   if (covered !== table.length) return item;
-  return { ...item, tokens: [{ type: 'table', raw: table.join('\n') }, ...tokens.slice(taken)] };
+  return { ...item, tokens: [{ type: 'tableSource', raw: table.join('\n') }, ...tokens.slice(taken)] };
 }
