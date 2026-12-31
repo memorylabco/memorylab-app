@@ -1,4 +1,4 @@
-export type { Outcome, QuizMode, QuizRecord, QuizScope } from '@memorylab/agent/quizRecord';
+export type { Outcome, QuizMode, QuizRecord, QuizScope } from '../quizRecord';
 
 export type MaterialKind = 'note' | 'page' | 'selection';
 
