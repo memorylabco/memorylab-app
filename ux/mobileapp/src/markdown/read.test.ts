@@ -51,3 +51,39 @@ test('what follows a list, and code in it, keeps its own indent', () => {
     { kind: 'rule' },
   ]);
 });
+
+const codeIn = (blocks: Block[]): string[] =>
+  blocks.flatMap((block) => {
+    if (block.kind === 'code') return [textOf(block.runs)];
+    if (block.kind === 'list') return block.items.flatMap((item) => codeIn(item.blocks));
+    return block.kind === 'quote' ? codeIn(block.blocks) : [];
+  });
+
+test.each([
+  ['fenced from the item\u2019s own line', '1. ```md\n   1. title\n     more\n   ```\n2. end\n  1. sub', ['1. title\n  more'], ['1: 1. title\n  more', '1: end', '2: sub']],
+  ['indented', '1. a\n\n       1. code\n         text\n2. end\n  1. sub', ['1. code\n  text'], ['1: a', '1: 1. code\n  text', '1: end', '2: sub']],
+  ['fenced two spaces in', '1. a\n  ```\n  1. title\n    more\n  ```\n  1. sub', ['1. title\n  more'], ['1: a', '1: 1. title\n  more', '2: sub']],
+  ['fenced and never closed', '1. ```\n   1. title\n2. end\n  1. sub', ['1. title'], ['1: 1. title', '1: end', '2: sub']],
+])('code in a list keeps its spaces, %s', (_where, markdown, code, shows) => {
+  const blocks = readMarkdown(markdown);
+
+  expect(codeIn(blocks)).toEqual(code);
+  expect(depths(blocks)).toEqual(shows);
+});
+
+// Timed against the same number of paragraphs, so a slow machine slows both.
+test.each([
+  ['many lists', 'Step:\n\n1. one\n2. two\n3. three\n\n'],
+  ['lists of each kind in turn', '- one\n- two\n\n1. three\n  1. four\n\n'],
+  ['lists between rules', '1. one\n---\n'],
+])('%s take time in proportion to their length', (_what, unit) => {
+  const time = (count: number) => {
+    const markdown = unit.repeat(count);
+    const start = performance.now();
+    readMarkdown(markdown);
+    return performance.now() - start;
+  };
+  time(200);
+
+  expect(time(1600) / time(200)).toBeLessThan(30);
+});
