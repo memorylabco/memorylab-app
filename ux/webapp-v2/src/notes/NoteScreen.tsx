@@ -4,18 +4,22 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
+import { Gone } from '../components/Gone';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
+import { useScreenTitle } from '../frame/screenTitle';
+import { shortcutKeyLabel } from '../frame/shortcuts';
 import { LinkPicker } from '../linkPicker/LinkPicker';
 import { noteTitle } from '../linkPicker/notes';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useTextOnScreen } from '../studyAi/onScreen';
 import { insertNoteLink } from '../suggestions/relatedNotes';
 import { useNoteSuggestions } from '../suggestions/useNoteSuggestions';
-import { AskSelection } from '../writingAssist/askSelection';
+import { askable, askAboutSelection, AskSelection } from '../writingAssist/askSelection';
 import { WritingAssist } from '../writingAssist/WritingAssist';
+import { ArchivedNotice } from './ArchivedNotice';
 import { ConflictNotice } from './ConflictNotice';
 import { MergeOffer } from './MergeOffer';
 import { NoteDetails } from './details/NoteDetails';
@@ -23,7 +27,7 @@ import { NoteOptions, RevisionState } from './NoteOptions';
 import { QuizMe } from './details/QuizMe';
 import { AfterDrafts, type AdoptedDraft } from './drafts';
 import { TitleField } from './TitleField';
-import { BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
+import { AskAiIcon, BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon } from './toolbarIcons';
 import { useNoteSaver, type NoteText, type SaveStatus } from './useNoteSaver';
 import './NoteScreen.css';
 
@@ -104,6 +108,8 @@ function SavedNote({
 }) {
   const { data: note, error } = useQuery('getDocument', userId, id);
   const { data: mergedInto } = useQuery('noteMergedInto', userId, id);
+  // Read last, as reads are answered in order: a tab from before an update can hold the database, and refuses this one.
+  const { data: state, error: stateError } = useQuery('noteState', userId, id);
   // The form opens with the note as first read, or with a draft it takes up, and then follows the note itself.
   const [initial, setInitial] = useState<NoteText | null>(null);
   if (!initial && note) {
@@ -112,7 +118,8 @@ function SavedNote({
   if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} adopted={adopted} flush={flush} readOnly={readOnly} />;
   // A link can still name a note merged since into another.
   if (!flush && mergedInto) return <Navigate to={`/notes/${mergedInto}`} replace />;
-  if (error) return <p className="note-missing">This note couldn’t be opened.</p>;
+  if (!flush && (state === 'deleted' || state === 'missing')) return <Gone what="note" deleted={state === 'deleted'} />;
+  if (error || (stateError && !note)) return <p className="note-missing">This note couldn’t be opened.</p>;
   return null;
 }
 
@@ -160,9 +167,12 @@ function NoteForm({
   const online = useOnline();
   const [title, setTitle] = useState(initial.title);
   const [revisionFailed, setRevisionFailed] = useState(false);
+  const [restoreFailed, setRestoreFailed] = useState(false);
   const titleRef = useRef(title);
   const editorRef = useRef<Editor | null>(null);
   const { data: note } = useQuery('getDocument', userId, id);
+  const named = title.trim() || (note ? 'Untitled note' : 'New note');
+  useScreenTitle(flush ? undefined : named);
   const [read] = useState(
     () => () => ({ title: titleRef.current, content: editorRef.current ? writeNoteMarkdown(editorRef.current) : initial.content }),
   );
@@ -225,10 +235,14 @@ function NoteForm({
   useEffect(() => editor.setEditable(!readOnly && !mergedAway, false), [editor, readOnly, mergedAway]);
   // Edits the merge didn't take can only be copied: storage no longer holds the note.
   const copyOnly = mergedAway !== undefined && (dropped || status !== 'saved');
+  const archived = !flush && note?.contentType === 'note' && note.isArchived === true;
+  // The options menu restores it too, and a failure said before is then over.
+  if (!archived && restoreFailed) setRestoreFailed(false);
 
   return (
     <div className={flush ? 'note-embedded' : 'note-screen'}>
       <div className="note-column">
+        {!flush && <h1 className="ml-visually-hidden">{named}</h1>}
         <div className="note-tools">
           <Toolbar editor={editor} onLinkNote={() => startNoteLink(editor)} disabled={mergedAway !== undefined} />
           <span className="note-tools-gap" />
@@ -248,6 +262,21 @@ function NoteForm({
           )}
         </div>
         {!flush && note && <RevisionState note={note} failed={revisionFailed} />}
+        {archived && (
+          <ArchivedNotice
+            onRestore={() => {
+              setRestoreFailed(false);
+              storage.write('unarchiveNotes', userId, [id]).catch(() => setRestoreFailed(true));
+            }}
+          >
+            This note is archived. It doesn’t come up for revision until it’s restored.
+          </ArchivedNotice>
+        )}
+        {restoreFailed && (
+          <p role="alert" className="note-revision-failed">
+            Couldn’t restore the note. Try again.
+          </p>
+        )}
         {conflict && !copyOnly && <ConflictNotice other={conflict} onKeepMine={keepMine} onTakeOther={takeOther} />}
         {mergedAway && <MergedAway userId={userId} into={mergedAway} unsaved={copyOnly} />}
         {!flush && !mergedAway && <MergeOffer userId={userId} id={id} save={save} />}
@@ -297,7 +326,7 @@ function MergedAway({ userId, into, unsaved }: { userId: string; into: string; u
   );
 }
 
-/** The editor's formatting buttons; Link a note is offered only with `onLinkNote`. */
+/** The editor's formatting buttons, and Link a note given `onLinkNote`. */
 export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Editor; onLinkNote?: () => void; disabled?: boolean }) {
   const active = useEditorState({
     editor,
@@ -327,10 +356,44 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
       {tool('Bulleted list', active.bulletList, command((chain) => chain.toggleBulletList()), <BulletListIcon />)}
       {tool('Numbered list', active.orderedList, command((chain) => chain.toggleOrderedList()), <NumberedListIcon />)}
       {tool('Code', active.codeBlock, command((chain) => chain.toggleCodeBlock()), <CodeIcon />)}
-      <span className="note-toolbar-divider" aria-hidden="true" />
-      <button type="button" className="note-tool" aria-label="Link a note" title="Link a note" disabled={disabled || !onLinkNote} onClick={onLinkNote}>
-        <NoteLinkIcon />
-      </button>
+      {onLinkNote && (
+        <>
+          <span className="note-toolbar-divider" aria-hidden="true" />
+          <button type="button" className="note-tool" aria-label="Link a note" title="Link a note" disabled={disabled} onClick={onLinkNote}>
+            <NoteLinkIcon />
+          </button>
+        </>
+      )}
+      {editor.storage.askSelection && (
+        <>
+          {!onLinkNote && <span className="note-toolbar-divider" aria-hidden="true" />}
+          <AskAiTool editor={editor} disabled={disabled} />
+        </>
+      )}
     </div>
+  );
+}
+
+/** Opens the prompt ⌘J opens, on the selected text. */
+function AskAiTool({ editor, disabled }: { editor: Editor; disabled: boolean }) {
+  const online = useOnline();
+  const selected = useEditorState({ editor, selector: ({ editor: current }) => askable(current.state) !== null });
+  const key = shortcutKeyLabel();
+  const shortcut = key === '⌘' ? '⌘J' : `${key} J`;
+  const why = !online ? 'Ask AI needs a connection' : !selected ? 'Select some text first' : `Ask AI (${shortcut})`;
+  return (
+    <button
+      type="button"
+      className="note-tool note-tool-ask"
+      aria-label="Ask AI"
+      title={why}
+      disabled={disabled || !online || !selected}
+      onClick={() => askAboutSelection(editor)}
+    >
+      <AskAiIcon />
+      <kbd className="note-tool-key" aria-hidden="true">
+        {shortcut}
+      </kbd>
+    </button>
   );
 }

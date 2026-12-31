@@ -15,7 +15,10 @@ type Props = {
   kind: CardKind;
   /** The card on the note, when this edits it rather than adds one. */
   card?: Flashcard | Cloze;
+  /** What the form held when it was left, which it opens with, leaving the cursor where it is. */
+  left?: Flashcard | Cloze;
   saving: boolean;
+  onEdit: (card: Flashcard | Cloze) => void;
   onSave: (card: Flashcard | Cloze) => void;
   onCancel: () => void;
   onRemove?: () => void;
@@ -23,11 +26,20 @@ type Props = {
 
 const names: Record<CardKind, string> = { flashcard: 'Flashcard', cloze: 'Cloze' };
 
-export function CardForm({ kind, card, saving, onSave, onCancel, onRemove }: Props) {
-  const [flashcard, editFlashcard] = useState<Flashcard>(
-    kind === 'flashcard' && card ? (card as Flashcard) : { front: '', back: '', hint: '' },
+export function CardForm({ kind, card, left, saving, onEdit, onSave, onCancel, onRemove }: Props) {
+  const opened = left ?? card;
+  const [flashcard, setFlashcard] = useState<Flashcard>(
+    kind === 'flashcard' && opened ? (opened as Flashcard) : { front: '', back: '', hint: '' },
   );
-  const [cloze, editCloze] = useState<Cloze>(kind === 'cloze' && card ? (card as Cloze) : { title: '', text: '' });
+  const [cloze, setCloze] = useState<Cloze>(kind === 'cloze' && opened ? (opened as Cloze) : { title: '', text: '' });
+  const editFlashcard = (next: Flashcard) => {
+    setFlashcard(next);
+    onEdit(next);
+  };
+  const editCloze = (next: Cloze) => {
+    setCloze(next);
+    onEdit(next);
+  };
   const clozeText = useRef<HTMLTextAreaElement>(null);
   const ready = kind === 'flashcard' ? canSaveFlashcard(flashcard) : canSaveCloze(cloze);
   const blanks = clozeAnswers(cloze.text).length;
@@ -49,7 +61,7 @@ export function CardForm({ kind, card, saving, onSave, onCancel, onRemove }: Pro
               label="Front"
               value={flashcard.front}
               onChange={(front) => editFlashcard({ ...flashcard, front })}
-              autoFocus
+              autoFocus={!left}
             />
             <Field label="Back" value={flashcard.back} onChange={(back) => editFlashcard({ ...flashcard, back })} />
             <Field
@@ -73,7 +85,7 @@ export function CardForm({ kind, card, saving, onSave, onCancel, onRemove }: Pro
               onChange={(text) => editCloze({ ...cloze, text })}
               rows={4}
               textRef={clozeText}
-              autoFocus
+              autoFocus={!left}
             />
             <div className="note-card-blanks">
               <span className="note-card-help">

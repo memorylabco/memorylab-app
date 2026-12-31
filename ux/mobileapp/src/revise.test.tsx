@@ -116,6 +116,18 @@ test('with nothing due the Revise tab says all caught up and what is coming up',
   expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
 });
 
+test('with no notes, the Revise tab asks for a first note and opens where + does', async () => {
+  deck('cells', 'Cell Biology');
+
+  await openRevise();
+
+  expect(screen.getByRole('header', { name: 'Write your first note' })).toBeVisible();
+  expect(screen.queryByText('All caught up')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Write a note' }));
+
+  expect(screen).toHavePathname('/study-ai');
+});
+
 test('the Revise tab starts by picking from the decks with notes due', async () => {
   createDocument(db, { id: 'bio', userId: user.id, contentType: 'topic', title: 'Biology' });
   deck('cells', 'Cell Biology', { topicId: 'bio', customization: { color: '#7FA7D9' } });

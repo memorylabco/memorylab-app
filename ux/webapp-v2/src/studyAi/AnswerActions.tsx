@@ -10,6 +10,7 @@ import { Button } from '../components/Button';
 import { useToast } from '../components/Toast';
 import { draftMarkdown } from '../pages/extract/draftMarkdown';
 import { extractNotes } from '../pages/extract/extractNotes';
+import { formulasForNote } from '../revision/formulas';
 import { useQuery } from '../storage/StorageProvider';
 import { suggestForCapture } from '../suggestions/captureSuggest';
 import { useUnsavedText } from '../update/typedText';
@@ -198,6 +199,12 @@ const savedResult = (made: Made, decks: ContentDocument[]): Result => {
   };
 };
 
+const cardForNote = ({ front, back, hint }: NonNullable<NoteDraft['flashcard']>) => ({
+  front: formulasForNote(front),
+  back: formulasForNote(back),
+  hint: formulasForNote(hint),
+});
+
 /** Makes new notes from an answer, each checked first and saved as a batch Undo takes back. */
 function useMaking(ai: StudyAi, online: boolean) {
   const { user } = useAuth();
@@ -211,8 +218,9 @@ function useMaking(ai: StudyAi, online: boolean) {
   const drafting = useRef<AbortController | null>(null);
   useEffect(() => () => drafting.current?.abort(), []);
 
-  function draftFlashcard(title: string, content: string, term?: string) {
+  function draftFlashcard(title: string, answer: string, term?: string) {
     if (!user) return;
+    const content = formulasForNote(answer);
     drafting.current?.abort();
     const controller = (drafting.current = new AbortController());
     setMaking({ step: 'drafting', title, content, term });
@@ -220,7 +228,7 @@ function useMaking(ai: StudyAi, online: boolean) {
     suggestForCapture(authorisedFetch(contentApiUrl, user.idToken), sent, controller.signal).then(
       ({ flashcard, deckId }) => {
         if (controller.signal.aborted) return;
-        setMaking(flashcard ? { step: 'checking', draft: { title, content, deckId, flashcard }, term } : { step: 'failed', title, content, term });
+        setMaking(flashcard ? { step: 'checking', draft: { title, content, deckId, flashcard: cardForNote(flashcard) }, term } : { step: 'failed', title, content, term });
       },
       () => {
         if (!controller.signal.aborted) setMaking({ step: 'failed', title, content, term });
@@ -381,7 +389,7 @@ export function Answer({
             onDraft={(term) => draftFlashcard(term.title, draftMarkdown(term.content), term.title)}
           />
           <div className="study-ai-actions">
-            <Button size="sm" disabled={saving} onClick={() => check({ title: quoteTitle(explaining.quote), content: text, deckId: null })}>
+            <Button size="sm" disabled={saving} onClick={() => check({ title: quoteTitle(explaining.quote), content: formulasForNote(text), deckId: null })}>
               Save as note
             </Button>
             {explaining.onQuiz && (
@@ -397,7 +405,7 @@ export function Answer({
             <CardsIcon />
             Make a flashcard
           </Button>
-          <Button size="sm" disabled={saving} onClick={() => check({ title, content: text, deckId: null })}>
+          <Button size="sm" disabled={saving} onClick={() => check({ title, content: formulasForNote(text), deckId: null })}>
             <NewNoteIcon />
             Save as note
           </Button>

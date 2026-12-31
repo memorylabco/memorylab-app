@@ -78,7 +78,7 @@ export const RELATION_NAMES: Record<ConnectionRelation, string> = {
 };
 
 const phrases: Record<ConnectionRelation, string> = {
-  prerequisite: 'is a prerequisite of',
+  prerequisite: 'is a prerequisite for',
   exampleOf: 'is an example of',
   partOf: 'is part of',
   causes: 'causes',

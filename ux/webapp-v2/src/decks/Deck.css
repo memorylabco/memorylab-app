@@ -43,16 +43,6 @@
   font-size: var(--text-14);
 }
 
-.deck-gone {
-  align-items: flex-start;
-  gap: var(--space-12);
-}
-
-.deck-gone p {
-  color: var(--color-secondary);
-  font-size: var(--text-15);
-}
-
 .deck-header {
   display: flex;
   flex-wrap: wrap;
@@ -203,11 +193,11 @@
   border: 1px solid var(--color-border);
   border-radius: 20px;
   overflow-x: auto;
+  container-type: inline-size;
 }
 
 .deck-table {
   width: 100%;
-  min-width: 760px;
   border-collapse: collapse;
   font-size: var(--text-14);
 }
@@ -221,6 +211,21 @@
   letter-spacing: 0.4px;
   text-align: left;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* The note takes the room the other columns leave, and is cut to it. */
+.deck-note-heading {
+  width: 100%;
+}
+
+.deck-note-cell {
+  max-width: 0;
+}
+
+.deck-column {
+  box-sizing: border-box;
+  min-width: 120px;
 }
 
 .deck-table td {
@@ -297,6 +302,12 @@
   white-space: nowrap;
 }
 
+.deck-tags {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .deck-due {
   padding: 3px 10px;
   border-radius: var(--radius-pill);
@@ -318,6 +329,22 @@
   font-size: var(--text-13);
   color: var(--color-secondary);
   text-align: center;
+}
+
+@container (max-width: 760px) {
+  .deck-tags-heading,
+  .deck-tags,
+  .deck-edited-heading,
+  .deck-edited {
+    display: none;
+  }
+}
+
+@container (max-width: 560px) {
+  .deck-kinds-heading,
+  .deck-kinds {
+    display: none;
+  }
 }
 
 @media (max-width: 720px) {

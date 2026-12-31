@@ -295,6 +295,18 @@ describe('saving an answer as a note', () => {
     expect(notesTitled(db, userId, 'Cristae and ATP output')).toEqual([]);
   });
 
+  it('writes its formulas between dollar signs, which a note never uses to escape typed text', async () => {
+    openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const answer = await askAndWait(user, 'What is force?', 'Force is \\(F\\):\n\n\\[ F = ma \\]\n\nIn code, `\\(F\\)`.');
+
+    await user.click(within(answer).getByRole('button', { name: 'Save as note' }));
+
+    const draft = within(panel()).getByRole('group', { name: 'New note' });
+    expect(within(draft).getByRole('textbox', { name: 'Text' })).toHaveValue('Force is $F$:\n\n$$ F = ma $$\n\nIn code, `\\(F\\)`.');
+  });
+
   it("keeps the draft, and says so, when the note couldn't be saved", async () => {
     const { db, userId, refuseNext } = openApp('/', cellBiology);
     const user = userEvent.setup();

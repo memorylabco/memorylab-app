@@ -58,3 +58,10 @@ export const NoteLinkIcon = ({ size = 18 }: { size?: number }) => (
     <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
   </Icon>
 );
+
+// The speech bubble the ⌘J prompt shows.
+export const AskAiIcon = () => (
+  <Icon width="16" height="16" strokeWidth="2">
+    <path d="M4 5h16v11H10l-5 4v-4H4z" />
+  </Icon>
+);

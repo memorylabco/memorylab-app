@@ -14,6 +14,7 @@ import {
   ask,
   COMPLETION,
   goOffline,
+  goOnline,
   lastSent,
   lastUserMessage,
   openApp,
@@ -304,6 +305,159 @@ describe('answers', () => {
   });
 });
 
+describe('tables, formulas and lists in an answer', () => {
+  async function answered(content: string, question = 'Compare them') {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ content }));
+    await ask(user, question);
+    return within(panel()).findByRole('group', { name: 'Answer' });
+  }
+
+  it('shows a table as a table, its cells formatted and their web addresses left out', async () => {
+    const answer = await answered(
+      'Compare:\n\n| War | Years |\n| --- | ---: |\n| **First** Punic | 264–241 BC<br>23 years |\n| Second | See [a map](https://example.com/map) https://example.com/x|\n\nRome won.',
+    );
+
+    const table = within(answer).getByRole('table');
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['War', 'Years']);
+    expect(within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent))).toEqual([
+      ['First Punic', '264–241 BC23 years'],
+      ['Second', 'See a map'],
+    ]);
+    expect(within(table).getByRole('strong')).toHaveTextContent('First');
+    expect(answer).not.toHaveTextContent('---');
+    expect(answer).not.toHaveTextContent('example.com');
+  });
+
+  it.each([
+    ['in brackets', 'So:\n\\[\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n\\]\nholds.', 1],
+    ['of one line in brackets', '\\[ F = ma \\]', 1],
+    ['in a sentence', 'Take \\(a_1\\) and $b_2$, and $$c_3$$.', 3],
+    ['in a list and a table', '- \\(E = mc^2\\)\n\n| Name | Formula |\n| --- | --- |\n| Force | $F = ma$ |', 2],
+  ])('shows formulas %s as maths', async (_, content, count) => {
+    const answer = await answered(content);
+
+    await waitFor(() => expect(within(answer).getAllByRole('math')).toHaveLength(count));
+    expect(answer.textContent).not.toMatch(/\\[[\]()]|\$/);
+  });
+
+  it('keeps a formula holding a bar in its own cell, and prices in theirs', async () => {
+    const answer = await answered(
+      '| Name | Formula | Price ($)|Cost ($)|\n| --- | --- | --- | --- |\n| Elastic | $|E_d| > 1$ | $5 | $10 |\n| Given | \\(P(A|B)\\) | US$ | A$ |',
+    );
+
+    const cells = () => within(answer).getAllByRole('row').map((row) => [...row.children]);
+    await waitFor(() => expect(within(answer).getAllByRole('math')).toHaveLength(2));
+    expect(cells().map((row) => row.length)).toEqual([4, 4, 4]);
+    expect(cells().map((row) => row.slice(2).map((cell) => cell.textContent))).toEqual([
+      ['Price ($)', 'Cost ($)'],
+      ['$5', '$10'],
+      ['US$', 'A$'],
+    ]);
+    expect(cells().slice(1).map((row) => row[1]!.querySelector('annotation')!.textContent)).toEqual(['|E_d| > 1', 'P(A|B)']);
+  });
+
+  it('keeps a formula holding a bar in its cell in a table without outer bars, after code in its row too', async () => {
+    const answer = await answered('A | B | C\n---|---|---\n$|E_d|>1$ | elastic | `a` $|x|$');
+
+    await waitFor(() => expect(within(answer).getAllByRole('math')).toHaveLength(2));
+    const [first, second, third] = within(answer).getAllByRole('cell');
+    expect(first!.querySelector('annotation')).toHaveTextContent('|E_d|>1');
+    expect(second).toHaveTextContent(/^elastic$/);
+    expect(third!.querySelector('annotation')).toHaveTextContent('|x|');
+  });
+
+  it.each([
+    ['|$10|$x+3$|', ['$10', 'x+3']],
+    ['|$10|$|x|$|', ['$10', '|x|']],
+    ['|$|a|$,$|b|$|$P(A|B)$|', ['|a|,|b|', 'P(A|B)']],
+    ['| `code` with $|x|$ | result |', ['code with |x|', 'result']],
+  ])('keeps the cells of the row %s apart', async (row, cells) => {
+    const answer = await answered(`| A | B |\n|---|---|\n${row}`);
+
+    await waitFor(() => expect(within(answer).getAllByRole('math')).not.toHaveLength(0));
+    const read = (cell: HTMLElement) => {
+      const copy = cell.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('.formula-inline').forEach((formula) => formula.replaceWith(formula.querySelector('annotation')!.textContent!));
+      return copy.textContent;
+    };
+    expect(within(answer).getAllByRole('cell').map(read)).toEqual(cells);
+  });
+
+  it('shows an indented code block as written, and still cuts web addresses from a nested list', async () => {
+    const answer = await answered('Type:\n\n    [[red|x]] and https://test.test\n\n1. Read\n    - See https://example.com/x first');
+
+    expect(within(answer).getByRole('code')).toHaveTextContent('[[red|x]] and https://test.test');
+    expect(answer).not.toHaveTextContent('example.com');
+  });
+
+  it('leaves the formulas in the note beside it as the text its editor holds', async () => {
+    openApp('/notes/force', (db, userId) => {
+      createNote(db, userId, 'force', { title: 'Force', content: 'Force is $F_1$ here.\n\n$$ F = ma $$', tags: [], topicId: null });
+    });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, streamReply({ content: 'So $F$.' }));
+    await ask(user, 'What is force?');
+    await within(panel()).findByRole('math');
+
+    const editor = await screen.findByRole('textbox', { name: 'Note' });
+
+    expect(editor).toHaveTextContent('Force is $F_1$ here.$$ F = ma $$');
+  });
+
+  it('keeps amounts of money as text', async () => {
+    const answer = await answered('It rose from $5 to $10, or (US$) 7 against (A$) 11, and code like `$a$` stays.');
+
+    expect(answer).toHaveTextContent('It rose from $5 to $10, or (US$) 7 against (A$) 11, and code like $a$ stays.');
+    expect(within(answer).queryByRole('math')).not.toBeInTheDocument();
+  });
+
+  it("shows a formula it can't read as it was written", async () => {
+    const answer = await answered('Then \\(\\notacommand{x}\\) follows.');
+
+    expect(answer).toHaveTextContent('Then \\notacommand{x} follows.');
+  });
+
+  it('shows a divider as a line, and numbered steps with nested points and second lines as one list', async () => {
+    const answer = await answered('1. **Heat**\nWarm the pan.\n2. **Fry**\n   - Oil first\n   - Then eggs\n\n---\n\nServe.');
+
+    expect(within(answer).getByRole('separator')).toBeInTheDocument();
+    const [steps, points] = within(answer).getAllByRole('list');
+    expect([...steps!.children].map((item) => item.firstChild!.textContent)).toEqual(['Heat\nWarm the pan.', 'Fry']);
+    expect(within(points!).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Oil first', 'Then eggs']);
+  });
+
+  it.each([
+    ['Compare $x = \\frac{1}', 'Compare'],
+    ['It cost $5 or $10, and $x_1', 'It cost $5 or $10, and'],
+    ['It cost $5 at first', 'It cost $5 at first'],
+  ])('holds back a formula begun with one dollar sign while it is written, and not money: %s', async (written, shown) => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, generatingReply(written));
+    await ask(user, 'Compare them');
+
+    const text = await within(panel()).findByText(/^(Compare|It cost)/, { selector: '.study-ai-reply *' });
+    expect(text.textContent!.trim()).toBe(shown);
+  });
+
+  it('reads the same while it is being written, holding back a formula or a table not yet begun in full', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, generatingReply('Compare:\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nThe formula:\n\n\\[ x = \\frac{1}'));
+    await ask(user, 'Compare them');
+
+    expect(await within(panel()).findByRole('table')).toBeInTheDocument();
+    expect(panel()).toHaveTextContent('The formula:');
+    expect(panel()).not.toHaveTextContent('frac');
+  });
+});
+
 describe('code in an answer', () => {
   it('keeps its indentation', async () => {
     openApp('/');
@@ -314,7 +468,7 @@ describe('code in an answer', () => {
     await ask(user, 'Show me nested ifs');
 
     const code = await within(panel()).findByText(/if ready/);
-    expect(code.textContent).toBe('if ready:\n    if  done:\n        stop()\n');
+    expect(code.textContent!.trimEnd()).toBe('if ready:\n    if  done:\n        stop()');
   });
 });
 
@@ -441,6 +595,165 @@ describe('while a question is on its way', () => {
     await user.click(within(panel()).getByRole('button', { name: 'Close Study AI' }));
 
     await waitFor(() => expect(lastSent().signal?.aborted).toBe(true));
+  });
+});
+
+describe('a question left without an answer', () => {
+  const failed = () => ({ response: new Response('Server error', { status: 500 }), calls: [] });
+  const asked = (question: string) => within(screen.getByRole('log', { name: 'Conversation' })).getAllByText(question);
+
+  it('says so, and Try again asks it in the same thread without repeating it', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, failed());
+    await ask(user, 'Why do cristae matter?');
+
+    const alert = await within(panel()).findByRole('alert');
+    expect(alert).toHaveTextContent('Study AI couldn’t answer.');
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+    expect(lastSent().body.messages.filter((message) => message.role === 'user')).toHaveLength(1);
+    expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps Try again after it fails once more, and drops it for the next question', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, failed());
+    await ask(user, 'First');
+    ai.reply(STREAM, failed());
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
+    await within(panel()).findByRole('button', { name: 'Try again' });
+    expect(asked('First')).toHaveLength(1);
+
+    ai.reply(STREAM, streamReply({ content: 'Second answer.' }));
+    await ask(user, 'Second');
+
+    await within(panel()).findByText('Second answer.');
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('shows Try again in a thread opened later', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Cristae'));
+    ai.reply(STREAM, failed());
+    await ask(user, 'Why do cristae matter?');
+    await within(panel()).findByRole('button', { name: 'Cristae' });
+    await user.click(within(panel()).getByRole('button', { name: 'Start a new thread' }));
+    expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(within(panel()).getByRole('button', { name: 'New thread' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Cristae/ }));
+
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+  });
+
+  it('keeps the question on screen, and asks it again, when its thread could not be made', async () => {
+    const { refuseNext } = openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    refuseNext('createDocument');
+    await ask(user, 'Why do cristae matter?');
+
+    const again = await within(panel()).findByRole('button', { name: 'Try again' });
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(again);
+
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+  });
+
+  it('is not said of an answer the user stopped', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, generatingReply('Cristae are'));
+    await ask(user, 'Why do cristae matter?');
+    await within(panel()).findByText('Cristae are');
+
+    await user.click(within(panel()).getByRole('button', { name: 'Stop' }));
+
+    await within(panel()).findByRole('button', { name: 'Send' });
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['before anything is written', undefined],
+    ['part-way', 'Cristae are'],
+  ])('can be asked again once back online, when the connection dropped %s', async (_, written) => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, generatingReply(written));
+    await ask(user, 'Why do cristae matter?');
+    await waitFor(() => expect(ai.sent.filter((request) => request.path === STREAM)).toHaveLength(1));
+    if (written) await within(panel()).findByText(written);
+    goOffline();
+    await within(panel()).findByRole('button', { name: 'Send' });
+    expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
+
+    goOnline();
+    ai.reply(STREAM, streamReply({ content: 'Cristae are folds.' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
+
+    expect(await within(panel()).findByText('Cristae are folds.')).toBeInTheDocument();
+    expect(within(panel()).queryByText('Cristae are')).not.toBeInTheDocument();
+    expect(asked('Why do cristae matter?')).toHaveLength(1);
+  });
+
+  it('is not said of an answer finished and saved as the connection dropped', async () => {
+    const { holdReads } = openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const { reply, finish } = finishingReply('Final answer.');
+    ai.reply(STREAM, reply);
+    await ask(user, 'Question');
+    await within(panel()).findByText('Final answer.');
+    // On a screen with nothing to read, the thread's history is the next document read once the answer is saved.
+    const release = holdReads('getDocument');
+    finish();
+    await waitFor(() => expect(release.waiting()).toBeGreaterThan(0));
+    goOffline();
+    release();
+    await within(panel()).findByRole('button', { name: 'Send' });
+
+    goOnline();
+
+    expect(await within(panel()).findAllByText('Final answer.')).toHaveLength(1);
+    expect(asked('Question')).toHaveLength(1);
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('can be asked again only online, in a thread opened offline too', async () => {
+    openApp('/');
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(COMPLETION, completionReply('Cristae'));
+    ai.reply(STREAM, failed());
+    await ask(user, 'Why do cristae matter?');
+    await within(panel()).findByRole('button', { name: 'Cristae' });
+    await user.click(within(panel()).getByRole('button', { name: 'Start a new thread' }));
+    goOffline();
+    await user.click(await within(panel()).findByRole('button', { name: /Cristae/ }));
+    await within(panel()).findByText('Why do cristae matter?', { selector: '.study-ai-user' });
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+
+    goOnline();
+    ai.reply(STREAM, streamReply({ content: 'More room.' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Try again' }));
+
+    expect(await within(panel()).findByText('More room.')).toBeInTheDocument();
   });
 });
 

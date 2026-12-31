@@ -8,6 +8,7 @@ import { AppLayout } from './frame/AppLayout';
 import { DeckScreen } from './decks/DeckScreen';
 import { Home } from './home/Home';
 import type { PlaceHandle, PlainScreen } from './frame/place';
+import { KeepVisits } from './frame/visits';
 import { NoteScreen } from './notes/NoteScreen';
 import { Onboarding } from './onboarding/Onboarding';
 import { PageScreen } from './pages/PageScreen';
@@ -83,16 +84,21 @@ export const routes: RouteObject[] = [
         element: <RequireSignIn />,
         children: [
           {
-            element: <FirstSync />,
+            element: <KeepVisits />,
             children: [
               {
-                element: <V1Leftovers />,
+                element: <FirstSync />,
                 children: [
                   {
-                    element: <Onboarding />,
+                    element: <V1Leftovers />,
                     children: [
-                      { path: '/', element: <AppLayout />, children: screens },
-                      { path: '/revision/session', element: <RevisionSession /> },
+                      {
+                        element: <Onboarding />,
+                        children: [
+                          { path: '/', element: <AppLayout />, children: screens },
+                          { path: '/revision/session', element: <RevisionSession /> },
+                        ],
+                      },
                     ],
                   },
                 ],

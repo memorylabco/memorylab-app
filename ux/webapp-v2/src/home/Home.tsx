@@ -124,13 +124,19 @@ function Section({
 }
 
 function TodaysRevision({ home }: { home: HomeData }) {
+  const noNotes = home.noteCount === 0;
   const caughtUp = home.due === 0;
   return (
     <section aria-labelledby="home-revision" className="home-revision">
       <div className="home-revision-top">
         <div className="home-revision-text">
           <h2 id="home-revision">Today’s revision</h2>
-          {caughtUp ? (
+          {noNotes ? (
+            <div className="home-caught-up-text">
+              <span className="home-caught-up-title">Write your first note</span>
+              <span>Memory Lab brings each note back for you to revise, just before you’d forget it.</span>
+            </div>
+          ) : caughtUp ? (
             <div className="home-caught-up">
               <span className="home-caught-up-mark">
                 <CheckIcon size={34} />
@@ -149,7 +155,12 @@ function TodaysRevision({ home }: { home: HomeData }) {
             </p>
           )}
         </div>
-        {caughtUp ? (
+        {noNotes ? (
+          <Link to="/notes/new" className="home-start">
+            <span>Write a note</span>
+            <ArrowIcon />
+          </Link>
+        ) : caughtUp ? (
           <p className="home-next">Next: {plural(home.dueTomorrow, 'note')} due tomorrow</p>
         ) : (
           <Link to="/revision" className="home-start">
@@ -173,25 +184,31 @@ function TodaysRevision({ home }: { home: HomeData }) {
             {home.dueSlices.map((slice) => (
               <span key={slice.key}>
                 <span className="home-due-dot" style={swatch(slice.color)} />
-                <span>{slice.title}</span>
+                <span className="home-ellipsis">{slice.title}</span>
                 <strong>{slice.due}</strong>
               </span>
             ))}
           </div>
         </div>
       )}
-      <Streak streak={home.streak} />
+      <Streak home={home} />
     </section>
   );
 }
 
-function Streak({ streak }: { streak: HomeData['streak'] }) {
+function streakHint({ streak, due, noteCount, nextDue }: HomeData) {
   const next = streak.days + 1;
-  const hint = streak.reviewedToday
-    ? `Come back tomorrow to make it ${next}`
-    : streak.days > 0
-      ? `Revise today to make it ${next}`
-      : 'Revise today to start a streak';
+  if (streak.reviewedToday) return `Come back tomorrow to make it ${next}`;
+  if (streak.days > 0) return `Revise today to make it ${next}`;
+  if (due > 0) return 'Revise today to start a streak';
+  if (noteCount === 0) return 'It starts the first day you revise';
+  if (!nextDue) return 'No notes are coming up';
+  const notes = `${streak.everReviewed ? 'next' : 'first'} ${nextDue.count === 1 ? 'note is' : 'notes are'}`;
+  return `Your ${notes} due ${nextDue.when}`;
+}
+
+function Streak({ home }: { home: HomeData }) {
+  const { streak } = home;
   return (
     <div className="home-streak">
       <div className="home-streak-top">
@@ -201,7 +218,7 @@ function Streak({ streak }: { streak: HomeData['streak'] }) {
           </Icon>
           <span>{streak.days > 0 ? `${streak.days}-day streak` : 'No streak yet'}</span>
         </span>
-        <span>{hint}</span>
+        <span>{streakHint(home)}</span>
       </div>
       <ol className="home-streak-days" aria-label="Last week and this week">
         {streak.twoWeeks.map((day) => (
@@ -279,8 +296,8 @@ function UpNext({ home }: { home: HomeData }) {
             <Link key={deck.id} to={`/decks/${encodeURIComponent(deck.id)}`} className="home-deck">
               <span className="home-deck-swatch" style={swatch(deck.color)} />
               <span className="home-deck-text">
-                <span className="home-deck-title">{deck.title}</span>
-                <span className="home-muted">{deck.meta}</span>
+                <span className="home-deck-title home-two-lines">{deck.title}</span>
+                <span className="home-muted home-ellipsis">{deck.meta}</span>
               </span>
               <span className={deck.due > 0 ? 'home-deck-due' : 'home-muted'}>{deck.when}</span>
             </Link>
@@ -378,7 +395,7 @@ function RecentlyCaptured({ recent }: { recent: HomeData['recent'] }) {
             <Link key={note.id} to={`/notes/${encodeURIComponent(note.id)}`} className="home-recent-note">
               <span className="home-recent-swatch" style={swatch(note.color)} />
               <span className="home-deck-text">
-                <span className="home-recent-title">{note.title}</span>
+                <span className="home-recent-title home-ellipsis">{note.title}</span>
                 <span className="home-muted home-ellipsis">
                   {note.deck} · {note.kinds}
                 </span>
@@ -407,14 +424,14 @@ function FoundHard({ hard }: { hard: HomeData['hard'] }) {
                 <li key={note.id}>
                   <span className="home-deck-text">
                     <span className="home-recent-title home-ellipsis">{note.title}</span>
-                    <span className="home-muted">{note.deck}</span>
+                    <span className="home-muted home-ellipsis">{note.deck}</span>
                   </span>
                   <span className="home-rating">{note.rating}</span>
                 </li>
               ))}
             </ul>
             <Link to={practiseLink(hard.map((note) => note.id))} className="home-practise">
-              <span>Practise these {hard.length}</span>
+              <span>{hard.length === 1 ? 'Practise this note' : `Practise these ${hard.length}`}</span>
               <ArrowIcon size={16} />
             </Link>
           </>

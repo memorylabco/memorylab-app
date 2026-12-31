@@ -8,6 +8,7 @@ import {
   searchRank,
   searchTerms,
   searchText,
+  withoutEscapes,
   rateNote,
   reviewDay,
   reviewDayType,
@@ -33,14 +34,16 @@ function lowered(value: unknown) {
   return typeof value === 'string' ? value.toLowerCase() : '';
 }
 
+const loweredMarkdown = (value: unknown) => (typeof value === 'string' ? withoutEscapes(value).toLowerCase() : '');
+
 // SQLite's lower() and LIKE fold only ASCII, so search matches on copies lowered here.
 function loweredColumns(doc: ContentDocument) {
   return {
     titleLower: lowered(doc.title),
-    contentLower: lowered(doc.content),
-    frontLower: lowered(doc.flashcard?.front),
-    backLower: lowered(doc.flashcard?.back),
-    clozeLower: lowered(doc.cloze?.text),
+    contentLower: loweredMarkdown(doc.content),
+    frontLower: loweredMarkdown(doc.flashcard?.front),
+    backLower: loweredMarkdown(doc.flashcard?.back),
+    clozeLower: loweredMarkdown(doc.cloze?.text),
   };
 }
 
@@ -337,8 +340,8 @@ const flashcardText = [content.frontLower, content.backLower];
 const clozeText = [content.clozeLower];
 
 /**
- * The notes that hold every word of the query, best matches first. A note is matched on its raw markdown, as the web's
- * search does, and on its cards for the words the rest of it lacks: searchCards lists a card that holds every word.
+ * The notes that hold every word of the query, best matches first. A note is matched on its markdown, without the
+ * editor's escapes, as the web's search does, and on its cards for the words the rest of it lacks: searchCards lists a card that holds every word.
  */
 export function searchNotes(db: Database, userId: string, query: string): ContentDocument[] {
   const terms = searchTerms(query);

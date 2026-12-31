@@ -25,10 +25,11 @@ import {
   seedNoteOfAnotherUser,
   signIn,
   startThread,
+  storage,
   useAgentHarness,
   userId,
 } from './test/harness';
-import type { InterruptPayload } from './types';
+import type { InterruptPayload, OperationPlan } from './types';
 
 useAgentHarness();
 
@@ -387,6 +388,121 @@ describe('the notes an answer read', () => {
   });
 });
 
+describe('a question left without an answer', () => {
+  const STREAM = '/ai/completion/stream';
+  const failing = { response: new Response('Server error', { status: 500 }), calls: [] };
+  const fail = () => reply(STREAM, { ...failing, response: failing.response.clone() });
+  const callTool = (name: string, args: Record<string, unknown>) =>
+    streamReply({ toolCalls: [{ id: 'call_1', name, arguments: JSON.stringify(args) }] });
+  const users = async (threadId: string) => (await agent.threadHistory(threadId)).filter((message) => message.role === 'user');
+
+  it('is asked again in its thread, with what was sent with it, without repeating it', async () => {
+    const threadId = await startThread();
+    fail();
+    const attachments = [{ type: 'mention' as const, id: 'n1', title: 'VMs', contentType: 'note' as const, content: 'Compute.' }];
+    await expect(agent.sendMessage('What is this?', threadId, { attachments })).rejects.toThrow();
+    expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: true });
+    reply(STREAM, streamReply({ content: 'A virtual machine.' }));
+
+    expect(await agent.retry(threadId)).toBe('A virtual machine.');
+
+    expect(ai.sent[1]!.body.messages).toEqual(ai.sent[0]!.body.messages);
+    expect(await users(threadId)).toHaveLength(1);
+    expect(await agent.unanswered(threadId)).toBeUndefined();
+  });
+
+  it('goes on from the tools that had run', async () => {
+    seedNote({ title: 'VMs', content: 'Compute.' });
+    const threadId = await startThread();
+    reply(STREAM, callTool('search_notes', { query: 'vms' }));
+    fail();
+    await expect(agent.sendMessage('What are VMs?', threadId)).rejects.toThrow();
+    reply(STREAM, streamReply({ content: 'Compute.' }));
+
+    await agent.retry(threadId);
+
+    expect(ai.sent).toHaveLength(3);
+    expect(ai.sent[2]!.body.messages.filter((message) => message.role === 'tool')).toHaveLength(1);
+  });
+
+  it('is asked again only while the thread is still at it, not at a later question', async () => {
+    const threadId = await startThread();
+    fail();
+    await expect(agent.sendMessage('First?', threadId)).rejects.toThrow();
+    const first = (await agent.unanswered(threadId))!;
+    reply(STREAM, streamReply({ content: 'One.' }));
+    await agent.retry(threadId, { at: first.at });
+    fail();
+    await expect(agent.sendMessage('Second?', threadId)).rejects.toThrow();
+    const sent = ai.sent.length;
+
+    expect(await agent.retry(threadId, { at: first.at })).toBe('');
+
+    expect(ai.sent).toHaveLength(sent);
+    reply(STREAM, streamReply({ content: 'Two.' }));
+    expect(await agent.retry(threadId, { at: (await agent.unanswered(threadId))!.at })).toBe('Two.');
+  });
+
+  it('is one whose reply came back empty, on the first try and when asked again', async () => {
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ content: '' }));
+    await expect(agent.sendMessage('What are VMs?', threadId)).rejects.toThrow('Agent failed to generate a response');
+    expect((await agent.threadHistory(threadId)).map((message) => message.role)).toEqual(['user']);
+    expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: true });
+    reply(STREAM, streamReply({ content: ' \n' }));
+    await expect(agent.retry(threadId)).rejects.toThrow('Agent failed to generate a response');
+    expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: true });
+    reply(STREAM, streamReply({ content: 'Compute.' }));
+
+    expect(await agent.retry(threadId)).toBe('Compute.');
+
+    expect(await users(threadId)).toHaveLength(1);
+  });
+
+  it('is not one that was answered, or that waits for the user, and neither is asked again', async () => {
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ content: 'Hello.' }));
+    await agent.sendMessage('Hi', threadId);
+    expect(await agent.unanswered(threadId)).toBeUndefined();
+    await agent.retry(threadId);
+    reply(STREAM, callTool('ask_user', { question: 'Which deck?' }));
+    await agent.sendMessage('File it', threadId);
+
+    expect(await agent.unanswered(threadId)).toBeUndefined();
+    await agent.retry(threadId);
+
+    expect(ai.sent).toHaveLength(2);
+    expect(await agent.pendingQuestion(threadId)).toMatchObject({ type: 'clarification' });
+  });
+
+  it('is never asked again once its approved changes may have been saved, so none is made twice', async () => {
+    let stopped = false;
+    // As a page closed once the changes are saved, before the thread keeps that they were.
+    const closing = {
+      read: storage.read,
+      write: (async (name: string, ...args: unknown[]) => {
+        if (stopped) throw new Error('The page closed');
+        const result = await (storage.write as (name: string, ...args: unknown[]) => Promise<unknown>)(name, ...args);
+        if (name === 'applyStudyAiChanges') stopped = true;
+        return result;
+      }) as typeof storage.write,
+    };
+    const closed = createStudyAgent({ ...context, storage: closing });
+    const threadId = await startThread();
+    reply(STREAM, callTool('create_note', { title: 'Spindles', content: 'Bursts in N2.' }));
+    let review: InterruptPayload | undefined;
+    await closed.sendMessage('Add spindles', threadId, { onInterrupt: (payload) => (review = payload) });
+    await closed.resume(threadId, { approvedActions: (review!.value as OperationPlan).actions }).catch(() => {});
+    const spindles = async () => (await storage.read('allNotes', userId!)).filter((note) => note.title === 'Spindles');
+    expect(await spindles()).toHaveLength(1);
+
+    expect(await agent.unanswered(threadId)).toMatchObject({ canRetry: false });
+    await agent.retry(threadId);
+
+    expect(await spindles()).toHaveLength(1);
+  });
+});
+
 describe('streamed replies', () => {
   it('reads a text reply whose event is cut mid-line across chunks', async () => {
     reply('/ai/completion/stream', streamReply({ content: 'Azure VMs are virtual machines.' }, { chunkSize: 8 }));
@@ -533,7 +649,7 @@ describe('find_related_notes', () => {
         relationType: 'partOf',
         explanation: `Krebs cycle is part of Cellular respiration. ${reason}`,
       },
-      { id: glycolysis, title: 'Glycolysis', source: 'connection', relationType: 'prerequisite', explanation: 'Glycolysis is a prerequisite of Krebs cycle.' },
+      { id: glycolysis, title: 'Glycolysis', source: 'connection', relationType: 'prerequisite', explanation: 'Glycolysis is a prerequisite for Krebs cycle.' },
     ]);
     expect(ai.sent).toEqual([]);
   });

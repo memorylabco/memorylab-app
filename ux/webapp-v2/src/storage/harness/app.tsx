@@ -1,3 +1,9 @@
+// The app's own fonts, so what the tests measure is what the app draws.
+import '@fontsource/open-sans/400.css';
+import '@fontsource/open-sans/600.css';
+import '@fontsource/open-sans/700.css';
+import '@fontsource/plus-jakarta-sans/700.css';
+import '@fontsource/plus-jakarta-sans/800.css';
 import '../../theme/theme.css';
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -119,6 +125,7 @@ const render = () =>
 export type AppHarness = {
   storage: Storage;
   path(): string;
+  back(): void;
   /** Starts one of the account's actions and returns at once. */
   act(key: string, action: AccountAction): void;
   /** Gives up waiting for an action, as the sign-out warning's Cancel does. */
@@ -130,6 +137,7 @@ export type AppHarness = {
 const app: AppHarness = {
   storage,
   path: () => router.state.location.pathname,
+  back: () => void router.navigate(-1),
   act(key, action) {
     acted[key] = { settled: false };
     const controller = (cancels[key] = new AbortController());

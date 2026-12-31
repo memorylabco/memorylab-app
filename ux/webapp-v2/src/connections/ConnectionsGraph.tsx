@@ -1,12 +1,14 @@
-import { connectionSentence, RELATION_NAMES, type Graph, type GraphLink, type GraphNode } from '@memorylab/core';
+import { connectionSentence, RELATION_NAMES, type Graph, type GraphLink, type GraphNode, type GraphPlace } from '@memorylab/core';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { Button } from '../components/Button';
 import { CloseIcon, PlusIcon } from '../components/icons';
+import { useVisit } from '../frame/visits';
 import { plural } from '../home/homeData';
 import { graphCanvas, type GraphCanvas } from './graphCanvas';
 
 const zoomStep = 1.5;
+const placeKept = 'connections-graph';
 
 const named = (node: GraphNode) => (node.unwritten ? `${node.title} (not written yet)` : node.title);
 
@@ -18,6 +20,7 @@ export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawn = useRef<GraphCanvas | null>(null);
   const opened = useRef(onOpen);
+  const kept = useVisit()?.kept;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const details = useRef<HTMLElement>(null);
   // The line's button in the list, when the keyboard chose it there, to go back to once its details close.
@@ -32,13 +35,19 @@ export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty
   });
 
   useEffect(() => {
-    const canvas = graphCanvas(canvasRef.current!, (action) => {
-      if ('open' in action) return opened.current(action.open);
-      chosenFrom.current = null;
-      setSelectedId(action.select?.id ?? null);
-    });
+    const canvas = graphCanvas(
+      canvasRef.current!,
+      (action) => {
+        if ('open' in action) return opened.current(action.open);
+        chosenFrom.current = null;
+        setSelectedId(action.select?.id ?? null);
+      },
+      kept?.get(placeKept) as GraphPlace | undefined,
+    );
     drawn.current = canvas;
     return () => {
+      const place = canvas.place();
+      if (place) kept?.set(placeKept, place);
       canvas.destroy();
       drawn.current = null;
     };
@@ -101,7 +110,7 @@ export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty
       </ul>
       {selected && <ConnectionDetails ref={details} link={selected} nodes={nodes} onClose={close} />}
       {graph.nodes.length === 0 && <p className="connections-empty">{empty}</p>}
-      <div className="connections-zoom">
+      <div className="connections-zoom" data-over-graph="">
         <Button iconOnly aria-label="Zoom in" onClick={() => drawn.current?.zoom(zoomStep)}>
           <PlusIcon size={16} />
         </Button>
@@ -112,7 +121,7 @@ export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty
           <FitIcon />
         </Button>
       </div>
-      <div className="connections-key" aria-hidden="true">
+      <div className="connections-key" data-over-graph="" aria-hidden="true">
         <span>
           <span className="connections-key-note" />
           Note
@@ -139,7 +148,7 @@ function ConnectionDetails({
   onClose: () => void;
 }) {
   return (
-    <section ref={ref} tabIndex={-1} aria-label="Connection" className="connections-details">
+    <section ref={ref} tabIndex={-1} aria-label="Connection" className="connections-details" data-over-graph="">
       <div className="connections-details-heading">
         <p className="connections-details-type">{link.relation ? RELATION_NAMES[link.relation] : 'No type yet'}</p>
         <Button iconOnly size="sm" aria-label="Close" onClick={onClose}>

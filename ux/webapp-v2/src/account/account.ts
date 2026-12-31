@@ -1,5 +1,7 @@
+import { accountDeleted } from '../auth/remembered';
 import type { FirebaseAuth, SignedInUser } from '../auth/services';
 import { clearDrafts } from '../notes/drafts';
+import { clearForms } from '../notes/unsavedForms';
 import type { Storage } from '../storage/storage';
 import { clearDeckSuggestions } from '../suggestions/cache';
 
@@ -12,7 +14,7 @@ export type Session = {
 };
 
 /** What the browser keeps of a user outside storage, each cleared by user id; another such store joins this list. */
-const keptOutsideStorage: ((userId: string) => void)[] = [clearDrafts, clearDeckSuggestions];
+const keptOutsideStorage: ((userId: string) => void)[] = [clearDrafts, clearForms, clearDeckSuggestions];
 
 /** Clears what the browser keeps of a user outside storage, such as the editor's unsaved drafts. */
 export function clearKeptOutsideStorage(userId: string) {
@@ -103,6 +105,7 @@ export async function deleteAccount(session: Session) {
     await resume();
     throw error;
   }
+  accountDeleted.mark();
   try {
     await signOut(session);
   } finally {

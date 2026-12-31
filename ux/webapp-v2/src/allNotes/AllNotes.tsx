@@ -4,10 +4,11 @@ import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { SearchIcon } from '../components/icons';
 import { Tabs } from '../components/Tabs';
+import { useVisit, useVisitState } from '../frame/visits';
 import { plural } from '../home/homeData';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
-import { filterFrom, filterLabels, filters, notesView, type Filter, type ListedNote } from './allNotesView';
+import { filterFrom, filterLabels, filters, notesView, previewOf, type Filter, type ListedNote } from './allNotesView';
 import { failures, SelectionBar, useActions } from './SelectionBar';
 import { useWindowedRows } from './useWindowedRows';
 import './AllNotes.css';
@@ -23,13 +24,18 @@ type Props = {
   headerActions?: ReactNode;
 };
 
-export function AllNotes({ deckSuggestion, suggestionHint, headerActions }: Props) {
+export function AllNotes(props: Props) {
+  // A visit starts from its own answers, as the last one's are for another text.
+  return <NotesOf key={useVisit()?.id} {...props} />;
+}
+
+function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const { today } = useToday();
   const [params, setParams] = useSearchParams();
   const filter = filterFrom(params.get('filter'));
-  const [text, setText] = useState('');
+  const [text, setText] = useVisitState('all-notes-text', '');
   const list = useQuery('notesList', userId);
   const typed = text.trim();
   const matching = useQuery('noteIdsMatching', userId, typed);
@@ -39,7 +45,12 @@ export function AllNotes({ deckSuggestion, suggestionHint, headerActions }: Prop
   );
   // Until the typed text's own answer arrives, the list shows an earlier one, which no action may act on.
   const filtered = !typed || (matching.data?.query === typed && !matching.error);
-  const view = useMemo(() => list.data && notesView(list.data, today, matchingIds), [list.data, today, matchingIds]);
+  // Going back with text typed, the list waits for its first answer rather than showing every note.
+  const answered = !typed || matching.data !== undefined || matching.error !== undefined;
+  const view = useMemo(
+    () => (answered && list.data ? notesView(list.data, today, matchingIds) : undefined),
+    [answered, list.data, today, matchingIds],
+  );
   const shown = useMemo(() => view?.notes.filter((note) => note.in[filter]) ?? [], [view, filter]);
 
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -178,9 +189,15 @@ function NotesTable({
                 onChange={() => setPicked(all ? new Set() : new Set(notes.map((note) => note.id)))}
               />
             </th>
-            <th scope="col">Note</th>
-            <th scope="col">Deck</th>
-            <th scope="col">Cards</th>
+            <th scope="col" className="all-notes-note-heading">
+              Note
+            </th>
+            <th scope="col" className="all-notes-deck-cell">
+              Deck
+            </th>
+            <th scope="col" className="all-notes-kinds-heading">
+              Cards
+            </th>
             <th scope="col" className="all-notes-created">
               Created
             </th>
@@ -238,13 +255,13 @@ const NoteRowView = memo(function NoteRowView({
       <td className="all-notes-check">
         <input type="checkbox" aria-label={`Select ${note.title}`} checked={checked} onChange={() => toggle(note.id)} />
       </td>
-      <td>
+      <td className="all-notes-note-cell">
         <Link to={`/notes/${encodeURIComponent(note.id)}`} className="all-notes-note">
           <span className="all-notes-title">{note.title}</span>
-          <span className="all-notes-snippet">{note.snippet}</span>
+          <span className="all-notes-snippet">{previewOf(note.opening)}</span>
         </Link>
       </td>
-      <td>
+      <td className="all-notes-deck-cell">
         {suggestion ??
           (note.deck ? (
             <span className="all-notes-deck">

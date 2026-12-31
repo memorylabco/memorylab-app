@@ -75,13 +75,15 @@ import { archiveNotes, deleteNotes, moveNotes, noteIdsMatching, notesList, tagNo
 import { deckContent, deckSearch } from '../decks/deckContent';
 import { archiveDeck, colourDeck, createDeck, moveDeck, removeDeck, renameDeck } from '../decks/deckWrites';
 import { frameContent } from '../frame/frameContent';
+import { noteState } from '../notes/noteState';
 import { saveNoteText } from '../notes/noteText';
 import { notesFromPage, saveExtractedNotes } from '../pages/extract/extractStore';
-import { archivePage, deletePage, movePage, pageFamily, savePageText, unarchivePage } from '../pages/pageStore';
+import { archivePage, deletePage, movePage, pageFamily, restorePages, savePageText, unarchivePage } from '../pages/pageStore';
 import { quizMaterial } from '../quiz/quizMaterial';
 import { saveCardFields } from '../revision/cardFields';
 import { search } from '../search/searchContent';
 import { studyAiThreads } from '../studyAi/threads';
+import { fileLeftNote } from '../suggestions/fileLeftNote';
 import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
 import { removeTag, renameTag, tagList } from '../tags/tagList';
@@ -114,6 +116,7 @@ export const reads = {
   noteCounts,
   noteIdsMatching,
   noteMergedInto,
+  noteState,
   notesByDeck,
   notesDueToday,
   notesDueWithin,
@@ -168,6 +171,7 @@ export const writes = {
   deleteNotes,
   deletePage,
   editNote,
+  fileLeftNote,
   keepBothNotes,
   mergeNotes,
   moveDeck,
@@ -198,6 +202,7 @@ export const writes = {
   tagNotes,
   unarchiveNotes,
   unarchivePage,
+  restorePages,
   undoStudyAiChanges,
   updateDocument,
   writeLinkedNote,

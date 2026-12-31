@@ -6,6 +6,7 @@ export * from './connections';
 export * from './connectionGraph';
 export { mergedNote, mergedNotes, sameWriting, type MergedNote } from './merges';
 export { fold } from './fold';
+export { placeNames, type NoteToName, type PlacedName } from './graphNames';
 export * from './search';
 export { gapNames } from './gapNames';
 export * from './graphScene';
@@ -22,4 +23,16 @@ export { noSessionLimit, sessionLimitOf, sessionSize } from './sessionLimit';
 export type { ReviewRating } from './reviewRating';
 export { laterWrite, sameRevision, type PushRow } from './syncConflicts';
 export { pageContentOf, pageContentText, pagePlainText } from './pageContent';
-export { writeNoteMarkdown, type NoteMarkdownCodec, type NoteNode } from './noteMarkdown';
+export {
+  markdownSourceText,
+  markdownTable,
+  withItemsOpeningWithParagraphs,
+  withParagraphFirst,
+  withTableOnFirstLine,
+  writeNoteMarkdown,
+  type MarkdownToken,
+  type NoteMarkdownCodec,
+  type NoteNode,
+} from './noteMarkdown';
+export { plainText } from './plainText';
+export { withoutEscapes } from './escapes';

@@ -1,6 +1,6 @@
 ---
 settles: "which editor the phone uses for notes, how note markdown gets in and out of it, and what note markdown does not survive a save and reload"
-issue: [67, 58, 330, 149]
+issue: [67, 58, 330, 149, 538, 557]
 recorded: 2026-12-31
 versions: { "@10play/tentap-editor": 1.1.0, "@tiptap/*": 3.13.0, "react-native-webview": 14.0.1, react: 19.3.0, expo: 58 }
 recheck-when: 10tap upgrades, the web upgrades TipTap, or v1's InlineEditor.jsx or noteContent.js gains an extension with a schema or markdown rules
@@ -33,10 +33,13 @@ Nothing.
 - Fixtures: `ux/mobileapp/editor-web/extensions/__fixtures__/note-markdown/`, recorded from v1's extensions. Each `<name>.md` is what v1 saves for a case. A `<name>.reloaded.md` is what v1 saves after reloading a lossy case. The phone test expects the same.
 - Shared fixtures: `ux/core/fixtures/note-markdown/`. The web and the phone save each byte for byte, as v2 does.
 - `noteContentExtensions()` replaces StarterKit's code block and ordered list. TipTap 3.13's own write every code block with a three-backtick fence and every ordered list from `1.`.
+- The editor shows a table and a link's definition as the markdown they were written in, in a block of their own that saves them unchanged, and an image and a task's box as their markdown text. A table pasted as HTML becomes such a block, holding its cells' text.
+- TipTap 3.13 reads with marked 15, which drops a link's definition after reading it and a task's box, so the page reads definitions with a tokenizer of its own and takes a box from the item's markdown. A definition inside a list or a quote isn't found by the links that use it, which then show as text (unverified).
+- A list item opens with a paragraph in TipTap's schema, so an item that opens with a code block or a table gets an empty one, saved as the marker alone on its line. TipTap reads a numbered list's items with its own tokenizer, not the list item's reader, so the list's reader does this for them, and keeps a table written on an item's first line as a table. A table or a definition in an item is indented the marker's width, after a blank line.
 - `getMarkdown()` writes with `writeNoteMarkdown` from `ux/core`, as v2 does. It writes escapes it loaded back as they were, and escapes text the user typed only in the blocks where markdown would otherwise read it as formatting.
 - A linked note's title is read in as HTML, not markdown, so `getMarkdown()` writes it as it is, never escaped.
 - Bold, italic and strike have no paste rules, as in v2, so markdown pasted as plain text stays text. Their typing shortcuts are kept.
-- Not round-tripped, on the web or the phone: empty paragraphs, which collapse to one blank line; spaces and tabs at a block's start or end; brackets in a web link's text.
+- Not round-tripped, on the web or the phone: empty paragraphs, which collapse to one blank line; spaces and tabs at a block's start or end; brackets in a web link's text. Kept in meaning but rewritten: `*` and `+` bullets, `1)` numbers, setext headings, tilde and indented code, reference links (written inline), and a blank line put between two definitions on consecutive lines.
 - Empty paragraphs at a note's end come from TipTap's `TrailingNode`, which adds one after a last list, code block, quote or rule on the first transaction, even a focus.
 
 ## Limits

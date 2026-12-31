@@ -205,6 +205,15 @@ describe('search', () => {
     ).toBeVisible();
   });
 
+  test('a result shows escaped characters and one-letter italics as the note does', async () => {
+    await seed(note('pasted', 'Pasted', { content: '\\- snake\\_case, 4 \\= 24, *ir* plus *a* plus *Voy a estudiar*' }));
+    await renderRouter('./src/app', { initialUrl: '/search' });
+
+    await search('pasted');
+
+    expect(await screen.findByText('- snake_case, 4 = 24, ir plus a plus Voy a estudiar')).toBeVisible();
+  });
+
   test('pressing a result opens the note', async () => {
     await renderRouter('./src/app', { initialUrl: '/search' });
 

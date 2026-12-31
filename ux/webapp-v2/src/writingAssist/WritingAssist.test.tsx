@@ -105,6 +105,36 @@ function caretAfter(body: HTMLElement, text: string) {
   });
 }
 
+// Selects a whole block, across the formatting in it, as a drag from its start to its end would.
+async function selectBlock(block: Element) {
+  const user = userEvent.setup();
+  await user.click(block);
+  const range = document.createRange();
+  range.selectNodeContents(block);
+  act(() => {
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  return user;
+}
+
+// Selects from the start of one text node to the end of another, as a drag across them would.
+async function selectAcross(body: HTMLElement, first: string, last: string) {
+  const user = userEvent.setup();
+  await user.click(body);
+  const range = document.createRange();
+  range.setStart(textNodeWith(body, first), 0);
+  const end = textNodeWith(body, last);
+  range.setEnd(end, end.textContent!.length);
+  act(() => {
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  return user;
+}
+
 const pressAsk = (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Control>}j{/Control}');
 
 async function askToSimplify(body: HTMLElement, text: string) {
@@ -332,6 +362,381 @@ describe('applying the answer to a note', () => {
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
 
     await waitFor(() => expect(draftTexts()).toEqual(['Cristae fold. The matrix has enzymes.']), saved);
+  });
+});
+
+describe('Make a list', () => {
+  async function makeAList(markdown: string, selected: string, answer: string) {
+    const app = open('/notes/n1', aNote(markdown), () => answer);
+    const body = await noteEditor();
+    const user = await select(body, selected);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+    return { app, user };
+  }
+
+  it.each([
+    ['dashes', '- Cristae fold\n- The matrix holds enzymes'],
+    ['stars', '* Cristae fold\n* The matrix holds enzymes'],
+    ['numbers', '1. Cristae fold\n2. The matrix holds enzymes'],
+    ['no markers', 'Cristae fold\nThe matrix holds enzymes'],
+  ])('puts its answer in as a bulleted list, one item per line, from lines with %s', async (_, answer) => {
+    const { app, user } = await makeAList('Cristae fold. The matrix holds the enzymes.', 'Cristae fold. The matrix holds the enzymes.', answer);
+
+    const items = within(await prompt()).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(['Cristae fold', 'The matrix holds enzymes']);
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- Cristae fold\n- The matrix holds enzymes'), saved);
+  }, 15000);
+
+  it('puts the paragraph back with the toast’s Undo', async () => {
+    const { app, user } = await makeAList('Cristae fold. The matrix holds the enzymes.', 'Cristae fold. The matrix holds the enzymes.', '- Cristae\n- Matrix');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- Cristae\n- Matrix'), saved);
+
+    const toast = (await screen.findByText('Replaced with the AI version')).closest('.ml-toast') as HTMLElement;
+    await user.click(within(toast).getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae fold. The matrix holds the enzymes.'), saved);
+  }, 15000);
+
+  it('keeps a note link whose text an item keeps', async () => {
+    const app = open('/notes/n1', aNote('Go [[n2|ATP]] now.'), () => '- ATP is made\n- Now');
+    const user = await selectBlock((await noteEditor()).querySelector(':scope > p')!);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- [[n2|ATP]] is made\n- Now'), saved);
+  }, 15000);
+
+  it.each([
+    ['a heading', '## Foo bar baz', 'Foo bar baz'],
+    ['a code block', '```js\nlet a = 1\n```', 'let a = 1'],
+  ])('puts in a list over the text of %s, and the toast’s Undo puts it back as it was', async (_, markdown, selected) => {
+    const { app, user } = await makeAList(markdown, selected, '- One\n- Two');
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- One\n- Two'), saved);
+
+    const toast = (await screen.findByText('Replaced with the AI version')).closest('.ml-toast') as HTMLElement;
+    await user.click(within(toast).getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(markdown), saved);
+  }, 15000);
+
+  it.each([
+    ['a numbered list', '1. Foo\n2. Bar'],
+    ['a bulleted list', '- Foo\n- Bar'],
+  ])('puts in a list over all the items of %s', async (_, markdown) => {
+    const app = open('/notes/n1', aNote(markdown), () => '- One\n- Two');
+    const body = await noteEditor();
+    const user = await selectAcross(body, 'Foo', 'Bar');
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- One\n- Two'), saved);
+  }, 15000);
+
+  it.each([
+    ['the start of a paragraph', 'Foo bar baz', 'Foo bar', '- One\n- Two\n\n baz'],
+    ['the start of a code block', '```js\nlet a = 1\n```', 'let a', '- One\n- Two\n\n```js\n = 1\n```'],
+    ['one item of a numbered list', '1. Foo\n2. Bar', 'Foo', '- One\n- Two\n\n1. Bar'],
+  ])('puts in a list over %s, leaving no empty block before it', async (_, markdown, selected, expected) => {
+    const { app, user } = await makeAList(markdown, selected, '- One\n- Two');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(expected), saved);
+  }, 15000);
+
+  it('puts in a list over a bulleted list from its first item to part of its second, as one list', async () => {
+    const app = open('/notes/n1', aNote('- Foo\n- Bar'), () => '- One\n- Two');
+    const body = await noteEditor();
+    const user = await selectAcross(body, 'Foo', 'Foo');
+    act(() => {
+      const range = getSelection()!.getRangeAt(0);
+      range.setEnd(textNodeWith(body, 'Bar'), 2);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- One\n- Two\n- r'), saved);
+    const toast = (await screen.findByText('Replaced with the AI version')).closest('.ml-toast') as HTMLElement;
+    await user.click(within(toast).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- Foo\n- Bar'), saved);
+  }, 20000);
+
+  it('says before Replace which links its items leave out, though a line’s marker repeats a link’s text', async () => {
+    const app = open('/notes/n1', aNote('See [[n2|1]] here.'), () => '1. Alpha\n2. Beta');
+    const user = await selectBlock((await noteEditor()).querySelector(':scope > p')!);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+
+    expect(within(await prompt()).getByText('Leaves out the link to 1.')).toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- Alpha\n- Beta'), saved);
+  }, 15000);
+
+  it('keeps a link its first item keeps in a selection that starts in a code block, and says nothing is left out', async () => {
+    const app = open('/notes/n1', aNote('```\na\n```\n\nUse [[n2|ATP]] here.'), () => '- Use [[ATP]] here.\n- More');
+    const user = await selectAcross(await noteEditor(), 'a', 'here.');
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Make a list' }));
+    await within(await prompt()).findAllByRole('listitem');
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- Use [[n2|ATP]] here.\n- More'), saved);
+  }, 15000);
+
+  it('inserts its answer below the selection’s paragraph as a bulleted list', async () => {
+    const { app, user } = await makeAList('Cristae fold.\n\nThe end.', 'Cristae fold.', '- Cristae\n- Folds');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Insert below' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae fold.\n\n- Cristae\n- Folds\n\nThe end.'), saved);
+  }, 15000);
+});
+
+describe('the toolbar’s Ask AI', () => {
+  const askButton = async () => within(await screen.findByRole('toolbar', { name: 'Formatting' })).getByRole('button', { name: /^Ask AI/ });
+
+  it('shows its shortcut, and is off until text is selected', async () => {
+    open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    await noteEditor();
+
+    const button = await askButton();
+    expect(button).toHaveTextContent('Ctrl J');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', 'Select some text first');
+  });
+
+  it('opens the prompt on the selected text, as the shortcut does', async () => {
+    const app = open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    const user = await select(body, 'The matrix holds the enzymes.');
+
+    await waitFor(async () => expect(await askButton()).toBeEnabled());
+    await user.click(await askButton());
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+
+    await answerShown('The matrix has enzymes.');
+    expect(app.ai.sent[0]!.selected).toBe('The matrix holds the enzymes.');
+  });
+
+  it('is off offline, and says why', async () => {
+    open('/notes/n1', aNote('Cristae fold. The matrix holds the enzymes.'));
+    const body = await noteEditor();
+    await select(body, 'The matrix holds the enzymes.');
+
+    setOnline(false);
+
+    await waitFor(async () => expect(await askButton()).toBeDisabled());
+    expect(await askButton()).toHaveAttribute('title', 'Ask AI needs a connection');
+  });
+
+  it('opens the prompt on a page', async () => {
+    const app = open('/pages/p1', aPage(doc(paragraph('Ser is for traits. The matrix holds the enzymes.'))));
+    const body = await pageEditor();
+    const user = await select(body, 'The matrix holds the enzymes.');
+
+    await waitFor(async () => expect(await askButton()).toBeEnabled());
+    await user.click(await askButton());
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+
+    await answerShown('The matrix has enzymes.');
+    expect(app.ai.sent[0]!.selected).toBe('The matrix holds the enzymes.');
+  });
+
+  it('opens the prompt in the revision session’s edit panel', async () => {
+    const app = revisionApp();
+    fakeWritingAssist(app.firebase, simplified);
+    const id = app.note({ title: 'Mitochondria', content: 'Cristae fold. The matrix holds the enzymes.' });
+    app.open(`/revision/session?notes=${id}`);
+    await screen.findByText(/^\d+ of \d+$/);
+    await userEvent.setup().keyboard('e');
+    const panel = await screen.findByRole('dialog', { name: 'Edit note' });
+    const body = await within(panel).findByRole('textbox', { name: 'Note' });
+    const user = await select(body, 'The matrix holds the enzymes.');
+
+    const button = within(within(panel).getByRole('toolbar', { name: 'Formatting' })).getByRole('button', { name: /^Ask AI/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+
+    expect(await prompt()).toBeInTheDocument();
+  });
+});
+
+describe('the links and formatting in a rewritten selection', () => {
+  const linked = 'Cristae fold. [[n2|The electron transport chain]] runs on the [inner membrane](https://example.com/membrane), **fast**.';
+
+  async function rewrite(answer: string) {
+    const app = open('/notes/n1', aNote(linked), () => answer);
+    const body = await noteEditor();
+    const user = await selectBlock(body.querySelector(':scope > p')!);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    await answerShown(answer);
+    return { app, body, user };
+  }
+
+  it.each([
+    ['in its brackets', 'Folded cristae. [[The electron transport chain]] runs on the inner membrane, fast.'],
+    ['without its brackets', 'Folded cristae. The electron transport chain runs on the inner membrane, fast.'],
+  ])('keeps each link and its formatting whose text the answer keeps, %s', async (_, answer) => {
+    const { app, user } = await rewrite(answer);
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(
+      () =>
+        expect(app.document('n1')?.content).toBe(
+          'Folded cristae. [[n2|The electron transport chain]] runs on the [inner membrane](https://example.com/membrane), **fast**.',
+        ),
+      saved,
+    );
+  });
+
+  it('says before Replace which links the answer leaves out, and leaves them out', async () => {
+    const { app, user } = await rewrite('Cristae fold, and the chain runs fast.');
+
+    const dialog = await prompt();
+    expect(within(dialog).getByText('Leaves out the links to The electron transport chain and inner membrane.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae fold, and the chain runs **fast**.'), saved);
+  });
+
+  it('links no note the selection didn’t link to', async () => {
+    const { app, user } = await rewrite('Cristae fold. [[Glycolysis]] runs first.');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae fold. \\[\\[Glycolysis\\]\\] runs first.'), saved);
+  });
+});
+
+describe('the note links in a rewritten selection', () => {
+  async function rewriteNote(markdown: string, answer: string, selectIn: (body: HTMLElement) => Promise<ReturnType<typeof userEvent.setup>>) {
+    const app = open('/notes/n1', aNote(markdown), () => answer);
+    const body = await noteEditor();
+    const user = await selectIn(body);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    const lastLine = answer.split('\n').at(-1)!;
+    await answerShown(lastLine === answer ? answer : new RegExp(lastLine.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    return { app, user };
+  }
+
+  const wholeBlock = (body: HTMLElement) => selectBlock(body.querySelector(':scope > p')!);
+
+
+  it.each([
+    ['beside formatting the answer leaves out', '**Read** [[n2|The chain]]', wholeBlock, '[[The chain]] works.', '[[n2|The chain]] works.'],
+    ['when a shorter link’s text is inside it', 'Go [[n2|ATP]] and [[n3|ATP synthase]]', wholeBlock, 'ATP synthase uses ATP.', '[[n3|ATP synthase]] uses [[n2|ATP]].'],
+    ['with formatting inside it', 'Go [[n2|The **big** chain]]', wholeBlock, 'See [[The big chain]].', 'See [[n2|The **big** chain]].'],
+    [
+      'selected up to its last letter',
+      'Read [[n2|The chain]]',
+      (body: HTMLElement) => selectAcross(body, 'Read', 'The chain'),
+      'See [[The chain]].',
+      'See [[n2|The chain]].',
+    ],
+    [
+      'selected from its first letter',
+      'Read [[n2|The chain]] now',
+      (body: HTMLElement) => selectAcross(body, 'The chain', 'The chain'),
+      'The chain itself',
+      'Read [[n2|The chain]] itself now',
+    ],
+  ])('keeps a link the answer keeps, %s', async (_, markdown, selectIn, answer, expected) => {
+    const { app, user } = await rewriteNote(markdown, answer, selectIn);
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(expected), saved);
+  }, 15000);
+
+  it('keeps a link the answer keeps in a selection that starts in a code block', async () => {
+    const markdown = '```\na\n```\n\nUse [[n2|ATP]] here.';
+    const selectIn = (body: HTMLElement) => selectAcross(body, 'a', 'here.');
+    const { app, user } = await rewriteNote(markdown, 'b\nUse [[ATP]] now.', selectIn);
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('```\nb\n```\n\nUse [[n2|ATP]] now.'), saved);
+  }, 15000);
+
+  it('says before Replace that a link the answer puts on its first line goes into the code block the selection starts in', async () => {
+    await rewriteNote('```\na\n```\n\nUse [[n2|ATP]] here.', 'Use [[ATP]] here.', (body) => selectAcross(body, 'a', 'here.'));
+
+    expect(within(await prompt()).getByText('Leaves out the link to ATP.')).toBeInTheDocument();
+  });
+
+  it('leaves out a web link selected whole whose text the answer drops, and says so', async () => {
+    const { app, user } = await rewriteNote('[ATP](https://example.com)', 'Glycolysis occurs.', wholeBlock);
+
+    expect(within(await prompt()).getByText('Leaves out the link to ATP.')).toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Glycolysis occurs.'), saved);
+  }, 15000);
+
+  it('keeps text rewritten inside a web link in the link', async () => {
+    const { app, user } = await rewriteNote('See [the ATP synthase](https://example.com) here', 'ADP', (body) => select(body, 'ATP'));
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('See [the ADP synthase](https://example.com) here'), saved);
+  }, 15000);
+
+  it.each([
+    ['a link whose text sits inside a longer link the answer keeps', 'Go [[n2|ATP]] and [[n3|ATP synthase]]', '[[ATP synthase]] works.', 'ATP'],
+    ['a link whose text sits only inside brackets the AI wrote', 'Read [[n2|ATP]]', 'See [[ATP synthase]].', 'ATP'],
+    ['a link selected up to its last letter', 'Read [[n2|The chain]]', 'See it.', 'The chain'],
+  ])('says before Replace that the answer leaves out %s', async (_, markdown, answer, left) => {
+    const selectIn = markdown.startsWith('Read [[n2|The chain]]') ? (body: HTMLElement) => selectAcross(body, 'Read', 'The chain') : wholeBlock;
+    await rewriteNote(markdown, answer, selectIn);
+
+    expect(within(await prompt()).getByText(`Leaves out the link to ${left}.`)).toBeInTheDocument();
+  });
+
+  it('asks about a link selected in part as the whole link', async () => {
+    const app = open('/notes/n1', aNote('Read [[n2|The chain]] now'));
+    const user = await (async () => {
+      const body = await noteEditor();
+      const u = userEvent.setup();
+      await u.click(body);
+      const node = textNodeWith(body, 'The chain');
+      const range = document.createRange();
+      range.setStart(node, 4);
+      range.setEnd(node, 9);
+      act(() => {
+        getSelection()!.removeAllRanges();
+        getSelection()!.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      return u;
+    })();
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+
+    await waitFor(() => expect(app.ai.sent[0]?.selected).toBe('[[The chain]]'));
   });
 });
 

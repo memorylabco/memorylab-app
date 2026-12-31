@@ -3,8 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import { useWindowedRows } from '../allNotes/useWindowedRows';
 import { useAuth } from '../auth/AuthProvider';
+import { Gone } from '../components/Gone';
 import { PlusIcon, SearchIcon } from '../components/icons';
 import { Tabs } from '../components/Tabs';
+import { useScreenTitle } from '../frame/screenTitle';
+import { useVisitState } from '../frame/visits';
 import { QuizMe } from '../notes/details/QuizMe';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
@@ -28,7 +31,7 @@ export function DeckScreen() {
 
 function Deck({ userId, deckId }: { userId: string; deckId: string }) {
   const { today } = useToday();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useVisitState('deck-search', '');
   const [deleting, setDeleting] = useState(false);
   const query = useQuery('deckContent', userId, deckId, today);
   const searched = useQuery('deckSearch', userId, deckId, search);
@@ -37,9 +40,10 @@ function Deck({ userId, deckId }: { userId: string; deckId: string }) {
   if (read && read.state !== 'missing' && read.state !== 'deleted') lastOpen.current = read;
   // Deleted here, the deck and its delete dialog stay until the screen leaves for All notes.
   const deck = deleting && read?.state === 'deleted' && lastOpen.current ? lastOpen.current : read;
+  useScreenTitle(deck && ('title' in deck ? deckTitle(deck.title) : 'Deck'));
 
   if (!deck) return <div className="deck">{query.error && <ReadFailed error={query.error} stale={false} />}</div>;
-  if (deck.state === 'missing' || deck.state === 'deleted') return <Gone deleted={deck.state === 'deleted'} />;
+  if (deck.state === 'missing' || deck.state === 'deleted') return <Gone what="deck" deleted={deck.state === 'deleted'} />;
 
   return (
     <div className="deck">
@@ -66,22 +70,6 @@ function ReadFailed({ error, stale }: { error: Error; stale: boolean }) {
       {stale ? 'This deck couldn’t be read again, so what it shows may be out of date.' : 'This deck couldn’t be read.'}{' '}
       {error.message}
     </p>
-  );
-}
-
-function Gone({ deleted }: { deleted: boolean }) {
-  return (
-    <div className="deck deck-gone">
-      <h1>{deleted ? 'This deck was deleted' : 'This deck isn’t here'}</h1>
-      <p>
-        {deleted
-          ? 'It was deleted on this device or another one.'
-          : 'This browser holds no deck at this address. It may have been deleted, or not have synced yet.'}
-      </p>
-      <Link to="/" className="deck-button">
-        Go to Home
-      </Link>
-    </div>
   );
 }
 
@@ -178,7 +166,7 @@ function Notes({
   searched: DeckSearch | null;
   searchFailed: Error | undefined;
 }) {
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useVisitState<Filter>('deck-filter', 'all');
   // "Edited 2 h ago" counts from when the rows were read.
   const now = useMemo(() => new Date(), [rows]);
   const counts = useMemo(() => filterCounts(rows), [rows]);
@@ -228,11 +216,21 @@ function NotesTable({ rows, empty, now, archived }: { rows: DeckNoteRow[]; empty
       <table className="deck-table" aria-label="Notes" aria-rowcount={rows.length + (message ? 2 : 1)}>
         <thead>
           <tr aria-rowindex={1}>
-            <th scope="col">Note</th>
-            <th scope="col">Cards</th>
-            <th scope="col">Tags</th>
-            <th scope="col">Next review</th>
-            <th scope="col">Edited</th>
+            <th scope="col" className="deck-note-heading">
+              Note
+            </th>
+            <th scope="col" className="deck-column deck-kinds-heading">
+              Cards
+            </th>
+            <th scope="col" className="deck-column deck-tags-heading">
+              Tags
+            </th>
+            <th scope="col" className="deck-column">
+              Next review
+            </th>
+            <th scope="col" className="deck-column deck-edited-heading">
+              Edited
+            </th>
           </tr>
         </thead>
         <tbody ref={body}>
@@ -279,7 +277,7 @@ const Row = memo(function Row({ note, index }: { note: NoteRow; index: number })
         navigate(to);
       }}
     >
-      <td>
+      <td className="deck-note-cell">
         <div className="deck-note">
           <Link to={to} className="deck-note-title">
             {note.title}
@@ -288,7 +286,7 @@ const Row = memo(function Row({ note, index }: { note: NoteRow; index: number })
         </div>
       </td>
       <td className="deck-kinds">{note.kinds}</td>
-      <td className="deck-muted">{note.tags}</td>
+      <td className="deck-muted deck-tags">{note.tags}</td>
       <td>{note.due ? <span className="deck-due">{note.next}</span> : <span className="deck-later">{note.next}</span>}</td>
       <td className="deck-muted deck-edited">{note.edited}</td>
     </tr>

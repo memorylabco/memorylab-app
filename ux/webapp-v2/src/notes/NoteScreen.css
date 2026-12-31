@@ -1,4 +1,5 @@
 .note-screen {
+  container-type: inline-size;
   box-sizing: border-box;
   width: 100%;
   max-width: 1200px;
@@ -8,6 +9,18 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-28);
+}
+
+/* Side by side, a note's details scroll on their own, and the note stays in view beside them. */
+@container (min-width: 868px) {
+  .note-screen:not(.page-screen) > .note-details {
+    position: sticky;
+    top: var(--space-24);
+    box-sizing: border-box;
+    /* Short enough to end inside the window under the top bar, before the page has scrolled it away. */
+    max-height: calc(100vh - 64px - 2 * var(--space-24));
+    overflow-y: auto;
+  }
 }
 
 .note-column {
@@ -43,6 +56,23 @@
 
 .note-revision-failed {
   color: var(--color-danger);
+}
+
+.note-archived {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-14);
+  background: var(--color-card);
+  color: var(--color-body);
+  font-size: var(--text-14);
+}
+
+.note-archived p {
+  margin: 0;
 }
 
 .note-toolbar {
@@ -85,6 +115,20 @@
   outline-offset: 1px;
 }
 
+.note-tool-ask {
+  width: auto;
+  gap: var(--space-4);
+  padding: 0 var(--space-6);
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+}
+
+.note-tool-key {
+  font-family: inherit;
+  font-size: var(--text-12);
+  color: var(--color-secondary);
+}
+
 .note-tool-letter {
   font-size: var(--text-14);
   font-weight: var(--weight-extrabold);
@@ -118,6 +162,7 @@
   font-size: 34px;
   line-height: 42px;
   letter-spacing: var(--tracking-display);
+  margin-bottom: -2px;
 }
 
 /* A textarea doesn't grow with its text, so this hidden copy of the text gives it its height. */
@@ -129,12 +174,15 @@
 .note-title::after,
 .note-title textarea {
   grid-area: 1 / 1;
+  /* Firefox counts the heading font's ascent and descent, taller than a line, as text the field must scroll to. */
+  padding-bottom: 2px;
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
 
 .note-title textarea {
-  padding: 0;
+  padding-top: 0;
+  padding-inline: 0;
   border: none;
   outline: none;
   resize: none;

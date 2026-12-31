@@ -111,6 +111,10 @@
   padding: var(--space-28);
 }
 
+.ml-alert-dialog-wide {
+  max-width: 600px;
+}
+
 .ml-alert-dialog-title {
   margin: 0;
   font-family: var(--font-heading);

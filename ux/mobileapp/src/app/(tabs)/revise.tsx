@@ -5,12 +5,14 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg';
 
 import { phoneTabBarHeight } from '@/components/TabBar';
+import { firstNoteText } from '@/home/home';
 import { comingReminders, useDailyReminder, whenReminded } from '@/reminders/dailyReminder';
-import { comingUp, dueDecks, minutesFor, notes, revisionSettings, type DueDeck } from '@/revise/revision';
+import { comingUp, dueDecks, hasNotes, minutesFor, notes, revisionSettings, type DueDeck } from '@/revise/revision';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { noSessionLimit, sessionSize } from '@memorylab/core';
 import type { Database } from '@memorylab/storage';
 import { useContent } from '@/storage/useContent';
+import { useNewNote } from '@/studyAi/newNote';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 
 export default function ReviseScreen() {
@@ -24,6 +26,7 @@ export default function ReviseScreen() {
       decks: dueDecks(db, userId),
       settings: revisionSettings(db, userId),
       comingUp: comingUp(db, userId),
+      hasNotes: hasNotes(db, userId),
       nextReminder: reminding && comingReminders(db, userId, reminding)[0],
     }),
     [tick, reminding],
@@ -31,6 +34,8 @@ export default function ReviseScreen() {
   const state = useContent(read);
   return state.decks.length ? (
     <Picker key={deck} decks={state.decks} only={deck} sessionLimit={state.settings.sessionLimit} />
+  ) : !state.hasNotes ? (
+    <FirstNote />
   ) : (
     <AllCaughtUp {...state.comingUp} reminder={state.nextReminder && whenReminded(state.nextReminder.at)} />
   );
@@ -173,6 +178,27 @@ function DeckRow({
       </View>
       <Text style={[styles.dueLabel, { color: colors.ink }]}>{`${deck.due} due`}</Text>
     </Pressable>
+  );
+}
+
+function FirstNote() {
+  const colors = useColors();
+  const newNote = useNewNote();
+  return (
+    <Screen>
+      <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+        Revise
+      </Text>
+      <View style={styles.caughtUp}>
+        <Text accessibilityRole="header" style={[styles.subtitle, { color: colors.ink }]}>
+          Write your first note
+        </Text>
+        <Text style={[styles.lead, styles.centred, { color: colors.secondary }]}>{firstNoteText}</Text>
+      </View>
+      <Pressable accessibilityRole="button" onPress={newNote} style={[styles.start, { backgroundColor: colors.accent }]}>
+        <Text style={[styles.startText, { color: colors.onAccent }]}>Write a note</Text>
+      </Pressable>
+    </Screen>
   );
 }
 

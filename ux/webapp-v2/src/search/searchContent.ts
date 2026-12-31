@@ -2,6 +2,7 @@ import {
   holdsWords,
   pageContentText,
   pagePlainText,
+  plainText,
   searchRank,
   searchRanges,
   searchTerms,
@@ -13,7 +14,6 @@ import { bestFirst, columnsHoldWords, topics, type Database } from '@memorylab/s
 import { content } from '@memorylab/storage/schema';
 import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 
-import { plainText } from '../decks/plainText';
 import { topicPaths } from '../frame/topicPaths';
 
 export type SearchKind = 'note' | 'deck' | 'page';
@@ -71,7 +71,7 @@ function noteSnippet(note: ContentDocument, terms: SearchTerms): string {
   const body = plainText(typeof note.content === 'string' ? note.content : '');
   const cards = [note.flashcard?.front, note.flashcard?.back, typeof note.cloze?.text === 'string' ? clozeText(note.cloze.text) : undefined]
     .filter((text): text is string => typeof text === 'string')
-    .map(plainText);
+    .map((text) => plainText(text));
   const texts = [body, ...cards].map((text) => ({ text, compared: searchText(flat(text)) }));
   const best =
     texts.find(({ compared }) => compared.includes(terms.phrase)) ??

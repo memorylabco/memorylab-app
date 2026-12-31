@@ -11,7 +11,8 @@ export type SentWrite = { name: WriteName; args: unknown[] };
  * The storage worker's calls run on better-sqlite3 in this thread. `hold()` makes every write wait, still to run
  * for real, until the test releases it. `refuse()` fails every call, as the worker does where the browser keeps no
  * lasting storage, and `refuseNext()` fails the next write of a name, as it does when SQLite throws.
- * `refuseReads()` fails every read from then on, while writes still run, and `refuseNextRead()` the next read of a name. `holdReads(name)` makes reads of one name wait,
+ * `refuseReads()` fails every read from then on, while writes still run, `refuseReadsOf(name)` every read of a name, and
+ * `refuseNextRead()` the next read of a name. `holdReads(name)` makes reads of one name wait,
  * still to run for real, until the test releases them.
  * `holdReplies()` lets writes run but keeps their replies until `releaseReply()` lets the oldest arrive, or
  * `releaseNewestReply()` the newest.
@@ -31,6 +32,7 @@ export function testStorage({ firstSyncFinished = true, onboardingCompleted = tr
   const sent: SentWrite[] = [];
   const refusedNext = new Set<WriteName>();
   const refusedNextRead = new Set<ReadName>();
+  const refusedReads = new Set<ReadName>();
   const heldReplies: (() => void)[] = [];
   let holdingReplies = false;
   let held: Promise<void> | undefined;
@@ -56,7 +58,7 @@ export function testStorage({ firstSyncFinished = true, onboardingCompleted = tr
       if (hold) hold.waiting++;
       return (
         refused() ??
-        (readRefusal || refusedNextRead.delete(name)
+        (readRefusal || refusedReads.has(name) || refusedNextRead.delete(name)
           ? Promise.reject(new Error(readRefusal ?? `${name} failed`))
           : (hold?.until ?? Promise.resolve()).then(() =>
               onboardingCompleted && name === 'onboardingCompleted' ? (true as never) : calls.read(name, ...args),
@@ -151,6 +153,7 @@ export function testStorage({ firstSyncFinished = true, onboardingCompleted = tr
     refuse,
     refuseNext: (name: WriteName) => refusedNext.add(name),
     refuseNextRead: (name: ReadName) => refusedNextRead.add(name),
+    refuseReadsOf: (name: ReadName) => refusedReads.add(name),
     refuseReads: (message: string) => {
       readRefusal = message;
     },

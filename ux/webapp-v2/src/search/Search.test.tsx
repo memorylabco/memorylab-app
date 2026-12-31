@@ -94,6 +94,24 @@ describe('⌘K search', () => {
     }
   });
 
+  it('finds a note by its text as it reads, not as the editor escaped it', async () => {
+    home.note('names', { title: 'Names', content: 'Python joins words as in snake\\_case.' });
+    const { user } = await openSearch();
+
+    await user.keyboard('snake_case');
+
+    expect(await within(search()).findByRole('option', { name: /^Names/ })).toBeInTheDocument();
+  });
+
+  it('shows the characters the editor escapes without their backslashes', async () => {
+    home.note('pasted', { title: 'Pasted', content: '\\- bullet\\_b with snake\\_case, 4 \\= 24 and \\<b>osmotic\\</b>' });
+    const { user } = await openSearch();
+
+    await user.keyboard('osmotic');
+
+    expect(await within(search()).findByRole('option', { name: /^Pasted/ })).toHaveTextContent('- bullet_b with snake_case, 4 = 24 and <b>osmotic</b>');
+  });
+
   it('matches what a page says, not the JSON it is stored as', async () => {
     page('typing', 'Touch typing', doc(paragraph('Practise every day.')));
     page('fonts', 'Fonts', doc(paragraph('Choose a type that reads well.')));

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '../../auth/AuthProvider';
 import { authorisedFetch } from '../../auth/authorisedFetch';
 import { contentApiUrl } from '../../auth/config';
+import { forgetForm, keepForm, takeForm } from '../../notes/unsavedForms';
 import { useStorage } from '../../storage/StorageProvider';
 import { useUnsavedText } from '../../update/typedText';
 import { draftMarkdown } from './draftMarkdown';
@@ -10,111 +11,181 @@ import { extractNotes, type Draft } from './extractNotes';
 
 export type Source = 'selection' | 'page';
 
-export type ExtractionState =
-  | { kind: 'idle' }
-  | { kind: 'extracting' }
-  | { kind: 'drafts'; from: Source; drafts: Draft[] }
-  | { kind: 'nothing' }
-  | { kind: 'failed' }
-  | { kind: 'stopped' };
+/** `submitted` once sent to be saved, until storage answers: whether its note is stored isn't known if the page is left first. */
+export type KeptDraft = Draft & { submitted?: boolean };
+
+type Drafts = { from: Source; drafts: KeptDraft[] };
+
+type Asked = { text: string; from: Source };
 
 export type Extraction = {
-  state: ExtractionState;
+  /** What the AI last did, or is doing. */
+  state: 'idle' | 'extracting' | 'nothing' | 'failed' | 'stopped';
+  /** The drafts neither saved nor discarded, and what they were drafted from. */
+  drafted: Drafts | null;
+  /** False until the drafts left by an earlier visit are known, which new ones would replace. */
+  ready: boolean;
   online: boolean;
   saving: boolean;
   saveFailed: boolean;
-  /** Asks the AI for notes from the text, unless it is already asking or the browser is offline. */
+  /**
+   * Asks the AI for notes from the text, unless it is already asking or the browser is offline. While drafts are left,
+   * the person is asked first, as the new ones replace them.
+   */
   extract(text: string, from: Source): void;
+  /** Whether the person is being asked if new drafts may replace those left. */
+  asking: boolean;
+  /** Their answer. */
+  answer(replace: boolean): void;
   change(id: string, draft: Pick<Draft, 'title' | 'content'>): void;
   discard(id: string): void;
   /** Saves the drafts named that have a title and text, together, once however often it is asked while they save. */
   save(ids: string[]): void;
 };
 
-const idle: ExtractionState = { kind: 'idle' };
-
 export const savable = (draft: Draft) => draft.title.trim() !== '' && draft.content.trim() !== '';
 
-/** The AI's drafts of notes from a page, kept until each is saved or discarded. */
+/** The AI's drafts of notes from a page, kept until each is saved, discarded or replaced, though the page is left. */
 export function useExtraction(userId: string, pageId: string, online: boolean): Extraction {
   const { user } = useAuth();
   const storage = useStorage();
-  const [state, setState] = useState<ExtractionState>(idle);
+  const [state, setState] = useState<Extraction['state']>('idle');
+  const [drafted, setDrafted] = useState<Drafts | null>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const request = useRef<AbortController | null>(null);
   const savingNow = useRef(false);
-  const latest = useRef(state);
-  latest.current = state;
+  const latest = useRef(drafted);
+  const open = useRef(true);
+  const readyNow = useRef(false);
+
+  const show = (next: Drafts | null) => {
+    latest.current = next;
+    setDrafted(next);
+  };
+
+  const replace = (next: Drafts | null) => {
+    show(next);
+    if (next) keepForm(userId, pageId, 'extracted-notes', next);
+    else forgetForm(userId, pageId, 'extracted-notes');
+  };
+
+  useEffect(() => {
+    let current = true;
+    const restore = async () => {
+      const left = (await takeForm(userId, pageId, 'extracted-notes')) as Drafts | undefined;
+      if (!current || !left) return;
+      show(left);
+      const submitted = left.drafts.filter((draft) => draft.submitted);
+      if (submitted.length === 0) return;
+      // Sent again as they were: storage skips a note it has, archived or deleted ones too.
+      await send(submitted).then(
+        () => settle(submitted),
+        () => open.current && setSaveFailed(true),
+      );
+    };
+    void restore()
+      .catch(() => undefined)
+      .then(() => {
+        if (!current) return;
+        readyNow.current = true;
+        setReady(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [storage, userId, pageId]);
 
   useEffect(() => {
     if (online || !request.current) return;
     request.current.abort();
     request.current = null;
-    setState({ kind: 'stopped' });
+    setState('stopped');
   }, [online]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
       request.current?.abort();
       request.current = null;
-    },
-    [],
-  );
+    };
+  }, []);
 
-  const extract = useCallback(
-    (text: string, from: Source) => {
-      const trimmed = text.trim();
-      if (request.current || !trimmed || !navigator.onLine || !user) return;
-      const controller = new AbortController();
-      request.current = controller;
-      setSaveFailed(false);
-      setState({ kind: 'extracting' });
-      extractNotes(authorisedFetch(contentApiUrl, user.idToken), trimmed, controller.signal)
-        .then(
-          (drafts) => {
-            if (controller.signal.aborted) return;
-            setState(drafts.length > 0 ? { kind: 'drafts', from, drafts } : { kind: 'nothing' });
-          },
-          () => {
-            if (!controller.signal.aborted) setState({ kind: 'failed' });
-          },
-        )
-        .finally(() => {
-          if (request.current === controller) request.current = null;
-        });
-    },
-    [user],
-  );
+  const start = ({ text, from }: Asked) => {
+    if (request.current || !navigator.onLine || !user) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setSaveFailed(false);
+    setState('extracting');
+    extractNotes(authorisedFetch(contentApiUrl, user.idToken), text, controller.signal)
+      .then(
+        (drafts) => {
+          if (controller.signal.aborted) return;
+          if (drafts.length > 0) replace({ from, drafts });
+          setState(drafts.length > 0 ? 'idle' : 'nothing');
+        },
+        () => {
+          if (!controller.signal.aborted) setState('failed');
+        },
+      )
+      .finally(() => {
+        if (request.current === controller) request.current = null;
+      });
+  };
 
-  const keep = (keepDraft: (draft: Draft) => Draft | null) =>
-    setState((last) => {
-      if (last.kind !== 'drafts') return last;
-      const drafts = last.drafts.map(keepDraft).filter((draft): draft is Draft => draft !== null);
-      return drafts.length > 0 ? { ...last, drafts } : idle;
-    });
+  const extract = (text: string, from: Source) => {
+    const trimmed = text.trim();
+    if (request.current || !readyNow.current || !trimmed || !navigator.onLine) return;
+    if (latest.current) setAsked({ text: trimmed, from });
+    else start({ text: trimmed, from });
+  };
 
-  useUnsavedText(state.kind === 'drafts');
+  const answer = (agreed: boolean) => {
+    setAsked(null);
+    if (agreed && asked) start(asked);
+  };
+
+  const keep = (keepDraft: (draft: KeptDraft) => KeptDraft | null) => {
+    const last = latest.current;
+    // A save can answer after the page was left, and opened again with drafts since edited.
+    if (!last || !open.current) return;
+    const drafts = last.drafts.map(keepDraft).filter((draft): draft is KeptDraft => draft !== null);
+    replace(drafts.length > 0 ? { ...last, drafts } : null);
+  };
+
+  const send = (drafts: Draft[]) =>
+    storage.write(
+      'saveExtractedNotes',
+      userId,
+      pageId,
+      drafts.map(({ id, title, content }) => ({ id, title: title.trim(), content: draftMarkdown(content) })),
+    );
+
+  const settle = (saved: Draft[]) => keep((draft) => (saved.some(({ id }) => id === draft.id) ? null : draft));
+
+  useUnsavedText(drafted !== null);
 
   const save = (ids: string[]) => {
     const current = latest.current;
-    if (savingNow.current || current.kind !== 'drafts') return;
+    if (savingNow.current || !current) return;
     const chosen = current.drafts.filter((draft) => ids.includes(draft.id) && savable(draft));
     if (chosen.length === 0) return;
-    const saved = new Set(chosen.map((draft) => draft.id));
     savingNow.current = true;
     setSaving(true);
     setSaveFailed(false);
-    const notes = chosen.map((draft) => ({
-      id: draft.id,
-      title: draft.title.trim(),
-      content: draftMarkdown(draft.content),
-    }));
-    storage
-      .write('saveExtractedNotes', userId, pageId, notes)
+    keep((draft) => (chosen.includes(draft) ? { ...draft, submitted: true } : draft));
+    send(chosen)
       .then(
-        () => keep((draft) => (saved.has(draft.id) ? null : draft)),
-        () => setSaveFailed(true),
+        () => settle(chosen),
+        () => {
+          // One submitted on an earlier visit may be stored all the same.
+          const refused = chosen.filter((draft) => !draft.submitted).map((draft) => draft.id);
+          keep((draft) => (refused.includes(draft.id) ? { ...draft, submitted: false } : draft));
+          setSaveFailed(true);
+        },
       )
       .finally(() => {
         savingNow.current = false;
@@ -122,15 +193,22 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
       });
   };
 
+  // Until storage answers, a draft submitted on an earlier visit is most likely saved.
+  const shown = ready ? drafted : drafted && { ...drafted, drafts: drafted.drafts.filter((draft) => !draft.submitted) };
+
   return {
     state,
+    drafted: shown && shown.drafts.length > 0 ? shown : null,
+    ready,
     online,
     saving,
     saveFailed,
     extract,
+    asking: asked !== null,
+    answer,
     // A change made while drafts save would be dropped with the draft once the save lands.
     change: (id, changed) => {
-      if (!savingNow.current) keep((draft) => (draft.id === id ? { ...draft, ...changed } : draft));
+      if (!savingNow.current) keep((draft) => (draft.id === id && !draft.submitted ? { ...draft, ...changed } : draft));
     },
     discard: (id) => keep((draft) => (draft.id === id ? null : draft)),
     save,
