@@ -5,6 +5,7 @@ import { Outlet } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthLayout, ErrorMessage } from '../auth/SignInParts';
 import { Button } from '../components/Button';
+import { useScreenTitle } from '../frame/screenTitle';
 import { useStorage } from '../storage/StorageProvider';
 import type { LeftoverNote } from './leftovers';
 import { announceV1Chosen, deleteV1Content, onV1Chosen, v1Content } from './v1Database';
@@ -83,6 +84,7 @@ function V1LeftoversOf({ userId }: { userId: string }) {
 }
 
 function Offer({ notes: offered, keep }: { notes: LeftoverNote[]; keep: (ids: string[]) => Promise<void> }) {
+  useScreenTitle('Notes from the old Memory Lab');
   const [kept, setKept] = useState(() => new Set(offered.map((note) => note.id)));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);

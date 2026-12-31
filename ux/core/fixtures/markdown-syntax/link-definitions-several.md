@@ -1,0 +1,2 @@
+[a]: https://a.example
+[b]: https://b.example

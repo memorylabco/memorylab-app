@@ -18,6 +18,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { CloseIcon } from '../components/icons';
 import { Menu, MenuItem } from '../components/Menu';
 import { useToast } from '../components/Toast';
+import { useScreenTitle } from '../frame/screenTitle';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { EditPanel } from './EditPanel';
 import { Formatted } from './Formatted';
@@ -51,6 +52,7 @@ const idsIn = (value: string | null) => (value ? value.split(',').filter(Boolean
  * those notes in that order, due or not, as Home's "Practise these" starts it.
  */
 export function RevisionSession() {
+  useScreenTitle('Revise');
   const userId = useAuth().user!.id;
   const storage = useStorage();
   const [params] = useSearchParams();

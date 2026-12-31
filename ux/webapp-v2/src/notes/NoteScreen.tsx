@@ -4,10 +4,12 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
+import { Gone } from '../components/Gone';
 import { NoteLinkEditing } from '../editor/noteLinkEditing';
 import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
+import { useScreenTitle } from '../frame/screenTitle';
 import { LinkPicker } from '../linkPicker/LinkPicker';
 import { noteTitle } from '../linkPicker/notes';
 import { useQuery, useStorage } from '../storage/StorageProvider';
@@ -105,6 +107,8 @@ function SavedNote({
 }) {
   const { data: note, error } = useQuery('getDocument', userId, id);
   const { data: mergedInto } = useQuery('noteMergedInto', userId, id);
+  // Read last, as reads are answered in order: a tab from before an update can hold the database, and refuses this one.
+  const { data: state, error: stateError } = useQuery('noteState', userId, id);
   // The form opens with the note as first read, or with a draft it takes up, and then follows the note itself.
   const [initial, setInitial] = useState<NoteText | null>(null);
   if (!initial && note) {
@@ -113,7 +117,8 @@ function SavedNote({
   if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} adopted={adopted} flush={flush} readOnly={readOnly} />;
   // A link can still name a note merged since into another.
   if (!flush && mergedInto) return <Navigate to={`/notes/${mergedInto}`} replace />;
-  if (error) return <p className="note-missing">This note couldn’t be opened.</p>;
+  if (!flush && (state === 'deleted' || state === 'missing')) return <Gone what="note" deleted={state === 'deleted'} />;
+  if (error || (stateError && !note)) return <p className="note-missing">This note couldn’t be opened.</p>;
   return null;
 }
 
@@ -165,6 +170,7 @@ function NoteForm({
   const titleRef = useRef(title);
   const editorRef = useRef<Editor | null>(null);
   const { data: note } = useQuery('getDocument', userId, id);
+  useScreenTitle(flush ? undefined : title.trim() || (note ? 'Untitled note' : 'New note'));
   const [read] = useState(
     () => () => ({ title: titleRef.current, content: editorRef.current ? writeNoteMarkdown(editorRef.current) : initial.content }),
   );

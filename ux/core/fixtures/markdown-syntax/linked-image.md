@@ -1,0 +1,1 @@
+[![Cell](https://example.com/cell.png)](https://example.com)

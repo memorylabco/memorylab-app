@@ -1,4 +1,13 @@
-import { graphScene, placeNames, type Graph, type GraphAction, type GraphBody, type GraphScene, type Point } from '@memorylab/core';
+import {
+  graphScene,
+  placeNames,
+  type Graph,
+  type GraphAction,
+  type GraphBody,
+  type GraphPlace,
+  type GraphScene,
+  type Point,
+} from '@memorylab/core';
 
 type Palette = { edge: string; ink: string; card: string; plain: string; unwritten: string; font: string };
 
@@ -27,10 +36,13 @@ function shortened(context: CanvasRenderingContext2D, text: string, width: numbe
   return `${text.slice(0, end)}…`;
 }
 
-export type GraphCanvas = Pick<GraphScene, 'show' | 'zoom' | 'fit' | 'focus' | 'select'> & { destroy(): void };
+export type GraphCanvas = Pick<GraphScene, 'show' | 'zoom' | 'fit' | 'focus' | 'select' | 'place'> & { destroy(): void };
 
-/** Draws the graph's scene on `canvas`, and passes the pointer's presses, moves and wheel to it. */
-export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphAction) => void): GraphCanvas {
+/**
+ * Draws the graph's scene on `canvas`, from the place another was left if given one, and passes the pointer's presses,
+ * moves and wheel to it.
+ */
+export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphAction) => void, place?: GraphPlace): GraphCanvas {
   const context = canvas.getContext('2d');
   let colours = palette(canvas);
   let size = { width: 0, height: 0 };
@@ -39,7 +51,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
   const written = new Map<string, { text: string; width: number }>();
   let named = new Set<string>();
   const nameFont = (weight: number) => `${weight} 12px ${colours.font}`;
-  const scene = graphScene({ onChange: schedule, now: () => performance.now() });
+  const scene = graphScene({ onChange: schedule, now: () => performance.now(), place });
 
   function draw() {
     if (!context || size.width === 0) return;
@@ -242,6 +254,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
     fit: scene.fit,
     focus: scene.focus,
     select: scene.select,
+    place: scene.place,
     destroy() {
       if (frame) cancelAnimationFrame(frame);
       resized.disconnect();

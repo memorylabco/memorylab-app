@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ContentDocument } from '@memorylab/core';
-import { allNotes, createDocument, createNote, getDocument, type Database } from '@memorylab/storage';
+import { allNotes, createDocument, createNote, deleteDocument, getDocument, type Database } from '@memorylab/storage';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { StrictMode } from 'react';
@@ -68,7 +68,7 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ()
     await writeElsewhere(() => storage.write('storePush', userId, [pushed], []), options);
     await writeElsewhere(() => storage.write('storePull', userId, [{ ...pushed, serverEtag: 'pulled', ...changes }], { token: 'pulled' }), options);
   };
-  return { ...view, router, db, userId, note, notes: () => allNotes(db, userId), updatesTo, changeElsewhere, syncElsewhere, ...control };
+  return { ...view, router, db, storage, userId, note, notes: () => allNotes(db, userId), updatesTo, changeElsewhere, syncElsewhere, ...control };
 }
 
 const aNote = (content: string, title = 'Verbs') => (db: Database, userId: string) =>
@@ -261,6 +261,47 @@ describe('a note', () => {
 
     await waitFor(() => expect(app.note('n1')?.content).toBe('ser!'), saved);
     expect(screen.getByText('Saved on this device')).toBeInTheDocument();
+  });
+});
+
+describe('a note that is gone', () => {
+  it('says it was deleted when a link to it is clicked, and offers Home', async () => {
+    const user = userEvent.setup();
+    const app = openApp('/notes/n1', (db, userId) => {
+      createNote(db, userId, 'n1', { title: 'Punic Wars', content: 'Led by [[n2|Hannibal]]', tags: [], topicId: null });
+      createNote(db, userId, 'n2', { title: 'Hannibal', content: 'A general.', tags: [], topicId: null });
+      deleteDocument(db, userId, 'n2');
+    });
+
+    await user.click(within(await editor()).getByText('Hannibal'));
+
+    const main = within(await screen.findByRole('main'));
+    expect(await main.findByRole('heading', { name: 'This note was deleted' })).toBeInTheDocument();
+    expect(main.getByText('It was deleted on this device or another one.')).toBeInTheDocument();
+    await user.click(main.getByRole('link', { name: 'Go to Home' }));
+    expect(app.router.state.location.pathname).toBe('/');
+  });
+
+  it('does not say a note was deleted at the address of a deleted deck', async () => {
+    openApp('/notes/spanish', (db, userId) => {
+      createDocument(db, { id: 'spanish', userId, contentType: 'deck', title: 'Spanish' });
+      deleteDocument(db, userId, 'spanish');
+    });
+
+    expect(await screen.findByRole('heading', { name: 'This note isn’t here' })).toBeInTheDocument();
+  });
+
+  it('says this browser has no note at an address it does not know, until the note syncs', async () => {
+    const app = openApp('/notes/n1');
+    expect(await screen.findByRole('heading', { name: 'This note isn’t here' })).toBeInTheDocument();
+
+    await act(() =>
+      app.storage.write('storePull', app.userId, [
+        { id: 'n1', userId: app.userId, contentType: 'note', title: 'Verbs', content: 'ser', createdAt: 1, updatedAt: 1, _deleted: false } as ContentDocument,
+      ], { token: 'pulled' }),
+    );
+
+    expect(await title()).toHaveValue('Verbs');
   });
 });
 

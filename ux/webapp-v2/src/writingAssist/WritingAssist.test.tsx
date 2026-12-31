@@ -105,6 +105,20 @@ function caretAfter(body: HTMLElement, text: string) {
   });
 }
 
+// Selects a whole block, across the formatting in it, as a drag from its start to its end would.
+async function selectBlock(block: Element) {
+  const user = userEvent.setup();
+  await user.click(block);
+  const range = document.createRange();
+  range.selectNodeContents(block);
+  act(() => {
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  return user;
+}
+
 const pressAsk = (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Control>}j{/Control}');
 
 async function askToSimplify(body: HTMLElement, text: string) {
@@ -332,6 +346,182 @@ describe('applying the answer to a note', () => {
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
 
     await waitFor(() => expect(draftTexts()).toEqual(['Cristae fold. The matrix has enzymes.']), saved);
+  });
+});
+
+describe('the links and formatting in a rewritten selection', () => {
+  const linked = 'Cristae fold. [[n2|The electron transport chain]] runs on the [inner membrane](https://example.com/membrane), **fast**.';
+
+  async function rewrite(answer: string) {
+    const app = open('/notes/n1', aNote(linked), () => answer);
+    const body = await noteEditor();
+    const user = await selectBlock(body.querySelector(':scope > p')!);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    await answerShown(answer);
+    return { app, body, user };
+  }
+
+  it.each([
+    ['in its brackets', 'Folded cristae. [[The electron transport chain]] runs on the inner membrane, fast.'],
+    ['without its brackets', 'Folded cristae. The electron transport chain runs on the inner membrane, fast.'],
+  ])('keeps each link and its formatting whose text the answer keeps, %s', async (_, answer) => {
+    const { app, user } = await rewrite(answer);
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(
+      () =>
+        expect(app.document('n1')?.content).toBe(
+          'Folded cristae. [[n2|The electron transport chain]] runs on the [inner membrane](https://example.com/membrane), **fast**.',
+        ),
+      saved,
+    );
+  });
+
+  it('says before Replace which links the answer leaves out, and leaves them out', async () => {
+    const { app, user } = await rewrite('Cristae fold, and the chain runs fast.');
+
+    const dialog = await prompt();
+    expect(within(dialog).getByText('Leaves out the links to The electron transport chain and inner membrane.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae fold, and the chain runs **fast**.'), saved);
+  });
+
+  it('links no note the selection didn’t link to', async () => {
+    const { app, user } = await rewrite('Cristae fold. [[Glycolysis]] runs first.');
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Cristae fold. \\[\\[Glycolysis\\]\\] runs first.'), saved);
+  });
+});
+
+describe('the note links in a rewritten selection', () => {
+  async function rewriteNote(markdown: string, answer: string, selectIn: (body: HTMLElement) => Promise<ReturnType<typeof userEvent.setup>>) {
+    const app = open('/notes/n1', aNote(markdown), () => answer);
+    const body = await noteEditor();
+    const user = await selectIn(body);
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+    const lastLine = answer.split('\n').at(-1)!;
+    await answerShown(lastLine === answer ? answer : new RegExp(lastLine.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    return { app, user };
+  }
+
+  const wholeBlock = (body: HTMLElement) => selectBlock(body.querySelector(':scope > p')!);
+
+  // Selects from the start of one text node to the end of another, as a drag across them would.
+  async function selectFrom(body: HTMLElement, first: string, last: string) {
+    const user = userEvent.setup();
+    await user.click(body);
+    const range = document.createRange();
+    range.setStart(textNodeWith(body, first), 0);
+    const end = textNodeWith(body, last);
+    range.setEnd(end, end.textContent!.length);
+    act(() => {
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    return user;
+  }
+
+  it.each([
+    ['beside formatting the answer leaves out', '**Read** [[n2|The chain]]', wholeBlock, '[[The chain]] works.', '[[n2|The chain]] works.'],
+    ['when a shorter link’s text is inside it', 'Go [[n2|ATP]] and [[n3|ATP synthase]]', wholeBlock, 'ATP synthase uses ATP.', '[[n3|ATP synthase]] uses [[n2|ATP]].'],
+    ['with formatting inside it', 'Go [[n2|The **big** chain]]', wholeBlock, 'See [[The big chain]].', 'See [[n2|The **big** chain]].'],
+    [
+      'selected up to its last letter',
+      'Read [[n2|The chain]]',
+      (body: HTMLElement) => selectFrom(body, 'Read', 'The chain'),
+      'See [[The chain]].',
+      'See [[n2|The chain]].',
+    ],
+    [
+      'selected from its first letter',
+      'Read [[n2|The chain]] now',
+      (body: HTMLElement) => selectFrom(body, 'The chain', 'The chain'),
+      'The chain itself',
+      'Read [[n2|The chain]] itself now',
+    ],
+  ])('keeps a link the answer keeps, %s', async (_, markdown, selectIn, answer, expected) => {
+    const { app, user } = await rewriteNote(markdown, answer, selectIn);
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(expected), saved);
+  }, 15000);
+
+  it('keeps a link the answer keeps in a selection that starts in a code block', async () => {
+    const markdown = '```\na\n```\n\nUse [[n2|ATP]] here.';
+    const selectIn = (body: HTMLElement) => selectFrom(body, 'a', 'here.');
+    const { app, user } = await rewriteNote(markdown, 'b\nUse [[ATP]] now.', selectIn);
+
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('```\nb\n```\n\nUse [[n2|ATP]] now.'), saved);
+  }, 15000);
+
+  it('says before Replace that a link the answer puts on its first line goes into the code block the selection starts in', async () => {
+    await rewriteNote('```\na\n```\n\nUse [[n2|ATP]] here.', 'Use [[ATP]] here.', (body) => selectFrom(body, 'a', 'here.'));
+
+    expect(within(await prompt()).getByText('Leaves out the link to ATP.')).toBeInTheDocument();
+  });
+
+  it('leaves out a web link selected whole whose text the answer drops, and says so', async () => {
+    const { app, user } = await rewriteNote('[ATP](https://example.com)', 'Glycolysis occurs.', wholeBlock);
+
+    expect(within(await prompt()).getByText('Leaves out the link to ATP.')).toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('Glycolysis occurs.'), saved);
+  }, 15000);
+
+  it('keeps text rewritten inside a web link in the link', async () => {
+    const { app, user } = await rewriteNote('See [the ATP synthase](https://example.com) here', 'ADP', (body) => select(body, 'ATP'));
+
+    expect(within(await prompt()).queryByText(/leaves out/i)).not.toBeInTheDocument();
+    await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('See [the ADP synthase](https://example.com) here'), saved);
+  }, 15000);
+
+  it.each([
+    ['a link whose text sits inside a longer link the answer keeps', 'Go [[n2|ATP]] and [[n3|ATP synthase]]', '[[ATP synthase]] works.', 'ATP'],
+    ['a link whose text sits only inside brackets the AI wrote', 'Read [[n2|ATP]]', 'See [[ATP synthase]].', 'ATP'],
+    ['a link selected up to its last letter', 'Read [[n2|The chain]]', 'See it.', 'The chain'],
+  ])('says before Replace that the answer leaves out %s', async (_, markdown, answer, left) => {
+    const selectIn = markdown.startsWith('Read [[n2|The chain]]') ? (body: HTMLElement) => selectFrom(body, 'Read', 'The chain') : wholeBlock;
+    await rewriteNote(markdown, answer, selectIn);
+
+    expect(within(await prompt()).getByText(`Leaves out the link to ${left}.`)).toBeInTheDocument();
+  });
+
+  it('asks about a link selected in part as the whole link', async () => {
+    const app = open('/notes/n1', aNote('Read [[n2|The chain]] now'));
+    const user = await (async () => {
+      const body = await noteEditor();
+      const u = userEvent.setup();
+      await u.click(body);
+      const node = textNodeWith(body, 'The chain');
+      const range = document.createRange();
+      range.setStart(node, 4);
+      range.setEnd(node, 9);
+      act(() => {
+        getSelection()!.removeAllRanges();
+        getSelection()!.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      return u;
+    })();
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: 'Simplify' }));
+
+    await waitFor(() => expect(app.ai.sent[0]?.selected).toBe('[[The chain]]'));
   });
 });
 
