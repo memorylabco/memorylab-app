@@ -22,6 +22,7 @@ import { longestGapName, percent, revisionSettings, sessionLimitName } from '@/r
 import { aiModeNames } from '@/settings/aiModes';
 import { aiMode, changeSettings } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
+import { SyncCard } from '@/sync/SyncCard';
 import { fonts, useColors, useIsTablet } from '@/theme';
 import { themeNames, useThemeChoice } from '@/themeChoice';
 
@@ -60,6 +61,7 @@ export default function ProfileScreen() {
             {user?.email ? <Text style={[styles.email, { color: colors.secondary }]}>{user.email}</Text> : null}
           </View>
         </View>
+        <SyncCard />
 
         <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
           Revision

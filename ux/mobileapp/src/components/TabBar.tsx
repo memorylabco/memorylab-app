@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/Text';
 import { useNewNote } from '@/studyAi/newNote';
+import { CannotSync } from '@/sync/CannotSync';
 import { fonts, useColors, useIsTablet } from '@/theme';
 import { LogoMark, PlusIcon } from './icons';
 import { barText } from './largeText';
@@ -102,6 +103,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
         </View>
         {items}
         <View style={styles.spacer} />
+        <CannotSync />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="New note"

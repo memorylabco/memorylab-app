@@ -91,7 +91,7 @@ test('one failed sync between others that work says nothing', async () => {
   network.contentApiDown = false;
   await wait(minute);
   network.contentApiDown = true;
-  await wait(30 * second);
+  await wait(70 * second);
 
   expect(cannotSync()).toBeNull();
 });
@@ -127,9 +127,9 @@ test('a sync that fails as the app comes back is not counted from before it was 
   jest.setSystemTime(Date.now() + 60 * minute);
   await change('active');
 
-  await wait(50 * second);
+  await wait(65 * second);
   expect(cannotSync()).toBeNull();
-  await wait(10 * second);
+  await wait(65 * second);
   expect(cannotSync()).toBeVisible();
 });
 
