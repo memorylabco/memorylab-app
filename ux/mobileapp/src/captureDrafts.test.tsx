@@ -437,6 +437,23 @@ test('under Copilot, a new note none of the person’s tags fit is asked about e
   expect((await saved()).tags).toEqual(['krebs cycle']);
 });
 
+test('a new note the person gave a tag before the reply came gets no new tag beside it', async () => {
+  setMode('autopilot');
+  seedDeck(user.id, 'cells', 'Cell Biology');
+  replying({ deckId: 'cells', newTags: ['atp', 'krebs cycle'] });
+  await openCapture();
+
+  await press('Add tag');
+  await fireEvent.changeText(screen.getByLabelText('New tag'), 'atp');
+  await fireEvent(screen.getByLabelText('New tag'), 'submitEditing');
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Deck: Cell Biology' })).toBeVisible());
+  await save();
+
+  expect((await saved()).tags).toEqual(['atp']);
+});
+
 test('a new note gets the person’s own tag rather than a new near-copy of it', async () => {
   setMode('autopilot');
   seedTags(user.id, 'mine', ['membranes']);

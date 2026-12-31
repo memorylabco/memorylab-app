@@ -475,6 +475,19 @@ describe('a new note none of your tags fit', () => {
     await waitFor(() => expect(app.stored(id())?.tags).toEqual(['membranes']));
   });
 
+  it('is given no new tag beside your own that the AI named as new', async () => {
+    const user = setup();
+    const { app, newNote } = seed({ ...model, newTags: () => ['membranes', 'atp'] }, () => true, 'autopilot');
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+    await waitFor(() => expect(app.stored(id())?.tags).toContain('membranes'));
+    await pause(aPause);
+
+    expect(app.stored(id())?.tags).toEqual(['membranes']);
+  });
+
   it('is still filed by an API from before new tags', async () => {
     const user = setup();
     const { app, ai, cells, newNote } = seed({ tags: () => [], newTags: model.newTags }, () => true, 'autopilot');
