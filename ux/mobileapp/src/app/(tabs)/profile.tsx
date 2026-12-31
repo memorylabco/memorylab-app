@@ -16,7 +16,7 @@ import {
   useDailyReminder,
   type DailyReminder,
 } from '@/reminders/dailyReminder';
-import { longestGapName, percent, revisionSettings } from '@/revise/revision';
+import { longestGapName, percent, revisionSettings, sessionLimitName } from '@/revise/revision';
 import { aiModeNames } from '@/settings/aiModes';
 import { aiMode, changeSettings } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
@@ -64,7 +64,7 @@ export default function ProfileScreen() {
         </Text>
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <DailyReminderRows />
-          <ValueRow label="Notes per session" value={String(sessionLimit)} onPress={() => router.push('/notes-per-session')} />
+          <ValueRow label="Notes per session" value={sessionLimitName(sessionLimit)} onPress={() => router.push('/notes-per-session')} />
           <ValueRow label="Target recall" value={percent(targetRecall)} onPress={() => router.push('/target-recall')} />
           <ValueRow label="Longest gap" value={longestGapName(longestGapDays)} onPress={() => router.push('/longest-gap')} />
           <View style={[styles.row, styles.valueRow, styles.divided, { borderTopColor: colors.divider }]}>
