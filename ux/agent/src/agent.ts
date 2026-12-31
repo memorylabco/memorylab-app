@@ -61,7 +61,7 @@ export type ResumeOptions = RunCallbacks & {
 
 /**
  * A message left without an answer; `at` names where its run ended. `applied` is what was saved of the changes it was
- * cut off on, given the first time it is asked.
+ * cut off on.
  */
 export type Unanswered = { canRetry: boolean; at: string; applied?: AppliedBatch };
 
@@ -121,11 +121,13 @@ type ToolsOutput = { messages: BaseMessage[]; pendingQuiz?: QuizSession };
 // What the tools node leaves of a review once it has run.
 const settled = { pendingReview: null, pendingDeclinedIds: [], pendingOperationResults: [], pendingArgOverrides: {} };
 
-type KeptMessage = { answers?: string; content: string; kwargs: Record<string, unknown> };
+// Each has an id, so that a thread given one it has keeps one.
+type KeptMessage = { id: string; answers?: string; content: string; kwargs: Record<string, unknown> };
 
 const outputText = ({ messages, pendingQuiz }: ToolsOutput): string =>
   JSON.stringify({
     messages: messages.map((message): KeptMessage => ({
+      id: message.id ?? crypto.randomUUID(),
       ...(message instanceof ToolMessage ? { answers: message.tool_call_id } : {}),
       content: message.content as string,
       kwargs: message.additional_kwargs,
@@ -137,8 +139,8 @@ const outputText = ({ messages, pendingQuiz }: ToolsOutput): string =>
 function outputOf({ output }: AppliedTurn): Partial<AgentStateType> {
   const { messages, pendingQuiz } = JSON.parse(output) as { messages: KeptMessage[]; pendingQuiz?: QuizSession };
   return {
-    messages: messages.map(({ answers, content, kwargs }) =>
-      answers === undefined ? new HumanMessage({ content, additional_kwargs: kwargs }) : new ToolMessage({ tool_call_id: answers, content, additional_kwargs: kwargs }),
+    messages: messages.map(({ id, answers, content, kwargs }) =>
+      answers === undefined ? new HumanMessage({ id, content, additional_kwargs: kwargs }) : new ToolMessage({ id, tool_call_id: answers, content, additional_kwargs: kwargs }),
     ),
     ...settled,
     ...(pendingQuiz ? { pendingQuiz } : {}),
@@ -580,6 +582,7 @@ export function createStudyAgent(
 
   //   START → agent ─(tool calls)→ review → approval → tools ─(start_quiz)→ quizGenerate → quizEval ─(more)→ quizGenerate …
   //             └─(text)→ END                              └─(other tools)→ agent                └─(done)→ agent
+  const saver = new StorageCheckpointSaver(context);
   const graph = new StateGraph(AgentState)
     .addNode('agent', agentNode)
     .addNode('review', reviewNode)
@@ -594,7 +597,7 @@ export function createStudyAgent(
     .addConditionalEdges('tools', afterTools, ['quizGenerate', 'agent'])
     .addEdge('quizGenerate', 'quizEval')
     .addConditionalEdges('quizEval', afterTools, ['quizGenerate', 'agent'])
-    .compile({ checkpointer: new StorageCheckpointSaver(context) });
+    .compile({ checkpointer: saver });
 
   let abortController: AbortController | null = null;
 
@@ -656,15 +659,31 @@ export function createStudyAgent(
     return questionOf(state.tasks.flatMap((task) => task.interrupts)[0] as Interrupt<InterruptPayload> | undefined);
   }
 
-  /** The step a thread was cut off in as it saved approved changes, and what became of them, if it was. */
+  /**
+   * The turn a thread was cut off in as its approved changes were saved, and what became of them, or undefined. The
+   * thread as saved is what counts: LangGraph adds to it the results of a step it never finished, and the questions.
+   */
   async function cutOffSaving(threadId: string) {
-    const { next, tasks, values } = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
-    const state = values as AgentStateType;
-    if (!next.includes('tools') || tasks.some((task) => task.interrupts.length > 0) || savesFor(state).length === 0) return undefined;
-    return { state, turn: await context.storage.read('studyAiTurn', signedInUser(context), { threadId, message: lastMessage(state).id! }) };
+    const saved = await saver.getTuple(threadConfig(threadId));
+    const state = saved?.checkpoint.channel_values as AgentStateType | undefined;
+    const asked = state?.messages?.at(-1);
+    if (!state || !(asked instanceof AIMessage) || !asked.tool_calls?.some(({ name }) => WRITE_TOOLS.has(name))) return undefined;
+    const message = asked.id!;
+    const cut = { state, message, at: saved!.checkpoint.id };
+    const turn = await context.storage.read('studyAiTurn', signedInUser(context), { threadId, message });
+    if (turn && turn !== 'started') return { ...cut, applied: turn, started: true };
+    const reviewed = (state.pendingOperationResults ?? []).length;
+    const approved = reviewed > 0 && reviewed === (state.pendingReview?.calls.length ?? reviewed) && savesFor(state).length > 0;
+    if (!approved || (await waitingOn(threadId))) return undefined;
+    return { ...cut, applied: undefined, started: turn === 'started' };
   }
 
-  const endTools = (threadId: string, output: Partial<AgentStateType>) => outsideAnyRun(() => graph.updateState(threadConfig(threadId), output, 'tools'));
+  /** Ends the tools step of the message a thread was cut off at, unless the thread has gone on since. */
+  async function endTools(threadId: string, message: string, output: Partial<AgentStateType>) {
+    const saved = await saver.getTuple(threadConfig(threadId));
+    if ((saved?.checkpoint.channel_values as AgentStateType | undefined)?.messages.at(-1)?.id !== message) return;
+    await outsideAnyRun(() => graph.updateState(threadConfig(threadId), output, 'tools'));
+  }
 
   /**
    * Ends a step that was cut off as it saved approved changes, before anything is added to the thread. Left unanswered,
@@ -673,37 +692,33 @@ export function createStudyAgent(
   async function endCutOff(threadId: string) {
     const cut = await cutOffSaving(threadId);
     if (!cut) return;
-    const { state, turn } = cut;
-    if (turn && turn !== 'started') {
-      await endTools(threadId, outputOf(turn));
-      return;
-    }
+    const { state, message } = cut;
+    if (cut.applied) return endTools(threadId, message, outputOf(cut.applied));
     const saves = new Set(savesFor(state));
     const declined = new Set(state.pendingDeclinedIds ?? []);
-    const why = turn ? NOT_SAVED : MAYBE_SAVED;
+    const why = cut.started ? NOT_SAVED : MAYBE_SAVED;
     const answers = (lastMessage(state).tool_calls ?? []).map(({ id }) => {
       const content = saves.has(id!) ? why : declined.has(id!) ? 'User declined.' : (state.pendingReview?.settled[id!] ?? CUT_OFF);
-      return new ToolMessage({ tool_call_id: id!, content });
+      return new ToolMessage({ id: `${message}-${id}`, tool_call_id: id!, content });
     });
-    const results = (state.pendingOperationResults ?? []).flatMap((message) => {
-      const result = message.additional_kwargs?.operationResult as Record<string, unknown> | undefined;
-      if (!result?.approved) return [message];
-      return turn ? [new HumanMessage({ content: '', additional_kwargs: { operationResult: { ...result, unchanged: true } } })] : [];
+    const results = (state.pendingOperationResults ?? []).flatMap((kept) => {
+      const result = kept.additional_kwargs?.operationResult as Record<string, unknown> | undefined;
+      if (!result?.approved) return [kept];
+      return cut.started ? [new HumanMessage({ id: `${message}-${result.call}-result`, content: '', additional_kwargs: { operationResult: { ...result, unchanged: true } } })] : [];
     });
-    await endTools(threadId, { messages: [...answers, ...results], ...settled });
+    return endTools(threadId, message, { messages: [...answers, ...results], ...settled });
   }
 
   async function unanswered(threadId: string): Promise<Unanswered | undefined> {
     const cut = await cutOffSaving(threadId);
-    let applied: AppliedBatch | undefined;
-    if (cut?.turn && cut.turn !== 'started') {
-      await endTools(threadId, outputOf(cut.turn));
-      applied = { id: cut.turn.batch, changes: cut.turn.changes };
+    if (cut) {
+      // Another device can have saved the changes, so running the step again here could make them twice.
+      if (!cut.applied) return { canRetry: cut.started, at: cut.at };
+      return { canRetry: true, at: cut.at, applied: { id: cut.applied.batch, changes: cut.applied.changes } };
     }
     const { next, tasks, config } = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
     if (!next.length || tasks.some((task) => task.interrupts.length > 0)) return undefined;
-    // Another device can have saved the changes, so running the step again here could make them twice.
-    return { canRetry: !cut || cut.turn !== undefined, at: String(config.configurable?.checkpoint_id), ...(applied ? { applied } : {}) };
+    return { canRetry: true, at: String(config.configurable?.checkpoint_id) };
   }
 
   const requireThread = (threadId: string) => {
@@ -722,7 +737,9 @@ export function createStudyAgent(
     async sendMessage(message: string, threadId: string, options: SendOptions = {}): Promise<string> {
       if (!message?.trim()) throw new Error('Message must not be empty');
       requireThread(threadId);
+      const controller = (abortController = new AbortController());
       await endCutOff(threadId);
+      if (controller.signal.aborted) return '';
       const input = {
         messages: [
           new HumanMessage({
@@ -731,7 +748,7 @@ export function createStudyAgent(
           }),
         ],
       };
-      const result = await run(input, threadId, options.tags ?? [], options);
+      const result = await run(input, threadId, options.tags ?? [], options, controller);
       const reply = await finish(threadId, result, options.onToken);
       if (reply === undefined) throw new Error(NO_REPLY);
       return reply;
@@ -755,6 +772,7 @@ export function createStudyAgent(
       const controller = (abortController = new AbortController());
       const left = await unanswered(threadId);
       if (!left?.canRetry || (options.at && options.at !== left.at) || controller.signal.aborted) return '';
+      if (left.applied) await endCutOff(threadId);
       const result = await run(null, threadId, [], options, controller);
       return (await finish(threadId, result, options.onToken)) ?? '';
     },
@@ -815,13 +833,15 @@ export function createStudyAgent(
     /** What the thread stopped to ask the user, if it is still waiting for the answer. */
     async pendingQuestion(threadId: string): Promise<InterruptPayload | undefined> {
       if (!threadId?.trim()) return undefined;
-      return waitingOn(threadId);
+      return (await cutOffSaving(threadId))?.applied ? undefined : waitingOn(threadId);
     },
 
     /** A thread's messages, as a screen shows them. */
     async threadHistory(threadId: string): Promise<Message[]> {
       if (!threadId?.trim()) return [];
       try {
+        const cut = await cutOffSaving(threadId);
+        if (cut?.applied) return history([...cut.state.messages, ...(outputOf(cut.applied).messages ?? [])]);
         const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
         return history((state.values?.messages ?? []) as BaseMessage[]);
       } catch {
