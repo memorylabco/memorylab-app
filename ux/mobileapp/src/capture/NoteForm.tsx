@@ -29,6 +29,7 @@ import {
   canSave,
   cardChanged,
   changedFields,
+  clozeAsShown,
   draftChanged,
   hasWriting,
   cardWritingFor,
@@ -579,7 +580,7 @@ export function NoteForm({
               {draft.flashcard && (
                 <CardRow kind="Flashcard" text={draft.flashcard.front} onPress={() => setCard('flashcard')} />
               )}
-              {draft.cloze && <CardRow kind="Cloze" text={draft.cloze.text} onPress={() => setCard('cloze')} />}
+              {draft.cloze && <CardRow kind="Cloze" text={clozeAsShown(draft.cloze.text)} onPress={() => setCard('cloze')} />}
               <View style={styles.chips}>
                 {missing.map((kind) => (
                   <PillButton

@@ -1,3 +1,4 @@
+import { fillBlanks } from './cloze';
 import type { ContentDocument } from './contentDocument';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -54,7 +55,7 @@ function flashcardText(note: MergedNote): string[] {
 }
 
 function clozeText(note: MergedNote): string[] {
-  return [text(note.cloze.title), text(note.cloze.text).replace(/\{\{([^}]+)\}\}/g, '**$1**')];
+  return [text(note.cloze.title), fillBlanks(text(note.cloze.text), (answer) => `**${answer}**`)];
 }
 
 /**

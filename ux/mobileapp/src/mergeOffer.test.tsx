@@ -137,6 +137,17 @@ test('Merge shows the cards the merged note will have', async () => {
   expect(within(note).getByText('Spread {{c1::reviews}} out.')).toBeVisible();
 });
 
+test('Merge shows a blanked formula in the kept note’s cloze as the formula, and other blanks as written', async () => {
+  seedNote('older', 'Halves', { content: 'Two of them make one.', cloze: { text: 'Half is {{$\\frac{1}{2}$}} of {{one}}.' } });
+  seedNote('newer', 'Halves', { content: 'Each is the same size.' });
+  connect({ ...sameIdea, fromNoteId: 'newer', toNoteId: 'older', state: 'toMerge' });
+  await openNote('newer');
+
+  await startMerge();
+
+  expect(within(merging()!).getByText('Half is $\\frac{1}{2}$ of {{one}}.')).toBeVisible();
+});
+
 test('cancelling the merge leaves both notes and the offer as they were', async () => {
   seedRepeat();
   await openNote('newer');

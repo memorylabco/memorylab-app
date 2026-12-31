@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { clozeAnswers, type ContentDocument } from '@memorylab/core';
 
 export type Flashcard = { front: string; back: string; hint: string };
 export type Cloze = { title: string; text: string };
@@ -18,10 +18,6 @@ export function clozeOf(note: ContentDocument | undefined): Cloze | undefined {
   if (!card?.text) return undefined;
   return { title: text(card.title), text: text(card.text) };
 }
-
-const blank = /\{\{([^}]+)\}\}/g;
-
-export const clozeAnswers = (cloze: string) => [...cloze.matchAll(blank)].map((match) => match[1]!.trim());
 
 export const canSaveFlashcard = (card: Flashcard) => card.front.trim() !== '' && card.back.trim() !== '';
 
