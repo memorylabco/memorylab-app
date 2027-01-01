@@ -173,7 +173,7 @@ function OnlyHere({ left, busy, onClose, onDiscard }: { left: V1Left; busy: bool
       description={description}
       actions={
         <>
-          <Button size="lg" variant="danger-outline" disabled={busy} onClick={onDiscard}>
+          <Button size="lg" variant={left === 'unread' ? 'secondary' : 'danger-outline'} disabled={busy} onClick={onDiscard}>
             {discard}
           </Button>
           <AlertDialogClose variant="accent">Stay and finish</AlertDialogClose>
