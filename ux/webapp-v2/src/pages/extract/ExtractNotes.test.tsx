@@ -621,6 +621,25 @@ describe('the deck suggested for a draft', () => {
     expect(deckOf(app, theory)).toBeNull();
   });
 
+  it('is asked for again when it came while the draft could not be saved', async () => {
+    const user = userEvent.setup();
+    const app = openPage({ decks, deckFor: byTitle, insights: drafted.slice(0, 1) });
+    const answer = app.deckAi.hold();
+    await extractFromPage(user);
+    await (await draft(theory)).findByText('Suggesting a deck…');
+    app.refuseNext('saveExtractedNotes');
+    app.holdReplies();
+    await user.click((await draft(theory)).getByRole('button', { name: 'Save note' }));
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    await act(async () => app.releaseReply());
+
+    expect(await (await draft(theory)).findByText('Cell Biology · suggested')).toBeInTheDocument();
+  });
+
   it('is not asked for again when you come back to the page', async () => {
     const user = userEvent.setup();
     const app = openPage({ decks, deckFor: byTitle });
@@ -661,7 +680,7 @@ describe('the deck suggested for a draft', () => {
     await extractFromPage(user);
     await (await draft(theory)).findByText('Cell Biology · suggested');
 
-    await act(() => app.storage.write('archiveDeck', app.userId, 'cells'));
+    await act(() => app.storage.write('archiveDeck', app.userId, 'cells', true));
 
     await waitFor(async () => expect((await draft(theory)).queryByText(/suggested/)).not.toBeInTheDocument());
   });

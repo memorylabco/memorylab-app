@@ -7,6 +7,7 @@ import { AlertDialog, AlertDialogClose } from '../../components/AlertDialog';
 import { Button } from '../../components/Button';
 import { OfflineIcon } from '../../components/icons';
 import { ConnectionCard, useRemoveConnection } from '../../notes/details/NoteConnections';
+import { Swatch } from '../../notes/details/choices';
 import { useQuery } from '../../storage/StorageProvider';
 import { savable, type Extraction, type KeptDraft } from './useExtraction';
 import '../../notes/details/NoteDetails.css';
@@ -126,6 +127,7 @@ export function ExtractPanel({
 
 function DraftCard({ draft, extraction }: { draft: KeptDraft; extraction: Extraction }) {
   const [editing, setEditing] = useState(false);
+  const deck = extraction.deckOf(draft);
 
   return (
     <article className="extract-draft" data-kept-text aria-label={draft.title || 'Untitled draft'}>
@@ -157,6 +159,14 @@ function DraftCard({ draft, extraction }: { draft: KeptDraft; extraction: Extrac
           <span className="extract-draft-title">{draft.title}</span>
           <span className="extract-draft-body">{draft.content}</span>
         </>
+      )}
+      {deck ? (
+        <span className="extract-draft-deck">
+          <Swatch color={deck.color} />
+          <span>{deck.title} · suggested</span>
+        </span>
+      ) : (
+        extraction.suggesting(draft) && <span className="extract-draft-deck">Suggesting a deck…</span>
       )}
       <div className="extract-draft-actions">
         <Button

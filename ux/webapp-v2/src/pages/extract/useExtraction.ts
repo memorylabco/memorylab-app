@@ -4,14 +4,19 @@ import { useAuth } from '../../auth/AuthProvider';
 import { authorisedFetch } from '../../auth/authorisedFetch';
 import { contentApiUrl } from '../../auth/config';
 import { forgetForm, keepForm, takeForm } from '../../notes/unsavedForms';
+import type { DeckChoice } from '../../notes/details/choices';
 import { useStorage } from '../../storage/StorageProvider';
 import { draftMarkdown } from './draftMarkdown';
 import { extractNotes, type Draft } from './extractNotes';
+import { useDraftDecks } from './useDraftDecks';
 
 export type Source = 'selection' | 'page';
 
-/** `submitted` once sent to be saved, until storage answers: whether its note is stored isn't known if the page is left first. */
-export type KeptDraft = Draft & { submitted?: boolean };
+/**
+ * `submitted` once sent to be saved, until storage answers: whether its note is stored isn't known if the page is left first.
+ * `deckId` is the deck the AI suggested, or null for none, and missing until it answers.
+ */
+export type KeptDraft = Draft & { submitted?: boolean; deckId?: string | null };
 
 type Drafts = { from: Source; drafts: KeptDraft[] };
 
@@ -38,6 +43,10 @@ export type Extraction = {
   answer(replace: boolean): void;
   change(id: string, draft: Pick<Draft, 'title' | 'content'>): void;
   discard(id: string): void;
+  /** The deck suggested for a draft, which its note is saved in. */
+  deckOf(draft: KeptDraft): DeckChoice | undefined;
+  /** Whether the AI is still to say which deck a draft belongs in. */
+  suggesting(draft: KeptDraft): boolean;
   /** Saves the drafts named that have a title and text, together, once however often it is asked while they save. */
   save(ids: string[]): void;
 };
@@ -155,12 +164,21 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
     replace(drafts.length > 0 ? { ...last, drafts } : null);
   };
 
-  const send = (drafts: Draft[]) =>
+  const { deckOf, suggesting } = useDraftDecks(userId, online, drafted?.drafts, (id, deckId) =>
+    keep((draft) => (draft.id === id && !draft.submitted ? { ...draft, deckId } : draft)),
+  );
+
+  const send = (drafts: KeptDraft[]) =>
     storage.write(
       'saveExtractedNotes',
       userId,
       pageId,
-      drafts.map(({ id, title, content }) => ({ id, title: title.trim(), content: draftMarkdown(content) })),
+      drafts.map(({ id, title, content, deckId }) => ({
+        id,
+        title: title.trim(),
+        content: draftMarkdown(content),
+        deckId: deckId ?? null,
+      })),
     );
 
   const settle = (saved: Draft[]) => keep((draft) => (saved.some(({ id }) => id === draft.id) ? null : draft));
@@ -173,8 +191,10 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
     savingNow.current = true;
     setSaving(true);
     setSaveFailed(false);
-    keep((draft) => (chosen.includes(draft) ? { ...draft, submitted: true } : draft));
-    send(chosen)
+    // The deck shown, kept with the draft so that sending it again saves it in the same one.
+    const sent = chosen.map((draft) => ({ ...draft, submitted: true, deckId: deckOf(draft)?.id }));
+    keep((draft) => sent.find(({ id }) => id === draft.id) ?? draft);
+    send(sent)
       .then(
         () => settle(chosen),
         () => {
@@ -208,6 +228,8 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
       if (!savingNow.current) keep((draft) => (draft.id === id && !draft.submitted ? { ...draft, ...changed } : draft));
     },
     discard: (id) => keep((draft) => (draft.id === id ? null : draft)),
+    deckOf,
+    suggesting,
     save,
   };
 }
