@@ -237,10 +237,14 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
     }
   }
   const opened = openDatabase(driver) as WasmDriver;
-  openAppliedWrites(opened);
-  createSyncTables(opened);
-  createAccountTables(opened);
-  createV1LeftoversTables(opened);
+  // Each transaction waits for the disk several times.
+  opened.transaction((transaction) => {
+    const tx = transaction as unknown as Database;
+    openAppliedWrites(tx);
+    createSyncTables(tx);
+    createAccountTables(tx);
+    createV1LeftoversTables(tx);
+  });
   clearFiles(opened);
   db = opened;
   return db;
@@ -560,7 +564,7 @@ function test(action: TestAction): unknown {
       const { prototype } = (self as unknown as { FileSystemSyncAccessHandle: { prototype: { flush(): void } } }).FileSystemSyncAccessHandle;
       const { flush } = prototype;
       prototype.flush = function () {
-        const until = performance.now() + 100;
+        const until = performance.now() + 150;
         while (performance.now() < until);
         flush.call(this);
       };

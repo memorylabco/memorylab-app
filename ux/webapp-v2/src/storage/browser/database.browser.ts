@@ -92,7 +92,7 @@ test('a new database opens within seconds on a slow disk', async ({ page, tabs }
 
   await release();
 
-  await expect(tab.notes).toHaveText('0', { timeout: 5000 });
+  await expect(tab.notes).toHaveText('0', { timeout: 8000 });
 });
 
 test('reports a write that fails', async ({ tabs }) => {
