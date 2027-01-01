@@ -504,101 +504,102 @@ function CardView({
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.body}>
-      <View
-        testID="revision-card"
-        style={[styles.card, isTablet && styles.tabletCard, width, { backgroundColor: colors.card, borderColor: colors.border }]}
-      >
-        <View style={styles.cardTop}>
-          <View style={[styles.chipRow, large && styles.wrapped]}>
-            <Chip exercise={exercise} colors={colors} />
-            {deck && <Text style={[styles.deck, { color: colors.secondary }]}>{deck}</Text>}
-          </View>
-          <View style={styles.topActions}>
-            {revealed && (
-              <>
-                <Pressable accessibilityRole="button" accessibilityLabel={editLabel} onPress={edit} style={styles.topAction}>
-                  <PencilIcon color={colors.secondary} />
-                </Pressable>
-                {exercise !== 'flashcard' && (
-                  <Pressable accessibilityRole="button" onPress={() => setRevealed(false)} style={styles.topAction}>
-                    <Text {...barText} style={[styles.topActionText, { color: colors.secondary }]}>Hide</Text>
-                  </Pressable>
-                )}
-              </>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="More options"
-              accessibilityState={{ expanded: menuOpen }}
-              onPress={() => setMenuOpen((open) => !open)}
-              style={styles.topAction}
-            >
-              <MoreIcon color={colors.secondary} />
-            </Pressable>
-          </View>
-        </View>
-        {menuOpen && (
-          <View style={[styles.menu, { borderColor: colors.border }]}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setMenuOpen(false);
-                onOpenNote();
-              }}
-              style={styles.menuItem}
-            >
-              <Text style={[styles.menuText, { color: colors.ink }]}>Open note</Text>
-            </Pressable>
-            {others.map((other) => (
-              <Pressable key={other} accessibilityRole="button" onPress={() => show(other)} style={styles.menuItem}>
-                <Text style={[styles.menuText, { color: colors.ink }]}>{`Show as ${showAsNames[other]}`}</Text>
-              </Pressable>
-            ))}
-            {revising && (
-              <Pressable accessibilityRole="button" onPress={() => attempt('stop revising', onStopRevising)} style={styles.menuItem}>
-                <Text style={[styles.menuText, { color: colors.ink }]}>Stop revising</Text>
-              </Pressable>
-            )}
-            <Pressable accessibilityRole="button" onPress={() => attempt('archive', onArchive)} style={styles.menuItem}>
-              <Text style={[styles.menuText, { color: colors.ink }]}>Archive</Text>
-            </Pressable>
-            {failed && (
-              <Text accessibilityRole="alert" style={[styles.alert, styles.inMenu, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-                {`Memory Lab couldn’t ${failed} this note. Try again.`}
-              </Text>
-            )}
-          </View>
-        )}
-
-        {exercise === 'flashcard' && <FlashcardBody note={note} revealed={revealed} colors={colors} isTablet={isTablet} />}
-        {exercise === 'cloze' && <ClozeBody note={note} revealed={revealed} colors={colors} />}
-        {(exercise === 'recall' || exercise === 'explain') && (
-          <NoteBody note={note} title={title} explain={exercise === 'explain'} revealed={revealed} colors={colors} />
-        )}
-        {exercise === 'relate' && relate && (
-          <RelateBody note={note} title={title} relate={relate} revealed={revealed} colors={colors} isTablet={isTablet} />
-        )}
-
-        {exercise === 'relate' ? null : asNote(exercise) ? (
-          exercises.length === 1 && (
-            <Text style={[styles.footer, { color: colors.secondary }]}>This note has no cards yet.</Text>
-          )
-        ) : (
-          // The title can be the answer.
-          revealed && (
-            <View style={[styles.source, { borderTopColor: colors.divider }]}>
-              <Text style={[styles.footer, { color: colors.secondary }]}>
-                From note: <Text testID="note-title">{title}</Text>
-              </Text>
+    <>
+      <ScrollView contentContainerStyle={styles.body}>
+        <View
+          testID="revision-card"
+          style={[styles.card, isTablet && styles.tabletCard, width, { backgroundColor: colors.card, borderColor: colors.border }]}
+        >
+          <View style={styles.cardTop}>
+            <View style={[styles.chipRow, large && styles.wrapped]}>
+              <Chip exercise={exercise} colors={colors} />
+              {deck && <Text style={[styles.deck, { color: colors.secondary }]}>{deck}</Text>}
             </View>
-          )
-        )}
-      </View>
+            <View style={styles.topActions}>
+              {revealed && (
+                <>
+                  <Pressable accessibilityRole="button" accessibilityLabel={editLabel} onPress={edit} style={styles.topAction}>
+                    <PencilIcon color={colors.secondary} />
+                  </Pressable>
+                  {exercise !== 'flashcard' && (
+                    <Pressable accessibilityRole="button" onPress={() => setRevealed(false)} style={styles.topAction}>
+                      <Text {...barText} style={[styles.topActionText, { color: colors.secondary }]}>Hide</Text>
+                    </Pressable>
+                  )}
+                </>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="More options"
+                accessibilityState={{ expanded: menuOpen }}
+                onPress={() => setMenuOpen((open) => !open)}
+                style={styles.topAction}
+              >
+                <MoreIcon color={colors.secondary} />
+              </Pressable>
+            </View>
+          </View>
+          {menuOpen && (
+            <View style={[styles.menu, { borderColor: colors.border }]}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setMenuOpen(false);
+                  onOpenNote();
+                }}
+                style={styles.menuItem}
+              >
+                <Text style={[styles.menuText, { color: colors.ink }]}>Open note</Text>
+              </Pressable>
+              {others.map((other) => (
+                <Pressable key={other} accessibilityRole="button" onPress={() => show(other)} style={styles.menuItem}>
+                  <Text style={[styles.menuText, { color: colors.ink }]}>{`Show as ${showAsNames[other]}`}</Text>
+                </Pressable>
+              ))}
+              {revising && (
+                <Pressable accessibilityRole="button" onPress={() => attempt('stop revising', onStopRevising)} style={styles.menuItem}>
+                  <Text style={[styles.menuText, { color: colors.ink }]}>Stop revising</Text>
+                </Pressable>
+              )}
+              <Pressable accessibilityRole="button" onPress={() => attempt('archive', onArchive)} style={styles.menuItem}>
+                <Text style={[styles.menuText, { color: colors.ink }]}>Archive</Text>
+              </Pressable>
+              {failed && (
+                <Text accessibilityRole="alert" style={[styles.alert, styles.inMenu, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+                  {`Memory Lab couldn’t ${failed} this note. Try again.`}
+                </Text>
+              )}
+            </View>
+          )}
 
-      <View style={width}>
+          {exercise === 'flashcard' && <FlashcardBody note={note} revealed={revealed} colors={colors} isTablet={isTablet} />}
+          {exercise === 'cloze' && <ClozeBody note={note} revealed={revealed} colors={colors} />}
+          {(exercise === 'recall' || exercise === 'explain') && (
+            <NoteBody note={note} title={title} explain={exercise === 'explain'} revealed={revealed} colors={colors} />
+          )}
+          {exercise === 'relate' && relate && (
+            <RelateBody note={note} title={title} relate={relate} revealed={revealed} colors={colors} isTablet={isTablet} />
+          )}
+
+          {exercise === 'relate' ? null : asNote(exercise) ? (
+            exercises.length === 1 && (
+              <Text style={[styles.footer, { color: colors.secondary }]}>This note has no cards yet.</Text>
+            )
+          ) : (
+            // The title can be the answer.
+            revealed && (
+              <View style={[styles.source, { borderTopColor: colors.divider }]}>
+                <Text style={[styles.footer, { color: colors.secondary }]}>
+                  From note: <Text testID="note-title">{title}</Text>
+                </Text>
+              </View>
+            )
+          )}
+        </View>
+      </ScrollView>
+      <View style={[styles.actions, width]}>
         {revealed && saveFailed && (
-          <Text accessibilityRole="alert" style={[styles.alert, styles.aboveFeedback, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+          <Text {...barText} accessibilityRole="alert" style={[styles.alert, { color: colors.ink, backgroundColor: colors.accentTint }]}>
             Memory Lab couldn’t save this review. Try again.
           </Text>
         )}
@@ -622,14 +623,14 @@ function CardView({
               }}
               style={[styles.reveal, styles.grow, { backgroundColor: colors.ink }]}
             >
-              <Text style={[styles.buttonText, { color: colors.background }]}>
+              <Text {...barText} style={[styles.buttonText, { color: colors.background }]}>
                 {revealLabels[exercise]}
               </Text>
             </Pressable>
           </View>
         )}
       </View>
-    </ScrollView>
+    </>
   );
 }
 
@@ -817,7 +818,6 @@ function Feedback({
   colors: Colors;
   onAnswer: (rating: ReviewRating) => void;
 }) {
-  const large = useLargeText();
   const today = useToday();
   const gaps = ratingGaps(note.reviewData, settings, today);
   const offered = ratingsOffered(settings);
@@ -835,25 +835,23 @@ function Feedback({
         onPress={() => onAnswer(rating)}
         style={[
           styles.answerButton,
-          !large && styles.grow,
+          styles.grow,
           easy
             ? { backgroundColor: colors.accent }
             : { backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.strongBorder },
         ]}
       >
-        <Text style={[styles.buttonText, { color: easy ? colors.onAccent : colors.ink }]}>{rating}</Text>
+        <Text {...barText} style={[styles.buttonText, { color: easy ? colors.onAccent : colors.ink }]}>{rating}</Text>
         {revising && (
-          <Text style={[styles.again, { color: easy ? colors.onAccentSecondary : colors.secondary }]}>{again}</Text>
+          <Text {...barText} style={[styles.again, { color: easy ? colors.onAccentSecondary : colors.secondary }]}>{again}</Text>
         )}
       </Pressable>
     );
   };
   return (
     <View style={styles.feedback}>
-      <Text style={[styles.feedbackPrompt, { color: colors.secondary }]}>How well did you remember it?</Text>
-      <View style={[styles.answerRow, large && styles.stackedAnswers]}>
-        {offered.map(button)}
-      </View>
+      <Text {...barText} style={[styles.feedbackPrompt, { color: colors.secondary }]}>How well did you remember it?</Text>
+      <View style={styles.answerRow}>{offered.map(button)}</View>
     </View>
   );
 }
@@ -1027,8 +1025,12 @@ const styles = StyleSheet.create({
   },
   body: {
     flexGrow: 1,
-    gap: 18,
     paddingTop: 18,
+    paddingBottom: 8,
+  },
+  actions: {
+    gap: 10,
+    paddingTop: 10,
     paddingBottom: 24,
   },
   phoneWidth: {
@@ -1228,9 +1230,6 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
   },
-  aboveFeedback: {
-    marginBottom: 10,
-  },
   inMenu: {
     marginHorizontal: 8,
     marginBottom: 8,
@@ -1243,9 +1242,6 @@ const styles = StyleSheet.create({
   answerRow: {
     flexDirection: 'row',
     gap: 10,
-  },
-  stackedAnswers: {
-    flexDirection: 'column',
   },
   answerButton: {
     minHeight: 64,
