@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { CheckIcon } from '@/components/icons';
-import { stacked, useLargeText } from '@/components/largeText';
+import { useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
+import { ReportButton, ReportDialog } from '@/report/Report';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { studyAiThreads } from './threads';
@@ -21,6 +23,8 @@ export function ThreadList({ current, onChoose }: { current: string | null; onCh
   const colors = useColors();
   const large = useLargeText();
   const threads = useContent(studyAiThreads);
+  // A sync can take the conversation away while a report of its name is open.
+  const [reporting, setReporting] = useState<string | null>(null);
   return (
     <View accessibilityLabel="Earlier conversations" style={styles.threads}>
       <Text style={[styles.overline, { color: colors.secondary }]}>Earlier conversations</Text>
@@ -32,24 +36,38 @@ export function ThreadList({ current, onChoose }: { current: string | null; onCh
             const chosen = thread.id === current;
             const when = day(thread.updatedAt);
             return (
-              <Pressable
+              <View
                 key={thread.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${thread.name}, ${when}`}
-                accessibilityState={{ selected: chosen }}
-                onPress={() => onChoose(thread.id)}
-                style={[styles.row, large && stacked, index > 0 && { borderTopWidth: 1, borderTopColor: colors.divider }]}
+                style={[styles.row, large && styles.stackedRow, index > 0 && { borderTopWidth: 1, borderTopColor: colors.divider }]}
               >
-                <Text numberOfLines={large ? 2 : 1} style={[styles.name, !large && styles.grow, { color: colors.ink }, chosen && styles.chosen]}>
-                  {thread.name}
-                </Text>
-                <Text style={[styles.day, { color: colors.secondary }]}>{when}</Text>
-                <View style={styles.mark}>{chosen && <CheckIcon color={colors.ink} />}</View>
-              </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${thread.name}, ${when}`}
+                  accessibilityState={{ selected: chosen }}
+                  onPress={() => onChoose(thread.id)}
+                  style={[styles.thread, !large && styles.grow]}
+                >
+                  <View style={styles.grow}>
+                    <Text numberOfLines={large ? 2 : 1} style={[styles.name, { color: colors.ink }, chosen && styles.chosen]}>
+                      {thread.name}
+                    </Text>
+                    <Text style={[styles.day, { color: colors.secondary }]}>{when}</Text>
+                  </View>
+                  {chosen && <CheckIcon color={colors.ink} />}
+                </Pressable>
+                {thread.named && (
+                  <ReportButton
+                    name={`Report name: ${thread.name}`}
+                    onPress={() => setReporting(thread.name)}
+                    style={!large && styles.report}
+                  />
+                )}
+              </View>
             );
           })}
         </View>
       )}
+      {reporting && <ReportDialog reported={{ kind: 'conversationName', text: reporting }} onClose={() => setReporting(null)} />}
     </View>
   );
 }
@@ -77,13 +95,23 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   row: {
-    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  stackedRow: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+  },
+  thread: {
+    minHeight: 60,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 12,
-    paddingLeft: 16,
-    paddingRight: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  report: {
+    alignSelf: 'center',
   },
   grow: {
     flex: 1,
@@ -98,9 +126,5 @@ const styles = StyleSheet.create({
   day: {
     fontFamily: fonts.body,
     fontSize: 13,
-  },
-  mark: {
-    width: 16,
-    alignItems: 'center',
   },
 });

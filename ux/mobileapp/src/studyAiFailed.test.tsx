@@ -114,7 +114,7 @@ test('a first message that fails adds no conversation, and sent again it starts 
 
   expect(await screen.findByText('Heard: Add the word laconic')).toBeVisible();
   expect(conversation().getAllByText('Add the word laconic')).toHaveLength(1);
-  expect((await earlierConversations('Words')).getAllByRole('button')).toHaveLength(1);
+  expect((await earlierConversations('Words')).getAllByRole('button', { name: /^Words, / })).toHaveLength(1);
 });
 
 test('a later message sent again after it fails is in the conversation once, with what was said before it', async () => {
@@ -261,7 +261,7 @@ describe('an answer to a question, which failed once the conversation had it', (
       await screen.findByText('Move it');
     }],
     [' once its conversation is chosen again', async () => {
-      await fireEvent.press((await earlierConversations('Words')).getByRole('button'));
+      await fireEvent.press((await earlierConversations('Words')).getByRole('button', { name: /^Words, / }));
       await screen.findByText('Move it');
     }],
   ])('is in the conversation once when sent again%s', async (_, before) => {

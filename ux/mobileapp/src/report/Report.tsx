@@ -56,6 +56,20 @@ const KINDS = {
     message: undefined,
     rest: 'The reason can repeat some of your notes. No other part of them is sent.',
   },
+  question: {
+    this: 'this question',
+    about: 'a question that is',
+    label: 'The question',
+    message: { named: 'the message that led to it', label: 'Your message' },
+    rest: 'The question can repeat some of your notes. No other part of them is sent.',
+  },
+  conversationName: {
+    this: 'this name',
+    about: 'a name that is',
+    label: 'The conversation’s name',
+    message: undefined,
+    rest: 'The name can repeat some of what you wrote. No other part of the conversation is sent.',
+  },
 };
 
 /** AI text to report, all of which the dialog shows before it is sent. */
