@@ -45,6 +45,7 @@ import { SelectionTools } from './extract/SelectionTools';
 import { useExtraction } from './extract/useExtraction';
 import { pageExtensions, storedPageExtensions } from './pageExtensions';
 import { withTablesAsCode, withTablesDrawn } from './pageTables';
+import { SlashMenu } from './SlashMenu';
 import '../notes/NoteScreen.css';
 import './PageScreen.css';
 
@@ -255,7 +256,7 @@ function PageForm({
       ...pageExtensions,
       AskSelection,
       ImagesLeftOut.configure({ place: 'Pages', onLeftOut: (message) => toast.show({ title: message }) }),
-      Placeholder.configure({ placeholder: 'Start writing' }),
+      Placeholder.configure({ placeholder: 'Start writing, or press / for headings, lists and code' }),
     ],
     content: initialDocument,
     immediatelyRender: true,
@@ -423,6 +424,7 @@ function PageForm({
         <article className="note-sheet page-sheet">
           <EditorContent editor={editor} data-kept-text />
           {page && <SelectionTools editor={editor} extraction={extraction} />}
+          <SlashMenu editor={editor} />
           <WritingAssist editor={editor} context={() => contextOf(read())} />
         </article>
 

@@ -1,0 +1,32 @@
+.slash-menu {
+  box-sizing: border-box;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-8);
+  overflow-y: auto;
+  background: var(--color-card);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-18);
+  box-shadow: var(--shadow-popup);
+  font-family: var(--font-body);
+}
+
+.slash-menu .ml-popup-item {
+  flex-shrink: 0;
+  min-height: var(--control-md);
+}
+
+.slash-menu-icon {
+  width: 20px;
+  display: flex;
+  justify-content: center;
+  color: var(--color-secondary);
+}
+
+.slash-menu-letter {
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+}

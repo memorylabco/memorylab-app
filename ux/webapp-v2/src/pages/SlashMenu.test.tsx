@@ -29,7 +29,7 @@ function openPage(content: unknown) {
   let userId = '';
   firebase.onUserChanged((user) => (userId = user?.id ?? ''))();
   const { db, storage } = testStorage();
-  createDocument(db, { id: 'p1', userId, contentType: 'page', title: 'Week 3', content } as ContentDocument);
+  createDocument(db, { id: 'p1', userId, contentType: 'page', title: 'Week 3', content: content as ContentDocument['content'] });
   openApp('/pages/p1', firebase, storage);
   const blocks = () => (getDocument(db, userId, 'p1')?.content as unknown as { content: unknown[] }).content;
   return { blocks };
@@ -49,8 +49,8 @@ async function type(keys: string, line: (body: HTMLElement) => Element | null = 
 
 const menu = () => screen.findByRole('listbox', { name: 'Format this line' });
 const noMenu = () => expect(screen.queryByRole('listbox', { name: 'Format this line' })).not.toBeInTheDocument();
-const options = async () => within(await menu()).getAllByRole('option').map((option) => option.textContent);
-const highlighted = async () => within(await menu()).getByRole('option', { selected: true }).textContent;
+const options = async () => within(await menu()).getAllByRole('option').map((option) => option.getAttribute('aria-label'));
+const highlighted = async () => within(await menu()).getByRole('option', { selected: true }).getAttribute('aria-label');
 
 describe('typing / on an empty line of a page', () => {
   it('offers headings, lists and code', async () => {
@@ -174,7 +174,7 @@ describe('typing / on an empty line of a page', () => {
 describe('typing / elsewhere in a page', () => {
   it.each([
     ['after text', doc(paragraph('either')), undefined],
-    ['in code', doc({ type: 'codeBlock', attrs: { language: null } }), undefined],
+    ['in code', doc({ type: 'codeBlock', attrs: { language: null } }), (body: HTMLElement) => body.querySelector('pre code')],
     [
       'in a table’s cell',
       doc({ type: 'codeBlock', attrs: { language: 'markdown' }, content: [text('| War | |\n| --- | --- |\n| First | |')] }),
