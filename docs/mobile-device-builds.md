@@ -1,6 +1,6 @@
 # Installing the mobile app on a phone
 
-The app is built in the cloud by EAS, from `ux/mobileapp`, and installed from a link EAS gives for each build. A change to JavaScript alone reaches installed builds as an EAS Update, without a new build. Run every command below from `ux/mobileapp`.
+The app is built in the cloud by EAS, from `ux/mobileapp`, and installed from a link EAS gives for each build. A change to JavaScript alone reaches installed builds as an EAS Update, without a new build. Run every command below from `ux/mobileapp`. Releasing a version in the stores is in [mobile-releases.md](mobile-releases.md).
 
 ## Build profiles
 
