@@ -4,7 +4,8 @@ export type QuizMode = 'mixed' | 'quick' | 'words';
 /** What a quiz covers. `total` is how many questions were asked for in chat. */
 export type QuizScope =
   | { kind: 'note'; noteId: string; total?: number }
-  | { kind: 'deck'; deckId: string; total?: number }
+  /** `noteIds` are the notes already drawn from the deck, as a quiz covers only some of a big one. */
+  | { kind: 'deck'; deckId: string; noteIds?: string[]; total?: number }
   | { kind: 'page'; pageId: string; total?: number }
   /** `sourceId` is the note or page the text was selected in. */
   | { kind: 'selection'; text: string; sourceId?: string }

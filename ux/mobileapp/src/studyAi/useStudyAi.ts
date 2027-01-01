@@ -206,9 +206,11 @@ export function useStudyAi({
 
   /** Opens the quiz the model asks for in a thread and returns it, or null when there is nothing to quiz on. */
   async function startQuiz(request: Parameters<typeof askedScope>[0], threadId: string) {
-    const scope = askedScope(request, over);
-    const material = scope && (await covered(userId!, scope));
+    const asked = askedScope(request, over);
+    const material = asked && (await covered(userId!, asked));
     if (!material || !open.current || stopped.current) return null;
+    // Each read of a big deck draws other notes, and the quiz is opened again on these.
+    const scope = asked.kind === 'deck' ? { ...asked, noteIds: material.items.map(({ id }) => id) } : asked;
     openQuiz(scope, threadId);
     return { title: material.title, scope };
   }

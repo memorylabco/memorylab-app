@@ -80,7 +80,7 @@ describe('what a quiz covers', () => {
     const covered = material({ kind: 'deck', deckId, noteIds: [drawn, moved, 'gone'] });
 
     expect(covered).toMatchObject({ title: 'Cell Biology', from: 'from 2 notes' });
-    expect(titles(covered).sort()).toEqual(['Glycolysis', 'Mitochondria']);
+    expect(titles(covered)).toEqual(['Mitochondria', 'Glycolysis']);
   });
 
   it('is nothing when there is no text to ask about', () => {

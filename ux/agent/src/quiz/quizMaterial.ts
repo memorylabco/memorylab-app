@@ -123,7 +123,9 @@ export function quizMaterial(db: Database, userId: string, scope: QuizScope, sho
     case 'deck': {
       const deck = getDocument(db, userId, scope.deckId);
       if (deck?.contentType !== 'deck') return null;
-      const docs = notesByDeck(db, userId, scope.deckId).sort((a, b) => a.id.localeCompare(b.id));
+      const docs = scope.noteIds
+        ? scope.noteIds.map((id) => getDocument(db, userId, id)).filter(isNote)
+        : notesByDeck(db, userId, scope.deckId).sort((a, b) => a.id.localeCompare(b.id));
       return fromNotes(db, userId, titled(deck, 'Untitled deck'), sample(docs, MAX_ITEMS), asked);
     }
     case 'notes': {
