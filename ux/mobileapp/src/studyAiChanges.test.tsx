@@ -120,6 +120,108 @@ test('Cancel makes none, and Study AI is told', async () => {
   expect(doc('n-sleep')).toMatchObject({ topicId: null });
 });
 
+const tick = (name: string) => screen.getByRole('checkbox', { name });
+const field = (name: string) => within(screen.getByLabelText(/to review$/)).getByLabelText(name);
+
+test('Edit gives each change a tick, and Apply makes only those left ticked', async () => {
+  model(move, tag, ['archive_note', { id: 'n-sleep' }]);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('3 changes to review');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+
+  await press('Edit');
+  expect(tick('Move 2 notes to Rest')).toBeChecked();
+  await fireEvent.press(tick('Move 2 notes to Rest'));
+  await fireEvent.press(tick('Archive Sleep'));
+  expect(tick('Move 2 notes to Rest')).not.toBeChecked();
+  expect(tick('Edit Naps')).toBeChecked();
+  await press('Apply 1 change');
+
+  expect(await screen.findByText('Done.')).toBeVisible();
+  const applied = await card('1 change applied');
+  expect(applied.getByText('Edit Naps')).toBeVisible();
+  expect(applied.queryByText('Archive Sleep')).toBeNull();
+  expect(doc('n-sleep')).toMatchObject({ topicId: null });
+  expect(doc('n-sleep')!.isArchived).not.toBe(true);
+  expect(doc('n-naps')).toMatchObject({ topicId: null, tags: ['rest'] });
+  expect(told()).toEqual(['User declined.', expect.stringContaining('Naps'), 'User declined.']);
+});
+
+test('with every change unticked there is nothing to apply', async () => {
+  model(tag);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('1 change to review');
+
+  await press('Edit');
+  await fireEvent.press(tick('Edit Naps'));
+
+  expect(screen.getByRole('button', { name: 'Apply 0 changes' })).toBeDisabled();
+  await fireEvent.press(tick('Edit Naps'));
+  expect(screen.getByRole('button', { name: 'Apply 1 change' })).toBeEnabled();
+});
+
+test('a note’s new title and text can be edited, and it is saved as the card then shows it', async () => {
+  model(['update_note', { id: 'n-naps', content: 'Short sleep, under an hour.' }], ['update_note', { id: 'n-sleep', title: 'Sleep stages' }]);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('2 changes to review');
+  await press('Edit');
+  expect(screen.getAllByLabelText('Title').map((each) => each.props.value)).toEqual(['Naps', 'Sleep stages']);
+  expect(field('Text')).toHaveDisplayValue('Short sleep, under an hour.');
+
+  await fireEvent.changeText(screen.getAllByLabelText('Title')[0], 'Power naps');
+  await fireEvent.changeText(field('Text'), 'Short sleep, under 20 minutes.');
+  await fireEvent.changeText(screen.getAllByLabelText('Title')[1], 'Stages of sleep');
+  const review = await card('2 changes to review');
+  expect(review.getByText(/^Rename to “Power naps” · Change its text/)).toBeVisible();
+  expect(review.getByText('Rename to “Stages of sleep”')).toBeVisible();
+  await press('Apply 2 changes');
+
+  expect((await card('2 changes applied')).getByText('Rename to “Stages of sleep”')).toBeVisible();
+  expect(doc('n-naps')).toMatchObject({ title: 'Power naps', content: 'Short sleep, under 20 minutes.' });
+  expect(doc('n-sleep')).toMatchObject({ title: 'Stages of sleep' });
+});
+
+test('a change whose text alone is edited leaves the note’s title as it is', async () => {
+  model(['update_note', { id: 'n-naps', content: 'Short sleep, under an hour.' }]);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('1 change to review');
+  await press('Edit');
+
+  await fireEvent.changeText(field('Text'), 'Short sleep, under 20 minutes.');
+
+  expect((await card('1 change to review')).queryByText(/Rename/)).toBeNull();
+  await press('Apply 1 change');
+  await card('1 change applied');
+  expect(doc('n-naps')).toMatchObject({ title: 'Naps', content: 'Short sleep, under 20 minutes.' });
+});
+
+test('edits not yet applied are there when Study AI is opened again, and gone once they are', async () => {
+  model(['update_note', { id: 'n-naps', content: 'Short sleep, under an hour.' }], move);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('2 changes to review');
+  await press('Edit');
+  await fireEvent.changeText(field('Text'), 'Short sleep, under 20 minutes.');
+  await fireEvent.press(tick('Move 2 notes to Rest'));
+  await press('Close');
+  await press('New note');
+
+  await card('2 changes to review');
+  expect(field('Text')).toHaveDisplayValue('Short sleep, under 20 minutes.');
+  expect(tick('Move 2 notes to Rest')).not.toBeChecked();
+  await press('Apply 1 change');
+  await card('1 change applied');
+  expect(doc('n-naps')).toMatchObject({ content: 'Short sleep, under 20 minutes.', topicId: null });
+
+  await press('Close');
+  await press('New note');
+  expect(await screen.findByText('What do you want to ask or remember?')).toBeVisible();
+});
+
 test('the card shows the words an edit changes, the text a delete removes, and every note a move reaches', async () => {
   seed('note', 'n-kept', 'Dreams', { topicId: 'd-rest' });
   model(
@@ -272,6 +374,24 @@ test('a review left waiting on the web is shown, and a new note in it is made', 
   expect(await screen.findByLabelText('1 change applied')).toBeVisible();
   const made = db.select().from(content).all().filter((row) => row.document.title === 'Spindles');
   expect(made.map((row) => row.document.topicId)).toEqual(['d-rest']);
+});
+
+test('a new note proposed on the web can be edited before it is made', async () => {
+  await onTheWeb(['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: 'd-rest', deckTitle: null }]);
+  model();
+  await openStudyAi();
+  await openFromTheWeb();
+  await card('1 change to review');
+  await press('Edit');
+
+  await fireEvent.changeText(field('Title'), 'Sleep spindles');
+  await fireEvent.changeText(field('Text'), 'Bursts of 11–16 Hz in N2.');
+  expect(tick('Create note Sleep spindles in Rest')).toBeChecked();
+  await press('Apply 1 change');
+
+  await card('1 change applied');
+  const made = db.select().from(content).all().filter((row) => row.document.title === 'Sleep spindles');
+  expect(made.map((row) => row.document)).toEqual([expect.objectContaining({ content: 'Bursts of 11–16 Hz in N2.', topicId: 'd-rest' })]);
 });
 
 test('a review answered on the web meanwhile is not applied again, and shows what became of it', async () => {
