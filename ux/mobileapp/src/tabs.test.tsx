@@ -47,6 +47,15 @@ test.each(tabs)('the + button on the $label tab opens Study AI', async ({ path }
   expect(screen.getByText('What do you want to ask or remember?')).toBeVisible();
 });
 
+test('the bar reads Home, Decks, +, Revise, Profile, and + is never the one selected', async () => {
+  await renderRouter('./src/app', { initialUrl: '/' });
+
+  const bar = within(screen.getByRole('tab', { name: 'Home' }).parent!);
+  const controls = bar.getAllByLabelText(/./).map((node) => `${node.props.accessibilityLabel}, ${node.props.accessibilityRole}`);
+  expect(controls).toEqual(['Home, tab', 'Decks, tab', 'New note, button', 'Revise, tab', 'Profile, tab']);
+  expect(bar.getByRole('button', { name: 'New note' })).not.toBeSelected();
+});
+
 // Layout isn't worked out in these tests, so this looks for what would take + or its notice out of the flow beside the tab.
 test.each(tabs)('nothing in the $label tab is under +, or under the word that it can’t sync', async ({ path, heading }) => {
   await renderRouter('./src/app', { initialUrl: path });
