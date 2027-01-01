@@ -1,6 +1,7 @@
 import type { InterruptPayload, Message } from '@memorylab/agent';
 import { turnsOf } from '@memorylab/agent/changeParts';
 import { LEVELS } from '@memorylab/agent/explain';
+import { missedQuestions, type MissedQuestion, type QuizRecord } from '@memorylab/agent/quiz';
 import { linkedToo } from '@memorylab/agent/screenContext';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
@@ -75,13 +76,20 @@ function ContextChip({ context }: { context: ScreenContext }) {
 // The nth answer of a thread is one element from its first word, so what is scrolled or focused in it stays so.
 const answerKey = (n: number) => `answer-${n}`;
 
-type Answering = { ai: StudyAi; online: boolean; title: string; onQuiz?: (explaining: Explaining) => void };
+type Answering = {
+  ai: StudyAi;
+  online: boolean;
+  title: string;
+  onQuiz?: (explaining: Explaining) => void;
+  onAskAgain?: (record: QuizRecord, question: MissedQuestion) => void;
+};
 
 function Bubble({
   message,
   explanation = false,
   settles = false,
   writing = false,
+  quizBefore,
   answering,
 }: {
   message: Message;
@@ -89,9 +97,11 @@ function Bubble({
   /** The reply to changes just applied or cancelled. */
   settles?: boolean;
   writing?: boolean;
+  /** The last quiz finished before the message. */
+  quizBefore?: QuizRecord;
   answering: Answering;
 }) {
-  const { ai, online, title, onQuiz } = answering;
+  const { ai, online, title, onQuiz, onAskAgain } = answering;
   switch (message.role) {
     case 'user':
       return <div className="study-ai-user">{message.content}</div>;
@@ -106,6 +116,7 @@ function Bubble({
           writing={writing}
           settles={settles}
           explaining={explaining ? { quote: explaining.quote, onQuiz: onQuiz && (() => onQuiz(explaining)) } : undefined}
+          askAgain={quizBefore && onAskAgain ? { missed: missedQuestions(quizBefore), onAsk: (question) => onAskAgain(quizBefore, question) } : undefined}
         />
       );
     }
@@ -133,6 +144,8 @@ function Bubble({
       return null;
   }
 }
+
+const lastQuiz = (history: Message[]) => history.findLast((message) => message.role === 'quiz-summary')?.record;
 
 const answersIn = (history: Message[]) => history.filter((message) => message.role === 'assistant').length;
 
@@ -242,6 +255,7 @@ function Conversation({ answering }: { answering: Answering }) {
                   message={entry.message}
                   explanation={entry.last === explanationAt}
                   settles={settles(entry.last)}
+                  quizBefore={answer ? lastQuiz(ai.history.slice(0, entry.last)) : undefined}
                   answering={answering}
                 />
               )}
@@ -486,6 +500,7 @@ export function StudyAiPanel({ place, online, thread, question, selection, box, 
                 onQuiz: quiz
                   ? ({ quote, sourceId }) => void quiz.start({ kind: 'selection', text: quote, ...(sourceId ? { sourceId } : {}) })
                   : undefined,
+                onAskAgain: quiz && ai.threadId ? (record, question) => void quiz.askAgain(record, question, ai.threadId!) : undefined,
               }}
             />
             {ai.question && (

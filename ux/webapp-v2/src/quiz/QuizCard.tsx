@@ -159,7 +159,7 @@ type Props = {
   userId: string;
   idToken(forceRefresh?: boolean): Promise<string>;
   onClose: () => void;
-  /** Starts a new quiz on the same scope, saved in a thread of its own. */
+  /** Starts another quiz like this one. */
   onAgain: () => void;
   /** Starts this quiz again after its questions couldn't be written, saved where this one would have been. */
   onRetry: () => void;

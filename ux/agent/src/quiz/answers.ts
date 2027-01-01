@@ -142,6 +142,13 @@ export function quizRecord({
         outcome: answer.outcome ?? 'skipped',
         ...(response && answer.outcome !== 'skipped' ? { response } : {}),
         answer: question.answer,
+        again: {
+          kind: question.kind,
+          topic: question.topic,
+          explanation: question.explanation,
+          options: question.options,
+          source: { id: question.source.id, kind: question.source.kind, title: question.source.title },
+        },
       };
     }),
   };

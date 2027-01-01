@@ -1,3 +1,5 @@
+import type { QuizQuestion } from './quiz/types';
+
 /** The Questions switch: choices for facts and typed why and how, all choices, or all typed. */
 export type QuizMode = 'mixed' | 'quick' | 'words';
 
@@ -17,6 +19,9 @@ export type StartedQuiz = { title: string; scope: QuizScope };
 
 export type Outcome = 'right' | 'partly' | 'missed' | 'skipped';
 
+/** What asks a question again, besides its words and answer, with the note or page it came from but not its text. */
+type KeptQuestion = Pick<QuizQuestion, 'kind' | 'topic' | 'explanation' | 'options'> & { source: Omit<QuizQuestion['source'], 'content'> };
+
 /** A finished quiz as its Study AI thread keeps it. Nothing else of it is stored. */
 export type QuizRecord = {
   id: string;
@@ -25,7 +30,15 @@ export type QuizRecord = {
   mode: QuizMode;
   /** Missing on a quiz saved before it was kept. */
   finishedAt?: number;
-  questions: { question: string; source: string; outcome: Outcome; response?: string; answer: string }[];
+  questions: {
+    question: string;
+    source: string;
+    outcome: Outcome;
+    response?: string;
+    answer: string;
+    /** Missing on a quiz saved before it was kept. */
+    again?: KeptQuestion;
+  }[];
 };
 
 export const rightCount = (record: Pick<QuizRecord, 'questions'>) => record.questions.filter((q) => q.outcome === 'right').length;

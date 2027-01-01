@@ -950,6 +950,7 @@ describe('an answer after a quiz', () => {
     expect(await within(quiz()).findByText('Question 1 of 1')).toBeInTheDocument();
     await user.click(choice('The matrix'));
     await finish(user);
+    await user.click(within(quiz()).getByRole('button', { name: 'Done' }));
     expect(await study().findByText('1 of 1 right')).toBeInTheDocument();
     expect(sentWith('quiz-questions')).toHaveLength(1);
     expect(documentsToPush(db, userId)).toHaveLength(1);

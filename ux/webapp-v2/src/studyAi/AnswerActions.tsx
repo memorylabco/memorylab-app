@@ -1,5 +1,6 @@
 import type { Message, ReadSource } from '@memorylab/agent';
 import { withoutWebLinks } from '@memorylab/agent/answerText';
+import type { MissedQuestion } from '@memorylab/agent/quiz';
 import { FIRST_SOURCES, readNotice } from '@memorylab/agent/sources';
 import { deckColor, type ContentDocument } from '@memorylab/core';
 import { formulasForNote } from '@memorylab/core/formulas';
@@ -10,6 +11,8 @@ import { useAuth } from '../auth/AuthProvider';
 import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
 import { Button } from '../components/Button';
+import { ChevronDownIcon } from '../components/icons';
+import { Menu, MenuItem } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { draftMarkdown } from '../pages/extract/draftMarkdown';
 import { extractNotes } from '../pages/extract/extractNotes';
@@ -339,6 +342,28 @@ function KeyTerms({ text, online, busy, made, onDraft }: { text: string; online:
   );
 }
 
+/** Asks the question missed again, or offers them to pick from when there are several. */
+function AskAgain({ missed, onAsk, disabled }: { missed: MissedQuestion[]; onAsk: (question: MissedQuestion) => void; disabled: boolean }) {
+  const [only, ...others] = missed;
+  if (!only) return null;
+  const button = (onClick?: () => void) => (
+    <Button size="sm" disabled={disabled} onClick={onClick}>
+      Ask me again
+      {others.length > 0 && <ChevronDownIcon size={14} />}
+    </Button>
+  );
+  if (others.length === 0) return button(() => onAsk(only));
+  return (
+    <Menu align="start" trigger={button()}>
+      {missed.map((question, i) => (
+        <MenuItem key={i} onClick={() => onAsk(question)}>
+          {question.question}
+        </MenuItem>
+      ))}
+    </Menu>
+  );
+}
+
 /**
  * An answer, with the notes it read, and what can be made of it: a flashcard on a new note, a note, or a copy. An
  * explanation offers its key terms to draft flashcards from, a note, and a quiz on the selection instead.
@@ -351,6 +376,7 @@ export function Answer({
   writing = false,
   settles = false,
   explaining,
+  askAgain,
 }: {
   message: AnswerMessage;
   ai: StudyAi;
@@ -362,6 +388,8 @@ export function Answer({
   settles?: boolean;
   /** Given for an explanation of a selection, whose actions it holds. */
   explaining?: { quote: string; onQuiz?: () => void };
+  /** Given for an answer after a quiz: the questions missed in it, and what asks one again. */
+  askAgain?: { missed: MissedQuestion[]; onAsk: (question: MissedQuestion) => void };
 }) {
   const toast = useToast();
   const { userId, chipDecks, drafting, saving, cards, madeTerm, draftFlashcard, check } = useMaking(ai, online);
@@ -407,6 +435,7 @@ export function Answer({
                 <NewNoteIcon />
                 Save as note
               </Button>
+              {askAgain && <AskAgain {...askAgain} disabled={!online || ai.busy} />}
             </>
           )}
           <Button size="sm" iconOnly aria-label="Copy answer" onClick={() => void copy()}>
