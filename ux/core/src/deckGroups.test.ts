@@ -14,7 +14,7 @@ const note = (id: string, deckId: string | null, unwritten: string[] = []): Grap
 
 function grouped(notes: GraphNote[], pairs: [string, string][] = []) {
   const connections = pairs.map(([fromNoteId, toNoteId]) => connection('alice', { fromNoteId, toNoteId }));
-  return groupByDeck(connectionGraph({ notes, connections, decks }, { scope: null, search: '', orphans: true }), decks);
+  return groupByDeck(connectionGraph({ notes, connections }, { scope: null, search: '', orphans: true }), decks);
 }
 
 describe('groupByDeck', () => {

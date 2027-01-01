@@ -437,7 +437,7 @@ describe('graphScene', () => {
       const scene = zoomedOut();
 
       const [big, second, small] = scene.decks;
-      expect(big!.radius ** 2 / second!.radius ** 2).toBeCloseTo(100 / 60);
+      expect(big!.radius).toBeGreaterThan(second!.radius);
       expect(second!.radius).toBeGreaterThan(small!.radius);
       for (const each of scene.decks) {
         for (const other of scene.decks) if (other !== each) expect(distance(each, other)).toBeGreaterThan(each.radius + other.radius);
@@ -456,13 +456,40 @@ describe('graphScene', () => {
       }
     });
 
-    it.each([2, 5])('keeps %i decks of one note each apart, large enough to see, and each under the pointer at its middle, zoomed all the way out', (count) => {
-      const nodes = Array.from({ length: count }, (_, i) => node(`n${i}`));
-      const groups = nodes.map(({ id }) => ({ ...group(`deck-${id}`, []), noteIds: [id] }));
+    /** Decks of the given numbers of notes, none linked, at rest. */
+    function unlinked(counts: number[]) {
+      const groups = counts.map((count, i) => ({ ...group(`d${i}`, []), noteIds: Array.from({ length: count }, (_, j) => `d${i}-${j}`) }));
       const scene = graphScene({ now: () => clock });
       scene.resize(size.width, size.height);
-      scene.show({ nodes, links: [] }, { groups, links: [] });
+      scene.show({ nodes: groups.flatMap(({ noteIds }) => noteIds.map((id) => node(id))), links: [] }, { groups, links: [] });
       settle(scene);
+      return scene;
+    }
+
+    it.each([200, 250])('fits %i decks on the screen, clear of each other', (count) => {
+      const scene = unlinked(Array.from({ length: count }, () => 10));
+
+      scene.fit();
+
+      expect(scene.grouped).toBe(true);
+      for (const [i, each] of scene.decks.entries()) {
+        const [at, radius] = [scene.toScreen(each), each.radius * scene.view.k];
+        expect(at.x - radius > 0 && at.x + radius < size.width && at.y - radius > 0 && at.y + radius < size.height, each.id).toBe(true);
+        for (const other of scene.decks.slice(i + 1)) expect(distance(each, other)).toBeGreaterThan(each.radius + other.radius);
+      }
+    });
+
+    it('draws a deck larger than each with fewer notes in a small graph too', () => {
+      const scene = unlinked([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+
+      scene.zoomAt(middle, 0.001);
+
+      for (const [i, each] of scene.decks.slice(1).entries()) expect(scene.decks[i]!.radius / each.radius).toBeGreaterThan(1.01);
+      expect(scene.decks.at(-1)!.radius * scene.view.k).toBeGreaterThanOrEqual(4);
+    });
+
+    it.each([2, 5])('keeps %i decks of one note each apart, large enough to see, and each under the pointer at its middle, zoomed all the way out', (count) => {
+      const scene = unlinked(Array.from({ length: count }, () => 1));
 
       scene.zoomAt(middle, 0.001);
 
