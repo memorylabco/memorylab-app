@@ -76,16 +76,23 @@ test('the text never stays scrolled within itself, as it does for a moment when 
 
 const editorTop = 300;
 
-/** The form as it shows with the keyboard up, which a scroll moves. */
-async function keyboardUp(height = 330) {
-  const shown = { from: 0, height };
-  jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation((to) => {
-    shown.from = (to as { y: number }).y;
+/** The form as it shows with the keyboard up, which a scroll moves, as far as its content goes. */
+async function keyboardUp(height = 330, content = Infinity) {
+  const shown = { from: 0, height, content };
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation((to) => {
+    shown.from = Math.min((to as { y: number }).y, Math.max(0, shown.content - shown.height));
   });
   const at = (y: number, height: number) => ({ nativeEvent: { layout: { x: 0, y, width: 390, height } } });
   await fireEvent(screen.getByTestId('note-text'), 'layout', at(editorTop, 20 * line));
   await fireEvent(screen.getByTestId('note-form'), 'layout', at(0, height));
+  const grow = (to: number) => {
+    shown.content = to;
+    return fireEvent(screen.getByTestId('note-form'), 'contentSizeChange', 390, to);
+  };
+  if (content !== Infinity) await grow(content);
   return {
+    grow,
+    triedToShow: (top: number) => scrollTo.mock.calls.some(([to]) => editorTop + top + line <= (to as { y: number }).y + shown.height),
     shows: (top: number) => shown.from <= editorTop + top && editorTop + top + line <= shown.from + shown.height,
     resize: (next: number) => {
       shown.height = next;
@@ -119,6 +126,22 @@ describe.each([
     await caretAt(2 * line);
     await typeAtCursor('b');
     await waitFor(() => expect(form.shows(2 * line)).toBe(true));
+  });
+
+  test('a new line comes into sight once the form has grown to hold it, when that is after the cursor is on it', async () => {
+    await open();
+    await editorPage();
+    const form = await keyboardUp(330, 330);
+
+    await caretAt(line);
+    await tapEditor();
+    await typeAtCursor('a');
+    // The form can't scroll that far yet, so it stays where it is.
+    await waitFor(() => expect(form.triedToShow(line)).toBe(true));
+    expect(form.shows(line)).toBe(false);
+    await form.grow(editorTop + 2 * line + 20);
+
+    await waitFor(() => expect(form.shows(line)).toBe(true));
   });
 
   test('the line with the cursor stays in sight as the keyboard takes more room', async () => {
