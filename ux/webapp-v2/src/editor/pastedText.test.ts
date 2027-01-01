@@ -77,6 +77,19 @@ describe('pasted in a note as plain text', () => {
     expect(note.getMarkdown()).toBe(saved);
   });
 
+  it.each([
+    ['text', 'Test ', 'Test Other'],
+    ['a formula', formula, `${formula}\n\nOther`],
+  ])('leaves a link made in a formula elsewhere when %s is pasted', (_, text, above) => {
+    const note = opened('Other\n\n$$\nx\n$$');
+    note.chain().setTextSelection({ from: 11, to: 12 }).setLink({ href: 'https://example.com' }).setTextSelection(1).run();
+    const below = note.getMarkdown().slice('Other'.length);
+    paste(note, text);
+
+    expect(below).toContain('[x](https://example.com)');
+    expect(note.getMarkdown()).toBe(above + below);
+  });
+
   it('leaves the caret after a formula, to type on from', () => {
     const note = opened('- a\n- b');
     note.commands.setTextSelection(4);
