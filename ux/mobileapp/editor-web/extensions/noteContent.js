@@ -1,4 +1,5 @@
 import { followsBlankLine, numberedListTokenizer, withItemsOpeningWithParagraphs, withParagraphFirst, writeNoteMarkdown } from '@memorylab/core';
+import { formulaEndsItem } from '@memorylab/core/formulas';
 import StarterKit from '@tiptap/starter-kit';
 import { Bold } from '@tiptap/extension-bold';
 import { CodeBlock } from '@tiptap/extension-code-block';
@@ -12,6 +13,7 @@ import { NoteLink, NoteLinkBracket } from './NoteLink';
 import { MarkupAsText, OWN_PARAGRAPH } from './MarkupAsText';
 import { EscapedCharacter } from './EscapedCharacter';
 import { DefinitionAsSource, ImageAsText, MarkdownSource } from './MarkdownSource';
+import { Formulas } from './Formulas';
 import { PastedText } from './PastedText';
 import { TypedMarkdown } from './TypedMarkdown';
 import { preprocessNoteLinks } from './custom';
@@ -88,7 +90,8 @@ const NoteListItem = ListItem.extend({
     const [first, ...rest] = node.content ?? [];
     const text = first ? helpers.renderChildren([first]) : '';
     // TipTap 3.13 ends a numbered list at a line that isn't indented.
-    const opening = context.parentType === 'orderedList' ? text.replace(/\n(?=[^\n])/g, `\n${' '.repeat(marker.length + 1)}`) : text;
+    const indented = context.parentType === 'orderedList' || formulaEndsItem(text);
+    const opening = indented ? text.replace(/\n(?=[^\n])/g, `\n${' '.repeat(marker.length + 1)}`) : text;
     const output = [opening || rest.length === 0 ? `${marker} ${opening}` : marker];
     for (const [index, child] of rest.entries()) {
       const written = helpers.renderChildren([child]);
@@ -130,6 +133,7 @@ const NoteMarkdown = Markdown.extend({
     editor.getMarkdown = () =>
       writeNoteMarkdown(editor.getJSON(), {
         serialize: (doc) => editor.markdown.serialize(doc),
+        readsFormulas: true,
         // The schema fills in the attributes a parse leaves at their defaults, such as a link's target.
         read: (markdown) => editor.schema.nodeFromJSON(editor.markdown.parse(toNoteEditorContent(markdown))).toJSON(),
         // A linked note's title is read in as HTML, so a backslash in it stays.
@@ -175,6 +179,8 @@ export const noteContentExtensions = ({ noteLink = NoteLink, editing = [] } = {}
   MarkdownSource,
   DefinitionAsSource,
   EscapedCharacter,
+  // Marked tries the last one first, and `\(` would be an escape.
+  Formulas,
   PastedText,
   TypedMarkdown,
   ...editing,
