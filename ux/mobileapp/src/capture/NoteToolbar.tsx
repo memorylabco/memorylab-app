@@ -51,6 +51,7 @@ export function NoteToolbar({ editor, formats, onLinkNote, askAi, dictation }: P
         showsHorizontalScrollIndicator={false}
         // A tap would otherwise close the keyboard first.
         keyboardShouldPersistTaps="always"
+        testID="note-tools"
         style={styles.tools}
         contentContainerStyle={styles.toolRow}
       >
