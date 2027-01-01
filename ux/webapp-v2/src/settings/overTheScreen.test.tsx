@@ -1,9 +1,9 @@
 import { connectionId } from '@memorylab/core';
 import { saveConnection } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { accountsLeft, markBack } from '../account/left';
 import { writeDraft } from '../notes/drafts';
@@ -23,6 +23,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   closeApps();
   accountsLeft().forEach(markBack);
   localStorage.clear();
@@ -197,6 +198,64 @@ describe('Settings opened from a screen', () => {
 
     expect(await screen.findByRole('button', { name: 'Keep my version' })).toBeInTheDocument();
     expect(view.path()).toBe(path);
+  });
+
+  describe('with no room in the browser for drafts', () => {
+    beforeEach(() => {
+      app.db.update(content).set({ pendingPush: false }).run();
+      const setItem = Storage.prototype.setItem;
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+        if (key.startsWith('memorylab-')) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        setItem.call(this, key, value);
+      });
+    });
+
+    it.each([
+      ['/notes/mito', 'Title', 'mito'],
+      ['/pages/week', 'Page title', 'week'],
+    ])('saves what was just typed at %s before signing out, and asks to send it', async (path, field, id) => {
+      const view = app.open(path);
+      const title = await screen.findByRole('textbox', { name: field });
+
+      // Typed and left at once, before the pause in typing that saves.
+      fireEvent.change(title, { target: { value: 'Just typed' } });
+      fireEvent.click(screen.getByRole('link', { name: 'Profile and settings' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+      expect(await screen.findByRole('alertdialog', { name: '1 edit hasn’t reached your account' })).toBeInTheDocument();
+      expect(app.stored(id)?.title).toBe('Just typed');
+      expect(view.path()).toBe('/settings');
+    });
+
+    it.each([
+      ['note', '/notes/mito', 'Title', 'mito', 'Mitochondria'],
+      ['page', '/pages/week', 'Page title', 'week', 'Week 3'],
+    ])('names a %s that can’t be saved, beside Study AI’s text, and leads back to it as it was', async (kind, path, field, id, before) => {
+      app.open(path);
+      await user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
+      await user.type(await screen.findByRole('textbox', { name: 'Ask Study AI' }), 'Why?');
+      const title = await screen.findByRole('textbox', { name: field });
+      const release = app.hold();
+      const changed = app.storage.write('updateDocument', app.userId, id, { title: `${before}, elsewhere` });
+      fireEvent.change(title, { target: { value: 'Mine' } });
+      release();
+      await act(() => changed);
+      await screen.findByRole('button', { name: 'Keep my version' });
+      await openSettings();
+
+      await user.click(screen.getByRole('button', { name: 'Sign out' }));
+
+      const warning = within(await screen.findByRole('alertdialog', { name: '2 things you wrote aren’t saved' }));
+      expect(warning.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+        `MineYour changes to the ${kind}`,
+        'Study AIWhat you typed or asked there',
+      ]);
+      await user.click(warning.getByRole('link', { name: 'Mine' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument());
+      expect(screen.getByRole('textbox', { name: field })).toBe(title);
+      expect(title).toHaveValue('Mine');
+      expect(screen.getByRole('button', { name: 'Keep my version' })).toBeInTheDocument();
+    });
   });
 });
 
