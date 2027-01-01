@@ -1,12 +1,12 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useSegments } from 'expo-router';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
 
-import { fonts, useColors } from '@/theme';
+import { fonts, useColors, useIsTablet } from '@/theme';
 import { barText } from './largeText';
-import { phoneTabBarHeight } from './TabBar';
+import { phoneTabBarHeight, usePhoneBarsHeight } from './TabBar';
 import { Text } from './Text';
 
 type Shown = { text: string; onUndo?: () => void };
@@ -96,11 +96,16 @@ export function MessagePlace() {
   );
 }
 
-/** Keeps the message for its time, and floats it above + and the tabs unless the screen in front has a place for it. */
+/** Keeps the message for its time, and floats it above the tab bar unless the screen in front has a place for it. */
 export function Message() {
   const message = useSyncExternalStore(subscribe, () => shown);
   const hasPlace = useSyncExternalStore(subscribe, () => placed);
   const insets = useSafeAreaInsets();
+  const bars = usePhoneBarsHeight();
+  const isTablet = useIsTablet();
+  const overPhoneTabs = useSegments()[0] === '(tabs)' && !isTablet;
+  // Other screens, and a tablet's sidebar, have taller controls at the bottom than the tab bar.
+  const bottom = overPhoneTabs ? bars + 12 : phoneTabBarHeight(insets.bottom) + 88;
 
   useEffect(() => {
     if (!message) return;
@@ -121,7 +126,7 @@ export function Message() {
 
   if (!message || hasPlace) return null;
   const box = (
-    <View pointerEvents="box-none" style={[styles.floating, { bottom: phoneTabBarHeight(insets.bottom) + 88 }]}>
+    <View pointerEvents="box-none" style={[styles.floating, { bottom }]}>
       <Box message={message} />
     </View>
   );

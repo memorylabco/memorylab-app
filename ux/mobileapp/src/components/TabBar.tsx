@@ -1,4 +1,5 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
+import { useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,6 +14,27 @@ const phoneBarContentHeight = 54;
 
 export function phoneTabBarHeight(bottomInset: number) {
   return 8 + phoneBarContentHeight + Math.max(bottomInset, 8);
+}
+
+let noticeHeight = 0;
+const listeners = new Set<() => void>();
+
+function setNoticeHeight(height: number) {
+  noticeHeight = height;
+  for (const listener of listeners) listener();
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+/** How far the phone's tab bar reaches up the screen, with what is said above it. */
+export function usePhoneBarsHeight() {
+  const { bottom } = useSafeAreaInsets();
+  return phoneTabBarHeight(bottom) + useSyncExternalStore(subscribe, () => noticeHeight);
 }
 
 export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
@@ -121,20 +143,38 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
     );
   }
 
+  const middle = items.length / 2;
   return (
-    <View
-      style={[
-        styles.phoneBar,
-        {
-          backgroundColor: colors.tabBar,
-          borderTopColor: colors.border,
-          height: phoneTabBarHeight(insets.bottom),
-          paddingBottom: Math.max(insets.bottom, 8),
-        },
-      ]}
-    >
-      {items}
-    </View>
+    <>
+      <View onLayout={(event) => setNoticeHeight(event.nativeEvent.layout.height)}>
+        <CannotSync strip />
+      </View>
+      <View
+        style={[
+          styles.phoneBar,
+          {
+            backgroundColor: colors.tabBar,
+            borderTopColor: colors.border,
+            height: phoneTabBarHeight(insets.bottom),
+            paddingBottom: Math.max(insets.bottom, 8),
+          },
+        ]}
+      >
+        {items.slice(0, middle)}
+        <View style={styles.phoneItem}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New note"
+            hitSlop={{ left: 6, right: 6 }}
+            onPress={newNote}
+            style={[styles.plus, { backgroundColor: colors.plus }]}
+          >
+            <PlusIcon color={colors.onPlus} size={24} />
+          </Pressable>
+        </View>
+        {items.slice(middle)}
+      </View>
+    </>
   );
 }
 
@@ -163,6 +203,13 @@ const styles = StyleSheet.create({
   },
   phoneLabel: {
     fontSize: 11,
+  },
+  plus: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sidebar: {
     width: 232,
