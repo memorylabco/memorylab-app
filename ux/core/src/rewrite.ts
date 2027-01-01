@@ -362,13 +362,14 @@ function matched<A, B>(after: A[], before: B[], alike: (a: A, b: B) => number, i
 
 const MARKDOWN_LINK = /\[\[[^\]|]+\|([^\]]+)\]\]|(!?)\[([^\]]+)\]\([^)\s]+\)/g;
 
-/** A table as the AI wrote it, for a note that shows tables as their markdown. Also the links of `original` it leaves out. */
-function tableAsSource(schema: Schema, markdown: string, original: ProseMirrorNode | undefined): { table: ProseMirrorNode; lostLinks: string[] } {
-  const lostLinks = [...(original?.textContent ?? '').matchAll(MARKDOWN_LINK)]
-    .filter(([link, , image]) => !image && !markdown.includes(link))
+/** The links in the markdown a note shows its tables as, that are no longer in what takes its place. */
+const sourceLinksLost = (before: string, after: string) =>
+  [...before.matchAll(MARKDOWN_LINK)]
+    .filter(([link, , image]) => !image && !after.includes(link))
     .map(([, noteTitle, , text]) => noteTitle ?? text!);
-  return { table: schema.nodes.markdownSource!.create(null, schema.text(markdown)), lostLinks };
-}
+
+const markdownIn = (sources: ProseMirrorNode[]) =>
+  sources.flatMap((source) => (source.type.name === 'markdownSource' ? [source.textContent] : [])).join('\n');
 
 /**
  * A table as the AI wrote it over `original`: a cell whose text it kept keeps its formatting and links, and a column its
@@ -376,7 +377,8 @@ function tableAsSource(schema: Schema, markdown: string, original: ProseMirrorNo
  */
 function tableOf(schema: Schema, markdown: string, original: ProseMirrorNode | undefined): { table: ProseMirrorNode; lostLinks: string[] } {
   const { table, tableRow, tableHeader, tableCell, paragraph } = schema.nodes;
-  if (!table) return tableAsSource(schema, markdown, original);
+  // A note that shows tables as their markdown.
+  if (!table) return { table: schema.nodes.markdownSource!.create(null, schema.text(markdown)), lostLinks: [] };
   const lines = original?.type === table ? original.content.content.map((row) => row.content.content.map((cell) => cell.firstChild!)) : [];
   const headers = original?.type === table ? original.firstChild!.content.content : [];
   const rows = tableCells(markdown);
@@ -434,16 +436,21 @@ const leftOutOf = (links: string[], sources: string[]): LeftOut => ({
 /** What the answer leaves out, as `applyAnswer` would put the answer in. */
 export function leftOut(state: EditorState, range: Range, answer: string, shape: Shape = 'text'): LeftOut {
   const { doc } = state;
+  const sourcesBefore = sourcesIn(doc, range);
   if (shape === 'list') {
-    return leftOutOf(
-      carriedOver(state, range, listItems(answer), []).leftOut,
-      sourcesIn(doc, range).map(sourceText),
-    );
+    const { leftOut: links } = carriedOver(state, range, listItems(answer), []);
+    return leftOutOf([...links, ...sourceLinksLost(markdownIn(sourcesBefore), '')], sourcesBefore.map(sourceText));
   }
-  if (inCode(doc, range)) return leftOutOf([], []);
+  if (inCode(doc, range)) {
+    const { parent, parentOffset } = doc.resolve(range.from);
+    const before = markdownIn([parent]);
+    const after = before.slice(0, parentOffset) + answer + before.slice(parentOffset + range.to - range.from);
+    return leftOutOf(sourceLinksLost(before, after), []);
+  }
   const { blocks, leftOut: sources, lostLinks } = blocksOf(state, range, answer);
   const { leftOut: links } = carriedOver(state, range, linesIn(blocks), sharedMarks(doc, range), startsInCode(doc, range));
-  return leftOutOf([...links, ...lostLinks], sources);
+  const sourcesAfter = blocks.flatMap((block) => ('source' in block ? [block.source] : []));
+  return leftOutOf([...links, ...lostLinks, ...sourceLinksLost(markdownIn(sourcesBefore), markdownIn(sourcesAfter))], sources);
 }
 
 const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
