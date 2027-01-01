@@ -3,7 +3,8 @@ import { Lexer, Marked } from 'marked';
 const FENCE_OR_SPAN = /(```|~~~)[\s\S]*?(?:\1|(?![\s\S]))|(`+)[^`][\s\S]*?\2/g;
 
 // The page's own marked holds the note editor's extensions.
-const plain = new Marked().defaults;
+const marked = new Marked();
+const plain = marked.defaults;
 
 /** Where the markdown's code is, as pairs of its start and end: fenced, closed or not, indented, and in spans. */
 export function codeIn(markdown: string): (readonly [start: number, end: number])[] {
@@ -35,4 +36,13 @@ export function withCodeBlank(markdown: string): string {
   let blank = markdown;
   for (const [start, end] of codeIn(markdown)) blank = blank.slice(0, start) + blank.slice(start, end).replace(/[^\n]/g, ' ') + blank.slice(end);
   return blank;
+}
+
+/** Which of the words are in a table, as marked reads the markdown they stand in. Each word is there once. */
+export function wordsInTables(markdown: string, words: string[]): Set<string> {
+  const found = new Set<string>();
+  marked.walkTokens(new Lexer(plain).lex(markdown), (token) => {
+    if (token.type === 'table') for (const word of words) if (token.raw.includes(word)) found.add(word);
+  });
+  return found;
 }
