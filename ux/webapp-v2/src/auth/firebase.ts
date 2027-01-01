@@ -19,6 +19,7 @@ import { extensionMessenger } from './extensionMessenger';
 import { errorCode, type AuthServices, type FirebaseAuth, type SignedInUser } from './services';
 
 const startUpMs = 2000;
+const answerMs = 30_000;
 const askAgainMs = 10_000;
 const toFirebase = /\/(identitytoolkit|securetoken)\.googleapis\.com\//;
 
@@ -50,15 +51,18 @@ function limitStartUp(auth: Auth): Promise<void> {
   });
 }
 
+const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** Asks Firebase about the account until it answers. Firebase signs out one that is gone, disabled or signed out. */
 async function checkAccount(auth: Auth, user: User) {
   while (auth.currentUser === user) {
-    try {
-      return await reload(user);
-    } catch (error) {
-      if (errorCode(error) !== 'auth/network-request-failed') return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, askAgainMs));
+    const answered = reload(user).then(
+      () => true,
+      (error: unknown) => errorCode(error) !== 'auth/network-request-failed',
+    );
+    // Firebase would wait for good for an answer that stalls part-way.
+    if (await Promise.race([answered, after(answerMs).then(() => false)])) return;
+    await after(askAgainMs);
   }
 }
 
