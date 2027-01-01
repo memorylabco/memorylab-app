@@ -21,6 +21,8 @@ export type OperationAction = {
   payload?: Record<string, unknown>;
   /** What an update changes from, for a before-and-after view. */
   before?: Record<string, unknown>;
+  /** The model's own words in an update's new text, when the rest of that text was the note's already. */
+  wrote?: string;
 };
 
 export type OperationPlan = { description: string; actions: OperationAction[] };
@@ -108,7 +110,7 @@ export type Message =
       role: 'operation-result';
       content: string;
       plan: OperationPlan;
-      /** The change as it was proposed, when the user edited it before approving it. */
+      /** The change as it was proposed, when the user edited it or it was made to fewer notes. */
       proposed?: OperationPlan;
       approved: boolean;
       index: number;

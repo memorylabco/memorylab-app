@@ -530,8 +530,10 @@ export function createStudyAgent(
           if (!result?.approved) return message;
           // A tool that failed, or found nothing to change, made no change.
           const outcome = changed.has(result.call as string) ? saved : { unchanged: true };
-          const plan = 'batch' in outcome ? planMade(result.plan as OperationPlan, answered.get(result.call as string)!.content as string) : result.plan;
-          return new HumanMessage({ content: '', additional_kwargs: { operationResult: { ...result, plan, ...outcome } } });
+          const approved = result.plan as OperationPlan;
+          const plan = 'batch' in outcome ? planMade(approved, answered.get(result.call as string)!.content as string) : approved;
+          const proposed = plan === approved ? {} : { proposed: approved };
+          return new HumanMessage({ content: '', additional_kwargs: { operationResult: { ...proposed, ...result, plan, ...outcome } } });
         }),
       ],
       ...(pendingQuiz ? { pendingQuiz } : {}),
