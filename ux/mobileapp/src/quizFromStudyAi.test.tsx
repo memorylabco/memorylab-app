@@ -151,6 +151,85 @@ test('a message stays with the quiz it opened when the reply after fails, and ke
   expect(screen.queryByText('Study AI couldn’t answer. Try again.')).toBeNull();
 });
 
+const left = (title = 'Biology') => screen.findByLabelText(`Quiz on ${title}, not finished`);
+
+/** Asks for a quiz on the Biology deck, and leaves it before an answer. */
+async function leaveQuiz() {
+  await ask('Quiz me on my Biology deck');
+  await screen.findByText('What crosses the membrane?');
+  await press('End quiz');
+  await waitFor(() => expect(screen).toHavePathname('/study-ai'));
+}
+
+test('a quiz left before it is finished has a card in its conversation, which opens one on the same notes, until its result is there', async () => {
+  quizzes({ notes: biology });
+  await open('/study-ai');
+  await leaveQuiz();
+
+  const card = within(await left());
+  expect(card.getByText('Biology')).toBeVisible();
+  expect(screen.getByText('Your quiz is open.')).toBeVisible();
+  await fireEvent.press(card.getByRole('button', { name: 'Open quiz' }));
+  expect(await screen.findByRole('header', { name: 'Biology · from 2 notes' })).toBeVisible();
+  await finish();
+
+  await waitFor(() => expect(screen).toHavePathname('/study-ai'));
+  expect(await screen.findByText('1 of 1 right')).toBeVisible();
+  expect(screen.queryByLabelText('Quiz on Biology, not finished')).toBeNull();
+  expect(asked).toHaveLength(2);
+  expect(asked[1].material.map((item: { id: string }) => item.id).sort()).toEqual(['n-diffusion', 'n-osmosis']);
+  expect(studyAiThreads(db, user.id)).toHaveLength(1);
+});
+
+test('a quiz left has its card when its conversation is opened again, off while offline with why', async () => {
+  quizzes({ notes: biology });
+  await open('/');
+  await press('New note');
+  await leaveQuiz();
+  await left();
+  await press('Close');
+  await press('New note');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Study AI' })).toBeEnabled());
+  await press('Study AI');
+  await fireEvent.press(within(await screen.findByLabelText('Earlier conversations')).getByRole('button'));
+
+  const card = within(await left());
+  expect(card.getByRole('button', { name: 'Open quiz' })).toBeEnabled();
+  await act(async () => setOffline(true));
+
+  expect(card.getByRole('button', { name: 'Open quiz' })).toBeDisabled();
+  expect(card.getByText('The quiz needs a connection.')).toBeVisible();
+});
+
+test('a quiz left has its card when the reply that opened it fails', async () => {
+  quizzes({ notes: biology }, { until: Promise.reject(new Error('The connection dropped')) });
+  await open('/study-ai');
+
+  await leaveQuiz();
+
+  expect(await left()).toBeVisible();
+});
+
+test('a quiz on the deck Study AI was opened from, left, opens on that deck again from elsewhere', async () => {
+  quizzes({});
+  await open('/deck/d-bio');
+  await press('Study AI');
+  await ask('Quiz me on this');
+  await screen.findByText('What crosses the membrane?');
+  await press('End quiz');
+  await left();
+  await press('Close');
+  await press('Back to decks');
+  await press('New note');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Study AI' })).toBeEnabled());
+  await press('Study AI');
+  await fireEvent.press(within(await screen.findByLabelText('Earlier conversations')).getByRole('button'));
+
+  await fireEvent.press(within(await left()).getByRole('button', { name: 'Open quiz' }));
+
+  expect(await screen.findByRole('header', { name: 'Biology · from 2 notes' })).toBeVisible();
+});
+
 // The model names the open note as its instructions say to, or nothing.
 test.each([
   ['named by the model', { notes: [{ id: 'n-osmosis', title: 'Osmosis', content: 'Water crosses a membrane towards salt.' }] }, 'Biology'],
