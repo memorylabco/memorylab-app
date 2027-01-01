@@ -1,7 +1,7 @@
-import { answerText } from '@memorylab/agent/answerText';
 import { formulasForNote } from '@memorylab/core/formulas';
-import { getDocument } from '@memorylab/storage';
+import { getDocument, type NoteFields } from '@memorylab/storage';
 import { setStringAsync } from 'expo-clipboard';
+import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Modal, StyleSheet, View } from 'react-native';
 
@@ -13,9 +13,9 @@ import { Text } from '@/components/Text';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
-import { answerNotePlace, forgetWriting, writingLeft } from '@/writing/keptWriting';
+import { answerNotePlace, writingLeft } from '@/writing/keptWriting';
 import { draftChoices } from './draftNotes';
-import type { StudyAi } from './useStudyAi';
+import { noteFiled, type StudyAi } from './useStudyAi';
 
 const SAID_FOR = 2_000;
 
@@ -23,7 +23,8 @@ type Props = {
   threadId: string;
   /** The answer's place in its thread. */
   at: number;
-  answer: string;
+  /** The answer's markdown, as it is shown. */
+  text: string;
   /** Whether the answer only speaks of drafts or of changes made, so there is nothing in it to make a note of. */
   onlyCopy: boolean;
   ai: StudyAi;
@@ -32,10 +33,9 @@ type Props = {
 };
 
 /** Keeps an answer: a copy of it, or a note made from it, which is checked in the note form before it is saved. */
-export function AnswerActions({ threadId, at, answer, onlyCopy, ai, beforeEdit }: Props) {
+export function AnswerActions({ threadId, at, text, onlyCopy, ai, beforeEdit }: Props) {
   const colors = useColors();
   const userId = useUserId();
-  const text = answerText(answer).trim();
   const [copied, setCopied] = useState<boolean | null>(null);
   const place = answerNotePlace(threadId, at);
   // A note left while it was being edited opens again.
@@ -95,9 +95,8 @@ export function AnswerActions({ threadId, at, answer, onlyCopy, ai, beforeEdit }
           threadId={threadId}
           place={place}
           content={formulasForNote(text)}
-          onSave={(fields) => {
-            ai.saveAnswer(at, fields);
-            forgetWriting(appDatabase(), userId, place);
+          onSave={(noteId, fields) => {
+            ai.saveAnswer(at, noteId, fields, place);
             setMaking(false);
           }}
           onClose={() => setMaking(false)}
@@ -111,7 +110,7 @@ type NoteProps = {
   threadId: string;
   place: string;
   content: string;
-  onSave: Parameters<typeof NoteForm>[0]['onSave'];
+  onSave(noteId: string, fields: NoteFields): void;
   onClose(): void;
 };
 
@@ -120,6 +119,7 @@ function AnswerNote({ threadId, place, content, onSave, onClose }: NoteProps) {
   const userId = useUserId();
   const stored = useContent(draftChoices);
   const form = useRef<NoteFormHandle>(null);
+  const [noteId] = useState(randomUUID);
   const [initial] = useState((): NoteDraft => {
     const name = getDocument(appDatabase(), userId, threadId)?.name;
     return { title: typeof name === 'string' && name !== 'New thread' ? name : '', content, deckId: null, tags: [] };
@@ -132,13 +132,16 @@ function AnswerNote({ threadId, place, content, onSave, onClose }: NoteProps) {
         place={place}
         discards="changes"
         inModal
+        noteId={noteId}
+        isNew
+        onFiled={(changes) => noteFiled(noteId, changes)}
         initial={initial}
         suggestions
         linksAsText
         decks={stored.decks}
         knownTags={stored.tags}
         onClose={onClose}
-        onSave={onSave}
+        onSave={(fields) => onSave(noteId, fields)}
       />
     </Modal>
   );

@@ -15,7 +15,7 @@ import { randomUUID } from 'expo-crypto';
 
 import { appDatabase } from '@/storage/appDatabase';
 import { contentWritten } from '@/storage/useContent';
-import { forgetOldAnswers } from '@/writing/keptWriting';
+import { forgetOldAnswers, forgetWriting } from '@/writing/keptWriting';
 import { countChanges } from './changedNotes';
 
 function appStorage(): AgentStorage {
@@ -49,11 +49,13 @@ export function startStudyAi(userId: string, send: ApiFetch) {
       const name = await threadTitle(ai, message);
       await storage.write('updateDocument', userId, threadId, { name });
     },
-    /** Saves a new note, and gives what Undo needs to take it back. */
-    saveNote(fields: NoteFields): AppliedChange[] {
-      const changes = appDatabase().transaction((tx) =>
-        applyStudyAiChanges(tx as unknown as Database, userId, [{ name: 'createNote', args: [userId, randomUUID(), fields] }]),
-      );
+    /** Saves a new note and forgets what was kept of its form, and gives what Undo needs to take the note back. */
+    saveNote(noteId: string, fields: NoteFields, place: string): AppliedChange[] {
+      const changes = appDatabase().transaction((tx) => {
+        const db = tx as unknown as Database;
+        forgetWriting(db, userId, place);
+        return applyStudyAiChanges(db, userId, [{ name: 'createNote', args: [userId, noteId, fields] }]);
+      });
       contentWritten();
       return changes;
     },

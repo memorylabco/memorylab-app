@@ -5,6 +5,7 @@ import { explanationName } from '@memorylab/agent/explain';
 import { askedScope, onQuizSaved, type QuizScope } from '@memorylab/agent/quiz';
 import type { OpenDocument } from '@memorylab/agent/screenContext';
 import { followRun, starting, type Working } from '@memorylab/agent/steps';
+import type { ContentDocument } from '@memorylab/core';
 import { getDocument, type NoteFields } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useReducer, useRef, useState } from 'react';
@@ -39,6 +40,15 @@ const stopIn = (stop: InterruptPayload | undefined): Stop | null => (stop && sto
 
 // What each turn of changes applied since the app opened replaced, so Undo works until it closes.
 const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo: UndoState }>();
+
+/** Counts what Autopilot changed in a note as part of making it, so Undo doesn't take that for the user's own change. */
+export function noteFiled(noteId: string, changes: Partial<ContentDocument>) {
+  for (const applied of batches.values()) {
+    applied.changes = applied.changes.map((change) =>
+      change.id === noteId && change.before === null ? { ...change, after: { ...change.after, ...changes } } : change,
+    );
+  }
+}
 
 // The batch each answer was saved as a note in since the app opened, by the answer's thread, place and text.
 const notesSaved = new Map<string, string>();
@@ -264,11 +274,11 @@ export function useStudyAi({
 
   const answerKey = (at: number) => JSON.stringify([userId, threadId, at, history[at]?.content]);
 
-  /** Saves a note made from the answer at a place in the thread, as a batch of its own. */
-  function saveAnswer(at: number, fields: NoteFields) {
+  /** Saves a note made from the answer at a place in the thread, as a batch of its own. Its form is kept in `place`. */
+  function saveAnswer(at: number, noteId: string, fields: NoteFields, place: string) {
     if (!session || !userId) throw new Error('Study AI isn’t open');
     const batch = randomUUID();
-    batches.set(batch, { userId, changes: session.saveNote(fields), undo: { status: 'ready' } });
+    batches.set(batch, { userId, changes: session.saveNote(noteId, fields, place), undo: { status: 'ready' } });
     notesSaved.set(answerKey(at), batch);
     batchesChanged();
   }

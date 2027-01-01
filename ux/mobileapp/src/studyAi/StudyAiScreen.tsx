@@ -431,15 +431,16 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
         if (message.role === 'quiz-started') return [!message.finished && <QuizLeft key={index} quiz={message} threadId={ai.threadId!} />, kept];
         if (message.role !== 'assistant') return [<Said key={index} message={message} />, kept];
         const { drafts } = message;
+        const text = answerText(message.content);
         return (
           <View key={index} style={styles.answer}>
             <Said message={message} />
             {(!drafts || message.read) && <Sources answer={message} onOpen={onOpenSource} />}
-            {message.content.trim() !== '' && (
+            {text.trim() !== '' && (
               <AnswerActions
                 threadId={ai.threadId!}
                 at={index}
-                answer={message.content}
+                text={text}
                 onlyCopy={!!drafts || ai.history[index - 1]?.role === 'operation-result'}
                 ai={ai}
                 beforeEdit={beforeEdit}
