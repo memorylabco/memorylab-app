@@ -446,6 +446,7 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
         }
         const { message } = turn;
         if (message.role === 'quiz-started') return [!message.finished && <QuizLeft key={index} quiz={message} threadId={ai.threadId!} />, kept];
+        if (message.role === 'quiz-summary') return [<QuizResult key={index} record={message.record} beforeReport={beforeEdit} />, kept];
         if (message.role !== 'assistant') return [<Said key={index} message={message} />, kept];
         const { drafts } = message;
         const text = answerText(message.content);
@@ -522,7 +523,6 @@ function Said({ message, writing }: { message: Message; writing?: boolean }) {
       </Text>
     );
   }
-  if (message.role === 'quiz-summary') return <QuizResult record={message.record} />;
   if (message.role !== 'assistant' || !message.content) return null;
   return <Markdown answer writing={writing} text={answerText(message.content)} style={[styles.message, { color: colors.ink }]} />;
 }

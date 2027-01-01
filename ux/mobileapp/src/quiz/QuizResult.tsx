@@ -6,12 +6,14 @@ import { StyleSheet, View } from 'react-native';
 import { PillButton } from '@/capture/parts';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { Text } from '@/components/Text';
+import { Report } from '@/report/Report';
 import { fonts, useColors } from '@/theme';
 import { outcomeColor } from './outcomeColor';
 import { quizOn } from './quizOn';
+import { reportedResult } from './reported';
 
 /** A finished quiz in its Study AI conversation. */
-export function QuizResult({ record }: { record: QuizRecord }) {
+export function QuizResult({ record, beforeReport }: { record: QuizRecord; beforeReport(): void }) {
   const colors = useColors();
   const router = useRouter();
   const offline = useConnectivity() === 'offline';
@@ -34,6 +36,12 @@ export function QuizResult({ record }: { record: QuizRecord }) {
               {question.outcome !== 'right' && (
                 <Text style={[styles.text, { color: colors.ink }]}>{`The answer: ${sentence(question.answer)}`}</Text>
               )}
+              <Report
+                reported={() => reportedResult(question)}
+                name={`Report question ${i + 1}`}
+                beforeOpen={beforeReport}
+                style={styles.report}
+              />
             </View>
           ))}
         </View>
@@ -87,6 +95,9 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 14,
     lineHeight: 20,
+  },
+  report: {
+    paddingHorizontal: 0,
   },
   actions: {
     flexDirection: 'row',

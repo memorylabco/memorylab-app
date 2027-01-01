@@ -72,7 +72,7 @@ export function quizLabel({ questions, mode }: QuizRecord) {
 export const outcomesSaid = (record: QuizRecord) => capital(record.questions.map((q) => OUTCOME_WORDS[q.outcome]).join(', '));
 
 /** How one question went, with what was answered. */
-export function outcomeSaid({ outcome, response }: QuizRecord['questions'][number]) {
+export function outcomeSaid({ outcome, response }: Pick<QuizRecord['questions'][number], 'outcome' | 'response'>) {
   const words = capital(OUTCOME_WORDS[outcome]);
   return response ? `${words}: “${response}”` : words;
 }
