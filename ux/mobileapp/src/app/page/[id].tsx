@@ -15,6 +15,7 @@ import { cardsLabel, deckTitle, deckTitles, dayLabel, snippet, textOf, titleOf, 
 import { PageRow } from '@/pages/PageRow';
 import { ReadOnly } from '@/pages/ReadOnly';
 import { readPage } from '@/pages/readPage';
+import { QuizMe } from '@/quiz/QuizMe';
 import { useContent } from '@/storage/useContent';
 import { StudyAiButton } from '@/studyAi/StudyAiButton';
 import { fonts, useColors } from '@/theme';
@@ -85,6 +86,7 @@ export default function PageScreen() {
             {meta !== '' && <Text style={[styles.meta, { color: colors.secondary }]}>{meta}</Text>}
           </View>
           <ReadOnly>You can edit this page in the web app.</ReadOnly>
+          <QuizMe scope={{ kind: 'page', pageId: id }} />
           <StudyAiButton over={{ page: id }} />
           {page.blocks.length ? (
             <Blocks blocks={page.blocks} style={[styles.text, { color: colors.ink }]} />

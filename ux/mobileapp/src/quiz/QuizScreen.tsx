@@ -44,8 +44,9 @@ function Round({ scope, threadId, onAgain }: RoundProps) {
       stopped = true;
     };
   }, []);
-  if (material === null) return <NothingToQuizOn />;
-  return material ? <Quiz scope={scope!} material={material} threadId={threadId} onAgain={onAgain} /> : <Reading />;
+  const onPage = scope?.kind === 'page';
+  if (material === null) return <NothingToQuizOn onPage={onPage} />;
+  return material ? <Quiz scope={scope!} material={material} threadId={threadId} onAgain={onAgain} /> : <Reading onPage={onPage} />;
 }
 
 function useClose() {
@@ -53,7 +54,7 @@ function useClose() {
   return () => goBack(router, '/');
 }
 
-function NothingToQuizOn() {
+function NothingToQuizOn({ onPage }: { onPage: boolean }) {
   const colors = useColors();
   const close = useClose();
   return (
@@ -63,7 +64,9 @@ function NothingToQuizOn() {
           Nothing to quiz on
         </Text>
         <Text style={[styles.text, { color: colors.body }]}>
-          There’s nothing here to quiz you on yet. Write some notes, then try again.
+          {onPage
+            ? 'There’s nothing on this page to quiz you on yet. Write on it in the web app, then try again.'
+            : 'There’s nothing here to quiz you on yet. Write some notes, then try again.'}
         </Text>
         <Button label="Close" variant="accent" onPress={close} />
       </View>
@@ -71,13 +74,13 @@ function NothingToQuizOn() {
   );
 }
 
-function Reading() {
+function Reading({ onPage }: { onPage: boolean }) {
   const colors = useColors();
   const close = useClose();
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <Header onClose={close} />
-      <Writing />
+      <Writing onPage={onPage} />
     </SafeAreaView>
   );
 }
@@ -103,12 +106,13 @@ function Header({ title, onClose }: { title?: string; onClose(): void }) {
   );
 }
 
-function Writing() {
+function Writing({ onPage }: { onPage: boolean }) {
   const colors = useColors();
+  const label = `Writing questions from ${onPage ? 'this page' : 'your notes'}…`;
   return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel="Writing questions from your notes…" style={styles.writing}>
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={label} style={styles.writing}>
       <ActivityIndicator color={colors.secondary} />
-      <Text style={[styles.text, styles.writingText, { color: colors.secondary }]}>Writing questions from your notes…</Text>
+      <Text style={[styles.text, styles.writingText, { color: colors.secondary }]}>{label}</Text>
     </View>
   );
 }
@@ -121,6 +125,7 @@ function Quiz({ scope, material, threadId, onAgain }: QuizProps) {
   const aboveKeyboard = useKeyboardLift();
   const offline = useConnectivity() === 'offline';
   const quiz = useQuiz(scope, material, threadId);
+  const onPage = scope.kind === 'page';
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [ending, setEnding] = useState(false);
   const { questions, answers, index, finished, losing } = quiz;
@@ -138,12 +143,12 @@ function Quiz({ scope, material, threadId, onAgain }: QuizProps) {
         {quiz.failed ? (
           <View style={styles.state}>
             <Text accessibilityRole="alert" style={[styles.text, { color: colors.ink }]}>
-              Study AI couldn’t write a quiz from these notes. Try again in a moment.
+              {`Study AI couldn’t write a quiz from ${onPage ? 'this page' : 'these notes'}. Try again in a moment.`}
             </Text>
             <Button label="Try again" variant="accent" disabled={offline} onPress={quiz.askAgain} />
           </View>
         ) : !questions ? (
-          <Writing />
+          <Writing onPage={onPage} />
         ) : (
           <>
             {finished ? (
