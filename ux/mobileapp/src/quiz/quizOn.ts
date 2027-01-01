@@ -19,7 +19,7 @@ function isScope(scope: any): scope is QuizScope {
     case 'note':
       return isText(scope.noteId);
     case 'deck':
-      return isText(scope.deckId);
+      return isText(scope.deckId) && (scope.noteIds === undefined || (Array.isArray(scope.noteIds) && scope.noteIds.every(isText)));
     case 'page':
       return isText(scope.pageId);
     case 'selection':

@@ -78,6 +78,18 @@ describe('what a quiz covers', () => {
     expect(covered!.others.map((note) => note.title)).toEqual(['Glycolysis']);
   });
 
+  it('is the notes drawn from a deck before, and no others in it, once those are named', () => {
+    const deckId = seedDeck('Cell Biology');
+    const drawn = seedNote({ title: 'Mitochondria', topicId: deckId });
+    const moved = seedNote({ title: 'Glycolysis' });
+    seedNote({ title: 'Ribosomes', topicId: deckId });
+
+    const covered = material({ kind: 'deck', deckId, noteIds: [drawn, moved, 'gone'] });
+
+    expect(covered).toMatchObject({ title: 'Cell Biology', from: 'from 2 notes' });
+    expect(titles(covered)).toEqual(['Glycolysis', 'Mitochondria']);
+  });
+
   it('is nothing when there is no text to ask about', () => {
     const deckId = seedDeck('Empty');
     seedNote({ title: 'Blank', content: ' ', topicId: deckId });

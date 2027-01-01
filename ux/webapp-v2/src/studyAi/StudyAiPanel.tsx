@@ -127,6 +127,8 @@ function Bubble({
     }
     case 'quiz-summary':
       return <QuizResult record={message.record} />;
+    case 'quiz-started':
+      return null;
     case 'operation-result':
       // The conversation shows a turn's results together, as one card.
       return null;

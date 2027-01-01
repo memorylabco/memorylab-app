@@ -18,7 +18,7 @@ import { AgentState, type AgentStateType, type PendingReview, type QuizSession }
 import { agentTools, draftingTools, WRITE_TOOLS } from './tools';
 import { draftedNote } from './tools/draft';
 import { askUser, type StartQuizArgs } from './tools/interaction';
-import type { QuizRecord } from './quizRecord';
+import type { QuizRecord, QuizScope, StartedQuiz } from './quizRecord';
 import type {
   Draft,
   DraftedNote,
@@ -44,10 +44,11 @@ export type RunCallbacks = {
   /** Called once the user's approved changes are saved, with what Undo needs to put back. */
   onApplied?(batch: AppliedBatch): void;
   /**
-   * Called when the model starts a quiz, which the screen then runs in its own card; resolves to the quiz's title,
-   * or null when there is nothing to quiz on. Without it, the thread asks the questions itself.
+   * Called when the model starts a quiz, which the screen then runs in its own card; resolves to the quiz, which the
+   * thread then shows until it is finished, or only its title, or null when there is nothing to quiz on. Without it, the
+   * thread asks the questions itself.
    */
-  onQuiz?(request: StartQuizArgs): Promise<string | null>;
+  onQuiz?(request: StartQuizArgs): Promise<StartedQuiz | string | null>;
 };
 
 export type SendOptions = RunCallbacks & {
@@ -475,16 +476,19 @@ export function createStudyAgent(
         }
         if (call.name === 'start_quiz' && callbacks.onQuiz) {
           let content: string;
+          let started: StartedQuiz | undefined;
           try {
             const opened = await callbacks.onQuiz(call.args as StartQuizArgs);
+            if (opened && typeof opened !== 'string') started = opened;
             content = opened
-              ? `The quiz on "${opened}" is open for the user in its own card, and its result is saved in this thread when they finish. ` +
+              ? `The quiz on "${started?.title ?? opened}" is open for the user in its own card, and its result is saved in this thread when they finish. ` +
                 'Tell them in one short sentence. Ask no quiz questions here.'
               : 'There are no notes to quiz the user on. Say so in one short sentence.';
           } catch (error) {
             content = `Tool error: The quiz couldn’t open: ${messageOf(error)}`;
           }
-          answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content }));
+          const kept = started ? { startedQuiz: { title: started.title, scope: started.scope } } : {};
+          answered.set(call.id!, new ToolMessage({ tool_call_id: call.id!, content, additional_kwargs: kept }));
         } else if (call.name === 'start_quiz') {
           const { topic, notes = [], total } = call.args as StartQuizArgs;
           pendingQuiz = {
@@ -1012,9 +1016,9 @@ export function createStudyAgent(
 
 export type StudyAgent = ReturnType<typeof createStudyAgent>;
 
-// Compares by content, whatever order a question's fields were stored in.
-const canonical = (question: InterruptPayload) =>
-  JSON.stringify(question, (_key, value: unknown) =>
+// Compares by content, whatever order its fields were stored in.
+const canonical = (given: InterruptPayload | QuizScope) =>
+  JSON.stringify(given, (_key, value: unknown) =>
     value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value,
   );
 
@@ -1117,6 +1121,8 @@ function history(messages: BaseMessage[]): Message[] {
   for (const message of messages) {
     if (message instanceof ToolMessage) {
       if (typeof message.content !== 'string') continue;
+      const started = message.additional_kwargs?.startedQuiz as StartedQuiz | undefined;
+      if (started) result.push({ role: 'quiz-started', content: '', ...started });
       const tool = toolOf.get(message.tool_call_id) ?? '';
       if (tool === 'draft_note') {
         const note = draftedNote(message.content);
@@ -1148,7 +1154,11 @@ function history(messages: BaseMessage[]): Message[] {
         continue;
       }
       if (kwargs.quizRecord) {
-        result.push({ role: 'quiz-summary', content: '', record: kwargs.quizRecord as QuizRecord });
+        const record = kwargs.quizRecord as QuizRecord;
+        for (const earlier of result) {
+          if (earlier.role === 'quiz-started' && canonical(earlier.scope) === canonical(record.scope)) earlier.finished = true;
+        }
+        result.push({ role: 'quiz-summary', content: '', record });
         continue;
       }
       const quiz = kwargs.quizResult as

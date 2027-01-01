@@ -19,6 +19,7 @@ import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, useLargeText } from '@/components/largeText';
 import { Notices } from '@/components/Notices';
 import { largestScale, Text } from '@/components/Text';
+import { QuizLeft } from '@/quiz/QuizLeft';
 import { QuizResult } from '@/quiz/QuizResult';
 import { quizOn } from '@/quiz/quizOn';
 import { appDatabase } from '@/storage/appDatabase';
@@ -390,6 +391,7 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
           ];
         }
         const { message } = turn;
+        if (message.role === 'quiz-started') return [!message.finished && <QuizLeft key={index} quiz={message} threadId={ai.threadId!} />, kept];
         if (message.role !== 'assistant') return [<Said key={index} message={message} />, kept];
         const { drafts } = message;
         return (

@@ -204,13 +204,15 @@ export function useStudyAi({
     return true;
   }
 
-  /** Opens the quiz the model asks for in a thread and gives its title, or null when there is nothing to quiz on. */
+  /** Opens the quiz the model asks for in a thread and returns it, or null when there is nothing to quiz on. */
   async function startQuiz(request: Parameters<typeof askedScope>[0], threadId: string) {
-    const scope = askedScope(request, over);
-    const material = scope && (await covered(userId!, scope));
+    const asked = askedScope(request, over);
+    const material = asked && (await covered(userId!, asked));
     if (!material || !open.current || stopped.current) return null;
+    // Each read of a big deck draws other notes, and the quiz is opened again on these.
+    const scope = asked.kind === 'deck' ? { ...asked, noteIds: material.items.map(({ id }) => id) } : asked;
     openQuiz(scope, threadId);
-    return material.title;
+    return { title: material.title, scope };
   }
 
   /** Answers the question Study AI waits on, unless a message is on its way, and says whether the answer was taken. */
@@ -275,9 +277,9 @@ export function useStudyAi({
     // The run made or found its thread before the model could ask for a quiz.
     let quizOpened = false;
     const onQuiz: RunCallbacks['onQuiz'] = async (request) => {
-      const title = await startQuiz(request, current.current!);
-      quizOpened ||= title !== null;
-      return title;
+      const started = await startQuiz(request, current.current!);
+      quizOpened ||= started !== null;
+      return started;
     };
     runEnded.current = (async () => {
       let ok = true;
