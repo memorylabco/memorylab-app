@@ -32,6 +32,13 @@
   font-weight: var(--weight-bold);
 }
 
+/* A ticked item's own colour hides the one that says where the keyboard is. */
+.ml-menu-radio[data-checked][data-highlighted],
+.ml-menu-check[data-checked][data-highlighted] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
 .ml-menu-indicator {
   display: flex;
 }
