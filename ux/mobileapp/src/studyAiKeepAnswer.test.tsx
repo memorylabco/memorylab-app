@@ -143,6 +143,17 @@ test('Save as note opens the note form with the answer, titled after the convers
   expect(screen.queryByRole('button', { name: 'Save as note' })).toBeNull();
 });
 
+// Layout isn't worked out in these tests, so this looks for what would let Copy and Report in beside Undo.
+test('“Saved as a note” and Undo have a row to themselves, above Copy and Report', async () => {
+  await ask();
+  await openForm();
+  await save();
+
+  const row = (await screen.findByText('Saved as a note')).parent!;
+  expect(within(row).getAllByRole('button').map((button) => button.props.accessibilityLabel)).toEqual(['Undo']);
+  expect(row).toHaveStyle({ width: '100%' });
+});
+
 test('closing the form with nothing changed asks nothing and saves nothing', async () => {
   await ask();
   await openForm();
