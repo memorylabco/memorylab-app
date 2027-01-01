@@ -82,7 +82,7 @@ describe('the tabs of Settings', () => {
     await user.keyboard('{ArrowRight}');
 
     expect(tab('Revision')).toHaveFocus();
-    expect(tab('Revision')).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(tab('Revision')).toHaveAttribute('aria-selected', 'true'));
     const revision = await panel('Revision');
     const limit = within(revision).getByRole('combobox', { name: 'Notes per session' });
     await waitFor(() => expect(limit).toBeEnabled());
