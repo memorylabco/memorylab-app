@@ -7,6 +7,7 @@ import { ToastProvider } from '../../components/Toast';
 import { revisionApp } from '../../revision/test/revisionApp';
 import { routes } from '../../routes';
 import { StorageProvider } from '../../storage/StorageProvider';
+import { addressOf } from '../../test/address';
 import { fakeSystemColorScheme } from '../../test/colorScheme';
 import { testAuthServices } from '../../test/renderApp';
 import { ThemeProvider } from '../../theme/ThemeProvider';
@@ -32,7 +33,7 @@ export function settingsApp() {
           </StorageProvider>
         </StrictMode>,
       );
-      return { ...view, router, path: () => router.state.location.pathname + router.state.location.search };
+      return { ...view, router, path: () => addressOf(router.state.location) };
     },
   };
 }

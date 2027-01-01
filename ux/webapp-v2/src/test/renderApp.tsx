@@ -50,8 +50,13 @@ export function closeApps() {
 
 // Opens the app at a URL, as a new page load. The browser's navigations away and tab closes are recorded.
 export function openApp(url: string, firebase: FakeFirebase, storage: Storage = testStorage().storage) {
-  fakeSystemColorScheme('light');
   window.history.replaceState(null, '', url);
+  return reloadApp(firebase, storage);
+}
+
+// Opens the app where the browser is, as a reload does, with what the browser keeps of the history entry.
+export function reloadApp(firebase: FakeFirebase, storage: Storage) {
+  fakeSystemColorScheme('light');
   const page = new AbortController();
   const browser = { left: [] as string[], closed: false };
   // Records whether the signed-in app ever painted, so a test can tell it never flashed.
