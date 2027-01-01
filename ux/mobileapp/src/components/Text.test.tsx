@@ -47,13 +47,21 @@ describe('the height of a line', () => {
     expect(androidGrown(lineHeightOf('Title')!) / androidGrown(26)).toBeCloseTo(34 / 26);
   });
 
+  // The lowest tails in the app's fonts need a line 1.26 times their size, as Android centres the letters in it.
+  test.each([1, 1.3, 2])('has room for the letters’ tails on Android where the design leaves less, at %s times the size', async (fontScale) => {
+    setPhone('android', 36, fontScale);
+    await render(<Text style={{ fontSize: 28, lineHeight: 34 }}>Title</Text>);
+
+    expect(androidGrown(lineHeightOf('Title')!) / androidGrown(28)).toBeCloseTo(1.26);
+  });
+
   test('still fits its letters where they stop growing', async () => {
     setPhone('android', 36, 2);
-    await render(<Text style={{ fontSize: 40, lineHeight: 46 }}>Title</Text>);
+    await render(<Text style={{ fontSize: 40, lineHeight: 52 }}>Title</Text>);
     const { maxFontSizeMultiplier } = screen.getByText('Title').props;
 
     const lineHeight = lineHeightOf('Title')!;
-    expect(Math.min(androidGrown(lineHeight), lineHeight * maxFontSizeMultiplier)).toBeCloseTo((46 / 40) * 48);
+    expect(Math.min(androidGrown(lineHeight), lineHeight * maxFontSizeMultiplier)).toBeCloseTo((52 / 40) * 48);
   });
 
   test('grows no more than text given a limit of its own, as a bar’s is', async () => {
@@ -68,9 +76,10 @@ describe('the height of a line', () => {
     ['at the default size on Android', 'android', 36, 1],
     ['on Android 13, where both grow alike', 'android', 33, 2],
     ['on iOS', 'ios', '27.2', 3.1],
-  ] as const)('is the one given %s', async (_, os, version, fontScale) => {
+    ['on iOS, which draws tails past their line', 'ios', '27.2', 1, 28],
+  ] as const)('is the one given %s', async (_, os, version, fontScale, fontSize: number = 26) => {
     setPhone(os, version, fontScale);
-    await render(<Text style={{ fontSize: 26, lineHeight: 34 }}>Title</Text>);
+    await render(<Text style={{ fontSize, lineHeight: 34 }}>Title</Text>);
 
     expect(lineHeightOf('Title')).toBeCloseTo(34);
   });
