@@ -157,8 +157,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  // Without a width, React Native puts Undo on a second line even where there is room beside the text.
   saved: {
-    flexShrink: 1,
+    width: '100%',
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
