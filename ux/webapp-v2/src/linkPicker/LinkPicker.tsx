@@ -10,7 +10,7 @@ import {
 } from '@memorylab/core';
 import type { RelatedNote } from '@memorylab/storage';
 import { useEditorState, type Editor } from '@tiptap/react';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -18,6 +18,7 @@ import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
 import { PlusIcon } from '../components/icons';
 import { useToast } from '../components/Toast';
+import { useActiveOption, useCaretPopupPlace } from '../editor/caretPopup';
 import { linkQuery, linkTo } from '../editor/noteLinkTrigger';
 import { writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
@@ -28,9 +29,6 @@ import './LinkPicker.css';
 
 const TITLE_MATCHES = 5;
 const RELATED = 3;
-const GAP = 8;
-const MARGIN = 16;
-const MAX_HEIGHT = 480;
 
 type Related = Promise<RelatedNote[]>;
 
@@ -204,56 +202,11 @@ function Picker(props: LinkPickerProps & { query: LinkQuery; asked: Map<string, 
     };
   }, [editor, query.query]);
 
-  // The editor keeps the focus, and names the option its keys move to.
-  useEffect(() => {
-    const dom = editor.view.dom;
-    dom.setAttribute('aria-controls', `${id}-list`);
-    if (highlightedKey) dom.setAttribute('aria-activedescendant', optionId(highlightedKey));
-    else dom.removeAttribute('aria-activedescendant');
-    // jsdom has no scrollIntoView.
-    if (highlightedKey) document.getElementById(optionId(highlightedKey))?.scrollIntoView?.({ block: 'nearest' });
-    return () => {
-      dom.removeAttribute('aria-controls');
-      dom.removeAttribute('aria-activedescendant');
-    };
-  });
+  useActiveOption(editor, `${id}-list`, highlightedKey && optionId(highlightedKey));
 
   const popup = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<CSSProperties>({ visibility: 'hidden' });
-  useLayoutEffect(() => {
-    const measure = () => {
-      let caret: { left: number; top: number; bottom: number };
-      let start: { left: number; top: number };
-      try {
-        caret = editor.view.coordsAtPos(query.to);
-        start = editor.view.coordsAtPos(query.from);
-      } catch {
-        return;
-      }
-      if (!popup.current || !list.current) return;
-      // The height the picker would take with its list unscrolled.
-      const height = popup.current.offsetHeight - list.current.clientHeight + list.current.scrollHeight;
-      const width = popup.current.offsetWidth;
-      const below = window.innerHeight - MARGIN - caret.bottom - GAP;
-      const above = caret.top - GAP - MARGIN;
-      // Below the caret where it fits, or else on the side with more room, its list scrolling.
-      const onTop = height > below && above > below;
-      const maxHeight = Math.min(MAX_HEIGHT, onTop ? above : below);
-      const top = onTop ? caret.top - GAP - Math.min(height, maxHeight) : caret.bottom + GAP;
-      // Lined up with the [[ while the query stays on its line.
-      const anchor = start.top === caret.top ? start.left : caret.left;
-      const left = Math.max(MARGIN, Math.min(anchor, window.innerWidth - MARGIN - width));
-      setPlace((last) => (last.top === top && last.left === left && last.maxHeight === maxHeight ? last : { top, left, maxHeight }));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    window.addEventListener('scroll', measure, true);
-    return () => {
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure, true);
-    };
-  });
+  const place = useCaretPopupPlace(editor, query, popup, list);
 
   const option = (entry: Entry) => {
     const selected = entry.key === highlightedKey;
@@ -304,7 +257,7 @@ function Picker(props: LinkPickerProps & { query: LinkQuery; asked: Map<string, 
 
   return createPortal(
     // The editor keeps the focus while the picker is used with the mouse.
-    <div ref={popup} className="link-picker" style={{ position: 'fixed', ...place }} onMouseDown={(event) => event.preventDefault()}>
+    <div ref={popup} className="link-picker" style={place} onMouseDown={(event) => event.preventDefault()}>
       <div ref={list} id={`${id}-list`} role="listbox" aria-label="Link a note" className="link-picker-list">
         {byTitle.length > 0 && group('titles', typed ? 'Title matches' : 'Recent notes', typed ? 'Title matches' : 'Recent notes', byTitle)}
         {(byMeaning.length > 0 || relatedNote) &&

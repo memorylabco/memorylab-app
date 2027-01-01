@@ -11,6 +11,7 @@ import { pastedTable, tablesStayBlocks } from '../editor/sourceText';
 import { Table } from '../editor/table';
 import { TypedMarkdown } from '../editor/typedMarkdown';
 import { isTableCode, noteTableMarkdown, TABLE_LANGUAGE } from './pageTables';
+import { SlashTrigger } from './slashTrigger';
 
 const StoredCodeBlock = CodeBlock.extend({
   parseHTML() {
@@ -91,4 +92,4 @@ const CodeInCellsAsText = Extension.create({
 });
 
 /** What the page editor shows and edits. `withTablesAsCode` writes its document in the stored schema. */
-export const pageExtensions = [StarterKit.configure({ codeBlock: false }), CodeBlockOrTable, Table, CodeInCellsAsText, PastedText, TypedMarkdown, CaretOnFocus];
+export const pageExtensions = [StarterKit.configure({ codeBlock: false }), CodeBlockOrTable, Table, CodeInCellsAsText, PastedText, TypedMarkdown, SlashTrigger, CaretOnFocus];
