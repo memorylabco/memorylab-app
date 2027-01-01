@@ -195,7 +195,7 @@ describe('starting a link from the toolbar with text selected', () => {
     expect(started(editor)).toEqual({ query: '', before, after });
   });
 
-  it('searches for a paragraph selected with a triple click, which reaches the start of the next', () => {
+  it('searches for a paragraph selected up to the start of the next, as Shift and Down does', () => {
     const editor = opened('Krebs cycle\n\nNext');
     editor.commands.setTextSelection({ from: place(editor, 'Krebs'), to: place(editor, 'Next') });
 

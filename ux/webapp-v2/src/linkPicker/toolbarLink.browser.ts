@@ -23,7 +23,7 @@ test('Link a note keeps what is selected, and puts the link chosen after it', as
     .toBe('First **bold** part.\n\nSecond part.[[krebs|Krebs cycle]]');
 });
 
-test('a paragraph selected with a triple click is searched for', async ({ tabs }) => {
+test('a paragraph selected with Shift and Down is searched for', async ({ tabs }) => {
   const seed = await tabs.openApp('/');
   await seed.holds();
   await seed.write('createNote', 'alice', 'krebs', { title: 'Krebs cycle', content: 'Turns.', tags: [], topicId: null });
@@ -32,7 +32,9 @@ test('a paragraph selected with a triple click is searched for', async ({ tabs }
   const tab = await tabs.openApp('/notes/n1');
   await tab.holds();
   const { page } = tab;
-  await page.getByRole('textbox', { name: 'Note', exact: true }).getByText('Krebs').click({ clickCount: 3 });
+  await page.getByRole('textbox', { name: 'Note', exact: true }).getByText('Krebs').click({ position: { x: 1, y: 8 } });
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect.poll(() => page.evaluate(() => getSelection()!.toString().trim())).toBe('Krebs');
 
   await page.getByRole('button', { name: 'Link a note' }).click();
   await expect(page.getByRole('listbox', { name: 'Link a note' }).getByRole('group', { name: 'Title matches' })).toBeVisible();
