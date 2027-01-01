@@ -1,8 +1,18 @@
 const NativeEnvironment = require(require('jest-expo/jest-preset').testEnvironment);
+const { globals: onThePhone } = require('../../../agent/hermes/globals.json');
 
 // Jest runs a timed-out test's after-hooks while its body runs on, and the body then acts on the next test's screen.
 class Environment extends NativeEnvironment {
   bodies = new WeakMap();
+
+  constructor(config, context) {
+    super(config, context);
+    // Node's Intl has more than the phone's.
+    const { Intl } = this.global;
+    for (const name of Object.getOwnPropertyNames(Intl)) if (!onThePhone.Intl.members.includes(name)) delete Intl[name];
+    // Jest's fake timers put back the Intl there was when they were made.
+    this.fakeTimersModern = new this.fakeTimersModern.constructor({ config: config.projectConfig, global: this.global });
+  }
 
   async handleTestEvent(event, state) {
     await super.handleTestEvent?.(event, state);
