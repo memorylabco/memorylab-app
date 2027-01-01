@@ -41,7 +41,7 @@ describe('pasted in a note', () => {
   });
 });
 
-describe('pasted in a note as plain text', () => {
+describe('text pasted in a note', () => {
   const opened = (markdown: string) => {
     const editor = new Editor({ element: document.createElement('div'), extensions: noteExtensions(), content: markdown, contentType: 'markdown' });
     editors.push(editor);
@@ -49,8 +49,14 @@ describe('pasted in a note as plain text', () => {
   };
   const paste = (editor: Editor, text: string) => editor.view.pasteText(text, new Event('paste') as ClipboardEvent);
   const formula = '$$\np\n+ q\n$$';
+  const pasteFormula = {
+    'plain text': (editor: Editor) => paste(editor, formula),
+    'a block for each line': (editor: Editor) =>
+      editor.view.pasteHTML('<div>$$</div><div>p</div><div>+ q</div><div>$$</div>', new Event('paste') as ClipboardEvent),
+    'a line break after each line': (editor: Editor) => editor.view.pasteHTML('$$<br>p<br>+ q<br>$$', new Event('paste') as ClipboardEvent),
+  };
 
-  it.each(plainCases)('is saved meaning what it did: $name', ({ text, saved }) => {
+  it.each(plainCases)('is saved meaning what it did as plain text: $name', ({ text, saved }) => {
     const note = opened('');
     paste(note, text);
     const markdown = note.getMarkdown();
@@ -59,22 +65,57 @@ describe('pasted in a note as plain text', () => {
     expect(opened(markdown).getText().trimEnd()).toBe(note.getText().trimEnd());
   });
 
-  it.each([
-    ['after a word', 'So', 3, `So\n\n${formula}`],
-    ['between words', 'So hence', 4, `So \n\n${formula}\n\nhence`],
-    ['after a heading', '# Energy', 7, `# Energy\n\n${formula}`],
-    ['in an item', '- a\n- b', 4, '- a\n\n  $$\n  p\n  + q\n  $$\n- b'],
-    ['in an empty item', '- a\n-', 7, '- a\n- $$\n  p\n  + q\n  $$'],
-    ['in a quote', '> a', 3, '> a\n>\n> $$\n> p\n> + q\n> $$'],
-    ['in bold text', '**ab**', 2, `**a**\n\n${formula}\n\n**b**`],
-    ['in a table', '| A | B |\n| --- | --- |\n| c | d |', 4, '| $$ p + q $$A | B |\n| --- | --- |\n| c | d |'],
-    ['in code', '```\na\n```', 2, '```\na$$\np\n+ q\n$$\n```'],
-  ])('keeps a formula whole %s', (_, markdown, caret, saved) => {
-    const note = opened(markdown);
-    note.commands.setTextSelection(caret);
+  describe.each(Object.entries(pasteFormula))('as %s', (_way, pasteIt) => {
+    it.each([
+      ['after a word', 'So', 3, `So\n\n${formula}`],
+      ['between words', 'So hence', 4, `So \n\n${formula}\n\nhence`],
+      ['after a heading', '# Energy', 7, `# Energy\n\n${formula}`],
+      ['in an item', '- a\n- b', 4, '- a\n\n  $$\n  p\n  + q\n  $$\n- b'],
+      ['in an empty item', '- a\n-', 7, '- a\n- $$\n  p\n  + q\n  $$'],
+      ['in a quote', '> a', 3, '> a\n>\n> $$\n> p\n> + q\n> $$'],
+      ['in bold text', '**ab**', 2, `**a**\n\n${formula}\n\n**b**`],
+      ['in a table', '| A | B |\n| --- | --- |\n| c | d |', 4, '| $$ p + q $$A | B |\n| --- | --- |\n| c | d |'],
+    ])('keeps a formula whole %s', (_, markdown, caret, saved) => {
+      const note = opened(markdown);
+      note.commands.setTextSelection(caret);
+      pasteIt(note);
+
+      expect(note.getMarkdown()).toBe(saved);
+    });
+  });
+
+  it('keeps a formula whole in code', () => {
+    const note = opened('```\na\n```');
+    note.commands.setTextSelection(2);
     paste(note, formula);
 
-    expect(note.getMarkdown()).toBe(saved);
+    expect(note.getMarkdown()).toBe('```\na$$\np\n+ q\n$$\n```');
+  });
+
+  it('keeps a formula copied from a note whole', () => {
+    const note = opened(`a\n\n${formula}\n\nb`);
+    const { dom } = note.view.serializeForClipboard(note.state.doc.slice(0, note.state.doc.content.size, true));
+    const other = opened('');
+    other.view.pasteHTML(dom.innerHTML, new Event('paste') as ClipboardEvent);
+
+    expect(other.getMarkdown()).toBe(`a\n\n${formula}\n\nb`);
+  });
+
+  it('leaves dollar signs with a line between them that Word left blank as text', () => {
+    const note = opened('');
+    note.view.pasteHTML('<p>$$</p><p>p</p><p>&nbsp;</p><p>+ q</p><p>$$</p>', new Event('paste') as ClipboardEvent);
+
+    expect(note.state.doc.childCount).toBe(5);
+  });
+
+  it('leaves dollar signs written as text in a note as text when copied', () => {
+    const markdown = '\\$\\$  \np  \n\\+ q  \n\\$\\$';
+    const note = opened(markdown);
+    const { dom } = note.view.serializeForClipboard(note.state.doc.slice(0, note.state.doc.content.size, true));
+    const other = opened('');
+    other.view.pasteHTML(dom.innerHTML, new Event('paste') as ClipboardEvent);
+
+    expect(other.getMarkdown()).toBe(markdown);
   });
 
   it.each([
@@ -88,6 +129,14 @@ describe('pasted in a note as plain text', () => {
 
     expect(below).toContain('[x](https://example.com)');
     expect(note.getMarkdown()).toBe(above + below);
+  });
+
+  it('leaves a link made in a formula on one line when a formula is pasted beside it', () => {
+    const note = opened('Other $x$');
+    note.chain().setTextSelection({ from: 8, to: 9 }).setLink({ href: 'https://example.com' }).setTextSelection(1).run();
+    paste(note, '$a.in = x$ ');
+
+    expect(note.getMarkdown()).toMatch(/^\$a\.in = x\$ Other .*\[x\]\(https:\/\/example\.com\)/);
   });
 
   it('leaves the caret after a formula, to type on from', () => {

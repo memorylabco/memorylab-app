@@ -228,5 +228,85 @@
     "name": "text with none of these",
     "html": "<p>Rome fought <strong>three</strong> wars, 264–241 BC.</p>",
     "saved": "Rome fought **three** wars, 264–241 BC."
+  },
+  {
+    "name": "a formula with each line in a block of its own",
+    "html": "<div>$$</div><div>p</div><div>+ q</div><div>$$</div>",
+    "saved": "$$\np\n+ q\n$$"
+  },
+  {
+    "name": "a formula with a line break after each line",
+    "html": "<p>$$<br>p<br>+ q<br>$$</p>",
+    "saved": "$$\np\n+ q\n$$"
+  },
+  {
+    "name": "a formula in Word",
+    "html": "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\"><head><style>p.MsoNormal{margin:0}</style></head><body>\r\n<!--StartFragment-->\r\n\r\n<p class=MsoNormal><span lang=EN-US>The pressure is<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>$$<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>p<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>+ \\rho g h<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>= c_1 * c_2<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>$$<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>where x<o:p></o:p></span></p>\r\n\r\n<!--EndFragment-->\r\n</body></html>",
+    "saved": "The pressure is\n\n$$\np\n+ \\rho g h\n= c_1 * c_2\n$$\n\nwhere x"
+  },
+  {
+    "name": "a formula in Google Docs",
+    "html": "<meta charset=\"utf-8\"><b style=\"font-weight:normal;\" id=\"docs-internal-guid-1\"><p dir=\"ltr\"><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;white-space:pre-wrap;\">$$</span><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;white-space:pre-wrap;\"><br></span><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;white-space:pre-wrap;\">p</span><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;white-space:pre-wrap;\"><br></span><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;white-space:pre-wrap;\">+ q</span><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;white-space:pre-wrap;\"><br></span><span style=\"font-size:11pt;font-weight:400;vertical-align:baseline;white-space:pre-wrap;\">$$</span></p></b><br class=\"Apple-interchange-newline\">",
+    "saved": "$$\np\n+ q\n$$"
+  },
+  {
+    "name": "a formula in a message that keeps its lines",
+    "html": "<span style=\"white-space: pre-wrap;\">Explain\n\n$$\np\n  + q\n$$\n\nplease\nand soon</span>",
+    "saved": "Explain\n\n$$\np\n  + q\n$$\n\nplease  \nand soon"
+  },
+  {
+    "name": "a formula in a code editor",
+    "html": "<div style=\"white-space: pre;\"><div><span>  $$</span></div><div><span>  p</span></div><div><span>&nbsp; + </span><span style=\"color: #00f;\">\\rho</span></div><div><span>  $$</span></div></div>",
+    "saved": "$$\n  p\n  + \\rho\n  $$"
+  },
+  {
+    "name": "a formula between brackets, with a block for each line",
+    "html": "<p>\\[</p><p>p</p><p>+ \\rho</p><p>\\]</p>",
+    "saved": "\\[\np\n+ \\rho\n\\]"
+  },
+  {
+    "name": "a formula that starts and ends within formatted lines",
+    "html": "<p><b>So</b> $$p<br>+ q$$ <i>holds</i></p>",
+    "saved": "**So** $$p\n+ q$$ *holds*"
+  },
+  {
+    "name": "a formula with formatting in its lines",
+    "html": "<p>$$<br><i>p</i><br>+ <b>q</b><br>$$</p>",
+    "saved": "$$\np\n+ q\n$$"
+  },
+  {
+    "name": "a formula over several lines in a list",
+    "html": "<ul><li>a<br>$$<br>p<br>+ q<br>$$</li><li>b</li></ul>",
+    "saved": "- a\n\n  $$\n  p\n  + q\n  $$\n- b"
+  },
+  {
+    "name": "two formulas with a block for each line",
+    "html": "<p>$$</p><p>a</p><p>+ b</p><p>$$</p><p>$$</p><p>c</p><p>- d</p><p>$$</p>",
+    "saved": "$$\na\n+ b\n$$\n\n$$\nc\n- d\n$$"
+  },
+  {
+    "name": "formulas with their addresses linked",
+    "html": "<p>$$<br><a href=\"http://a.in/\">a.in</a> = x<br>$$</p><p>so $\\text{<a href=\"http://www.example.com\"><u>www.example.com</u></a>}$ at <a href=\"http://b.in\">b.in</a></p>",
+    "saved": "$$\na.in = x\n$$\n\nso $\\text{www.example.com}$ at [b.in](http://b.in)"
+  },
+  {
+    "name": "a link to somewhere between dollar signs",
+    "html": "<p>$$<br><a href=\"https://example.com/wiki\">x</a><br>$$</p>",
+    "saved": "\\$\\$  \n[x](https://example.com/wiki)  \n\\$\\$"
+  },
+  {
+    "name": "dollar signs with an empty block between them",
+    "html": "<div>$$</div><div>p</div><div><br></div><div>+ q</div><div>$$</div>",
+    "saved": "$$\n\np\n\n\\+ q\n\n$$"
+  },
+  {
+    "name": "a formula in a block of code on a page",
+    "html": "<p>So</p><pre><code>$$<br>p\n+ q<br>$$</code></pre>",
+    "saved": "So\n\n```\n$$\np\n+ q\n$$\n```"
+  },
+  {
+    "name": "amounts of money in two blocks",
+    "html": "<p>It costs $$5</p><p>and then $$6 to post</p>",
+    "saved": "It costs $$5\n\nand then $$6 to post"
   }
 ]

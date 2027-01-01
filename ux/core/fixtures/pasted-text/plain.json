@@ -83,5 +83,25 @@
     "name": "a table",
     "text": "| A | B |\n| --- | --- |\n| 1 | 2 |",
     "saved": "| A | B |\n\n| --- | --- |\n\n| 1 | 2 |"
+  },
+  {
+    "name": "a formula on one line with a variable that reads as an address",
+    "text": "$a.in = x$",
+    "saved": "$a.in = x$"
+  },
+  {
+    "name": "a formula on one line holding an address, beside another address",
+    "text": "So $\\text{www.example.com}$ is at www.example.com",
+    "saved": "So $\\text{www.example.com}$ is at [www.example.com](http://www.example.com)"
+  },
+  {
+    "name": "a formula on one line holding an email address",
+    "text": "$$\\text{me@example.com}$$",
+    "saved": "$$\\text{me@example.com}$$"
+  },
+  {
+    "name": "an address between amounts of money",
+    "text": "It is $5 at www.example.com and $6",
+    "saved": "It is $5 at [www.example.com](http://www.example.com) and $6"
   }
 ]
