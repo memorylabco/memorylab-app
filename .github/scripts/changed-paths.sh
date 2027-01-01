@@ -16,4 +16,5 @@ case "$event" in
 esac
 
 # Without --no-renames, a moved file lists only where it went, not where it came from.
-git diff --no-renames --name-only "$base" HEAD
+# Without -z, git puts a name such as café.ts in quotes, which no rule matches the start of.
+git diff --no-renames --name-only -z "$base" HEAD | tr '\0' '\n'
