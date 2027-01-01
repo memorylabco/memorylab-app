@@ -187,3 +187,17 @@ test('Enter in the link picker links a note in a cell, and after Escape goes dow
   await expect.poll(() => saved(tab)).toContain('| First? | 264 |');
   expect(await saved(tab)).toContain('Hannibal]]! [[Hanni | Years |');
 });
+
+test('a table stays drawn when the note a link in it names is written, and the link goes to that note', async ({ tabs }) => {
+  const { tab, page, note } = await openNote(tabs, 'Rome fought.\n\n| War | Leader |\n| --- | --- |\n| Second | [[Hannibal]] |');
+  await expect(note.getByRole('cell', { name: 'Hannibal' })).toBeVisible();
+
+  await tab.write('writeLinkedNote', 'alice', 'hannibal', 'Hannibal');
+
+  await expect(note.locator('[data-note-id="hannibal"]')).toHaveText('Hannibal');
+  await expect(note.getByRole('columnheader')).toHaveText(['War', 'Leader']);
+  await page.reload();
+  await expect(note.getByRole('columnheader')).toHaveText(['War', 'Leader']);
+  await note.locator('[data-note-id="hannibal"]').click();
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Hannibal');
+});
