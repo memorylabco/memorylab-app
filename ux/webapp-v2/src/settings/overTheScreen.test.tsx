@@ -5,6 +5,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { writeDraft } from '../notes/drafts';
 import { closeApps, currentPath, openApp, reloadApp } from '../test/renderApp';
 import { settingsApp } from './test/settingsApp';
 
@@ -170,6 +171,30 @@ describe('Settings opened from a screen', () => {
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
 
     await waitFor(() => expect(view.path()).toBe('/login'));
+  });
+
+  it.each([
+    ['note', '/notes/mito', 'Mitochondria', undefined],
+    ['page', '/pages/week', 'Week 3', { parentId: null }],
+  ])('opens the %s behind it again from the sign-out warning, with the version left unsaved for it since', async (kind, path, title, page) => {
+    const view = app.open(path);
+    await screen.findByRole('textbox', { name: kind === 'page' ? 'Page title' : 'Title' });
+    const content = kind === 'page' ? '{"type":"doc","content":[]}' : 'Mine.';
+    writeDraft(app.userId, path.split('/')[2]!, {
+      editor: 'closed',
+      revision: 1,
+      text: { title: `${title}, mine`, content },
+      bases: [{ title: 'Before', content }],
+      mayCreate: false,
+      ...(page ? { page } : {}),
+    });
+    await openSettings();
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await user.click(await screen.findByRole('button', { name: `Go to the ${kind}` }));
+
+    expect(await screen.findByRole('button', { name: 'Keep my version' })).toBeInTheDocument();
+    expect(view.path()).toBe(path);
   });
 });
 
