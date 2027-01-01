@@ -86,9 +86,12 @@
   background: var(--color-card);
 }
 
-/* In a narrower window, messages kept clear of Study AI would have no room. */
+/*
+ * In a narrower window, messages kept clear of Study AI would have no room. Found with :has() instead, the panel makes
+ * Chromium scroll a long list to its end as its rows are drawn.
+ */
 @media (min-width: 600px) {
-  :root:has(.frame-study-ai) {
+  :root[data-study-ai-open] {
     --messages-right: var(--study-ai-width);
   }
 }

@@ -89,6 +89,13 @@ export function Frame({ data }: { data: FrameData }) {
   }, [hidden]);
 
   useLayoutEffect(() => {
+    if (!studyAIOpen) return;
+    const page = document.documentElement;
+    page.dataset.studyAiOpen = '';
+    return () => void delete page.dataset.studyAiOpen;
+  }, [studyAIOpen]);
+
+  useLayoutEffect(() => {
     if (!focusStudyAi.current) return;
     focusStudyAi.current = false;
     // The top bar can have scrolled out of sight.
