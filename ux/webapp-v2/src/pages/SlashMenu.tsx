@@ -1,4 +1,4 @@
-import type { ChainedCommands, Editor } from '@tiptap/core';
+import type { Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import { useEditorState } from '@tiptap/react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -7,40 +7,27 @@ import { createPortal } from 'react-dom';
 import { useActiveOption, useCaretPopupPlace } from '../editor/caretPopup';
 import { focusNow } from '../editor/focusNow';
 import { BulletListIcon, CodeIcon, NumberedListIcon } from '../notes/toolbarIcons';
+import { formatLine, type LineFormat } from './formatLine';
 import { slashQuery, type SlashQuery } from './slashTrigger';
 import '../components/popup.css';
 import './SlashMenu.css';
 
-type Format = { name: string; words: string; icon: ReactNode; apply: (chain: ChainedCommands, editor: Editor) => ChainedCommands };
+type Format = { name: string; words: string; icon: ReactNode; format: LineFormat };
 
 const heading = (level: 1 | 2 | 3): Format => ({
   name: `Heading ${level}`,
   words: `heading ${level} h${level}`,
   icon: <span className="slash-menu-letter">H{level}</span>,
-  apply: (chain) => chain.setHeading({ level }),
+  format: { heading: level },
 });
-
-/** The list the caret's line is an item of, by the name of its kind. */
-function listAround({ state }: Editor) {
-  const { $from } = state.selection;
-  return $from.node(-1)?.type.name === 'listItem' ? $from.node(-2).type.name : null;
-}
-
-// Out of a list of the other kind first, as changing that one's kind would change its other lines.
-const list = (kind: 'bulletList' | 'orderedList') => (chain: ChainedCommands, editor: Editor) => {
-  const around = listAround(editor);
-  if (around === kind) return chain;
-  const out = around ? chain.clearNodes() : chain;
-  return kind === 'bulletList' ? out.toggleBulletList() : out.toggleOrderedList();
-};
 
 const formats: Format[] = [
   heading(1),
   heading(2),
   heading(3),
-  { name: 'Bulleted list', words: 'bulleted list ul', icon: <BulletListIcon />, apply: list('bulletList') },
-  { name: 'Numbered list', words: 'numbered list ordered ol', icon: <NumberedListIcon />, apply: list('orderedList') },
-  { name: 'Code', words: 'code block', icon: <CodeIcon />, apply: (chain) => chain.setCodeBlock() },
+  { name: 'Bulleted list', words: 'bulleted list ul', icon: <BulletListIcon />, format: 'bulletList' },
+  { name: 'Numbered list', words: 'numbered list ordered ol', icon: <NumberedListIcon />, format: 'orderedList' },
+  { name: 'Code', words: 'code block', icon: <CodeIcon />, format: 'codeBlock' },
 ];
 
 /** The formats with a word starting with each word typed. */
@@ -68,10 +55,11 @@ function OpenMenu({ editor, query, found }: { editor: Editor; query: SlashQuery;
   const highlighted = Math.max(0, found.findIndex((format) => format.name === picked));
   const optionId = (index: number) => `${id}-${index}`;
 
-  const choose = (format: Format) => {
-    // As an edit of its own, so Undo gives the / back.
+  const choose = ({ format }: Format) => {
+    focusNow(editor).run();
+    // As an edit of its own, before what is typed next, so Undo gives the / back.
+    editor.view.dispatch(closeHistory(formatLine(editor.state, format)).scrollIntoView());
     editor.view.dispatch(closeHistory(editor.state.tr));
-    format.apply(focusNow(editor).deleteRange({ from: query.from, to: query.to }), editor).run();
   };
 
   const latest = useRef({ found, highlighted, choose });

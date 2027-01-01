@@ -18,10 +18,12 @@ const MENU_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Enter']);
 
 const key = new PluginKey<SlashQuery | null>('slashTrigger');
 
-/** The paragraph the caret is at the end of, which a table's cell holds none of. */
+const LINES = new Set(['paragraph', 'heading']);
+
+/** The line the caret is at the end of, unless it is in a table's cell, which holds no other block. */
 function lineAt({ selection: { empty, $from } }: EditorState) {
   const { parent } = $from;
-  if (!empty || parent.type.name !== 'paragraph' || $from.parentOffset < parent.content.size) return null;
+  if (!empty || !LINES.has(parent.type.name) || $from.parentOffset < parent.content.size) return null;
   if ($from.node(-1)?.type.spec.tableRole) return null;
   return { from: $from.start(), to: $from.pos, text: parent.textBetween(0, parent.content.size, undefined, '￼') };
 }
@@ -29,7 +31,7 @@ function lineAt({ selection: { empty, $from } }: EditorState) {
 // The editor can take typed text before it has heard where a click put the caret, so the old selection can't say.
 function wasEmpty({ doc }: EditorState, from: number) {
   const parent = from <= doc.content.size ? doc.resolve(from).parent : null;
-  return parent?.type.name === 'paragraph' && parent.content.size === 0;
+  return parent !== null && LINES.has(parent.type.name) && parent.content.size === 0;
 }
 
 /** Finds the `/` typed on an empty line, for the menu, and while that is open gives it Up, Down and Enter. Escape closes it. */
