@@ -123,6 +123,8 @@ const NoteMarkdown = Markdown.extend({
   onBeforeCreate(event) {
     this.parent?.(event);
     const { editor } = this;
+    // Without a block to hold the cursor, all of the note is selected, and typing replaces any formatting chosen first.
+    if (editor.options.content.content?.length === 0) editor.options.content.content.push({ type: 'paragraph' });
     editor.getMarkdown = () =>
       writeNoteMarkdown(editor.getJSON(), {
         serialize: (doc) => editor.markdown.serialize(doc),

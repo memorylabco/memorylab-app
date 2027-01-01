@@ -256,6 +256,14 @@ describe('in a note with no text', () => {
     expect(await handle.getMarkdown()).toBe(saved);
   });
 
+  test('markdown typed first is formatted', async () => {
+    const { handle, page } = await newNote();
+
+    await act(async () => typeIn(page, '> dot'));
+
+    expect(await handle.getMarkdown()).toBe('> dot');
+  });
+
   test.each(['bold', 'italic'] as const)('%s chosen from the toolbar formats what is typed next', async (format) => {
     const { handle, page } = await newNote();
 
