@@ -133,6 +133,12 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
     setText('');
   };
 
+  // Put away before the field is emptied, iOS would correct the last word and fill the field with the message again.
+  const sending = ai.sending !== null;
+  useEffect(() => {
+    if (sending) Keyboard.dismiss();
+  }, [sending]);
+
   // Study AI takes a message only once it has loaded.
   useEffect(() => {
     if (!toAsk || !ai.ready) return;
