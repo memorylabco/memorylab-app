@@ -12,6 +12,7 @@ import {
   type DictationEditorInstance,
   type MarkdownEditorInstance,
   type NoteLinkEditorInstance,
+  type NoteLinkEditorState,
   type TappedNoteLink,
 } from './noteBridges';
 import { textCss } from './textCss';
@@ -20,7 +21,7 @@ type HandleInstances = MarkdownEditorInstance & DictationEditorInstance & NoteLi
 
 type NoteEditorBridge = EditorBridge & HandleInstances & CodeBlockEditorInstance;
 
-type NoteEditorState = BridgeState & CodeBlockEditorState;
+type NoteEditorState = BridgeState & CodeBlockEditorState & NoteLinkEditorState;
 
 export type NoteFormat = 'bold' | 'italic' | 'heading' | 'bulletList' | 'orderedList' | 'codeBlock';
 
@@ -41,6 +42,9 @@ export type NoteEditorHandle = HandleInstances & {
   blur: () => void;
 };
 
+/** A `[[` being typed: where it starts, the text typed after it, and whether the keyboard is still on the text. */
+export type TypedLink = { from: number; query: string; focused: boolean };
+
 type Props = {
   /** The note's content, in the markdown the web's editor writes. */
   markdown: string;
@@ -51,6 +55,8 @@ type Props = {
   onOpenLink?: (link: TappedNoteLink) => void;
   /** Called with the formatting the cursor is in, whenever that changes. */
   onFormats?: (formats: NoteFormat[]) => void;
+  /** Called with the `[[` the cursor is in, or null in none, whenever that changes. */
+  onTypedLink?: (typed: TypedLink | null) => void;
   ref?: Ref<NoteEditorHandle>;
 };
 
@@ -65,7 +71,7 @@ const themeCss = (colors: Colors, linksOpen: boolean) => `
   .ProseMirror hr { border: 0; border-top: 1px solid ${colors.border}; }
 `;
 
-export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, ref }: Props) {
+export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, onTypedLink, ref }: Props) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const onEditRef = useRef(onEdit);
@@ -108,12 +114,31 @@ export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, 
     });
   }, [editor]);
 
+  const onTypedLinkRef = useRef(onTypedLink);
+  onTypedLinkRef.current = onTypedLink;
+  useEffect(() => {
+    let told = 'null';
+    return editor._subscribeToEditorStateUpdate((state) => {
+      const { isFocused, typedLink } = state as NoteEditorState;
+      const typed = typedLink ? { from: typedLink.from, query: typedLink.query, focused: isFocused } : null;
+      if (JSON.stringify(typed) === told) return;
+      told = JSON.stringify(typed);
+      onTypedLinkRef.current?.(typed);
+    });
+  }, [editor]);
+
   useImperativeHandle(
     ref,
     () => ({
       getMarkdown: () => editor.getMarkdown(),
       insertDictation: (text) => editor.insertDictation(text),
       insertNoteLink: (noteId, title) => editor.insertNoteLink(noteId, title),
+      linkTypedText: (noteId, title) => editor.linkTypedText(noteId, title),
+      startNoteLink: () => {
+        // Android opens the keyboard only for a focus asked for here.
+        editor.focus(null);
+        editor.startNoteLink();
+      },
       toggle: (format) => formats[format].toggle(editor),
       focus: () => editor.focus('start'),
       blur: () => editor.blur(),

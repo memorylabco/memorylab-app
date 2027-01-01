@@ -7,7 +7,7 @@ import { KeyboardDownIcon } from '@/components/icons';
 import { useLargeText } from '@/components/largeText';
 import type { NoteEditorHandle, NoteFormat } from '@/editor/NoteEditor';
 import { useColors } from '@/theme';
-import { DictateButton } from './parts';
+import { DictateButton, LinkPaths } from './parts';
 import type { Dictation } from './useDictation';
 
 // The web's tools, in its order, with its icons.
@@ -28,10 +28,11 @@ type Props = {
   editor: RefObject<NoteEditorHandle | null>;
   /** The formatting the cursor is in. */
   formats: NoteFormat[];
+  onLinkNote(): void;
   dictation: Dictation;
 };
 
-export function NoteToolbar({ editor, formats, dictation }: Props) {
+export function NoteToolbar({ editor, formats, onLinkNote, dictation }: Props) {
   const colors = useColors();
   const large = useLargeText();
   const { isKeyboardUp } = useKeyboard();
@@ -58,6 +59,9 @@ export function NoteToolbar({ editor, formats, dictation }: Props) {
             ))}
           </ToolButton>
         ))}
+        <ToolButton label="Link a note" disabled={formats.includes('codeBlock')} onPress={onLinkNote}>
+          <LinkPaths />
+        </ToolButton>
       </ScrollView>
       <DictateButton dictation={dictation} short={isKeyboardUp || large} />
       {isKeyboardUp && (
@@ -74,15 +78,18 @@ export function NoteToolbar({ editor, formats, dictation }: Props) {
   );
 }
 
-function ToolButton({ label, on, onPress, children }: { label: string; on: boolean; onPress(): void; children: ReactNode }) {
+type ToolButtonProps = { label: string; on?: boolean; disabled?: boolean; onPress(): void; children: ReactNode };
+
+function ToolButton({ label, on, disabled = false, onPress, children }: ToolButtonProps) {
   const colors = useColors();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected: on }}
+      accessibilityState={{ selected: on, disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={[styles.tool, on && { backgroundColor: colors.accentTint }]}
+      style={[styles.tool, disabled && styles.off, on && { backgroundColor: colors.accentTint }]}
     >
       <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={on ? colors.onAccentTint : colors.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
         {children}
@@ -107,6 +114,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  off: {
+    opacity: 0.4,
   },
   tools: {
     flex: 1,

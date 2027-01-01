@@ -1,3 +1,4 @@
+import { noteTitle } from '@memorylab/core';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -19,7 +20,6 @@ import { isOpenAgain, useScreenLocation, useSettingsOpen } from '../frame/screen
 import { useScreenTitle } from '../frame/screenTitle';
 import { shortcutKeyLabel } from '../frame/shortcuts';
 import { LinkPicker } from '../linkPicker/LinkPicker';
-import { noteTitle } from '../linkPicker/notes';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useTextOnScreen } from '../studyAi/onScreen';
 import { insertNoteLink } from '../suggestions/relatedNotes';

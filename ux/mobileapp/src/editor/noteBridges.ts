@@ -1,3 +1,4 @@
+import { typedLink, type LinkQuery } from '@memorylab/core';
 import type { Editor } from '@tiptap/core';
 import type {} from '@tiptap/extension-code-block';
 import type {} from '@tiptap/markdown';
@@ -90,35 +91,76 @@ export const openNoteLink = 'open-note-link';
 
 export type TappedNoteLink = { noteId: string; title: string };
 
-type NoteLinkMessage = { type: 'insert-note-link'; payload: { noteId: string; title: string } };
+type NoteLinkMessage =
+  | { type: 'insert-note-link'; payload: { noteId: string; title: string } }
+  | { type: 'link-typed-text'; payload: { noteId: string; title: string } }
+  | { type: 'start-note-link' };
 
-export type NoteLinkEditorInstance = { insertNoteLink: (noteId: string, title: string) => void };
+export type NoteLinkEditorInstance = {
+  /** Adds a link to another note at the end of the note. */
+  insertNoteLink: (noteId: string, title: string) => void;
+  /** Puts a link in place of the `[[` being typed and the text after it. */
+  linkTypedText: (noteId: string, title: string) => void;
+  /** Types `[[` at the cursor, before any selected text. */
+  startNoteLink: () => void;
+};
 
-/** Adds a link to another note at the end of the note, in the form the web's NoteLink reads. */
-export const NoteLinkBridge = new BridgeExtension<object, NoteLinkEditorInstance, NoteLinkMessage>({
+export type NoteLinkEditorState = { typedLink: LinkQuery | null };
+
+/** A link in the form the web's NoteLink reads. */
+const linkTo = ({ noteId, title }: { noteId: string; title: string }) => [
+  { type: 'text', text: '[[', marks: [{ type: 'noteLinkBracket', attrs: { side: 'open' } }] },
+  { type: 'text', text: title, marks: [{ type: 'noteLink', attrs: { noteId } }] },
+  { type: 'text', text: ']]', marks: [{ type: 'noteLinkBracket', attrs: { side: 'close' } }] },
+];
+
+function addLinkAtEnd(editor: Editor, link: ReturnType<typeof linkTo>) {
+  const { doc } = editor.state;
+  const last = doc.lastChild;
+  if (last?.type.name === 'paragraph') {
+    const spaced = last.textContent && !/\s$/.test(last.textContent) ? [{ type: 'text', text: ' ' }, ...link] : link;
+    editor.commands.insertContentAt(doc.content.size - 1, spaced);
+  } else {
+    editor.commands.insertContentAt(doc.content.size, { type: 'paragraph', content: link });
+  }
+}
+
+function startLink(editor: Editor) {
+  const { doc, selection } = editor.state;
+  const { from, to, $from } = selection;
+  const start = editor.chain().focus();
+  // In code, and after a [[ already typed, it would start nothing.
+  if (!$from.parent.type.spec.code && !typedLink(selection)) {
+    start.insertContentAt({ from, to }, { type: 'text', text: `[[${doc.textBetween(from, to, ' ')}` });
+  }
+  start.run();
+}
+
+export const NoteLinkBridge = new BridgeExtension<NoteLinkEditorState, NoteLinkEditorInstance, NoteLinkMessage>({
   forceName: 'noteLink',
   onBridgeMessage: (editor: Editor, message) => {
-    if (message.type !== 'insert-note-link') return false;
-    const { noteId, title } = message.payload;
-    const { doc } = editor.state;
-    const last = doc.lastChild;
-    const link = [
-      { type: 'text', text: '[[', marks: [{ type: 'noteLinkBracket', attrs: { side: 'open' } }] },
-      { type: 'text', text: title, marks: [{ type: 'noteLink', attrs: { noteId } }] },
-      { type: 'text', text: ']]', marks: [{ type: 'noteLinkBracket', attrs: { side: 'close' } }] },
-    ];
-    if (last?.type.name === 'paragraph') {
-      const spaced = last.textContent && !/\s$/.test(last.textContent) ? [{ type: 'text', text: ' ' }, ...link] : link;
-      editor.commands.insertContentAt(doc.content.size - 1, spaced);
-    } else {
-      editor.commands.insertContentAt(doc.content.size, { type: 'paragraph', content: link });
+    switch (message.type) {
+      case 'insert-note-link':
+        addLinkAtEnd(editor, linkTo(message.payload));
+        return true;
+      case 'link-typed-text': {
+        const typed = typedLink(editor.state.selection);
+        if (typed) editor.chain().focus().insertContentAt({ from: typed.from, to: typed.to }, linkTo(message.payload)).run();
+        return true;
+      }
+      case 'start-note-link':
+        startLink(editor);
+        return true;
+      default:
+        return false;
     }
-    return true;
   },
   extendEditorInstance: (sendBridgeMessage) => ({
-    insertNoteLink: (noteId: string, title: string) =>
-      sendBridgeMessage({ type: 'insert-note-link', payload: { noteId, title } }),
+    insertNoteLink: (noteId, title) => sendBridgeMessage({ type: 'insert-note-link', payload: { noteId, title } }),
+    linkTypedText: (noteId, title) => sendBridgeMessage({ type: 'link-typed-text', payload: { noteId, title } }),
+    startNoteLink: () => sendBridgeMessage({ type: 'start-note-link' }),
   }),
+  extendEditorState: (editor: Editor) => ({ typedLink: typedLink(editor.state.selection) }),
 });
 
 /**

@@ -1,11 +1,10 @@
-import { nothingSettled, type NoteRef, type NoteText } from '@memorylab/core';
+import { noteTitle, nothingSettled, type NoteRef, type NoteText } from '@memorylab/core';
 import type { Decided, RelatedNote } from '@memorylab/storage';
 import { useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
-import { noteTitle } from '../linkPicker/notes';
 import { deckChoices } from '../notes/details/choices';
 import type { PanelSuggestions } from '../notes/details/suggestions';
 import { useQuery, useStorage } from '../storage/StorageProvider';
