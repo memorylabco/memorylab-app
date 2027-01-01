@@ -1,5 +1,5 @@
 import { createStudyAgent, databaseStorage } from '@memorylab/agent';
-import { openDatabase, storePull, type Database } from '@memorylab/storage';
+import { getDocument, openDatabase, storePull, type Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
@@ -81,6 +81,27 @@ async function earlierConversations(title: string) {
   return within(await screen.findByLabelText('Earlier conversations'));
 }
 
+type Reply = { content: string; toolCalls: null };
+
+/** Study AI on the web, with a database of its own, whose model answers with what `answer` gives until it `fails`. */
+function theWeb(answer: () => Reply = () => ({ content: '', toolCalls: null })) {
+  const webDb = openDatabase(openDriver(`web-${Math.random()}.db`));
+  let stream = async () => answer();
+  return {
+    db: webDb,
+    agent: createStudyAgent({
+      storage: databaseStorage(webDb),
+      userId: () => user.id,
+      ai: { complete: async () => '', stream: () => stream() },
+      api: async () => new Response(null, { status: 404 }),
+    }),
+    pull: (thread: object) => storePull(webDb, user.id, [{ ...thread, serverEtag: '"1"' } as never], { token: 'save-1' }),
+    fails: () => {
+      stream = () => Promise.reject(new Error('The model failed'));
+    },
+  };
+}
+
 test('a first message that fails adds no conversation, and sent again it starts one', async () => {
   await openStudyAi();
   await failToSend('Add the word laconic');
@@ -127,16 +148,10 @@ test('a message changed before it is sent again takes the place of the one that 
   expect(toldByUser()).toEqual(['Add the word ubiquitous', 'Add the word terse']);
 
   const [{ id }] = db.select().from(content).all().filter((row) => row.contentType === 'thread');
-  const webDb = openDatabase(openDriver('the-web.db'));
-  const web = createStudyAgent({
-    storage: databaseStorage(webDb),
-    userId: () => user.id,
-    ai: { complete: async () => '', stream: async () => ({ content: '', toolCalls: null }) },
-    api: async () => new Response(null, { status: 404 }),
-  });
+  const web = theWeb();
   await waitFor(async () => {
-    storePull(webDb, user.id, [server.get(id) as never], { token: 'save-1' });
-    expect((await web.threadHistory(id)).map((message) => message.content)).toEqual([
+    web.pull(server.get(id)!);
+    expect((await web.agent.threadHistory(id)).map((message) => message.content)).toEqual([
       'Add the word ubiquitous',
       'Heard: Add the word ubiquitous',
       'Add the word terse',
@@ -221,21 +236,63 @@ test('a message sent in place of an answer leaves the question waiting when it f
   expect(await screen.findByText(/^Heard: .*Biology/)).toBeVisible();
 });
 
-test('an answer sent again after it fails is in the conversation once', async () => {
-  model(() => askUser('Which deck?'));
-  await openStudyAi();
-  await send('Move it');
-  await screen.findByText('Which deck?');
-  modelFails();
-  await fireEvent.changeText(screen.getByLabelText('Your answer'), 'Biology');
-  await press('Answer');
-  await screen.findByText(FAILED);
-  model();
+describe('an answer to a question, which failed once the conversation had it', () => {
+  async function failToAnswer() {
+    model(() => askUser('Which deck?'));
+    await openStudyAi();
+    await send('Move it');
+    await screen.findByText('Which deck?');
+    modelFails();
+    await fireEvent.changeText(screen.getByLabelText('Your answer'), 'Biology');
+    await press('Answer');
+    await screen.findByText(FAILED);
+  }
 
-  await sendField();
+  test.each([
+    ['', async () => {}],
+    [' once Study AI is opened again', async () => {
+      await press('Close');
+      await press('New note');
+      await screen.findByText('Move it');
+    }],
+    [' once the app is opened again', async () => {
+      await killApp(db);
+      await openStudyAi();
+      await screen.findByText('Move it');
+    }],
+    [' once its conversation is chosen again', async () => {
+      await fireEvent.press((await earlierConversations('Words')).getByRole('button'));
+      await screen.findByText('Move it');
+    }],
+  ])('is in the conversation once when sent again%s', async (_, before) => {
+    await failToAnswer();
+    await before();
+    model();
 
-  expect(await screen.findByText(/^Heard: .*Biology/)).toBeVisible();
-  expect(conversation().getByText('Which deck? Biology')).toBeVisible();
-  expect(conversation().getAllByText('Biology')).toHaveLength(1);
-  expect(toldByUser()).toHaveLength(2);
+    expect(field()).toHaveDisplayValue('Biology');
+    await sendField();
+
+    expect(await screen.findByText(/^Heard: .*Biology/)).toBeVisible();
+    expect(conversation().getByText('Which deck? Biology')).toBeVisible();
+    expect(conversation().getAllByText('Biology')).toHaveLength(1);
+    expect(toldByUser()).toHaveLength(2);
+  });
+
+  test('asks nothing when sent again once another device has gone on, and shows what it did', async () => {
+    await failToAnswer();
+    const [thread] = db.select().from(content).all().filter((row) => row.contentType === 'thread');
+    const web = theWeb(() => ({ content: 'Moved on the web.', toolCalls: null }));
+    web.pull(thread.document);
+    await web.agent.retry(thread.id);
+    web.fails();
+    await web.agent.sendMessage('And the next one?', thread.id).catch(() => {});
+    storePull(db, user.id, [{ ...getDocument(web.db, user.id, thread.id)!, serverEtag: '"2"' }], { token: 'save-2' });
+    model();
+
+    await sendField();
+
+    expect(await screen.findByText('And the next one?')).toBeVisible();
+    expect(screen.getByText('Moved on the web.')).toBeVisible();
+    expect(asked).toHaveLength(0);
+  });
 });
