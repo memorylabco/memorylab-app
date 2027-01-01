@@ -3,8 +3,8 @@ import { vi } from 'vitest';
 import { contentApiUrl } from '../../auth/config';
 import type { FakeFirebase } from '../../test/fakeFirebase';
 
-/** What the writing-assistant preset reads from its one user message. */
-export type WritingRequest = { context: string; selected: string; request: string };
+/** What the writing-assistant preset reads from its one user message, and for part of a sentence, its text with [gap] in its place. */
+export type WritingRequest = { context: string; selected: string; request: string; sentence?: string };
 
 const json = (status: number, body: unknown) => Response.json(body, { status });
 
@@ -17,8 +17,10 @@ const isWriting = (body: any) =>
 
 // The preset tells its modes apart by "Selected text:", and v1 writes the parts in this order.
 function partsOf(content: string): WritingRequest | null {
-  const match = /^Context:\n([\s\S]*)\n\nSelected text:\n([\s\S]*)\n\nRequest: ([\s\S]*)$/.exec(content);
-  return match ? { context: match[1]!, selected: match[2]!, request: match[3]! } : null;
+  const match = /^Context:\n([\s\S]*)\n\nSelected text:\n([\s\S]*)\n\nRequest: ([\s\S]*?)(\n\nThe selected text is part of a sentence[\s\S]*)?$/.exec(content);
+  if (!match) return null;
+  const sentence = match[4]?.split('\n').find((line) => line.includes('[gap]') && !line.endsWith(':'));
+  return { context: match[1]!, selected: match[2]!, request: match[3]!, ...(sentence && { sentence }) };
 }
 
 /**
