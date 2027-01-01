@@ -105,9 +105,10 @@ npm test --workspace=ux/website   # builds it first
 - **Give each issue its own worktree, branch and pull request.** Dispatch
   subagents with `isolation: "worktree"`, and keep the primary checkout on
   `main`.
-- **Merge only as the factory workflow's PM session,** once a fresh reviewer
-  has cleared the pull request's latest commit and its checks pass. Coders,
-  reviewers and subagents never merge.
+- **As a factory coder, merge your own pull request with the factory's merge
+  script,** once a fresh reviewer has cleared its latest commit. The PM session
+  merges only those with an apply step or that it wrote. No other session or
+  subagent merges.
 - **Never deploy, publish or delete cloud resources** without the owner's
   approval for that specific action.
 - **Say what you couldn't verify,** in your report or the pull request.
