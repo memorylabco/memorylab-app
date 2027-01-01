@@ -64,6 +64,24 @@ describe('a note the phone opens and saves after an edit elsewhere', () => {
   });
 });
 
+describe('a task that starts with a tag', () => {
+  test('opens with its box beside it, and is saved as it was', () => {
+    const note = opened('- [x] <b>Hi</b>\n- [ ] Next');
+
+    expect(note.state.doc.textBetween(0, note.state.doc.content.size, '\n')).toBe('[x] <b>Hi</b>\n[ ] Next');
+    expect(note.getMarkdown()).toBe('- [x] <b>Hi</b>\n- [ ] Next');
+  });
+});
+
+describe('a quote with a line that starts with a tag', () => {
+  test('keeps every line, and saves the same again', () => {
+    const note = opened('> One\n<b>two</b>\n> three\nfour');
+
+    expect(note.state.doc.textBetween(0, note.state.doc.content.size, '\n')).toBe('One\n<b>two</b>\nthree\nfour');
+    expect(saved(note.getMarkdown())).toBe(note.getMarkdown());
+  });
+});
+
 // Lists as v1, v2 and the phone saved them, with nested items two spaces in under any marker.
 const savedLists: { name: string; saved: string; shows: string[]; savesAs: string }[] = JSON.parse(
   fs.readFileSync(path.join(__dirname, '../../../core/fixtures/lists-saved-two-spaces-in/lists.json'), 'utf8'),

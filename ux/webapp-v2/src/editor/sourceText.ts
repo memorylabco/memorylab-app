@@ -3,6 +3,8 @@ import { Extension, Mark, Node, type MarkdownParseHelpers, type MarkdownToken } 
 import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
 
+import { ownParagraph } from './ownParagraph';
+
 // The note editor has no inline code or HTML, so a code span, a tag or an entity in a note is text, as v1 reads it.
 
 const TAG =
@@ -45,7 +47,7 @@ const HtmlBlockAsParagraph = Extension.create({
     tokenize: (src, _tokens, lexer) => {
       const [raw, text] = src.match(BLOCK) ?? [];
       if (raw === undefined || text === undefined || !TAG_START.test(text)) return undefined;
-      return { type: 'paragraph', raw, text, tokens: lexer.inlineTokens(text) };
+      return { type: ownParagraph, raw, text, tokens: lexer.inlineTokens(text) };
     },
   },
 });
