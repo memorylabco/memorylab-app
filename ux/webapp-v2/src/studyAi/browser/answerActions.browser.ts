@@ -158,32 +158,23 @@ test('a press aimed at Save flashcard saves it, though the app syncs before the 
   await expect(panel(tab.page).getByRole('group', { name: '1 change applied' })).toBeVisible();
 });
 
-test('a drafted flashcard is in view as soon as it comes', async ({ api, context, tabs }) => {
+test('a second press where Make a flashcard was saves no draft unseen', async ({ api, context, tabs }) => {
   api.accept(TOKEN);
   const ai = await fakeAiRoute(context, TOKEN);
-  let draft!: () => void;
-  await notePresets(context, new Promise((resolve) => (draft = resolve)));
+  await notePresets(context);
   const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
   await tab.holds();
   await cellBiology(tab);
   const answer = await longAnswer(tab, ai);
-  // How far the draft's end is below the panel's when it is added.
-  const below = tab.page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        const seen = new MutationObserver(() => {
-          const save = [...document.querySelectorAll('.study-ai button')].find((button) => button.textContent === 'Save flashcard');
-          if (!save) return;
-          seen.disconnect();
-          resolve(save.getBoundingClientRect().bottom - save.closest('.study-ai-body')!.getBoundingClientRect().bottom);
-        });
-        seen.observe(document.body, { childList: true, subtree: true });
-      }),
-  );
-  await answer.getByRole('button', { name: 'Make a flashcard' }).click();
-  await expect(panel(tab.page).getByText('Drafting a flashcard…')).toBeInViewport();
-  draft();
-  expect(await below).toBeLessThanOrEqual(0);
+  const { x, y, width, height } = (await answer.getByRole('button', { name: 'Make a flashcard' }).boundingBox())!;
+  await tab.page.mouse.click(x + width / 2, y + height / 2);
+  const save = panel(tab.page).getByRole('button', { name: 'Save flashcard' });
+  await expect(save).toBeEnabled();
+
+  await tab.page.mouse.click(x + width / 2, y + height / 2);
+
+  await expect(save).toBeEnabled();
+  expect((await tab.read('allNotes', 'alice')).filter((note) => note.flashcard)).toEqual([]);
 });
 
 test('a drafted flashcard leaves a reader who has scrolled up where they are', async ({ api, context, tabs }) => {
