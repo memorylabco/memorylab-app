@@ -439,3 +439,65 @@ describe('a note written in a tab with v1 still open', () => {
     expect(offered().map((box) => box.getAttribute('aria-label'))).toEqual(['Written since']);
   });
 });
+
+describe('a page v1 never sent', () => {
+  const text = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rome and Carthage' }] }] };
+  const addOffered = async (button: string) => {
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    await findApp();
+  };
+
+  test('is offered beside the notes, and once added is sent, with its topic, and opens', async () => {
+    const v2 = v2Browser();
+    const v1 = await v1Browser();
+    v1GuestSession('guest-1');
+    await v1.insert({ id: 'history', userId: 'guest-1', contentType: 'topic', title: 'History' });
+    await v1.insert({ id: 'wars', userId: 'guest-1', contentType: 'page', title: 'The Punic Wars', content: text, topicId: 'history' });
+    await v1.insert({ id: 'plain', userId: v2.ada, contentType: 'page', title: '', content: null, topicId: 'gone' });
+    await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: '' });
+    await v1.close();
+    openApp('/', v2.firebase, v2.storage);
+
+    await screen.findByRole('heading', { name: 'Notes and pages from the old Memory Lab' });
+    expect(screen.getByText(/This browser kept 1 note and 2 pages that never reached your account/)).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Notes and pages' })).getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))).toEqual(['Hola', 'The Punic Wars', 'Untitled page']);
+    expect(screen.getByRole('listitem', { name: 'The Punic Wars' })).toHaveTextContent(/Page$/);
+    await addOffered('Add 1 note and 2 pages');
+
+    const sending = new Map(documentsToPush(v2.db, v2.ada).map((doc) => [doc.id, doc]));
+    expect([...sending.keys()].sort()).toEqual(['history', 'hola', 'plain', 'wars']);
+    expect(sending.get('wars')).toMatchObject({ userId: v2.ada, contentType: 'page', title: 'The Punic Wars', content: text, topicId: 'history' });
+    expect(sending.get('plain')).toMatchObject({ topicId: null });
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'The Punic Wars' }));
+    expect(await screen.findByRole('textbox', { name: 'Page' })).toHaveTextContent('Rome and Carthage');
+  });
+
+  test('alone is offered by itself, and turned down is not added, and is deleted', async () => {
+    const v2 = v2Browser();
+    const v1 = await v1Browser();
+    await v1.insert({ id: 'wars', userId: v2.ada, contentType: 'page', title: 'The Punic Wars', content: text });
+    await v1.close();
+    openApp('/', v2.firebase, v2.storage);
+
+    await screen.findByRole('heading', { name: 'Pages from the old Memory Lab' });
+    expect(screen.getByRole('button', { name: 'Add 1 page' })).toBeInTheDocument();
+    await addOffered('Don’t add it');
+
+    expect(getDocument(v2.db, v2.ada, 'wars')).toBeUndefined();
+    await waitFor(async () => expect(await databaseNames()).toEqual([]));
+  });
+
+  test('is not offered where the account has it as late', async () => {
+    const v2 = v2Browser();
+    const page = serverCopy(v2.ada, 'wars', { contentType: 'page', title: 'The Punic Wars', content: text });
+    storePull(v2.db, v2.ada, [page], { token: 'ada' });
+    const v1 = await v1Browser();
+    await v1.sync(v2.ada, [page]);
+    await v1.close();
+
+    openApp('/', v2.firebase, v2.storage);
+
+    await findApp();
+    await waitFor(async () => expect(await databaseNames()).toEqual([]));
+  });
+});

@@ -252,6 +252,32 @@ test('leaves someone else’s notes when v1’s database fails to open just as t
   expect(await inIndexedDB()).toMatch(/hola.*bobs|bobs.*hola/s);
 });
 
+test.each<[string, string, string[], RegExp]>([
+  ['a guest’s page alone', '1 page is only in this browser', ['page'], /^The old Memory Lab left it here/],
+  ['a guest’s page and note', '1 note and 1 page are only in this browser', ['page', 'note'], /^The old Memory Lab left them here/],
+])('asks about %s', async (_, title, kinds, description) => {
+  const v2 = await gettingNotes(async (v1) => {
+    v1GuestSession('guest-1');
+    for (const contentType of kinds) await v1.insert({ id: contentType, userId: 'guest-1', contentType, title: `Written as a ${contentType}`, content: null });
+  });
+
+  await v2.signOut();
+
+  const question = await screen.findByRole('alertdialog', { name: title });
+  expect(question).toHaveAccessibleDescription(description);
+  await v2.user.click(within(question).getByRole('button', { name: /^Delete (it|them) and sign out$/ }));
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(await inIndexedDB()).not.toContain('Written as a');
+});
+
+test('asks about the account’s own pages, which may be in it already', async () => {
+  const v2 = await gettingNotes(async (v1, ada) => v1.insert({ id: 'wars', userId: ada, contentType: 'page', title: 'The Punic Wars', content: null }));
+
+  await v2.signOut();
+
+  expect(await screen.findByRole('alertdialog', { name: 'Some pages may be only in this browser' })).toBeInTheDocument();
+});
+
 test('leaves notes that can’t be read where they are, whoever’s they are, and signs out once the person chooses that', async () => {
   const v2 = await gettingNotes(async (v1) => {
     v1GuestSession('guest-1');
