@@ -51,6 +51,18 @@ for (const sidebar of ['showing', 'hidden'] as const) {
   });
 }
 
+test('a note is in the same place in the wider font Linux shows it in until its own has loaded', async ({ tabs }) => {
+  const page = await open(tabs, '/notes/n1');
+  await expect(page.getByRole('button', { name: 'Note options' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const top = await textTop(page);
+
+  // Verdana is as wide, where there is no DejaVu Sans.
+  await page.addStyleTag({ content: ":root { --font-body: 'DejaVu Sans', Verdana; }" });
+
+  expect(await textTop(page)).toBe(top);
+});
+
 test('every formatting button is in the toolbar or its menu beside Study AI, and in the toolbar without it', async ({ tabs }) => {
   const page = await open(tabs, '/notes/n1');
   await expect.poll(() => shown(page)).toEqual(all);
