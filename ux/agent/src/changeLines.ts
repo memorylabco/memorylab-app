@@ -15,8 +15,8 @@ const notes = (count: unknown, label: string) =>
 const removing = (count: number) => (count > 0 ? `, removing ${count} word${count === 1 ? '' : 's'}` : '');
 
 /** Whether a change leaves its note's title alone, as it does once the user has put the title back. */
-export const keepsTitle = (payload: Record<string, unknown>) =>
-  payload.title === undefined || (payload.title === (payload.noteTitle ?? '') && payload.renamedEarlier !== true);
+export const keepsTitle = ({ title, titleBefore, noteTitle }: Record<string, unknown>) =>
+  title === undefined || title === (titleBefore ?? noteTitle ?? '');
 
 const noteChanges = ({ payload = {}, before = {} }: OperationAction) =>
   [

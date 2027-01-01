@@ -522,6 +522,7 @@ describe('a turn that renames a note twice', () => {
     const { lines } = await card(changes, choices, () => void updateDocument(db, userId!, 'naps', { title: 'Siestas' }));
 
     expect(lines.at(-1)).toBe('Add #rest');
+    expect(JSON.parse(answers().at(-1)!)).toEqual({ title: 'Siestas', changed: ['tags'], deck: expect.any(String), tags: ['rest'] });
     expect(stored('naps')).toMatchObject({ title: 'Siestas', tags: ['rest'] });
   });
 

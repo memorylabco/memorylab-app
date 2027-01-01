@@ -1,4 +1,4 @@
-import { changesNothing } from './changeLines';
+import { changesNothing, keepsTitle } from './changeLines';
 import type { OperationAction, OperationPlan } from './types';
 
 /** A note's title and text as the user edits them in a proposed change. */
@@ -30,10 +30,26 @@ export function editedChange(action: OperationAction, draft: ChangeDraft | undef
   };
 }
 
+/**
+ * Follows a turn's changes in order, giving each new title the one it would replace, which an earlier change may have
+ * given the note if it is `applied`.
+ */
+export function followTitles() {
+  const titles = new Map<unknown, unknown>();
+  return (action: OperationAction, applied: boolean): OperationAction => {
+    if (action.type !== 'update_note' || !action.payload) return action;
+    const { id } = action.payload;
+    const payload = titles.has(id) ? { ...action.payload, titleBefore: titles.get(id) } : action.payload;
+    if (applied && !keepsTitle(payload)) titles.set(id, payload.title);
+    return { ...action, payload };
+  };
+}
+
 /** Each of a turn's changes as the user has edited it, and those of them that Apply would make. */
 export function chosenChanges(plans: OperationPlan[], ticked: (at: number) => boolean, drafts: Record<number, ChangeDraft>) {
+  const follow = followTitles();
   return plans.map((plan, at) => {
-    const actions = plan.actions.map((action) => editedChange(action, drafts[at]));
+    const actions = plan.actions.map((action) => follow(editedChange(action, drafts[at]), ticked(at)));
     return { actions, chosen: ticked(at) && !actions.every(changesNothing) ? actions : [] };
   });
 }

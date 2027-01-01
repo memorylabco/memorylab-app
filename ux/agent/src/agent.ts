@@ -4,6 +4,7 @@ import { Command, END, GraphInterrupt, START, StateGraph, type Interrupt } from 
 
 import type { AiMessage } from './ai';
 import { CUT_SHORT, isCutShort } from './answerLimit';
+import { followTitles } from './changeEdits';
 import { keepsTitle } from './changeLines';
 import type { AppliedBatch, AppliedTurn } from './changes';
 import { StorageCheckpointSaver } from './checkpointSaver';
@@ -343,6 +344,7 @@ export function createStudyAgent(
     const overrides: Record<string, Record<string, unknown>> = {};
     const plans = writes.map((call) => call.plan);
     const answered = new Map<number, OperationDecision>();
+    const follow = followTitles();
 
     for (const [index, call] of writes.entries()) {
       const { plan } = call;
@@ -366,8 +368,9 @@ export function createStudyAgent(
       } else if (type === 'update_note') {
         const edited = editsTo(plan, decision.approvedActions[0]?.payload ?? {});
         const [action] = plan.actions;
-        overrides[call.id] = edited;
-        finalPlan = { ...plan, actions: [{ ...action!, payload: { ...action!.payload, ...edited } }] };
+        const made = follow({ ...action!, payload: { ...action!.payload, ...edited } }, true);
+        overrides[call.id] = made.payload!.title !== undefined && keepsTitle(made.payload!) ? { ...edited, title: null } : edited;
+        finalPlan = { ...plan, actions: [made] };
       }
       results.push(
         new HumanMessage({
@@ -439,8 +442,8 @@ export function createStudyAgent(
         const reviewed = shown.get(call.id!);
         const edits = overrides[call.id!];
         const args = { ...(reviewed?.args ?? call.args), ...edits };
-        // The note can have been renamed since, which its old title would undo.
-        if (call.name === 'update_note' && reviewed && keepsTitle({ ...reviewed.plan.actions[0]?.payload, ...edits })) delete args.title;
+        // The title it was put back to would undo a rename made elsewhere since.
+        if (call.name === 'update_note' && args.title === null) delete args.title;
         const outdated = reviewed && (await editedSince(context, reviewed.plan));
         if (outdated) throw new Error(outdated);
         const result: unknown = await tool.run.invoke({ id: call.id, name: call.name, args, type: 'tool_call' }, config);
@@ -449,7 +452,7 @@ export function createStudyAgent(
           result instanceof ToolMessage
             ? result
             : new ToolMessage({ tool_call_id: call.id!, content: typeof result === 'string' ? result : JSON.stringify(result) });
-        const { tags: _tags, ...editedByUser } = edits ?? {};
+        const editedByUser = Object.fromEntries(Object.entries(edits ?? {}).filter(([field, value]) => field !== 'tags' && value !== null));
         const left = reviewed ? await leftOut(staged, call.name, call.args, reviewed.args) : {};
         const edited = Object.keys(editedByUser).length > 0;
         answered.set(
