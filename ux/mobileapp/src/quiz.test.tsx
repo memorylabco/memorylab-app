@@ -102,6 +102,22 @@ async function openDeck(id = 'cells') {
   jest.useRealTimers();
 }
 
+function createPage() {
+  const text = { type: 'text', text: 'The Krebs cycle runs in the matrix.' };
+  createDocument(db, {
+    id: 'week-3',
+    userId: user.id,
+    contentType: 'page',
+    title: 'Week 3',
+    content: { type: 'doc', content: [{ type: 'paragraph', content: [text] }] },
+  });
+}
+
+async function openPage() {
+  await renderRouter('./src/app', { initialUrl: '/page/week-3' });
+  jest.useRealTimers();
+}
+
 async function startQuiz(...questions: object[]) {
   if (questions.length) writes(...questions);
   await openDeck();
@@ -144,6 +160,21 @@ describe('starting a quiz', () => {
     expect(material.find((item: { id: string }) => item.id === 'mito').content).toContain('More cristae make more ATP.');
   });
 
+  test('Quiz me on a page asks about its text, and Done goes back to it', async () => {
+    createPage();
+    writes({ ...KREBS, sourceId: 'week-3', options: KREBS.options.map((each) => (each.correct ? { ...each, noteId: 'week-3' } : each)) });
+    await openPage();
+
+    await press('Quiz me');
+
+    expect(await screen.findByRole('header', { name: 'Week 3 · from the page' })).toBeVisible();
+    await choose('The matrix');
+    await press('See results');
+    await press('Done');
+    await waitFor(() => expect(screen).toHavePathname('/page/week-3'));
+    expect(quizAsks()[0].request.material).toMatchObject([{ id: 'week-3', content: 'The Krebs cycle runs in the matrix.' }]);
+  });
+
   test.each([
     '1',
     'null',
@@ -166,6 +197,18 @@ describe('starting a quiz', () => {
 
     expect(screen.getByRole('button', { name: 'Quiz me' })).toBeDisabled();
     expect(screen.getByText('Quiz me needs a connection.')).toBeVisible();
+  });
+
+  test('Quiz me and Study AI on a page are off while offline, and say why', async () => {
+    createPage();
+    await openPage();
+    expect(screen.getByRole('button', { name: 'Quiz me' })).toBeEnabled();
+
+    await act(async () => setOffline(true));
+
+    expect(screen.getByRole('button', { name: 'Quiz me' })).toBeDisabled();
+    expect(screen.getByText('Quiz me needs a connection.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Study AI needs a connection' })).toBeDisabled();
   });
 
   test('a deck with nothing written says there is nothing to quiz on', async () => {
