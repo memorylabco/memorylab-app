@@ -15,6 +15,7 @@ import { Text } from '@/components/Text';
 import { plural } from '@/decks/library';
 import { firstNoteText, greeting, longDate, readHome, weekFromMonday, type HardNote, type HomeDeck } from '@/home/home';
 import { LatestCaptureCard } from '@/home/LatestCaptureCard';
+import { ThisWeek, YourNotes } from '@/home/Progress';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
 import { useContent } from '@/storage/useContent';
 import { useNewNote } from '@/studyAi/newNote';
@@ -81,6 +82,7 @@ export default function HomeScreen() {
           onStart={() => router.navigate('/revise')}
         />
         <LatestCaptureCard />
+        <ThisWeek week={home.progress} />
         <View style={styles.section}>
           <View style={styles.sectionTop}>
             <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.ink }]}>
@@ -109,6 +111,7 @@ export default function HomeScreen() {
             <Text style={[styles.empty, { color: colors.secondary }]}>Your decks will show here.</Text>
           )}
         </View>
+        <YourNotes settled={home.settled} count={home.notes} />
         {home.hard.length > 0 && (
           <FoundHard
             hard={home.hard}

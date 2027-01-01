@@ -5,10 +5,15 @@ import {
   reviewsPerDay,
   reviewStreak,
   reviewWeek,
+  revisionWeek,
+  settledCounts,
   topicPaths,
+  weekdays,
   type ContentDocument,
   type ReviewRating,
+  type RevisionWeek,
   type SavedReview,
+  type SettledCounts,
   type WeekDay,
 } from '@memorylab/core';
 
@@ -19,7 +24,6 @@ const upNextLimit = 6;
 export const hardSessions = 3;
 const hardLimit = 5;
 const recentLimit = 5;
-const matureDays = 21;
 const shownDueDecks = 3;
 
 const dayMs = 86_400_000;
@@ -59,7 +63,6 @@ function topicTitles(topics: ContentDocument[]): Map<string, string> {
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const months = [
   'January',
   'February',
@@ -102,8 +105,6 @@ export type HomeSources = {
 export type DueSlice = { key: string; title: string; color?: string; due: number };
 export type StreakDay = WeekDay & { future: boolean; label: string };
 export type UpNextDeck = { id: string; title: string; color?: string; meta: string; due: number; when: string };
-export type Bar = { day: string; letter: string; count: number; today: boolean; future: boolean };
-export type Buckets = { new: number; learning: number; young: number; mature: number };
 export type RecentNote = { id: string; title: string; color?: string; deck: string; kinds: string; when: string };
 /** The local day the soonest of the notes not yet due come up, and how many do then. */
 export type NextDue = { count: number; when: string };
@@ -118,10 +119,10 @@ export type Home = {
   revisedToday: number;
   nextDue?: NextDue;
   streak: { days: number; reviewedToday: boolean; everReviewed: boolean; twoWeeks: StreakDay[] };
-  week: { range: string; captured: number; revised: number; bars: Bar[] };
+  week: RevisionWeek;
   upNext: UpNextDeck[];
   ungrouped: number;
-  buckets: Buckets;
+  settled: SettledCounts;
   noteCount: number;
   recent: RecentNote[];
   hard: HardNote[];
@@ -184,42 +185,6 @@ function upNext(sources: HomeSources, paths: Map<string, string>, notesByDeck: M
     .sort((a, b) => b.due - a.due || (a.soonest ?? 0) - (b.soonest ?? 0) || a.title.localeCompare(b.title))
     .slice(0, upNextLimit)
     .map(({ soonest: _soonest, ...deck }) => deck);
-}
-
-/** New: never revised. Learning: revised once or twice. Then Young or Mature by the local days to the next review. */
-function bucketOf(note: ContentDocument, now: Date): keyof Buckets {
-  const revisions = typeof note.reviewData?.repetitions === 'number' ? note.reviewData.repetitions : 0;
-  if (revisions < 1) return 'new';
-  if (revisions <= 2) return 'learning';
-  const next = nextReview(note);
-  return next && localDaysBetween(now, next) >= matureDays ? 'mature' : 'young';
-}
-
-function week(sources: HomeSources): Home['week'] {
-  const { now, reviews, notes } = sources;
-  const days = reviewWeek([], now);
-  const today = localDate(now);
-  const perDay = reviewsPerDay(reviews);
-  const bars = days.map((day, i) => ({
-    day: weekdays[(i + 1) % 7]!,
-    letter: weekdays[(i + 1) % 7]![0]!,
-    count: perDay.get(day.date) ?? 0,
-    today: day.today,
-    future: day.date > today,
-  }));
-  const first = days[0]!.date;
-  const last = days[6]!.date;
-  const captured = notes.filter((note) => {
-    if (typeof note.createdAt !== 'number') return false;
-    const date = localDate(new Date(note.createdAt));
-    return date >= first && date <= last;
-  }).length;
-  const [monday, sunday] = [dayFromDate(first), dayFromDate(last)];
-  const range =
-    monday.getMonth() === sunday.getMonth()
-      ? `${monday.getDate()}–${sunday.getDate()} ${short(months[sunday.getMonth()]!)}`
-      : `${monday.getDate()} ${short(months[monday.getMonth()]!)} – ${sunday.getDate()} ${short(months[sunday.getMonth()]!)}`;
-  return { range, captured, revised: bars.reduce((sum, bar) => sum + (bar.future ? 0 : bar.count), 0), bars };
 }
 
 function streak(sources: HomeSources): Home['streak'] {
@@ -303,9 +268,6 @@ export function readHome(sources: HomeSources): Home {
     return deck ? deckTitle(deck) : 'Not in a deck';
   };
 
-  const buckets: Buckets = { new: 0, learning: 0, young: 0, mature: 0 };
-  for (const note of notes) buckets[bucketOf(note, now)] += 1;
-
   const slices = dueSlices(dueToday, deckById);
   const noteById = new Map(notes.map((note) => [note.id, note]));
   const latest = latestRatings(reviews);
@@ -319,10 +281,10 @@ export function readHome(sources: HomeSources): Home {
     revisedToday: reviewsPerDay(reviews).get(localDate(now)) ?? 0,
     nextDue: nextDue(sources),
     streak: streak(sources),
-    week: week(sources),
+    week: revisionWeek(reviews, notes, now),
     upNext: upNext(sources, paths, notesByDeck),
     ungrouped: notes.filter((note) => typeof note.topicId !== 'string' || !anyDeck.has(note.topicId)).length,
-    buckets,
+    settled: settledCounts(notes, now),
     noteCount: notes.length,
     recent: [...notes]
       .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0) || a.id.localeCompare(b.id))

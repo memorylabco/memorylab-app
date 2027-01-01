@@ -1,5 +1,18 @@
-import { deckColor, hardReviews, reviewStreak, reviewWeek, type ReviewRating, type WeekDay } from '@memorylab/core';
-import { decks, noteCountsByDeck, reviewDates, reviews, topics, type Database } from '@memorylab/storage';
+import {
+  deckColor,
+  hardReviews,
+  reviewStreak,
+  reviewWeek,
+  revisionWeek,
+  settledCounts,
+  weekdays,
+  type ReviewRating,
+  type RevisionWeek,
+  type SavedReview,
+  type SettledCounts,
+  type WeekDay,
+} from '@memorylab/core';
+import { decks, noteCountsByDeck, noteProgress, reviewDates, reviews, topics, type Database } from '@memorylab/storage';
 import { topicPaths } from '@/decks/library';
 import { deckTitle, deckTitles, titleOf, ungrouped } from '@/notes/notes';
 import { dueDecks, notesToPractise } from '@/revise/revision';
@@ -13,7 +26,17 @@ export const firstNoteText = 'Memory Lab brings each note back for you to revise
 
 export type HomeDeck = { id: string; title: string; color?: string; notes: number; topic?: string; due: number };
 export type HardNote = { id: string; title: string; deck: string; rating: ReviewRating };
-export type Home = { notes: number; due: number; dueDecks: number; decks: HomeDeck[]; streak: number; week: WeekDay[]; hard: HardNote[] };
+export type Home = {
+  notes: number;
+  due: number;
+  dueDecks: number;
+  decks: HomeDeck[];
+  streak: number;
+  week: WeekDay[];
+  progress: RevisionWeek;
+  settled: SettledCounts;
+  hard: HardNote[];
+};
 
 // Due counts come from the Revise picker's own query, so Home never offers a different number.
 export function readHome(db: Database, userId: string, now: Date): Home {
@@ -33,6 +56,8 @@ export function readHome(db: Database, userId: string, now: Date): Home {
     }))
     .sort((a, b) => b.due - a.due || a.title.localeCompare(b.title));
   const reviewed = reviewDates(db, userId);
+  const rated = reviews(db, userId);
+  const progress = noteProgress(db, userId);
 
   return {
     notes: [...noteCounts.values()].reduce((sum, count) => sum + count, 0),
@@ -41,13 +66,15 @@ export function readHome(db: Database, userId: string, now: Date): Home {
     decks: rows.slice(0, shownDecks),
     streak: reviewStreak(reviewed, now),
     week: reviewWeek(reviewed, now),
-    hard: foundHard(db, userId),
+    progress: revisionWeek(rated, progress, now),
+    settled: settledCounts(progress, now),
+    hard: foundHard(db, userId, rated),
   };
 }
 
 /** The notes marked Hard or Forgot in the last few sessions, latest first. */
-function foundHard(db: Database, userId: string): HardNote[] {
-  const ratings = new Map(hardReviews(reviews(db, userId), hardSessions).map((review) => [review.noteId, review.rating]));
+function foundHard(db: Database, userId: string, rated: SavedReview[]): HardNote[] {
+  const ratings = new Map(hardReviews(rated, hardSessions).map((review) => [review.noteId, review.rating]));
   if (ratings.size === 0) return [];
   const titles = deckTitles(db, userId);
   return notesToPractise(db, userId, [...ratings.keys()])
@@ -61,8 +88,6 @@ export function greeting(now: Date) {
   if (hour < 18) return 'Good afternoon';
   return 'Good evening';
 }
-
-const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export const weekFromMonday = [...weekdays.slice(1), weekdays[0]];
 

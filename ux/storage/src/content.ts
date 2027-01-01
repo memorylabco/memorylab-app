@@ -16,6 +16,7 @@ import {
   type Checkpoint,
   type ContentDocument,
   type Exercise,
+  type NoteProgress,
   type ReviewRating,
   type SavedReview,
   type SchedulingSettings,
@@ -347,6 +348,20 @@ export function notesDueTodayByDeck(db: Database, userId: string, now: Date = ne
 /** Counts allNotes' notes by the deck each names, without reading them. */
 export function noteCountsByDeck(db: Database, userId: string): DeckCount[] {
   return countByDeck(db, userId, isNote);
+}
+
+/** What the progress sums need of allNotes' notes, without reading the rest of each. */
+export function noteProgress(db: Database, userId: string): NoteProgress[] {
+  return db
+    .select({
+      createdAt: sql<number>`json_extract(${content.document}, '$.createdAt')`,
+      repetitions: sql<unknown>`json_extract(${content.document}, '$.reviewData.repetitions')`,
+      nextReviewDate: content.nextReviewDate,
+    })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.deleted, false), ...isNote))
+    .all()
+    .map(({ createdAt, ...reviewData }) => ({ createdAt, reviewData }));
 }
 
 /** Counts each deck's notes, as allNotes lists them. */

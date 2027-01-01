@@ -58,6 +58,9 @@ export type Colors = {
   success: string;
   onSuccess: string;
   successTint: string;
+  chartNew: string;
+  chartLearning: string;
+  chartMature: string;
 };
 
 export const light: Colors = {
@@ -101,6 +104,9 @@ export const light: Colors = {
   success: '#2F6B3F',
   onSuccess: '#FFFFFF',
   successTint: '#E6F2E9',
+  chartNew: '#E4E0D9',
+  chartLearning: '#F3CF9C',
+  chartMature: '#1C1A17',
 };
 
 export const dark: Colors = {
@@ -144,6 +150,9 @@ export const dark: Colors = {
   success: '#6FBF86',
   onSuccess: '#10200F',
   successTint: '#1F3326',
+  chartNew: '#4A443D',
+  chartLearning: '#9A6A2C',
+  chartMature: '#F3EFEA',
 };
 
 export function useColors(): Colors {
