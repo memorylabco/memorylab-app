@@ -2,7 +2,7 @@ import { createStudyAgent, WRITE_TOOLS } from '@memorylab/agent';
 import { aiClient } from '@memorylab/agent/ai';
 import extensionThread from '@memorylab/agent/test/extensionThread.json';
 import { completionReply, fakeAiEndpoint, finishingReply, generatingReply, streamReply } from '@memorylab/agent/test/fakeAiEndpoint';
-import { createDocument, createNote, getDocument, storePull, updateDocument, type Database } from '@memorylab/storage';
+import { createDocument, createNote, getDocument, listedConnections, saveConnection, storePull, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -1301,6 +1301,24 @@ describe('changes it proposes', () => {
     expect(await card('Changes undone')).toBeInTheDocument();
     expect(getDocument(db, userId, 'sleep')).toMatchObject({ topicId: null });
     expect(getDocument(db, userId, 'naps')).toMatchObject({ title: 'Naps' });
+  });
+
+  it('brings a deleted note back with its connections on Undo, once the server has deleted them', async () => {
+    const { db, userId } = openApp('/', seedSleep);
+    const connected = saveConnection(db, userId, { fromNoteId: 'naps', toNoteId: 'sleep', relation: 'partOf', reason: 'A nap is light sleep.' });
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['delete_note', { id: 'naps' }]));
+    await ask(user, 'Delete my note on naps');
+    ai.reply(STREAM, streamReply({ content: 'Deleted.' }));
+    await user.click(within(await card('1 change to review')).getByRole('button', { name: 'Apply 1 change' }));
+    const applied = await card('1 change applied');
+    storePull(db, userId, [{ ...connected, _deleted: true, serverEtag: '"deleted"' }], { token: 'after' });
+
+    await user.click(within(applied).getByRole('button', { name: 'Undo' }));
+
+    expect(await card('Changes undone')).toBeInTheDocument();
+    expect(listedConnections(db, userId, 'naps')).toEqual([expect.objectContaining({ title: 'Sleep', reason: 'A nap is light sleep.' })]);
   });
 
   it('leaves an edit made since in place on Undo, and says so', async () => {

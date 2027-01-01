@@ -1,6 +1,6 @@
 import { createStudyAgent, databaseStorage } from '@memorylab/agent';
-import { createDocument, getDocument, openDatabase, storePull, updateDocument, type Database } from '@memorylab/storage';
-import { content } from '@memorylab/storage/schema';
+import { createDocument, getDocument, listedConnections, openDatabase, saveConnection, storePull, updateDocument, type Database } from '@memorylab/storage';
+import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
@@ -8,7 +8,8 @@ import { Platform } from 'react-native';
 import { openAppDatabase } from './storage/appDatabase';
 import { openDriver } from './storage/nodeDriver';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
-import { acceptIdToken, network, speech, user, type AgentRequest } from './test/fakes';
+import { acceptIdToken, contentServer, network, speech, user, type AgentRequest } from './test/fakes';
+import { syncNow } from './sync/useContentSync';
 import { act, configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -29,6 +30,7 @@ beforeEach(async () => {
   db = await openAppDatabase();
   db.run(sql`drop trigger if exists full_disk`);
   db.delete(content).run();
+  db.delete(syncCheckpoints).run();
   await signedIn();
   seed('deck', 'd-rest', 'Rest');
   seed('note', 'n-sleep', 'Sleep', { content: 'Sleep has four stages, and each night runs through them in turn.', tags: ['brain'] });
@@ -154,6 +156,28 @@ test('Undo takes back the whole turn, and says when it left a note edited since'
   expect(doc('n-sleep')).toMatchObject({ topicId: null });
   expect(doc('n-naps')).toMatchObject({ topicId: null, tags: ['rest', 'mine'] });
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+});
+
+test('Undo brings a deleted note back with its connections, after the server has deleted them', async () => {
+  const server = (network.server = contentServer());
+  const { id } = saveConnection(db, user.id, { fromNoteId: 'n-naps', toNoteId: 'n-sleep', relation: 'partOf', reason: 'A nap is light sleep.' });
+  model(['delete_note', { id: 'n-naps' }]);
+  await openStudyAi();
+  await waitFor(() => expect(server.get(id)).toBeDefined());
+  await send('Tidy up');
+  await card('1 change to review');
+  await press('Apply 1 change');
+  await card('1 change applied');
+  await waitFor(() => expect(server.get('n-naps')).toMatchObject({ _deleted: true }));
+  server.save({ id, _deleted: true });
+  syncNow();
+  await waitFor(() => expect(doc(id)).toBeUndefined());
+
+  await press('Undo');
+
+  await card('Changes undone');
+  expect(listedConnections(db, user.id, 'n-naps')).toEqual([expect.objectContaining({ title: 'Sleep', reason: 'A nap is light sleep.' })]);
+  await waitFor(() => expect(server.get(id)).toMatchObject({ _deleted: false, reason: 'A nap is light sleep.' }));
 });
 
 test('Undo is still there when the conversation is opened again', async () => {

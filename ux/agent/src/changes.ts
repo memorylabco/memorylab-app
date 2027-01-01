@@ -5,6 +5,7 @@ import {
   createDocument,
   createNote,
   deleteDocument,
+  keepNoteConnections,
   saveAgentCheckpoint,
   updateDocument,
   type Database,
@@ -106,11 +107,14 @@ function same(a: unknown, b: unknown): boolean {
   return [...keys].every((key) => same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
 
+const deletedBy = ({ before, after }: AppliedChange) => before !== null && before._deleted !== true && after._deleted === true;
+
 const fieldsOf = (...docs: object[]) => [...new Set(docs.flatMap((doc) => Object.keys(doc)))].filter(compared);
 
 /**
  * Puts back each field a batch changed that still holds the batch's value, and deletes each document it made that no one
- * has edited since. `kept` counts the documents left with a newer edit, from a sync or another tab.
+ * has edited since. A deleted note comes back with its connections. `kept` counts the documents left with a newer edit,
+ * from a sync or another tab.
  */
 export function undoStudyAiChanges(db: Database, userId: string, changes: AppliedChange[]): { kept: number } {
   let kept = 0;
@@ -135,5 +139,7 @@ export function undoStudyAiChanges(db: Database, userId: string, changes: Applie
     if (Object.keys(restore).length > 0) updateDocument(db, userId, id, restore);
     if (changedSince) kept++;
   }
+  // Last, as a connection comes back only once both its notes have.
+  for (const change of changes) if (deletedBy(change)) keepNoteConnections(db, userId, change.id);
   return { kept };
 }
