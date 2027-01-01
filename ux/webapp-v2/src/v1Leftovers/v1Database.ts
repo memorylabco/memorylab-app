@@ -46,6 +46,8 @@ const settled = <T>(request: IDBRequest<T>) =>
 async function storedDocuments(): Promise<Record<string, unknown>[]> {
   const db = await opened(contentDatabase);
   try {
+    // A tab that closed before deleting it can have left it empty.
+    if (!db.objectStoreNames.contains('docs')) return [];
     return await settled(db.transaction('docs').objectStore('docs').getAll());
   } finally {
     db.close();
