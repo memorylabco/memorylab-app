@@ -8,18 +8,20 @@ import {
 } from '@memorylab/core';
 import { and, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 
-import { getDocument, notesWithIds, putDocument, updateDocument } from './content';
+import { deleteDocument, getDocument, notesWithIds, putDocument, updateDocument } from './content';
 import type { Database } from './database';
 import { content } from './schema';
 
-function stored(db: Database, userId: string, ...conditions: SQL[]): SavedConnection[] {
+function read(db: Database, userId: string, deleted: boolean, ...conditions: SQL[]): SavedConnection[] {
   return db
     .select({ document: content.document })
     .from(content)
-    .where(and(eq(content.userId, userId), eq(content.contentType, connectionType), eq(content.deleted, false), ...conditions))
+    .where(and(eq(content.userId, userId), eq(content.contentType, connectionType), eq(content.deleted, deleted), ...conditions))
     .all()
     .map((row) => row.document as SavedConnection);
 }
+
+const stored = (db: Database, userId: string, ...conditions: SQL[]) => read(db, userId, false, ...conditions);
 
 /** Writes the connection between two notes, replacing the one the pair already has, even a removed one. */
 export function saveConnection(db: Database, userId: string, fields: ConnectionFields): SavedConnection {
@@ -42,10 +44,28 @@ export function connections(db: Database, userId: string): SavedConnection[] {
   return stored(db, userId);
 }
 
+function hasEnd(noteId: string): SQL {
+  const end = (field: string) => eq(sql`json_extract(${content.document}, ${`$.${field}`})`, noteId);
+  return or(end('fromNoteId'), end('toNoteId'))!;
+}
+
 /** The connections either end of which is the note, in every state. */
 export function noteConnections(db: Database, userId: string, noteId: string): SavedConnection[] {
-  const end = (field: string) => eq(sql`json_extract(${content.document}, ${`$.${field}`})`, noteId);
-  return stored(db, userId, or(end('fromNoteId'), end('toNoteId'))!);
+  return stored(db, userId, hasEnd(noteId));
+}
+
+/** Deletes the note's connections, in every state, as the server does once the note's deletion reaches it. */
+export function deleteNoteConnections(db: Database, userId: string, noteId: string): void {
+  for (const each of noteConnections(db, userId, noteId)) deleteDocument(db, userId, each.id);
+}
+
+/** Brings back the note's deleted connections, each as it was, but for those whose other note is deleted. */
+export function undeleteNoteConnections(db: Database, userId: string, noteId: string): void {
+  for (const each of read(db, userId, true, hasEnd(noteId))) {
+    if (getDocument(db, userId, each.fromNoteId) && getDocument(db, userId, each.toNoteId)) {
+      updateDocument(db, userId, each.id, { _deleted: false });
+    }
+  }
 }
 
 const titled = (note: ContentDocument) => (typeof note.title === 'string' && note.title.trim() ? note.title : 'Untitled note');
