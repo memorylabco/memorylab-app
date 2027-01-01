@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { cardRow, placeOf, type Place } from '@/components/cardRow';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { readingColumn } from '@/components/column';
 import { goBack } from '@/components/goBack';
 import { BackIcon, PencilIcon, SearchIcon, TrashIcon } from '@/components/icons';
 import { Notices } from '@/components/Notices';
@@ -63,9 +64,11 @@ export default function TagsScreen() {
       {problem && (
         // Outside the list, to be in view wherever that is scrolled to.
         <Notices>
-          <Text accessibilityRole="alert" style={[styles.problem, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-            {problem}
-          </Text>
+          <View style={readingColumn}>
+            <Text accessibilityRole="alert" style={[styles.problem, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+              {problem}
+            </Text>
+          </View>
         </Notices>
       )}
       <FlatList
@@ -210,6 +213,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   content: {
+    ...readingColumn,
     paddingHorizontal: 20,
     paddingTop: 6,
     paddingBottom: 24,

@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { readingColumn } from '@/components/column';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ArchiveIcon, CloseIcon, FolderIcon, TagIcon, TrashIcon } from '@/components/icons';
 import { barText } from '@/components/largeText';
@@ -292,6 +293,7 @@ export function PickDeck({ count, decksOnly, onPick, onCancel }: PickDeckProps) 
 
 const styles = StyleSheet.create({
   bar: {
+    ...readingColumn,
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 10,
     paddingHorizontal: 12,

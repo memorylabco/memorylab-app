@@ -12,6 +12,7 @@ import { plural } from '@/decks/library';
 import { Swatch } from '@/decks/ui';
 import { cardRow, placeOf, type Place } from '@/components/cardRow';
 import { Chip } from '@/components/Chip';
+import { readingColumn } from '@/components/column';
 import { goBack } from '@/components/goBack';
 import { SearchIcon, StudyAiIcon } from '@/components/icons';
 import { Highlighted, NoteRow } from '@/components/NoteRow';
@@ -271,6 +272,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   bar: {
+    ...readingColumn,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -303,6 +305,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   filters: {
+    ...readingColumn,
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
@@ -310,6 +313,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   content: {
+    ...readingColumn,
     paddingHorizontal: 20,
     paddingBottom: 24,
   },

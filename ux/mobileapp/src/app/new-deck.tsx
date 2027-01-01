@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { readingColumn } from '@/components/column';
 import { ChevronIcon, FolderIcon } from '@/components/icons';
 import { barText, stacked, useLargeText } from '@/components/largeText';
 import { largestScale, Text } from '@/components/Text';
@@ -163,6 +164,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   body: {
+    ...readingColumn,
     paddingHorizontal: 20,
     paddingVertical: 24,
     gap: 22,
