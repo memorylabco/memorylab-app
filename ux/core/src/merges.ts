@@ -1,5 +1,6 @@
 import { fillBlanks } from './cloze';
 import type { ContentDocument } from './contentDocument';
+import { replaceNoteLinks } from './noteLinks';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
@@ -40,7 +41,7 @@ function mergedTags(kept: ContentDocument, merged: MergedNote): string[] {
 }
 
 const unlinked = (content: string, id: string) =>
-  content.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, (link, target: string, shown: string) => (target === id ? shown : link));
+  replaceNoteLinks(content, (link, written) => (link.id === id ? link.title : written));
 
 const titleKey = (title: unknown) => text(title).normalize('NFC').toLocaleLowerCase().replace(/[\p{P}\p{Z}\s]/gu, '');
 

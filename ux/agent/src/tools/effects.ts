@@ -1,4 +1,4 @@
-import { fold, type ContentDocument } from '@memorylab/core';
+import { fold, NOTE_LINK, type ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from '../context';
 import { ownDocument } from '../context';
@@ -33,7 +33,8 @@ export function fieldsChanged(note: ContentDocument, change: NoteChange): Record
   };
 }
 
-const LINK = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
+// A link to a note, or to a title no note has yet.
+const LINK = new RegExp(`${NOTE_LINK.source}|\\[\\[([^[\\]|]+)\\]\\]`, 'g');
 
 /**
  * The text with each link to a note that isn't the user's made a link to no note, as the review shows it, and the
@@ -43,11 +44,12 @@ export async function linksChecked(context: AgentContext, content: string, befor
   const kept = new Set(before.match(LINK) ?? []);
   const missing = new Map<string, string>();
   const toNoNote: string[] = [];
-  for (const [link, target, text] of content.matchAll(LINK)) {
+  for (const [link, id, text, unwritten] of content.matchAll(LINK)) {
     if (kept.has(link) || missing.has(link)) continue;
-    if (text !== undefined && (await ownDocument(context, target!, 'note'))) continue;
-    missing.set(link, `[[${text ?? target}]]`);
-    toNoNote.push(text ?? target!);
+    if (id !== undefined && (await ownDocument(context, id, 'note'))) continue;
+    const title = (text ?? unwritten)!;
+    missing.set(link, `[[${title}]]`);
+    toNoNote.push(title);
   }
   return { content: content.replace(LINK, (link) => missing.get(link) ?? link), toNoNote: [...new Set(toNoNote)] };
 }

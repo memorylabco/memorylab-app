@@ -1,4 +1,4 @@
-import { noteTitle, nothingSettled, type NoteRef, type NoteText } from '@memorylab/core';
+import { linkedNotes, noteTitle, nothingSettled, type NoteRef, type NoteText } from '@memorylab/core';
 import type { Decided, RelatedNote } from '@memorylab/storage';
 import { useMemo, useRef, useState } from 'react';
 
@@ -10,7 +10,7 @@ import type { PanelSuggestions } from '../notes/details/suggestions';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useAiAllowed, useAskOnPause, type Left } from './askOnPause';
 import { suggestForCapture, type CaptureSuggestion } from './captureSuggest';
-import { linkedNotes, nearestNotes } from './relatedNotes';
+import { nearestNotes } from './relatedNotes';
 
 const mostRelated = 3;
 

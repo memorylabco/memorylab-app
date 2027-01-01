@@ -1,4 +1,4 @@
-import { connectionId, connectionType, mergedNote, type ContentDocument, type SavedConnection } from '@memorylab/core';
+import { connectionId, connectionType, mergedNote, replaceNoteLinks, type ContentDocument, type SavedConnection } from '@memorylab/core';
 import { and, eq } from 'drizzle-orm';
 
 import { noteConnections, saveConnection } from './connections';
@@ -59,11 +59,10 @@ function moveConnections(db: Database, userId: string, { connection, kept, merge
 
 // Not an edit, so writing another device did in the note before it wins, and keeps its link to the merged note.
 function pointLinks(db: Database, userId: string, from: string, to: string) {
-  const link = `[[${from}|`;
   for (const note of [...allNotes(db, userId), ...archivedNotes(db, userId)]) {
-    if (typeof note.content === 'string' && note.content.includes(link)) {
-      amendDocument(db, userId, note.id, { content: note.content.split(link).join(`[[${to}|`) });
-    }
+    if (typeof note.content !== 'string') continue;
+    const pointed = replaceNoteLinks(note.content, ({ id }, written) => (id === from ? `[[${to}${written.slice(2 + from.length)}` : written));
+    if (pointed !== note.content) amendDocument(db, userId, note.id, { content: pointed });
   }
 }
 

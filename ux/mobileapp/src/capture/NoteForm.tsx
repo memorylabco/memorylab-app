@@ -13,7 +13,7 @@ import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { NoteEditor, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
-import { fileNewNote, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText, type SettledFiling } from '@memorylab/core';
+import { fileNewNote, linkedNotes, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText, type SettledFiling } from '@memorylab/core';
 import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
 import { linkTarget } from '@/notes/linkTarget';
 import { appDatabase } from '@/storage/appDatabase';
@@ -45,7 +45,6 @@ import {
   type NoteField,
 } from './draft';
 import { LinkPicker, useTypedLink } from './LinkPicker';
-import { linkedNotes } from './linkSuggestions';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, LinkPaths, PillButton } from './parts';
 import { useAiGate, useAskOnPause, type Left } from './useAskOnPause';

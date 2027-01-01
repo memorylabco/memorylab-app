@@ -42,6 +42,13 @@ describe('what a quiz covers', () => {
     expect(titles(covered)).toEqual(['Krebs cycle', 'Mitochondria']);
   });
 
+  it('is a note with the notes linked from a table in it', () => {
+    const krebs = seedNote({ title: 'Krebs cycle' });
+    const noteId = seedNote({ title: 'Mitochondria', content: `| Stage |\n| --- |\n| [[${krebs}\\|Krebs cycle]] |` });
+
+    expect(titles(material({ kind: 'note', noteId }))).toEqual(['Krebs cycle', 'Mitochondria']);
+  });
+
   it('is a note as its editor shows it, not as last saved', () => {
     const noteId = seedNote({ title: 'Mitochondria', content: 'Saved.' });
 

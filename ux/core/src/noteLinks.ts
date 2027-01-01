@@ -4,7 +4,11 @@ export interface NoteRef {
   title: string;
 }
 
-const WIKI_LINK_RE = /\[\[([^\]|]+)\|([^\]]+)\]\]/g;
+/**
+ * A link to a note, its id and the text it shows. In a table its bar is written `\|`, as a bar on its own would end the
+ * cell. A `[[` that opens no link is passed over, so the link after it is still found.
+ */
+export const NOTE_LINK = /\[\[([^[\]|]+?)\\?\|((?:(?!\[\[)[^\]])+)\]\]/g;
 const PENDING_LINK_RE = /\[\[([^\]|]+)\]\]/g;
 
 /**
@@ -16,4 +20,15 @@ const PENDING_LINK_RE = /\[\[([^\]|]+)\]\]/g;
  * pairs with no pipe.
  */
 export const stripNoteLinks = (content: string): string =>
-  content.replace(WIKI_LINK_RE, '$2').replace(PENDING_LINK_RE, '$1');
+  content.replace(NOTE_LINK, '$2').replace(PENDING_LINK_RE, '$1');
+
+/** The notes the markdown links to, each once, in order, as its first link names it. */
+export function linkedNotes(content: string): NoteRef[] {
+  const seen = new Map<string, NoteRef>();
+  for (const [, id, title] of content.matchAll(NOTE_LINK)) if (!seen.has(id!)) seen.set(id!, { id: id!, title: title! });
+  return [...seen.values()];
+}
+
+/** The markdown with each link to a note replaced by what `replace` gives for it, told how the link is written. */
+export const replaceNoteLinks = (content: string, replace: (link: NoteRef, written: string) => string): string =>
+  content.replace(NOTE_LINK, (written, id: string, title: string) => replace({ id, title }, written));

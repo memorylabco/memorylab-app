@@ -1,18 +1,9 @@
-import type { NoteRef } from '@memorylab/core';
+import { linkedNotes, type NoteRef } from '@memorylab/core';
 import { findRelatedNotes, type RelatedNote } from '@memorylab/storage';
 import type { Editor } from '@tiptap/react';
 
 import type { AuthorisedFetch } from '../auth/authorisedFetch';
 import { wrapWithBrackets } from '../editor/noteLink';
-
-const NOTE_LINK = /\[\[([^\]|]+)\|([^\]]+)\]\]/g;
-
-/** The resolved links in a note's markdown, in order and without repeats. */
-export function linkedNotes(markdown: string): NoteRef[] {
-  const seen = new Map<string, NoteRef>();
-  for (const [, id, title] of markdown.matchAll(NOTE_LINK)) if (!seen.has(id!)) seen.set(id!, { id: id!, title: title! });
-  return [...seen.values()];
-}
 
 /** Asks the content API for the notes nearest in meaning to the note being written, but those it links to. */
 export function nearestNotes(

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { stripNoteLinks } from './noteLinks';
+import { linkedNotes, stripNoteLinks } from './noteLinks';
 
 describe('stripNoteLinks', () => {
     it('replaces a single note link with its display text', () => {
@@ -50,5 +50,27 @@ describe('stripNoteLinks', () => {
     it('replaces mixed resolved and pending links', () => {
         expect(stripNoteLinks('[[id1|Topic A]] links to [[Topic B]]'))
             .toBe('Topic A links to Topic B');
+    });
+});
+
+describe('linkedNotes', () => {
+    it('gives each note linked once, in order, from a table as from ordinary text', () => {
+        const content = 'See [[krebs|Krebs cycle]].\n\n| Stage | Before |\n| --- | --- |\n| [[atp\\|ATP yield]] | [[krebs\\|the cycle]] |';
+
+        expect(linkedNotes(content)).toEqual([
+            { id: 'krebs', title: 'Krebs cycle' },
+            { id: 'atp', title: 'ATP yield' },
+        ]);
+    });
+
+    it('gives a link that comes after brackets that open none', () => {
+        expect(linkedNotes('Type [[ to start a link. See [[krebs|Krebs cycle]] and [[[atp|ATP yield]].')).toEqual([
+            { id: 'krebs', title: 'Krebs cycle' },
+            { id: 'atp', title: 'ATP yield' },
+        ]);
+    });
+
+    it('leaves out a link to a note not written yet', () => {
+        expect(linkedNotes('See [[Krebs cycle]].')).toEqual([]);
     });
 });

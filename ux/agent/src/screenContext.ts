@@ -1,4 +1,4 @@
-import { pageContentText, pagePlainText, type ContentDocument } from '@memorylab/core';
+import { linkedNotes, pageContentText, pagePlainText, type ContentDocument } from '@memorylab/core';
 
 import type { MessageAttachment } from './types';
 
@@ -10,8 +10,6 @@ export type OpenDocument = { contentType: 'note' | 'deck' | 'page'; id: string }
 
 /** A note's or page's title and text as the screen shows them, with what isn't saved yet. */
 export type ShownText = { title: string; content: string };
-
-const LINK = /\[\[([^\]|]+)\|[^\]]+\]\]/g;
 
 const titled = (title: unknown, fallback: string) => (typeof title === 'string' && title.trim() ? title : fallback);
 
@@ -36,8 +34,8 @@ export async function readScreenContext(
   if (contentType === 'note') {
     const note = { ...doc, ...shown };
     const title = titled(note.title, 'Untitled note');
-    const ids = [...new Set([...text(note.content).matchAll(LINK)].map((match) => match[1]!))].filter((linked) => linked !== id);
-    const linked = (await Promise.all(ids.map(read))).filter((other): other is ContentDocument => other?.contentType === 'note');
+    const links = linkedNotes(text(note.content)).filter((link) => link.id !== id);
+    const linked = (await Promise.all(links.map((link) => read(link.id)))).filter((other): other is ContentDocument => other?.contentType === 'note');
     return {
       title,
       linked: linked.length,

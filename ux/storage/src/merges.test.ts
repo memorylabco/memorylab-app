@@ -239,6 +239,24 @@ test('merging points every link to the newer note at the older note, in archived
   expect(stored('unrelated')?.updatedAt).toBe(at(0).getTime());
 });
 
+test('merging points a link in a table to the newer note at the older note, and leaves it a link in a table', () => {
+  seedPair();
+  seedNote('reader', { content: '| See |\n| --- |\n| [[newer\\|the spacing effect]] |' });
+
+  mergeNotes(db, alice, offerId);
+
+  expect(stored('reader')?.content).toBe('| See |\n| --- |\n| [[older\\|the spacing effect]] |');
+});
+
+test('merging points a link to the newer note at the older note after brackets that open no link', () => {
+  seedPair();
+  seedNote('reader', { content: 'Type [[ to start a link.\n\nSee [[newer|Rome]].\n\n| Key | See |\n| --- | --- |\n| [[ | [[newer\\|Rome]] |' });
+
+  mergeNotes(db, alice, offerId);
+
+  expect(stored('reader')?.content).toBe('Type [[ to start a link.\n\nSee [[older|Rome]].\n\n| Key | See |\n| --- | --- |\n| [[ | [[older\\|Rome]] |');
+});
+
 test.each([
   ['the offer was declined', () => keepBothNotes(db, alice, offerId)],
   ['the older note is deleted', () => deleteDocument(db, alice, 'older')],
