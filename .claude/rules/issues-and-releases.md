@@ -13,4 +13,5 @@ description: "Filing, splitting or triaging an issue, or planning or cutting a r
   the version, such as `2.0.0`, and the phone's with a `mobile-` prefix, such
   as `mobile-1.0.0`.
 - **Put follow-ups in `Backlog`** unless the owner puts them in a release.
+- **Release the phone app by following `docs/mobile-releases.md`.**
 - **Write release notes in `docs/release-notes/<version>.md`.**
