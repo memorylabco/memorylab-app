@@ -396,11 +396,11 @@ const startsOtherBlock = (lines: string[], at: number) => {
   return !line || BLOCK_START.test(line) || NUMBER.test(line) || NUMBER_IN_BRACKET.test(line) || RULE.test(line.trimEnd()) || startsTable(line, lines[at + 1]);
 };
 
-/** How many of an item's lines are the text it opens with. */
-function openingLines(lines: string[]): number {
+/** How many of an item's lines are the text it opens with, where its marker is so wide. */
+function openingLines(lines: string[], width: number): number {
   if (!lines[0]?.trim() || startsOtherBlock(lines, 0)) return 0;
   // Four spaces further in, a line is more of the text, whatever it starts with.
-  const end = lines.findIndex((line, at) => at > 0 && startsOtherBlock(lines, at) && (!line.trim() || indentOf(line) < 4));
+  const end = lines.findIndex((line, at) => at > 0 && startsOtherBlock(lines, at) && (!line.trim() || indentOf(line) < width + 4));
   return end < 0 ? lines.length : end;
 }
 
@@ -426,7 +426,7 @@ export const numberedListTokenizer =
   (src, tokens, lexer) => {
     // TipTap leaves out the items before the first one that isn't indented.
     if (!/^\d+\.(?:\s|$)/.test(src)) return undefined;
-    const lines = listLines(src, (line, afterBlank) => (afterBlank && /^\S/.test(line) && !/^\d+\.(?:\s|$)/.test(line)) || NUMBER_IN_BRACKET.test(line));
+    const lines = listLines(src, (line, afterBlank) => /^\S/.test(line) && !/^\d+\.(?:\s|$)/.test(line) && (afterBlank || ENDS_ITEM.test(line)));
     // TipTap reads a number with nothing after it as text.
     const numbered = withNumbersAloneAsItems(lines);
     const list = tokenize(withTextIndented(numbered).join('\n'), tokens, readsNothing);
@@ -442,7 +442,7 @@ export const numberedListTokenizer =
       // A formula can have a line that starts as another block does.
       const formula = formulaParagraph(unindented.join('\n'));
       // A number with nothing after it is an item only where it was found to be one.
-      const textLines = formula ? 0 : openingLines([opening, ...withoutSharedIndent(numbered.slice(starts[index]! + 1, starts[index]! + own.length))]);
+      const textLines = formula ? 0 : openingLines([opening, ...numbered.slice(starts[index]! + 1, starts[index]! + own.length)], /^\d+\.\s/.exec(own[0]!)?.[0].length ?? 0);
       // TipTap takes two characters off each line under an item, whatever they are.
       const above = unindented.slice(0, textLines).join('\n').trim();
       const below = formula ? unindented : content.slice(textLines);
