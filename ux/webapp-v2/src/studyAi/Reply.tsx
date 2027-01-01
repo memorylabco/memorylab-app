@@ -1,18 +1,7 @@
+import { withoutWebLinks } from '@memorylab/agent/answerText';
 import { outsideCode, withoutBegun } from '@memorylab/core/formulas';
 
 import { Formatted } from '../revision/Formatted';
-
-/**
- * Study AI answers from the user's notes, so a web address in a reply is the model's own and is dropped: a markdown
- * link keeps only its text.
- */
-export function withoutWebLinks(markdown: string): string {
-  return markdown
-    .replace(/\[([^\]]*)\]\((?:https?:|www\.)[^)]*\)/gi, '$1')
-    .replace(/<(?:https?:\/\/|www\.)[^>]*>/gi, '')
-    .replace(/(?:https?:\/\/|www\.)[^\s)>\]|]+/gi, '')
-    .replace(/\[\[[^\]|]+\|([^\]]+)\]\]/g, '$1');
-}
 
 /**
  * A reply's markdown, with no web links in its prose. Code is shown as written. While it is still `writing`, a formula

@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./ai": "./src/ai.ts",
+    "./answerText": "./src/answerText.ts",
     "./asyncLocalStorage": "./src/asyncLocalStorageShim.ts",
     "./changeEdits": "./src/changeEdits.ts",
     "./changeLines": "./src/changeLines.ts",
