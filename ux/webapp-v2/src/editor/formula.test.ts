@@ -72,6 +72,20 @@ describe('a formula in a note', () => {
     await drawsAll(editor, ['p\n+ \\rho g h']);
   });
 
+  it('is drawn once pasted over several lines with formatting', async () => {
+    const editor = opened('');
+    editor.view.pasteHTML('<p>So</p><p>$$</p><p>p</p><p>+ \\rho g h</p><p>$$</p>', new Event('paste') as ClipboardEvent);
+
+    await drawsAll(editor, ['p\n+ \\rho g h']);
+  });
+
+  it('is drawn once pasted on one line with an address in it', async () => {
+    const editor = opened('');
+    editor.view.pasteText('$a.in = x$', new Event('paste') as ClipboardEvent);
+
+    await drawsAll(editor, ['a.in = x']);
+  });
+
   it.each([
     ['at the top of the note', '', []],
     ['below a paragraph', 'Hello there.\n\n', ['Hello there.']],

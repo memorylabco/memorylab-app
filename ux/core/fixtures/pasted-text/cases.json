@@ -295,11 +295,6 @@
     "saved": "\\$\\$  \n[x](https://example.com/wiki)  \n\\$\\$"
   },
   {
-    "name": "dollar signs with an empty block between them",
-    "html": "<div>$$</div><div>p</div><div><br></div><div>+ q</div><div>$$</div>",
-    "saved": "$$\n\np\n\n\\+ q\n\n$$"
-  },
-  {
     "name": "a formula in a block of code on a page",
     "html": "<p>So</p><pre><code>$$<br>p\n+ q<br>$$</code></pre>",
     "saved": "So\n\n```\n$$\np\n+ q\n$$\n```"

@@ -101,11 +101,15 @@ describe('text pasted in a note', () => {
     expect(other.getMarkdown()).toBe(`a\n\n${formula}\n\nb`);
   });
 
-  it('leaves dollar signs with a line between them that Word left blank as text', () => {
+  it.each([
+    ['an empty paragraph', '<p>$$</p><p>p</p><p><br></p><p>+ q</p><p>$$</p>', '$$\n\np\n\n\n\n+ q\n\n$$'],
+    ['a paragraph Word left blank', '<p>$$</p><p>p</p><p>&nbsp;</p><p>+ q</p><p>$$</p>', '$$\n\np\n\n\u00a0\n\n+ q\n\n$$'],
+    ['two line breaks', '<p>$$<br>p<br><br>+ q<br>$$</p>', '$$\np\n\n+ q\n$$'],
+  ])('leaves dollar signs with %s between them as text', (_, html, text) => {
     const note = opened('');
-    note.view.pasteHTML('<p>$$</p><p>p</p><p>&nbsp;</p><p>+ q</p><p>$$</p>', new Event('paste') as ClipboardEvent);
+    note.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
 
-    expect(note.state.doc.childCount).toBe(5);
+    expect(note.getText()).toBe(text);
   });
 
   it('leaves dollar signs written as text in a note as text when copied', () => {
