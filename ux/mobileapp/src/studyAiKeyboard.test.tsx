@@ -73,6 +73,21 @@ test('the last word iOS corrects as the keyboard goes doesn’t put the sent mes
   await finish();
 });
 
+test('the next message can be typed after one sent from a field that the list of conversations had replaced', async () => {
+  const finish = held({ tokens: ['Plants make sugar.'] });
+  await type('What is photosynthesis?');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Study AI' })).toBeEnabled());
+  await press('Study AI');
+  await screen.findByLabelText('Earlier conversations');
+  await press('Study AI');
+  await press('Send');
+
+  await type('And in the dark');
+
+  expect(field()).toHaveDisplayValue('And in the dark');
+  await finish();
+});
+
 test('a message put back after it fails can be changed, even if the phone never said the field was left', async () => {
   network.agent = undefined;
   await send('What is photosynthesis?');
