@@ -67,11 +67,11 @@ export default function SignInScreen() {
         <AuthButton label="Continue with email" icon={<MailIcon />} disabled={busy !== null} onPress={() => router.push('/email-sign-in')} />
         <Text style={styles.small}>
           By continuing you agree to the{' '}
-          <Link href="https://memorylab.co/terms-of-use" style={styles.link}>
+          <Link href="https://www.memorylab.co/terms-of-use" style={styles.link}>
             Terms
           </Link>{' '}
           and{' '}
-          <Link href="https://memorylab.co/privacy-policy" style={styles.link}>
+          <Link href="https://www.memorylab.co/privacy-policy" style={styles.link}>
             Privacy Policy
           </Link>
           .
