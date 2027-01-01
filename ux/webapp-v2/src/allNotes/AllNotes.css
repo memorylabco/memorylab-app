@@ -134,8 +134,6 @@
   flex-direction: column;
   gap: var(--space-20);
   margin-top: var(--space-8);
-  /* Keeps the actions' z-index under the popups. */
-  isolation: isolate;
 }
 
 .all-notes-actions {

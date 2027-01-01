@@ -186,6 +186,11 @@ body {
   background: var(--color-background);
 }
 
+/* Whatever opens over the app is drawn outside its root, so it's above every z-index in here. */
+#root {
+  isolation: isolate;
+}
+
 h1,
 h2,
 h3 {

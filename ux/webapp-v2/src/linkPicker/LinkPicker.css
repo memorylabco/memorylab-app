@@ -7,7 +7,6 @@
 }
 
 .link-picker {
-  z-index: 50;
   box-sizing: border-box;
   width: min(440px, calc(100vw - 32px));
   display: flex;

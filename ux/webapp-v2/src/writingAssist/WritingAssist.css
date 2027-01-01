@@ -5,7 +5,6 @@
 }
 
 .writing-assist {
-  z-index: 50;
   box-sizing: border-box;
   width: min(600px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
