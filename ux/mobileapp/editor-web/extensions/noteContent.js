@@ -9,7 +9,7 @@ import { Paragraph } from '@tiptap/extension-paragraph';
 import { Strike } from '@tiptap/extension-strike';
 import { Markdown } from '@tiptap/markdown';
 import { NoteLink, NoteLinkBracket } from './NoteLink';
-import { MarkupAsText } from './MarkupAsText';
+import { MarkupAsText, OWN_PARAGRAPH } from './MarkupAsText';
 import { EscapedCharacter } from './EscapedCharacter';
 import { DefinitionAsSource, ImageAsText, MarkdownSource } from './MarkdownSource';
 import { PastedText } from './PastedText';
@@ -58,7 +58,7 @@ function withCheckboxAsText(token) {
   const [, box] = (token.task && TASK_BOX.exec(token.raw ?? '')) || [];
   if (!box) return token;
   const text = { type: 'text', raw: box, text: box };
-  if (first?.type === 'paragraph') return { ...token, tokens: [{ ...first, tokens: [text, ...(first.tokens ?? [])] }, ...rest] };
+  if (first?.type === 'paragraph' || first?.type === OWN_PARAGRAPH) return { ...token, tokens: [{ ...first, tokens: [text, ...(first.tokens ?? [])] }, ...rest] };
   return { ...token, tokens: [{ type: 'paragraph', raw: box, tokens: [text] }, ...(first ? [first] : []), ...rest] };
 }
 

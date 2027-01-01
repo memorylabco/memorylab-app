@@ -49,8 +49,9 @@ const FencedCodeBlock = CodeBlock.extend({
 // the item opens with another block.
 function withCheckboxAsText(token: MarkdownToken): MarkdownToken {
   const [checkbox, next, ...rest] = token.tokens ?? [];
-  // Marked leaves the box in the text of a paragraph it didn't read itself, whether it adds it alone or in a paragraph.
-  if (token.task && next?.type === ownParagraph) return { ...token, tokens: [next, ...rest] };
+  // Marked adds the box, alone or in a paragraph, without taking it out of the text of a paragraph it didn't read itself.
+  const added = checkbox?.type === 'paragraph' && checkbox.tokens?.length === 1 ? checkbox.tokens[0] : checkbox;
+  if (added?.type === 'checkbox' && next?.type === ownParagraph && next.raw?.startsWith(added.raw ?? '')) return { ...token, tokens: [next, ...rest] };
   if (checkbox?.type !== 'checkbox') return token;
   const box: MarkdownToken = { type: 'text', raw: checkbox.raw, text: checkbox.raw };
   if (next && (next.type === 'text' || next.type === 'paragraph')) {

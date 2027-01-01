@@ -13,7 +13,7 @@ const BLOCK = /^ {0,3}([^\n]*(?:\n(?![ \t]*(?:\n|$))[^\n]*)*)/;
 
 // Marked adds some of the lines below a `paragraph` to it by writing over the text of the last one it read itself, which
 // for one read here is another paragraph.
-const OWN_PARAGRAPH = 'ownParagraph';
+export const OWN_PARAGRAPH = 'ownParagraph';
 
 const count = (tokens, pattern) => tokens.filter((t) => t.type === 'html' && pattern.test(t.raw)).length;
 const insideNoteLink = (tokens) => count(tokens, NOTE_LINK_OPEN) > count(tokens, SPAN_CLOSE);
