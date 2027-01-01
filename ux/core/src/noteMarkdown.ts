@@ -48,7 +48,7 @@ function escapeText(node: NoteNode, escaping: Escaping, atLineStart: boolean, co
 const isTextblock = (node: NoteNode) => node.type === 'paragraph' || node.type === 'heading';
 
 // What no formula is part of: a character the note escaped, a link's brackets, or anything but text.
-const NOT_TEXT = '\ufffc';
+export const NOT_TEXT = '\ufffc';
 
 /** Where the formulas are in a paragraph's content, each in text formatted alike throughout. */
 export function formulasInContent(content: NoteNode[] = []): FormulaPlace[] {

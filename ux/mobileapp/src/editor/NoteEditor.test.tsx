@@ -374,12 +374,21 @@ test.each([
   const { page, document } = await openNote(markdown);
   const { editor } = document.querySelector('.ProseMirror') as Element & { editor: Editor };
 
-  await act(async () => {
-    editor.commands.setTextSelection(caret);
-    editor.view.pasteText('$$\np\n+ q\n$$', new page.Event('paste') as ClipboardEvent);
-  });
+  const paste = new page.Event('paste') as ClipboardEvent;
+  const ways = [
+    () => editor.view.pasteText('$$\np\n+ q\n$$', paste),
+    () => editor.view.pasteHTML('<div>$$</div><div>p</div><div>+ q</div><div>$$</div>', paste),
+    () => editor.view.pasteHTML('$$<br>p<br>+ q<br>$$', paste),
+  ];
 
-  expect(editor.getMarkdown()).toBe(saved);
+  for (const pasteIt of ways) {
+    await act(async () => {
+      editor.chain().setContent(markdown, { contentType: 'markdown' }).setTextSelection(caret).run();
+      pasteIt();
+    });
+
+    expect(editor.getMarkdown()).toBe(saved);
+  }
 });
 
 test('keeps a table copied from a note a table, and a word of one a word', async () => {
