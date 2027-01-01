@@ -24,6 +24,17 @@ function ask(editor: Editor): string {
   return asked?.text ?? '';
 }
 
+/** The selected words, with a line for each paragraph, without the brackets of links. */
+function selectedText({ state: { doc, selection } }: Editor): string {
+  const { from, to } = selection;
+  let text = '';
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.isBlock || node.type.name === 'hardBreak') text += '\n';
+    if (node.isText && !node.marks.some(({ type }) => type.name === 'noteLinkBracket')) text += node.text!.slice(Math.max(0, from - pos), to - pos);
+  });
+  return text.replace(/\n+/g, '\n').trim();
+}
+
 /** Puts the rewrite in as one step for Undo, unless the text asked about has changed. */
 function use(editor: Editor, { answer, placement, shape }: Extract<RewriteMessage, { type: 'use-rewrite' }>['payload']): boolean {
   if (!asked || askedText(editor.state.doc, asked) !== asked.text) return false;
@@ -45,6 +56,9 @@ export const rewriteOnPage = new BridgeExtension<RewriteEditorState, object, Rew
     switch (message.type) {
       case 'ask-about-selection':
         answerWith(ask(editor));
+        return true;
+      case 'selected-text':
+        answerWith(selectedText(editor));
         return true;
       case 'rewrite-leaves-out': {
         const { answer, shape } = message.payload;

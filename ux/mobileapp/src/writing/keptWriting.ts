@@ -19,6 +19,9 @@ const draftPlaces = 'study-ai-draft/';
 export const draftPlace = (threadId: string, draftId: string) =>
   `${draftPlaces}${encodeURIComponent(threadId)}/${encodeURIComponent(draftId)}`;
 
+/** Where a note being made from an answer is kept, by the answer's place in its conversation. */
+export const answerNotePlace = (threadId: string, at: number) => draftPlace(threadId, `answer/${at}`);
+
 const answerPlaces = 'study-ai-answer/';
 const answersIn = (threadId: string) => `${answerPlaces}${encodeURIComponent(threadId)}/`;
 /** Where an answer to a question Study AI waits on is kept, or edits to the changes it waits on. */

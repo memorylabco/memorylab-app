@@ -197,6 +197,7 @@ type Rewrite = { answer: string; placement: Placement; shape: Shape };
 
 export type RewriteMessage =
   | { type: 'ask-about-selection'; payload: { messageId: string } }
+  | { type: 'selected-text'; payload: { messageId: string } }
   | { type: 'rewrite-leaves-out'; payload: Omit<Rewrite, 'placement'> & { messageId: string } }
   | { type: 'use-rewrite'; payload: Rewrite & { messageId: string } }
   | { type: 'undo-rewrite'; payload?: undefined };
@@ -204,6 +205,8 @@ export type RewriteMessage =
 export type RewriteEditorInstance = {
   /** The selected text, which the rewrite then replaces or goes below, or nothing where none is selected. */
   askAboutSelection: () => Promise<string>;
+  /** The words selected, and no more of a link or a table they are part of. What a rewrite replaces stays as it was. */
+  selectedText: () => Promise<string>;
   /** What a rewrite of the text asked about would leave out, as a sentence, or nothing. */
   rewriteLeavesOut: (answer: string, shape: Shape) => Promise<string>;
   /** Puts the rewrite in the note, or answers false where the text asked about has changed since. */
@@ -220,6 +223,7 @@ export const RewriteBridge = new BridgeExtension<object, RewriteEditorInstance, 
   forceName: 'rewrite',
   extendEditorInstance: (sendBridgeMessage, _webView, _state, _setState, _platform, context) => ({
     askAboutSelection: () => context!.rpc<string>({ type: 'ask-about-selection' }),
+    selectedText: () => context!.rpc<string>({ type: 'selected-text' }),
     rewriteLeavesOut: (answer, shape) => context!.rpc<string>({ type: 'rewrite-leaves-out', payload: { answer, shape } }),
     useRewrite: (answer, placement, shape) => context!.rpc<boolean>({ type: 'use-rewrite', payload: { answer, placement, shape } }),
     undoRewrite: () => sendBridgeMessage({ type: 'undo-rewrite' }),

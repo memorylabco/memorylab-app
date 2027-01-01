@@ -16,10 +16,12 @@ import { TextField } from '@/components/TextField';
 import { useAndroidBack } from '@/components/useAndroidBack';
 import { NoteEditor, shortestText, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
 import { fileNewNote, linkedNotes, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText } from '@memorylab/core';
+import { explainPassage } from '@memorylab/agent/explain';
 import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
 import { linkTarget } from '@/notes/linkTarget';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId, useWrite } from '@/storage/useContent';
+import { studyAiAsking } from '@/studyAi/askedInApp';
 import { useShownOnScreen } from '@/studyAi/onScreen';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
@@ -97,6 +99,10 @@ type Props = {
   inModal?: boolean;
   /** The note's id, once it has one. */
   noteId?: string;
+  /** Whether that note isn't saved yet, though closing discards only changes, as to what it was made from. */
+  isNew?: boolean;
+  /** Called once Autopilot has filed a note already saved, with its new deck, if any, and the tags added, though the form has closed. */
+  onFiled?(filed: NewNoteFiling['apply']): void;
   initial: NoteDraft;
   decks: DeckOption[];
   /** The user's tags, offered as they type one. */
@@ -125,6 +131,8 @@ export function NoteForm({
   discards,
   inModal = false,
   noteId,
+  isNew = false,
+  onFiled,
   initial,
   decks,
   knownTags,
@@ -208,6 +216,7 @@ export function NoteForm({
   const alsoWritten = cardWritten || dictation.heard.trim() !== '';
   const written = (discards === 'note' ? hasWriting(draft) : changed) || alsoWritten;
   const writing: FormWriting = {
+    ...(discards === 'note' && { newNoteId: noteId }),
     opened: opened.note,
     saved,
     draft,
@@ -218,7 +227,7 @@ export function NoteForm({
     clashes: opened.clashes,
     cardClashes,
   };
-  const editsNote = discards === 'changes' && noteId !== undefined;
+  const editsNote = discards === 'changes' && noteId !== undefined && !isNew;
   const changedElsewhere = changedFields(draft, saved).some((field) => opened.clashes.includes(field));
   const unsaved = useUnsavedWriting(place, written ? writing : null, {
     discards,
@@ -292,8 +301,9 @@ export function NoteForm({
     suggestForCapture(auth.authorizedFetch, { noteId, ...note, decks, tags: knownTags, suggestNewTags: true }, signal);
   const { answer: suggested, current, leave } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, suggest);
   const fileSaved = async (id: string, { note, reply }: Left<CaptureSuggestion>) => {
-    const filed = await (reply ?? suggest(note, new AbortController().signal));
-    write((db, userId) => fileLeftNote(db, userId, id, note, filed, { deckChosen, settled }));
+    const suggestion = await (reply ?? suggest(note, new AbortController().signal));
+    const filed = write((db, userId) => fileLeftNote(db, userId, id, note, suggestion, { deckChosen, settled }));
+    onFiled?.(filed);
   };
   const filing = suggested
     ? fileNewNote({
@@ -370,6 +380,20 @@ export function NoteForm({
     dictation.stop();
     editor.current?.blur();
     router.push({ pathname: '/note/[id]', params: { id: target.id } });
+  };
+
+  const explaining = useRef(false);
+  const explain = async () => {
+    if (explaining.current) return;
+    explaining.current = true;
+    const quote = await editor.current?.selectedText().catch(() => '');
+    explaining.current = false;
+    if (!quote) return;
+    dictation.stop();
+    editor.current?.blur();
+    Keyboard.dismiss();
+    const source = draft.title.trim() || 'Untitled note';
+    router.push(studyAiAsking(explainPassage({ quote, source }), noteId ? { contentType: 'note', id: noteId } : undefined));
   };
 
   const missing = (['flashcard', 'cloze'] as const).filter((kind) => !draft[kind]);
@@ -649,7 +673,15 @@ export function NoteForm({
             <LinkPicker link={link} editor={editor} noteId={noteId} note={draft} related={!gate.wasOffline} />
           )}
           <RewriteUndo ask={askAi} editor={editor} />
-          <NoteToolbar editor={editor} formats={formats} onLinkNote={link.start} askAi={askAi} dictation={dictation} />
+          <NoteToolbar
+            editor={editor}
+            formats={formats}
+            onLinkNote={link.start}
+            askAi={askAi}
+            // Study AI would open under a Modal.
+            onExplain={inModal ? undefined : () => void explain()}
+            dictation={dictation}
+          />
         </View>
 
         {card !== null && (
