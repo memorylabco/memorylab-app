@@ -129,26 +129,37 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles in tim
   const settling = drawn.slice(1).map((time, i) => time - drawn[i]!);
 
   const box = (await graph.boundingBox())!;
-  await graph.evaluate((canvas) =>
-    canvas.addEventListener('pointerdown', (event) => canvas.setAttribute('data-pressed', String((event as PointerEvent).pointerId)), { once: true }),
-  );
+  const pan = async () => {
+    await graph.evaluate((canvas) => {
+      canvas.removeAttribute('data-pressed');
+      canvas.addEventListener('pointerdown', (event) => canvas.setAttribute('data-pressed', String((event as PointerEvent).pointerId)), { once: true });
+    });
+    await tab.page.mouse.move(box.x + 40, box.y + 40);
+    await tab.page.mouse.down();
+    await expect(graph).toHaveAttribute('data-pressed');
+    const times = await eachFrame(graph, 'pan', Number(await graph.getAttribute('data-pressed')));
+    await tab.page.mouse.up();
+    return times;
+  };
+  const decks = tab.page.getByRole('list', { name: 'Decks in the graph' });
+  // So many notes open zoomed out to their decks, and zooming in shows the notes.
+  await expect(decks.getByRole('listitem')).toHaveCount(10);
   const still = await pixels(graph);
-  await tab.page.mouse.move(box.x + 40, box.y + 40);
-  await tab.page.mouse.down();
-  await expect(graph).toHaveAttribute('data-pressed');
-  const panned = await eachFrame(graph, 'pan', Number(await graph.getAttribute('data-pressed')));
-  await tab.page.mouse.up();
+  const panned = await pan();
   const moved = await pixels(graph);
   const zoomed = await eachFrame(graph, 'zoom');
   const scaled = await pixels(graph);
+  await expect(decks).toHaveCount(0);
+  const pannedNotes = await pan();
 
   const summary = (times: number[]) => `${times.length} frames, median ${median(times).toFixed(1)} ms, slowest ${Math.max(...times).toFixed(1)} ms`;
   test.info().annotations.push(
     { type: 'opened', description: `${opened} ms` },
     { type: 'settled', description: `${Math.round(settled)} ms after it was first drawn` },
     { type: 'settling', description: summary(settling) },
-    { type: 'panning', description: summary(panned) },
-    { type: 'zooming', description: summary(zoomed) },
+    { type: 'panning decks', description: summary(panned) },
+    { type: 'zooming in to the notes', description: summary(zoomed) },
+    { type: 'panning notes', description: summary(pannedNotes) },
   );
   expect(moved.hash).not.toBe(still.hash);
   expect(scaled.hash).not.toBe(moved.hash);
@@ -156,6 +167,7 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles in tim
   // Below ten frames a second, the graph no longer follows the hand.
   expect(median(panned)).toBeLessThan(100);
   expect(median(zoomed)).toBeLessThan(100);
+  expect(median(pannedNotes)).toBeLessThan(100);
   // GRAPH_BENCHMARK is for an idle M4 laptop. Other machines, and CI without a GPU, take up to five times as long.
   expect(settled).toBeLessThan(process.env.GRAPH_BENCHMARK ? 3_000 : 15_000);
 });
