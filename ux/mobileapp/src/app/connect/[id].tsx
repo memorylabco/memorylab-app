@@ -15,6 +15,7 @@ import {
 } from '@memorylab/storage';
 import { useAuth } from '@/auth/AuthProvider';
 import { useConnectivity } from '@/capture/useConnectivity';
+import { readingColumn } from '@/components/column';
 import { goBack } from '@/components/goBack';
 import { CloseIcon, SearchIcon } from '@/components/icons';
 import { barText, stacked, useLargeText } from '@/components/largeText';
@@ -207,6 +208,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   bar: {
+    ...readingColumn,
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 14,
@@ -227,6 +229,7 @@ const styles = StyleSheet.create({
     padding: 0,
   },
   content: {
+    ...readingColumn,
     paddingHorizontal: 20,
     paddingBottom: 24,
     gap: 20,

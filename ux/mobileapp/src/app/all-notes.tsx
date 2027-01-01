@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PillButton } from '@/capture/parts';
 import { placeOf } from '@/components/cardRow';
 import { Chip } from '@/components/Chip';
+import { readingColumn } from '@/components/column';
 import { goBack } from '@/components/goBack';
 import { BackIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/components/icons';
 import { NoteRow, type NoteRowData } from '@/components/NoteRow';
@@ -321,6 +322,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   content: {
+    ...readingColumn,
     paddingHorizontal: 20,
     paddingTop: 6,
     paddingBottom: 24,

@@ -5,6 +5,7 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { placeOf } from '@/components/cardRow';
+import { readingColumn } from '@/components/column';
 import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
 import { Text } from '@/components/Text';
@@ -68,6 +69,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   content: {
+    ...readingColumn,
     paddingHorizontal: 20,
     paddingTop: 6,
     paddingBottom: 24,

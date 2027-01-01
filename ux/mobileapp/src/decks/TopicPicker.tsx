@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { readingColumn } from '@/components/column';
 import { DashIcon, FolderIcon, PlusIcon, SearchIcon } from '@/components/icons';
 import { barText, stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
@@ -148,14 +149,16 @@ export function TopicPicker({ current, deck, onPick, onCancel }: Props) {
         </ScrollView>
 
         <View style={[styles.footer, { backgroundColor: colors.card, borderTopColor: colors.divider }]}>
-          <Button
-            label={confirm.label}
-            variant="accent"
-            disabled={confirm.disabled}
-            pinned
-            onPress={() => onPick(picked)}
-            style={styles.confirm}
-          />
+          <View style={styles.footerColumn}>
+            <Button
+              label={confirm.label}
+              variant="accent"
+              disabled={confirm.disabled}
+              pinned
+              onPress={() => onPick(picked)}
+              style={styles.confirm}
+            />
+          </View>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -188,6 +191,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   body: {
+    ...readingColumn,
     padding: 20,
     paddingTop: 16,
     gap: 14,
@@ -273,10 +277,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   footer: {
-    paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 12,
     borderTopWidth: 1,
+  },
+  footerColumn: {
+    ...readingColumn,
+    paddingHorizontal: 20,
   },
   confirm: {
     minHeight: 56,
