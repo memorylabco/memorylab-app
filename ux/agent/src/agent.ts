@@ -222,7 +222,7 @@ export function createStudyAgent(
     let { content, toolCalls } = await ask(messages);
     // Asked the same again, it would most likely write the same again. What it is told here isn't kept in the thread.
     if (!toolCalls?.length && !content.trim() && !drafted) {
-      ({ content, toolCalls } = await ask([...messages, { role: 'user', content: offered('update_note') ? TOO_LONG_CHANGE : TOO_LONG }]));
+      ({ content, toolCalls } = await ask([...messages, { role: 'user', content: tools.some((tool) => tool.name === 'update_note') ? TOO_LONG_CHANGE : TOO_LONG }]));
     }
     if (!toolCalls?.length) {
       // Kept, an empty reply would end the thread's turn. A turn's drafts show with its reply, even an empty one.
