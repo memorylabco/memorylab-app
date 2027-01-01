@@ -57,9 +57,10 @@ async function signInAndKeep(site: Site, dist: string) {
   const { origin, page, api } = site;
   api.server.save(note);
   await signInWithGoogle(site);
+  // WebKit can leave the worker installing for good when its page is left meanwhile.
+  await expectKept(page, dist);
   await page.goto(`${origin}/notes`);
   await expect(listed(page)).toBeVisible({ timeout: 15_000 });
-  await expectKept(page, dist);
 }
 
 test.describe('with the service worker on', () => {
