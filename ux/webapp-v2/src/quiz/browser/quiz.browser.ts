@@ -168,6 +168,7 @@ test('a question missed in a quiz is asked again from an answer about it, by the
   await again.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitem')).toHaveText(['Where does the Krebs cycle run?', 'Why does a muscle cell have more cristae than a skin cell?']);
+  await expect(page.getByRole('menuitem').first()).toBeFocused();
   await page.keyboard.press('Enter');
   const one = page.getByRole('dialog', { name: 'Cell Biology · one question' });
   await expect(one.getByText('Where does the Krebs cycle run?')).toBeVisible();
