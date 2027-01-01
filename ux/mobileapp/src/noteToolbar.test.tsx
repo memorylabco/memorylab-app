@@ -22,7 +22,7 @@ async function shownIn(width: number) {
   const row = screen.getByTestId('note-tools');
   await act(async () => void fireEvent(row, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } } }));
   const { gap } = StyleSheet.flatten(screen.getByTestId('note-tools').props.contentContainerStyle);
-  const names = ['Ask AI', 'Link a note', 'Bulleted list', 'Numbered list', 'Bold', 'Italic', 'Heading', 'Code'];
+  const names = ['Ask AI', 'Explain', 'Link a note', 'Bulleted list', 'Numbered list', 'Bold', 'Italic', 'Heading', 'Code'];
   const places = screen
     .getAllByRole('button')
     .map((button) => button.props.accessibilityLabel as string)
@@ -31,8 +31,8 @@ async function shownIn(width: number) {
   return new Map(places.map((name, at) => [name, Math.min(1, Math.max(0, (width - at * (44 + gap)) / 44))]));
 }
 
-// What Dictate and Hide keyboard leave the row on an iPhone 17, with the keyboard up and away, and on a narrower phone.
-test.each([252, 244, 225])('in a row %i points wide both list buttons show whole, and the last in sight is cut in half', async (width) => {
+// What Dictate and Hide keyboard leave the row on an iPhone 17, with the keyboard up and away.
+test.each([252, 244])('in a row %i points wide both list buttons show whole, and the last in sight is cut in half', async (width) => {
   const shown = await shownIn(width);
 
   expect(shown.get('Bulleted list')).toBe(1);
@@ -40,8 +40,21 @@ test.each([252, 244, 225])('in a row %i points wide both list buttons show whole
   expect([...shown.values()].filter((part) => part > 0 && part < 1)).toEqual([expect.closeTo(0.5)]);
 });
 
+test('on a narrower phone the numbered list is the button cut in half', async () => {
+  const shown = await shownIn(225);
+
+  expect(shown.get('Bulleted list')).toBe(1);
+  expect(shown.get('Numbered list')).toBeCloseTo(0.5);
+});
+
+test('a row too narrow for only the last button cuts one in half too', async () => {
+  const shown = await shownIn(400);
+
+  expect([...shown.values()].filter((part) => part > 0 && part < 1)).toEqual([expect.closeTo(0.5)]);
+});
+
 test('a row wide enough shows every button whole, at their usual spacing', async () => {
-  expect([...(await shownIn(500)).values()]).toEqual(Array(8).fill(1));
+  expect([...(await shownIn(500)).values()]).toEqual(Array(9).fill(1));
 
   expect(screen.getByTestId('note-tools').props.contentContainerStyle).toMatchObject({ gap: 4 });
 });

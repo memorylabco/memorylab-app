@@ -27,11 +27,10 @@ const tools: { format: NoteFormat; label: string; paths: string[] }[] = [
 
 const TOOL = 44;
 const GAP = 4;
-const COUNT = tools.length + 2;
 
 /** The space between the tools: where they don't all fit, what cuts the last in sight in half, which shows there are more. */
-function gapIn(width: number) {
-  if (width === 0 || COUNT * (TOOL + GAP) - GAP <= width) return GAP;
+function gapIn(width: number, count: number) {
+  if (width === 0 || count * (TOOL + GAP) - GAP <= width) return GAP;
   const beforeLast = width - TOOL / 2;
   return beforeLast / Math.max(1, Math.floor(beforeLast / TOOL)) - TOOL;
 }
@@ -68,7 +67,7 @@ export function NoteToolbar({ editor, formats, onLinkNote, askAi, onExplain, dic
         testID="note-tools"
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         style={styles.tools}
-        contentContainerStyle={{ gap: gapIn(width) }}
+        contentContainerStyle={{ gap: gapIn(width, tools.length + (onExplain ? 3 : 2)) }}
       >
         <ToolButton
           label="Ask AI"
