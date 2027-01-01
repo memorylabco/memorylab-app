@@ -98,17 +98,22 @@ test('a tag taken off one note on each of two devices is not made again on eithe
   expect(tagsGiven({ newTags: ['krebs cycle', 'atp'] }, other)).toEqual(['atp']);
 });
 
-test('a tag taken off one note on another device, and whose last note was then deleted there, can be made again', async () => {
+test.each([
+  { off: 'n1', deleted: 'n2', pages: 'one page', pullBatchSize: 100 },
+  { off: 'n2', deleted: 'n1', pages: 'one page', pullBatchSize: 100 },
+  { off: 'n1', deleted: 'n2', pages: 'separate pages', pullBatchSize: 1 },
+  { off: 'n2', deleted: 'n1', pages: 'separate pages', pullBatchSize: 1 },
+])('a tag taken off $off on another device, whose last note, $deleted, was then deleted there, can be made again when they arrive in $pages', async ({ off, deleted, pullBatchSize }) => {
   const other = device();
   note('n1', ['krebs cycle']);
   note('n2', ['krebs cycle']);
   await sync(db);
   await sync(other);
 
-  updateDocument(db, alice, 'n1', { tags: [] });
-  deleteDocument(db, alice, 'n2');
+  updateDocument(db, alice, off, { tags: [] });
+  deleteDocument(db, alice, deleted);
   await sync(db);
-  await sync(other);
+  await syncContent(other, alice, request, { pullBatchSize });
 
   expect(tagsGiven({ newTags: ['krebs cycle'] }, other)).toEqual(['krebs cycle']);
 });
