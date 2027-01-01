@@ -210,11 +210,11 @@ function useMaking(ai: StudyAi, online: boolean, onAdded: () => void) {
   const drafting = useRef<AbortController | null>(null);
   useEffect(() => () => drafting.current?.abort(), []);
 
-  // A note to check opens with the focus in its title. Scrolled further, its Save would come under a double click.
-  const added = making?.step === 'checking' && !making.draft.flashcard ? undefined : making?.step;
+  // A card to check isn't scrolled to: its Save would come under a second press of the button that asked for it.
+  const added = making?.step === 'drafting' || making?.step === 'failed' || (making?.step === 'checking' && making.unsaved);
   useLayoutEffect(() => {
     if (added) onAdded();
-  }, [added]);
+  }, [making?.step, added]);
 
   function draftFlashcard(title: string, answer: string, term?: string) {
     if (!user) return;
