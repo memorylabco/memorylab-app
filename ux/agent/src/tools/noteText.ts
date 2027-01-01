@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { NOTE_LINK, type ContentDocument } from '@memorylab/core';
 
 import { losesText, wordEdits, wordsIn, wordsMissing } from '../textEdits';
 
@@ -72,15 +72,27 @@ const WORD = /[\p{L}\p{N}]/u;
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 const joins = (a: string | undefined, b: string | undefined) => !!a && !!b && WORD.test(a) && WORD.test(b) && !UNSPACED.test(a) && !UNSPACED.test(b);
 
-// The part of a link the user doesn't see: its marks, and the note or web address it goes to.
-const HIDDEN = /(\[\[)([^[\]|]+?)\\?\|(?=[^\]]+\]\])|(\]\()([^)\s]+)[^)]*\)/g;
+const WEB_LINK_END = /\]\(([^)\s]+)[^)]*\)/g;
+
+/** The parts of links the user doesn't see: their marks, and the note or web address each goes to. */
+const hiddenIn = (content: string) => [
+  ...[...content.matchAll(NOTE_LINK)].map(({ 0: link, 1: id, 2: title, index }) => ({
+    start: index,
+    end: index + link.length - title!.length - ']]'.length,
+    address: index + 2,
+    addressEnd: index + 2 + id!.length,
+  })),
+  ...[...content.matchAll(WEB_LINK_END)].map(({ 0: end, 1: url, index }) => ({
+    start: index,
+    end: index + end.length,
+    address: index + 2,
+    addressEnd: index + 2 + url!.length,
+  })),
+];
 
 /** Where the words are in the text the user sees: as whole words, or failing that, within others. */
 function placesOf(content: string, words: string): number[] {
-  const hidden = [...content.matchAll(HIDDEN)].map((match) => {
-    const address = match.index + (match[1] ?? match[3])!.length;
-    return { start: match.index, end: match.index + match[0].length, address, addressEnd: address + (match[2] ?? match[4])!.length };
-  });
+  const hidden = hiddenIn(content);
   // Words that hold all of an address are meant to change it. Any less would break the link.
   const cutsOne = (from: number, to: number) =>
     hidden.some(({ start, end, address, addressEnd }) => from < end && to > start && !(from <= address && to >= addressEnd));

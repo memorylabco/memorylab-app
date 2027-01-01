@@ -1,3 +1,4 @@
+import { NOTE_LINK } from '@memorylab/core';
 import { codeIn } from '@memorylab/core/formulas';
 import { diffWordsWithSpace } from 'diff';
 
@@ -7,12 +8,10 @@ export type Edit = { kind: 'same' | 'removed' | 'added'; text: string };
 const MOST_CHANGED = 2000;
 const LEAST_KEPT = 0.6;
 
-const LINK = /\[\[([^\]|]+)\|([^\]]+)\]\]/g;
-
 /** Leaves the ids out of the note links in unchanged text, which starts at `from` in `whole`, but not out of code. */
 function withoutIds(text: string, from: number, whole: string): string {
   const code = codeIn(whole);
-  return text.replace(LINK, (link: string, _id: string, title: string, at: number) =>
+  return text.replace(NOTE_LINK, (link: string, _id: string, title: string, at: number) =>
     code.some(([start, end]) => from + at >= start && from + at < end) ? link : `[[${title}]]`,
   );
 }
