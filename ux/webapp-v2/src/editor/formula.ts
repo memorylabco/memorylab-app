@@ -1,8 +1,9 @@
 import { formulasInContent } from '@memorylab/core';
 import { formulaParagraph, formulaTokenizers, type FormulaPlace } from '@memorylab/core/formulas';
+import { pastedFormulas } from '@memorylab/core/pastedFormulas';
 import { Extension } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey, Selection, TextSelection, type EditorState } from '@tiptap/pm/state';
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState, type PluginSpec } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 
 import { ownParagraph } from './ownParagraph';
@@ -161,6 +162,8 @@ export const Formulas = Extension.create({
   parseMarkdown: (token, helpers) => helpers.createTextNode(token.raw ?? ''),
 
   addProseMirrorPlugins: () => [
+    // TipTap types no result that leaves the text to ProseMirror.
+    new Plugin(pastedFormulas as PluginSpec<unknown>),
     new Plugin<Shown>({
       key,
       state: {

@@ -11,6 +11,11 @@ const cases: { name: string; html: string; saved: string }[] = JSON.parse(
   readFileSync(resolve(__dirname, '../../../core/fixtures/pasted-text/cases.json'), 'utf8'),
 );
 
+// What a person copies as plain text, which v2 and the phone are both tested against.
+const plainCases: { name: string; text: string; saved: string }[] = JSON.parse(
+  readFileSync(resolve(__dirname, '../../../core/fixtures/pasted-text/plain.json'), 'utf8'),
+);
+
 const editors: Editor[] = [];
 
 afterEach(() => {
@@ -33,6 +38,65 @@ describe('pasted in a note', () => {
 
     expect(markdown).toBe(saved);
     expect(reopened.getText().trimEnd()).toBe(note.getText().trimEnd());
+  });
+});
+
+describe('pasted in a note as plain text', () => {
+  const opened = (markdown: string) => {
+    const editor = new Editor({ element: document.createElement('div'), extensions: noteExtensions(), content: markdown, contentType: 'markdown' });
+    editors.push(editor);
+    return editor;
+  };
+  const paste = (editor: Editor, text: string) => editor.view.pasteText(text, new Event('paste') as ClipboardEvent);
+  const formula = '$$\np\n+ q\n$$';
+
+  it.each(plainCases)('is saved meaning what it did: $name', ({ text, saved }) => {
+    const note = opened('');
+    paste(note, text);
+    const markdown = note.getMarkdown();
+
+    expect(markdown).toBe(saved);
+    expect(opened(markdown).getText().trimEnd()).toBe(note.getText().trimEnd());
+  });
+
+  it.each([
+    ['after a word', 'So', 3, `So\n\n${formula}`],
+    ['between words', 'So hence', 4, `So \n\n${formula}\n\nhence`],
+    ['after a heading', '# Energy', 7, `# Energy\n\n${formula}`],
+    ['in an item', '- a\n- b', 4, '- a\n\n  $$\n  p\n  + q\n  $$\n- b'],
+    ['in an empty item', '- a\n-', 7, '- a\n- $$\n  p\n  + q\n  $$'],
+    ['in a quote', '> a', 3, '> a\n>\n> $$\n> p\n> + q\n> $$'],
+    ['in bold text', '**ab**', 2, `**a**\n\n${formula}\n\n**b**`],
+    ['in a table', '| A | B |\n| --- | --- |\n| c | d |', 4, '| $$ p + q $$A | B |\n| --- | --- |\n| c | d |'],
+    ['in code', '```\na\n```', 2, '```\na$$\np\n+ q\n$$\n```'],
+  ])('keeps a formula whole %s', (_, markdown, caret, saved) => {
+    const note = opened(markdown);
+    note.commands.setTextSelection(caret);
+    paste(note, formula);
+
+    expect(note.getMarkdown()).toBe(saved);
+  });
+
+  it.each([
+    ['text', 'Test ', 'Test Other'],
+    ['a formula', formula, `${formula}\n\nOther`],
+  ])('leaves a link made in a formula elsewhere when %s is pasted', (_, text, above) => {
+    const note = opened('Other\n\n$$\nx\n$$');
+    note.chain().setTextSelection({ from: 11, to: 12 }).setLink({ href: 'https://example.com' }).setTextSelection(1).run();
+    const below = note.getMarkdown().slice('Other'.length);
+    paste(note, text);
+
+    expect(below).toContain('[x](https://example.com)');
+    expect(note.getMarkdown()).toBe(above + below);
+  });
+
+  it('leaves the caret after a formula, to type on from', () => {
+    const note = opened('- a\n- b');
+    note.commands.setTextSelection(4);
+    paste(note, formula);
+    note.view.dispatch(note.state.tr.insertText(' holds'));
+
+    expect(note.getMarkdown()).toBe('- a\n\n  $$\n  p\n  + q\n  $$ holds\n- b');
   });
 });
 

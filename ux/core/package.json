@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./formulas": "./src/formulas.ts",
+    "./pastedFormulas": "./src/pastedFormulas.ts",
     "./graphLayout": "./src/graphLayout.ts",
     "./rewrite": "./src/rewrite.ts"
   },
