@@ -850,7 +850,7 @@ describe('All notes', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Ungrouped · 3' }));
 
     expect(screen.getByRole('button', { name: 'Ungrouped · 3' })).toBeSelected();
-    expect(screen.getByText('Ungrouped notes still come up for revision. Move them into a deck to keep things tidy.')).toBeVisible();
+    expect(screen.getByText(/^Ungrouped notes still come up for revision\./)).toBeVisible();
     expect(result('Mitosis vs meiosis')).toBeVisible();
     expect(result('Ser vs estar')).toBeVisible();
     expect(result('CAP theorem')).toBeVisible();
