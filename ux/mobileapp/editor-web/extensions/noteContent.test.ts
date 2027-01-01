@@ -132,7 +132,7 @@ describe('a formula', () => {
     const markdown = 'See [[n1|Sums]]:\n$$\nx\n+ y\n$$';
     const note = opened(markdown);
 
-    expect(note.getHTML()).toContain('data-note-id="n1"');
+    expect(JSON.stringify(note.getJSON())).toContain('"noteId":"n1"');
     expect(note.getMarkdown()).toBe(markdown);
   });
 
