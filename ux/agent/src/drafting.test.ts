@@ -341,7 +341,7 @@ describe('a draft in the deck nearest its subject', () => {
     reply(STREAM, streamReply({ toolCalls: [call] }));
     reply(STREAM, streamReply({ content: 'Drafted it.' }));
     await agent.sendMessage('Add the word ubiquitous', threadId);
-    const [[draft]] = drafts(await agent.threadHistory(threadId)) as [[{ deckId: string | null }]];
+    const draft = drafts(await agent.threadHistory(threadId))[0]![0]!;
     return { deckId, draft, told: JSON.parse(answerTo(call.id)!) as { deck: string } };
   }
 

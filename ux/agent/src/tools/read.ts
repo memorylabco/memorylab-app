@@ -20,7 +20,11 @@ function preview(doc: ContentDocument): { content: string; cut?: string } {
 
 const includeContent = boolean('Include note content — set true when text is needed (e.g. quiz, summarisation)');
 
-export function readTools(context: AgentContext) {
+/**
+ * The tools that look through the user's content. With `topicsOnRequest`, get_decks gives each deck's topic only when
+ * asked: beside a deck such as "How Memory Works", the topic "Science" has the model file all of science there.
+ */
+export function readTools(context: AgentContext, { topicsOnRequest = false } = {}) {
   const { storage } = context;
   const user = () => context.userId() ?? '';
 
@@ -115,12 +119,18 @@ export function readTools(context: AgentContext) {
   );
 
   // Never one topic's decks alone: given those, the model takes a deck in another topic, or in none, as not there.
-  const getDecks = defineTool<Record<string, never>>(
+  const getDecks = defineTool<{ withTopics?: boolean }>(
     'get_decks',
-    "List every deck in the user's knowledge base, with the topic each is in. A deck can be in no topic. " +
-      "Use this to find a deck by name before filing or moving notes, or to see a topic's decks.",
-    { type: 'object', properties: {} },
-    async () => {
+    topicsOnRequest
+      ? "List every deck in the user's knowledge base. Use this to find a deck by name before filing or moving notes. " +
+          "Set withTopics to true only to see the topic each is in, as for a topic's decks. A deck can be in no topic."
+      : "List every deck in the user's knowledge base, with the topic each is in. A deck can be in no topic. " +
+          "Use this to find a deck by name before filing or moving notes, or to see a topic's decks.",
+    {
+      type: 'object',
+      properties: topicsOnRequest ? { withTopics: boolean('Whether to give the topic each deck is in (default false)') } : {},
+    },
+    async ({ withTopics = !topicsOnRequest }) => {
       const found = [...(await storage.read('decks', user())), ...(await storage.read('archivedDecks', user()))];
       if (!found.length) return 'No decks found.';
       const topics = new Map((await storage.read('topics', user())).map((topic) => [topic.id, topic.title]));
@@ -131,8 +141,7 @@ export function readTools(context: AgentContext) {
             id: doc.id,
             title: doc.title,
             description: doc.description ?? null,
-            topicId,
-            topic: topicId === null ? null : topics.get(topicId),
+            ...(withTopics ? { topicId, topic: topicId === null ? null : topics.get(topicId) } : {}),
             ...(doc.isArchived === true ? { archived: true } : {}),
           };
         }),

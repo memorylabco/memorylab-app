@@ -642,7 +642,7 @@ describe('what the model is told of a draft', () => {
   async function drafted(args: Record<string, unknown>) {
     const drafting = createStudyAgent(context, { drafting: true });
     const threadId = await startThread();
-    reply(STREAM, toolCall('draft_note', { ...note, flashcard: card, ...args }));
+    reply(STREAM, toolCall('draft_note', { ...note, flashcard: card, subject: 'Immunology', deckSubject: null, deckFits: typeof args.deckId === 'string', ...args }));
     reply(STREAM, streamReply({ content: 'Drafted.' }));
     await drafting.sendMessage('Add dendritic cells', threadId);
     const history = await drafting.threadHistory(threadId);

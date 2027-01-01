@@ -54,7 +54,7 @@ export function fakeServices({ port, apiKey, emailLinkUrl }: { port: number; api
       path,
       answered
         ? streamReply({ content: reply.split(/(?<= )/) })
-        : streamReply({ toolCalls: [{ id: 'call_1', name: 'draft_note', arguments: JSON.stringify(draft) }] }),
+        : streamReply({ toolCalls: [{ id: 'call_1', name: 'draft_note', arguments: JSON.stringify({ ...draft, subject: 'English vocabulary', deckSubject: null, deckFits: false }) }] }),
     );
   }
 
