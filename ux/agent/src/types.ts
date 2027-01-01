@@ -1,4 +1,4 @@
-import type { QuizRecord } from './quizRecord';
+import type { QuizRecord, StartedQuiz } from './quizRecord';
 
 export type MentionType = 'note' | 'deck' | 'page' | 'topic' | 'thread';
 
@@ -119,4 +119,6 @@ export type Message =
       unchanged?: boolean;
     }
   | { role: 'clarification-result'; content: string; question: string; answer: string }
+  /** A quiz opened in its own card. `finished` is true once the thread holds the result of a later one on the same. */
+  | ({ role: 'quiz-started'; content: string; finished?: true } & StartedQuiz)
   | { role: 'quiz-summary'; content: string; record: QuizRecord };

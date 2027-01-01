@@ -11,6 +11,9 @@ export type QuizScope =
   /** The notes the model picked in chat, by id or, failing that, by title. */
   | { kind: 'notes'; topic: string; notes: { id?: string; title: string }[]; total?: number };
 
+/** A quiz opened in its own card, as the thread that asked for it keeps it. */
+export type StartedQuiz = { title: string; scope: QuizScope };
+
 export type Outcome = 'right' | 'partly' | 'missed' | 'skipped';
 
 /** A finished quiz as its Study AI thread keeps it. Nothing else of it is stored. */
