@@ -381,6 +381,24 @@ describe("All notes' filters", () => {
   });
 });
 
+describe('the actions on a selection', () => {
+  it('can all be pressed as soon as a note is selected, however slow the next read is', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    app.note({ title: 'Mitochondria', tags: ['cells'] });
+    app.open('/notes');
+    await table();
+    const release = (['decks', 'topics', 'tags'] as const).map((name) => app.holdReads(name));
+
+    await select(user, 'Mitochondria');
+
+    for (const button of within(await toolbar()).getAllByRole('button')) expect(button).toBeEnabled();
+    await user.click(within(await toolbar()).getByRole('button', { name: 'Add tag' }));
+    expect(await screen.findByRole('combobox', { name: 'Tag' })).toHaveFocus();
+    for (const each of release) each();
+  });
+});
+
 describe('Add tag on a selection', () => {
   it('adds the tag to each selected note, skipping one that has it in any case', async () => {
     const user = userEvent.setup();
