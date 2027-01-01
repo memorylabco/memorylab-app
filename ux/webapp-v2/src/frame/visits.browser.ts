@@ -44,19 +44,31 @@ const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
 /** Scrolls to the link and returns how far down it is, in steps until its row is drawn, as only the rows near the window are. */
 async function scrollTo(page: Page, name: string | RegExp) {
   const link = page.getByRole('main').getByRole('link', { name });
+  await page.mouse.move(800, 500);
   await expect(async () => {
+    const next = await page.evaluate(() => Math.min(window.scrollY + 950, document.documentElement.scrollHeight - window.innerHeight - 1));
+    // Chromium can freeze a page that a script scrolls again and again.
+    await page.mouse.wheel(0, 1000);
+    await expect.poll(() => scrolled(page), { intervals: [20] }).toBeGreaterThanOrEqual(next);
+    // The rows there are drawn a frame later, and a slow browser would otherwise be scrolled past them first.
     await page.evaluate(async () => {
-      window.scrollBy(0, 500);
-      // The rows there are drawn a frame later, and a slow browser would otherwise be scrolled past them first.
       for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
     });
     expect(await link.count()).toBe(1);
   }).toPass({ timeout: 30_000, intervals: [0] });
   // The row can be drawn outside the window, and a click would scroll to it.
   await link.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(200);
+  await stopped(page);
   return { link, down: await scrolled(page) };
 }
+
+/** Waits for a smooth scroll to end. */
+const stopped = (page: Page) =>
+  expect(async () => {
+    const before = await scrolled(page);
+    await page.waitForTimeout(200);
+    expect(await scrolled(page)).toBe(before);
+  }).toPass({ timeout: 10_000, intervals: [0] });
 
 async function openAndGoBack(tab: AppTab, name: string | RegExp) {
   const { link, down } = await scrollTo(tab.page, name);
