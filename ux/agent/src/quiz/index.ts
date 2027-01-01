@@ -1,3 +1,4 @@
+export { missedQuestions, questionAgain, type MissedQuestion } from './again';
 export * from './answers';
 export { askedScope } from './askedScope';
 export { markAnswer, writeQuestions } from './questions';

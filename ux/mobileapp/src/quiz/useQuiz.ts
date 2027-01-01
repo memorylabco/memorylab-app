@@ -80,7 +80,7 @@ export function useQuiz(scope: QuizScope, material: QuizMaterial, threadId: stri
       },
       ...(threadId ? { threadId, after: runEnd(threadId) } : {}),
     });
-    thread.save(quizRecord({ id: randomUUID(), material, scope, mode, questions, answers })).catch((error) => {
+    thread.save(quizRecord({ id: randomUUID(), material, scope, mode, questions, answers, finishedAt: Date.now() })).catch((error) => {
       console.error('The quiz couldn’t be saved.', error);
       setSaveFailed(true);
     });

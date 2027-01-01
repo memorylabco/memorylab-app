@@ -112,6 +112,7 @@ export function quizRecord({
   mode,
   questions,
   answers,
+  finishedAt,
 }: {
   id: string;
   material: QuizMaterial;
@@ -119,12 +120,14 @@ export function quizRecord({
   mode: QuizMode;
   questions: QuizQuestion[];
   answers: QuizAnswer[];
+  finishedAt: number;
 }): QuizRecord {
   return {
     id,
     title: material.title,
     scope,
     mode,
+    finishedAt,
     questions: questions.map((question, i) => {
       const answer = answers[i]!;
       const response =
@@ -139,6 +142,13 @@ export function quizRecord({
         outcome: answer.outcome ?? 'skipped',
         ...(response && answer.outcome !== 'skipped' ? { response } : {}),
         answer: question.answer,
+        again: {
+          kind: question.kind,
+          topic: question.topic,
+          explanation: question.explanation,
+          options: question.options,
+          source: { id: question.source.id, kind: question.source.kind, title: question.source.title },
+        },
       };
     }),
   };
