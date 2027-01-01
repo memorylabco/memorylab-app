@@ -5,6 +5,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { accountsLeft, markBack } from '../account/left';
 import { writeDraft } from '../notes/drafts';
 import { closeApps, currentPath, openApp, reloadApp } from '../test/renderApp';
 import { settingsApp } from './test/settingsApp';
@@ -23,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   closeApps();
+  accountsLeft().forEach(markBack);
   localStorage.clear();
 });
 
@@ -179,7 +181,7 @@ describe('Settings opened from a screen', () => {
   ])('opens the %s behind it again from the sign-out warning, with the version left unsaved for it since', async (kind, path, title, page) => {
     const view = app.open(path);
     await screen.findByRole('textbox', { name: kind === 'page' ? 'Page title' : 'Title' });
-    const content = kind === 'page' ? '{"type":"doc","content":[]}' : 'Mine.';
+    const content = kind === 'page' ? '{"type":"doc","content":[{"type":"paragraph"}]}' : 'Mine.';
     writeDraft(app.userId, path.split('/')[2]!, {
       editor: 'closed',
       revision: 1,

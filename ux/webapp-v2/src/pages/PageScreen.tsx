@@ -25,7 +25,7 @@ import { ImagesLeftOut } from '../editor/imagesLeftOut';
 import { showDocument } from '../editor/noteMarkdown';
 import { drawAtOnce, DrawAtOnceLink } from '../frame/DrawAtOnceLink';
 import { useOnline } from '../frame/frameData';
-import { useScreenLocation } from '../frame/screenLocation';
+import { isOpenAgain, useScreenLocation } from '../frame/screenLocation';
 import { useScreenTitle } from '../frame/screenTitle';
 import { ArchivedNotice } from '../notes/ArchivedNotice';
 import { ConflictNotice } from '../notes/ConflictNotice';
@@ -79,15 +79,16 @@ type Session = { key: string; id: string; isNew: boolean; parentId: string | nul
 
 const begin = (pageId: string | undefined, parentId: string | null, locationKey: string): Session =>
   pageId
-    ? { key: pageId, id: pageId, isNew: false, parentId, locationKey }
+    ? { key: `${pageId} ${locationKey}`, id: pageId, isNew: false, parentId, locationKey }
     : { key: `new-${locationKey}`, id: crypto.randomUUID(), isNew: true, parentId, locationKey };
 
 // A new page keeps its editor when it moves to its own address, and each visit to New page starts another.
 function useSession(): Session {
   const { pageId, parentId = null } = useParams();
-  const { key: locationKey } = useScreenLocation();
+  const { key: locationKey, state } = useScreenLocation();
   const [session, setSession] = useState(() => begin(pageId, parentId, locationKey));
-  const current = pageId ? session.id === pageId : session.isNew && session.locationKey === locationKey;
+  const sameVisit = session.locationKey === locationKey;
+  const current = pageId ? session.id === pageId && (sameVisit || !isOpenAgain(state)) : session.isNew && sameVisit;
   if (current) return session;
   const next = begin(pageId, parentId, locationKey);
   setSession(next);

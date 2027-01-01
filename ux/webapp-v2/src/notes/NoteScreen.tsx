@@ -15,7 +15,7 @@ import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/n
 import { changeTable, insertTable } from '../editor/table';
 import type { TableCommand } from '../editor/tableTools';
 import { useOnline } from '../frame/frameData';
-import { useScreenLocation, useSettingsOpen } from '../frame/screenLocation';
+import { isOpenAgain, useScreenLocation, useSettingsOpen } from '../frame/screenLocation';
 import { useScreenTitle } from '../frame/screenTitle';
 import { shortcutKeyLabel } from '../frame/shortcuts';
 import { LinkPicker } from '../linkPicker/LinkPicker';
@@ -46,17 +46,18 @@ type Session = { key: string; id: string; isNew: boolean; locationKey: string; d
 
 const begin = (noteId: string | undefined, locationKey: string, deckId: string | null): Session =>
   noteId
-    ? { key: noteId, id: noteId, isNew: false, locationKey }
+    ? { key: `${noteId} ${locationKey}`, id: noteId, isNew: false, locationKey }
     : { key: `new-${locationKey}`, id: crypto.randomUUID(), isNew: true, locationKey, ...(deckId ? { deckId } : {}) };
 
 // A new note keeps its editor when it moves to its own address, and each visit to /notes/new starts another.
 function useSession(): Session {
   const { noteId } = useParams();
-  const { key: locationKey } = useScreenLocation();
+  const { key: locationKey, state } = useScreenLocation();
   const [search] = useSearchParams();
   const deckId = search.get('deck');
   const [session, setSession] = useState(() => begin(noteId, locationKey, deckId));
-  const current = noteId ? session.id === noteId : session.isNew && session.locationKey === locationKey;
+  const sameVisit = session.locationKey === locationKey;
+  const current = noteId ? session.id === noteId && (sameVisit || !isOpenAgain(state)) : session.isNew && sameVisit;
   if (current) return session;
   const next = begin(noteId, locationKey, deckId);
   setSession(next);

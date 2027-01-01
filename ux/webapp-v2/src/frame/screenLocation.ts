@@ -21,3 +21,8 @@ export function useScreenLocation(): Location {
   const location = useLocation();
   return { ...location, ...screenBeneath(location) };
 }
+
+/** The state of a visit that opens a note or page again even where it's on show, so it takes up what is unsaved of it. */
+export const openAgain = { openAgain: true };
+
+export const isOpenAgain = (state: unknown) => (state as Partial<typeof openAgain> | null)?.openAgain === true;

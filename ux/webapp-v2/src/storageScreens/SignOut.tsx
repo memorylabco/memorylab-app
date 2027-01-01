@@ -8,6 +8,7 @@ import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
 import { useToast } from '../components/Toast';
 import { useOnline } from '../frame/frameData';
+import { openAgain } from '../frame/screenLocation';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { discardV1Left, v1LeftBeforeOffer, type V1Left } from '../v1Leftovers/beforeOffer';
 import './StorageScreens.css';
@@ -239,7 +240,7 @@ function NotSaved({
             Sign out anyway
           </Button>
           {only && (
-            <Button size="lg" variant="accent" disabled={busy} onClick={() => navigate(only.path)}>
+            <Button size="lg" variant="accent" disabled={busy} onClick={() => navigate(only.path, { state: openAgain })}>
               {only.path.startsWith('/pages/') ? 'Go to the page' : 'Go to the note'}
             </Button>
           )}
@@ -254,7 +255,7 @@ function NotSaved({
             ) : work.elsewhere ? (
               <strong>{work.title}</strong>
             ) : (
-              <Link to={work.path}>{work.title}</Link>
+              <Link to={work.path} state={openAgain}>{work.title}</Link>
             )}
             <span>
               {kinds[work.kind](work.count)}
