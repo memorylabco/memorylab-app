@@ -116,6 +116,7 @@ describe.each([
     const form = await keyboardUp(700);
     await caretAt(6 * line);
     await tapEditor();
+    await typeAtCursor('a');
 
     await form.resize(330);
 

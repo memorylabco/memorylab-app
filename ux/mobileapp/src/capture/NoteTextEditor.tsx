@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { useAndroidBack } from '@/components/useAndroidBack';
-import { NoteEditor, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
+import { NoteEditor, shortestText, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
@@ -16,6 +16,7 @@ import { LinkPicker, useTypedLink } from './LinkPicker';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
 import { TitleField } from './TitleField';
+import { useCaretInView } from './useCaretInView';
 import { useDictation } from './useDictation';
 
 type Fields = { title: string; content: string };
@@ -41,6 +42,7 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
   const colors = useColors();
   const editor = useRef<NoteEditorHandle>(null);
   const [formats, setFormats] = useState<NoteFormat[]>([]);
+  const view = useCaretInView();
   const link = useTypedLink(editor);
   const askAi = useAskAi(editor);
   const left = useWritingLeft<FormWriting>(place);
@@ -109,7 +111,7 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
       </View>
       <ScrollView
         testID="note-form"
-        {...link.form}
+        {...view.form}
         style={styles.scroll}
         contentContainerStyle={styles.body}
         alwaysBounceVertical={false}
@@ -124,16 +126,19 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
           </Text>
         )}
         <TitleField value={title} onChangeText={setTitle} onNext={() => editor.current?.focus()} />
-        <View testID="note-text" onLayout={link.onEditorLayout} style={styles.editor}>
+        <View testID="note-text" onLayout={view.onEditorLayout} style={styles.editor}>
           <NoteEditor
             ref={editor}
             markdown={opened.content}
             onChange={setContent}
             onEdit={() => (edited.current = true)}
             onFormats={setFormats}
+            onCaret={view.onCaret}
             onTypedLink={link.onTypedLink}
             onRewriteState={askAi.onRewriteState}
           />
+          {/* The rest of the screen, as the text is only as tall as its words. */}
+          <Pressable accessible={false} onPress={() => editor.current?.focus('end')} style={styles.below} />
         </View>
       </ScrollView>
       <DictationBar dictation={dictation} />
@@ -179,6 +184,9 @@ const styles = StyleSheet.create({
   },
   editor: {
     flexGrow: 1,
-    minHeight: 160,
+    minHeight: shortestText,
+  },
+  below: {
+    flexGrow: 1,
   },
 });
