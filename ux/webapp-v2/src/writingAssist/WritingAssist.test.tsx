@@ -135,6 +135,21 @@ async function selectAcross(body: HTMLElement, first: string, last: string) {
   return user;
 }
 
+/** Selects the cells from one holding `first` to one holding `last`, as dragging over them does. */
+async function selectCells(body: HTMLElement, first: string, last: string) {
+  const user = userEvent.setup();
+  await user.click(body);
+  const { editor } = body as HTMLElement & { editor: Editor };
+  const { CellSelection } = await import('@tiptap/pm/tables');
+  const cell = (text: string) => {
+    let at = -1;
+    editor.state.doc.descendants((node, pos) => void (/^table(Header|Cell)$/.test(node.type.name) && node.textContent === text && (at = pos)));
+    return at;
+  };
+  act(() => editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cell(first), cell(last)))));
+  return user;
+}
+
 const pressAsk = (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Control>}j{/Control}');
 
 async function askToSimplify(body: HTMLElement, text: string) {
@@ -975,7 +990,7 @@ describe('a table in a rewritten selection', () => {
 
   it('is asked about whole when the selection goes from one cell to another, and keeps the formatting of cells the answer keeps', async () => {
     const formatted = wars.replace('| First |', '| **First** |');
-    const { app, user } = await rewrite(formatted, table.replace('264-241', '264'), (body) => selectAcross(body, 'Years', 'First'));
+    const { app, user } = await rewrite(formatted, table.replace('264-241', '264'), (body) => selectCells(body, 'Years', 'First'));
     expect(app.ai.sent.at(-1)?.selected).toBe(table);
     await user.click(within(await prompt()).getByRole('button', { name: 'Replace' }));
 
