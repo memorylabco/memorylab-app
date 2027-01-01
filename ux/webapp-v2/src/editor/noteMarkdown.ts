@@ -109,9 +109,12 @@ const NoteListItem = ListItem.extend({
     opensWithParagraph(ListItem.config.parseMarkdown?.(withCheckboxAsText(withTextAsParagraphs(token)), helpers) ?? []),
   renderMarkdown: (node, helpers, context) => {
     const start = Number(context.meta?.parentAttrs?.start ?? 1);
-    const marker = context.parentType === 'orderedList' ? `${start + (context.index ?? 0)}. ` : '- ';
+    const numbered = context.parentType === 'orderedList';
+    const marker = numbered ? `${start + (context.index ?? 0)}. ` : '- ';
     const [first, ...rest] = node.content ?? [];
-    let written = `${marker}${first ? helpers.renderChildren([first]) : ''}`;
+    const opening = first ? helpers.renderChildren([first]) : '';
+    // The phone's editor ends a numbered list at a line that isn't indented.
+    let written = `${marker}${numbered ? opening.replace(/\n(?=[^\n])/g, `\n${' '.repeat(marker.length)}`) : opening}`;
     rest.forEach((child, index) => {
       const content = (helpers as ChildRenderer).renderChild?.(child, index + 1) ?? helpers.renderChildren([child]);
       if (content === undefined || content === null) return;

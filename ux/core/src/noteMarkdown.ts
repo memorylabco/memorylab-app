@@ -313,7 +313,6 @@ export const tableCells = (table: string): string[][] =>
 const NUMBER = /^\d+\.\s+/;
 // Two spaces would put the number in a bullet above it.
 const NUMBER_BELOW = /^ ?\d+\.\s+/;
-const HEADING = /^#{1,6}\s/;
 const BLOCK_START = /^(?:[-+*]\s|>|#{1,6}\s|```|~~~)/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
@@ -387,6 +386,31 @@ function blocksBelow(lines: string[]): string {
   return written.join('\n').replace(/^\s+/, '').replace(/\n\s*$/, '');
 }
 
+const RULE = /^(?:(?:- *){3,}|(?:\* *){3,}|(?:_ *){3,})$/;
+
+// What ends the text an item opens with, when the line above doesn't.
+const startsOtherBlock = (lines: string[], at: number) => {
+  const line = lines[at]!.trimStart();
+  return !line || BLOCK_START.test(line) || NUMBER.test(line) || RULE.test(line.trimEnd()) || startsTable(line, lines[at + 1]);
+};
+
+/** How many of an item's lines are the text it opens with. */
+function openingLines(lines: string[]): number {
+  if (!lines[0]?.trim() || startsOtherBlock(lines, 0)) return 0;
+  const end = lines.findIndex((_, at) => at > 0 && startsOtherBlock(lines, at));
+  return end < 0 ? lines.length : end;
+}
+
+// TipTap may end a list at a line of an item's text that isn't indented with it, which markdown reads as more of it.
+function withTextIndented(lines: string[]): string[] {
+  let inText = false;
+  return lines.map((line, at) => {
+    if (/^\s*\d+\.\s+\S/.test(line)) inText = true;
+    else if (inText) inText = !startsOtherBlock(lines, at) && !/^<[a-z!/]/i.test(line);
+    return inText && /^\S/.test(line) && !NUMBER.test(line) ? `   ${line}` : line;
+  });
+}
+
 const readsNothing: Lexer = { inlineTokens: () => [], blockTokens: () => [] };
 
 /**
@@ -402,7 +426,7 @@ export const numberedListTokenizer =
     const lines = listLines(src, (line, afterBlank) => afterBlank && /^\S/.test(line) && !/^\d+\.(?:\s|$)/.test(line));
     // TipTap reads a number with nothing after it as text.
     const numbered = withNumbersAloneAsItems(lines);
-    const list = tokenize(numbered.join('\n'), tokens, readsNothing);
+    const list = tokenize(withTextIndented(numbered).join('\n'), tokens, readsNothing);
     if (!list?.items) return undefined;
 
     const taken = (list.raw ?? '').split('\n').length;
@@ -410,15 +434,15 @@ export const numberedListTokenizer =
     const items = list.items.map((item, index) => {
       const own = lines.slice(starts[index], starts[index + 1] ?? taken);
       const content = own.map((line, at) => (at === 0 ? line.replace(/^\d+\.\s*/, '') : line));
-      const [opening] = item.tokens ?? [];
-      const text = content[0] && opening?.type === 'paragraph' ? (opening.raw ?? '').split('\n') : [];
-      // TipTap reads a heading or a table right below the text as more of it.
-      const block = text.findIndex((_, at) => startsTable(content[at], content[at + 1]) || (at > 0 && HEADING.test(content[at]!.trimStart())));
-      // Nor does it know a formula, which can have a line that starts as another block does.
-      const formula = formulaParagraph(withoutSharedIndent(content.slice(1)).reduce((all, line) => `${all}\n${line}`, content[0]!));
-      const textLines = formula ? 0 : block < 0 ? text.length : block;
-      const above = text.slice(0, textLines).join('\n').trim();
-      const below = content.slice(textLines);
+      const [opening = '', ...rest] = content;
+      const unindented = [opening, ...withoutSharedIndent(rest)];
+      // A formula can have a line that starts as another block does.
+      const formula = formulaParagraph(unindented.join('\n'));
+      // A number with nothing after it is an item only where it was found to be one.
+      const textLines = formula ? 0 : openingLines([opening, ...numbered.slice(starts[index]! + 1, starts[index]! + own.length)]);
+      // TipTap takes two characters off each line under an item, whatever they are.
+      const above = content.slice(0, textLines).map((line) => line.trimStart()).join('\n').trimEnd();
+      const below = formula ? unindented : content.slice(textLines);
       return {
         ...item,
         raw: own.join('\n'),
