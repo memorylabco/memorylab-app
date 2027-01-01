@@ -201,10 +201,10 @@ describe('Settings opened from a screen', () => {
 });
 
 describe('the address /settings', () => {
-  it('opens Settings over Home on a direct visit, which closing leaves on screen', async () => {
-    openApp('/settings', app.firebase, app.storage);
+  it.each(['/settings', '/settings/', '/Settings'])('opens Settings over Home on a direct visit to %s, which closing leaves on screen', async (path) => {
+    openApp(path, app.firebase, app.storage);
     await settings();
-    expect(currentPath()).toBe('/settings');
+    expect(currentPath()).toBe(path);
     expect(breadcrumb()).toHaveTextContent('Home');
     const home = screen.getByRole('main', behind).firstElementChild;
 
