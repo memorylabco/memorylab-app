@@ -6,7 +6,7 @@ import { editedAtOf } from '@memorylab/core';
 import { allNotes, getDocument, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { appendWords } from '@/capture/draft';
@@ -14,6 +14,7 @@ import { DictateButton, DictationBar, onAccent, PillButton } from '@/capture/par
 import { useConnectivity } from '@/capture/useConnectivity';
 import { useDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
+import { GrowingField } from '@/components/GrowingField';
 import { CheckIcon, ChevronDownIcon, CloseIcon, StopIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, useLargeText } from '@/components/largeText';
@@ -238,12 +239,12 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
             )}
             <DictationBar dictation={dictation} />
             <View style={[styles.composer, { borderColor: colors.border }]}>
-              <TextInput
+              <GrowingField
                 accessibilityLabel="Message"
                 placeholder="Ask, or say what to remember"
                 placeholderTextColor={colors.secondary}
-                multiline
                 maxFontSizeMultiplier={largestScale(styles.field)}
+                minHeight={44}
                 value={text}
                 onChangeText={setText}
                 style={[styles.field, large && styles.shorterField, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
@@ -585,7 +586,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   field: {
-    minHeight: 44,
     maxHeight: 140,
     borderWidth: 1,
     borderRadius: 14,
