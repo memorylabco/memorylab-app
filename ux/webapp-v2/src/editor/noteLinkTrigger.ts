@@ -1,6 +1,8 @@
 import { typedLink, type LinkQuery } from '@memorylab/core';
 import { Extension, getMarkRange, type Editor, type Range } from '@tiptap/core';
-import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { closeHistory } from '@tiptap/pm/history';
+import type { Node } from '@tiptap/pm/model';
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 import { focusNow } from './focusNow';
@@ -116,10 +118,58 @@ export function linkTo(editor: Editor, query: LinkQuery, note: { id: string; tit
   };
 }
 
-/** Types `[[` at the caret, taking any selected text as the query, so the picker opens. */
+// Where the selected text starts and ends, in from the edges of blocks it takes nothing of, as a triple click reaches the
+// start of the next paragraph. Cells selected by dragging are ranges of their own.
+function selectedText({ doc, selection }: EditorState): Range {
+  const from = Math.min(...selection.ranges.map(({ $from }) => $from.pos));
+  const to = Math.max(...selection.ranges.map(({ $to }) => $to.pos));
+  if (selection.empty) return { from, to };
+  const $from = doc.resolve(from);
+  const $to = doc.resolve(to);
+  const atBlockEnd = !$from.parent.isTextblock || $from.parentOffset === $from.parent.content.size;
+  const atBlockStart = !$to.parent.isTextblock || $to.parentOffset === 0;
+  const start = atBlockEnd ? (Selection.findFrom(doc.resolve($from.parent.isTextblock ? $from.after() : from), 1, true)?.from ?? from) : from;
+  const end = atBlockStart ? (Selection.findFrom(doc.resolve($to.parent.isTextblock ? $to.before() : to), -1, true)?.to ?? to) : to;
+  return { from: Math.min(start, end), to: end };
+}
+
+const LINKS = new Set(['link', 'noteLink', 'noteLinkBracket']);
+const linkOn = (node: Node | null) => node?.marks.find((mark) => LINKS.has(mark.type.name));
+
+/** The position, or the end of the link it is inside. */
+function outsideLink(doc: Node, pos: number): number {
+  let $pos = doc.resolve(pos);
+  for (;;) {
+    const before = linkOn($pos.nodeBefore);
+    const after = linkOn($pos.nodeAfter);
+    // Side by side, one link ends where the next opens.
+    const between = before?.attrs.side === 'close' || after?.attrs.side === 'open' || (before?.type.name === 'link' && !before.eq(after ?? before));
+    if (!before || !after || between) return $pos.pos;
+    $pos = doc.resolve($pos.pos + $pos.nodeAfter!.nodeSize);
+  }
+}
+
+/** Types `[[` at a position and puts the caret at `caret`, or gives null where that would open no picker for it. */
+function withBrackets(state: EditorState, at: number, caret: number, before = ''): Transaction | null {
+  const marks = state.doc.resolve(at).marks().filter((mark) => !LINKS.has(mark.type.name) && mark.type.name !== 'escapedCharacter');
+  const typed = `${before}[[`;
+  const tr = state.tr.insert(at, state.schema.text(typed, marks));
+  tr.setSelection(TextSelection.create(tr.doc, caret + typed.length));
+  return typedLink(tr.selection)?.from === at + before.length ? tr : null;
+}
+
+/**
+ * Types `[[` and nothing else, so the picker opens: before the selected text, which it then searches for, or after text
+ * it can't search for, such as two paragraphs or a link. It does nothing in code, which holds no links.
+ */
 export function startNoteLink(editor: Editor) {
-  const { from, to } = editor.state.selection;
-  const selected = editor.state.doc.textBetween(from, to, ' ');
-  // As text, so nothing in it is read as HTML.
-  focusNow(editor).insertContentAt({ from, to }, { type: 'text', text: `[[${selected}` }).run();
+  focusNow(editor).run();
+  const { state } = editor;
+  if (linkQuery(state)) return;
+  const { from, to } = selectedText(state);
+  const $to = state.doc.resolve(to);
+  if (!$to.parent.isTextblock || $to.parent.type.spec.code) return;
+  const end = outsideLink(state.doc, to);
+  const tr = (from < to ? withBrackets(state, from, to) : null) ?? withBrackets(state, end, end) ?? withBrackets(state, end, end, ' ');
+  if (tr) editor.view.dispatch(closeHistory(tr).scrollIntoView());
 }
