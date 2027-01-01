@@ -10,7 +10,7 @@ import { finishFirstSync } from '../sync/syncStatus';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, findApp, openApp, queryApp } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
-import { databaseNames, inIndexedDB, v1Browser, v1GuestSession, v1SignInOverGuest, openV1, writeInOpenV1 } from '../test/v1Browser';
+import { databaseNames, inIndexedDB, v1Browser, v1GuestSession, v1SignInOverGuest, openV1, v1Notes, writeInOpenV1 } from '../test/v1Browser';
 
 const offerHeading = 'Notes from the old Memory Lab';
 
@@ -394,6 +394,72 @@ describe('a browser v1 kept another person’s notes in', () => {
     v2.bobSignsIn();
     await screen.findByRole('heading', { name: offerHeading });
     expect(titles()).toEqual(['Bob’s, never sent']);
+  });
+
+  /** ada's browser with one unsent note of hers, once she has turned it down and v1's database is going. */
+  async function lastOneGoes() {
+    const v2 = sharedBrowser();
+    const v1 = await v1Browser();
+    await v1.insert({ id: 'mine', userId: v2.ada, contentType: 'note', title: 'Written offline', content: '' });
+    await v1.close();
+    openApp('/', v2.firebase, v2.storage);
+    await screen.findByRole('heading', { name: offerHeading });
+    return { ...v2, turnDown: () => userEvent.click(screen.getByRole('button', { name: 'Don’t add them' })) };
+  }
+
+  test('keeps one v1 writes in a database it makes again once the last has gone', async () => {
+    const v2 = await lastOneGoes();
+    const list = indexedDB.databases.bind(indexedDB);
+    let made = false;
+    vi.spyOn(indexedDB, 'databases').mockImplementation(async () => {
+      if (!made && !(await list()).some(({ name }) => name === v1Notes)) {
+        made = true;
+        const open = indexedDB.open(v1Notes, 10);
+        open.onupgradeneeded = () => open.result.createObjectStore('docs', { keyPath: 'id' });
+        await new Promise((resolve) => (open.onsuccess = resolve));
+        await writeInOpenV1(bobsNote(v2.bob), open.result);
+        open.result.close();
+      }
+      return list();
+    });
+
+    await v2.turnDown();
+    await findApp();
+    await waitFor(() => expect(made).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    v2.bobSignsIn();
+    await screen.findByRole('heading', { name: offerHeading });
+    expect(titles()).toEqual(['Bob’s, never sent']);
+  });
+
+  test('takes no write from v1 that would go with its database', async () => {
+    const v2 = await lastOneGoes();
+    const open = indexedDB.open.bind(indexedDB);
+    const write = vi.fn();
+    vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
+      const request = open(name, version);
+      // As Dexie opens the version it finds when its own is too early, just before v2 deletes the database.
+      if (version && name === v1Notes) {
+        request.addEventListener('success', () => {
+          const again = open(name);
+          again.onsuccess = () => {
+            const db = again.result;
+            db.onversionchange = () => db.close();
+            if (!db.objectStoreNames.contains('docs')) write('refused');
+            else void writeInOpenV1(bobsNote(v2.bob), db).then(() => write('taken'));
+          };
+        });
+      }
+      return request;
+    });
+
+    await v2.turnDown();
+    await findApp();
+
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    expect(write).toHaveBeenCalledWith('refused');
+    await waitFor(async () => expect(await databaseNames()).toEqual([]));
   });
 
   test.each([['Add 1 note'], ['Don’t add them']])('offers a guest’s note to nobody after “%s”, though it couldn’t be deleted then', async (answer) => {

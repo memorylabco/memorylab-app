@@ -190,8 +190,11 @@ export async function inIndexedDB(): Promise<string> {
   return JSON.stringify(all);
 }
 
+/** The database v1 kept its notes in. */
+export const v1Notes = 'rxdb-dexie-memorylab--0--content';
+
 /** v1's notes, held open as a tab with v1 open holds them. */
-export const openV1 = () => settled(indexedDB.open('rxdb-dexie-memorylab--0--content'));
+export const openV1 = () => settled(indexedDB.open(v1Notes));
 
 /** Writes a document as a tab with v1 open does, now. */
 export async function writeInOpenV1(doc: V1Document, held?: IDBDatabase) {
