@@ -118,8 +118,8 @@ export function linkTo(editor: Editor, query: LinkQuery, note: { id: string; tit
   };
 }
 
-// Where the selected text starts and ends, in from the edges of blocks it takes nothing of, as a triple click reaches the
-// start of the next paragraph. Cells selected by dragging are ranges of their own.
+// Where the selected text starts and ends, in from the edges of blocks it takes nothing of, as Shift and Down can reach
+// the start of the next paragraph. Cells selected by dragging are ranges of their own.
 function selectedText({ doc, selection }: EditorState): Range {
   const from = Math.min(...selection.ranges.map(({ $from }) => $from.pos));
   const to = Math.max(...selection.ranges.map(({ $to }) => $to.pos));
