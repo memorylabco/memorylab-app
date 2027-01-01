@@ -200,13 +200,7 @@ test('Undo is offered only until the note is next written in, so it takes back n
 test('it says which links a rewrite leaves out, and keeps the links whose text it keeps', async () => {
   answering(() => 'It feeds the Krebs cycle.');
   await open('See [[atp|ATP yield]] and [a paper](https://example.com), then the [[krebs|Krebs cycle]].');
-  await act(async () => {
-    const page = await editorPage();
-    (page.document.querySelector('.ProseMirror') as unknown as { editor: { commands: { selectAll(): void } } }).editor.commands.selectAll();
-  });
-  await waitFor(() => expect(askAi()).toBeEnabled());
-  await fireEvent.press(askAi());
-  await screen.findByTestId('ask-ai');
+  await selectAll();
 
   await press('Simplify');
   await answered('It feeds the Krebs cycle.');
@@ -214,6 +208,52 @@ test('it says which links a rewrite leaves out, and keeps the links whose text i
   expect(panel().getByText('Leaves out the links to ATP yield and a paper.')).toBeVisible();
   await press('Replace');
   expect(await saved()).toBe('It feeds the [[krebs|Krebs cycle]].');
+});
+
+async function selectAll() {
+  const page = await editorPage();
+  const { editor } = page.document.querySelector('.ProseMirror') as unknown as { editor: { commands: { selectAll(): void } } };
+  await act(async () => editor.commands.selectAll());
+  await waitFor(() => expect(askAi()).toBeEnabled());
+  await fireEvent.press(askAi());
+  await screen.findByTestId('ask-ai');
+}
+
+async function askFor(request: string) {
+  const field = panel().getByLabelText('Ask AI to change the selection');
+  await fireEvent.changeText(field, request);
+  await fireEvent(field, 'submitEditing');
+}
+
+test('a table the AI makes of text shows, and is saved as a table', async () => {
+  const table = '| War | Years |\n| --- | --- |\n| First | 264-241 BC |';
+  answering(() => table);
+  await open('First war, 264-241 BC');
+  await ask('First war, 264-241 BC');
+
+  await askFor('Turn this into a table');
+  await answered(table);
+  await press('Replace');
+
+  expect(await saved()).toBe(table);
+});
+
+test('a table the AI changes is saved as changed, and it says which of its links that leaves out', async () => {
+  const before = '| War | Years |\n| --- | --- |\n| [[first|First]] | 264 |\n| [Second](https://example.com) | 218 |\n| [[third|Third]] | 149 |';
+  const after = '| War | Start |\n| --- | --- |\n| [[first|First]] | 264 BC |\n| Second | 218 BC |';
+  answering(({ selected }) => {
+    if (selected !== `Rome fought.\n\n${before}`) throw new Error(`Asked about ${selected}`);
+    return `Rome fought wars.\n\n${after}`;
+  });
+  await open(`Rome fought.\n\n${before}`);
+  await selectAll();
+
+  await askFor('Say BC, and drop the third');
+  await answered(`Rome fought wars.\n\n${after}`);
+  expect(panel().getByText('Leaves out the links to Second and Third.')).toBeVisible();
+  await press('Replace');
+
+  expect(await saved()).toBe(`Rome fought wars.\n\n${after}`);
 });
 
 test('a rewrite goes where its text is now, though the note was written in above it', async () => {
