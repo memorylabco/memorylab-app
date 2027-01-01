@@ -540,6 +540,25 @@ test('a rating that fails to save says so, keeps the card with its ratings, and 
   expect(screen.getByLabelText('2 easy, 0 hard')).toBeVisible();
 });
 
+test('the answer scrolls, and the buttons that show it and rate it stay out of what scrolls', async () => {
+  changeSettings(db, user.id, { forgotButton: true });
+  note('long', { content: 'The first of many paragraphs.' });
+  await openRevise();
+  await startSession();
+  const scrollsWithCard = (name: string | RegExp) => {
+    let around = screen.getByRole('button', { name }).parent;
+    while (around && !(around.type === 'RCTScrollView' && within(around).queryByTestId('revision-card'))) around = around.parent;
+    return around !== null;
+  };
+
+  expect(scrollsWithCard('More options')).toBe(true);
+  expect(scrollsWithCard('Show note')).toBe(false);
+  await fireEvent.press(screen.getByRole('button', { name: 'Show note' }));
+
+  expect(within(screen.getByTestId('revision-card')).getByText('The first of many paragraphs.')).toBeVisible();
+  for (const rating of [/^Forgot/, /^Hard/, /^Easy/]) expect(scrollsWithCard(rating)).toBe(false);
+});
+
 test('a note rated again the same day, after another device brought it back, keeps one review document with the later rating', async () => {
   await setLocalClock(new Date(2026, 2, 1, 9, 0));
   pulledNote('a');
