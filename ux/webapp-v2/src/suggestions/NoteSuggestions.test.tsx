@@ -1,4 +1,4 @@
-import { deleteDocument, type RelatedNotesQuery } from '@memorylab/storage';
+import { deleteDocument, removeTag, type RelatedNotesQuery } from '@memorylab/storage';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -486,6 +486,18 @@ describe('a new note none of your tags fit', () => {
     await pause(aPause);
 
     expect(app.stored(id())?.tags).toEqual(['membranes']);
+  });
+
+  it('is given no new tag you removed from all your notes', async () => {
+    const user = setup();
+    const { app, newNote } = seed({ ...model, newTags: () => ['organelle', 'atp'] }, () => true, 'autopilot');
+    removeTag(app.db, app.userId, 'organelles');
+    const { id } = newNote();
+
+    await writeNote(user);
+    await pause(aPause);
+
+    await waitFor(() => expect(app.stored(id())?.tags).toEqual(['atp']));
   });
 
   it('is still filed by an API from before new tags', async () => {

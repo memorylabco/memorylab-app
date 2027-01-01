@@ -8,6 +8,7 @@ import {
   createDocument,
   deleteDocument,
   getDocument,
+  removeTag,
   updateDocument,
   type Database,
 } from '@memorylab/storage';
@@ -477,6 +478,21 @@ test('a new note gets the person’s own tag rather than a new near-copy of it',
   await save();
 
   expect((await saved()).tags).toEqual(['membranes']);
+});
+
+test('a new note gets no new tag the person removed from all their notes', async () => {
+  setMode('autopilot');
+  seedTags(user.id, 'mine', ['krebs cycle']);
+  removeTag(db, user.id, 'krebs cycle');
+  replying({ newTags: ['krebs cycle', 'atp'] });
+  await openCapture();
+
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Remove tag atp' })).toBeVisible());
+  await save();
+
+  expect((await saved()).tags).toEqual(['atp']);
 });
 
 test('typing asks for a deck and tags as often as for links: once, and again only when the note changes substantially', async () => {

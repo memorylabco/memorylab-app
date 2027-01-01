@@ -7,7 +7,7 @@ const suggested = { deckId: 'deck-bio', tags: ['cells', 'exam'], newTags: [] };
 
 type Input = Parameters<typeof fileNewNote>[0];
 
-const file = (input: Omit<Input, 'knownTags'>) => fileNewNote({ knownTags: ['cells', 'exam'], ...input });
+const file = (input: Omit<Input, 'knownTags' | 'removedTags'>) => fileNewNote({ knownTags: ['cells', 'exam'], removedTags: [], ...input });
 
 describe('fileNewNote', () => {
   it('applies the suggested deck and tags under Autopilot, and asks nothing', () => {
@@ -94,7 +94,7 @@ describe('fileNewNote', () => {
 
   it('offers no suggested tag the person no longer has', () => {
     expect(
-      fileNewNote({ mode: 'autopilot', suggested, note: blank, deckChosen: false, settled: unsettled, knownTags: ['exam'] }).apply.tags,
+      fileNewNote({ mode: 'autopilot', suggested, note: blank, deckChosen: false, settled: unsettled, knownTags: ['exam'], removedTags: [] }).apply.tags,
     ).toEqual(['exam']);
   });
 });
@@ -105,6 +105,7 @@ describe('fileNewNote given new tags', () => {
     tags = [],
     newTags,
     knownTags = [],
+    removedTags = [],
     noteTags = [],
     settledTags = [],
     offeredBefore = [],
@@ -112,6 +113,8 @@ describe('fileNewNote given new tags', () => {
     tags?: string[];
     newTags: string[];
     knownTags?: string[];
+    /** The tags the person took off all their notes. */
+    removedTags?: string[];
     noteTags?: string[];
     settledTags?: string[];
     /** The new tags on offer when the note's first tag was decided. */
@@ -125,6 +128,7 @@ describe('fileNewNote given new tags', () => {
         deckChosen: false,
         settled: { deckIds: [], tags: settledTags, newTags: offeredBefore },
         knownTags,
+        removedTags,
       }),
     );
     expect(autopilot!.ask.tags).toEqual([]);
@@ -233,5 +237,24 @@ describe('fileNewNote given new tags', () => {
     expect(offered({ newTags: ['membranes'], settledTags: ['membranes'] })).toEqual([]);
     expect(offered({ newTags: ['membrane'], settledTags: ['membranes'] })).toEqual([]);
     expect(offered({ newTags: ['membrane'], settledTags: ['membranes'], knownTags: ['membranes'] })).toEqual([]);
+  });
+
+  it.each([
+    ['membranes', 'membranes'],
+    ['membrane', 'Membranes'],
+    ['cell-biology', 'cell biology'],
+    ['organization', 'organisation'],
+  ])('leaves out %s once the person took %s off all their notes', (made, removed) => {
+    expect(offered({ newTags: [made, 'energy', 'atp'], removedTags: [removed] })).toEqual(['energy', 'atp']);
+  });
+
+  it('leaves out one the person took off all their notes since it was offered', () => {
+    const newTags = ['membranes', 'energy'];
+    expect(offered({ newTags, settledTags: ['membranes'], offeredBefore: newTags, removedTags: ['energy'] })).toEqual([]);
+  });
+
+  it('offers a tag the person took off all their notes and has again', () => {
+    expect(offered({ tags: ['membranes'], newTags: [], knownTags: ['membranes'], removedTags: ['membranes'] })).toEqual(['membranes']);
+    expect(offered({ newTags: ['membrane'], knownTags: ['membranes'], removedTags: ['membranes'] })).toEqual(['membranes']);
   });
 });
