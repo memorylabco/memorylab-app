@@ -1,6 +1,11 @@
+import { linkEscapeTokenizers } from '@memorylab/core';
 import { Mark } from '@tiptap/core';
+import { MarkdownManager } from '@tiptap/markdown';
 
 const NAME = 'escapedCharacter';
+
+// The marked the editor reads with.
+new MarkdownManager().instance.use({ tokenizer: linkEscapeTokenizers });
 
 let keys = 0;
 const nextKey = () => (keys += 1);
