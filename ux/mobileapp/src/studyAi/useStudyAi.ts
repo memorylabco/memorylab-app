@@ -5,7 +5,9 @@ import { explanationName } from '@memorylab/agent/explain';
 import { askedScope, onQuizSaved, type QuizScope } from '@memorylab/agent/quiz';
 import type { OpenDocument } from '@memorylab/agent/screenContext';
 import { followRun, starting, type Working } from '@memorylab/agent/steps';
+import type { ContentDocument, NewNoteFiling } from '@memorylab/core';
 import { getDocument, type NoteFields } from '@memorylab/storage';
+import { randomUUID } from 'expo-crypto';
 import { useEffect, useReducer, useRef, useState } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
@@ -38,6 +40,21 @@ const stopIn = (stop: InterruptPayload | undefined): Stop | null => (stop && sto
 
 // What each turn of changes applied since the app opened replaced, so Undo works until it closes.
 const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo: UndoState }>();
+
+/** Counts Autopilot's filing of a note as part of making it, so Undo takes only the user's own changes for theirs. */
+export function noteFiled(noteId: string, { deckId, tags }: NewNoteFiling['apply']) {
+  const filed = (made: ContentDocument): ContentDocument => ({
+    ...made,
+    ...(deckId === undefined ? {} : { topicId: deckId }),
+    tags: [...(made.tags ?? []), ...tags],
+  });
+  for (const applied of batches.values()) {
+    applied.changes = applied.changes.map((change) => (change.id === noteId && change.before === null ? { ...change, after: filed(change.after) } : change));
+  }
+}
+
+// The batch each answer was saved as a note in since the app opened, by the answer's thread, place and text.
+const notesSaved = new Map<string, string>();
 
 /** A thread's messages, and what it waits on. What was written for any stop but that is forgotten. */
 async function readThread({ agent, forgetOldAnswers }: StudyAiSession, id: string) {
@@ -258,6 +275,20 @@ export function useStudyAi({
     batchesChanged();
   }
 
+  const answerKey = (at: number) => JSON.stringify([userId, threadId, at, history[at]?.content]);
+
+  /** Saves a note made from the answer at a place in the thread, as a batch of its own. Its form is kept in `place`. */
+  function saveAnswer(at: number, noteId: string, fields: NoteFields, place: string) {
+    if (!session || !userId) throw new Error('Study AI isn’t open');
+    const batch = randomUUID();
+    batches.set(batch, { userId, changes: session.saveNote(noteId, fields, place), undo: { status: 'ready' } });
+    notesSaved.set(answerKey(at), batch);
+    batchesChanged();
+  }
+
+  /** The batch an answer was saved as a note in, if it was. */
+  const answerSaved = (at: number) => notesSaved.get(answerKey(at));
+
   /** Shows `message` on its way as `run` sends it, then the thread as that left it. `text` is written again if it fails. */
   function start(message: string | null, text: string, run: (callbacks: RunCallbacks) => Promise<void>) {
     inFlight.current = true;
@@ -407,6 +438,8 @@ export function useStudyAi({
     stopAnswer,
     answer,
     decide,
+    saveAnswer,
+    answerSaved,
     undoState,
     undo,
     openThread,

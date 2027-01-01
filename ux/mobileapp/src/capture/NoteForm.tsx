@@ -99,6 +99,10 @@ type Props = {
   inModal?: boolean;
   /** The note's id, once it has one. */
   noteId?: string;
+  /** Whether that note isn't saved yet, though closing discards only changes, as to what it was made from. */
+  isNew?: boolean;
+  /** Called once Autopilot has filed a note already saved, with its new deck, if any, and the tags added, though the form has closed. */
+  onFiled?(filed: NewNoteFiling['apply']): void;
   initial: NoteDraft;
   decks: DeckOption[];
   /** The user's tags, offered as they type one. */
@@ -127,6 +131,8 @@ export function NoteForm({
   discards,
   inModal = false,
   noteId,
+  isNew = false,
+  onFiled,
   initial,
   decks,
   knownTags,
@@ -221,7 +227,7 @@ export function NoteForm({
     clashes: opened.clashes,
     cardClashes,
   };
-  const editsNote = discards === 'changes' && noteId !== undefined;
+  const editsNote = discards === 'changes' && noteId !== undefined && !isNew;
   const changedElsewhere = changedFields(draft, saved).some((field) => opened.clashes.includes(field));
   const unsaved = useUnsavedWriting(place, written ? writing : null, {
     discards,
@@ -295,8 +301,9 @@ export function NoteForm({
     suggestForCapture(auth.authorizedFetch, { noteId, ...note, decks, tags: knownTags, suggestNewTags: true }, signal);
   const { answer: suggested, current, leave } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, suggest);
   const fileSaved = async (id: string, { note, reply }: Left<CaptureSuggestion>) => {
-    const filed = await (reply ?? suggest(note, new AbortController().signal));
-    write((db, userId) => fileLeftNote(db, userId, id, note, filed, { deckChosen, settled }));
+    const suggestion = await (reply ?? suggest(note, new AbortController().signal));
+    const filed = write((db, userId) => fileLeftNote(db, userId, id, note, suggestion, { deckChosen, settled }));
+    onFiled?.(filed);
   };
   const filing = suggested
     ? fileNewNote({
