@@ -4,16 +4,19 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { PillButton } from '@/capture/parts';
 import { ChevronDownIcon, PlusIcon } from '@/components/icons';
+import { useLargeText } from '@/components/largeText';
+import { Text } from '@/components/Text';
 import type { DeckChoice } from '@/decks/library';
 import { PickDeck, type Said } from '@/notes/SelectionActions';
 import { useWrite, type Change } from '@/storage/useContent';
-import { useColors } from '@/theme';
+import { fonts, useColors } from '@/theme';
 
 type Props = { note: { id: string; title: string }; deck: DeckChoice; onSaid(said: Said): void };
 
 /** The deck the AI suggests for a note, which a tap moves it to, and a way to another. */
 export function DeckSuggestion({ note, deck, onSaid }: Props) {
   const colors = useColors();
+  const large = useLargeText();
   const write = useWrite();
   const [picking, setPicking] = useState(false);
 
@@ -33,13 +36,17 @@ export function DeckSuggestion({ note, deck, onSaid }: Props) {
   return (
     <View style={styles.suggestion}>
       <PillButton
-        label={deck.title}
         accessibilityLabel={`Move ${note.title} to ${deck.title}`}
         variant="suggestion"
         onPress={() => move((db, userId) => acceptDeckSuggestion(db, userId, note.id, deck.id), deck.title)}
         style={styles.accept}
       >
-        <PlusIcon color={colors.link} size={14} />
+        <View>
+          <PlusIcon color={colors.link} size={14} />
+        </View>
+        <Text numberOfLines={large ? 2 : 1} style={[styles.deck, { color: colors.link }]}>
+          {deck.title}
+        </Text>
       </PillButton>
       <Pressable
         accessibilityRole="button"
@@ -72,6 +79,11 @@ const styles = StyleSheet.create({
   accept: {
     minHeight: 44,
     flexShrink: 1,
+  },
+  deck: {
+    flexShrink: 1,
+    fontFamily: fonts.bodyBold,
+    fontSize: 14,
   },
   change: {
     width: 44,
