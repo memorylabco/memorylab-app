@@ -76,7 +76,7 @@ describe('the height of a line', () => {
     ['at the default size on Android', 'android', 36, 1],
     ['on Android 13, where both grow alike', 'android', 33, 2],
     ['on iOS', 'ios', '27.2', 3.1],
-    ['on iOS, which draws tails past their line', 'ios', '27.2', 1, 28],
+    ['on iOS, even for a line shorter than its letters', 'ios', '27.2', 1, 28],
   ] as const)('is the one given %s', async (_, os, version, fontScale, fontSize: number = 26) => {
     setPhone(os, version, fontScale);
     await render(<Text style={{ fontSize, lineHeight: 34 }}>Title</Text>);

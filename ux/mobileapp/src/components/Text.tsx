@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { StyleSheet, Text as NativeText, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
+import { Platform, StyleSheet, Text as NativeText, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
 
 import { TextSize } from '../../modules/text-size';
 
@@ -21,13 +21,17 @@ export function useTextScale(style: StyleProp<TextStyle>, most = largestScale(st
   return Math.min(scale, most);
 }
 
+// The least line height, as a share of the text's size, in which Android draws the whole of the app's fonts' tails.
+const leastLine = 1.26;
+
 /**
- * The line height to ask for, so that a line grows as much as its letters. Android 14 and later grow it by less, as the
- * larger of the two, which would cut off the letters' tails.
+ * The line height to ask for, so that a line grows as much as its letters and has room for them. Android cuts off what
+ * goes past a line, and from Android 14 it grows a line by less than its letters, as the larger of the two.
  */
-function lineHeightToAsk(height: number, scale: number, most: number) {
-  if (!TextSize || scale === 1) return height;
-  const grown = height * scale;
+function lineHeightToAsk(height: number, fontSize: number, scale: number, most: number) {
+  const fits = Platform.OS === 'android' ? Math.max(height, fontSize * leastLine) : height;
+  if (!TextSize || scale === 1) return fits;
+  const grown = fits * scale;
   return Math.max(TextSize.sizeGrownTo(grown), grown / most);
 }
 
@@ -37,9 +41,11 @@ type Props = ComponentProps<typeof NativeText> & {
 };
 
 /** Text that grows with the phone's text size, titles less than the rest, as iOS's own do. */
-export function Text({ style, lineHeight = StyleSheet.flatten(style)?.lineHeight, maxFontSizeMultiplier, ...props }: Props) {
+export function Text({ style, lineHeight, maxFontSizeMultiplier, ...props }: Props) {
+  const { fontSize = defaultSize, lineHeight: designed } = StyleSheet.flatten(style) ?? {};
   const most = maxFontSizeMultiplier ?? largestScale(style);
   const scale = useTextScale(style, most);
-  const line = lineHeight !== undefined && { lineHeight: lineHeightToAsk(lineHeight, scale, most ?? Infinity) };
+  const height = lineHeight ?? designed;
+  const line = height !== undefined && { lineHeight: lineHeightToAsk(height, fontSize, scale, most ?? Infinity) };
   return <NativeText {...props} maxFontSizeMultiplier={most} style={line ? [style, line] : style} />;
 }

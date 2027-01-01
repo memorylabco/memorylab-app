@@ -66,7 +66,7 @@ An update replaces the JavaScript bundle of the builds whose native code it matc
 **Build** when the change touches native code or the app's config:
 
 - adding, removing or upgrading a package with native code, including Expo's own
-- the app's native module in `modules/`
+- the app's native modules in `modules/`
 - `app.json` or `app.config.ts`: a permission, a plugin, the icon or the splash screen
 - the `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and `EXPO_PUBLIC_EMAIL_LINK_URL` variables, which `app.config.ts` reads
 - the `scripts` in `package.json`, which are part of the fingerprint
