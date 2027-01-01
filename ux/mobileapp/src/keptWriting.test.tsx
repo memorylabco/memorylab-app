@@ -543,6 +543,20 @@ describe('changes that come back unsaved', () => {
 
     expect(said()).toBeNull();
   });
+
+  test('are not said to be over a flashcard just changed from its revision card, when only a move to another deck was left', async () => {
+    seedNote({ reviewData });
+    await openNote();
+    await press('Deck: Cell Biology');
+    await press('Genetics');
+    await killApp(db);
+    await open('/revision?note=n-mito&card=flashcard');
+    await press('Edit flashcard');
+
+    await type('Back', 'The inner one');
+
+    expect(said()).toBeNull();
+  });
 });
 
 describe('an edit made during a revision session, once the app is closed half-way', () => {
@@ -869,6 +883,21 @@ describe('changes left to a note’s cards, in Edit note or from its revision ca
     await openForm('/note/n-mito');
     expect(screen.queryByRole('button', { name: 'Edit flashcard' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Edit cloze' })).toBeVisible();
+  });
+
+  test('a flashcard removed in Edit note but not saved is kept once it is saved from its revision card', async () => {
+    await openInNote('flashcard');
+    await press('Remove card');
+    await killApp(db);
+
+    await openFromCard('flashcard');
+    await typeCard('flashcard');
+    await press('Done');
+    await waitFor(() => expect(storedNote()?.flashcard?.back).toBe('The inner one'));
+    await killApp(db);
+
+    await openInNote('flashcard');
+    shows('flashcard', 'The inner one');
   });
 
   test('to a flashcard say so in Edit note when another device has changed it since', async () => {

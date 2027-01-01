@@ -328,7 +328,8 @@ function EditCard({
   const [opened] = useState(() => cardLeft(left, from, kind));
   const [card, setCard] = useState<CardWriting | null>(opened.card);
   const changed = (card && cardChanged(card, from)) || dictation.heard.trim() !== '';
-  const unsaved = useUnsavedWriting(place, changed && card ? opened.with(card) : null, {
+  const writing = changed && card ? opened.with(card) : null;
+  const unsaved = useUnsavedWriting(place, writing, {
     discards: 'changes',
     beside: opened.beside,
     onAsk: () => {
