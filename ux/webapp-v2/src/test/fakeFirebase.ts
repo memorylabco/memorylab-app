@@ -51,8 +51,8 @@ export class FakeFirebase implements FirebaseAuth {
   }
 
   // Another Auth instance on the same project, with a session of its own.
-  separate() {
-    return new FakeFirebase({}, this.project);
+  separate(options: ConstructorParameters<typeof FakeFirebase>[0] = {}) {
+    return new FakeFirebase(options, this.project);
   }
 
   // What the content API's Google or Apple callback puts in the return URL's hash.

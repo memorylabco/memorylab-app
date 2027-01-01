@@ -3,8 +3,10 @@ import { replaceDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { and, eq, sql } from 'drizzle-orm';
 
-/** A note v1 left in this browser, as the offer lists it. */
-export type LeftoverNote = { id: string; title: string; deck: string | null };
+import { isOffered } from './words';
+
+/** A note or a page v1 left in this browser, as the offer lists it. */
+export type Leftover = { id: string; kind: 'note' | 'page'; title: string; deck: string | null };
 
 // Deleted copies too, as a deletion is an edit.
 function held(db: Database, userId: string, id: string): ContentDocument | undefined {
@@ -31,8 +33,12 @@ function place(db: Database, userId: string, leftovers: ContentDocument[], id: u
   return current && !current._deleted && current.contentType === contentType ? { doc: current, write: false } : undefined;
 }
 
-/** The documents to write to keep a note, the note last, with no deck or topic where the account would have none. */
+/** The documents to write to keep a note or a page, itself last, with no deck or topic where the account would have none. */
 function keeping(db: Database, userId: string, leftovers: ContentDocument[], note: ContentDocument): ContentDocument[] {
+  if (note.contentType === 'page') {
+    const topic = place(db, userId, leftovers, note.topicId, 'topic');
+    return [...(topic?.write ? [topic.doc] : []), { ...note, topicId: topic ? note.topicId : null }];
+  }
   const deck = place(db, userId, leftovers, note.topicId, 'deck');
   const topic = deck?.write ? place(db, userId, leftovers, deck.doc.topicId, 'topic') : undefined;
   return [
@@ -42,47 +48,45 @@ function keeping(db: Database, userId: string, leftovers: ContentDocument[], not
   ];
 }
 
-function leftoverNotes(db: Database, userId: string, leftovers: ContentDocument[]) {
-  return leftovers.filter((doc) => doc.contentType === 'note' && laterThanHeld(db, userId, doc));
+function notHeld(db: Database, userId: string, leftovers: ContentDocument[]) {
+  return leftovers.filter((doc) => isOffered(doc) && !isChosen(db, doc) && laterThanHeld(db, userId, doc));
 }
 
 const titled = (title: unknown, untitled: string) => (typeof title === 'string' && title.trim() ? title : untitled);
 
 /**
- * The notes v1 left that the account lacks, or holds an earlier copy of, each with the deck it would be kept in. None
- * once a choice is recorded.
+ * The notes and pages v1 left that the account lacks, or holds an earlier copy of, each with the deck it would be kept in. It
+ * leaves out those the person has already chosen about.
  */
-export function v1Offer(db: Database, userId: string, leftovers: ContentDocument[]): LeftoverNote[] {
-  if (v1LeftoversChosen(db)) return [];
-  return leftoverNotes(db, userId, leftovers)
-    .map((note) => {
+export function v1Offer(db: Database, userId: string, leftovers: ContentDocument[]): Leftover[] {
+  return notHeld(db, userId, leftovers)
+    .map((note): Leftover => {
+      if (note.contentType === 'page') return { id: note.id, kind: 'page', title: titled(note.title, 'Untitled page'), deck: null };
       const deck = place(db, userId, leftovers, note.topicId, 'deck');
-      return { id: note.id, title: titled(note.title, 'Untitled note'), deck: deck ? titled(deck.doc.title, 'Untitled deck') : null };
+      return { id: note.id, kind: 'note', title: titled(note.title, 'Untitled note'), deck: deck ? titled(deck.doc.title, 'Untitled deck') : null };
     })
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }
 
-// The choice is this browser's, whoever made it, as v1's database is.
+// Kept by who wrote each note in v1, so a guest's is chosen about once whoever signs in, and as the note was then, as a tab
+// with v1 open can write it again.
 export function createV1LeftoversTables(db: Database) {
-  db.run(sql`create table if not exists v1_leftovers_chosen (chosen integer primary key)`);
+  db.run(sql`create table if not exists v1_leftovers_choices
+    (owner_id text not null, note_id text not null, updated_at integer not null, primary key (owner_id, note_id))`);
 }
 
-/** Whether a person has chosen, in any tab, what to keep of the notes v1 left in this browser. */
-export function v1LeftoversChosen(db: Database): boolean {
-  return db.get(sql`select 1 from v1_leftovers_chosen`) !== undefined;
-}
+const isChosen = (db: Database, { userId, id, updatedAt }: ContentDocument) =>
+  db.get(sql`select 1 from v1_leftovers_choices where owner_id = ${userId} and note_id = ${id} and updated_at = ${updatedAt}`) !== undefined;
 
 /**
- * Saves the chosen notes v1 left to the account, with their decks, for the next sync to send, and records the choice.
- * Once a choice is recorded it saves nothing, and returns false.
+ * Saves the chosen notes and pages v1 left to the account, with their decks and topics, for the next sync to send, and records the choice
+ * about them all. It saves none already chosen about, as in another tab.
  */
-export function chooseV1Leftovers(db: Database, userId: string, leftovers: ContentDocument[], noteIds: string[]): boolean {
-  if (v1LeftoversChosen(db)) return false;
-  const chosen = new Set(noteIds);
-  for (const note of leftoverNotes(db, userId, leftovers)) {
-    if (!chosen.has(note.id)) continue;
-    for (const doc of keeping(db, userId, leftovers, note)) replaceDocument(db, userId, doc);
+export function chooseV1Leftovers(db: Database, userId: string, leftovers: ContentDocument[], ids: string[]): void {
+  const chosen = new Set(ids);
+  for (const note of notHeld(db, userId, leftovers)) {
+    if (chosen.has(note.id)) for (const doc of keeping(db, userId, leftovers, note)) replaceDocument(db, userId, doc);
+    db.run(sql`insert into v1_leftovers_choices (owner_id, note_id, updated_at) values (${note.userId}, ${note.id}, ${note.updatedAt})
+      on conflict (owner_id, note_id) do update set updated_at = excluded.updated_at`);
   }
-  db.run(sql`insert into v1_leftovers_chosen (chosen) values (1)`);
-  return true;
 }
