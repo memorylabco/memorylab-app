@@ -118,33 +118,52 @@ export function linkTo(editor: Editor, query: LinkQuery, note: { id: string; tit
   };
 }
 
-// Where the selected text starts and ends, in from the edges of blocks it takes nothing of, as Shift and Down can reach
-// the start of the next paragraph. Cells selected by dragging are ranges of their own.
-function selectedText({ doc, selection }: EditorState): Range {
+// Whether anything that isn't text, such as a rule, lies between the two places.
+function holdsBlock(doc: Node, from: number, to: number): boolean {
+  let holds = false;
+  doc.nodesBetween(from, to, (node) => {
+    holds ||= node.isLeaf && !node.isText;
+    return !holds;
+  });
+  return holds;
+}
+
+const textAt = (doc: Node, pos: number, direction: 1 | -1) => Selection.findFrom(doc.resolve(pos), direction, true)?.from;
+const takesLink = (doc: Node, pos: number | undefined): pos is number => pos !== undefined && doc.resolve(pos).parent.isTextblock && !doc.resolve(pos).parent.type.spec.code;
+
+/**
+ * Where the selected text starts and ends, in from the edges of paragraphs it takes nothing of, as Shift and Down can
+ * reach the start of the next one. An end that is no place for a link, after a rule or in code, is the start of the
+ * text below. Cells selected by dragging are ranges of their own.
+ */
+function selectedText({ doc, selection }: EditorState): { from: number; to: number | undefined } {
   const from = Math.min(...selection.ranges.map(({ $from }) => $from.pos));
   const to = Math.max(...selection.ranges.map(({ $to }) => $to.pos));
-  if (selection.empty) return { from, to };
   const $from = doc.resolve(from);
   const $to = doc.resolve(to);
-  const atBlockEnd = !$from.parent.isTextblock || $from.parentOffset === $from.parent.content.size;
-  const atBlockStart = !$to.parent.isTextblock || $to.parentOffset === 0;
-  const start = atBlockEnd ? (Selection.findFrom(doc.resolve($from.parent.isTextblock ? $from.after() : from), 1, true)?.from ?? from) : from;
-  const end = atBlockStart ? (Selection.findFrom(doc.resolve($to.parent.isTextblock ? $to.before() : to), -1, true)?.to ?? to) : to;
-  return { from: Math.min(start, end), to: end };
+  if (selection.empty || ($from.sameParent($to) && $from.parent.type.spec.code)) return { from, to: takesLink(doc, to) ? to : undefined };
+  const below = $from.parent.isTextblock && $from.parentOffset < $from.parent.content.size ? undefined : textAt(doc, $from.parent.isTextblock ? $from.after() : from, 1);
+  const above = $to.parent.isTextblock && $to.parentOffset > 0 ? undefined : textAt(doc, $to.parent.isTextblock ? $to.before() : to, -1);
+  const start = below !== undefined && below <= to && !holdsBlock(doc, from, below) ? below : from;
+  const ends = [above !== undefined && above >= from && !holdsBlock(doc, above, to) ? above : undefined, to, textAt(doc, $to.parent.isTextblock ? $to.after() : to, 1)];
+  const end = ends.find((pos) => takesLink(doc, pos));
+  return { from: start, to: end };
 }
 
 const LINKS = new Set(['link', 'noteLink', 'noteLinkBracket']);
 const linkOn = (node: Node | null) => node?.marks.find((mark) => LINKS.has(mark.type.name));
 
-/** The position, or the end of the link it is inside. */
+/** The position, or the end of the link it is inside, brackets and all. */
 function outsideLink(doc: Node, pos: number): number {
   let $pos = doc.resolve(pos);
   for (;;) {
     const before = linkOn($pos.nodeBefore);
     const after = linkOn($pos.nodeAfter);
-    // Side by side, one link ends where the next opens.
-    const between = before?.attrs.side === 'close' || after?.attrs.side === 'open' || (before?.type.name === 'link' && !before.eq(after ?? before));
-    if (!before || !after || between) return $pos.pos;
+    if (!before || !after) return $pos.pos;
+    // Within one piece of a link, its brackets or its text, the rest of it is still to come.
+    const within = $pos.textOffset > 0;
+    const ends = before.attrs.side === 'close' || after.attrs.side === 'open' || (before.type.name === 'link' && !before.eq(after));
+    if (!within && ends) return $pos.pos;
     $pos = doc.resolve($pos.pos + $pos.nodeAfter!.nodeSize);
   }
 }
@@ -167,8 +186,7 @@ export function startNoteLink(editor: Editor) {
   const { state } = editor;
   if (linkQuery(state)) return;
   const { from, to } = selectedText(state);
-  const $to = state.doc.resolve(to);
-  if (!$to.parent.isTextblock || $to.parent.type.spec.code) return;
+  if (to === undefined) return;
   const end = outsideLink(state.doc, to);
   const tr = (from < to ? withBrackets(state, from, to) : null) ?? withBrackets(state, end, end) ?? withBrackets(state, end, end, ' ');
   if (tr) editor.view.dispatch(closeHistory(tr).scrollIntoView());
