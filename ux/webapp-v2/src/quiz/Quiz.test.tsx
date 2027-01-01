@@ -1,6 +1,6 @@
 import { completionReply, fakeAiEndpoint, finishingReply, streamReply, type AiReply } from '@memorylab/agent/test/fakeAiEndpoint';
 import { initializeReviewData, type ContentDocument } from '@memorylab/core';
-import { documentsToPush, getDocument, reviews, storePull, type Database } from '@memorylab/storage';
+import { documentsToPush, getDocument, reviews, storePull, updateDocument, type Database } from '@memorylab/storage';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
@@ -142,6 +142,20 @@ const CRISTAE = {
     option('There’s more inner membrane for the machinery that makes ATP', true, 'mito'),
     option('There’s more room for the Krebs cycle', false, 'krebs', 'The Krebs cycle runs in the matrix.'),
     option('Protons build up there', false, 'etc', 'Protons build up in the intermembrane space.'),
+  ],
+};
+
+const FOLDS = {
+  kind: 'fact',
+  question: 'What folds the inner membrane?',
+  topic: 'what cristae are',
+  sourceId: 'mito',
+  answer: 'The cristae.',
+  explanation: 'cristae are the folds of the inner membrane.',
+  options: [
+    option('Folds called cristae', true, 'mito'),
+    option('The matrix enzymes', false, 'krebs', 'They sit in the matrix.'),
+    option('Protons between the membranes', false, 'etc', 'They build up there.'),
   ],
 };
 
@@ -851,6 +865,130 @@ describe('a whole quiz', () => {
     expect(quizRequest(-1)).toEqual(quizRequest(0));
     expect(within(quiz()).getByText('Where does the Krebs cycle run?')).toBeInTheDocument();
     expect(within(quiz()).getByRole('radio', { name: 'The matrix' })).toBeEnabled();
+  });
+});
+
+describe('an answer after a quiz', () => {
+  type User = ReturnType<typeof userEvent.setup>;
+
+  const study = () => within(screen.getByRole('complementary', { name: 'Study AI' }));
+
+  /** Answers the quiz on screen wrong, or right where `right` says so, and asks Study AI about it. */
+  async function askAfter(user: User, asked: (typeof KREBS)[], right: (typeof KREBS)[] = []) {
+    for (const [i, question] of asked.entries()) {
+      await within(quiz()).findByText(question.question);
+      if (question.kind === 'reason') await user.click(within(quiz()).getByRole('button', { name: 'Show choices' }));
+      await user.click(choice(question.options[right.includes(question) ? 0 : 1]!.text));
+      if (i < asked.length - 1) await user.click(within(quiz()).getByRole('button', { name: 'Next question' }));
+    }
+    await finish(user);
+    await user.click(within(quiz()).getByRole('button', { name: 'Ask why in Study AI' }));
+    await studyAiLoaded();
+    await study().findByText(/right$/);
+    ai.reply(STREAM, streamReply({ content: 'Its enzymes sit there.' }));
+    await user.type(study().getByRole('textbox', { name: 'Ask Study AI' }), 'Why the matrix?');
+    await user.click(study().getByRole('button', { name: 'Send' }));
+    return within(await study().findByRole('group', { name: 'Answer' }));
+  }
+
+  it('asks you the one question you missed again, and keeps the result in the same thread', async () => {
+    const { db, userId } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS, FOLDS);
+    const answer = await askAfter(user, [KREBS, FOLDS], [FOLDS]);
+
+    await user.click(await answer.findByRole('button', { name: 'Ask me again' }));
+
+    await screen.findByRole('dialog', { name: 'Cell Biology · one question' });
+    expect(within(quiz()).getByText('Question 1 of 1')).toBeInTheDocument();
+    expect(within(quiz()).getByText(KREBS.question)).toBeInTheDocument();
+    await user.click(choice('The matrix'));
+    await finish(user);
+    expect(sentWith('quiz-questions')).toHaveLength(1);
+    await user.click(within(quiz()).getByRole('button', { name: 'Done' }));
+
+    expect(await study().findByText('1 of 1 right')).toBeInTheDocument();
+    expect(study().getByText('1 of 2 right')).toBeInTheDocument();
+    expect(documentsToPush(db, userId).map((doc) => doc.contentType)).toEqual(['thread']);
+  });
+
+  it('lets you pick which question to be asked again when you missed several, marked against its note as it is now', async () => {
+    const { db, userId } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS, FOLDS, CRISTAE);
+    const answer = await askAfter(user, [KREBS, FOLDS, CRISTAE], [FOLDS]);
+    act(() => void updateDocument(db, userId, 'mito', { content: 'Cristae hold the ATP synthase.' }));
+
+    await user.click(await answer.findByRole('button', { name: 'Ask me again' }));
+    const offered = await screen.findAllByRole('menuitem');
+    expect(offered.map((item) => item.textContent)).toEqual([KREBS.question, CRISTAE.question]);
+    await user.click(offered[1]!);
+
+    await screen.findByRole('dialog', { name: 'Cell Biology · one question' });
+    ai.reply(COMPLETION, marked('right', []));
+    await user.type(within(quiz()).getByRole('textbox', { name: 'Your answer' }), 'More membrane');
+    await user.click(within(quiz()).getByRole('button', { name: 'Check answer' }));
+    await within(quiz()).findByText('Right');
+    expect(JSON.parse(sentWith('quiz-marking').at(-1)!.body.messages[0]!.content!)).toMatchObject({
+      question: CRISTAE.question,
+      note: { title: 'Mitochondria', content: 'Cristae hold the ATP synthase.' },
+    });
+  });
+
+  it('asks the same question again on Play again, in the same thread', async () => {
+    const { db, userId } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    const answer = await askAfter(user, [KREBS]);
+    await user.click(await answer.findByRole('button', { name: 'Ask me again' }));
+    await screen.findByRole('dialog', { name: 'Cell Biology · one question' });
+    await user.click(choice('The cristae'));
+    await finish(user);
+
+    await user.click(within(quiz()).getByRole('button', { name: 'Play again' }));
+
+    expect(await within(quiz()).findByText('Question 1 of 1')).toBeInTheDocument();
+    await user.click(choice('The matrix'));
+    await finish(user);
+    expect(await study().findByText('1 of 1 right')).toBeInTheDocument();
+    expect(sentWith('quiz-questions')).toHaveLength(1);
+    expect(documentsToPush(db, userId)).toHaveLength(1);
+  });
+
+  it('offers nothing to ask again when you missed nothing', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+
+    const answer = await askAfter(user, [KREBS], [KREBS]);
+
+    await answer.findByRole('button', { name: 'Copy answer' });
+    expect(answer.queryByRole('button', { name: 'Ask me again' })).not.toBeInTheDocument();
+  });
+
+  it('can’t ask again while offline', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    const answer = await askAfter(user, [KREBS]);
+    await answer.findByRole('button', { name: 'Ask me again' });
+
+    goOffline();
+
+    expect(answer.getByRole('button', { name: 'Ask me again' })).toBeDisabled();
+  });
+
+  it('says so when the question’s note couldn’t be read, and asks it on a second try', async () => {
+    const { refuseNextRead } = openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS);
+    const answer = await askAfter(user, [KREBS]);
+    refuseNextRead('quizMaterial');
+
+    await user.click(await answer.findByRole('button', { name: 'Ask me again' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'The quiz couldn’t open' })).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Cell Biology · one question' })).toBeInTheDocument();
   });
 });
 

@@ -8,8 +8,10 @@ import {
   countedRight,
   formatOf,
   markAnswer,
+  missedQuestions,
   NO_ANSWER,
   pointsOf,
+  questionAgain,
   quizRecord,
   quizSummary,
   quizThread,
@@ -258,7 +260,7 @@ it('sums a quiz up by what went well and its gaps', () => {
 
 describe('saving a finished quiz', () => {
   const record = (answers: QuizAnswer[]) =>
-    quizRecord({ id: 'quiz-1', material: cells, scope: { kind: 'deck', deckId: 'cells' }, mode: 'mixed', questions: [fact, reason], answers });
+    quizRecord({ id: 'quiz-1', material: cells, scope: { kind: 'deck', deckId: 'cells' }, mode: 'mixed', questions: [fact, reason], answers, finishedAt: 1_700_000_000_000 });
   const typed: QuizAnswer = { ...NO_ANSWER, typed: ' In the middle ', as: 'typed', outcome: 'missed' };
 
   it('makes a conversation that holds each question’s outcome, what was answered and the answer', async () => {
@@ -273,12 +275,30 @@ describe('saving a finished quiz', () => {
         record: expect.objectContaining({
           title: 'Cell Biology',
           questions: [
-            { question: fact.question, source: 'Krebs cycle', outcome: 'missed', response: 'The cristae', answer: 'In the matrix.' },
-            { question: reason.question, source: 'Krebs cycle', outcome: 'missed', response: 'In the middle', answer: 'In the matrix.' },
+            expect.objectContaining({ question: fact.question, source: 'Krebs cycle', outcome: 'missed', response: 'The cristae', answer: 'In the matrix.' }),
+            expect.objectContaining({ question: reason.question, source: 'Krebs cycle', outcome: 'missed', response: 'In the middle', answer: 'In the matrix.' }),
           ],
         }),
       },
     ]);
+  });
+
+  it('keeps each question not answered right, to ask it again on its own, but not one an earlier version saved', async () => {
+    const threadId = await quizThread({ agent: async () => agent }).save(record([withPick(fact, NO_ANSWER, 0), typed]));
+    const [, saved] = await agent.threadHistory(threadId);
+    if (saved?.role !== 'quiz-summary') throw new Error('The thread holds no quiz');
+
+    const missed = missedQuestions(saved.record);
+
+    expect(missed.map((question) => question.question)).toEqual([reason.question]);
+    const again = questionAgain(missed[0]!, 'Runs in the matrix, as of today.');
+    expect({ ...again, options: new Set(again.options) }).toEqual({
+      ...reason,
+      options: new Set(reason.options),
+      source: { ...reason.source, content: 'Runs in the matrix, as of today.' },
+    });
+    const earlier = { ...saved.record, questions: saved.record.questions.map(({ again: _, ...question }) => question) };
+    expect(missedQuestions(earlier)).toEqual([]);
   });
 
   it('puts it in the conversation that asked for it, once that one’s reply has ended', async () => {
