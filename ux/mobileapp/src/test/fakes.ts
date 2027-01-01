@@ -665,6 +665,10 @@ export const network = {
   // search finds them before leaving any out. Undefined answers 404, as while the server's graph is off.
   nearest: undefined as ((text: string) => string[]) | undefined,
   relatedFails: false,
+  // The reports of Study AI answers the content API has emailed on, each as it was sent.
+  reports: [] as unknown[],
+  // The status it refuses a report with, such as 404 from one released before it took them.
+  reportFails: undefined as 404 | 429 | 500 | 503 | undefined,
   // The content API's sync endpoints answer 503 until a test gives them a server.
   server: undefined as ContentServer | undefined,
 };
@@ -800,6 +804,13 @@ function contentApi(req: Request): Reply | undefined {
       const unoffered = (reply.toolCalls ?? []).filter((call) => !offered.includes(call.name));
       if (unoffered.length) throw new Error(`The model can't call ${unoffered.map((call) => call.name).join(', ')}, which wasn't offered`);
       return { status: 200, stream: streamed(reply, req.signal) };
+    }
+    case 'POST /ai/report': {
+      if (network.reportFails) return { status: network.reportFails };
+      if (!valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
+      if (typeof req.body?.answer !== 'string' || !req.body.answer.trim()) return { status: 400, body: { error: 'Answer is required' } };
+      network.reports.push(req.body);
+      return { status: 204 };
     }
     case 'POST /notes/related': {
       if (!valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
@@ -950,6 +961,8 @@ export function resetFakes() {
   network.suggestFails = undefined;
   network.nearest = undefined;
   network.relatedFails = false;
+  network.reports = [];
+  network.reportFails = undefined;
   network.server = undefined;
   Object.assign(clipboard, { text: '', fails: false });
   connectivityListeners.clear();
