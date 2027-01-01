@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
-import { expect, note, test } from './fixtures';
+import { expect, note, test, type Tabs } from './fixtures';
+import type { TestAction } from '../protocol';
 
 test('serves v2 without cross-origin isolation', async ({ page }) => {
   const response = await page.goto('/');
@@ -83,16 +84,27 @@ test("a tab that fails to make its pool's missing files as another takes the dat
   expect(await shown.read('getDocument', 'alice', 'n1')).toEqual(created);
 });
 
-test('a new database opens within seconds on a slow disk', async ({ page, tabs }) => {
+/** A tab whose browser misbehaves as `action` says from before the tab opens the database. */
+async function openWith(action: TestAction, page: Page, tabs: Tabs) {
   await page.goto(`/src/storage/harness/harness.html?db=${tabs.name}-setup`);
   const release = await holdDatabase(page, tabs.name);
   const tab = await tabs.open({ hidden: true });
   await expect(tab.lasting).toHaveText('true');
-  await tab.test('slowDisk');
-
+  await tab.test(action);
   await release();
+  return tab;
+}
+
+test('a new database opens within seconds on a slow disk', async ({ page, tabs }) => {
+  const tab = await openWith('slowDisk', page, tabs);
 
   await expect(tab.notes).toHaveText('0', { timeout: 8000 });
+});
+
+test('opens the database though the browser never says it has compiled SQLite', async ({ page, tabs }) => {
+  const tab = await openWith('loseCompiling', page, tabs);
+
+  await expect(tab.notes).toHaveText('0');
 });
 
 test('reports a write that fails', async ({ tabs }) => {

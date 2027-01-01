@@ -570,6 +570,12 @@ function test(action: TestAction): unknown {
       };
       return null;
     }
+    // WebKit now and then never says it has finished compiling WebAssembly.
+    case 'loseCompiling':
+      for (const name of ['compile', 'compileStreaming', 'instantiate', 'instantiateStreaming'] as const) {
+        WebAssembly[name] = () => new Promise<never>(() => {});
+      }
+      return null;
     case 'freeze':
       backlog = [];
       return null;
