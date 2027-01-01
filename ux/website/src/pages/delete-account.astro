@@ -1,0 +1,63 @@
+---
+import DocsLayout from '../layouts/DocsLayout.astro';
+
+const DELETION_REQUEST = `mailto:info@memorylab.co?subject=${encodeURIComponent('Delete my Memory Lab account')}`;
+---
+<DocsLayout
+  title="Delete your account — memory lab"
+  description="How to delete your Memory Lab account in the phone app, in the web app or by email, and what is deleted and kept."
+  showSidebar={false}
+>
+  <article>
+    <h1>Delete your Memory Lab account</h1>
+    <p>You can delete your account in the Memory Lab phone app or web app, or email us to have it deleted. Each of these deletes the whole account, everywhere you use it. <strong>This can’t be undone.</strong></p>
+
+    <hr />
+
+    <h2>In the phone app</h2>
+    <ol>
+      <li>Open <strong>Profile</strong>.</li>
+      <li>Under <strong>Account</strong>, tap <strong>Delete account…</strong></li>
+      <li>Tick <strong>I understand this can’t be undone.</strong></li>
+      <li>Tap <strong>Delete my account</strong>.</li>
+    </ol>
+
+    <hr />
+
+    <h2>In the web app</h2>
+    <p>Use this if you no longer have the phone app. It’s the same account.</p>
+    <ol>
+      <li>Sign in at <a href="https://memorylab.co">memorylab.co</a> with the account you used on your phone.</li>
+      <li>Click the profile icon at the top right to open <strong>Settings</strong>.</li>
+      <li>In the <strong>Profile</strong> tab, under <strong>Account</strong>, click <strong>Delete account…</strong></li>
+      <li>Tick <strong>I understand this can’t be undone.</strong></li>
+      <li>Click <strong>Delete my account</strong>.</li>
+    </ol>
+    <p>If you don’t see <strong>Delete account…</strong>, your web app doesn’t have it yet. Email <a href={DELETION_REQUEST}>info@memorylab.co</a> and we’ll delete your account for you.</p>
+
+    <hr />
+
+    <h2>If you can’t sign in</h2>
+    <p>Email <a href={DELETION_REQUEST}>info@memorylab.co</a> and ask us to delete your account. Write from the email address you sign in with, or tell us which address that is.</p>
+
+    <hr />
+
+    <h2>What is deleted</h2>
+    <ul>
+      <li>Your notes, decks, tags and pages, and the connections between your notes</li>
+      <li>Your revision history and settings</li>
+      <li>Your name, your email address and your sign-in</li>
+      <li>Memory Lab’s connection to Claude or ChatGPT, if you added one. What was already sent to them stays there, and you manage it in that service.</li>
+    </ul>
+
+    <hr />
+
+    <h2>What is kept, and for how long</h2>
+    <ul>
+      <li><strong>Backups, for 7 days.</strong> Our database’s encrypted backups go back 7 days, so your data is gone from them 7 days after it is deleted.</li>
+      <li><strong>Your account’s user ID, with no end date.</strong> We keep a record of it so that a device still syncing can’t add your notes back after they are deleted. The ID is random, and the record doesn’t hold your name, email address or notes.</li>
+      <li><strong>Anything the law requires us to keep,</strong> for as long as it requires.</li>
+    </ul>
+    <p>Our <a href="/privacy-policy">Privacy Policy</a> says more about how we store and protect your data.</p>
+  </article>
+</DocsLayout>

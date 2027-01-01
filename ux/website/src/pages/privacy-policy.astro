@@ -9,7 +9,7 @@ import DocsLayout from '../layouts/DocsLayout.astro';
   <article>
     <h1>Privacy Policy</h1>
     <p>Effective: November 14, 2025</p>
-    <p>Last updated: December 30, 2026</p>
+    <p>Last updated: January 2, 2027</p>
 
     <p>This Privacy Policy describes how Memory Lab ("Memory Lab", "we", "us", or "our") collects, uses, and protects personal information when you use our website, browser extensions, applications, and related services ("Services"), including Sowie.</p>
     <p>Sowie, our Chrome extension that explains text you highlight, works differently from the rest of Memory Lab: it needs no account. What it collects is described in <a href="#sowie">Section 8</a>. Where that section differs from the rest of this policy, Section 8 applies to Sowie.</p>
@@ -155,9 +155,11 @@ import DocsLayout from '../layouts/DocsLayout.astro';
     <p>We retain personal data only as long as your account remains active. If you delete your account:</p>
     <ul>
       <li>Your personal information and notes will be permanently deleted from active systems within a reasonable timeframe</li>
-      <li>Residual data in encrypted backups will be removed according to Azure's automated backup lifecycle</li>
+      <li>Residual data in encrypted backups will be removed according to Azure's automated backup lifecycle. Our database's backups go back 7 days, so your data is gone from them 7 days after it is deleted</li>
+      <li>We keep a record of your account's user ID, with no end date, so that a device still syncing can't add your notes back after they are deleted. The ID is random, and the record doesn't hold your name, email address or notes</li>
       <li>Data may be retained longer only where required by law</li>
     </ul>
+    <p>For the steps, see <a href="/delete-account">how to delete your account</a>.</p>
 
     <hr />
 
