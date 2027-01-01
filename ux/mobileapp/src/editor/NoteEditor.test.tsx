@@ -118,6 +118,7 @@ describe('at the phone’s text size', () => {
   const atDefault = { p: [16, 26], h1: [20, 28], h3: [17, 24], pre: [14, 21] };
 
   test('shows text, headings and code at the sizes the design gives them, at the default text size', async () => {
+    setTextSize(1);
     const { document } = await openNote(note);
 
     expect(sizes(document)).toEqual(atDefault);

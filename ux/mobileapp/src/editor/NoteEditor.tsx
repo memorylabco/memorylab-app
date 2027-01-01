@@ -1,5 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { RichText, useEditorBridge, type BridgeState, type EditorBridge } from '@10play/tentap-editor';
+import { Platform, useWindowDimensions } from 'react-native';
+import { largestScale } from '@/components/Text';
 import { useColors, type Colors } from '@/theme';
 import { editorHtml } from './editorHtml';
 import {
@@ -12,6 +14,7 @@ import {
   type NoteLinkEditorInstance,
   type TappedNoteLink,
 } from './noteBridges';
+import { textCss } from './textCss';
 
 type HandleInstances = MarkdownEditorInstance & DictationEditorInstance & NoteLinkEditorInstance;
 
@@ -58,7 +61,7 @@ const themeCss = (colors: Colors, linksOpen: boolean) => `
   .note-link-bracket { color: ${colors.secondary}; }
   .highlight-background { background-color: ${colors.accentTint}; }
   .ProseMirror blockquote { padding-left: 14px; border-left: 3px solid ${colors.border}; }
-  .ProseMirror pre { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background-color: ${colors.chip}; font-family: Courier, monospace; font-size: 14px; line-height: 21px; white-space: pre-wrap; }
+  .ProseMirror pre { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background-color: ${colors.chip}; font-family: Courier, monospace; white-space: pre-wrap; }
   .ProseMirror hr { border: 0; border-top: 1px solid ${colors.border}; }
 `;
 
@@ -85,6 +88,13 @@ export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, 
   useEffect(() => {
     editor.injectCSS(themeCss(colors, linksOpen), 'note-theme');
   }, [editor, colors, linksOpen]);
+
+  const { fontScale } = useWindowDimensions();
+  // Android's web views grow their text themselves.
+  const textScale = Platform.OS === 'ios' ? fontScale : 1;
+  useEffect(() => {
+    editor.injectCSS(textCss((size) => size * Math.min(textScale, largestScale({ fontSize: size })!)), 'note-text-size');
+  }, [editor, textScale]);
 
   const onFormatsRef = useRef(onFormats);
   onFormatsRef.current = onFormats;
