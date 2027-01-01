@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { OnDeviceSpeech } from '../../modules/on-device-speech';
+import { languageNames, regionNames } from './languageNames';
 
 // The languages a phone recognises offline differ between phones, so the choice is kept on the phone, not synced.
 const key = 'dictationLanguage';
@@ -58,22 +59,13 @@ export async function iosRecognisesOnDevice(language: string): Promise<boolean> 
 
 const parts = (tag: string) => tag.replace(/_/g, '-').split('-');
 
-// Hermes may lack Intl.DisplayNames, so a phone without it shows the tag.
-function displayName(code: string, type: 'language' | 'region'): string | undefined {
-  try {
-    return new Intl.DisplayNames(['en'], { type, style: 'short' }).of(code);
-  } catch {
-    return undefined;
-  }
-}
-
 /** Names a language as Profile shows it, such as "English (US)". */
 export function languageName(tag: string): string {
   const [language, ...rest] = parts(tag);
-  const name = displayName(language, 'language');
-  if (!name || name === language) return tag;
-  const region = rest.find((part) => /^([A-Za-z]{2}|\d{3})$/.test(part));
-  return region ? `${name} (${displayName(region.toUpperCase(), 'region') ?? region})` : name;
+  const name = languageNames[language.toLowerCase()];
+  if (!name) return tag;
+  const region = rest.find((part) => /^([A-Za-z]{2}|\d{3})$/.test(part))?.toUpperCase();
+  return region ? `${name} (${regionNames[region] ?? region})` : name;
 }
 
 /** The short code the Dictate button shows, such as "EN". */
