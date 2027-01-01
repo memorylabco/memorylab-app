@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Graph, GraphLink, GraphNode } from './connectionGraph';
+import { graphLayout, type LayoutCommand, type LayoutReport } from './graphLayout';
 import { graphScene, type GraphScene, type Point } from './graphScene';
 
 const size = { width: 800, height: 600 };
@@ -369,8 +370,140 @@ describe('graphScene', () => {
       }
     });
 
+    it('is at rest when shown nothing before the graph that had settled', () => {
+      const scene = reopened(settled(), { nodes: [], links: [] });
+
+      scene.show(row);
+
+      expect(scene.frame((clock += 16))).toBe(false);
+    });
+
     it('has no place before anything is drawn', () => {
       expect(graphScene().place()).toBeNull();
+    });
+  });
+
+  describe('with its layout running elsewhere', () => {
+    /** A layout on another thread: it hears what it is told, and its reports arrive, only when the test says so. */
+    function elsewhere() {
+      const layout = graphLayout();
+      const told: LayoutCommand[] = [];
+      let arrived: LayoutReport | null = null;
+      return {
+        tell: (command: LayoutCommand) => void told.push(command),
+        latest: () => arrived,
+        hear() {
+          for (const command of told.splice(0)) layout.tell(command);
+        },
+        step() {
+          layout.step();
+          arrived = layout.report();
+        },
+        finish() {
+          this.hear();
+          while (layout.settling) this.step();
+        },
+      };
+    }
+
+    function shown(graph: Graph = row) {
+      const layout = elsewhere();
+      const scene = graphScene({ now: () => clock, layout });
+      scene.resize(size.width, size.height);
+      scene.show(graph);
+      return { scene, layout };
+    }
+
+    const nextFrame = (scene: GraphScene) => scene.frame((clock += 16));
+
+    function atRest(graph: Graph = row) {
+      const { scene, layout } = shown(graph);
+      layout.finish();
+      settle(scene);
+      return { scene, layout };
+    }
+
+    it('is settling from the moment a graph is shown until the layout reports that it has come to rest', () => {
+      const { scene, layout } = shown();
+
+      for (let i = 0; i < 20; i++) expect(nextFrame(scene)).toBe(true);
+      layout.finish();
+      nextFrame(scene);
+
+      expect(nextFrame(scene)).toBe(false);
+    });
+
+    it('comes to rest as it does with its own layout', () => {
+      const own = settled();
+      const { scene } = atRest();
+
+      for (const [i, body] of scene.bodies.entries()) expect(distance(body, own.bodies[i]!)).toBeLessThan(0.01);
+    });
+
+    it('keeps a dragged note under the pointer while the layout has yet to hear of it, and after it is let go', () => {
+      const { scene, layout } = shown();
+      layout.hear();
+      for (let i = 0; i < 10; i++) layout.step();
+      nextFrame(scene);
+      const to = { x: 100, y: 100 };
+
+      scene.press(1, at(scene, 'b'));
+      scene.move(1, to);
+      layout.step();
+      nextFrame(scene);
+      expect(distance(at(scene, 'b'), to)).toBeLessThan(0.01);
+
+      scene.release(1, to);
+      const left = { ...scene.bodies.find((body) => body.id === 'b')! };
+      layout.step();
+      nextFrame(scene);
+      expect(distance(scene.bodies.find((body) => body.id === 'b')!, left)).toBeLessThan(0.01);
+    });
+
+    it('pulls the notes linked to one that is dragged, and lets that note go once it is released', () => {
+      const { scene, layout } = atRest();
+      const a = { ...scene.bodies.find((body) => body.id === 'a')! };
+      const b = at(scene, 'b');
+      const to = { x: b.x + 300, y: b.y };
+
+      scene.press(1, b);
+      scene.move(1, to);
+      layout.hear();
+      for (let i = 0; i < 20; i++) layout.step();
+      expect(nextFrame(scene)).toBe(true);
+      expect(distance(scene.bodies.find((body) => body.id === 'a')!, a)).toBeGreaterThan(5);
+
+      const held = { ...scene.bodies.find((body) => body.id === 'b')! };
+      scene.release(1, to);
+      layout.finish();
+      settle(scene);
+      expect(distance(scene.bodies.find((body) => body.id === 'b')!, held)).toBeGreaterThan(5);
+    });
+
+    it('moves no note of the graph it shows by a report about the one before', () => {
+      const { scene, layout } = shown();
+      layout.hear();
+      layout.step();
+      nextFrame(scene);
+      const [, b, c] = scene.bodies.map((body) => ({ ...body }));
+
+      scene.show({ nodes: row.nodes.slice(1, 3), links: [row.links[1]!] });
+      for (let i = 0; i < 30; i++) layout.step();
+      nextFrame(scene);
+
+      expect(scene.bodies.map(({ id, x, y }) => ({ id, x, y }))).toEqual([b, c].map(({ id, x, y }) => ({ id, x, y })));
+      layout.finish();
+      settle(scene);
+      expect(distance(scene.bodies[0]!, b)).toBeGreaterThan(5);
+    });
+
+    it('does not start settling when a note is tapped', () => {
+      const { scene, layout } = atRest();
+
+      tap(scene, at(scene, 'b'));
+      layout.hear();
+
+      expect(nextFrame(scene)).toBe(false);
     });
   });
 });

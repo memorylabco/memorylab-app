@@ -1,18 +1,19 @@
-import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationNodeDatum } from 'd3-force';
-
 import type { Graph, GraphLink, GraphNode } from './connectionGraph';
+import { isSettling, layoutInFrames, type LayoutCommand, type LayoutRunner } from './graphLayout';
 
 export type Point = { x: number; y: number };
 
 /** Where the graph's origin sits on the screen, and how many screen points one graph unit spans. */
 export type View = { x: number; y: number; k: number };
 
-export type GraphBody = SimulationNodeDatum & { id: string; node: GraphNode; radius: number; x: number; y: number };
+export type GraphBody = { id: string; node: GraphNode; radius: number; x: number; y: number };
 
 export type GraphTie = { link: GraphLink; source: GraphBody; target: GraphBody };
 
 /** What a tap asks for: a note opened, or a line selected, or none when the tap misses every line. */
 export type GraphAction = { open: GraphNode } | { select: GraphLink | null };
+
+type WithoutId<C> = C extends LayoutCommand ? Omit<C, 'id'> : never;
 
 type Press = { pointerId: number; start: Point; last: Point; moved: boolean; body: GraphBody | null };
 
@@ -20,16 +21,8 @@ const minZoom = 0.1;
 const maxZoom = 16;
 const fitZoom = 4;
 const fitPadding = 60;
-const follow = 0.12;
-const frameMs = 1000 / 60;
-// Slow frames tick more than once, so the layout settles in about the same time, within this much work a frame, or as
-// much as drawing takes where that is longer.
-const maxTicks = 8;
-const tickBudgetMs = 10;
+const fitShare = 0.12;
 const lineReach = 6;
-const restingAlpha = 0.001;
-// The layout comes to rest after this many ticks, about two seconds at 60 fps.
-const settleTicks = 120;
 
 // Hubs grow by the square root of their links, so one with dozens stays in proportion.
 const radiusOf = (node: GraphNode) => 2 + Math.sqrt(node.linked.length) * 0.6;
@@ -74,8 +67,10 @@ export type GraphPlace = {
 export type GraphSceneOptions = {
   /** Called whenever what is drawn changes, so the renderer draws again. */
   onChange?: () => void;
-  /** The time in milliseconds, which bounds the layout's work each frame. */
+  /** The time in milliseconds, which bounds the layout's work each frame when it runs in the scene's own. */
   now?: () => number;
+  /** Where the layout runs, such as another thread. Without one it runs in the scene's frames. */
+  layout?: LayoutRunner;
   /** How far a press moves, in screen points, before it drags rather than taps. A finger needs more than a mouse. */
   slop?: number;
   /** The place another scene was left, to open this one at. */
@@ -125,12 +120,11 @@ export type GraphScene = {
   place(): GraphPlace | null;
 };
 
-/** A graph's layout, laid out by d3-force, with its view and what the pointer does to them, for any renderer to draw. */
-export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, place }: GraphSceneOptions = {}): GraphScene {
+/** A graph as its layout places it, with its view and what the pointer does to them, for any renderer to draw. */
+export function graphScene({ onChange = () => {}, now, slop = 3, place, layout = layoutInFrames(now) }: GraphSceneOptions = {}): GraphScene {
   let bodies: GraphBody[] = [];
   let ties: GraphTie[] = [];
   let shape = '';
-  let simulation: Simulation<GraphBody, GraphTie> | null = null;
   let view: View = { x: 0, y: 0, k: 1 };
   let size = { width: 0, height: 0 };
   let following = false;
@@ -141,10 +135,18 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, plac
   let selected: GraphTie | null = null;
   let focusedLine: GraphTie | null = null;
   let press: Press | null = null;
-  let ticked = 0;
+  let alpha = 0;
+  let steps = 0;
+  let told = 0;
+  // The layout may hear a command some frames after it is sent. These are the last that started it, set it moving and
+  // released a note, which its reports from before then know nothing of.
+  let started = 0;
+  let stirred = 0;
+  let heard = 0;
+  let released: { body: GraphBody; id: number } | null = null;
   let reopening = place;
 
-  const settling = () => !!simulation && simulation.alpha() >= simulation.alphaMin();
+  const settling = () => isSettling(alpha) || heard < stirred;
   const toGraph = (point: Point): Point => ({ x: (point.x - view.x) / view.k, y: (point.y - view.y) / view.k });
   const toScreen = (point: Point): Point => ({ x: view.x + point.x * view.k, y: view.y + point.y * view.k });
   const offScreen = (point: Point) => {
@@ -207,11 +209,32 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, plac
     reopening = undefined;
   }
 
-  function unpin(body: GraphBody | null) {
-    if (!body) return;
-    body.fx = null;
-    body.fy = null;
-    simulation?.alphaTarget(0);
+  function tell(command: WithoutId<LayoutCommand>) {
+    layout.tell({ ...command, id: ++told } as LayoutCommand);
+    return told;
+  }
+
+  const keep = (type: 'hold' | 'drag', body: GraphBody) => tell({ type, note: bodies.indexOf(body), x: body.x, y: body.y });
+
+  function letGo(body: GraphBody | null) {
+    if (body) released = { body, id: tell({ type: 'release' }) };
+  }
+
+  /** Moves the notes to where the layout has them now, and gives the steps it took to get there. */
+  function follow(time: number) {
+    const report = layout.latest(time);
+    if (!report || report.heard < started) return 0;
+    heard = report.heard;
+    alpha = report.alpha;
+    if (released && heard >= released.id) released = null;
+    for (const [i, body] of bodies.entries()) {
+      if (body === press?.body || body === released?.body) continue;
+      body.x = report.points[i * 2]!;
+      body.y = report.points[i * 2 + 1]!;
+    }
+    const taken = report.steps - steps;
+    steps = report.steps;
+    return taken;
   }
 
   return {
@@ -281,12 +304,8 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, plac
           id: node.id,
           node,
           radius: radiusOf(node),
-          x: kept?.fx ?? kept?.x ?? left?.x ?? spiral * Math.cos(i * golden),
-          y: kept?.fy ?? kept?.y ?? left?.y ?? spiral * Math.sin(i * golden),
-          vx: kept?.vx ?? 0,
-          vy: kept?.vy ?? 0,
-          fx: kept?.fx,
-          fy: kept?.fy,
+          x: kept?.x ?? left?.x ?? spiral * Math.cos(i * golden),
+          y: kept?.y ?? left?.y ?? spiral * Math.sin(i * golden),
         };
       });
       const now = new Map(bodies.map((body) => [body.id, body]));
@@ -303,20 +322,22 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, plac
         // A press on a note that has gone ends there.
         if (!press.body) press = null;
       }
-      let alpha = before.size === 0 ? 1 : 0.3;
+      alpha = before.size === 0 ? 1 : 0.3;
       if (reopening) alpha = reopening.shape === shape ? reopening.alpha : 0.3;
-      simulation?.stop();
-      simulation = forceSimulation(bodies)
-        .velocityDecay(0.25)
-        .alphaMin(restingAlpha)
-        .alphaDecay(1 - restingAlpha ** (1 / settleTicks))
-        .force('link', forceLink<GraphBody, GraphTie>(ties).distance(30))
-        .force('charge', forceManyBody().strength(-80).theta(1.2))
-        .force('x', forceX(0).strength(0.15))
-        .force('y', forceY(0).strength(0.15))
-        .force('collide', forceCollide<GraphBody>((body) => body.radius + 3))
-        .alpha(alpha)
-        .stop();
+      const index = new Map(bodies.map((body, i) => [body, i]));
+      started = tell({
+        type: 'start',
+        graph: {
+          radii: Float32Array.from(bodies, (body) => body.radius),
+          points: Float32Array.from(bodies.flatMap(({ x, y }) => [x, y])),
+          links: Uint32Array.from(ties.flatMap(({ source, target }) => [index.get(source)!, index.get(target)!])),
+          alpha,
+        },
+      });
+      steps = 0;
+      released = null;
+      stirred = isSettling(alpha) ? started : 0;
+      if (press?.body) keep('hold', press.body);
       if (!sameNotes && !press) following = true;
       reopen();
       onChange();
@@ -332,20 +353,11 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, plac
 
     frame(time) {
       const moving = settling();
-      let ticks = 0;
-      if (moving) {
-        const since = ticked ? time - ticked : 0;
-        const owed = clamp(Math.round(since / frameMs), 1, maxTicks);
-        const budget = Math.max(tickBudgetMs, since / 2);
-        const start = now();
-        do simulation!.tick();
-        while (++ticks < owed && now() - start < budget);
-      }
-      ticked = moving ? time : 0;
+      const taken = follow(time);
       if (following && size.width > 0) {
         const target = fitted(bodies, size.width, size.height);
-        // As far as that many frames of one tick each would take it.
-        const share = 1 - (1 - follow) ** Math.max(1, ticks);
+        // As far as that many frames of one step each would take it.
+        const share = 1 - (1 - fitShare) ** Math.max(1, taken);
         view = viewed
           ? { x: view.x + (target.x - view.x) * share, y: view.y + (target.y - view.y) * share, k: view.k + (target.k - view.k) * share }
           : target;
@@ -360,10 +372,7 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, plac
       if (press) return;
       const body = bodyAt(point);
       press = { pointerId, start: point, last: point, moved: false, body };
-      if (body) {
-        body.fx = body.x;
-        body.fy = body.y;
-      }
+      if (body) keep('hold', body);
     },
 
     move(pointerId, point) {
@@ -374,10 +383,9 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, plac
       following = false;
       if (press.body) {
         const at = toGraph(point);
-        press.body.fx = press.body.x = at.x;
-        press.body.fy = press.body.y = at.y;
-        simulation?.alphaTarget(0.3);
-        if (!settling()) simulation?.alpha(0.3);
+        press.body.x = at.x;
+        press.body.y = at.y;
+        stirred = keep('drag', press.body);
       } else {
         view = { ...view, x: view.x + point.x - press.last.x, y: view.y + point.y - press.last.y };
       }
@@ -389,7 +397,7 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, plac
       if (press?.pointerId !== pointerId) return null;
       const done = press;
       press = null;
-      unpin(done.body);
+      letGo(done.body);
       let action: GraphAction | null = null;
       if (!done.moved && done.body) action = { open: done.body.node };
       else if (!done.moved) {
@@ -402,7 +410,7 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, plac
 
     cancel(pointerId) {
       if (press?.pointerId !== pointerId) return;
-      unpin(press.body);
+      letGo(press.body);
       press = null;
       onChange();
     },
@@ -448,7 +456,7 @@ export function graphScene({ onChange = () => {}, now = Date.now, slop = 3, plac
         points: new Map(bodies.map(({ id, x, y }) => [id, { x, y }])),
         middle: toGraph({ x: size.width / 2, y: size.height / 2 }),
         k: view.k,
-        alpha: simulation?.alpha() ?? 0,
+        alpha,
         following,
         shape,
       };
