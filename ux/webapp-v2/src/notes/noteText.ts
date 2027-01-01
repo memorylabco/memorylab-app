@@ -1,3 +1,4 @@
+import { NOTE_LINK, pointLinks } from '@memorylab/core';
 import { createNote, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { and, eq } from 'drizzle-orm';
@@ -10,18 +11,16 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
 export const sameText = (a: NoteText, b: NoteText) => a.title === b.title && a.content === b.content;
 
-const POINTED = /\[\[([^\]|]+)\|([^\]|]+)\]\]/g;
-
 type Pointed = Map<string, string>;
 
 const point = (content: string, links: Pointed) =>
-  [...links].reduce((written, [title, id]) => written.split(`[[${title}]]`).join(`[[${id}|${title}]]`), content);
+  [...links].reduce((written, [title, id]) => pointLinks(written, title, id), content);
 
 /** The `[[title]]` links, by title, that `stored` points at a note where `base` doesn't, if nothing else differs. */
 function pointedSince(base: NoteText, stored: NoteText): Pointed | undefined {
   if (base.title !== stored.title) return undefined;
   const links: Pointed = new Map();
-  for (const [link, id, title] of stored.content.matchAll(POINTED)) {
+  for (const [link, id, title] of stored.content.matchAll(NOTE_LINK)) {
     if (base.content.includes(link) || !base.content.includes(`[[${title}]]`)) continue;
     if (links.has(title!) && links.get(title!) !== id) return undefined;
     links.set(title!, id!);

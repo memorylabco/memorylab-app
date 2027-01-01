@@ -1,6 +1,7 @@
 import { Mark, mergeAttributes, type JSONContent, type MarkdownToken } from '@tiptap/core';
 
-const RESOLVED = /^\[\[([^\]|]+)\|([^\]]+)\]\]/;
+// Its bar is escaped in a table, and can be elsewhere.
+const RESOLVED = /^\[\[([^\]|]+?)\\?\|([^\]]+)\]\]/;
 const PENDING = /^\[\[([^\]|]+)\]\]/;
 
 /**

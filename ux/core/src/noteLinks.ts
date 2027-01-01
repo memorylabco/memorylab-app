@@ -1,3 +1,5 @@
+import { readBlocks } from './noteTables';
+
 /** A note as a link names it. */
 export interface NoteRef {
   id: string;
@@ -32,3 +34,20 @@ export function linkedNotes(content: string): NoteRef[] {
 /** The markdown with each link to a note replaced by what `replace` gives for it, told how the link is written. */
 export const replaceNoteLinks = (content: string, replace: (link: NoteRef, written: string) => string): string =>
   content.replace(NOTE_LINK, (written, id: string, title: string) => replace({ id, title }, written));
+
+/**
+ * The markdown with each link that only names a title, `[[title]]`, going to the note now written under it. In a table
+ * the link's bar is escaped, as it would end the cell, and so is any other whose bar would change what the lines around
+ * it are read as.
+ */
+export function pointLinks(content: string, title: string, id: string): string {
+  const around = content.split(`[[${title}]]`);
+  if (around.length === 1) return content;
+  const withLinks = (link: (at: number) => string) => around.reduce((text, after, at) => text + link(at - 1) + after);
+  // Each link stands as a word of its own, in characters no keyboard types, while the note is read.
+  const word = (at: number) => `\uE000${at}\uE001`;
+  const before = readBlocks(withLinks(word), around.slice(1).map((_, at) => word(at)));
+  const pointed = (escaped: (at: number) => boolean) => withLinks((at) => `[[${id}${escaped(at) ? '\\|' : '|'}${title}]]`);
+  const inTables = pointed((at) => before.inTables.has(word(at)));
+  return readBlocks(inTables).blocks === before.blocks ? inTables : pointed(() => true);
+}

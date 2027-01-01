@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { linkedNotes, stripNoteLinks } from './noteLinks';
+import { linkedNotes, pointLinks, stripNoteLinks } from './noteLinks';
+import { canDrawTable } from './noteMarkdown';
 
 describe('stripNoteLinks', () => {
     it('replaces a single note link with its display text', () => {
@@ -73,4 +74,44 @@ describe('linkedNotes', () => {
     it('leaves out a link to a note not written yet', () => {
         expect(linkedNotes('See [[Krebs cycle]].')).toEqual([]);
     });
+});
+
+describe('pointLinks', () => {
+  const point = (content: string) => pointLinks(content, 'Krebs cycle', 'krebs');
+
+  it('points each link that names the title at the note, and no other', () => {
+    expect(point('See [[Krebs cycle]], twice: [[Krebs cycle]], not [[Krebs]] or [[old|Krebs cycle]].')).toBe(
+      'See [[krebs|Krebs cycle]], twice: [[krebs|Krebs cycle]], not [[Krebs]] or [[old|Krebs cycle]].',
+    );
+  });
+
+  it.each([
+    ['its rows', '| Step | Note |\n| --- | --- |\n| 1 | [[Krebs cycle]] |', '| Step | Note |\n| --- | --- |\n| 1 | [[krebs\\|Krebs cycle]] |'],
+    ['its header', '| Step | [[Krebs cycle]] |\n| --- | --- |\n| 1 | ATP |', '| Step | [[krebs\\|Krebs cycle]] |\n| --- | --- |\n| 1 | ATP |'],
+    ['a row without bars at its ends', 'Step | Note\n--- | ---\n1 | [[Krebs cycle]]', 'Step | Note\n--- | ---\n1 | [[krebs\\|Krebs cycle]]'],
+    ['a table of one column', 'Note\n| --- |\n| [[Krebs cycle]] |', 'Note\n| --- |\n| [[krebs\\|Krebs cycle]] |'],
+    ['a quote', '> | Step | Note |\n> | --- | --- |\n> | 1 | [[Krebs cycle]] |', '> | Step | Note |\n> | --- | --- |\n> | 1 | [[krebs\\|Krebs cycle]] |'],
+    ['a list', '- Steps\n\n  | Step | Note |\n  | --- | --- |\n  | 1 | [[Krebs cycle]] |', '- Steps\n\n  | Step | Note |\n  | --- | --- |\n  | 1 | [[krebs\\|Krebs cycle]] |'],
+  ])('writes the bar of a link in a table so it doesn’t end the cell, in %s', (_, content, pointed) => {
+    expect(point(content)).toBe(pointed);
+  });
+
+  it('leaves a table that can be drawn as one that can', () => {
+    const table = '| Step | Note |\n| --- | --- |\n| 1 | [[Krebs cycle]] |';
+
+    expect(canDrawTable(table)).toBe(true);
+    expect(canDrawTable(point(table))).toBe(true);
+  });
+
+  it('writes links around a table, and beside a bar in text, as in any text', () => {
+    expect(point('[[Krebs cycle]] | ATP\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n[[Krebs cycle]]')).toBe(
+      '[[krebs|Krebs cycle]] | ATP\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n[[krebs|Krebs cycle]]',
+    );
+  });
+
+  it.each([['# See '], ['- See '], ['1. See '], ['> See ']])('writes a link in %j straight after a table as in any text', (start) => {
+    const table = '| A | B |\n| --- | --- |\n| 1 | 2 |';
+
+    expect(point(`${table}\n${start}[[Krebs cycle]]`)).toBe(`${table}\n${start}[[krebs|Krebs cycle]]`);
+  });
 });
