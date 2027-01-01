@@ -275,7 +275,7 @@ describe('starting a link from the toolbar with text selected', () => {
     expect(started(editor)).toEqual({ query: '', before: 'Before\nlet a\n', after: 'After' });
   });
 
-  it('adds `[[` alone and opens the picker, whatever text is selected but code', () => {
+  it('adds `[[` alone, but for a space after a bracket, and opens the picker, whatever text is selected but code', () => {
     const editor = opened(
       'A **bo** [[a|Aa]][[b|Bb]] z\n\n[w](https://w.org)[v](https://v.org) [q] x\n\n---\n\n- i\n- j [[c|C]]\n\n```\nco\n```\n\n| T | [[d\\|D]] |\n| --- | --- |\n| 1 | e |\n\n---\n\nEnd',
     );
@@ -289,7 +289,9 @@ describe('starting a link from the toolbar with text selected', () => {
         startNoteLink(editor);
         const open = linkQuery(editor.state);
         const inCode = doc.resolve(from).sameParent(doc.resolve(to)) && doc.resolve(from).parent.type.spec.code;
-        const without = open ? editor.state.tr.delete(open.from, open.from + 2).doc : editor.state.doc;
+        // A space goes first after a bracket, where `[[[` would open no picker.
+        const space = open && editor.state.doc.textBetween(Math.max(0, open.from - 2), open.from) === '[ ' ? 1 : 0;
+        const without = open ? editor.state.tr.delete(open.from - space, open.from + 2).doc : editor.state.doc;
         if (!without.eq(doc) || !open !== !!inCode) wrong.push(`${from} to ${to}`);
       }
     }
