@@ -1,4 +1,4 @@
-import { useLocation, type Location } from 'react-router';
+import { matchPath, useLocation, type Location } from 'react-router';
 
 export const settingsPath = '/settings';
 
@@ -10,7 +10,8 @@ const screenBeneath = ({ mask, state }: Location) => (mask ? (state as Partial<O
 /** Whether Settings is open: at its own address, or over a screen, whose address it then masks with its own. */
 export function useSettingsOpen() {
   const { mask, pathname } = useLocation();
-  return (mask ?? { pathname }).pathname === settingsPath;
+  // Matched as its route is, which also takes `/settings/` and `/Settings`.
+  return matchPath(settingsPath, (mask ?? { pathname }).pathname) !== null;
 }
 
 /** Whether Settings was opened over a screen, which going back then returns to. */
