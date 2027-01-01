@@ -65,7 +65,7 @@ export function Drafts({ threadId, drafts, replaced, ai, beforeEdit }: Props) {
       {drafts.length > 1 && unsaved.length > 0 && (
         <PillButton label="Save all" disabled={ai.busy} onPress={() => ai.drafts.save(unsaved)} style={styles.saveAll} />
       )}
-      <Modal visible={editing !== null} animationType="slide" onRequestClose={() => form.current?.close()}>
+      <Modal visible={editing !== null} animationType="slide" onRequestClose={() => form.current?.back()}>
         {editing && (
           <NoteForm
             ref={form}

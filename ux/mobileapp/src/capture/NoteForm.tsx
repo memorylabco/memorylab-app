@@ -3,15 +3,17 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { CloseIcon } from '@/components/icons';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CloseIcon, TrashIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, stacked, useLargeText } from '@/components/largeText';
 import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
+import { useAndroidBack } from '@/components/useAndroidBack';
 import { NoteEditor, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
 import { fileNewNote, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText, type SettledFiling } from '@memorylab/core';
 import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
@@ -108,8 +110,8 @@ function restored(left: FormWriting, note: NoteDraft, decks: DeckOption[], isNew
 }
 
 export type NoteFormHandle = {
-  /** Closes the form as its Close button does. */
-  close(): void;
+  /** Does what Android's back button does in the form: leaves a card being written, or else closes the form. */
+  back(): void;
 };
 
 type Props = {
@@ -198,6 +200,7 @@ export function NoteForm({
   // Each opening of the card editor, which starts afresh when one card added leads on to the other.
   const [cardOpened, setCardOpened] = useState(0);
   const [cardClashes, setCardClashes] = useState(opened.cardClashes);
+  const [leavingCard, setLeavingCard] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [deadLink, setDeadLink] = useState<string | null>(null);
@@ -256,12 +259,44 @@ export function NoteForm({
   // After the effect that keeps the writing.
   useEffect(() => taken?.kept(), [taken]);
   const close = () => unsaved.close(onClose);
-  useImperativeHandle(ref, () => ({ close }));
   const closeCard = () => {
     setCard(null);
     setCardWriting(null);
     setCardClashes([]);
+    setLeavingCard(false);
   };
+  const backFromCard = () => {
+    if (leavingCard) return setLeavingCard(false);
+    if (dictation.listening) return dictation.stop();
+    // A start still on its way would listen for the note.
+    dictation.stop();
+    if (!cardWritten) return closeCard();
+    Keyboard.dismiss();
+    setLeavingCard(true);
+  };
+  const inCard = card !== null && !unsaved.question;
+  useImperativeHandle(ref, () => ({ back: inCard ? backFromCard : close }));
+  const focused = useIsFocused();
+  useAndroidBack(inCard && focused ? backFromCard : undefined);
+  const cardEdited = cardWriting !== null && kindsChanged(cardWriting, draft).some((kind) => draft[kind]);
+  const question =
+    unsaved.question ||
+    (leavingCard && (
+      <ConfirmDialog
+        icon={<TrashIcon color={colors.danger} size={24} />}
+        title={cardEdited ? 'Discard your changes to this card?' : 'Discard this card?'}
+        message={
+          cardEdited
+            ? 'They haven’t been saved, so what you’ve changed will be lost.'
+            : 'It hasn’t been added to the note, so what you’ve written will be lost.'
+        }
+        confirm="Discard"
+        cancel="Keep editing"
+        inModal={inModal}
+        onConfirm={closeCard}
+        onCancel={() => setLeavingCard(false)}
+      />
+    ));
   /** Adds or removes a card, then goes on to the other kind if that is half-written, or closes the card editor. */
   const finishCard = (kind: CardKind, cards: Pick<NoteDraft, CardKind>) => {
     update(cards);
@@ -390,8 +425,8 @@ export function NoteForm({
       <View
         style={[styles.screen, { paddingBottom: aboveKeyboard.lift }]}
         onLayout={aboveKeyboard.onLayout}
-        accessibilityElementsHidden={!!unsaved.question}
-        importantForAccessibility={unsaved.question ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={!!question}
+        importantForAccessibility={question ? 'no-hide-descendants' : 'auto'}
       >
         <View
           style={styles.screen}
@@ -667,7 +702,7 @@ export function NoteForm({
         )}
       </View>
 
-      {unsaved.question}
+      {question}
     </SafeAreaView>
   );
 }
