@@ -12,7 +12,7 @@ import { databaseStorage } from './storage';
 import { streamReply } from './test/fakeAiEndpoint';
 import phoneThread from './test/phoneThread.json';
 import unreviewedChangeThread from './test/unreviewedChangeThread.json';
-import { ai, context, db, reply, seedDeck, seedDeckOfAnotherUser, seedNote, signIn, startThread, useAgentHarness, userId } from './test/harness';
+import { ai, context, db, reply, seed, seedDeck, seedDeckOfAnotherUser, seedNote, signIn, startThread, useAgentHarness, userId } from './test/harness';
 import type { QuizRecord } from './quizRecord';
 import { WRITE_TOOLS } from './tools';
 import type { InterruptPayload, Message } from './types';
@@ -24,7 +24,7 @@ const STREAM = '/ai/completion/stream';
 const drafter = () => createStudyAgent(context, { drafting: true });
 
 let calls = 0;
-const draftCall = (args: Record<string, unknown>) => ({ id: `call_${++calls}`, name: 'draft_note', arguments: JSON.stringify({ deckId: null, ...args }) });
+const draftCall = (args: Record<string, unknown>) => ({ id: `call_${++calls}`, name: 'draft_note', arguments: JSON.stringify({ subject: 'English vocabulary', deckId: null, deckSubject: null, deckFits: typeof args.deckId === 'string', ...args }) });
 
 const ubiquitous = {
   title: 'Ubiquitous',
@@ -329,6 +329,66 @@ describe('a draft given a deck', () => {
     await agent.sendMessage('Add the word ubiquitous', threadId);
 
     expect(drafts(await agent.threadHistory(threadId))[0]!.map((draft) => draft.deckId)).toEqual([null, null, null]);
+  });
+});
+
+describe('a draft in the deck nearest its subject', () => {
+  async function draftedIn(deckFits: boolean) {
+    const agent = drafter();
+    const threadId = await startThread();
+    const deckId = seedDeck('How Memory Works');
+    const call = draftCall({ ...ubiquitous, deckId, deckSubject: 'How memory works', deckFits });
+    reply(STREAM, streamReply({ toolCalls: [call] }));
+    reply(STREAM, streamReply({ content: 'Drafted it.' }));
+    await agent.sendMessage('Add the word ubiquitous', threadId);
+    const [[draft]] = drafts(await agent.threadHistory(threadId)) as [[{ deckId: string | null }]];
+    return { deckId, draft, told: JSON.parse(answerTo(call.id)!) as { deck: string } };
+  }
+
+  it('is in no deck when the model says that deck doesn’t fit it, and the model is told so', async () => {
+    const { draft, told } = await draftedIn(false);
+
+    expect(draft.deckId).toBeNull();
+    expect(told.deck).toMatch(/no deck/);
+  });
+
+  it('is in that deck when the model says it fits', async () => {
+    const { deckId, draft, told } = await draftedIn(true);
+
+    expect(draft.deckId).toBe(deckId);
+    expect(told.deck).toBe('How Memory Works');
+  });
+
+  it('is asked for again when the model doesn’t say whether it fits', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+    const call = draftCall({ ...ubiquitous, deckFits: undefined });
+    reply(STREAM, streamReply({ toolCalls: [call] }));
+    reply(STREAM, streamReply({ content: 'Let me fix that.' }));
+
+    await agent.sendMessage('Add the word ubiquitous', threadId);
+
+    expect(answerTo(call.id)).toMatch(/^Tool error: .*deckFits/s);
+    expect(drafts(await agent.threadHistory(threadId)).flat()).toEqual([]);
+  });
+});
+
+describe('the decks an agent made for drafting is given', () => {
+  async function decksGiven(args: Record<string, unknown>) {
+    const topicId = seed({ contentType: 'topic', title: 'Science' });
+    seedDeck('How Memory Works', { topicId });
+    reply(STREAM, streamReply({ toolCalls: [{ id: 'call_decks', name: 'get_decks', arguments: JSON.stringify(args) }] }));
+    reply(STREAM, streamReply({ content: 'Those are your decks.' }));
+    await drafter().sendMessage('Which decks do I have?', await startThread());
+    return JSON.parse(answerTo('call_decks')!) as Record<string, unknown>[];
+  }
+
+  it('name no topic, as the model files a note in a deck for the topic it is in', async () => {
+    expect(await decksGiven({})).toEqual([{ id: expect.any(String), title: 'How Memory Works', description: null }]);
+  });
+
+  it('name the topic each is in when the model asks for it', async () => {
+    expect(await decksGiven({ withTopics: true })).toEqual([expect.objectContaining({ title: 'How Memory Works', topicId: expect.any(String), topic: 'Science' })]);
   });
 });
 
