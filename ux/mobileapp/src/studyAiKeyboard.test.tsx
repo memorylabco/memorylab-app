@@ -28,6 +28,7 @@ const field = () => screen.getByLabelText('Message');
 /** Types in the message field, which the phone puts its keyboard up for. */
 async function type(text: string) {
   await act(async () => showKeyboard('field'));
+  await fireEvent(field(), 'focus');
   await fireEvent.changeText(field(), text);
 }
 
@@ -51,6 +52,19 @@ test('Send puts the keyboard away', async () => {
   await send('What is photosynthesis?');
 
   expect(keyboard.for).toBeNull();
+  await finish();
+});
+
+test('the last word iOS corrects as the keyboard goes doesn’t put the sent message back in the field', async () => {
+  const finish = held({ tokens: ['Plants make sugar.'] });
+  await send('What is teh');
+
+  await fireEvent.changeText(field(), 'What is the');
+  await fireEvent(field(), 'blur');
+
+  expect(field()).toHaveDisplayValue('');
+  await type('And in the dark');
+  expect(field()).toHaveDisplayValue('And in the dark');
   await finish();
 });
 
