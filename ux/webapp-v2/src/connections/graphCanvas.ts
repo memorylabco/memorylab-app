@@ -1,11 +1,13 @@
 import {
   graphScene,
   placeNames,
+  type DeckBody,
   type Graph,
   type GraphAction,
   type GraphBody,
   type GraphPlace,
   type GraphScene,
+  type PlacedName,
   type Point,
 } from '@memorylab/core';
 
@@ -38,13 +40,18 @@ function shortened(context: CanvasRenderingContext2D, text: string, width: numbe
   return `${text.slice(0, end)}…`;
 }
 
-export type GraphCanvas = Pick<GraphScene, 'show' | 'zoom' | 'fit' | 'focus' | 'select' | 'place'> & { destroy(): void };
+export type GraphCanvas = Pick<GraphScene, 'show' | 'zoom' | 'fit' | 'focus' | 'select' | 'openDeck' | 'place'> & { destroy(): void };
 
 /**
  * Draws the graph's scene on `canvas`, from the place another was left if given one, and passes the pointer's presses,
- * moves and wheel to it.
+ * moves and wheel to it. `onGrouped` hears whether decks show in place of notes, each time that changes.
  */
-export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphAction) => void, place?: GraphPlace): GraphCanvas {
+export function graphCanvas(
+  canvas: HTMLCanvasElement,
+  onAction: (action: GraphAction) => void,
+  onGrouped: (grouped: boolean) => void,
+  place?: GraphPlace,
+): GraphCanvas {
   const context = canvas.getContext('2d');
   let colours = palette(canvas);
   let size = { width: 0, height: 0 };
@@ -52,6 +59,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
   // Each title as it is written, by its weight, so its width is measured once.
   const written = new Map<string, { text: string; width: number }>();
   let named = new Set<string>();
+  let grouped = false;
   const nameFont = (weight: number) => `${weight} 12px ${colours.font}`;
   const layout = layoutInWorker();
   const scene = graphScene({ onChange: schedule, layout, place });
@@ -63,6 +71,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, size.width, size.height);
     if (!scene.viewed) return;
+    if (scene.grouped) return drawDecks(context, ratio);
 
     const { bodies, ties, active, near } = scene;
     const { x, y, k } = scene.view;
@@ -118,6 +127,55 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
     drawNames((body) => body === active || ends.has(body));
   }
 
+  function drawDecks(context: CanvasRenderingContext2D, ratio: number) {
+    const { decks, deckTies, activeDeck, nearDecks } = scene;
+    const { x, y, k } = scene.view;
+    const faded = (deck: DeckBody) => nearDecks.size > 0 && !nearDecks.has(deck);
+    context.translate(x, y);
+    context.scale(k, k);
+    // The heaviest lines are drawn last, over the many light ones.
+    for (const { source, target, weight } of [...deckTies].sort((a, b) => a.weight - b.weight)) {
+      const hot = source === activeDeck || target === activeDeck;
+      context.globalAlpha = activeDeck && !hot ? 0.25 : 1;
+      context.beginPath();
+      context.moveTo(source.x, source.y);
+      context.lineTo(target.x, target.y);
+      context.strokeStyle = hot ? colours.ink : colours.edge;
+      context.lineWidth = (0.75 + weight * 9) / k;
+      context.stroke();
+    }
+    for (const deck of decks) {
+      context.globalAlpha = faded(deck) ? 0.55 : 1;
+      context.beginPath();
+      context.arc(deck.x, deck.y, deck.radius, 0, Math.PI * 2);
+      context.fillStyle = deck.group.color ?? colours.plain;
+      context.fill();
+      context.strokeStyle = deck === activeDeck ? colours.ink : colours.card;
+      context.lineWidth = 2 / k;
+      context.stroke();
+    }
+
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const byId = new Map(decks.map((deck) => [deck.id, deck]));
+    const weightOf = (deck: DeckBody) => (deck === activeDeck ? 800 : 600);
+    const placed = placeNames(
+      decks.map((deck) => ({
+        id: deck.id,
+        x: x + deck.x * k,
+        y: y + deck.y * k,
+        radius: deck.radius * k,
+        width: nameOf(deck.group.title, weightOf(deck)).width,
+        must: deck === activeDeck,
+      })),
+      size,
+      coveredByControls(),
+    );
+    for (const each of placed) {
+      const deck = byId.get(each.id)!;
+      writeName(each, nameOf(deck.group.title, weightOf(deck)).text, weightOf(deck), faded(deck));
+    }
+  }
+
   function nameOf(title: string, weight: number) {
     const key = `${weight} ${title}`;
     let name = written.get(key);
@@ -143,11 +201,6 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
         return x > -reach && x < size.width + reach && y > -reach && y < size.height + reach;
       })
       .sort((a, b) => b.body.radius - a.body.radius);
-    const { left: canvasLeft, top: canvasTop } = canvas.getBoundingClientRect();
-    const covered = [...canvas.parentElement!.querySelectorAll('[data-over-graph]')].map((element) => {
-      const { left, right, top, bottom } = element.getBoundingClientRect();
-      return { left: left - canvasLeft, right: right - canvasLeft, top: top - canvasTop, bottom: bottom - canvasTop };
-    });
     const weightOf = (body: GraphBody) => (marked(body) ? 800 : 600);
     const placed = placeNames(
       inView.map(({ body, ...at }) => ({
@@ -157,25 +210,38 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
         must: marked(body),
       })),
       size,
-      covered,
+      coveredByControls(),
     );
     named = new Set(placed.map(({ id }) => id));
 
     const bodies = new Map(inView.map(({ body }) => [body.id, body]));
+    for (const each of placed) {
+      const body = bodies.get(each.id)!;
+      const { text } = nameOf(body.node.title, weightOf(body));
+      writeName(each, text, weightOf(body), near.size > 0 && !near.has(body) && !marked(body));
+    }
+  }
+
+  /** What is over the graph, and hides what is drawn under it. */
+  function coveredByControls() {
+    const { left: canvasLeft, top: canvasTop } = canvas.getBoundingClientRect();
+    return [...canvas.parentElement!.querySelectorAll('[data-over-graph]')].map((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left: left - canvasLeft, right: right - canvasLeft, top: top - canvasTop, bottom: bottom - canvasTop };
+    });
+  }
+
+  function writeName({ left, top, width, height }: PlacedName, text: string, weight: number, faded: boolean) {
     context!.textAlign = 'center';
     context!.textBaseline = 'middle';
-    for (const { id, left, top, width, height } of placed) {
-      const body = bodies.get(id)!;
-      const { text } = nameOf(body.node.title, weightOf(body));
-      context!.font = nameFont(weightOf(body));
-      context!.globalAlpha = near.size > 0 && !near.has(body) && !marked(body) ? 0.55 : 1;
-      context!.fillStyle = colours.card;
-      context!.beginPath();
-      context!.roundRect(left, top, width, height, 6);
-      context!.fill();
-      context!.fillStyle = colours.ink;
-      context!.fillText(text, left + width / 2, top + height / 2);
-    }
+    context!.font = nameFont(weight);
+    context!.globalAlpha = faded ? 0.55 : 1;
+    context!.fillStyle = colours.card;
+    context!.beginPath();
+    context!.roundRect(left, top, width, height, 6);
+    context!.fill();
+    context!.fillStyle = colours.ink;
+    context!.fillText(text, left + width / 2, top + height / 2);
   }
 
   function step(time: number) {
@@ -184,6 +250,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
     canvas.setAttribute('aria-busy', String(moving));
     canvas.style.cursor = scene.dragging ? 'grabbing' : scene.under ? 'pointer' : 'grab';
     draw();
+    if (scene.grouped !== grouped) onGrouped((grouped = scene.grouped));
     if (moving) schedule();
   }
 
@@ -257,6 +324,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
     fit: scene.fit,
     focus: scene.focus,
     select: scene.select,
+    openDeck: scene.openDeck,
     place: scene.place,
     destroy() {
       if (frame) cancelAnimationFrame(frame);

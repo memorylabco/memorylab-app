@@ -6,6 +6,7 @@ export * from './fsrs';
 export { clozeAnswers, clozeParts, fillBlanks, type ClozePart } from './cloze';
 export * from './connections';
 export * from './connectionGraph';
+export { groupByDeck, type DeckGroup, type DeckLink, type Grouping } from './deckGroups';
 export { mergedNote, mergedNotes, sameWriting, type MergedNote } from './merges';
 export { editedAtOf, lastEditAfter } from './edited';
 export { fold } from './fold';
