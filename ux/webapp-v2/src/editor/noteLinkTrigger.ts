@@ -1,6 +1,8 @@
 import { typedLink, type LinkQuery } from '@memorylab/core';
 import { Extension, getMarkRange, type Editor, type Range } from '@tiptap/core';
-import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { closeHistory } from '@tiptap/pm/history';
+import type { Node } from '@tiptap/pm/model';
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 import { focusNow } from './focusNow';
@@ -116,10 +118,83 @@ export function linkTo(editor: Editor, query: LinkQuery, note: { id: string; tit
   };
 }
 
-/** Types `[[` at the caret, taking any selected text as the query, so the picker opens. */
+// Whether anything that isn't text, such as a rule, lies between the two places.
+function holdsBlock(doc: Node, from: number, to: number): boolean {
+  let holds = false;
+  doc.nodesBetween(from, to, (node) => {
+    holds ||= node.isLeaf && !node.isText;
+    return !holds;
+  });
+  return holds;
+}
+
+const textAt = (doc: Node, pos: number, direction: 1 | -1) => Selection.findFrom(doc.resolve(pos), direction, true)?.from;
+const takesLink = (doc: Node, pos: number | undefined): pos is number => pos !== undefined && doc.resolve(pos).parent.isTextblock && !doc.resolve(pos).parent.type.spec.code;
+
+// The start of the first text from there on that can hold a link.
+function linkableBelow(doc: Node, from: number): number | undefined {
+  for (let pos = textAt(doc, from, 1); pos !== undefined; pos = textAt(doc, doc.resolve(pos).after(), 1)) if (takesLink(doc, pos)) return pos;
+  return undefined;
+}
+
+/**
+ * Where the selected text starts and ends, in from the edges of paragraphs it takes nothing of, as Shift and Down can
+ * reach the start of the next one. An end that is no place for a link, after a rule or in code, is the start of the
+ * first text below that is. Cells selected by dragging are ranges of their own.
+ */
+function selectedText({ doc, selection }: EditorState): { from: number; to: number | undefined } {
+  const from = Math.min(...selection.ranges.map(({ $from }) => $from.pos));
+  const to = Math.max(...selection.ranges.map(({ $to }) => $to.pos));
+  const $from = doc.resolve(from);
+  const $to = doc.resolve(to);
+  if (selection.empty || ($from.sameParent($to) && $from.parent.type.spec.code)) return { from, to: takesLink(doc, to) ? to : undefined };
+  const below = $from.parent.isTextblock && $from.parentOffset < $from.parent.content.size ? undefined : textAt(doc, $from.parent.isTextblock ? $from.after() : from, 1);
+  const above = $to.parent.isTextblock && $to.parentOffset > 0 ? undefined : textAt(doc, $to.parent.isTextblock ? $to.before() : to, -1);
+  const start = below !== undefined && below <= to && !holdsBlock(doc, from, below) ? below : from;
+  const ends = [above !== undefined && above >= from && !holdsBlock(doc, above, to) ? above : undefined, to, linkableBelow(doc, $to.parent.isTextblock ? $to.after() : to)];
+  const end = ends.find((pos) => takesLink(doc, pos));
+  return { from: start, to: end };
+}
+
+const LINKS = new Set(['link', 'noteLink', 'noteLinkBracket']);
+const linkOn = (node: Node | null) => node?.marks.find((mark) => LINKS.has(mark.type.name));
+
+/** The position, or the end of the link it is inside, brackets and all. */
+function outsideLink(doc: Node, pos: number): number {
+  let $pos = doc.resolve(pos);
+  for (;;) {
+    const before = linkOn($pos.nodeBefore);
+    const after = linkOn($pos.nodeAfter);
+    if (!before || !after) return $pos.pos;
+    // Within one piece of a link, its brackets or its text, the rest of it is still to come.
+    const within = $pos.textOffset > 0;
+    const ends = before.attrs.side === 'close' || after.attrs.side === 'open' || (before.type.name === 'link' && !before.eq(after));
+    if (!within && ends) return $pos.pos;
+    $pos = doc.resolve($pos.pos + $pos.nodeAfter!.nodeSize);
+  }
+}
+
+/** Types `[[` at a position and puts the caret at `caret`, or gives null where that would open no picker for it. */
+function withBrackets(state: EditorState, at: number, caret: number, before = ''): Transaction | null {
+  const marks = state.doc.resolve(at).marks().filter((mark) => !LINKS.has(mark.type.name) && mark.type.name !== 'escapedCharacter');
+  const typed = `${before}[[`;
+  const tr = state.tr.insert(at, state.schema.text(typed, marks));
+  tr.setSelection(TextSelection.create(tr.doc, caret + typed.length));
+  return typedLink(tr.selection)?.from === at + before.length ? tr : null;
+}
+
+/**
+ * Types `[[` and nothing else, so the picker opens: before the selected text, which it then searches for, or after text
+ * it can't search for, such as two paragraphs or a link. It does nothing in code, which holds no links.
+ */
 export function startNoteLink(editor: Editor) {
-  const { from, to } = editor.state.selection;
-  const selected = editor.state.doc.textBetween(from, to, ' ');
-  // As text, so nothing in it is read as HTML.
-  focusNow(editor).insertContentAt({ from, to }, { type: 'text', text: `[[${selected}` }).run();
+  focusNow(editor).run();
+  const { state } = editor;
+  if (linkQuery(state)) return;
+  const { from, to } = selectedText(state);
+  if (to === undefined) return;
+  const end = outsideLink(state.doc, to);
+  const inOneBlock = from < to && state.doc.resolve(from).sameParent(state.doc.resolve(to));
+  const tr = (inOneBlock ? withBrackets(state, from, to) : null) ?? withBrackets(state, end, end) ?? withBrackets(state, end, end, ' ');
+  if (tr) editor.view.dispatch(closeHistory(tr).scrollIntoView());
 }
