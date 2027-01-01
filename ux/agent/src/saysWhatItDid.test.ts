@@ -300,20 +300,78 @@ describe('what the model is told once a change is applied', () => {
   });
 });
 
-describe('a change that would change nothing', () => {
+describe('a change that would do nothing', () => {
   it.each([
-    ['update_note', (id: string) => ({ id, title: 'Cells', addTags: ['cells'] })],
-    ['archive_note', (id: string) => ({ id })],
-  ])('leaves the note untouched, and is not marked as made (%s)', async (name, args) => {
-    const id = seedNote({ title: 'Cells', tags: ['cells'], isArchived: true });
+    ['update_note', { id: 'n404', addTags: ['cells'] }],
+    ['archive_note', { id: 'n404' }],
+    ['delete_note', { id: 'n404' }],
+    ['move_note', { noteIds: ['n404'], deckId: 'deck' }],
+    ['bulk_update_notes', { noteIds: ['n404', 'n405'], addTags: ['cells'] }],
+    ['move_note', { noteIds: ['cells'], deckId: 'no-deck' }],
+    ['create_note', { ...note, deckId: 'no-deck', deckTitle: null }],
+    ['create_deck', { title: 'Tides', topicId: 'no-topic' }],
+  ])('for want of what it names is not put to the user, and the model is told (%s %j)', async (name, args) => {
+    seedDeck('Immunology', { id: 'deck' });
+    seedNote({ id: 'cells', title: 'Cells' });
+
+    expect(await propose(await startThread(), name, args)).toBeUndefined();
+
+    expect(answers()).toEqual([expect.stringMatching(/Nothing was put to the user.*(n404|no-deck|no-topic)/s)]);
+  });
+
+  it.each([
+    ['update_note', { id: 'cells', title: 'Cells', addTags: ['cells'] }],
+    ['archive_note', { id: 'cells' }],
+    ['move_note', { noteIds: ['cells'], deckId: 'deck' }],
+    ['bulk_update_notes', { noteIds: ['cells'], addTags: ['cells'], isArchived: true }],
+  ])('as the note is so already is not put to the user, and the model is told (%s)', async (name, args) => {
+    seedDeck('Immunology', { id: 'deck' });
+    const id = seedNote({ id: 'cells', title: 'Cells', tags: ['cells'], topicId: 'deck', isArchived: true });
     const before = stored(id);
-    const threadId = await startThread();
-    const action = await propose(threadId, name, args(id));
 
-    await agent.resume(threadId, { approvedActions: [action!] });
+    expect(await propose(await startThread(), name, args)).toBeUndefined();
 
+    expect(answers()).toEqual([expect.stringMatching(/Nothing was put to the user.*Cells/s)]);
     expect(stored(id)).toEqual(before);
-    expect(await agent.threadHistory(threadId)).toContainEqual(expect.objectContaining({ role: 'operation-result', unchanged: true }));
+  });
+
+  it('after another in its turn is left out, and the other is put to the user', async () => {
+    const id = seedNote({ title: 'Cells' });
+    const threadId = await startThread();
+    const calls = [['delete_note', { id }], ['update_note', { id, title: 'New' }]].map(([name, args], i) => ({ id: `call_${i}`, name: name as string, arguments: JSON.stringify(args) }));
+    reply(STREAM, streamReply({ toolCalls: calls }));
+    let review: InterruptPayload | undefined;
+    await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (review = payload) });
+
+    expect(review?.type === 'operation-review' && review.plans!.map((plan) => plan.actions[0]!.type)).toEqual(['delete_note']);
+    reply(STREAM, streamReply({ content: 'Left.' }));
+    await agent.resume(threadId, { approvedActions: [] });
+    expect(answers()).toEqual(['User declined.', expect.stringMatching(/Nothing was put to the user/)]);
+  });
+});
+
+describe('the review of a change to several notes', () => {
+  it.each([
+    ['move_note', { deckId: 'deck' }],
+    ['bulk_update_notes', { addTags: ['cells'] }],
+  ])('says one wasn’t found without its id, and tells the model which (%s)', async (name, args) => {
+    seedDeck('Immunology', { id: 'deck' });
+    const threadId = await startThread();
+
+    const action = await propose(threadId, name, { ...args, noteIds: [seedNote({ title: 'Cells' }), 'n404'] });
+
+    expect(action!.payload!.list).toEqual([{ title: 'Cells' }, { title: 'A note that wasn’t found' }]);
+    expect(JSON.stringify(action)).not.toContain('n404');
+    await agent.resume(threadId, { approvedActions: [action!] });
+    expect(JSON.parse(answers()[0]!)).toMatchObject({ notFound: ['n404'] });
+  });
+
+  it('names a note that has no title without its id', async () => {
+    const id = seedNote({ title: undefined });
+
+    const action = await propose(await startThread(), 'bulk_update_notes', { noteIds: [id], addTags: ['cells'] });
+
+    expect(action!.payload).toMatchObject({ count: 1, list: [{ title: 'Untitled note' }] });
   });
 });
 

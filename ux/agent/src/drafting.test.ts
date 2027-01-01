@@ -503,7 +503,7 @@ describe('what the user did with each draft', () => {
 
     const said = ai.sent.at(-1)!.body.messages.slice(-3);
     expect(said).toEqual([
-      { role: 'user', content: expect.stringMatching(/Ephemeral.*saved/) },
+      { role: 'user', content: expect.stringMatching(/Ephemeral.*saved.*"note-1"/) },
       { role: 'user', content: expect.stringMatching(/Laconic.*removed/) },
       { role: 'user', content: 'Simpler' },
     ]);
