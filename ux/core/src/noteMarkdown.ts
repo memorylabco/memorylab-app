@@ -1,4 +1,4 @@
-import { formulaParagraph, formulasIn, withBarsInFormulas, type FormulaPlace } from './formulas';
+import { ENDS_ITEM, formulaParagraph, formulasIn, withBarsInFormulas, type FormulaPlace } from './formulas';
 import { listLines } from './listLines';
 
 /** A note's document in the editor's JSON, as TipTap's `getJSON()` gives it. */
@@ -388,16 +388,19 @@ function blocksBelow(lines: string[]): string {
 
 const RULE = /^(?:(?:- *){3,}|(?:\* *){3,}|(?:_ *){3,})$/;
 
+const NUMBER_IN_BRACKET = /^\d{1,9}\)\s/;
+
 // What ends the text an item opens with, when the line above doesn't.
 const startsOtherBlock = (lines: string[], at: number) => {
   const line = lines[at]!.trimStart();
-  return !line || BLOCK_START.test(line) || NUMBER.test(line) || RULE.test(line.trimEnd()) || startsTable(line, lines[at + 1]);
+  return !line || BLOCK_START.test(line) || NUMBER.test(line) || NUMBER_IN_BRACKET.test(line) || RULE.test(line.trimEnd()) || startsTable(line, lines[at + 1]);
 };
 
 /** How many of an item's lines are the text it opens with. */
 function openingLines(lines: string[]): number {
   if (!lines[0]?.trim() || startsOtherBlock(lines, 0)) return 0;
-  const end = lines.findIndex((_, at) => at > 0 && startsOtherBlock(lines, at));
+  // Four spaces further in, a line is more of the text, whatever it starts with.
+  const end = lines.findIndex((line, at) => at > 0 && startsOtherBlock(lines, at) && (!line.trim() || indentOf(line) < 4));
   return end < 0 ? lines.length : end;
 }
 
@@ -406,7 +409,7 @@ function withTextIndented(lines: string[]): string[] {
   let inText = false;
   return lines.map((line, at) => {
     if (/^\s*\d+\.\s+\S/.test(line)) inText = true;
-    else if (inText) inText = !startsOtherBlock(lines, at) && !/^<[a-z!/]/i.test(line);
+    else if (inText) inText = !startsOtherBlock(lines, at) && !ENDS_ITEM.test(line);
     return inText && /^\S/.test(line) && !NUMBER.test(line) ? `   ${line}` : line;
   });
 }
@@ -423,7 +426,7 @@ export const numberedListTokenizer =
   (src, tokens, lexer) => {
     // TipTap leaves out the items before the first one that isn't indented.
     if (!/^\d+\.(?:\s|$)/.test(src)) return undefined;
-    const lines = listLines(src, (line, afterBlank) => afterBlank && /^\S/.test(line) && !/^\d+\.(?:\s|$)/.test(line));
+    const lines = listLines(src, (line, afterBlank) => (afterBlank && /^\S/.test(line) && !/^\d+\.(?:\s|$)/.test(line)) || NUMBER_IN_BRACKET.test(line));
     // TipTap reads a number with nothing after it as text.
     const numbered = withNumbersAloneAsItems(lines);
     const list = tokenize(withTextIndented(numbered).join('\n'), tokens, readsNothing);
@@ -439,9 +442,9 @@ export const numberedListTokenizer =
       // A formula can have a line that starts as another block does.
       const formula = formulaParagraph(unindented.join('\n'));
       // A number with nothing after it is an item only where it was found to be one.
-      const textLines = formula ? 0 : openingLines([opening, ...numbered.slice(starts[index]! + 1, starts[index]! + own.length)]);
+      const textLines = formula ? 0 : openingLines([opening, ...withoutSharedIndent(numbered.slice(starts[index]! + 1, starts[index]! + own.length))]);
       // TipTap takes two characters off each line under an item, whatever they are.
-      const above = content.slice(0, textLines).map((line) => line.trimStart()).join('\n').trimEnd();
+      const above = unindented.slice(0, textLines).join('\n').trim();
       const below = formula ? unindented : content.slice(textLines);
       return {
         ...item,

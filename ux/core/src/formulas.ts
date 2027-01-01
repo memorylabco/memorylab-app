@@ -121,7 +121,7 @@ export function formulaParagraph(src: string): string | undefined {
 }
 
 // What markdown ends a list item's text at, in a line that isn't indented with it.
-const ENDS_ITEM = /^\s*(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#|`{3}|~{3}|<(?:[a-z].*>|!--)|(?:- *){3,}$|(?:_ *){3,}$|(?:\* *){3,}$)/i;
+export const ENDS_ITEM = /^\s*(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#|`{3}|~{3}|<(?:[a-z].*>|!--)|(?:- *){3,}$|(?:_ *){3,}$|(?:\* *){3,}$)/i;
 
 /** Whether a formula in the text a list item opens with has a line that would end the item, were it not indented with it. */
 export const formulaEndsItem = (text: string) =>
