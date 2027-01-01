@@ -177,12 +177,15 @@ test('undo gives a pasted table and an edited cell back as they were', async ({ 
 
 test('cells selected by dragging are cleared together, and the table keeps its shape', async ({ tabs }) => {
   const { tab, page, note } = await openNote(tabs, '| A | B |\n| --- | --- |\n| one | two |\n| three | four |');
-  await note.getByRole('cell', { name: 'one' }).click();
-  await note.getByRole('cell', { name: 'one' }).hover();
-  await page.mouse.down();
-  await note.getByRole('cell', { name: 'three' }).hover();
-  await page.mouse.up();
-  await expect(note.locator('.selectedCell')).toHaveCount(2);
+  // A drag selects cells only once the table's tools have loaded, which says nothing on the page.
+  await expect(async () => {
+    await note.getByRole('cell', { name: 'one' }).click();
+    await note.getByRole('cell', { name: 'one' }).hover();
+    await page.mouse.down();
+    await note.getByRole('cell', { name: 'three' }).hover();
+    await page.mouse.up();
+    await expect(note.locator('.selectedCell')).toHaveCount(2, { timeout: 500 });
+  }).toPass();
   await page.keyboard.press('Backspace');
 
   await expect.poll(() => saved(tab)).toBe('| A | B |\n| --- | --- |\n|  | two |\n|  | four |');
