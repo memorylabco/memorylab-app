@@ -133,6 +133,66 @@ test.describe('with the service worker on', () => {
     });
   }
 
+  for (const [name, expiresIn] of [
+    ['within the hour', '3600'],
+    ['once its ID token has expired', '0'],
+  ] as const) {
+    test(`shows the notes within seconds on Wi-Fi with no internet, opened ${name}`, async ({ site, release }) => {
+      const { page, api, account, tokens } = site;
+      account.expiresIn = expiresIn;
+      api.accept(tokens.first, tokens.refreshed);
+      await signInAndKeep(site, await release(production.mode, on));
+      site.setSilent(true);
+
+      await page.reload({ timeout: 15_000 });
+      await expect(listed(page)).toBeVisible({ timeout: 7000 });
+
+      site.setSilent(false);
+      api.server.save({ ...note, title: 'Renamed on the phone' });
+      await page.reload();
+      await expect(page.getByRole('link', { name: 'Renamed on the phone' }).first()).toBeVisible({ timeout: 15_000 });
+      expectWithinPolicy(site);
+    });
+  }
+
+  for (const [name, lose] of [
+    ['on Wi-Fi with no internet', (site: Site, lost: boolean) => site.setSilent(lost)],
+    ['offline', (site: Site, lost: boolean) => site.setOffline(lost)],
+  ] as const) {
+    test(`signs out an account disabled before it was opened ${name}, once the network answers`, async ({ site, release }) => {
+      const { origin, page, account } = site;
+      await signInAndKeep(site, await release(production.mode, on));
+      account.disabled = true;
+      lose(site, true);
+      await page.reload({ timeout: 15_000 });
+      await expect(listed(page)).toBeVisible({ timeout: 15_000 });
+
+      lose(site, false);
+
+      await expect(signInButton(page)).toBeVisible({ timeout: 20_000 });
+      await expect(listed(page)).toHaveCount(0);
+      account.disabled = false;
+      await page.goto(`${origin}/notes`);
+      await expect(signInButton(page)).toBeVisible({ timeout: 15_000 });
+    });
+  }
+
+  test('keeps someone signed out who signs out on Wi-Fi with no internet', async ({ site, release }) => {
+    const { origin, page } = site;
+    await signInAndKeep(site, await release(production.mode, on));
+    site.setSilent(true);
+    await signOut(site);
+
+    site.setSilent(false);
+    // Longer than v2 waits before it asks Firebase again.
+    await page.waitForTimeout(12_000);
+    await expect(signInButton(page)).toBeVisible();
+    await page.goto(`${origin}/notes`);
+
+    await expect(signInButton(page)).toBeVisible({ timeout: 15_000 });
+    await expect(listed(page)).toHaveCount(0);
+  });
+
   test('leaves the extension page, and a sign-in on its way back, to the network', async ({ site, release }) => {
     const { origin, page } = site;
     await signInAndKeep(site, await release(production.mode, on));

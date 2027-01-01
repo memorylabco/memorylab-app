@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { connectorPage, expectWithinPolicy, note, openAllNotes, otherPage, production, signInWithGoogle, staging, test, type Site } from './browser/site';
+import { connectorPage, emailCode, expectWithinPolicy, note, openAllNotes, otherPage, production, signInWithGoogle, staging, test, type Site } from './browser/site';
 
 test('signs in with Google and syncs at the web app address, all within its content security policy', async ({ site }) => {
   const { page, api } = site;
@@ -39,6 +39,20 @@ test('refreshes an ID token the content API calls expired, within the content se
 
   await expect(page.getByText(note.title)).toBeVisible({ timeout: 15_000 });
   expect(api.received.at(-1)?.token).toBe(tokens.refreshed);
+  expectWithinPolicy(site);
+});
+
+test('signs in by an email link over a slow connection where someone is signed in already', async ({ site }) => {
+  const { origin, page, account, api, tokens } = site;
+  api.server.save(note);
+  await signInWithGoogle(site);
+  await page.evaluate((email) => localStorage.setItem('emailForSignIn', email), site.email);
+  account.answerAfterMs = 3000;
+
+  await page.goto(`${origin}/login?mode=signIn&oobCode=${emailCode}&apiKey=key-1&lang=en`);
+
+  await expect.poll(() => site.registered, { timeout: 30_000 }).toEqual([tokens.first]);
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: 15_000 });
   expectWithinPolicy(site);
 });
 
