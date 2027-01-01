@@ -21,10 +21,13 @@ function sizesIn(style: StyleProp<TextStyle>) {
   return { fontSize, lineHeight };
 }
 
-/** The style for a list item's marker that puts it beside the item's first line. */
-export function besideLine(runs: Run[], style: StyleProp<TextStyle>): TextStyle {
+const holdsFormula = (runs: Run[]) => runs.some((run) => 'tex' in run);
+
+/** The line height that puts a list item's marker beside the item's first line, if that isn't the text's own. */
+export function besideLine(runs: Run[], style: StyleProp<TextStyle>): number | undefined {
   const alone = runs.findIndex((run) => 'tex' in run && run.display);
-  return { lineHeight: tallest(alone === -1 ? runs : runs.slice(0, alone), sizesIn(style)) };
+  const first = alone === -1 ? runs : runs.slice(0, alone);
+  return holdsFormula(first) ? tallest(first, sizesIn(style)) : undefined;
 }
 
 // iOS takes a line's height from its first character, and a view in text has none to give.
@@ -92,14 +95,15 @@ export function Runs({ runs, style }: { runs: Run[]; style?: StyleProp<TextStyle
   };
 
   const line = (inLine: Run[], key: number) => {
-    const hasFormula = inLine.some((run) => 'tex' in run);
+    const hasFormula = holdsFormula(inLine);
     const height = tallest(inLine, { fontSize, lineHeight });
     return (
       <Text
         key={key}
         accessibilityLabel={hasFormula ? inLine.map(spoken).join('') : undefined}
         onLayout={hasFormula ? ({ nativeEvent }) => setWidth(nativeEvent.layout.width) : undefined}
-        style={[style, hasFormula && { lineHeight: height }]}
+        lineHeight={hasFormula ? height : undefined}
+        style={style}
       >
         {inLine.flatMap((run, i) => [startsLine(inLine, i) ? NO_WIDTH : null, drawn(run, i, height)])}
       </Text>

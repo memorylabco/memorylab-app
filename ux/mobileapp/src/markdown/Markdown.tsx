@@ -39,7 +39,9 @@ export function Blocks({ blocks, style }: { blocks: Block[]; style?: StyleProp<T
               <View key={i} style={styles.list}>
                 {block.items.map(({ marker, blocks: [first, ...rest] }, at) => (
                   <View key={at} testID="list-item" style={styles.item}>
-                    <Text style={[style, first?.kind === 'paragraph' && besideLine(first.runs, style)]}>{marker}</Text>
+                    <Text lineHeight={first?.kind === 'paragraph' ? besideLine(first.runs, style) : undefined} style={style}>
+                      {marker}
+                    </Text>
                     <View style={styles.itemText}>
                       <Blocks blocks={first ? [first, ...rest] : []} style={style} />
                     </View>
