@@ -30,6 +30,21 @@
     "saved": "where\n\n$$\n      p\n    + q\n    $$"
   },
   {
+    "name": "a formula holding an address, below another address",
+    "text": "See www.example.com now\n$$\np = \\text{www.example.com}\n$$",
+    "saved": "See [www.example.com](http://www.example.com) now\n\n$$\np = \\text{www.example.com}\n$$"
+  },
+  {
+    "name": "a formula with a variable that reads as an address",
+    "text": "$$\na.in = x\n$$\nholds",
+    "saved": "$$\na.in = x\n$$\n\nholds"
+  },
+  {
+    "name": "a formula beside an address",
+    "text": "So $$p\n= a.in$$ at www.example.com",
+    "saved": "So $$p\n= a.in$$ at [www.example.com](http://www.example.com)"
+  },
+  {
     "name": "two formulas, one right below the other",
     "text": "$$\na\n+ b\n$$\n$$\nc\n- d\n$$",
     "saved": "$$\na\n+ b\n$$\n\n$$\nc\n- d\n$$"
