@@ -226,15 +226,16 @@ export const RewriteBridge = new BridgeExtension<object, RewriteEditorInstance, 
   }),
 });
 
-/** Where the line with the cursor is, from the top of the page, or null while text is selected. */
+/** Where the line with the cursor is, from the top of the text, or null while text is selected. */
 export type CaretEditorState = { caret: { top: number; bottom: number } | null };
 
 export const CaretBridge = new BridgeExtension<CaretEditorState, object, { type: never }>({
   forceName: 'caret',
   extendEditorState: ({ state: { selection }, view }: Editor) => {
     if (!selection.empty) return { caret: null };
+    const text = view.dom.getBoundingClientRect();
     const { top, bottom } = view.coordsAtPos(selection.head);
-    return { caret: { top, bottom } };
+    return { caret: { top: top - text.top, bottom: bottom - text.top } };
   },
 });
 
