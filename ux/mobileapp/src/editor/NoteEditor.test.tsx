@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createRef } from 'react';
 import type { Editor } from '@tiptap/core';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { Dimensions, Platform } from 'react-native';
 import { setPhoneAppearance } from '../test/fakes';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 
@@ -88,6 +89,64 @@ test('takes the dark colours when the phone turns dark with the note open', asyn
   await act(() => setPhoneAppearance('dark'));
 
   await waitFor(() => expect(document.defaultView!.getComputedStyle(paragraph).color).toBe('rgb(243, 239, 234)'));
+});
+
+describe('at the phone’s text size', () => {
+  const { window: phone, screen: phoneScreen } = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+  const setTextSize = (fontScale: number) => Dimensions.set({ window: { ...phone, fontScale }, screen: phoneScreen });
+  afterEach(() => act(() => setTextSize(phone.fontScale)));
+  afterEach(() => jest.restoreAllMocks());
+
+  const note = '# Verbs\n\n### Irregular\n\n**ser** and estar\n\n```\nsoy\n```';
+
+  /** Each block's font size and line height. */
+  function sizes(document: Document) {
+    return Object.fromEntries(
+      ['p', 'h1', 'h3', 'pre'].map((tag) => {
+        let node: Element | null = document.querySelector(`.ProseMirror ${tag}`);
+        // jsdom inherits neither, so each is looked up the tree as a browser does.
+        const styleOf = (property: 'fontSize' | 'lineHeight') => {
+          for (let at = node; at; at = at.parentElement) {
+            const value = document.defaultView!.getComputedStyle(at)[property];
+            if (value && value !== 'normal') return parseFloat(value);
+          }
+        };
+        return [tag, [styleOf('fontSize'), styleOf('lineHeight')]];
+      }),
+    );
+  }
+  const atDefault = { p: [16, 26], h1: [20, 28], h3: [17, 24], pre: [14, 21] };
+
+  test('shows text, headings and code at the sizes the design gives them, at the default text size', async () => {
+    const { document } = await openNote(note);
+
+    expect(sizes(document)).toEqual(atDefault);
+  });
+
+  test('grows text, headings and code with an iPhone’s text size, and again when it changes with the note open', async () => {
+    setTextSize(1.5);
+    const { document } = await openNote(note);
+    expect(sizes(document)).toEqual({ p: [24, 39], h1: [30, 42], h3: [25.5, 36], pre: [21, 31.5] });
+
+    await act(() => setTextSize(2));
+
+    await waitFor(() => expect(sizes(document)).toEqual({ p: [32, 52], h1: [40, 56], h3: [34, 48], pre: [28, 42] }));
+  });
+
+  test('grows no text past the largest the rest of the app shows, so a long word fits across a small iPhone', async () => {
+    setTextSize(3.571);
+    const { document } = await openNote(note);
+
+    expect(Object.values(sizes(document)).map(([size]) => size)).toEqual([48, 48, 48, 48]);
+  });
+
+  test('leaves the sizes to Android, whose web views grow text themselves', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    setTextSize(2);
+    const { document } = await openNote(note);
+
+    expect(sizes(document)).toEqual(atDefault);
+  });
 });
 
 // What v1's note editor saved, recorded from its copy of these extensions.
