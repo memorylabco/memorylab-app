@@ -46,4 +46,4 @@ Nothing.
 
 - Nothing ran on a device or simulator. The tests run the built page in jsdom through a fake `react-native-webview`, not in WKWebView or Android System WebView. The page targets ES2015 and keeps 10tap's polyfills for old Android WebViews.
 - Typing, selection, the keyboard and a toolbar were not tested. Two tests edit a text node and check `onChange`.
-- The placeholder and the AI co-writer are not in the phone's page. They have no schema, so markdown is unaffected. The page tells the app of a `[[` being typed, and the app offers the notes.
+- The placeholder is not in the phone's page. It has no schema, so markdown is unaffected. The page puts an AI rewrite in the note with `ux/core`'s `rewrite.ts`, as v2 does. The app imports only types from it, as it carries no ProseMirror. The page tells the app of a `[[` being typed, and the app offers the notes.
