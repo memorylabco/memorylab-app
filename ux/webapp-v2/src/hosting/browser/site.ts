@@ -17,7 +17,7 @@ const reportPath = '/test-csp-report';
 /** A page at the web app's address that isn't the app. */
 export const otherPage = '/test-other-page';
 
-type Reply = { status: number; headers?: OutgoingHttpHeaders; body?: string | Buffer };
+type Reply = { status: number; headers?: OutgoingHttpHeaders; body?: string | Buffer; unfinished?: boolean };
 type Request = { method: string; url: URL; headers: IncomingMessage['headers']; body: Buffer };
 type Host = (request: Request) => Reply | Promise<Reply>;
 
@@ -205,7 +205,8 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
       throw error;
     });
     res.writeHead(reply.status, reply.headers);
-    res.end(reply.body);
+    if (reply.unfinished) res.write(reply.body);
+    else res.end(reply.body);
   });
   const proxy = createHttpServer((req, res) => {
     unexpected.push(req.url ?? '');
@@ -271,8 +272,8 @@ export type Site = {
   mix: (paths?: RegExp, from?: string) => void;
   /** Cuts the browser off from every address, or connects it again. */
   setOffline: (offline: boolean) => void;
-  /** How the web app's address answers a request for a page from now on. */
-  answerPages: (how: 'served' | 'failing' | 'never') => void;
+  /** How the web app's address answers a request for a page from now on. `cut short` stops part-way through the page. */
+  answerPages: (how: 'served' | 'failing' | 'never' | 'cut short') => void;
   /** Every path asked of the web app's address since the last `deploy`. */
   asked: () => string[];
   api: ContentApi;
@@ -291,6 +292,8 @@ type Release = {
   serviceWorker?: 'on' | 'off';
   /** Puts a service worker in place of the build's that answers every request with an error. */
   broken?: boolean;
+  /** Makes its storage worker slow to delete what the service worker keeps. */
+  slowToForget?: boolean;
 };
 
 /** Adds a migration after the app's last, as a later release that changes the database does. */
@@ -311,12 +314,26 @@ const laterCode: Plugin = {
   transform: (code, id) => (id.endsWith('/webapp-v2/src/main.tsx') ? `${code}\nwindow.laterRelease = true;` : undefined),
 };
 
+// Longer than the service worker takes to keep a release here.
+const slowDelete: Plugin = {
+  name: 'slow-delete',
+  transform: (code, id) =>
+    id.endsWith('/src/storage/worker.ts')
+      ? `${code}
+        const deleteNow = Cache.prototype.delete;
+        Cache.prototype.delete = async function (...args) {
+          await new Promise((resolve) => setTimeout(resolve, 4000));
+          return deleteNow.apply(this, args);
+        };`
+      : undefined,
+};
+
 const brokenWorker = `
   addEventListener('install', () => skipWaiting());
   addEventListener('fetch', (event) => event.respondWith(new Response('Broken', { status: 500 })));
 `;
 
-async function buildRelease(mode: string, { later, serviceWorker, broken }: Release) {
+async function buildRelease(mode: string, { later, serviceWorker, broken, slowToForget }: Release) {
   const outDir = await mkdtemp(join(tmpdir(), `webapp-v2-${mode}-`));
   const envDir = await mkdtemp(join(tmpdir(), 'webapp-v2-env-'));
   const env = `.env.${mode}`;
@@ -324,7 +341,7 @@ async function buildRelease(mode: string, { later, serviceWorker, broken }: Rele
   if (serviceWorker) {
     await writeFile(join(envDir, env), readFileSync(join(envDir, env), 'utf8').replace(/^VITE_SERVICE_WORKER=.*$/m, `VITE_SERVICE_WORKER=${serviceWorker}`));
   }
-  const plugins = later ? [laterCode, ...(later === 'database' ? [laterMigration] : [])] : [];
+  const plugins = later ? [laterCode, ...(later === 'database' ? [laterMigration] : []), ...(slowToForget ? [slowDelete] : [])] : [];
   await build({ root: appRoot, envDir, mode, logLevel: 'error', plugins, worker: { plugins: () => plugins }, build: { outDir, emptyOutDir: true } });
   if (broken) await writeFile(join(outDir, 'sw.js'), brokenWorker);
   await rm(envDir, { recursive: true });
@@ -349,7 +366,7 @@ export const test = base.extend<
     async ({}, use) => {
       const builds = new Map<string, Promise<string>>();
       await use((mode, release = {}) => {
-        const name = JSON.stringify([mode, release.later, release.serviceWorker, release.broken]);
+        const name = JSON.stringify([mode, release.later, release.serviceWorker, release.broken, release.slowToForget]);
         if (!builds.has(name)) builds.set(name, buildRelease(mode, release));
         return builds.get(name)!;
       });
@@ -399,6 +416,7 @@ export const test = base.extend<
             paths.push(pathname);
             if (pages !== 'served' && !/^\/(assets\/|sw\.js$|index\.html$)/.test(pathname)) {
               if (pages === 'never') await new Promise(() => {});
+              if (pages === 'cut short') return { status: 200, headers: { 'Content-Type': 'text/html', 'X-Content-Type-Options': 'nosniff' }, body: readFileSync(join(dist, 'index.html')).subarray(0, 2000), unfinished: true };
               return { status: 503, headers: { 'Content-Type': 'text/html' }, body: 'Unavailable' };
             }
             if (request.headers['sec-fetch-dest'] === 'document' && ranOnce) lost = undefined;

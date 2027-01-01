@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { connectorPage, emailCode, expectWithinPolicy, note, production, signInWithGoogle, staging, test, type Site } from './browser/site';
+import { connectorPage, emailCode, expectWithinPolicy, note, openAllNotes, production, signInWithGoogle, staging, test, type Site } from './browser/site';
 
 // The first test in a worker to ask for a release builds it.
 test.describe.configure({ timeout: 180_000 });
@@ -32,6 +32,19 @@ const expectKept = (page: Page, dist: string) =>
   expect
     .poll(() => keptScript(page), { timeout: 45_000, message: 'the release kept for opening offline' })
     .toBe(scriptIn(readFileSync(join(dist, 'index.html'), 'utf8')));
+
+/** Signs in and opens the note by its links alone, so the tab is still the one that was open before the worker was installed. */
+async function signInWithoutLoadingAgain(site: Site, dist: string) {
+  const { page, api } = site;
+  api.server.save(note);
+  await signInWithGoogle(site);
+  await openAllNotes(page);
+  await listed(page).click({ timeout: 15_000 });
+  await expect(title(page)).toHaveValue(note.title, { timeout: 15_000 });
+  await expectKept(page, dist);
+}
+
+const isTakenOver = (page: Page) => expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 15_000 }).toBe(true);
 
 async function signOut({ origin, page }: Site) {
   await page.goto(`${origin}/settings`);
@@ -104,16 +117,21 @@ test.describe('with the service worker on', () => {
     expect(site.asked()).not.toContain('/sw.js');
   });
 
-  test('opens the kept release when the page is answered with a server error, or not at all', async ({ site, release }) => {
-    const { page } = site;
-    await signInAndKeep(site, await release(production.mode, on));
-
-    for (const how of ['failing', 'never'] as const) {
+  for (const [name, how] of [
+    ['with a server error', 'failing'],
+    ['not at all', 'never'],
+    ['only in part', 'cut short'],
+  ] as const) {
+    test(`opens the kept release when the page is answered ${name}`, async ({ site, release }) => {
+      const { page } = site;
+      await signInAndKeep(site, await release(production.mode, on));
       site.answerPages(how);
-      await page.reload();
-      await expect(listed(page), how).toBeVisible({ timeout: 15_000 });
-    }
-  });
+
+      await page.reload({ timeout: 15_000 });
+
+      await expect(listed(page)).toBeVisible({ timeout: 15_000 });
+    });
+  }
 
   test('leaves the extension page, and a sign-in on its way back, to the network', async ({ site, release }) => {
     const { origin, page } = site;
@@ -161,6 +179,21 @@ test.describe('with the service worker on', () => {
     expectWithinPolicy(site);
   });
 
+  test('is kept once someone comes back to the tab when it could not be as they signed in', async ({ site, release }) => {
+    const { page, api } = site;
+    api.server.save(note);
+    site.lose(/^\/sw\.js$/);
+    await signInWithGoogle(site);
+    await expect.poll(() => site.asked().includes('/sw.js'), { timeout: 15_000 }).toBe(true);
+    await page.waitForTimeout(1000);
+    expect(await workers(page)).toBe(0);
+    site.lose();
+
+    await comeBackTo(page);
+
+    await expectKept(page, await release(production.mode, on));
+  });
+
   test('opens a later release at the next opening online, and then offline, fetching only the files that changed', async ({ site, release }) => {
     const { page } = site;
     const [before, later] = [await release(production.mode, on), await release(production.mode, { ...on, later: 'code' })];
@@ -180,27 +213,64 @@ test.describe('with the service worker on', () => {
     expect(await isLater(page)).toBe(true);
   });
 
-  test('keeps a tab left open through a release working, with the parts it has not fetched yet', async ({ site, release }) => {
-    const { origin, page } = site;
-    const [before, later] = [await release(production.mode, on), await release(production.mode, { ...on, later: 'code' })];
-    await signInAndKeep(site, before);
+  for (const [name, open] of [
+    ['opened with it installed', async (site: Site, dist: string) => {
+      await signInAndKeep(site, dist);
+      await site.page.goto(`${site.origin}/notes/${note.id}`);
+      await expect(title(site.page)).toHaveValue(note.title, { timeout: 15_000 });
+    }],
+    ['it was installed from', signInWithoutLoadingAgain],
+  ] as const) {
+    test(`keeps the tab ${name} working through a release, with the parts it has not fetched yet`, async ({ site, release }) => {
+      const { page } = site;
+      const [before, later] = [await release(production.mode, on), await release(production.mode, { ...on, later: 'code' })];
+      await open(site, before);
+      // The browser's own checks after a page opens are over, so the next is the one made on coming back.
+      await page.waitForTimeout(3000);
+      site.deploy(later);
+      await comeBackTo(page);
+      // Chromium would check again by itself, but only after half a minute.
+      await expect.poll(() => site.asked().includes('/sw.js'), { timeout: 5000 }).toBe(true);
+      await expectKept(page, later);
+
+      await page.getByRole('button', { name: 'Open Study AI' }).click();
+
+      await expect(page.getByRole('complementary', { name: 'Study AI' }).getByRole('textbox')).toBeEnabled({ timeout: 15_000 });
+      await page.getByRole('button', { name: 'Quiz me' }).click();
+      await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15_000 });
+      await expect(updated(page)).toHaveCount(0);
+      expect(await isLater(page)).toBe(false);
+    });
+  }
+
+  test('leaves a tab it takes over from a release without one to the network, for its parts and its sync', async ({ site, release }) => {
+    const { origin, page, context, api } = site;
+    const [without, later] = [await release(production.mode, { serviceWorker: 'off' }), await release(production.mode, { ...on, later: 'code' })];
+    site.deploy(without);
+    api.server.save(note);
+    await signInWithGoogle(site);
     await page.goto(`${origin}/notes/${note.id}`);
     await expect(title(page)).toHaveValue(note.title, { timeout: 15_000 });
-    // The browser's own checks after a page opens are over, so the next is the one made on coming back.
-    await page.waitForTimeout(3000);
     site.deploy(later);
-    await comeBackTo(page);
-    // Chromium would check again by itself, but only after half a minute.
-    await expect.poll(() => site.asked().includes('/sw.js'), { timeout: 5000 }).toBe(true);
-    await expectKept(page, later);
+    const kept = readdirSync(join(later, 'assets'));
+    const own = readdirSync(join(without, 'assets')).filter((file) => !kept.includes(file));
+    site.mix(new RegExp(`/(${own.map((file) => file.replaceAll('.', '\\.')).join('|')})$`), without);
+    const second = await context.newPage();
+    await second.goto(`${origin}/notes`);
+    await expectKept(second, later);
+    await second.close();
+    await isTakenOver(page);
 
-    await page.getByRole('button', { name: 'Open Study AI' }).click();
-
-    await expect(page.getByRole('complementary', { name: 'Study AI' }).getByRole('textbox')).toBeEnabled({ timeout: 15_000 });
     await page.getByRole('button', { name: 'Quiz me' }).click();
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15_000 });
+    await page.keyboard.press('Escape');
+    await body(page).fill('Written in the tab taken over');
+
+    await expect.poll(() => api.server.get(note.id)?.content, { timeout: 15_000 }).toContain('Written in the tab taken over');
+    const asked = site.asked().filter((path) => own.includes(path.replace('/assets/', '')));
+    expect(asked.some((path) => path.includes('QuizCard'))).toBe(true);
     await expect(updated(page)).toHaveCount(0);
-    expect(await isLater(page)).toBe(false);
+    expectWithinPolicy(site);
   });
 
   for (const [name, path] of [
@@ -279,14 +349,34 @@ test.describe('with the service worker on', () => {
     }
   });
 
+  test('still opens offline when a release is kept while it deletes the page of the one before', async ({ site, release }) => {
+    const { page } = site;
+    await signInAndKeep(site, await release(production.mode, on));
+    const later = await release(production.mode, { ...on, later: 'database', slowToForget: true });
+    site.deploy(later);
+
+    await page.reload();
+    await expect(listed(page)).toBeVisible({ timeout: 30_000 });
+    await expectKept(page, later);
+    site.setOffline(true);
+    await page.reload();
+
+    await expect(listed(page)).toBeVisible({ timeout: 30_000 });
+  });
+
   for (const [name, setUp] of [
     ['one that works', undefined],
+    ['one that took over an open tab', 'taken over'],
     ['one that breaks every page', 'broken'],
     ['one whose /sw.js cannot be fetched any more', 'unfetched'],
   ] as const) {
     test(`is removed with everything it keeps by a release that switches it off, from ${name}`, async ({ site, release }) => {
       const { page } = site;
-      await signInAndKeep(site, await release(production.mode, on));
+      const before = await release(production.mode, on);
+      if (setUp === 'taken over') {
+        await signInWithoutLoadingAgain(site, before);
+        await isTakenOver(page);
+      } else await signInAndKeep(site, before);
       if (setUp === 'broken') {
         site.deploy(await release(production.mode, { ...on, broken: true }));
         await expect(async () => {
@@ -297,11 +387,13 @@ test.describe('with the service worker on', () => {
 
       site.deploy(await release(production.mode, { serviceWorker: 'off', later: 'code' }));
       if (setUp === 'unfetched') site.lose(/^\/sw\.js$/);
-      if (!setUp) {
+      if (!setUp || setUp === 'taken over') {
         // The page open now is of the release before, which removes nothing itself.
         await comeBackTo(page);
         await expect.poll(() => workers(page), { timeout: 15_000 }).toBe(0);
         await expect.poll(() => page.evaluate(() => caches.keys())).toEqual([]);
+        await openAllNotes(page);
+        await expect(listed(page)).toBeVisible();
       }
       await expect(async () => {
         await page.reload();
