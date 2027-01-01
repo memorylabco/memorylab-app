@@ -79,6 +79,17 @@ test('an answer is copied as it is shown, without web addresses, and the button 
   expect(clipboard.text).toBe(TEXT);
 });
 
+test('a web address the model wrote is neither shown nor copied, except in code', async () => {
+  network.agent = (): AgentReply => ({ tokens: ['Read https://example.com/cristae\n\n```\ncurl https://example.com\n```'] });
+  await ask();
+
+  expect(screen.queryByText(/example\.com\/cristae/)).toBeNull();
+  expect(screen.getByText(/curl https:\/\/example\.com/)).toBeVisible();
+  await press('Copy answer');
+  await screen.findByText('Copied');
+  expect(clipboard.text).toBe('Read \n\n```\ncurl https://example.com\n```');
+});
+
 test('an answer that can’t be copied says so', async () => {
   clipboard.fails = true;
   await ask();

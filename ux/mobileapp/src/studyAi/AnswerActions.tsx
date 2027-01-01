@@ -1,0 +1,167 @@
+import { answerText } from '@memorylab/agent/answerText';
+import { formulasForNote } from '@memorylab/core/formulas';
+import { getDocument } from '@memorylab/storage';
+import { setStringAsync } from 'expo-clipboard';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Modal, StyleSheet, View } from 'react-native';
+
+import type { NoteDraft } from '@/capture/draft';
+import { NoteForm, type NoteFormHandle } from '@/capture/NoteForm';
+import { PillButton } from '@/capture/parts';
+import { CheckIcon } from '@/components/icons';
+import { Text } from '@/components/Text';
+import { appDatabase } from '@/storage/appDatabase';
+import { useContent, useUserId } from '@/storage/useContent';
+import { fonts, useColors } from '@/theme';
+import { answerNotePlace, forgetWriting, writingLeft } from '@/writing/keptWriting';
+import { draftChoices } from './draftNotes';
+import type { StudyAi } from './useStudyAi';
+
+const SAID_FOR = 2_000;
+
+type Props = {
+  threadId: string;
+  /** The answer's place in its thread. */
+  at: number;
+  answer: string;
+  /** Whether the answer only speaks of drafts or of changes made, so there is nothing in it to make a note of. */
+  onlyCopy: boolean;
+  ai: StudyAi;
+  /** Called as the note form opens over the conversation. */
+  beforeEdit(): void;
+};
+
+/** Keeps an answer: a copy of it, or a note made from it, which is checked in the note form before it is saved. */
+export function AnswerActions({ threadId, at, answer, onlyCopy, ai, beforeEdit }: Props) {
+  const colors = useColors();
+  const userId = useUserId();
+  const text = answerText(answer).trim();
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const place = answerNotePlace(threadId, at);
+  // A note left while it was being edited opens again.
+  const [making, setMaking] = useState(() => !onlyCopy && writingLeft(appDatabase(), userId, place) !== undefined);
+  const batch = ai.answerSaved(at);
+  const undo = ai.undoState(batch);
+  const kept = undo?.status === 'undone' && undo.kept > 0;
+  const saved = batch !== undefined && (undo?.status !== 'undone' || kept);
+
+  useEffect(() => {
+    if (copied === null) return;
+    const timer = setTimeout(() => setCopied(null), SAID_FOR);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async () => {
+    const done = await setStringAsync(text).catch(() => false);
+    setCopied(done);
+    AccessibilityInfo.announceForAccessibility(done ? 'Answer copied' : 'Couldn’t copy the answer');
+  };
+
+  return (
+    <View style={styles.actions}>
+      {saved ? (
+        <View style={styles.saved}>
+          <CheckIcon color={colors.link} />
+          <Text style={[styles.status, { color: colors.ink }]}>
+            {kept ? 'Saved as a note. You’ve changed it since, so Undo left it as it is.' : 'Saved as a note · first review tomorrow'}
+          </Text>
+          {!kept && <PillButton label="Undo" variant="plain" disabled={undo?.status === 'undoing'} onPress={() => void ai.undo(batch)} />}
+        </View>
+      ) : (
+        !onlyCopy && (
+          <PillButton
+            label="Save as note"
+            variant="outline"
+            onPress={() => {
+              beforeEdit();
+              setMaking(true);
+            }}
+          />
+        )
+      )}
+      {undo?.status === 'failed' && (
+        <Text accessibilityRole="alert" style={[styles.status, { color: colors.ink }]}>
+          Memory Lab couldn’t take the note back. Try again.
+        </Text>
+      )}
+      <PillButton
+        label={copied === null ? 'Copy' : copied ? 'Copied' : 'Couldn’t copy'}
+        accessibilityLabel="Copy answer"
+        variant="plain"
+        onPress={() => void copy()}
+      />
+      {making && (
+        <AnswerNote
+          threadId={threadId}
+          place={place}
+          content={formulasForNote(text)}
+          onSave={(fields) => {
+            ai.saveAnswer(at, fields);
+            forgetWriting(appDatabase(), userId, place);
+            setMaking(false);
+          }}
+          onClose={() => setMaking(false)}
+        />
+      )}
+    </View>
+  );
+}
+
+type NoteProps = {
+  threadId: string;
+  place: string;
+  content: string;
+  onSave: Parameters<typeof NoteForm>[0]['onSave'];
+  onClose(): void;
+};
+
+/** The note form over the conversation, with the answer as a new note titled after its thread. */
+function AnswerNote({ threadId, place, content, onSave, onClose }: NoteProps) {
+  const userId = useUserId();
+  const stored = useContent(draftChoices);
+  const form = useRef<NoteFormHandle>(null);
+  const [initial] = useState((): NoteDraft => {
+    const name = getDocument(appDatabase(), userId, threadId)?.name;
+    return { title: typeof name === 'string' && name !== 'New thread' ? name : '', content, deckId: null, tags: [] };
+  });
+  return (
+    <Modal visible animationType="slide" onRequestClose={() => form.current?.back()}>
+      <NoteForm
+        ref={form}
+        heading="New note"
+        place={place}
+        discards="changes"
+        inModal
+        initial={initial}
+        suggestions
+        linksAsText
+        decks={stored.decks}
+        knownTags={stored.tags}
+        onClose={onClose}
+        onSave={onSave}
+      />
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  saved: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  status: {
+    flexShrink: 1,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+});

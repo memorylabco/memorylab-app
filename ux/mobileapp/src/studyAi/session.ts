@@ -9,7 +9,7 @@ import {
   type Draft,
   type DraftMark,
 } from '@memorylab/agent';
-import { undoStudyAiChanges, type AppliedChange, type AppliedTurn } from '@memorylab/agent/changes';
+import { applyStudyAiChanges, undoStudyAiChanges, type AppliedChange, type AppliedTurn } from '@memorylab/agent/changes';
 import { createNote, deleteDocument, getDocument, type Database, type NoteFields } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 
@@ -48,6 +48,14 @@ export function startStudyAi(userId: string, send: ApiFetch) {
     async nameThread(threadId: string, message: string) {
       const name = await threadTitle(ai, message);
       await storage.write('updateDocument', userId, threadId, { name });
+    },
+    /** Saves a new note, and gives what Undo needs to take it back. */
+    saveNote(fields: NoteFields): AppliedChange[] {
+      const changes = appDatabase().transaction((tx) =>
+        applyStudyAiChanges(tx as unknown as Database, userId, [{ name: 'createNote', args: [userId, randomUUID(), fields] }]),
+      );
+      contentWritten();
+      return changes;
     },
     /** Puts back what an applied turn of changes replaced, and says how many notes it left, as they were edited since. */
     undoChanges(changes: AppliedChange[]) {

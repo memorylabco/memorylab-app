@@ -1,4 +1,5 @@
 import type { Message, ReadSource } from '@memorylab/agent';
+import { answerText } from '@memorylab/agent/answerText';
 import { turnsOf } from '@memorylab/agent/changeParts';
 import { EXPLAIN_AGAIN, explainedIn } from '@memorylab/agent/explain';
 import { linkedToo, type OpenDocument } from '@memorylab/agent/screenContext';
@@ -31,6 +32,7 @@ import { fonts, useColors } from '@/theme';
 import { newNotePlace, threadsWithWritingLeft, writingLeft } from '@/writing/keptWriting';
 import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
 import { questionSent, questionToAsk } from './askedInApp';
+import { AnswerActions } from './AnswerActions';
 import { ProposedChanges, ReviewedChanges } from './Changes';
 import { Drafts } from './Drafts';
 import { Explained } from './Explained';
@@ -433,6 +435,16 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
           <View key={index} style={styles.answer}>
             <Said message={message} />
             {(!drafts || message.read) && <Sources answer={message} onOpen={onOpenSource} />}
+            {message.content.trim() !== '' && (
+              <AnswerActions
+                threadId={ai.threadId!}
+                at={index}
+                answer={message.content}
+                onlyCopy={!!drafts || ai.history[index - 1]?.role === 'operation-result'}
+                ai={ai}
+                beforeEdit={beforeEdit}
+              />
+            )}
             {drafts && <Drafts threadId={ai.threadId!} drafts={drafts} replaced={replaced} ai={ai} beforeEdit={beforeEdit} />}
           </View>
         );
@@ -483,7 +495,7 @@ function Said({ message, writing }: { message: Message; writing?: boolean }) {
   }
   if (message.role === 'quiz-summary') return <QuizResult record={message.record} />;
   if (message.role !== 'assistant' || !message.content) return null;
-  return <Markdown answer writing={writing} text={message.content} style={[styles.message, { color: colors.ink }]} />;
+  return <Markdown answer writing={writing} text={answerText(message.content)} style={[styles.message, { color: colors.ink }]} />;
 }
 
 const styles = StyleSheet.create({
