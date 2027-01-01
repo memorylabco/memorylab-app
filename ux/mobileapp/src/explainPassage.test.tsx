@@ -1,4 +1,4 @@
-import { createDocument, createNote, getDocument, type Database } from '@memorylab/storage';
+import { createDocument, createNote, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
@@ -127,6 +127,37 @@ test('Quiz me on this quizzes on the passage, and ending the quiz goes back to i
   await press('End quiz');
   expect(screen).toHavePathname('/study-ai');
   expect(screen.getByText('Salt pulls water through.')).toBeVisible();
+});
+
+test('a passage with percent signs and quotes reaches the quiz as it was written', async () => {
+  const written = 'What do %20, 1+1 and %22 mean in "a b"?';
+  updateDocument(db, user.id, 'osmosis', { content: written });
+  await open();
+  await explain(written);
+  await screen.findByText('Salt pulls water through.');
+
+  await press('Quiz me on this');
+
+  await screen.findByRole('header', { name: 'Osmosis · from your selection' });
+  const quiz = () => completions.filter(({ preset }) => preset === 'quiz-questions');
+  await waitFor(() => expect(quiz()).toHaveLength(1));
+  expect(JSON.parse(quiz()[0].prompt).material).toMatchObject([{ content: written }]);
+});
+
+test.each([
+  ['part of a link, and no more of it', 'Krebs', undefined, 'Krebs'],
+  ['a link whole, without its brackets', 'The ', ' starts', 'The Krebs cycle starts'],
+  ['more than one paragraph', 'starts', 'It ends', 'starts.\nIt ends'],
+])('the passage is the text selected: %s', async (_, from, to, quoted) => {
+  updateDocument(db, user.id, 'osmosis', { content: 'The [[krebs|Krebs cycle]] starts.\n\nIt ends.' });
+  await open();
+  await selectInEditor(from, to);
+  await waitFor(() => expect(button('Explain')).toBeEnabled());
+
+  await press('Explain');
+
+  expect(await screen.findByText(`Explain this passage from “Osmosis”:\n\n“${quoted}”`)).toBeVisible();
+  await screen.findByText('Salt pulls water through.');
 });
 
 test('an explanation opened again from the earlier conversations still offers its levels and a quiz', async () => {
