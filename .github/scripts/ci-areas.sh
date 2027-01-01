@@ -14,7 +14,7 @@ mobile='^ux/(mobileapp|core|storage|agent)/'
 website='^ux/(website|core)/'
 # Browsers differ in storage, the tab locks and the messages between tabs. The private-window tests of v2's storage
 # screens skip Chromium. Only WebKit loads Google's sign-in frame, under v2's content security policy.
-every_browser='^ux/(storage/|core/src/sync)|^ux/webapp-v2/(src/(storage|sync|storageScreens)/|src/notes/drafts\.tsx$|(.*/)?browser/|.*\.browser\.ts$|package\.json$|playwright\.config\.ts$|vite\.config\.ts$|staticwebapp\.config\.json$|\.env\.(production|staging)$)'
+every_browser='^ux/(storage/|core/src/sync)|^ux/webapp-v2/(src/(storage|sync|storageScreens|offline)/|src/notes/drafts\.tsx$|(.*/)?browser/|.*\.browser\.ts$|package\.json$|playwright\.config\.ts$|vite\.config\.ts$|staticwebapp\.config\.json$|\.env\.(production|staging)$)'
 
 paths=$(cat)
 

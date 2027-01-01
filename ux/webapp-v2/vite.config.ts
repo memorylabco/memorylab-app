@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
-import { loadEnv, type Plugin } from 'vite';
+import { build, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -44,11 +45,47 @@ function staticWebAppConfig(mode: string): Plugin {
   };
 }
 
+/**
+ * Writes /sw.js, always: a browser that can't fetch it keeps the service worker it has. Where VITE_SERVICE_WORKER is on
+ * it keeps the release for opening offline, and where it is off it removes the one installed before.
+ */
+function serviceWorker(): Plugin {
+  let on = false;
+  return {
+    name: 'service-worker',
+    apply: 'build',
+    configResolved({ env }) {
+      const setting = env.VITE_SERVICE_WORKER;
+      if (setting !== 'on' && setting !== 'off') throw new Error(`VITE_SERVICE_WORKER must be on or off, not ${setting}`);
+      on = setting === 'on';
+    },
+    async writeBundle({ dir }, bundle) {
+      const hash = (file: string) => `sha256-${createHash('sha256').update(readFileSync(`${dir}/${file}`)).digest('base64')}`;
+      // Every browser with service workers reads woff2, so none asks for a font's older formats.
+      const files = Object.keys(bundle).filter((file) => file === 'index.html' || /^assets\/.*\.(?!map$|woff$|ttf$)\w+$/.test(file));
+      await build({
+        configFile: false,
+        root: appRoot,
+        logLevel: 'warn',
+        define: { RELEASE: JSON.stringify(Object.fromEntries(files.sort().map((file) => [`/${file}`, hash(file)]))) },
+        build: {
+          outDir: dir,
+          emptyOutDir: false,
+          rolldownOptions: {
+            input: `${appRoot}/src/offline/${on ? 'serviceWorker' : 'removal'}.ts`,
+            output: { format: 'iife', entryFileNames: 'sw.js' },
+          },
+        },
+      });
+    },
+  };
+}
+
 // A zone ahead of UTC, with daylight saving, so a local day and a UTC day differ near midnight on every machine.
 if (process.env.VITEST) process.env.TZ = 'Australia/Sydney';
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), ...(mode === 'harness' ? [headersOutsideHarnessPages()] : [staticWebAppConfig(mode)])],
+  plugins: [react(), ...(mode === 'harness' ? [headersOutsideHarnessPages()] : [staticWebAppConfig(mode), serviceWorker()])],
   resolve: {
     // npm hoists Base UI to the repository root, where `react` is React 18. ux/storage installs its own
     // drizzle-orm, and the worker's driver and the schema must share one copy.
