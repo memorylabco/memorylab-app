@@ -271,6 +271,38 @@ test('a table the AI changes is saved as changed, and it says which of its links
   expect(await saved()).toBe(`Rome fought wars.\n\n${after}\n\nRome won.`);
 });
 
+const wars = '| War | Years |\n| --- | --- |\n| [[first|First]] | 264 |\n| [Second](https://example.com) | 218 |\n| [[third|Third]] | 149 |';
+
+test('it says which links are lost from a table selected on its own', async () => {
+  const shorter = '| War | Years |\n| --- | --- |\n| [[first|First]] | 264 BC |\n| Second | 218 BC |';
+  answering(() => shorter);
+  await open(`${wars}\n\nRome won.`);
+  await selectInEditor('| War', '149 |');
+  await waitFor(() => expect(askAi()).toBeEnabled());
+  await fireEvent.press(askAi());
+  await screen.findByTestId('ask-ai');
+
+  await askFor('Say BC, and drop the third');
+  await answered(shorter);
+
+  expect(asked[0].selected).toBe(wars);
+  expect(panel().getByText('Leaves out the links to Second and Third.')).toBeVisible();
+  await press('Replace');
+  expect(await saved()).toBe(`${shorter}\n\nRome won.`);
+});
+
+test('it says which links go with a table a rewrite leaves out whole', async () => {
+  answering(() => 'Rome fought, and won the [[first|First]].');
+  await open(`Rome fought.\n\n${wars}\n\nRome won.`);
+  await selectAll();
+
+  await press('Simplify');
+  await answered('Rome fought, and won the [[first|First]].');
+
+  // Brackets the AI writes outside a table go in as text.
+  expect(panel().getByText('Leaves out the links to First, Second and Third, and the table of War and Years.')).toBeVisible();
+});
+
 test('a rewrite goes where its text is now, though the note was written in above it', async () => {
   await open(`Notes\n\n${note}`);
   await ask(first);
