@@ -63,6 +63,17 @@ test('the text of a short note keeps room to tap in', async () => {
   expect(page.getComputedStyle(page.document.querySelector('.ProseMirror')!).minHeight).toBe('240px');
 });
 
+test('the text never stays scrolled within itself, as it does for a moment when a new line is taller than it', async () => {
+  await openNote();
+  const page = await editorPage();
+  const text = page.document.querySelector('.tentap-root')!;
+
+  text.scrollTop = line;
+  text.dispatchEvent(new page.Event('scroll'));
+
+  expect(text.scrollTop).toBe(0);
+});
+
 const editorTop = 300;
 
 /** The form as it shows with the keyboard up, which a scroll moves. */
