@@ -50,6 +50,26 @@ test('Profile lists the languages the phone recognises on the device, with the o
   expect(within(screen.getByRole('radio', { name: 'French (France)' })).queryByText('Not downloaded')).toBeNull();
 });
 
+test('every language a phone lists shows by name, and one the app has no name for by its code', async () => {
+  speech.locales = ['en-AU', 'de-AT', 'cmn-Hans-CN', 'cmn-Hant-TW', 'yue-Hant-HK', 'es-419', 'pt-BR', 'hi-IN', 'ja_JP', 'sr-RS', 'ar', 'tlh-US'];
+  await openLanguages();
+
+  expect(screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual([
+    'Arabic',
+    'Cantonese (Hong Kong)',
+    'Chinese (China)',
+    'Chinese (Taiwan)',
+    'English (Australia)',
+    'German (Austria)',
+    'Hindi (India)',
+    'Japanese (Japan)',
+    'Portuguese (Brazil)',
+    'Serbian (Serbia)',
+    'Spanish (Latin America)',
+    'tlh-US',
+  ]);
+});
+
 test('a picked language is shown on Profile and the Dictate button, and dictation listens in it on the device, after a restart too', async () => {
   await openLanguages();
 
