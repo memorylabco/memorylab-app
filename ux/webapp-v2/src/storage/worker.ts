@@ -237,10 +237,14 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
     }
   }
   const opened = openDatabase(driver) as WasmDriver;
-  openAppliedWrites(opened);
-  createSyncTables(opened);
-  createAccountTables(opened);
-  createV1LeftoversTables(opened);
+  // Each transaction waits for the disk several times.
+  opened.transaction((transaction) => {
+    const tx = transaction as unknown as Database;
+    openAppliedWrites(tx);
+    createSyncTables(tx);
+    createAccountTables(tx);
+    createV1LeftoversTables(tx);
+  });
   clearFiles(opened);
   db = opened;
   return db;
@@ -555,6 +559,21 @@ function test(action: TestAction): unknown {
       for (const refuse of held) refuse();
       return null;
     }
+    // A disk busy with other work. The real flush is left out, as it can be slow itself.
+    case 'slowDisk': {
+      const { prototype } = (self as unknown as { FileSystemSyncAccessHandle: { prototype: { flush(): void } } }).FileSystemSyncAccessHandle;
+      prototype.flush = () => {
+        const until = performance.now() + 150;
+        while (performance.now() < until);
+      };
+      return null;
+    }
+    // WebKit now and then never says it has finished compiling WebAssembly.
+    case 'loseCompiling':
+      for (const name of ['compile', 'compileStreaming', 'instantiate', 'instantiateStreaming'] as const) {
+        WebAssembly[name] = () => new Promise<never>(() => {});
+      }
+      return null;
     case 'freeze':
       backlog = [];
       return null;

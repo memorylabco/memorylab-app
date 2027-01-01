@@ -125,8 +125,10 @@ jobs:
       - name: Test web app v2 in ${{ matrix.browser.name }}
         run: npm run test:browser --workspace=ux/webapp-v2 -- --project=${{ matrix.browser.project }} --workers=100% --shard=${{ matrix.browser.shard }}
         timeout-minutes: 20
+        env:
+          # In memory: the runner's disk can be busy for most of a minute, and the database waits for it at every write.
+          BROWSER_PROFILES: /dev/shm/profiles
 
-      # test-results also holds every test's browser profile, several megabytes each.
       # A test that passes when tried again leaves the trace of its first try.
       - name: Upload the traces of ${{ matrix.browser.name }}'s failed tests
         if: "!cancelled()"

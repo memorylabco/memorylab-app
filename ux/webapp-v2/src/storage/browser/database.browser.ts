@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
-import { expect, note, test } from './fixtures';
+import { expect, note, test, type Tabs } from './fixtures';
+import type { TestAction } from '../protocol';
 
 test('serves v2 without cross-origin isolation', async ({ page }) => {
   const response = await page.goto('/');
@@ -50,9 +51,8 @@ test('opens a database whose pool a page left with too few files, as one left wh
   expect(await tab.read('getDocument', 'alice', 'n1')).toEqual(created);
 });
 
-test("a tab that fails to make its pool's missing files as another takes the database lets that one open it", async ({ page, tabs }) => {
-  await leaveShortPool(page, tabs.name);
-  // Holding the database's lock keeps the next tab from opening it until the test is ready.
+/** Keeps every tab from opening the database, by holding its lock, until the returned function lets them. */
+async function holdDatabase(page: Page, name: string) {
   await page.evaluate(
     (lock) =>
       new Promise<void>((held) => {
@@ -61,12 +61,18 @@ test("a tab that fails to make its pool's missing files as another takes the dat
           return new Promise<void>((release) => Object.assign(window, { release }));
         });
       }),
-    `${tabs.name}-database`,
+    `${name}-database`,
   );
+  return () => page.evaluate(() => (window as unknown as { release(): void }).release());
+}
+
+test("a tab that fails to make its pool's missing files as another takes the database lets that one open it", async ({ page, tabs }) => {
+  await leaveShortPool(page, tabs.name);
+  const release = await holdDatabase(page, tabs.name);
   const out = await tabs.open({ hidden: true });
   await expect(out.lasting).toHaveText('true');
   await out.test('holdFiles');
-  await page.evaluate(() => (window as unknown as { release(): void }).release());
+  await release();
   await expect.poll(async () => (await out.test('status')).filesHeld).toBeGreaterThan(0);
   const shown = await tabs.open();
   await shown.holds();
@@ -76,6 +82,29 @@ test("a tab that fails to make its pool's missing files as another takes the dat
   const created = await shown.write('createNote', 'alice', 'n1', note('One'));
 
   expect(await shown.read('getDocument', 'alice', 'n1')).toEqual(created);
+});
+
+/** A tab whose browser misbehaves as `action` says from before the tab opens the database. */
+async function openWith(action: TestAction, page: Page, tabs: Tabs) {
+  await page.goto(`/src/storage/harness/harness.html?db=${tabs.name}-setup`);
+  const release = await holdDatabase(page, tabs.name);
+  const tab = await tabs.open({ hidden: true });
+  await expect(tab.lasting).toHaveText('true');
+  await tab.test(action);
+  await release();
+  return tab;
+}
+
+test('a new database opens within seconds on a slow disk', async ({ page, tabs }) => {
+  const tab = await openWith('slowDisk', page, tabs);
+
+  await expect(tab.notes).toHaveText('0', { timeout: 8000 });
+});
+
+test('opens the database though the browser never says it has compiled SQLite', async ({ page, tabs }) => {
+  const tab = await openWith('loseCompiling', page, tabs);
+
+  await expect(tab.notes).toHaveText('0');
 });
 
 test('reports a write that fails', async ({ tabs }) => {

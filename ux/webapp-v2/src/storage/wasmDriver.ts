@@ -1,4 +1,5 @@
 import sqlite3InitModule, { type Database as WasmDatabase, type SAHPoolUtil } from '@sqlite.org/sqlite-wasm';
+import sqliteUrl from '@sqlite.org/sqlite-wasm/sqlite3.wasm?url';
 import * as drizzle from 'drizzle-orm';
 import {
   createTableRelationsHelpers,
@@ -30,15 +31,30 @@ const { mapResultRow } = drizzle as unknown as {
 // The library's default, more than the database and its journal need.
 const capacity = 6;
 
+// The library's types leave out its options.
+type SqliteLoader = (options: {
+  instantiateWasm(imports: WebAssembly.Imports, done: (instance: WebAssembly.Instance, code: WebAssembly.Module) => void): void;
+}) => ReturnType<typeof sqlite3InitModule>;
+
 /** SQLite's code couldn't be fetched, as when a new release has taken it away. */
 export class SqliteUnfetched extends Error {}
+
+/** Loads SQLite, compiling it in this thread: WebKit can lose the promise of a compile made in the background. */
+async function loadSqlite() {
+  const response = await fetch(sqliteUrl, { credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`The server answered ${response.status}`);
+  const code = new WebAssembly.Module(await response.arrayBuffer());
+  return (sqlite3InitModule as SqliteLoader)({
+    instantiateWasm: (imports, done) => done(new WebAssembly.Instance(code, imports), code),
+  });
+}
 
 /**
  * Takes a file handle for every file in the database's pool, which only one worker in the origin can hold at once.
  * A pool another worker holds, or held until a moment ago, fails to install.
  */
 export async function installPool(name: string): Promise<SAHPoolUtil> {
-  const sqlite = await sqlite3InitModule().catch((error: unknown) => {
+  const sqlite = await loadSqlite().catch((error: unknown) => {
     throw new SqliteUnfetched('SQLite couldn’t be loaded', { cause: error });
   });
   // The library's types leave out forceReinitIfPreviouslyFailed.

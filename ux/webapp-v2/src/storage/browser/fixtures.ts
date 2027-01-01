@@ -170,7 +170,7 @@ type Fixtures = {
 /** A folder for the test's browser profile, named by its id. */
 export function profileDir(testInfo: TestInfo) {
   // WebKit on Linux won't launch with a path outside ASCII, which the title can put in testInfo.outputPath().
-  return join(testInfo.project.outputDir, 'profiles', `${testInfo.testId}-${testInfo.repeatEachIndex}-${testInfo.retry}`);
+  return join(process.env.BROWSER_PROFILES ?? join(testInfo.project.outputDir, 'profiles'), `${testInfo.testId}-${testInfo.repeatEachIndex}-${testInfo.retry}`);
 }
 
 export const test = base.extend<Fixtures>({
