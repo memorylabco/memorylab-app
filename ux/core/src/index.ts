@@ -49,8 +49,11 @@ export {
   type NoteNode,
 } from './noteMarkdown';
 export { FORMULA_IMAGE, isDrawn, tableGrid, tableRows, writeAsText, type Pasted, type PastedTable } from './pastedText';
+export { listItems } from './listItems';
 export { listLines } from './listLines';
 export { plainText } from './plainText';
+export { noteTitle, titleMatches } from './titleMatches';
+export { typedLink, type LinkQuery } from './typedLink';
 export { runsOn, typedBlocks, typedFormat, type TypedFormat } from './typedMarkdown';
 export { withoutEscapes } from './escapes';
 export { distinctTags, foldedTag, listTags, sameTag, tagsOf, withTag, type ListedTag, type Tagging } from './tagNames';

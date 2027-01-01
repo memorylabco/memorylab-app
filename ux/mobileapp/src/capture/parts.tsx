@@ -22,6 +22,16 @@ export function MicIcon({ color, size = 18 }: { color: string; size?: number }) 
   );
 }
 
+/** The lines of the link icon, drawn in a 24 by 24 box. */
+export function LinkPaths() {
+  return (
+    <>
+      <Path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+      <Path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+    </>
+  );
+}
+
 export function PillButton({
   label,
   onPress,

@@ -1,4 +1,5 @@
 import { canDrawTable, markdownSourceText, tableGrid, writeTable, type PastedTable } from '@memorylab/core';
+import { cellAt } from '@memorylab/core/rewrite';
 import { Extension, Node, type Editor, type JSONContent, type MarkdownToken } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import { DOMParser, Fragment, Slice, type NodeType, type Node as ProseMirrorNode, type ResolvedPos, type Schema } from '@tiptap/pm/model';
@@ -108,16 +109,6 @@ const cell = (name: 'tableHeader' | 'tableCell', tag: 'th' | 'td') =>
 
 const TableHeader = cell('tableHeader', 'th');
 const TableCell = cell('tableCell', 'td');
-
-/** The cell a position is in, how deep it is, and its row and table. */
-export function cellAt($pos: ResolvedPos) {
-  for (let depth = $pos.depth; depth > 0; depth -= 1) {
-    if ($pos.node(depth).type.spec.tableRole === 'cell' || $pos.node(depth).type.spec.tableRole === 'header_cell') {
-      return { depth, column: $pos.index(depth - 1), row: $pos.index(depth - 2), table: $pos.node(depth - 2), before: $pos.before(depth - 2), after: $pos.after(depth - 2) };
-    }
-  }
-  return null;
-}
 
 type CellPlace = NonNullable<ReturnType<typeof cellAt>>;
 
