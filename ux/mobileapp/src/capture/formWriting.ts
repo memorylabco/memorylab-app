@@ -4,6 +4,8 @@ import { cardWritingFor, draftChanged, kindsChanged, ontoCards, ontoNote, type C
 
 /** What a form left on the phone held. */
 export type FormWriting = {
+  /** The id a new note is to be saved with, by which what was written about it elsewhere is found again. */
+  newNoteId?: string;
   /** The note as the form opened with it. */
   opened: NoteDraft;
   saved: NoteDraft;

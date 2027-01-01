@@ -1,6 +1,7 @@
 import type { Draft, DraftMark, InterruptPayload, Message, OperationDecision, RunCallbacks } from '@memorylab/agent';
 import type { UndoState } from '@memorylab/agent/changeParts';
 import type { AppliedChange } from '@memorylab/agent/changes';
+import { explanationName } from '@memorylab/agent/explain';
 import { askedScope, onQuizSaved, type QuizScope } from '@memorylab/agent/quiz';
 import type { OpenDocument } from '@memorylab/agent/screenContext';
 import { followRun, starting, type Working } from '@memorylab/agent/steps';
@@ -189,7 +190,8 @@ export function useStudyAi({
       if (!open.current) return;
       let id = threadId;
       if (!id) {
-        id = await session.agent.createThread('New thread');
+        const name = explanationName(message);
+        id = await session.agent.createThread(name ?? 'New thread');
         if (!open.current) {
           // Closed while it was being made, so nothing will ever be said in it.
           await session.dropThread(id);
@@ -197,7 +199,7 @@ export function useStudyAi({
         }
         goTo(id);
         followEnd(id, runEnded.current);
-        session.nameThread(id, message).catch(() => {});
+        if (!name) session.nameThread(id, message).catch(() => {});
       }
       await session.agent.sendMessage(message, id, { ...callbacks, attachments: context?.attachments, canTakeBack: true });
     });

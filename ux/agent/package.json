@@ -14,6 +14,7 @@
     "./changeLines": "./src/changeLines.ts",
     "./changeParts": "./src/changeParts.ts",
     "./changes": "./src/changes.ts",
+    "./explain": "./src/explain.ts",
     "./quiz": "./src/quiz/index.ts",
     "./quizMaterial": "./src/quiz/quizMaterial.ts",
     "./screenContext": "./src/screenContext.ts",

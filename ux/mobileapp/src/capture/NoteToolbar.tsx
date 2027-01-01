@@ -27,11 +27,10 @@ const tools: { format: NoteFormat; label: string; paths: string[] }[] = [
 
 const TOOL = 44;
 const GAP = 4;
-const COUNT = tools.length + 2;
 
 /** The space between the tools: where they don't all fit, what cuts the last in sight in half, which shows there are more. */
-function gapIn(width: number) {
-  if (width === 0 || COUNT * (TOOL + GAP) - GAP <= width) return GAP;
+function gapIn(width: number, count: number) {
+  if (width === 0 || count * (TOOL + GAP) - GAP <= width) return GAP;
   const beforeLast = width - TOOL / 2;
   return beforeLast / Math.max(1, Math.floor(beforeLast / TOOL)) - TOOL;
 }
@@ -42,10 +41,12 @@ type Props = {
   formats: NoteFormat[];
   onLinkNote(): void;
   askAi: AskAi;
+  /** Has Study AI explain the selected text. Without it, the tool isn't there. */
+  onExplain?(): void;
   dictation: Dictation;
 };
 
-export function NoteToolbar({ editor, formats, onLinkNote, askAi, dictation }: Props) {
+export function NoteToolbar({ editor, formats, onLinkNote, askAi, onExplain, dictation }: Props) {
   const colors = useColors();
   const large = useLargeText();
   const { isKeyboardUp } = useKeyboard();
@@ -66,7 +67,7 @@ export function NoteToolbar({ editor, formats, onLinkNote, askAi, dictation }: P
         testID="note-tools"
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         style={styles.tools}
-        contentContainerStyle={{ gap: gapIn(width) }}
+        contentContainerStyle={{ gap: gapIn(width, tools.length + (onExplain ? 3 : 2)) }}
       >
         <ToolButton
           label="Ask AI"
@@ -76,6 +77,16 @@ export function NoteToolbar({ editor, formats, onLinkNote, askAi, dictation }: P
         >
           <Path d="M4 5h16v11H10l-5 4v-4H4z" />
         </ToolButton>
+        {onExplain && (
+          <ToolButton
+            label="Explain"
+            hint={askAi.offline ? 'You’re offline, so AI is paused' : 'Has Study AI explain the selected text'}
+            disabled={!askAi.ready}
+            onPress={onExplain}
+          >
+            <Path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
+          </ToolButton>
+        )}
         <ToolButton label="Link a note" disabled={formats.includes('codeBlock')} onPress={onLinkNote}>
           <LinkPaths />
         </ToolButton>

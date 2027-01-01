@@ -1,10 +1,13 @@
 import type { QuizScope } from '@memorylab/agent/quiz';
 import type { Href } from 'expo-router';
 
+// The router reads percent escapes in an address, more than once in some.
+const written = (scope: QuizScope) => JSON.stringify(scope).replace(/%/g, '\\u0025');
+
 /** The quiz screen on a scope, whose result is saved in the thread given, or else in one of its own. */
 export const quizOn = (scope: QuizScope, thread?: string): Href => ({
   pathname: '/quiz',
-  params: { scope: JSON.stringify(scope), ...(thread ? { thread } : {}) },
+  params: { scope: written(scope), ...(thread ? { thread } : {}) },
 });
 
 const isText = (value: unknown): value is string => typeof value === 'string';

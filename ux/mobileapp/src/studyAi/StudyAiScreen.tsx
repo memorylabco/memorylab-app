@@ -1,5 +1,6 @@
 import type { Message, ReadSource } from '@memorylab/agent';
 import { turnsOf } from '@memorylab/agent/changeParts';
+import { EXPLAIN_AGAIN, explainedIn } from '@memorylab/agent/explain';
 import { linkedToo, type OpenDocument } from '@memorylab/agent/screenContext';
 import type { Working } from '@memorylab/agent/steps';
 import { editedAtOf } from '@memorylab/core';
@@ -32,6 +33,7 @@ import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
 import { questionSent, questionToAsk } from './askedInApp';
 import { ProposedChanges, ReviewedChanges } from './Changes';
 import { Drafts } from './Drafts';
+import { Explained } from './Explained';
 import { replacedDrafts } from './draftNotes';
 import { messagePlaceOver, useOpenDocument } from './openDocument';
 import { Question } from './Question';
@@ -110,6 +112,7 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
   const writing = text.trim() ? text : (ai.sending?.message ?? '');
   const threadId = ai.ready ? ai.threadId : (goOnIn ?? null);
   const question = ai.stop?.type === 'clarification' ? ai.stop : null;
+  const explained = ai.sending || ai.stop ? null : explainedIn(ai.history);
   useKeepWriting(place, writing ? { threadId, text: writing } : null);
   const started = ai.history.length > 0 || ai.sending !== null;
   // A draft saved or removed changes the conversation's height too, but only new messages, or another thread, scroll it.
@@ -219,6 +222,17 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
           ) : started ? (
             <>
               <Conversation ai={ai} beforeEdit={dictation.stop} onOpenSource={openSource} />
+              {explained && (
+                <Explained
+                  level={explained.level}
+                  disabled={!canSend}
+                  onLevel={(level) => canSend && ai.send(EXPLAIN_AGAIN[level])}
+                  onQuiz={() => {
+                    Keyboard.dismiss();
+                    router.push(quizOn({ kind: 'selection', text: explained.quote, sourceId: explained.sourceId }));
+                  }}
+                />
+              )}
               {ai.stop?.type === 'operation-review' && (
                 <ProposedChanges key={stopKey(ai.stop)} threadId={ai.threadId!} review={ai.stop} disabled={!canSend} onAnswer={ai.decide} />
               )}

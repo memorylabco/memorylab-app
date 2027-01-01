@@ -1,5 +1,6 @@
 import type { InterruptPayload, Message } from '@memorylab/agent';
 import { turnsOf } from '@memorylab/agent/changeParts';
+import { LEVELS } from '@memorylab/agent/explain';
 import { linkedToo } from '@memorylab/agent/screenContext';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
@@ -18,13 +19,11 @@ import type { ThreadOutline } from './threads';
 import { ProposedChanges, ReviewedChanges } from './ChangesCard';
 import { useBoxFocus } from './useBoxFocus';
 import { NotFetched } from './StudyAiBoundary';
-import { selectedIn, useStudyAi, type Explaining, type Level, type StudyAi, type Unanswered } from './useStudyAi';
+import { selectedIn, useStudyAi, type Explaining, type StudyAi, type Unanswered } from './useStudyAi';
 import './StudyAi.css';
 
 // Less than the gap between messages, so none of the one before shows.
 const ABOVE_QUESTION = 12;
-
-const LEVELS: Level[] = ['Simpler', 'Standard', 'Deeper'];
 
 function ChatIcon({ size = 16 }: { size?: number }) {
   return (
