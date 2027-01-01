@@ -61,6 +61,7 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
     },
   });
 
+  const cameBack = draftChanged({ ...initial, title: opened.title, content: opened.content }, initial);
   const changedElsewhere = changedFields(draft, initial).some((field) => opened.clashes.includes(field));
 
   const edited = useRef(false);
@@ -116,7 +117,7 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
         keyboardDismissMode="on-drag"
         onScrollBeginDrag={() => editor.current?.blur()}
       >
-        {(changedElsewhere || (left && changed)) && <LeftUnsaved changedElsewhere={changedElsewhere} />}
+        {(changedElsewhere || (cameBack && changed)) && <LeftUnsaved changedElsewhere={changedElsewhere} />}
         {saveFailed && (
           <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
             Memory Lab couldn’t save this note. Try again.
