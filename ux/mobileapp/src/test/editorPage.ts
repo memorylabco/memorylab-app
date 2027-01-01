@@ -17,16 +17,24 @@ export function editorPage() {
   );
 }
 
-/** Selects the first `text` in the note opened first, or with `at`, puts the cursor that far into it. */
-export function selectInEditor(text: string, at?: number) {
+/**
+ * Selects the first `text` in the note opened first. With a number, puts the cursor that far into it, and with more text,
+ * selects on to the end of that.
+ */
+export function selectInEditor(text: string, to?: number | string) {
   const { editor } = [...openPages][0].document.querySelector('.ProseMirror') as unknown as { editor: Editor };
-  let from = -1;
-  editor.state.doc.descendants((node, pos) => {
-    const found = node.isText ? node.text!.indexOf(text) : -1;
-    if (from < 0 && found >= 0) from = pos + found;
-  });
-  if (from < 0) throw new Error(`The note doesn’t say ${text}`);
-  return act(async () => void editor.commands.setTextSelection(at === undefined ? { from, to: from + text.length } : from + at));
+  const find = (words: string) => {
+    let from = -1;
+    editor.state.doc.descendants((node, pos) => {
+      const found = node.isText ? node.text!.indexOf(words) : -1;
+      if (from < 0 && found >= 0) from = pos + found;
+    });
+    if (from < 0) throw new Error(`The note doesn’t say ${words}`);
+    return from;
+  };
+  const from = find(text);
+  const range = typeof to === 'number' ? from + to : { from, to: to === undefined ? from + text.length : find(to) + to.length };
+  return act(async () => void editor.commands.setTextSelection(range));
 }
 
 export const editorText = () => [...openPages][0].document.querySelector('.ProseMirror')!.textContent;

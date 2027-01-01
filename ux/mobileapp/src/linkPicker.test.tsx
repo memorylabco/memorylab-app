@@ -119,6 +119,40 @@ test('Link a note in the toolbar opens the picker at the cursor, and finds the t
   await waitFor(() => expect(saved('Respiration and Krebs')).toBe(respiration.replace('Pyruvate', 'The [[chain|Electron transport chain]]')));
 });
 
+test.each([
+  ['across paragraphs', 'First **bold** part.\n\nSecond part.', 'bold', 'Second', 'First **bold** part.\n\nSecond[[krebs|Krebs cycle]] part.'],
+  ['across a link', 'See [[atp|ATP yield]] for more.', 'See', 'yield', 'See [[atp|ATP yield]][[krebs|Krebs cycle]] for more.'],
+  ['with a bracket in it', 'See [ATP] for more.', 'See', 'ATP]', 'See [ATP][[krebs|Krebs cycle]] for more.'],
+])('Link a note leaves text selected %s as it was, and links after it', async (_, text, first, last, linked) => {
+  updateDocument(db, user.id, 'resp', { content: text });
+  await open('/note/resp');
+  await tapEditor();
+  await selectInEditor(first, last);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Link a note' }));
+  await openPicker();
+  await typeAtCursor('krebs c');
+  await pick('Link to Krebs cycle, Cell Biology');
+  await save();
+
+  await waitFor(() => expect(saved('Respiration and Krebs')).toBe(linked));
+});
+
+test('a note with brackets in its title is linked by a name that opens again as the link', async () => {
+  createNote(db, user.id, 'bio', { title: '[Bio] ATP synthase', content: '', tags: [], topicId: null });
+  await open('/note/resp');
+  await tapEditor();
+  await typeAtCursor(' [[synthase');
+  await pick('Link to [Bio] ATP synthase, Ungrouped');
+  await save();
+  await waitFor(() => expect(saved('Respiration and Krebs')).toBe(`${respiration} [[bio|(Bio) ATP synthase]]`));
+
+  await open('/note/resp');
+
+  const page = await editorPage();
+  expect(page.document.querySelector('[data-note-id="bio"]')?.textContent).toBe('(Bio) ATP synthase');
+});
+
 test('Link a note is off in code, where [[ is not a link', async () => {
   updateDocument(db, user.id, 'resp', { content: '```\nmatrix\n```' });
   await open('/note/resp');
