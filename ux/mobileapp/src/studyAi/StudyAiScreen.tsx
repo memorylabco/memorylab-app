@@ -39,6 +39,7 @@ import { Explained } from './Explained';
 import { replacedDrafts } from './draftNotes';
 import { messagePlaceOver, useOpenDocument } from './openDocument';
 import { Question } from './Question';
+import { messageAnswered, ReportAnswer, reportedText } from './ReportAnswer';
 import { Sources } from './Sources';
 import { ThreadList } from './ThreadList';
 import { stopKey, useStudyAi, type StudyAi } from './useStudyAi';
@@ -432,11 +433,12 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
         if (message.role !== 'assistant') return [<Said key={index} message={message} />, kept];
         const { drafts } = message;
         const text = answerText(message.content);
+        const report = <ReportAnswer answer={reportedText(message)} message={messageAnswered(ai.history, index)} beforeOpen={beforeEdit} />;
         return (
           <View key={index} style={styles.answer}>
             <Said message={message} />
             {(!drafts || message.read) && <Sources answer={message} onOpen={onOpenSource} />}
-            {text.trim() !== '' && (
+            {text.trim() !== '' ? (
               <AnswerActions
                 threadId={ai.threadId!}
                 at={index}
@@ -444,7 +446,11 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
                 onlyCopy={!!drafts || ai.history[index - 1]?.role === 'operation-result'}
                 ai={ai}
                 beforeEdit={beforeEdit}
-              />
+              >
+                {report}
+              </AnswerActions>
+            ) : (
+              drafts && report
             )}
             {drafts && <Drafts threadId={ai.threadId!} drafts={drafts} replaced={replaced} ai={ai} beforeEdit={beforeEdit} />}
           </View>
