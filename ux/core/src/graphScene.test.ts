@@ -456,6 +456,24 @@ describe('graphScene', () => {
       }
     });
 
+    it.each([2, 5])('keeps %i decks of one note each apart, large enough to see, and each under the pointer at its middle, zoomed all the way out', (count) => {
+      const nodes = Array.from({ length: count }, (_, i) => node(`n${i}`));
+      const groups = nodes.map(({ id }) => ({ ...group(`deck-${id}`, []), noteIds: [id] }));
+      const scene = graphScene({ now: () => clock });
+      scene.resize(size.width, size.height);
+      scene.show({ nodes, links: [] }, { groups, links: [] });
+      settle(scene);
+
+      scene.zoomAt(middle, 0.001);
+
+      for (const each of scene.decks) {
+        expect(each.radius * scene.view.k).toBeGreaterThanOrEqual(4);
+        for (const other of scene.decks) if (other !== each) expect(distance(each, other)).toBeGreaterThan(each.radius + other.radius);
+        scene.move(1, scene.toScreen(each));
+        expect(scene.activeDeck?.id).toBe(each.id);
+      }
+    });
+
     it('makes the line for more connections the heavier', () => {
       const scene = zoomedOut();
 
