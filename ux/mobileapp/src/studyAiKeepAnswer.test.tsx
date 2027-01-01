@@ -143,8 +143,7 @@ test('Save as note opens the note form with the answer, titled after the convers
   expect(screen.queryByRole('button', { name: 'Save as note' })).toBeNull();
 });
 
-// Layout isn't worked out in these tests, so this looks for what would let Copy and Report in beside Undo.
-test('“Saved as a note” and Undo have a row to themselves, above Copy and Report', async () => {
+test('“Saved as a note” and Undo share a full-width row with no other buttons', async () => {
   await ask();
   await openForm();
   await save();
