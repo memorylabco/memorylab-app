@@ -8,6 +8,8 @@ export type NoteToName = Point & {
   width?: number;
   /** Whether the name shows whatever is in its way, as the one pointed at does. */
   must?: boolean;
+  /** Whether the name can go across the dot, if the dot is large enough to show around it. */
+  across?: boolean;
 };
 
 export type PlacedName = { id: string; left: number; top: number; width: number; height: number };
@@ -75,7 +77,7 @@ function nearestFree(note: NoteToName, width: number, size: Size, dot: Box, mark
 }
 
 /**
- * Where the names of notes go on a screen, in its points: each under its note, or above it, clear of every other name and
+ * Where the names of notes go on a screen, in its points: each under its note, or above it, or across it, clear of every other name and
  * note, and of what `covered` hides. A name with no room is left out, and the notes earlier in the list are named first.
  */
 export function placeNames(notes: readonly NoteToName[], size: Size, covered: readonly Box[] = []): PlacedName[] {
@@ -105,6 +107,8 @@ export function placeNames(notes: readonly NoteToName[], size: Size, covered: re
     const beside = [at(dot.bottom + gap), at(dot.top - gap - height)].filter((box) => inside(box, size));
     // A note that fills the screen has its name on it.
     const spots = beside.length > 0 ? beside : [at(clamp(note.y - height / 2, 0, size.height - height))];
+    const across = at(note.y - height / 2);
+    if (note.across && note.radius * 2 > height * 1.5 && inside(across, size)) spots.push(across);
     const box =
       spots.find((spot) => !written.meets(spot) && !dotted.meets(spot, dot)) ??
       (note.must ? nearestFree(note, width, size, dot, marked, (spot) => !written.meets(spot)) : undefined);

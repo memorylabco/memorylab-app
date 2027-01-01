@@ -136,12 +136,13 @@ export function graphCanvas(
     // The heaviest lines are drawn last, over the many light ones.
     for (const { source, target, weight } of [...deckTies].sort((a, b) => a.weight - b.weight)) {
       const hot = source === activeDeck || target === activeDeck;
-      context.globalAlpha = activeDeck && !hot ? 0.25 : 1;
+      // Most decks of a large library are linked to most others by a few notes, and those lines would hide the rest.
+      context.globalAlpha = hot ? 1 : (0.3 + weight * 0.7) * (activeDeck ? 0.3 : 1);
       context.beginPath();
       context.moveTo(source.x, source.y);
       context.lineTo(target.x, target.y);
       context.strokeStyle = hot ? colours.ink : colours.edge;
-      context.lineWidth = (0.75 + weight * 9) / k;
+      context.lineWidth = (1 + weight * 9) / k;
       context.stroke();
     }
     for (const deck of decks) {
@@ -166,6 +167,7 @@ export function graphCanvas(
         radius: deck.radius * k,
         width: nameOf(deck.group.title, weightOf(deck)).width,
         must: deck === activeDeck,
+        across: true,
       })),
       size,
       coveredByControls(),

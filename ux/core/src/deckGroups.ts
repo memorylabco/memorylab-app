@@ -85,17 +85,17 @@ export function placeDecks(groups: readonly (readonly Point[])[]): PlacedDeck[] 
 
   const placed = groups.map((points) => ({
     ...middleOf(points),
-    radius: Math.max(reach * 0.5 * Math.sqrt(points.length / all.length), reach * 0.02),
+    radius: Math.max(reach * 0.4 * Math.sqrt(points.length / all.length), reach * 0.02),
   }));
   const from = (deck: Point) => Math.hypot(deck.x - middle.x, deck.y - middle.y);
   const furthest = Math.max(...placed.map(from));
-  const spread = furthest > 0 ? Math.max(1, (reach * 0.8) / furthest) : 1;
+  const spread = furthest > 0 ? Math.max(1, (reach * 0.9) / furthest) : 1;
   for (const deck of placed) {
     deck.x = middle.x + (deck.x - middle.x) * spread;
     deck.y = middle.y + (deck.y - middle.y) * spread;
   }
   forceSimulation(placed)
-    .force('collide', forceCollide<PlacedDeck>((deck) => deck.radius + reach * 0.03).iterations(3))
+    .force('collide', forceCollide<PlacedDeck>((deck) => deck.radius + reach * 0.06).iterations(3))
     .stop()
     .tick(steps);
   return placed.map(({ x, y, radius }) => ({ x, y, radius }));

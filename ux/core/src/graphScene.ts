@@ -212,7 +212,7 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
     deckTies = links.map(({ source, target, connections }) => ({
       source: deck.get(source)!,
       target: deck.get(target)!,
-      weight: Math.sqrt(connections / most),
+      weight: connections / most,
     }));
   }
 
