@@ -143,7 +143,7 @@ test('over a tab the message sits just above the tab bar, and above the word tha
 
   await act(() => setSyncState({ failing: true }));
   const notice = screen.getByRole('button', { name: 'Can’t sync. Your notes are saved on this phone.' });
-  await fireEvent(notice, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 44 } } });
+  await fireEvent(notice.parent!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 44 } } });
 
   expect(above()).toBe(gap + 44);
 });
