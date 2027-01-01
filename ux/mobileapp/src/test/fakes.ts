@@ -755,7 +755,7 @@ export const acceptIdToken = (idToken: string) => idTokenExpiry.set(idToken, Dat
 const valid = (idToken: unknown) => typeof idToken === 'string' && (idTokenExpiry.get(idToken) ?? 0) > Date.now();
 
 // Any other kind of report is read as one of an answer.
-const reportKinds = ['answer', 'quizQuestion', 'noteChanges', 'rewrite', 'newTags', 'connectionReason'];
+const reportKinds = ['answer', 'quizQuestion', 'noteChanges', 'rewrite', 'newTags', 'connectionReason', 'question', 'conversationName'];
 
 function contentApi(req: Request): Reply | undefined {
   if (network.contentApiDown) return { status: 503 };
