@@ -71,19 +71,25 @@ test.each([
   expect(depths(blocks)).toEqual(shows);
 });
 
-// Timed against the same number of paragraphs, so a slow machine slows both.
+// Were each list read to the end of the note, eight times as many would take over forty times as long.
 test.each([
   ['many lists', 'Step:\n\n1. one\n2. two\n3. three\n\n'],
   ['lists of each kind in turn', '- one\n- two\n\n1. three\n  1. four\n\n'],
   ['lists between rules', '1. one\n---\n'],
 ])('%s take time in proportion to their length', (_what, unit) => {
-  const time = (count: number) => {
-    const markdown = unit.repeat(count);
-    const start = performance.now();
+  const [few, many] = [unit.repeat(200), unit.repeat(1600)];
+  const time = (markdown: string) => {
+    // The processor's time, which leaves out the waits for it on a busy machine.
+    const start = process.cpuUsage();
     readMarkdown(markdown);
-    return performance.now() - start;
+    return process.cpuUsage(start).user;
   };
-  time(200);
+  // Collecting garbage only ever adds to a time, so the shortest of several is the reader's own.
+  const shortest = { few: Infinity, many: Infinity };
+  for (let round = 0; round < 7; round += 1) {
+    shortest.few = Math.min(shortest.few, time(few));
+    shortest.many = Math.min(shortest.many, time(many));
+  }
 
-  expect(time(1600) / time(200)).toBeLessThan(30);
+  expect(shortest.many / shortest.few).toBeLessThan(30);
 });
