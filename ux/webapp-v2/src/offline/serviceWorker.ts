@@ -1,11 +1,13 @@
-import { fromKept, listRelease, openKept, pagePath } from './kept';
+import { fromKept, keepPage, openKept, pagePath } from './kept';
 
 // The build writes this as /sw.js where the service worker is on, with every file of the release and its hash.
 declare const RELEASE: Record<string, string>;
 
+type Waiting = { waitUntil(work: Promise<unknown>): void };
 type Scope = {
+  clients: { claim(): Promise<void> };
   skipWaiting(): Promise<void>;
-  addEventListener(type: 'install', listener: (event: { waitUntil(work: Promise<unknown>): void }) => void): void;
+  addEventListener(type: 'install' | 'activate', listener: (event: Waiting) => void): void;
   addEventListener(type: 'fetch', listener: (event: { request: Request; respondWith(answer: Promise<Response>): void }) => void): void;
 };
 const scope = self as unknown as Scope;
@@ -27,8 +29,7 @@ async function keepRelease() {
     }),
   );
   // Last, so a page is never kept without its files.
-  await kept.put(pagePath, await fetchWhole(pagePath));
-  await listRelease(kept, files);
+  await keepPage(kept, await fetchWhole(pagePath), files);
 }
 
 const orNothing = <T>(answer: Promise<T>) => answer.catch(() => undefined);
@@ -36,7 +37,12 @@ const orNothing = <T>(answer: Promise<T>) => answer.catch(() => undefined);
 async function answerPage(request: Request): Promise<Response> {
   const network = fetch(request);
   const late = new Promise<undefined>((resolve) => setTimeout(resolve, answerWithinMs));
-  const answer = await Promise.race([orNothing(network), late]);
+  // A connection can also stall or drop part-way through the page.
+  const whole = network.then(async (answer) => {
+    await answer.clone().arrayBuffer();
+    return answer;
+  });
+  const answer = await Promise.race([orNothing(whole), late]);
   if (answer && answer.status < 500) return answer;
   return (await orNothing(fromKept(pagePath))) ?? network;
 }
@@ -47,6 +53,9 @@ const answerFile = async (request: Request) => (await orNothing(fromKept(request
 const isSignInUnderWay = ({ pathname, search }: URL) => /^\/auth(\/|$)/i.test(pathname) || (/^\/login(\/|$)/i.test(pathname) && search !== '');
 
 scope.addEventListener('install', (event) => event.waitUntil(keepRelease().then(() => scope.skipWaiting())));
+
+// The tab it was installed from was open before it, and needs it after the next release.
+scope.addEventListener('activate', (event) => event.waitUntil(scope.clients.claim()));
 
 scope.addEventListener('fetch', (event) => {
   const { request } = event;

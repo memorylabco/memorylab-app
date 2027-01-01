@@ -15,10 +15,14 @@ export function KeepForOffline() {
 
   useEffect(() => {
     if (!keepsForOffline || !signedIn) return;
-    const registered = navigator.serviceWorker?.register('/sw.js');
-    registered?.catch(() => undefined);
+    const keep = async () => navigator.serviceWorker?.register('/sw.js');
+    keep().catch(() => undefined);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') registered?.then((registration) => registration.update()).catch(() => undefined);
+      if (document.visibilityState !== 'visible') return;
+      // Registered again, as the first time may have failed.
+      keep()
+        .then((registration) => registration?.update())
+        .catch(() => undefined);
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);

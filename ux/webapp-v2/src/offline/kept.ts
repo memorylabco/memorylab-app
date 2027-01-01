@@ -15,20 +15,27 @@ export const fromKept = (path: string) => caches.match(path, { cacheName, ignore
 
 const releasesIn = async (kept: Cache): Promise<Releases> => (await (await kept.match(releasesPath))?.json()) ?? [];
 
-/** Lists the release whose files and page have just been kept, and deletes the files only older ones had. */
-export async function listRelease(kept: Cache, files: string[]) {
-  const before = (await releasesIn(kept)).filter((release) => String(release) !== String(files));
-  const releases = [...before, files].slice(-1 - releasesBefore);
-  await kept.put(releasesPath, new Response(JSON.stringify(releases)));
-  const wanted = new Set([pagePath, releasesPath, ...releases.flat()]);
-  for (const request of await kept.keys()) if (!wanted.has(new URL(request.url).pathname)) await kept.delete(request);
-}
+/** Changes the kept page and the list of releases together, so a release kept meanwhile never loses its page to another tab. */
+const changingPage = <T>(change: () => Promise<T>): Promise<T> => navigator.locks.request('memorylab-kept-page', change);
+
+/** Keeps the page of a release whose files are all kept, and deletes the files only older ones had. */
+export const keepPage = (kept: Cache, page: Response, files: string[]) =>
+  changingPage(async () => {
+    await kept.put(pagePath, page);
+    const before = (await releasesIn(kept)).filter((release) => String(release) !== String(files));
+    const releases = [...before, files].slice(-1 - releasesBefore);
+    await kept.put(releasesPath, new Response(JSON.stringify(releases)));
+    const wanted = new Set([pagePath, releasesPath, ...releases.flat()]);
+    for (const request of await kept.keys()) if (!wanted.has(new URL(request.url).pathname)) await kept.delete(request);
+  });
 
 /** Deletes the kept page unless it is from a release with this storage worker, as one before it can't open the database this one is about to change. */
 export async function forgetPageBefore(storageWorker: string) {
   if (!(await caches.has(cacheName))) return;
   const kept = await openKept();
-  if (!(await releasesIn(kept)).at(-1)?.includes(storageWorker)) await kept.delete(pagePath);
+  await changingPage(async () => {
+    if (!(await releasesIn(kept)).at(-1)?.includes(storageWorker)) await kept.delete(pagePath);
+  });
 }
 
 export const forgetKept = () => caches.delete(cacheName);
