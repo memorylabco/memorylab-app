@@ -73,7 +73,7 @@ const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script
 const joins = (a: string | undefined, b: string | undefined) => !!a && !!b && WORD.test(a) && WORD.test(b) && !UNSPACED.test(a) && !UNSPACED.test(b);
 
 // The part of a link the user doesn't see: its marks, and the note or web address it goes to.
-const HIDDEN = /(\[\[)([^\]|]+)\|(?=[^\]]+\]\])|(\]\()([^)\s]+)[^)]*\)/g;
+const HIDDEN = /(\[\[)([^\]|]+?)\\?\|(?=[^\]]+\]\])|(\]\()([^)\s]+)[^)]*\)/g;
 
 /** Where the words are in the text the user sees: as whole words, or failing that, within others. */
 function placesOf(content: string, words: string): number[] {

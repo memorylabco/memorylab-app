@@ -1,4 +1,4 @@
-import { pageContentText, pagePlainText, stripNoteLinks, type ContentDocument } from '@memorylab/core';
+import { linkedNotes as linksIn, pageContentText, pagePlainText, stripNoteLinks, type ContentDocument } from '@memorylab/core';
 import { allNotes, getDocument, notesByDeck, type Database } from '@memorylab/storage';
 
 import type { MaterialItem, MaterialKind, OtherNote, QuizMaterial, QuizScope } from './types';
@@ -11,8 +11,6 @@ const MAX_OTHERS = 20;
 const MAX_CHAT_QUESTIONS = 10;
 const ITEM_LENGTH = 4000;
 const OTHER_LENGTH = 500;
-
-const LINK = /\[\[([^\]|]+)\|[^\]]+\]\]/g;
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
@@ -90,8 +88,8 @@ function fromNotes(db: Database, userId: string, title: string, docs: ContentDoc
 }
 
 function linkedNotes(db: Database, userId: string, note: ContentDocument) {
-  const ids = [...new Set([...text(note.content).matchAll(LINK)].map((match) => match[1]!))].filter((id) => id !== note.id);
-  return ids.map((id) => getDocument(db, userId, id)).filter(isNote);
+  const links = linksIn(text(note.content)).filter(({ id }) => id !== note.id);
+  return links.map(({ id }) => getDocument(db, userId, id)).filter(isNote);
 }
 
 // A note named by an id that is gone stands for no other note, even one with its title.

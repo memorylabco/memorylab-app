@@ -1,18 +1,9 @@
-import type { NoteRef } from '@memorylab/core';
+import { linkedNotes, type NoteRef } from '@memorylab/core';
 import { findRelatedNotes, getDocument, type Database, type Request } from '@memorylab/storage';
 
 import { titleOf } from '@/notes/notes';
 
 export type LinkedNote = NoteRef;
-
-const NOTE_LINK = /\[\[([^\]|]+)\|([^\]]+)\]\]/g;
-
-/** The resolved links in a note's markdown, in order and without repeats. */
-export function linkedNotes(markdown: string): LinkedNote[] {
-  const seen = new Map<string, LinkedNote>();
-  for (const [, id, title] of markdown.matchAll(NOTE_LINK)) if (!seen.has(id)) seen.set(id, { id, title });
-  return [...seen.values()];
-}
 
 const MAX_SUGGESTIONS = 3;
 

@@ -33,7 +33,8 @@ export function fieldsChanged(note: ContentDocument, change: NoteChange): Record
   };
 }
 
-const LINK = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
+// In a table a link's bar is written `\|`.
+const LINK = /\[\[([^\]|]+?)(?:\\?\|([^\]]+))?\]\]/g;
 
 /**
  * The text with each link to a note that isn't the user's made a link to no note, as the review shows it, and the
