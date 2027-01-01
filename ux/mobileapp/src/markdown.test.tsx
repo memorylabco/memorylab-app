@@ -162,6 +162,24 @@ test('on Android with larger text, a line keeps the room its formula needs, and 
   expect(lineHeight('•')).toBe(lineHeight(/^Half is/));
 });
 
+test.each([
+  ['on Android with larger text', 'android', 2],
+  ['on iOS', 'ios', 1],
+] as const)('%s, a list’s marker is as tall as its first line once a wide formula has left that line', async (_, os, fontScale) => {
+  jest.replaceProperty(Platform, 'OS', os);
+  if (os === 'android') jest.spyOn(Platform, 'Version', 'get').mockReturnValue(36 as never);
+  const lineHeight = (text: string | RegExp) => StyleSheet.flatten(screen.getByText(text).props.style).lineHeight;
+  const wide = Array.from({ length: 12 }, (_, i) => `\\frac{x_{${i}}}{2}`).join(' + ');
+  setTextSize(fontScale);
+  await showNote(`- The sum $${wide}$ grows.`);
+  expect(lineHeight('•')).toBe(lineHeight(/^The sum/));
+
+  await fireEvent(screen.getByText(/^The sum/), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 25 } } });
+
+  expect(scrollsSideways(screen.getByRole('img', { name: wide }))).toBe(true);
+  expect(lineHeight('•')).toBe(lineHeight(/^The sum/));
+});
+
 test('a cloze keeps its blanks in a list, a table and formatting, and shows a formula as an answer', async () => {
   await openCard({ cloze: { text: '**Force** is {{$ma$}}.\n\n- In {{newtons}}\n\n| Unit | Of |\n| --- | --- |\n| J | **{{work}}** |' } }, 'cloze');
 
