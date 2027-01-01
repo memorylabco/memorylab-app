@@ -204,7 +204,7 @@ describe('starting a quiz', () => {
     await press('Quiz me');
 
     expect(await screen.findByRole('header', { name: 'Nothing to quiz on' })).toBeVisible();
-    expect(screen.getByText('This page is empty. Write something on it in the web app, then try again.')).toBeVisible();
+    expect(screen.getByText('There’s nothing on this page to quiz you on yet. Write on it in the web app, then try again.')).toBeVisible();
     expect(quizAsks()).toEqual([]);
   });
 
