@@ -128,10 +128,15 @@ describe('a formula', () => {
     expect(note.getMarkdown()).toBe(markdown);
   });
 
-  test('beside a link to a note keeps the link', () => {
-    const markdown = 'See [[n1|Sums]]:\n$$\nx\n+ y\n$$';
+  test.each([
+    ['after', 'See [[n1|Sums]]:\n$$\nx\n+ y\n$$'],
+    ['after one that starts the note', '[[n1|Sums]]:\n$$\nx\n+ y\n$$'],
+    ['before one that starts a line', '$$\nx\n+ y\n$$\n[[n1|Sums]] says so'],
+    ['after one that starts an item', '- [[n1|Sums]]: $$\n  x\n  + y\n  $$\n- b'],
+  ])('%s a link to a note is saved as it was written, with the link', (_, markdown) => {
     const note = opened(markdown);
 
+    expect(texts(note)[0]).toContain('$$\nx\n+ y\n$$');
     expect(JSON.stringify(note.getJSON())).toContain('"noteId":"n1"');
     expect(note.getMarkdown()).toBe(markdown);
   });
