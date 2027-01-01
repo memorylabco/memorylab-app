@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Box, Button } from '@mui/material';
 import LoginPromptModal from '@v1/components/modals/LoginPromptModal';
 import SocialLoginButton from '@v1/components/buttons/SocialLoginButton';
+import { hasGuestAccounts } from '../../../guestAccounts';
 
 const CONTENT_API = import.meta.env.PUBLIC_CONTENT_API || 'http://localhost:7072/api';
 const APP_URL = import.meta.env.PUBLIC_APP_URL || 'http://localhost:3000';
@@ -76,29 +77,31 @@ const LoginContainer = ({
             </Button>
 
             {/* Secondary CTA */}
-            <Button
-                variant="outlined"
-                size="large"
-                onClick={handleGuestLogin}
-                sx={{
-                    width: '100%',
-                    maxWidth: 320,
-                    height: 56,
-                    textTransform: 'none',
-                    fontWeight: 500,
-                    fontSize: '1.075rem',
-                    fontFamily: '"Open Sans", "Helvetica", "Arial", sans-serif',
-                    borderRadius: 2,
-                    borderColor: 'divider',
-                    color: 'text.secondary',
-                    '&:hover': {
-                        borderColor: 'primary.main',
-                        backgroundColor: 'action.hover',
-                    },
-                }}
-            >
-                Try as a guest
-            </Button>
+            {hasGuestAccounts && (
+                <Button
+                    variant="outlined"
+                    size="large"
+                    onClick={handleGuestLogin}
+                    sx={{
+                        width: '100%',
+                        maxWidth: 320,
+                        height: 56,
+                        textTransform: 'none',
+                        fontWeight: 500,
+                        fontSize: '1.075rem',
+                        fontFamily: '"Open Sans", "Helvetica", "Arial", sans-serif',
+                        borderRadius: 2,
+                        borderColor: 'divider',
+                        color: 'text.secondary',
+                        '&:hover': {
+                            borderColor: 'primary.main',
+                            backgroundColor: 'action.hover',
+                        },
+                    }}
+                >
+                    Try as a guest
+                </Button>
+            )}
 
             <LoginPromptModal
                 open={modalOpen}

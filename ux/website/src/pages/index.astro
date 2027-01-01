@@ -6,6 +6,7 @@ import LoginModalIsland from '../components/landing/islands/LoginModalIsland.jsx
 import KnowledgeGraphIsland from '../components/landing/islands/KnowledgeGraphIsland.jsx';
 import RevisionIsland from '../components/landing/islands/RevisionIsland.jsx';
 import FeaturesGridIsland from '../components/landing/islands/FeaturesGridIsland.jsx';
+import { hasGuestAccounts, START_FREE } from '../guestAccounts';
 
 const CHROME_STORE_URL = 'https://chromewebstore.google.com/detail/memorylabco/ghocgpchgoimajkinghlhhjcmbbdoiom?hl=en-GB&utm_source=ext_sidebar';
 const APP_URL = import.meta.env.PUBLIC_APP_URL || 'http://localhost:3000';
@@ -69,7 +70,7 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
         </p>
         <div class="login-wrap mx-auto mt-[30px] flex max-w-[400px] flex-col items-center gap-4">
           <button type="button" class="login-cta-primary js-open-login">Get memory lab free</button>
-          <a href={`${APP_URL}/login?autoTrigger=guest`} class="login-cta-guest">Try as a guest</a>
+          {hasGuestAccounts && <a href={`${APP_URL}/login?autoTrigger=guest`} class="login-cta-guest">Try as a guest</a>}
         </div>
       </section>
 
@@ -261,10 +262,10 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
       <div class="mt-[var(--space-section)] w-full bg-[#f5f5f5] text-center">
         <div class="mx-auto box-border max-w-[1200px] px-6 max-sm:px-4 pt-32 pb-32 max-md:pt-20 max-md:pb-20 max-sm:pt-16 max-sm:pb-16">
           <h2 class={SECTION_HEADING}>Learn deeper. Remember longer.</h2>
-          <p class="m-0 mb-8 mx-auto max-w-[1000px] text-[1.5rem] max-md:text-[1.25rem] max-sm:text-[1.125rem] max-[479px]:text-base text-[#666] leading-[1.6]">Start for free — no account needed.</p>
+          <p class="m-0 mb-8 mx-auto max-w-[1000px] text-[1.5rem] max-md:text-[1.25rem] max-sm:text-[1.125rem] max-[479px]:text-base text-[#666] leading-[1.6]">{START_FREE}</p>
           <div class="login-wrap mx-auto mt-[30px] flex max-w-[400px] flex-col items-center gap-4">
             <button type="button" class="login-cta-primary js-open-login">Get memory lab free</button>
-            <a href={`${APP_URL}/login?autoTrigger=guest`} class="login-cta-guest">Try as a guest</a>
+            {hasGuestAccounts && <a href={`${APP_URL}/login?autoTrigger=guest`} class="login-cta-guest">Try as a guest</a>}
           </div>
         </div>
       </div>
