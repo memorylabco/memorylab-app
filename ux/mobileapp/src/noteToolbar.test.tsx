@@ -40,6 +40,8 @@ test.each([252, 244, 225])('in a row %i points wide both list buttons show whole
   expect([...shown.values()].filter((part) => part > 0 && part < 1)).toEqual([expect.closeTo(0.5)]);
 });
 
-test('a row wide enough shows every button whole', async () => {
+test('a row wide enough shows every button whole, at their usual spacing', async () => {
   expect([...(await shownIn(500)).values()]).toEqual(Array(8).fill(1));
+
+  expect(screen.getByTestId('note-tools').props.contentContainerStyle).toMatchObject({ gap: 4 });
 });
