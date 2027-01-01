@@ -49,6 +49,12 @@ async function readThread({ agent, forgetOldAnswers }: StudyAiSession, id: strin
   return { messages, stop };
 }
 
+/** Whether a thread ends with this answer to a question, so that sending it again is to go on from it. */
+function endsWithAnswer(messages: Message[], answer: string) {
+  const last = messages.at(-1);
+  return last?.role === 'clarification-result' && last.answer === answer;
+}
+
 /** Takes a message left without an answer back out of its thread, and deletes one left with nothing. Says whether it did. */
 async function takeBack({ agent, dropThread }: StudyAiSession, id: string, message: string) {
   try {
@@ -92,8 +98,6 @@ export function useStudyAi({
   const [stop, setStop] = useState<Stop | null>(null);
   const [, batchesChanged] = useReducer((count: number) => count + 1, 0);
   const [failed, setFailed] = useState(false);
-  // The answer to a question that its thread kept, though the reply to it failed.
-  const keptAnswer = useRef<string | null>(null);
   // A draft being saved, removed or put back.
   const [marking, setMarking] = useState(false);
   // The draft that couldn't be saved or changed, and what to say.
@@ -160,8 +164,16 @@ export function useStudyAi({
   function sendMessage(text: string) {
     const message = text.trim();
     if (!message || !session || !opened || inFlight.current) return false;
-    if (threadId && message === keptAnswer.current) {
-      start(null, message, async (callbacks) => void (await session.agent.retry(threadId, callbacks)));
+    if (threadId && !stop && endsWithAnswer(history, message)) {
+      start(null, message, async (callbacks) => {
+        const { agent } = session;
+        const now = await agent.threadHistory(threadId);
+        // Another device has gone on with it, which shows once this ends.
+        if (now.length !== history.length || !endsWithAnswer(now, message)) return;
+        const left = await agent.unanswered(threadId);
+        if (left?.canRetry) await agent.retry(threadId, { ...callbacks, at: left.at });
+        else await agent.sendMessage(message, threadId, callbacks);
+      });
       return true;
     }
     start(message, message, async (callbacks) => {
@@ -240,7 +252,6 @@ export function useStudyAi({
     inFlight.current = true;
     shown.current++;
     setFailed(false);
-    keptAnswer.current = null;
     setStop(null);
     setSending({ message, working: starting });
     const { onToken, onStatus, onToolEnd } = followRun((working) => setSending({ message, working }));
@@ -281,7 +292,7 @@ export function useStudyAi({
       if (!ok) {
         setFailed(true);
         // An answer to a question that still waits is still in its own field.
-        if (text && message === null && thread?.stop?.type !== 'clarification' && writeAgain(text)) keptAnswer.current = text;
+        if (text && message === null && thread?.stop?.type !== 'clarification') writeAgain(text);
       }
       setSending(null);
     })();
@@ -301,7 +312,6 @@ export function useStudyAi({
     setHistory(messages);
     setStop(stop);
     setFailed(false);
-    keptAnswer.current = null;
     return true;
   }
 
