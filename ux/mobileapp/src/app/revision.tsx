@@ -346,7 +346,7 @@ function EditCard({
         cloze={from.cloze}
         left={opened.card}
         clashes={opened.clashes}
-        unsaved={left !== undefined && writing !== null}
+        unsaved={opened.card !== null && writing !== null}
         dictation={dictation}
         onDictationTarget={onDictationTarget}
         onWriting={setCard}
