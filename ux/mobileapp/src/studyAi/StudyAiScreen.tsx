@@ -127,13 +127,16 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
   const canSend = ai.ready && !offline && !ai.busy && !dictation.listening;
   const canList = ai.ready && !ai.busy;
 
+  const focused = useRef(false);
+  // As the keyboard goes, iOS corrects the last word typed, which would put the whole message back in the field.
+  const leaving = useRef(false);
   const sendField = () => {
     if (!canSend || !ai.send(text)) return;
     field.current = '';
     setText('');
+    leaving.current = focused.current;
   };
 
-  // Put away before the field is emptied, iOS would correct the last word and fill the field with the message again.
   const sending = ai.sending !== null;
   useEffect(() => {
     if (sending) Keyboard.dismiss();
@@ -252,7 +255,16 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
                 maxFontSizeMultiplier={largestScale(styles.field)}
                 minHeight={44}
                 value={text}
-                onChangeText={setText}
+                onChangeText={(typed) => {
+                  if (!leaving.current) setText(typed);
+                }}
+                onFocus={() => {
+                  focused.current = true;
+                }}
+                onBlur={() => {
+                  focused.current = false;
+                  leaving.current = false;
+                }}
                 style={[styles.field, large && styles.shorterField, { color: colors.ink, backgroundColor: colors.card, borderColor: colors.border }]}
               />
               <View style={styles.actions}>

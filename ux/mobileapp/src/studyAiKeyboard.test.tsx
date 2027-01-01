@@ -87,7 +87,7 @@ test('the keyboard stays up for the next message, typed while the answer arrives
   await screen.findByText('Plants make sugar.');
   await finish();
 
-  expect(await screen.findByRole('button', { name: 'Send' })).toBeEnabled();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
   expect(keyboard.for).toBe('field');
 });
 
