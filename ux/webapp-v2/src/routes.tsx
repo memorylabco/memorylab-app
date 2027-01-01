@@ -15,7 +15,7 @@ import { PageScreen } from './pages/PageScreen';
 import { RevisionPicker } from './revision/RevisionPicker';
 import { RevisionSession } from './revision/RevisionSession';
 import { Placeholder } from './screens/Placeholder';
-import { SettingsScreen } from './settings/Settings';
+import { SettingsOverScreen } from './settings/Settings';
 import { FirstSync } from './storageScreens/FirstSync';
 import { NoStorageBanner } from './storageScreens/NoStorageBanner';
 import { AllNotesWithSuggestions } from './suggestions/DeckSuggestion';
@@ -59,11 +59,8 @@ export const screens: RouteObject[] = [
     handle: { place: (params) => ({ screen: 'page', pageId: params.pageId! }) } satisfies PlaceHandle,
     element: <PageScreen />,
   },
-  {
-    path: 'settings',
-    handle: at('settings'),
-    element: <SettingsScreen />,
-  },
+  // Settings itself is drawn over every screen, and over Home on a visit to its address.
+  { path: 'settings', handle: at('home'), element: <Home /> },
   { path: '*', handle: at('not-found'), element: <Placeholder title="Not found" /> },
 ];
 
@@ -95,8 +92,13 @@ export const routes: RouteObject[] = [
                       {
                         element: <Onboarding />,
                         children: [
-                          { path: '/', element: <AppLayout />, children: screens },
-                          { path: '/revision/session', element: <RevisionSession /> },
+                          {
+                            element: <SettingsOverScreen />,
+                            children: [
+                              { path: '/', element: <AppLayout />, children: screens },
+                              { path: '/revision/session', element: <RevisionSession /> },
+                            ],
+                          },
                         ],
                       },
                     ],

@@ -10,6 +10,7 @@ import { ToastProvider } from '../../components/Toast';
 import { routes } from '../../routes';
 import { StorageProvider } from '../../storage/StorageProvider';
 import { FakeFirebase } from '../../test/fakeFirebase';
+import { addressOf } from '../../test/address';
 import { testAuthServices } from '../../test/renderApp';
 import { testStorage } from '../../test/testStorage';
 
@@ -75,7 +76,7 @@ export function deckApp() {
           </StorageProvider>
         </StrictMode>,
       );
-      return { ...view, router, path: () => router.state.location.pathname + router.state.location.search };
+      return { ...view, router, path: () => addressOf(router.state.location) };
     },
   };
 }

@@ -83,3 +83,9 @@ export function typedText(): TypedText {
   if (holders.size > 0 || [...fields].some(holdsText)) return 'lost';
   return Date.now() - keptTypedAt < typingMs ? 'interrupted' : 'kept';
 }
+
+/** Whether a reload would lose text a screen says it holds, or typed in a field inside what the selector matches. */
+export function losesTextIn(selector: string) {
+  forgetRemoved();
+  return holders.size > 0 || [...fields].some((field) => holdsText(field) && field.closest(selector) !== null);
+}

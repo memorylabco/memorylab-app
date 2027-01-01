@@ -1,7 +1,7 @@
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
@@ -15,6 +15,7 @@ import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/n
 import { changeTable, insertTable } from '../editor/table';
 import type { TableCommand } from '../editor/tableTools';
 import { useOnline } from '../frame/frameData';
+import { isOpenAgain, useScreenLocation, useSettingsOpen } from '../frame/screenLocation';
 import { useScreenTitle } from '../frame/screenTitle';
 import { shortcutKeyLabel } from '../frame/shortcuts';
 import { LinkPicker } from '../linkPicker/LinkPicker';
@@ -45,17 +46,18 @@ type Session = { key: string; id: string; isNew: boolean; locationKey: string; d
 
 const begin = (noteId: string | undefined, locationKey: string, deckId: string | null): Session =>
   noteId
-    ? { key: noteId, id: noteId, isNew: false, locationKey }
+    ? { key: `${noteId} ${locationKey}`, id: noteId, isNew: false, locationKey }
     : { key: `new-${locationKey}`, id: crypto.randomUUID(), isNew: true, locationKey, ...(deckId ? { deckId } : {}) };
 
 // A new note keeps its editor when it moves to its own address, and each visit to /notes/new starts another.
 function useSession(): Session {
   const { noteId } = useParams();
-  const { key: locationKey } = useLocation();
+  const { key: locationKey, state } = useScreenLocation();
   const [search] = useSearchParams();
   const deckId = search.get('deck');
   const [session, setSession] = useState(() => begin(noteId, locationKey, deckId));
-  const current = noteId ? session.id === noteId : session.isNew && session.locationKey === locationKey;
+  const sameVisit = session.locationKey === locationKey;
+  const current = noteId ? session.id === noteId && (sameVisit || !isOpenAgain(state)) : session.isNew && sameVisit;
   if (current) return session;
   const next = begin(noteId, locationKey, deckId);
   setSession(next);
@@ -69,7 +71,7 @@ function useSession(): Session {
 export function NoteScreen() {
   const { user } = useAuth();
   const session = useSession();
-  const { state } = useLocation();
+  const { state } = useScreenLocation();
   if (!user) return null;
   return session.isNew ? (
     <NoteForm key={session.key} userId={user.id} id={session.id} isNew deckId={session.deckId} initial={{ title: '', content: '' }} />
@@ -128,10 +130,15 @@ function SavedNote({
   }
   if (initial) return <NoteForm userId={userId} id={id} isNew={false} initial={initial} adopted={adopted} toWrite={toWrite} flush={flush} readOnly={readOnly} />;
   // A link can still name a note merged since into another.
-  if (!flush && mergedInto) return <Navigate to={`/notes/${mergedInto}`} replace />;
+  if (!flush && mergedInto) return <OpenInstead id={mergedInto} />;
   if (!flush && (state === 'deleted' || state === 'missing')) return <Gone what="note" deleted={state === 'deleted'} />;
   if (error || (stateError && !note)) return <p className="note-missing">This note couldn’t be opened.</p>;
   return null;
+}
+
+/** Opens another note in this one's place. That closes Settings if it's open over it, so it waits. */
+function OpenInstead({ id }: { id: string }) {
+  return useSettingsOpen() ? null : <Navigate to={`/notes/${id}`} replace />;
 }
 
 const contextOf = ({ title, content }: NoteText) => [title.trim(), content].filter(Boolean).join('\n\n');
@@ -346,7 +353,7 @@ function NoteForm({
  */
 function MergedAway({ userId, into, unsaved }: { userId: string; into: string; unsaved: boolean }) {
   const { data: kept } = useQuery('getDocument', userId, into);
-  if (!unsaved) return <Navigate to={`/notes/${into}`} replace />;
+  if (!unsaved) return <OpenInstead id={into} />;
   if (!kept) return null;
   const title = noteTitle(kept);
   return (

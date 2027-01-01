@@ -5,6 +5,7 @@ import type { Storage } from '../storage/storage';
 import { textKept } from '../update/typedText';
 import { clearDraft, dropDraft, forgetDraft, saveText, writeDraft, type AdoptedDraft, type Page } from './drafts';
 import { sameText, type NoteText } from './noteText';
+import { useOpenEditor } from './openEditors';
 
 export type { NoteText };
 
@@ -303,6 +304,8 @@ export function useNoteSaver({
     textKept(editor, false);
     return () => textKept(editor, true);
   }, [dropped, editor]);
+
+  useOpenEditor({ id, page: page !== undefined, text: read, flush });
 
   const saveRef = useRef(save);
   saveRef.current = save;

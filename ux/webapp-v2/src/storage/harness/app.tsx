@@ -137,7 +137,7 @@ export type AppHarness = {
 
 const app: AppHarness = {
   storage,
-  path: () => router.state.location.pathname,
+  path: () => (router.state.location.mask ?? router.state.location).pathname,
   back: () => void router.navigate(-1),
   act(key, action) {
     acted[key] = { settled: false };

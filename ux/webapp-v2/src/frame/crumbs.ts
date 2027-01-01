@@ -10,7 +10,6 @@ const plainTitles = {
   notes: 'All notes',
   connections: 'Connections',
   archive: 'Archive',
-  settings: 'Settings',
   'not-found': 'Not found',
 };
 

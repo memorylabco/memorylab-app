@@ -1,6 +1,6 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { useEffect, useRef, useState } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router';
+import { Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { NewDeck } from '../decks/NewDeck';
 import { newNotePath } from '../notes/newNote';
@@ -14,6 +14,7 @@ import { crumbsFor, kindOf } from './crumbs';
 import { drawAtOnce } from './DrawAtOnceLink';
 import type { FrameData } from './frameData';
 import { usePlace } from './place';
+import { useScreenLocation } from './screenLocation';
 import { useKindTitle } from './screenTitle';
 import { somethingOpen, useFrameShortcuts } from './shortcuts';
 import { Sidebar } from './Sidebar';
@@ -67,7 +68,7 @@ export function Frame({ data }: { data: FrameData }) {
   const unsent = useRef<(() => string) | null>(null);
   // The visit the sidebar was shown over, so going anywhere closes it.
   const [shownOver, setShownOver] = useState<string | null>(null);
-  const visit = useLocation().key;
+  const visit = useScreenLocation().key;
   const narrow = useNarrowerThan(widthForAll);
   const sidebarGivesWay = studyAIOpen && narrow;
   const docked = !hidden && !sidebarGivesWay;
