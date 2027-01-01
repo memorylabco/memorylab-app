@@ -42,10 +42,12 @@ type Props = {
   formats: NoteFormat[];
   onLinkNote(): void;
   askAi: AskAi;
+  /** Has Study AI explain the selected text. Without it, the tool isn't there. */
+  onExplain?(): void;
   dictation: Dictation;
 };
 
-export function NoteToolbar({ editor, formats, onLinkNote, askAi, dictation }: Props) {
+export function NoteToolbar({ editor, formats, onLinkNote, askAi, onExplain, dictation }: Props) {
   const colors = useColors();
   const large = useLargeText();
   const { isKeyboardUp } = useKeyboard();
@@ -76,6 +78,16 @@ export function NoteToolbar({ editor, formats, onLinkNote, askAi, dictation }: P
         >
           <Path d="M4 5h16v11H10l-5 4v-4H4z" />
         </ToolButton>
+        {onExplain && (
+          <ToolButton
+            label="Explain"
+            hint={askAi.offline ? 'You’re offline, so AI is paused' : 'Has Study AI explain the selected text'}
+            disabled={!askAi.ready}
+            onPress={onExplain}
+          >
+            <Path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
+          </ToolButton>
+        )}
         <ToolButton label="Link a note" disabled={formats.includes('codeBlock')} onPress={onLinkNote}>
           <LinkPaths />
         </ToolButton>

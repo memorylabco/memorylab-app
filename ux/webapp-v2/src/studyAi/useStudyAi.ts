@@ -1,6 +1,7 @@
 import type { InterruptPayload, Message } from '@memorylab/agent';
 import type { UndoState } from '@memorylab/agent/changeParts';
 import type { AppliedChange } from '@memorylab/agent/changes';
+import { EXPLAIN_AGAIN, explainPassage, explanationName, type Level } from '@memorylab/agent/explain';
 import { askedScope, onQuizSaved } from '@memorylab/agent/quiz';
 import { followRun, starting, type Working } from '@memorylab/agent/steps';
 import type { NoteFields } from '@memorylab/storage';
@@ -16,8 +17,6 @@ import { useUnsavedText } from '../update/typedText';
 import { openIn, screenNow, type AskedOn, type EarlyQuestion } from './screenContext';
 import type { Session } from './session';
 
-export type Level = 'Simpler' | 'Standard' | 'Deeper';
-
 /** `sourceId` is the note or page the quote was selected in. */
 export type Explaining = { quote: string; source: string; sourceId?: string; level: Level };
 
@@ -26,17 +25,6 @@ export type Explaining = { quote: string; source: string; sourceId?: string; lev
 type Kept = { after: number; text: string; partial?: boolean };
 
 type Callbacks = NonNullable<Parameters<Session['agent']['resume']>[2]>;
-
-const AGAIN: Record<Level, string> = {
-  Simpler: 'Explain it again more simply, for someone new to it.',
-  Standard: 'Explain it again at a standard level.',
-  Deeper: 'Explain it again in more depth.',
-};
-
-const shortQuote = (quote: string) => {
-  const words = quote.trim().split(/\s+/);
-  return words.length > 4 ? `${words.slice(0, 4).join(' ')}…` : words.join(' ');
-};
 
 /**
  * A question left without an answer. `text` is the question when the thread doesn't hold it, `again` asks it again, and
@@ -409,10 +397,10 @@ export function useStudyAi({
       const sent = context?.attachments ?? [];
       if (!current()) return;
       const source = context?.title ?? 'this screen';
-      const message = `Explain this passage from “${source}”:\n\n“${quote}”`;
+      const message = explainPassage({ quote, source });
       setSentText(message);
       asking.current = { text: message, after: 0 };
-      const id = await startThread(`Explain: ${shortQuote(quote)}`, current);
+      const id = await startThread(explanationName(message)!, current);
       if (!id) return;
       setExplaining({ quote, source, ...selectedIn(place), level: 'Standard' });
       setHistory([]);
@@ -424,9 +412,9 @@ export function useStudyAi({
   function changeLevel(level: Level) {
     const id = threadId;
     if (!explaining || !id) return false;
-    return exclusive(AGAIN[level], async (current) => {
+    return exclusive(EXPLAIN_AGAIN[level], async (current) => {
       setExplaining({ ...explaining, level });
-      await run(id, current, (callbacks) => whileRunning(id, turn.current.signal, () => session!.agent.sendMessage(AGAIN[level], id, callbacks)));
+      await run(id, current, (callbacks) => whileRunning(id, turn.current.signal, () => session!.agent.sendMessage(EXPLAIN_AGAIN[level], id, callbacks)));
     }, () => latest.current.changeLevel(level));
   }
 

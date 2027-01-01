@@ -180,6 +180,7 @@ export function NoteEditor({ markdown, onCaret, onChange, onEdit, onFormats, onO
         editor.startNoteLink();
       },
       askAboutSelection: () => editor.askAboutSelection(),
+      selectedText: () => editor.selectedText(),
       rewriteLeavesOut: (answer, shape) => editor.rewriteLeavesOut(answer, shape),
       useRewrite: (answer, placement, shape) => editor.useRewrite(answer, placement, shape),
       undoRewrite: () => editor.undoRewrite(),

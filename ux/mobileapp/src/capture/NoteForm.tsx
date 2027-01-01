@@ -16,10 +16,12 @@ import { TextField } from '@/components/TextField';
 import { useAndroidBack } from '@/components/useAndroidBack';
 import { NoteEditor, shortestText, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
 import { fileNewNote, linkedNotes, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText } from '@memorylab/core';
+import { explainPassage } from '@memorylab/agent/explain';
 import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
 import { linkTarget } from '@/notes/linkTarget';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId, useWrite } from '@/storage/useContent';
+import { studyAiAsking } from '@/studyAi/askedInApp';
 import { useShownOnScreen } from '@/studyAi/onScreen';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
@@ -372,6 +374,20 @@ export function NoteForm({
     router.push({ pathname: '/note/[id]', params: { id: target.id } });
   };
 
+  const explaining = useRef(false);
+  const explain = async () => {
+    if (explaining.current) return;
+    explaining.current = true;
+    const quote = await editor.current?.selectedText().catch(() => '');
+    explaining.current = false;
+    if (!quote) return;
+    dictation.stop();
+    editor.current?.blur();
+    Keyboard.dismiss();
+    const source = draft.title.trim() || 'Untitled note';
+    router.push(studyAiAsking(explainPassage({ quote, source }), noteId ? { contentType: 'note', id: noteId } : undefined));
+  };
+
   const missing = (['flashcard', 'cloze'] as const).filter((kind) => !draft[kind]);
   const cardKinds = (['flashcard', 'cloze'] as const).filter(
     (kind) =>
@@ -649,7 +665,15 @@ export function NoteForm({
             <LinkPicker link={link} editor={editor} noteId={noteId} note={draft} related={!gate.wasOffline} />
           )}
           <RewriteUndo ask={askAi} editor={editor} />
-          <NoteToolbar editor={editor} formats={formats} onLinkNote={link.start} askAi={askAi} dictation={dictation} />
+          <NoteToolbar
+            editor={editor}
+            formats={formats}
+            onLinkNote={link.start}
+            askAi={askAi}
+            // Study AI would open under a Modal.
+            onExplain={inModal ? undefined : () => void explain()}
+            dictation={dictation}
+          />
         </View>
 
         {card !== null && (

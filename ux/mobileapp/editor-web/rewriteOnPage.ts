@@ -46,6 +46,9 @@ export const rewriteOnPage = new BridgeExtension<RewriteEditorState, object, Rew
       case 'ask-about-selection':
         answerWith(ask(editor));
         return true;
+      case 'selected-text':
+        answerWith(askable(editor.state)?.text ?? '');
+        return true;
       case 'rewrite-leaves-out': {
         const { answer, shape } = message.payload;
         answerWith(asked ? (leavesOut(leftOut(editor.state, asked, answer, shape)) ?? '') : '');
