@@ -5,7 +5,7 @@ import { explanationName } from '@memorylab/agent/explain';
 import { askedScope, onQuizSaved, type QuizScope } from '@memorylab/agent/quiz';
 import type { OpenDocument } from '@memorylab/agent/screenContext';
 import { followRun, starting, type Working } from '@memorylab/agent/steps';
-import type { ContentDocument } from '@memorylab/core';
+import type { ContentDocument, NewNoteFiling } from '@memorylab/core';
 import { getDocument, type NoteFields } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useReducer, useRef, useState } from 'react';
@@ -41,12 +41,15 @@ const stopIn = (stop: InterruptPayload | undefined): Stop | null => (stop && sto
 // What each turn of changes applied since the app opened replaced, so Undo works until it closes.
 const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo: UndoState }>();
 
-/** Counts what Autopilot changed in a note as part of making it, so Undo doesn't take that for the user's own change. */
-export function noteFiled(noteId: string, changes: Partial<ContentDocument>) {
+/** Counts Autopilot's filing of a note as part of making it, so Undo takes only the user's own changes for theirs. */
+export function noteFiled(noteId: string, { deckId, tags }: NewNoteFiling['apply']) {
+  const filed = (made: ContentDocument): ContentDocument => ({
+    ...made,
+    ...(deckId === undefined ? {} : { topicId: deckId }),
+    tags: [...(made.tags ?? []), ...tags],
+  });
   for (const applied of batches.values()) {
-    applied.changes = applied.changes.map((change) =>
-      change.id === noteId && change.before === null ? { ...change, after: { ...change.after, ...changes } } : change,
-    );
+    applied.changes = applied.changes.map((change) => (change.id === noteId && change.before === null ? { ...change, after: filed(change.after) } : change));
   }
 }
 

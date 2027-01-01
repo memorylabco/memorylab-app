@@ -251,10 +251,10 @@ describe('a note saved before its deck and tags are suggested, under Autopilot',
   });
 
   test.each([
-    ['its title', { title: 'Cristae and ATP output' }, { title: 'Cristae and ATP output', topicId: 'd-cell', tags: ['membranes'] }],
-    ['its tags', { tags: ['mine'] }, { topicId: 'd-cell', tags: ['mine', 'membranes'] }],
-    ['its deck', { topicId: 'd-other' }, { topicId: 'd-other', tags: ['membranes'] }],
-  ])('is left by Undo once %s is also changed by hand', async (_, byHand, left) => {
+    ['another title', { title: 'Cristae and ATP output' }, { title: 'Cristae and ATP output', topicId: 'd-cell', tags: ['membranes'] }],
+    ['a tag', { tags: ['mine'] }, { topicId: 'd-cell', tags: ['mine', 'membranes'] }],
+    ['another deck', { topicId: 'd-other' }, { topicId: 'd-other', tags: ['membranes'] }],
+  ])('is left by Undo once it is also given %s by hand', async (_, byHand, left) => {
     createDocument(db, { id: 'd-other', userId: user.id, contentType: 'deck', title: 'Other' });
     await saveAtOnce();
     updateDocument(db, user.id, made()!.id, byHand);

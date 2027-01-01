@@ -1,4 +1,4 @@
-import { changedSubstantially, fileNewNote, noteWords, type NoteText, type SettledFiling, type ContentDocument, type SuggestedFiling } from '@memorylab/core';
+import { changedSubstantially, fileNewNote, noteWords, type NoteText, type SettledFiling, type NewNoteFiling, type SuggestedFiling } from '@memorylab/core';
 
 import { aiMode } from './aiMode';
 import { getDocument, tags as knownTags, updateDocument } from './content';
@@ -7,16 +7,19 @@ import type { Database } from './database';
 /** What the person decided about a new note's filing while it was open. */
 export type Decided = { deckChosen: boolean; settled: SettledFiling };
 
+const nothing: NewNoteFiling['apply'] = { tags: [] };
+
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
 /**
  * Files a new note its writer has left, as the screen it was written on would have, with the deck and tags the AI suggested for the text
- * `asked`. A note deleted, archived or rewritten since is left alone. Returns the fields it changed.
+ * `asked`. A note deleted, archived or rewritten since is left alone. Returns the deck it gave the note, if any, and
+ * the tags it added.
  */
-export function fileLeftNote(db: Database, userId: string, id: string, asked: NoteText, suggested: SuggestedFiling, decided: Decided): Partial<ContentDocument> {
+export function fileLeftNote(db: Database, userId: string, id: string, asked: NoteText, suggested: SuggestedFiling, decided: Decided): NewNoteFiling['apply'] {
   const note = getDocument(db, userId, id);
-  if (!note || note.isArchived === true) return {};
-  if (changedSubstantially(noteWords(asked), noteWords({ title: text(note.title), content: text(note.content) }))) return {};
+  if (!note || note.isArchived === true) return nothing;
+  if (changedSubstantially(noteWords(asked), noteWords({ title: text(note.title), content: text(note.content) }))) return nothing;
   const deck = suggested.deckId === null ? undefined : getDocument(db, userId, suggested.deckId);
   const tags = Array.isArray(note.tags) ? note.tags.filter((tag): tag is string => typeof tag === 'string') : [];
   const { apply } = fileNewNote({
@@ -30,11 +33,10 @@ export function fileLeftNote(db: Database, userId: string, id: string, asked: No
     ...decided,
     knownTags: knownTags(db, userId),
   });
-  if (apply.deckId === undefined && apply.tags.length === 0) return {};
-  const changes = {
+  if (apply.deckId === undefined && apply.tags.length === 0) return nothing;
+  updateDocument(db, userId, id, {
     ...(apply.deckId === undefined ? {} : { topicId: apply.deckId }),
     ...(apply.tags.length === 0 ? {} : { tags: [...tags, ...apply.tags] }),
-  };
-  updateDocument(db, userId, id, changes);
-  return changes;
+  });
+  return apply;
 }

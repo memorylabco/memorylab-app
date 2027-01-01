@@ -134,7 +134,7 @@ function AnswerNote({ threadId, place, content, onSave, onClose }: NoteProps) {
         inModal
         noteId={noteId}
         isNew
-        onFiled={(changes) => noteFiled(noteId, changes)}
+        onFiled={(filed) => noteFiled(noteId, filed)}
         initial={initial}
         suggestions
         linksAsText

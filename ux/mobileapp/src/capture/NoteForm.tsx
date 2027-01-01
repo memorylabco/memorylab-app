@@ -15,7 +15,7 @@ import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { useAndroidBack } from '@/components/useAndroidBack';
 import { NoteEditor, shortestText, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
-import { fileNewNote, linkedNotes, nothingSettled, type ContentDocument, type NewNoteFiling, type NoteRef, type NoteText } from '@memorylab/core';
+import { fileNewNote, linkedNotes, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText } from '@memorylab/core';
 import { explainPassage } from '@memorylab/agent/explain';
 import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
 import { linkTarget } from '@/notes/linkTarget';
@@ -101,8 +101,8 @@ type Props = {
   noteId?: string;
   /** Whether that note isn't saved yet, though closing discards only changes, as to what it was made from. */
   isNew?: boolean;
-  /** Called once Autopilot has filed a note already saved, with the fields that changed, though the form has closed. */
-  onFiled?(changes: Partial<ContentDocument>): void;
+  /** Called once Autopilot has filed a note already saved, with its new deck, if any, and the tags added, though the form has closed. */
+  onFiled?(filed: NewNoteFiling['apply']): void;
   initial: NoteDraft;
   decks: DeckOption[];
   /** The user's tags, offered as they type one. */
@@ -301,9 +301,9 @@ export function NoteForm({
     suggestForCapture(auth.authorizedFetch, { noteId, ...note, decks, tags: knownTags, suggestNewTags: true }, signal);
   const { answer: suggested, current, leave } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, suggest);
   const fileSaved = async (id: string, { note, reply }: Left<CaptureSuggestion>) => {
-    const filed = await (reply ?? suggest(note, new AbortController().signal));
-    const changes = write((db, userId) => fileLeftNote(db, userId, id, note, filed, { deckChosen, settled }));
-    onFiled?.(changes);
+    const suggestion = await (reply ?? suggest(note, new AbortController().signal));
+    const filed = write((db, userId) => fileLeftNote(db, userId, id, note, suggestion, { deckChosen, settled }));
+    onFiled?.(filed);
   };
   const filing = suggested
     ? fileNewNote({
