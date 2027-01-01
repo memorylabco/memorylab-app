@@ -78,3 +78,23 @@ export function MenuRadioItem({ value, children }: { value: string; children: Re
     </BaseMenu.RadioItem>
   );
 }
+
+export type MenuCheckboxItemProps = {
+  checked: boolean;
+  onClick: () => void;
+  icon?: ReactNode;
+  children: ReactNode;
+};
+
+/** An item that turns something on or off, and closes the menu. */
+export function MenuCheckboxItem({ checked, onClick, icon, children }: MenuCheckboxItemProps) {
+  return (
+    <BaseMenu.CheckboxItem checked={checked} onCheckedChange={onClick} closeOnClick className="ml-popup-item ml-menu-check">
+      {icon}
+      <span className="ml-menu-text">{children}</span>
+      <BaseMenu.CheckboxItemIndicator className="ml-menu-indicator">
+        <CheckIcon size={16} />
+      </BaseMenu.CheckboxItemIndicator>
+    </BaseMenu.CheckboxItem>
+  );
+}

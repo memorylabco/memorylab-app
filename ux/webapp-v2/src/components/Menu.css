@@ -25,7 +25,8 @@
   min-height: var(--control-md);
 }
 
-.ml-menu-radio[data-checked] {
+.ml-menu-radio[data-checked],
+.ml-menu-check[data-checked] {
   background: var(--color-accent-tint);
   color: var(--color-on-accent-tint);
   font-weight: var(--weight-bold);

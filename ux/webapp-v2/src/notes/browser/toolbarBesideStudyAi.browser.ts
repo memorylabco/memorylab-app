@@ -22,7 +22,7 @@ const panel = (page: Page) => page.getByRole('complementary', { name: 'Study AI'
 
 async function openStudyAi(page: Page) {
   await page.getByRole('button', { name: 'Open Study AI' }).click();
-  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByRole('button', { name: 'Start a new thread' })).toBeVisible();
 }
 
 const textTop = (page: Page) => text(page).evaluate((element) => Math.round(element.getBoundingClientRect().top));
@@ -89,6 +89,7 @@ test('a list is made and undone from the menu with the mouse, and typing goes on
   await expect(text(page)).toBeFocused();
   await page.keyboard.type(' It makes ATP.');
   await expect(text(page).getByRole('listitem')).toHaveText('The powerhouse of the cell. It makes ATP.');
+  await expect(page.getByRole('menu')).toHaveCount(0);
 
   await more.click();
   await page.getByRole('menuitemcheckbox', { name: 'Numbered list', checked: true }).click();
@@ -101,21 +102,22 @@ test('a table is added and given a row from the menu with the keyboard', async (
   await text(page).click();
   await page.keyboard.press('End');
   const more = toolbar(page).getByRole('button', { name: 'More formatting' });
-  const choose = async (name: string) => {
+  const choose = async (name: string, below: number) => {
     await more.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('menu')).toBeVisible();
-    await page.keyboard.type(name);
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Numbered list' })).toBeFocused();
+    for (let step = 0; step < below; step += 1) await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('menuitem', { name })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(text(page)).toBeFocused();
+    await expect(page.getByRole('menu')).toHaveCount(0);
   };
 
-  await choose('Insert table');
+  await choose('Insert table', 2);
   await page.keyboard.type('War');
   await expect(text(page).getByRole('columnheader').first()).toHaveText('War');
   await expect(text(page).getByRole('row')).toHaveCount(3);
 
-  await choose('Add row below');
+  await choose('Add row below', 3);
   await expect(text(page).getByRole('row')).toHaveCount(4);
 });
