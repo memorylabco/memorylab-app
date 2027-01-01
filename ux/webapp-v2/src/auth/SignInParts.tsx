@@ -197,6 +197,13 @@ export const ClockIcon = () => (
   </Svg>
 );
 
+export const PhoneIcon = () => (
+  <Svg>
+    <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+    <path d="M11 18.5h2" />
+  </Svg>
+);
+
 export const WarningIcon = () => (
   <Svg strokeWidth="2.2">
     <circle cx="12" cy="12" r="9" />
