@@ -10,7 +10,7 @@ test('an arrow key pressed just after the click that opens a note to typing move
   const lines = note.getByRole('paragraph');
   const first = (await lines.first().boundingBox())!;
   // ProseMirror looks at the caret 20 ms after taking the focus. Held back, as on a busy computer, that comes straight
-  // after the key has moved the caret, and before the browser says so.
+  // after the key has moved the caret, and before the browser says so. The key can also come between two such timers.
   await page.evaluate(() => {
     const later = window.setTimeout;
     const held: (() => void)[] = [];
@@ -21,10 +21,12 @@ test('an arrow key pressed just after the click that opens a note to typing move
         window.setTimeout = later;
         // A message comes before any timer does.
         const next = new MessageChannel();
-        next.port1.onmessage = () => held.forEach((run) => run());
+        const last = held.pop();
+        held.forEach((run) => run());
+        next.port1.onmessage = () => last?.();
         next.port2.postMessage(null);
       },
-      { once: true },
+      { once: true, capture: true },
     );
   });
 
