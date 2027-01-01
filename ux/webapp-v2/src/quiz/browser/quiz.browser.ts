@@ -140,6 +140,47 @@ test('runs a quiz on a deck in this browser, writes nothing to its notes, and ke
   expect(presets).toEqual(['quiz-questions', 'quiz-marking']);
 });
 
+test('a question missed in a quiz is asked again from an answer about it, by the keyboard alone, and its result joins the thread', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  await quizPresets(context);
+  const tab = await tabs.openApp('/decks/cells', { token: TOKEN });
+  await tab.holds();
+  await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology' });
+  await tab.write('createNote', 'alice', 'mito', { title: 'Mitochondria', content: 'Cristae fold the inner membrane.', tags: [], topicId: 'cells' });
+  await tab.write('createNote', 'alice', 'krebs', { title: 'Krebs cycle', content: 'Runs in the matrix.', tags: [], topicId: 'cells' });
+  await tab.write('createNote', 'alice', 'etc', { title: 'Electron transport chain', content: 'Sits on the cristae.', tags: [], topicId: null });
+  const { page } = tab;
+  await page.getByRole('button', { name: 'Quiz me' }).click();
+  const quiz = page.getByRole('dialog', { name: 'Cell Biology · from 2 notes' });
+  await quiz.getByRole('button', { name: 'I don’t know' }).click();
+  await quiz.getByRole('button', { name: 'Next question' }).click();
+  await quiz.getByRole('button', { name: 'I don’t know' }).click();
+  await quiz.getByRole('button', { name: 'See results' }).click();
+  await quiz.getByRole('button', { name: 'Ask why in Study AI' }).click();
+  const panel = page.getByRole('complementary', { name: 'Study AI' });
+  await expect(panel.getByText('0 of 2 right')).toBeVisible({ timeout: 15_000 });
+  ai.reply('The enzymes of the Krebs cycle sit in the matrix, the space inside the inner membrane.');
+  await panel.getByRole('textbox', { name: 'Ask Study AI' }).fill('Why does it run in the matrix?');
+  await page.keyboard.press('Enter');
+
+  const again = panel.getByRole('button', { name: 'Ask me again' });
+  await again.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem')).toHaveText(['Where does the Krebs cycle run?', 'Why does a muscle cell have more cristae than a skin cell?']);
+  await page.keyboard.press('Enter');
+  const one = page.getByRole('dialog', { name: 'Cell Biology · one question' });
+  await expect(one.getByText('Where does the Krebs cycle run?')).toBeVisible();
+  const choices = await one.getByRole('radiogroup', { name: 'Choices' }).getByRole('radio').allInnerTexts();
+  await page.keyboard.press(String(choices.findIndex((text) => text.includes('The matrix')) + 1));
+  await expect(one.getByText('Right', { exact: true })).toBeVisible();
+  await one.getByRole('button', { name: 'See results' }).click();
+  await one.getByRole('button', { name: 'Done' }).click();
+
+  await expect(panel.getByText('1 of 1 right')).toBeVisible();
+  await expect(panel.getByText('0 of 2 right')).toBeVisible();
+});
+
 test('a held Enter only answers, the next goes on, and Escape asks before the answers go', async ({ api, context, tabs }) => {
   api.accept(TOKEN);
   await fakeAiRoute(context, TOKEN);
