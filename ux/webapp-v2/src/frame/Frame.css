@@ -44,12 +44,6 @@
   flex-direction: column;
 }
 
-.frame-body {
-  flex-grow: 1;
-  display: flex;
-  align-items: stretch;
-}
-
 .frame-main {
   flex-grow: 1;
   min-width: 0;
@@ -82,19 +76,22 @@
 }
 
 .frame-study-ai {
-  /* It narrows before the screen beside it goes below the 624 px it has in a 1280 px window. */
-  width: clamp(340px, 100vw - 624px, 400px);
-  flex-shrink: 0;
-}
-
-/* Held to the bottom of the window, so the message box stays put as its top follows the top bar out of sight. */
-.frame-study-ai-panel {
   box-sizing: border-box;
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  width: inherit;
+  position: sticky;
+  top: 0;
+  width: var(--study-ai-width);
+  height: 100vh;
+  flex-shrink: 0;
   border-left: 1px solid var(--color-border);
   background: var(--color-card);
 }
 
+/*
+ * In a narrower window, messages kept clear of Study AI would have no room. Found with :has() instead, the panel makes
+ * Chromium scroll a long list to its end as its rows are drawn.
+ */
+@media (min-width: 600px) {
+  :root[data-study-ai-open] {
+    --messages-right: var(--study-ai-width);
+  }
+}

@@ -16,7 +16,7 @@ export function Menu({ trigger, children, side = 'bottom', align = 'end' }: Menu
     <BaseMenu.Root>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
-        <BaseMenu.Positioner side={side} align={align} sideOffset={8}>
+        <BaseMenu.Positioner side={side} align={align} sideOffset={8} collisionAvoidance={{ align: 'shift' }}>
           <BaseMenu.Popup className="ml-popup ml-menu">{children}</BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>

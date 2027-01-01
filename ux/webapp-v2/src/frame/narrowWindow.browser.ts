@@ -70,20 +70,24 @@ test('the top bar keeps to one row in an 800 px window, its buttons at the right
   await expectOneRow(page);
 });
 
-for (const { width, sidebar } of [
+for (const { width, sidebar, studyAi = false } of [
   { width: 1280, sidebar: true },
   { width: 1000, sidebar: true },
   { width: 800, sidebar: true },
   { width: 800, sidebar: false },
   { width: 700, sidebar: false },
   { width: 600, sidebar: true },
+  { width: 1280, sidebar: true, studyAi: true },
+  { width: 1000, sidebar: true, studyAi: true },
+  { width: 800, sidebar: true, studyAi: true },
 ]) {
-  test(`every crumb can be read and none lies under another in a ${width} px window ${sidebar ? 'with' : 'without'} the sidebar`, async ({ tabs }) => {
+  test(`every crumb can be read and none lies under another in a ${width} px window ${sidebar ? 'with' : 'without'} the sidebar${studyAi ? ', beside Study AI' : ''}`, async ({ tabs }) => {
     for (const [i, path] of ['/pages/p5', '/pages/p1', '/decks/d1'].entries()) {
       const page = await openAt(tabs, path, width);
       const bar = page.getByRole('banner');
       // Each tab opens with the sidebar as the last one left it.
       if (!sidebar && i === 0) await page.getByRole('button', { name: 'Hide sidebar' }).click();
+      if (studyAi) await page.getByRole('button', { name: 'Open Study AI' }).click();
       const crumbs = bar.getByRole('navigation', { name: 'Breadcrumb' });
       await expect(crumbs.locator('[aria-current=page]')).toHaveText(path === '/pages/p5' ? chapter : path === '/pages/p1' ? parents[1]! : deckName);
 

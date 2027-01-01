@@ -35,7 +35,7 @@ it('counts a question typed before its code failed to load as text a reload woul
   );
   await user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
   await user.keyboard('Why cristae?{Enter}');
-  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Close Study AI' }));
+  await user.click(screen.getByRole('button', { name: 'Close Study AI' }));
   expect(typedText()).toBe('lost');
   await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
   expect(screen.getByRole('textbox', { name: 'Ask Study AI' })).toHaveValue('Why cristae?');
@@ -85,7 +85,7 @@ it("says Study AI couldn't load, and keeps the rest of the app, when its code ca
   await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Study AI couldn’t load.');
   vi.doUnmock('../studyAi/StudyAiPanel');
-  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Close Study AI' }));
+  await user.click(screen.getByRole('button', { name: 'Close Study AI' }));
   await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
 
   expect(await screen.findByRole('button', { name: 'Start a new thread' }, { timeout: 15_000 })).toBeInTheDocument();

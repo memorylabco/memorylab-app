@@ -1,7 +1,5 @@
 import { Component, type ReactNode } from 'react';
 
-import { Button } from '../components/Button';
-import { CloseIcon } from '../components/icons';
 import { useWhyUnfetched } from '../update/unfetched';
 
 /** Says Study AI couldn't load, and why once that is known. */
@@ -16,7 +14,7 @@ export function NotFetched() {
   );
 }
 
-type Props = { onFail: () => void; onClose: () => void; children: ReactNode };
+type Props = { onFail: () => void; children: ReactNode };
 
 /** Keeps a panel whose code couldn't be fetched, offline or after a new release, from taking the app down with it. */
 export class StudyAiBoundary extends Component<Props, { failed: boolean }> {
@@ -34,11 +32,6 @@ export class StudyAiBoundary extends Component<Props, { failed: boolean }> {
     if (!this.state.failed) return this.props.children;
     return (
       <div className="study-ai-body">
-        <div className="study-ai-failed-header">
-          <Button variant="ghost" iconOnly aria-label="Close Study AI" onClick={this.props.onClose}>
-            <CloseIcon size={16} />
-          </Button>
-        </div>
         <NotFetched />
       </div>
     );

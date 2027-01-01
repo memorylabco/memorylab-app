@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { NewDeck } from '../decks/NewDeck';
@@ -18,7 +18,6 @@ import { useScreenLocation } from './screenLocation';
 import { useKindTitle } from './screenTitle';
 import { somethingOpen, useFrameShortcuts } from './shortcuts';
 import { Sidebar } from './Sidebar';
-import { StudyAiColumn } from './StudyAiColumn';
 import { TopBar } from './TopBar';
 import { useNarrowerThan } from './windowWidth';
 import '../components/dialog.css';
@@ -77,6 +76,7 @@ export function Frame({ data }: { data: FrameData }) {
   const showRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const studyAiRef = useRef<HTMLButtonElement>(null);
+  const focusStudyAi = useRef(false);
   const focusToggle = useRef(false);
   const overRef = useRef<HTMLDivElement>(null);
   const focusedBefore = useRef<Element | null>(null);
@@ -87,6 +87,20 @@ export function Frame({ data }: { data: FrameData }) {
     focusToggle.current = false;
     (hidden ? showRef : hideRef).current?.focus();
   }, [hidden]);
+
+  useLayoutEffect(() => {
+    if (!studyAIOpen) return;
+    const page = document.documentElement;
+    page.dataset.studyAiOpen = '';
+    return () => void delete page.dataset.studyAiOpen;
+  }, [studyAIOpen]);
+
+  useLayoutEffect(() => {
+    if (!focusStudyAi.current) return;
+    focusStudyAi.current = false;
+    // The top bar can have scrolled out of sight.
+    studyAiRef.current?.focus({ preventScroll: true });
+  }, [studyAIOpen]);
 
   // The dialog would give focus back even after the screen its link opened, or the search, has taken it.
   const over = shownOver !== null;
@@ -146,7 +160,7 @@ export function Frame({ data }: { data: FrameData }) {
     setStudyAiText(unsent.current?.() ?? '');
     setStudyAIOpen(false);
     setStudyAiQuestion(null);
-    studyAiRef.current?.focus();
+    focusStudyAi.current = true;
   };
 
   const sidebar = (
@@ -197,31 +211,26 @@ export function Frame({ data }: { data: FrameData }) {
           studyAIRef={studyAiRef}
           onShowSidebar={toggleFromButton}
           onSearch={() => openDialog('search')}
-          onStudyAI={() => {
-            if (studyAIOpen) return closeStudyAi();
-            setStudyAIOpen(true);
-          }}
+          onStudyAI={() => setStudyAIOpen(true)}
         />
-        <div className="frame-body">
-          <main ref={mainRef} id="main" tabIndex={-1} className="frame-main">
-            <Outlet />
-          </main>
-          {studyAIOpen && (
-            <StudyAiColumn>
-              <StudyAi
-                place={place}
-                online={data.sync !== 'offline'}
-                thread={studyAiThread}
-                question={studyAiQuestion}
-                initial={studyAiText}
-                unsent={unsent}
-                onAsk={(text) => askStudyAi(text, studyAiThread?.id)}
-                onClose={closeStudyAi}
-              />
-            </StudyAiColumn>
-          )}
-        </div>
+        <main ref={mainRef} id="main" tabIndex={-1} className="frame-main">
+          <Outlet />
+        </main>
       </div>
+      {studyAIOpen && (
+        <div className="frame-study-ai">
+          <StudyAi
+            place={place}
+            online={data.sync !== 'offline'}
+            thread={studyAiThread}
+            question={studyAiQuestion}
+            initial={studyAiText}
+            unsent={unsent}
+            onAsk={(text) => askStudyAi(text, studyAiThread?.id)}
+            onClose={closeStudyAi}
+          />
+        </div>
+      )}
 
       <SearchDialog open={dialog === 'search'} onOpenChange={closeDialog} studyAiOnline={data.sync !== 'offline'} onAskStudyAi={askStudyAi} />
       {dialog === 'new-deck' && <NewDeck onClose={() => setDialog(null)} />}

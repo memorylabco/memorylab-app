@@ -337,15 +337,38 @@ describe('Study AI', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
     expect(screen.getByRole('complementary', { name: 'Study AI' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: /Study AI/ })).not.toBeInTheDocument();
 
-    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Close Study AI' }));
+    await user.click(screen.getByRole('button', { name: 'Close Study AI' }));
     expect(screen.queryByRole('complementary', { name: 'Study AI' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Open Study AI' })).toHaveFocus();
 
     await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
     await studyAiLoaded();
-    await user.click(within(screen.getByRole('complementary', { name: 'Study AI' })).getByRole('button', { name: 'Close Study AI' }));
+    await user.click(screen.getByRole('button', { name: 'Close Study AI' }));
     expect(screen.queryByRole('complementary', { name: 'Study AI' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open Study AI' })).toHaveFocus();
   }, 30_000);
+
+  it('keeps the focus on its close button as the rest of the panel loads', async () => {
+    const user = userEvent.setup();
+    await openApp();
+    await user.click(screen.getByRole('button', { name: 'Open Study AI' }));
+    act(() => screen.getByRole('button', { name: 'Close Study AI' }).focus());
+
+    await studyAiLoaded();
+
+    expect(screen.getByRole('button', { name: 'Close Study AI' })).toHaveFocus();
+  }, 30_000);
+
+  it('opens offline, where nothing can be asked, with the focus on its close button', async () => {
+    const user = userEvent.setup();
+    await openApp('/', framed(screens, { ...fixture, sync: 'offline' }));
+
+    await user.click(screen.getByRole('button', { name: 'Study AI is offline' }));
+
+    expect(screen.getByRole('button', { name: 'Close Study AI' })).toHaveFocus();
+  });
 });
 
 describe('Study AI in a window too narrow for the sidebar, the screen and the panel', () => {
@@ -370,7 +393,7 @@ describe('Study AI in a window too narrow for the sidebar, the screen and the pa
     expect(panel()).toBeInTheDocument();
     expect(sidebar()).not.toBeInTheDocument();
 
-    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Close Study AI' }));
+    await user.click(screen.getByRole('button', { name: 'Close Study AI' }));
 
     expect(sidebar()).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show sidebar' })).not.toBeInTheDocument();
@@ -471,7 +494,7 @@ describe('Study AI in a window too narrow for the sidebar, the screen and the pa
     await user.click(screen.getByRole('button', { name: 'Show sidebar' }));
     await user.keyboard('{Escape}');
 
-    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Close Study AI' }));
+    await user.click(screen.getByRole('button', { name: 'Close Study AI' }));
 
     expect(sidebar()).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Show sidebar' })).toBeInTheDocument();
@@ -492,8 +515,8 @@ const fixture: FrameData = {
   ],
 };
 
-function framed(children: RouteObject[]): RouteObject[] {
-  return [{ element: <Frame data={fixture} />, children }];
+function framed(children: RouteObject[], data = fixture): RouteObject[] {
+  return [{ element: <Frame data={data} />, children }];
 }
 
 function withFixtureScreen(): RouteObject[] {

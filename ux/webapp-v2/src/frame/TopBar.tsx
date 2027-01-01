@@ -124,17 +124,18 @@ export function TopBar({
             <span className="top-bar-synced-label">Synced</span>
           </span>
         )}
-        <Button
-          ref={studyAIRef}
-          className="top-bar-study-ai"
-          data-open={studyAIOpen || undefined}
-          data-offline={offline || undefined}
-          aria-label={offline ? 'Study AI is offline' : studyAIOpen ? 'Close Study AI' : 'Open Study AI'}
-          onClick={onStudyAI}
-        >
-          <StudyAIIcon />
-          <span>Study AI</span>
-        </Button>
+        {!studyAIOpen && (
+          <Button
+            ref={studyAIRef}
+            className="top-bar-study-ai"
+            data-offline={offline || undefined}
+            aria-label={offline ? 'Study AI is offline' : 'Open Study AI'}
+            onClick={onStudyAI}
+          >
+            <StudyAIIcon />
+            <span>Study AI</span>
+          </Button>
+        )}
         <SettingsLink className="top-bar-profile" aria-label="Profile and settings">
           <ProfileIcon />
         </SettingsLink>

@@ -4,10 +4,11 @@ import { LEVELS } from '@memorylab/agent/explain';
 import { missedQuestions, type MissedQuestion, type QuizRecord } from '@memorylab/agent/quiz';
 import { linkedToo } from '@memorylab/agent/screenContext';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
-import { CheckIcon, ChevronDownIcon, CloseIcon, PlusIcon } from '../components/icons';
+import { CheckIcon, ChevronDownIcon, PlusIcon } from '../components/icons';
 import { Menu, MenuItem } from '../components/Menu';
 import type { Place } from '../frame/place';
 import { QuizResult } from '../quiz/QuizResult';
@@ -25,14 +26,6 @@ import './StudyAi.css';
 
 // Less than the gap between messages, so none of the one before shows.
 const ABOVE_QUESTION = 12;
-
-function ChatIcon({ size = 16 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 5h16v11H10l-5 4v-4H4z" />
-    </svg>
-  );
-}
 
 function NoteIcon({ size = 14 }: { size?: number }) {
   return (
@@ -375,11 +368,12 @@ export type StudyAiPanelProps = {
   /** Set to what the box does, for as long as the panel is there. */
   actions: RefObject<Pick<StudyAi, 'send' | 'stop' | 'ready' | 'sentText'> | null>;
   onComposer: (state: ComposerState) => void;
-  onClose: () => void;
+  /** Where the panel's own controls go, between its title and its close button. */
+  controls: HTMLElement | null;
 };
 
 /** What Study AI shows above its box, which reads what the screen shows. */
-export function StudyAiPanel({ place, online, thread, question, selection, box, actions, onComposer, onClose }: StudyAiPanelProps) {
+export function StudyAiPanel({ place, online, thread, question, selection, box, actions, onComposer, controls }: StudyAiPanelProps) {
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const ai = useStudyAi({ place, online, thread, question });
@@ -387,7 +381,7 @@ export function StudyAiPanel({ place, online, thread, question, selection, box, 
   const context = useScreenContext(userId, place);
   const threads = useQuery('studyAiThreads', userId).data ?? [];
   const current = threads.find((thread) => thread.id === ai.threadId);
-  const title = current?.name ?? (ai.threadId ? 'New thread' : online ? 'New thread' : 'Study AI');
+  const title = current?.name ?? 'New thread';
   const showOffline = !online && !ai.threadId;
 
   useLayoutEffect(() => {
@@ -433,57 +427,54 @@ export function StudyAiPanel({ place, online, thread, question, selection, box, 
 
   return (
     <>
-      <div className="study-ai-header">
-        <span className="study-ai-mark">
-          <ChatIcon />
-        </span>
-        {showOffline ? (
-          <span className="study-ai-title">{title}</span>
-        ) : (
-          <Menu
-            align="start"
-            trigger={
-              <button type="button" className="study-ai-title study-ai-title-button">
-                <span>{title}</span>
-                <ChevronDownIcon size={14} />
-              </button>
-            }
-          >
-            {threads.map((thread) => (
-              <MenuItem
-                key={thread.id}
+      {controls &&
+        createPortal(
+          <>
+            {!showOffline && (
+              <Menu
+                align="start"
+                trigger={
+                  <button type="button" className="study-ai-threads">
+                    <span>{title}</span>
+                    <ChevronDownIcon size={14} />
+                  </button>
+                }
+              >
+                {threads.map((thread) => (
+                  <MenuItem
+                    key={thread.id}
+                    onClick={() => {
+                      void ai.openThread(thread.id);
+                      // Its item takes the focus after this, so the box takes it once the panel is drawn.
+                      setChosen({ id: thread.id });
+                    }}
+                  >
+                    <span className="study-ai-menu-thread">
+                      <span>{thread.name}</span>
+                      <span className="study-ai-thread-day">{day(thread.updatedAt)}</span>
+                    </span>
+                  </MenuItem>
+                ))}
+                {threads.length === 0 && <MenuItem disabled>No earlier threads</MenuItem>}
+              </Menu>
+            )}
+            {online ? (
+              <Button
+                iconOnly
+                aria-label="Start a new thread"
                 onClick={() => {
-                  void ai.openThread(thread.id);
-                  // Its item takes the focus after this, so the box takes it once the panel is drawn.
-                  setChosen({ id: thread.id });
+                  ai.newThread();
+                  box.current?.focus();
                 }}
               >
-                <span className="study-ai-menu-thread">
-                  <span>{thread.name}</span>
-                  <span className="study-ai-thread-day">{day(thread.updatedAt)}</span>
-                </span>
-              </MenuItem>
-            ))}
-            {threads.length === 0 && <MenuItem disabled>No earlier threads</MenuItem>}
-          </Menu>
+                <PlusIcon size={16} strokeWidth="2.4" />
+              </Button>
+            ) : (
+              <span className="study-ai-badge">Offline</span>
+            )}
+          </>,
+          controls,
         )}
-        {!online && <span className="study-ai-badge">Offline</span>}
-        {online && (
-          <Button
-            iconOnly
-            aria-label="Start a new thread"
-            onClick={() => {
-              ai.newThread();
-              box.current?.focus();
-            }}
-          >
-            <PlusIcon size={16} strokeWidth="2.4" />
-          </Button>
-        )}
-        <Button variant="ghost" iconOnly aria-label="Close Study AI" onClick={onClose}>
-          <CloseIcon size={16} />
-        </Button>
-      </div>
 
       <div ref={body} className="study-ai-body" onScroll={onScroll}>
         {showOffline ? (

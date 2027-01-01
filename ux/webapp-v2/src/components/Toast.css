@@ -1,10 +1,10 @@
 .ml-toast-viewport {
   position: fixed;
-  left: 50%;
+  left: calc((100% - var(--messages-right)) / 2);
   bottom: 32px;
   z-index: 10;
   width: max-content;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100vw - var(--messages-right) - 32px);
   transform: translateX(-50%);
   outline: none;
 }
@@ -16,7 +16,7 @@
   left: 50%;
   box-sizing: border-box;
   width: max-content;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100vw - var(--messages-right) - 32px);
   padding: var(--space-10) var(--space-10) var(--space-10) var(--space-18);
   border-radius: var(--radius-16);
   background: var(--color-hero);
