@@ -360,12 +360,23 @@ function matched<A, B>(after: A[], before: B[], alike: (a: A, b: B) => number, i
   return found;
 }
 
+const MARKDOWN_LINK = /\[\[[^\]|]+\|([^\]]+)\]\]|(!?)\[([^\]]+)\]\([^)\s]+\)/g;
+
+/** A table as the AI wrote it, for a note that shows tables as their markdown. Also the links of `original` it leaves out. */
+function tableAsSource(schema: Schema, markdown: string, original: ProseMirrorNode | undefined): { table: ProseMirrorNode; lostLinks: string[] } {
+  const lostLinks = [...(original?.textContent ?? '').matchAll(MARKDOWN_LINK)]
+    .filter(([link, , image]) => !image && !markdown.includes(link))
+    .map(([, noteTitle, , text]) => noteTitle ?? text!);
+  return { table: schema.nodes.markdownSource!.create(null, schema.text(markdown)), lostLinks };
+}
+
 /**
  * A table as the AI wrote it over `original`: a cell whose text it kept keeps its formatting and links, and a column its
  * alignment. Also the links in the cells it didn't keep.
  */
 function tableOf(schema: Schema, markdown: string, original: ProseMirrorNode | undefined): { table: ProseMirrorNode; lostLinks: string[] } {
   const { table, tableRow, tableHeader, tableCell, paragraph } = schema.nodes;
+  if (!table) return tableAsSource(schema, markdown, original);
   const lines = original?.type === table ? original.content.content.map((row) => row.content.content.map((cell) => cell.firstChild!)) : [];
   const headers = original?.type === table ? original.firstChild!.content.content : [];
   const rows = tableCells(markdown);
@@ -396,7 +407,7 @@ function tableOf(schema: Schema, markdown: string, original: ProseMirrorNode | u
     return alignOf(delimiters[column]?.trim() ?? '') ?? (same?.attrs.align as Align | undefined) ?? null;
   });
   return {
-    table: table!.create(
+    table: table.create(
       null,
       written.map((row, at) =>
         tableRow!.create(

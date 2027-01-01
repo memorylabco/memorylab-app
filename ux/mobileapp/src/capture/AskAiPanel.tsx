@@ -32,7 +32,7 @@ export function useAskAi(editor: Editor) {
     ready: online && state.askable,
     asked,
     /** How the rewrite that can still be taken back went in. */
-    undoable: state.rewriteUndoable ? used : null,
+    undoable: state.rewriteUndoable && !asked ? used : null,
     onRewriteState: setState,
     open: async () => {
       const text = await editor.current?.askAboutSelection().catch(() => '');
@@ -40,7 +40,6 @@ export function useAskAi(editor: Editor) {
       // The keyboard would take the room the rewrite shows in.
       editor.current?.blur();
       Keyboard.dismiss();
-      setUsed(null);
       setAsked((last) => ({ key: (last?.key ?? 0) + 1, text }));
     },
     close: () => setAsked(null),

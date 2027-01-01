@@ -257,18 +257,18 @@ test('a table the AI changes is saved as changed, and it says which of its links
   const before = '| War | Years |\n| --- | --- |\n| [[first|First]] | 264 |\n| [Second](https://example.com) | 218 |\n| [[third|Third]] | 149 |';
   const after = '| War | Start |\n| --- | --- |\n| [[first|First]] | 264 BC |\n| Second | 218 BC |';
   answering(({ selected }) => {
-    if (selected !== `Rome fought.\n\n${before}`) { console.log('ASKED', JSON.stringify(selected)); throw new Error(`Asked about ${selected}`); };
-    return `Rome fought wars.\n\n${after}`;
+    if (selected !== `Rome fought.\n\n${before}\n\nRome won.`) throw new Error(`Asked about ${selected}`);
+    return `Rome fought wars.\n\n${after}\n\nRome won.`;
   });
-  await open(`Rome fought.\n\n${before}`);
+  await open(`Rome fought.\n\n${before}\n\nRome won.`);
   await selectAll();
 
   await askFor('Say BC, and drop the third');
-  await answered(`Rome fought wars.\n\n${after}`);
+  await answered(`Rome fought wars.\n\n${after}\n\nRome won.`);
   expect(panel().getByText('Leaves out the links to Second and Third.')).toBeVisible();
   await press('Replace');
 
-  expect(await saved()).toBe(`Rome fought wars.\n\n${after}`);
+  expect(await saved()).toBe(`Rome fought wars.\n\n${after}\n\nRome won.`);
 });
 
 test('a rewrite goes where its text is now, though the note was written in above it', async () => {
