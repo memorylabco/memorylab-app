@@ -14,7 +14,7 @@ import { appDatabase } from '@/storage/appDatabase';
 import { noteDraftOf, withMarks } from './draftNotes';
 import { readOpenDocument } from './openDocument';
 import { formsSettled } from './onScreen';
-import { followEnd } from './runs';
+import { followEnd, runEnd } from './runs';
 import type { StudyAiSession } from './session';
 
 /** A message on its way, or an answer to a question when it is null, and how far its reply has got. */
@@ -49,16 +49,44 @@ async function readThread({ agent, forgetOldAnswers }: StudyAiSession, id: strin
   return { messages, stop };
 }
 
+/** Whether a thread ends with this answer to a question, so that sending it again is to go on from it. */
+function endsWithAnswer(messages: Message[], answer: string) {
+  const last = messages.at(-1);
+  return last?.role === 'clarification-result' && last.answer === answer;
+}
+
+/** Takes a message left without an answer back out of its thread, and deletes one left with nothing. Says whether it did. */
+async function takeBack({ agent, dropThread }: StudyAiSession, id: string, message: string) {
+  try {
+    if (!(await agent.takeBack(id, message))) return false;
+    await dropThread(id);
+    return true;
+  } catch (error) {
+    console.error('The message couldn’t be taken back.', error);
+    return false;
+  }
+}
+
 /**
  * Study AI's conversation on the screen: one thread, started by the first message, or `goOnIn` if the user still has
  * that one. Each message is sent with the document it is `over`, if any, as that is then. `openQuiz` opens a quiz the
- * model starts, whose result goes in the thread given.
+ * model starts, whose result goes in the thread given. `writeAgain` puts a message left without an answer back in its
+ * field, and says whether it could; `left` is what the field holds as Study AI opens. A message back in the field is
+ * taken out of its thread.
  */
-export function useStudyAi(
-  goOnIn: string | null | undefined,
-  over: OpenDocument | null,
-  openQuiz: (scope: QuizScope, threadId: string) => void,
-) {
+export function useStudyAi({
+  goOnIn,
+  left,
+  over,
+  openQuiz,
+  writeAgain,
+}: {
+  goOnIn: string | null | undefined;
+  left: string | undefined;
+  over: OpenDocument | null;
+  openQuiz: (scope: QuizScope, threadId: string) => void;
+  writeAgain: (message: string) => boolean;
+}) {
   const auth = useAuth();
   const userId = auth.user?.id ?? null;
   const send = useRef(auth.authorizedFetch);
@@ -69,15 +97,14 @@ export function useStudyAi(
   const [sending, setSending] = useState<Sending | null>(null);
   const [stop, setStop] = useState<Stop | null>(null);
   const [, batchesChanged] = useReducer((count: number) => count + 1, 0);
-  // The message, or answer, whose reply failed.
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   // A draft being saved, removed or put back.
   const [marking, setMarking] = useState(false);
   // The draft that couldn't be saved or changed, and what to say.
   const [draftFailed, setDraftFailed] = useState<{ id: string; text: string } | null>(null);
   // The thread on screen, for a run that made it to read.
   const current = useRef<string | null>(null);
-  const goTo = (id: string) => {
+  const goTo = (id: string | null) => {
     current.current = id;
     setThreadId(id);
   };
@@ -100,16 +127,17 @@ export function useStudyAi(
     const started = startStudyAi(userId, (path, init) => send.current(path, init));
     open.current = true;
     setSession(started);
-    if (goOnIn && getDocument(appDatabase(), userId, goOnIn)) {
-      void readThread(started, goOnIn)
-        .then(({ messages, stop }) => {
-          if (!open.current || !messages.length) return;
-          goTo(goOnIn);
-          setHistory(messages);
-          setStop(stop);
-        })
-        .finally(() => setOpened(true));
-    } else setOpened(true);
+    const goOn = async (id: string) => {
+      await runEnd(id);
+      if (!getDocument(appDatabase(), userId, id) || (left && (await takeBack(started, id, left)))) return;
+      const { messages, stop } = await readThread(started, id);
+      if (!open.current || !messages.length) return;
+      goTo(id);
+      setHistory(messages);
+      setStop(stop);
+    };
+    if (goOnIn) void goOn(goOnIn).finally(() => setOpened(true));
+    else setOpened(true);
     return () => {
       open.current = false;
       started.agent.abort();
@@ -136,6 +164,18 @@ export function useStudyAi(
   function sendMessage(text: string) {
     const message = text.trim();
     if (!message || !session || !opened || inFlight.current) return false;
+    if (threadId && !stop && endsWithAnswer(history, message)) {
+      start(null, message, async (callbacks) => {
+        const { agent } = session;
+        const now = await agent.threadHistory(threadId);
+        // Another device has gone on with it, which shows once this ends.
+        if (now.length !== history.length || !endsWithAnswer(now, message)) return;
+        const left = await agent.unanswered(threadId);
+        if (left?.canRetry) await agent.retry(threadId, { ...callbacks, at: left.at });
+        else await agent.sendMessage(message, threadId, callbacks);
+      });
+      return true;
+    }
     start(message, message, async (callbacks) => {
       const context = over && (await readOpenDocument(userId!, over).catch(() => null));
       // Closed while the note settled: the message is in the field when Study AI opens there again.
@@ -149,9 +189,10 @@ export function useStudyAi(
           return;
         }
         goTo(id);
+        followEnd(id, runEnded.current);
         session.nameThread(id, message).catch(() => {});
       }
-      await session.agent.sendMessage(message, id, { ...callbacks, attachments: context?.attachments });
+      await session.agent.sendMessage(message, id, { ...callbacks, attachments: context?.attachments, canTakeBack: true });
     });
     return true;
   }
@@ -161,7 +202,6 @@ export function useStudyAi(
     const scope = askedScope(request, over);
     const material = scope && (await covered(userId!, scope));
     if (!material || !open.current) return null;
-    followEnd(threadId, runEnded.current);
     openQuiz(scope, threadId);
     return material.title;
   }
@@ -211,7 +251,7 @@ export function useStudyAi(
   function start(message: string | null, text: string, run: (callbacks: RunCallbacks) => Promise<void>) {
     inFlight.current = true;
     shown.current++;
-    setFailed(null);
+    setFailed(false);
     setStop(null);
     setSending({ message, working: starting });
     const { onToken, onStatus, onToolEnd } = followRun((working) => setSending({ message, working }));
@@ -219,14 +259,28 @@ export function useStudyAi(
       if (userId) batches.set(id, { userId, changes, undo: { status: 'ready' } });
     };
     // The run made or found its thread before the model could ask for a quiz.
-    const onQuiz: RunCallbacks['onQuiz'] = (request) => startQuiz(request, current.current!);
+    let quizOpened = false;
+    const onQuiz: RunCallbacks['onQuiz'] = async (request) => {
+      const title = await startQuiz(request, current.current!);
+      quizOpened ||= title !== null;
+      return title;
+    };
     runEnded.current = (async () => {
       let ok = true;
       try {
         await run({ onToken, onStatus, onToolEnd, onApplied, onQuiz });
       } catch (error) {
         console.error('Study AI couldn’t answer.', error);
-        ok = false;
+        // The quiz is what was asked for, without the words about it.
+        ok = quizOpened;
+      }
+      // Closing Study AI cuts a run short without an error.
+      if (message !== null && !quizOpened && (!ok || !open.current) && writeAgain(message)) {
+        const sentIn = current.current;
+        if (sentIn && session && (await takeBack(session, sentIn, message)) && open.current) {
+          goTo(null);
+          setHistory([]);
+        }
       }
       const id = current.current;
       const thread = id && session ? await readThread(session, id).catch(() => null) : null;
@@ -235,9 +289,14 @@ export function useStudyAi(
       // The thread holds at least the message sent, unless it couldn't be read.
       if (thread?.messages.length) setHistory(thread.messages);
       setStop(thread?.stop ?? null);
-      if (!ok) setFailed(text);
+      if (!ok) {
+        setFailed(true);
+        // An answer to a question that still waits is still in its own field.
+        if (text && message === null && thread?.stop?.type !== 'clarification') writeAgain(text);
+      }
       setSending(null);
     })();
+    if (threadId) followEnd(threadId, runEnded.current);
   }
 
   /**
@@ -252,7 +311,7 @@ export function useStudyAi(
     goTo(id);
     setHistory(messages);
     setStop(stop);
-    setFailed(null);
+    setFailed(false);
     return true;
   }
 

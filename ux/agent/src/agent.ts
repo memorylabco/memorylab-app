@@ -51,6 +51,8 @@ export type RunCallbacks = {
 export type SendOptions = RunCallbacks & {
   attachments?: MessageAttachment[];
   tags?: string[];
+  /** Keeps the thread as it was on this device, for `takeBack` to put back. */
+  canTakeBack?: boolean;
 };
 
 export type ResumeOptions = RunCallbacks & {
@@ -91,6 +93,9 @@ const TOOL_STATUS: Record<string, string> = {
 };
 
 const MAX_QUIZ_QUESTIONS = 20;
+
+// Names no subgraph, so LangGraph keeps nothing of its own here.
+const BEFORE_MESSAGE = 'before-message';
 
 const NO_REPLY = 'Agent failed to generate a response';
 
@@ -841,6 +846,13 @@ export function createStudyAgent(
     return { canRetry: true, at: String(config.configurable?.checkpoint_id) };
   }
 
+  const beforeConfig = (threadId: string) => ({ configurable: { thread_id: threadId, checkpoint_ns: BEFORE_MESSAGE } });
+
+  async function keepBefore(threadId: string) {
+    const saved = await saver.getTuple(threadConfig(threadId));
+    if (saved) await saver.put(beforeConfig(threadId), saved.checkpoint, saved.metadata!, {});
+  }
+
   const requireThread = (threadId: string) => {
     if (!threadId?.trim()) throw new Error('threadId must not be empty');
   };
@@ -860,6 +872,7 @@ export function createStudyAgent(
       const controller = (abortController = new AbortController());
       await endCutOff(threadId);
       if (controller.signal.aborted) return '';
+      if (options.canTakeBack) await keepBefore(threadId);
       const input = {
         messages: [
           new HumanMessage({
@@ -881,6 +894,26 @@ export function createStudyAgent(
     async unanswered(threadId: string): Promise<Unanswered | undefined> {
       if (!threadId?.trim()) return undefined;
       return unanswered(threadId);
+    },
+
+    /**
+     * Takes `message` back out of a thread, with what was done to answer it, if it is the last one and was left without
+     * an answer. Returns true when the thread has nothing else, and leaves it as it is for the caller to delete.
+     */
+    async takeBack(threadId: string, message: string): Promise<boolean> {
+      requireThread(threadId);
+      const saved = await saver.getTuple(threadConfig(threadId));
+      const messages = (saved?.checkpoint.channel_values.messages ?? []) as BaseMessage[];
+      if (!messages.length) return true;
+      const at = messages.findLastIndex((candidate) => candidate instanceof HumanMessage);
+      if (messages[at]?.content !== message.trim() || !(await unanswered(threadId))?.canRetry) return false;
+      if (at === 0) return true;
+      const before = await saver.getTuple(beforeConfig(threadId));
+      const earlier = (before?.checkpoint.channel_values.messages ?? []) as BaseMessage[];
+      // Another device can have gone on with the thread since this one kept it.
+      if (earlier.length !== at || earlier.at(-1)!.id !== messages[at - 1]!.id) return false;
+      await saver.put(threadConfig(threadId), before!.checkpoint, before!.metadata!, {});
+      return false;
     },
 
     /**

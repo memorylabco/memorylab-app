@@ -137,6 +137,20 @@ test('a result waits for the reply that opened its quiz, and both are kept', asy
   expect(screen.getByText('Your quiz is open.')).toBeVisible();
 });
 
+test('a message stays with the quiz it opened when the reply after fails, and keeps its result', async () => {
+  quizzes({ notes: biology }, { until: Promise.reject(new Error('The connection dropped')) });
+  await open('/study-ai');
+
+  await ask('Quiz me on my Biology deck');
+  await finish();
+
+  await waitFor(() => expect(screen).toHavePathname('/study-ai'));
+  expect(await screen.findByText('1 of 1 right')).toBeVisible();
+  expect(within(screen.getByLabelText('Conversation')).getByText('Quiz me on my Biology deck')).toBeVisible();
+  expect(screen.getByLabelText('Message')).toHaveDisplayValue('');
+  expect(screen.queryByText('Study AI couldn’t answer. Try again.')).toBeNull();
+});
+
 // The model names the open note as its instructions say to, or nothing.
 test.each([
   ['named by the model', { notes: [{ id: 'n-osmosis', title: 'Osmosis', content: 'Water crosses a membrane towards salt.' }] }, 'Biology'],
