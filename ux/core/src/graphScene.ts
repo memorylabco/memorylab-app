@@ -336,7 +336,7 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
       });
       steps = 0;
       released = null;
-      if (isSettling(alpha)) stirred = started;
+      stirred = isSettling(alpha) ? started : 0;
       if (press?.body) keep('hold', press.body);
       if (!sameNotes && !press) following = true;
       reopen();
