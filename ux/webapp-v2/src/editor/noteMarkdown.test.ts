@@ -166,6 +166,20 @@ describe('a quote with a line that starts with a tag', () => {
   });
 });
 
+describe('a task with a line that starts with a tag', () => {
+  it.each([
+    ['below its text', '- [ ] Keep me\n  <b>Tag</b>\n- Next', ['[ ] Keep me', '<b>Tag</b>', 'Next']],
+    ['below its text, in a list with blank lines', '- [ ] Keep me\n  <b>Tag</b>\n\n- Next', ['[ ] Keep me', '<b>Tag</b>', 'Next']],
+    ['below its box alone', '- [ ]\n  <b>Tag</b>\n\n- Next', ['[ ]', '<b>Tag</b>', 'Next']],
+    ['after its box', '- [ ] <b>Tag</b>\n  more\n\n- Next', ['[ ] <b>Tag</b>\nmore', 'Next']],
+  ])('keeps its box and all its text, %s', (_, markdown, texts) => {
+    const blocks: string[] = [];
+    opened(markdown).state.doc.descendants((node) => void (node.isTextblock && blocks.push(node.textContent)));
+
+    expect(blocks.join('\n')).toBe(texts.join('\n'));
+  });
+});
+
 describe('a note with backslash escapes', () => {
   it('shows each escaped character without its backslash', () => {
     expect(shownText('2 \\* 3 = 6 in C:\\\\Users, \\# one and \\[x\\](y)')).toEqual(['2 * 3 = 6 in C:\\Users, # one and [x](y)']);
