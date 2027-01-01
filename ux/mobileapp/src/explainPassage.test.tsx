@@ -5,6 +5,7 @@ import { openAppDatabase } from './storage/appDatabase';
 import { studyAiThreads } from './studyAi/threads';
 import { editorPage, editorText, selectInEditor, tapEditor, typeAtCursor } from './test/editorPage';
 import { acceptIdToken, network, setOffline, user, type AgentRequest } from './test/fakes';
+import { killApp } from './test/killApp';
 import { act, configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -201,6 +202,30 @@ test('text in a new note, not saved yet, is explained too, and is still there on
   expect(screen).toHavePathname('/capture');
   expect(screen.getByLabelText('Title')).toHaveDisplayValue('Tides');
   expect(editorText()).toBe('The Moon pulls the sea.');
+});
+
+test('a message left unsent over a new note is there once the app has been closed, and not over the next note', async () => {
+  await open('/capture');
+  await typeAtCursor('The Moon pulls the sea.');
+  await explain('The Moon pulls');
+  await screen.findByText('Salt pulls water through.');
+  await fireEvent.changeText(screen.getByLabelText('Message'), 'How about the Sun?');
+
+  await killApp(db);
+  await open('/capture');
+  expect(editorText()).toBe('The Moon pulls the sea.');
+  await explain('The Moon pulls');
+  await screen.findByText('Think of a sieve.');
+  expect(screen.getByLabelText('Message')).toHaveDisplayValue('How about the Sun?');
+
+  await press('Close');
+  await press('Close');
+  await press('Discard');
+  await open('/capture');
+  await typeAtCursor('Plants eat light.');
+  await explain('Plants');
+  await screen.findByText('Water potential falls.');
+  expect(screen.getByLabelText('Message')).toHaveDisplayValue('');
 });
 
 test('Explain is off while offline', async () => {
