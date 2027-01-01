@@ -1,7 +1,7 @@
 import { foldedTag, listTags, tagsOf, type ListedTag, type Tagging } from '@memorylab/core';
 import { and, eq, sql } from 'drizzle-orm';
 
-import { getDocument, updateDocument } from './content';
+import { getDocument, recordRemovedTag, updateDocument } from './content';
 import type { Database } from './database';
 import { content } from './schema';
 
@@ -59,6 +59,7 @@ export function renameTag(db: Database, userId: string, from: string, to: string
   return db.transaction((tx) => {
     const all = taggings(tx, userId);
     if (notesTagged(all, new Set([foldedTag(from)])).length === 0) return { gone: true, changed: [] };
+    if (foldedTag(from) !== foldedTag(tag)) recordRemovedTag(tx, userId, from);
     const keys = new Set([foldedTag(from), foldedTag(tag)]);
     return { gone: false, changed: retag(tx, userId, notesTagged(all, keys), keys, tag) };
   });
@@ -69,6 +70,7 @@ export function removeTag(db: Database, userId: string, name: string): TagChange
   const keys = new Set([foldedTag(name)]);
   return db.transaction((tx) => {
     const ids = notesTagged(taggings(tx, userId), keys);
+    if (ids.length > 0) recordRemovedTag(tx, userId, name);
     return { gone: ids.length === 0, changed: retag(tx, userId, ids, keys) };
   });
 }

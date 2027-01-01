@@ -179,6 +179,7 @@ function useFiling(
   decided: PanelSuggestions['decided'],
 ) {
   const { data: mode } = useQuery('aiMode', userId);
+  const { data: removedTags } = useQuery('removedTags', userId);
   const [deckChosen, setDeckChosen] = useState(false);
   const [settled, setSettled] = useState(nothingSettled);
   // The effect can run again before the state it set is rendered.
@@ -186,7 +187,7 @@ function useFiling(
   const tags = tagsOf(note);
   const suggestedDeck = choices.find((choice) => choice.id !== null && choice.id === shown?.deckId)?.id ?? null;
   const filing: NewNoteFiling =
-    mode && note && knownTags
+    mode && note && knownTags && removedTags
       ? fileNewNote({
           mode,
           suggested: { deckId: suggestedDeck, tags: shown?.tags ?? [], newTags: shown?.newTags ?? [] },
@@ -194,6 +195,7 @@ function useFiling(
           deckChosen,
           settled,
           knownTags,
+          removedTags,
         })
       : { apply: { tags: [] }, ask: { tags: [] }, newTags: settled.newTags };
 

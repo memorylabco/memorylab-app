@@ -17,7 +17,7 @@ import { useAndroidBack } from '@/components/useAndroidBack';
 import { NoteEditor, shortestText, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
 import { fileNewNote, linkedNotes, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText } from '@memorylab/core';
 import { explainPassage } from '@memorylab/agent/explain';
-import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
+import { aiMode, fileLeftNote, removedTags, type NoteFields } from '@memorylab/storage';
 import { linkTarget } from '@/notes/linkTarget';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId, useWrite } from '@/storage/useContent';
@@ -175,6 +175,7 @@ export function NoteForm({
   const [deckChosen, setDeckChosen] = useState(left?.deckChosen ?? false);
   const [settled, setSettled] = useState(left?.settled ?? nothingSettled);
   const mode = useContent(aiMode);
+  const removed = useContent(removedTags);
   const [typingTag, setTypingTag] = useState<string | null>(null);
   const [card, setCard] = useState<CardKind | null>(opened.card?.kind ?? null);
   const [cardWriting, setCardWriting] = useState<CardWriting | null>(opened.card);
@@ -317,6 +318,7 @@ export function NoteForm({
         deckChosen,
         settled,
         knownTags,
+        removedTags: removed,
       })
     : undefined;
   const askedDeck = decks.find((option) => option.id === filing?.ask.deckId);

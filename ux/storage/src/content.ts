@@ -1,14 +1,18 @@
 import {
+  foldedTag,
   initializeReviewData,
   isRevising,
   laterWrite,
   mergedNote,
   mergedNotes,
   sameWriting,
+  tagsOf,
   tagsText,
   withoutEscapes,
   lastEditAfter,
   rateNote,
+  removedTag,
+  removedTagType,
   reviewDay,
   reviewDayType,
   reviewDocument,
@@ -123,11 +127,40 @@ export function updateDocument(
   changes: Partial<ContentDocument>,
 ): ContentDocument {
   const updatedAt = Date.now();
-  return writeChanges(db, userId, id, (current) => ({
-    ...changes,
-    ...(current.contentType === 'note' ? { lastEdit: lastEditAfter(current, changes, updatedAt) } : {}),
-    updatedAt,
-  }));
+  let dropped: string[] = [];
+  const updated = writeChanges(db, userId, id, (current) => {
+    if (current.contentType === 'note') dropped = droppedTags(current, { ...current, ...changes });
+    return {
+      ...changes,
+      ...(current.contentType === 'note' ? { lastEdit: lastEditAfter(current, changes, updatedAt) } : {}),
+      updatedAt,
+    };
+  });
+  if (dropped.length > 0) recordRemovedTags(db, userId, dropped);
+  return updated;
+}
+
+function droppedTags(before: ContentDocument, after: ContentDocument): string[] {
+  const kept = new Set(tagsOf(after).map(foldedTag));
+  return [...new Set(tagsOf(before).map(foldedTag))].filter((tag) => !kept.has(tag));
+}
+
+/** The tags the person took off every note that had them, lower case, which they may have added again since. */
+export const removedTags = (db: Database, userId: string): string[] =>
+  documents(db, userId, eq(content.contentType, removedTagType)).flatMap(({ tag }) => (typeof tag === 'string' ? [tag] : []));
+
+/** Records each of the tags no note has any more, whether taken off a note or renamed. */
+function recordRemovedTags(db: Database, userId: string, dropped: string[]): void {
+  const recorded = new Set(removedTags(db, userId));
+  const unrecorded = dropped.filter((tag) => !recorded.has(tag));
+  if (unrecorded.length === 0) return;
+  const held = new Set(tags(db, userId).map(foldedTag));
+  for (const tag of unrecorded) if (!held.has(tag)) recordRemovedTag(db, userId, tag);
+}
+
+/** Records a tag about to be taken off every note, which spares each of their writes from looking for the last. */
+export function recordRemovedTag(db: Database, userId: string, tag: string): void {
+  if (!removedTags(db, userId).includes(foldedTag(tag))) createDocument(db, removedTag(userId, tag));
 }
 
 /** Changes a document without counting as an edit: it keeps its `updatedAt`, so any edit made elsewhere wins a conflict with it. */
@@ -256,9 +289,41 @@ function resolvedConflict(local: ContentDocument, server: ContentDocument): Cont
   return { ...unseen.reduce((note, merged) => mergedNote(note, merged), later), updatedAt: Date.now() };
 }
 
-export function storePull(db: Database, userId: string, documents: ContentDocument[], checkpoint: Checkpoint): void {
+/**
+ * The tags the server's copies take off this device's notes. Two devices can each take a tag off one of its last two
+ * notes, and only the pull that brings them together shows that no note has it. Adds the tags of the notes the copies
+ * delete to `deleted`.
+ */
+function tagsLostTo(db: Database, userId: string, copies: ContentDocument[], deleted: Set<string>): string[] {
+  const dropped = new Set<string>();
+  for (const copy of copies) {
+    if (copy.contentType !== 'note') continue;
+    const held = db
+      .select({ document: content.document })
+      .from(content)
+      // A note edited here since can have a tag no other device has seen.
+      .where(and(eq(content.userId, userId), eq(content.id, copy.id), eq(content.deleted, false), eq(content.pendingPush, false)))
+      .get()?.document;
+    if (!held) continue;
+    if (copy._deleted === true) for (const tag of tagsOf(held)) deleted.add(foldedTag(tag));
+    else for (const tag of droppedTags(held, copy)) dropped.add(tag);
+  }
+  // The pull doesn't say which came last, and a tag deleted with its last note wasn't removed.
+  return [...dropped].filter((tag) => !deleted.has(tag));
+}
+
+/** Stores a page of a pull. `deletedTags` holds the tags of the notes the pull has deleted, kept from page to page. */
+export function storePull(
+  db: Database,
+  userId: string,
+  documents: ContentDocument[],
+  checkpoint: Checkpoint,
+  deletedTags: Set<string> = new Set(),
+): void {
   db.transaction((tx) => {
+    const lost = tagsLostTo(tx, userId, documents, deletedTags);
     for (const doc of documents) storeServerCopy(tx, userId, doc);
+    if (lost.length > 0) recordRemovedTags(tx, userId, lost);
     tx.insert(syncCheckpoints)
       .values({ userId, checkpoint })
       .onConflictDoUpdate({ target: syncCheckpoints.userId, set: { checkpoint } })

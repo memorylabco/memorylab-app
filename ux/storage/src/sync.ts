@@ -58,12 +58,13 @@ async function pull(
   { stopped = () => false, stored, pullBatchSize = defaultPullBatchSize }: SyncOptions,
 ) {
   let checkpoint: Checkpoint = syncCheckpoint(db, userId) ?? { token: null };
+  const deletedTags = new Set<string>();
   for (;;) {
     const reply = await post<PullResponse>(request, '/sync/pull', { checkpoint, batchSize: pullBatchSize });
     if (stopped()) return;
     const documents = reply.documents ?? [];
     const next = reply.checkpoint ?? checkpoint;
-    storePull(db, userId, documents, next);
+    storePull(db, userId, documents, next, deletedTags);
     stored?.();
     // A page's size says nothing: it can stop short with more to come, or hold a whole push batch.
     if (documents.length === 0 || JSON.stringify(next) === JSON.stringify(checkpoint)) return;

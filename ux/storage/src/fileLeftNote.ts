@@ -1,7 +1,7 @@
 import { changedSubstantially, fileNewNote, noteWords, type NoteText, type SettledFiling, type NewNoteFiling, type SuggestedFiling } from '@memorylab/core';
 
 import { aiMode } from './aiMode';
-import { getDocument, tags as knownTags, updateDocument } from './content';
+import { getDocument, removedTags, tags as knownTags, updateDocument } from './content';
 import type { Database } from './database';
 
 /** What the person decided about a new note's filing while it was open. */
@@ -32,6 +32,7 @@ export function fileLeftNote(db: Database, userId: string, id: string, asked: No
     note: { deckId: text(note.topicId) || null, tags },
     ...decided,
     knownTags: knownTags(db, userId),
+    removedTags: removedTags(db, userId),
   });
   if (apply.deckId === undefined && apply.tags.length === 0) return nothing;
   updateDocument(db, userId, id, {
