@@ -18,7 +18,7 @@ beforeEach(async () => {
   db.run(sql`drop trigger if exists full_disk`);
   db.run(sql`drop trigger if exists unreadable`);
   db.run(sql`drop trigger if exists closing`);
-  db.run(sql`drop trigger if exists changed`);
+  db.run(sql`drop trigger if exists closing_rest`);
   db.delete(content).run();
   await signedIn();
   createDocument(db, { id: 'd-words', userId: user.id, contentType: 'deck', title: 'Words' });
@@ -633,7 +633,7 @@ describe('a draft saved or put back as the app closes', () => {
   async function reopen() {
     await killApp(db);
     db.run(sql`drop trigger closing`);
-    db.run(sql`drop trigger if exists changed`);
+    db.run(sql`drop trigger if exists closing_rest`);
     await renderRouter('./src/app', { initialUrl: '/' });
     jest.useRealTimers();
     await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
@@ -646,9 +646,12 @@ describe('a draft saved or put back as the app closes', () => {
     await draft('Laconic');
   }
 
-  // Nothing is changed after the new note, as if the app had closed then.
-  const closeOnceSaved = () =>
+  // Nothing is changed or added after the first note, as if the app had closed then.
+  const closeOnceSaved = () => {
     db.run(sql`create trigger closing before update on content begin select raise(fail, 'the app closed'); end`);
+    db.run(sql`create trigger closing_rest before insert on content when exists (select 1 from content where title_lower like 'ephemeral%')
+      begin select raise(fail, 'the app closed'); end`);
+  };
 
   const titles = () => notes().map((note) => note.title).sort();
 
@@ -712,7 +715,7 @@ describe('a draft saved or put back as the app closes', () => {
     db.run(sql`delete from closed`);
     db.run(sql`create trigger closing before update on content when new.content_type = 'note' or exists (select 1 from closed)
       begin select raise(fail, 'the app closed'); end`);
-    db.run(sql`create trigger changed after update on content when new.content_type = 'thread' begin insert into closed values (1); end`);
+    db.run(sql`create trigger closing_rest after update on content when new.content_type = 'thread' begin insert into closed values (1); end`);
     await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Undo' }));
     await screen.findByText('Memory Lab couldn’t change this draft. Try again.');
 

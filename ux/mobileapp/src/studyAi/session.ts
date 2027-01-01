@@ -10,13 +10,15 @@ import {
   type DraftMark,
 } from '@memorylab/agent';
 import { applyStudyAiChanges, undoStudyAiChanges, type AppliedChange, type AppliedTurn } from '@memorylab/agent/changes';
-import { createNote, deleteDocument, getDocument, type Database, type NoteFields } from '@memorylab/storage';
+import { createNote, deleteDocument, getDocument, notesFromDrafts, type Database, type NoteFields } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 
+import { draftOf, noteFields, type NoteDraft } from '@/capture/draft';
 import { appDatabase } from '@/storage/appDatabase';
 import { contentWritten } from '@/storage/useContent';
 import { forgetOldAnswers, forgetWriting } from '@/writing/keptWriting';
 import { countChanges } from './changedNotes';
+import { noteDraftOf } from './draftNotes';
 
 function appStorage(): AgentStorage {
   const storage = databaseStorage(appDatabase());
@@ -71,19 +73,25 @@ export function startStudyAi(userId: string, send: ApiFetch) {
     async dropThread(threadId: string) {
       await storage.write('deleteDocument', userId, threadId);
     },
-    /** Saves a draft as a note with the fields given, and keeps in the thread that it was saved. */
+    /**
+     * Saves a draft as a note with the fields given, and keeps in the thread that it was saved. A draft another device
+     * saved takes that note, unless it was edited here to say something else.
+     */
     async saveDraft(threadId: string, draft: Draft, fields: NoteFields): Promise<DraftMark> {
-      const noteId = randomUUID();
-      createNote(appDatabase(), userId, noteId, { ...fields, draftId: draft.id });
+      const db = appDatabase();
+      const writes = (note: NoteDraft) => JSON.stringify(noteFields(note)) === JSON.stringify(fields);
+      const edited = !writes(noteDraftOf(draft));
+      const notes = notesFromDrafts(db, userId, [draft.id]).flatMap(({ id }) => getDocument(db, userId, id) ?? []);
+      const saved = notes.find((note) => !edited || writes(draftOf(note)));
+      const note = saved ?? createNote(db, userId, randomUUID(), { ...fields, draftId: draft.id });
       contentWritten();
-      const mark: DraftMark = { status: 'saved', noteId };
-      const deck = typeof fields.topicId === 'string' ? getDocument(appDatabase(), userId, fields.topicId) : undefined;
+      const mark: DraftMark = { status: 'saved', noteId: note.id };
+      const deck = typeof note.topicId === 'string' ? getDocument(db, userId, note.topicId) : undefined;
       try {
-        await agent.markDraft(threadId, draft.id, mark, { title: fields.title, deck: deck ? String(deck.title) : null });
+        await agent.markDraft(threadId, draft.id, mark, { title: String(note.title), deck: deck ? String(deck.title) : null });
       } catch (error) {
-        deleteDocument(appDatabase(), userId, noteId);
-        contentWritten();
-        throw error;
+        // The note says which draft it is, so the thread is told with its next message.
+        console.error('The conversation couldn’t keep that a draft was saved.', error);
       }
       return mark;
     },

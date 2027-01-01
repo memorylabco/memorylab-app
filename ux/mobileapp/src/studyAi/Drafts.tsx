@@ -2,7 +2,8 @@ import type { Draft } from '@memorylab/agent';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
 
-import type { NoteDraft } from '@/capture/draft';
+import { draftChanged, type NoteDraft } from '@/capture/draft';
+import type { FormWriting } from '@/capture/formWriting';
 import { NoteForm, type NoteFormHandle } from '@/capture/NoteForm';
 import { PillButton } from '@/capture/parts';
 import { CheckIcon } from '@/components/icons';
@@ -32,13 +33,15 @@ export function Drafts({ threadId, drafts, replaced, ai, beforeEdit }: Props) {
   const userId = useUserId();
   const form = useRef<NoteFormHandle>(null);
   const placeOf = (draft: Draft) => draftPlace(threadId, draft.id);
+  // What was left of a draft's edits, unless its note has them: the app can close between saving them and forgetting them.
+  const editsLeft = (draft: Draft) => {
+    const left = writingLeft<FormWriting>(appDatabase(), userId, placeOf(draft));
+    return left && (draft.status !== 'saved' || left.card !== null || draftChanged(left.draft, shownNote(appDatabase(), userId, draft)));
+  };
   // A draft left while it was being edited opens again.
-  const [editing, setEditing] = useState<Draft | null>(
-    () => drafts.find((draft) => draft.status !== 'saved' && writingLeft(appDatabase(), userId, placeOf(draft))) ?? null,
-  );
-  // The app can close between saving a draft and forgetting its edits.
+  const [editing, setEditing] = useState<Draft | null>(() => drafts.find(editsLeft) ?? null);
   useEffect(() => {
-    for (const draft of drafts) if (draft.status === 'saved') forgetWriting(appDatabase(), userId, placeOf(draft));
+    for (const draft of drafts) if (draft.status === 'saved' && !editsLeft(draft)) forgetWriting(appDatabase(), userId, placeOf(draft));
   }, [drafts]);
   const unsaved = toSave(drafts, replaced);
 

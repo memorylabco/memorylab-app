@@ -887,6 +887,12 @@ export function createStudyAgent(
     );
   }
 
+  /** Keeps the marks a thread lacks, so the model is told of them as it goes on. */
+  async function tellSaved(threadId: string) {
+    const untold = await savedUntold(await messagesOf(threadId));
+    if (untold.length) await addMessages(threadId, untold);
+  }
+
   const beforeConfig = (threadId: string) => ({ configurable: { thread_id: threadId, checkpoint_ns: BEFORE_MESSAGE } });
 
   async function keepBefore(threadId: string) {
@@ -912,8 +918,7 @@ export function createStudyAgent(
       requireThread(threadId);
       const controller = (abortController = new AbortController());
       await endCutOff(threadId);
-      const untold = await savedUntold(await messagesOf(threadId));
-      if (untold.length) await addMessages(threadId, untold);
+      await tellSaved(threadId);
       if (controller.signal.aborted) return '';
       if (options.canTakeBack) await keepBefore(threadId);
       const input = {
@@ -969,6 +974,8 @@ export function createStudyAgent(
       const left = await unanswered(threadId);
       if (!left?.canRetry || (options.at && options.at !== left.at) || controller.signal.aborted) return '';
       if (left.applied) await endCutOff(threadId);
+      await tellSaved(threadId);
+      if (controller.signal.aborted) return '';
       const result = await run(null, threadId, [], options, controller);
       return (await finish(threadId, result, options.onToken)) ?? '';
     },
@@ -986,6 +993,8 @@ export function createStudyAgent(
           return '';
         }
       } else await stateOf(threadId);
+      await tellSaved(threadId);
+      if (controller.signal.aborted) return '';
       // Should another page answer it meanwhile, LangGraph gives this answer only to a question of the same step.
       const resume = question?.id ? { [question.id]: value } : value;
       const result = await run(new Command({ resume }), threadId, [], options, controller);
