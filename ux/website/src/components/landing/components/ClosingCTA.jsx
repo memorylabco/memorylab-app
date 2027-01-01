@@ -3,6 +3,7 @@ import { Box, Typography, Container } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { LANDING_STYLES, getResponsiveTypography } from '../styles/landingStyles';
 import LoginContainer from './LoginContainer';
+import { START_FREE } from '../../../guestAccounts';
 
 const CTASection = styled(Box)(({ theme }) => ({
   backgroundColor: '#f5f5f5',
@@ -42,7 +43,7 @@ const ClosingCTA = () => (
   <CTASection>
     <CTAContent>
       <Heading>Learn deeper. Remember longer.</Heading>
-      <SubHeading>Start for free — no account needed.</SubHeading>
+      <SubHeading>{START_FREE}</SubHeading>
       <Box sx={{ maxWidth: '400px', margin: '0 auto' }}>
         <LoginContainer />
       </Box>
