@@ -1,5 +1,5 @@
 import { contentServer as serverFor, type ContentServer } from '@memorylab/storage/test/contentServer';
-import { DeviceEventEmitter, Platform } from 'react-native';
+import { DeviceEventEmitter, Dimensions, Platform } from 'react-native';
 
 // Jest runs on Node; the app's type-check doesn't include Node's types.
 const { createHash, getRandomValues, randomUUID } = require('node:crypto') as {
@@ -667,6 +667,33 @@ export const network = {
   relatedFails: false,
   // The content API's sync endpoints answer 503 until a test gives them a server.
   server: undefined as ContentServer | undefined,
+};
+
+// --- The app's own text size module ------------------------------------------
+
+/** What Android draws a size at. From Android 14 the larger the size the less it grows, and 100 points not at all. */
+export function androidGrown(size: number) {
+  const more = Dimensions.get('window').fontScale - 1;
+  return Number(Platform.Version) < 34 || more <= 0 ? size * (1 + more) : size * (1 + more * Math.max(0, 1 - size / 100));
+}
+
+const androidTextSize = {
+  grown: androidGrown,
+  sizeGrownTo(points: number) {
+    let [low, high] = [0, points * 2];
+    for (let i = 0; i < 60; i++) {
+      const middle = (low + high) / 2;
+      if (androidGrown(middle) < points) low = middle;
+      else high = middle;
+    }
+    return high;
+  },
+};
+
+export const fakeTextSize = {
+  get TextSize() {
+    return Platform.OS === 'android' ? androidTextSize : null;
+  },
 };
 
 // --- expo-network --------------------------------------------------------------
