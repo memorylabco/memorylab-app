@@ -609,6 +609,23 @@ describe('a question left without an answer', () => {
     expect(ai.sent[1]!.body.messages.at(-1)).toEqual({ role: 'user', content: expect.stringMatching(/too long.*replace.*tell the user/s) });
   });
 
+  it.each([
+    ['only drafts notes, as on the phone', { drafting: true }],
+    ['is offered no change of notes', { writes: false }],
+  ])('tells the model only to answer in fewer words where it %s', async (_, options) => {
+    const reader = createStudyAgent(context, options);
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ content: '' }));
+    reply(STREAM, streamReply({ content: 'Shorter.' }));
+
+    expect(await reader.sendMessage('Tell me all about tides', threadId)).toBe('Shorter.');
+
+    const { messages, tools } = ai.sent[1]!.body;
+    expect(tools!.map((tool) => tool.name)).not.toContain('update_note');
+    expect(messages.at(-1)!.content).toMatch(/fewer words/);
+    expect(messages.at(-1)!.content).not.toMatch(/update_note/);
+  });
+
   it('keeps nothing in the thread of the answer that was too long, or of what the model was told', async () => {
     const threadId = await startThread();
     reply(STREAM, streamReply({ content: '' }));
