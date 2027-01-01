@@ -1,5 +1,5 @@
 import { createStudyAgent, databaseStorage } from '@memorylab/agent';
-import { createDocument, getDocument, listedConnections, openDatabase, saveConnection, storePull, updateDocument, type Database } from '@memorylab/storage';
+import { createDocument, deleteDocument, getDocument, listedConnections, openDatabase, saveConnection, storePull, updateDocument, type Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
 import { router } from 'expo-router';
@@ -644,11 +644,11 @@ test('changes are reported after they are cancelled', async () => {
   expect(answer).toContain('Add #rest');
 });
 
-test('a report of changes leaves out a note’s text that Study AI didn’t write, but for the words beside a change', async () => {
+test('a report of changes holds only the words Study AI changes in a note it writes out again, and no text it takes out', async () => {
   const long = 'My secret diary entry. '.repeat(20);
   updateDocument(db, user.id, 'n-naps', { content: `${long}Short sleep helps.` });
   updateDocument(db, user.id, 'n-sleep', { content: 'My private text.' });
-  model(['update_note', { id: 'n-naps', content: `${long}Short sleep harms.` }], ['delete_note', { id: 'n-sleep' }]);
+  model(['update_note', { id: 'n-naps', content: `Cruel ${long}Short sleep harms.` }], ['delete_note', { id: 'n-sleep' }]);
   await openStudyAi();
   await send('Tidy up');
   await card('2 changes to review');
@@ -657,8 +657,48 @@ test('a report of changes leaves out a note’s text that Study AI didn’t writ
   await sendReport();
 
   const [{ answer }] = reported();
-  expect(answer).toContain('Short sleep harms.');
+  expect(answer).toMatch(/Cruel … harms/);
   expect(answer).toContain('Delete Sleep');
-  expect(answer).not.toMatch(/helps|private/);
-  expect(answer.match(/secret/g)!.length).toBeLessThan(4);
+  expect(answer).not.toMatch(/secret|helps|private/);
+});
+
+test.each([
+  ['added to a note', { add: { where: 'end', text: 'Harmful sentence.' } }],
+  ['put in the place of most of a note', { replace: [{ old: 'I sleep badly, and wake at four each night to write of it.', new: 'Harmful sentence.' }] }],
+])('a report of words %s holds them and none of the note’s own, before and after they are applied', async (_, change) => {
+  updateDocument(db, user.id, 'n-naps', { content: 'My address is 1 Hill Street. I sleep badly, and wake at four each night to write of it.' });
+  model(['update_note', { id: 'n-naps', ...change }]);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('1 change to review');
+
+  await openReport('Report changes');
+  await sendReport();
+  await press('Apply 1 change');
+  await card('1 change applied');
+  await openReport('Report changes');
+  await sendReport();
+
+  expect(doc('n-naps')!.content).toMatch(/^My address is 1 Hill Street\.[^]*Harmful sentence\.$/);
+  const answers = reported().map(({ answer }) => answer);
+  expect(answers).toHaveLength(2);
+  for (const answer of answers) {
+    expect(answer).toContain('Harmful sentence.');
+    expect(answer).not.toMatch(/Hill Street|badly/);
+  }
+});
+
+test('a move is reported as it was proposed, though one of its notes was deleted before it was applied', async () => {
+  model(move);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('1 change to review');
+  deleteDocument(db, user.id, 'n-naps');
+  await press('Apply 1 change');
+  expect((await card('1 change applied')).getByText('Move 1 note to Rest')).toBeVisible();
+
+  await openReport('Report changes');
+  await sendReport();
+
+  expect(reported().map(({ answer }) => answer)).toEqual(['Move 2 notes to Rest']);
 });
