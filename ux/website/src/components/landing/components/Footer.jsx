@@ -129,6 +129,9 @@ const Footer = () => {
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FooterSection>
                   <SectionTitle>Company</SectionTitle>
+                  <FooterLink href="/support">
+                    Support
+                  </FooterLink>
                   <FooterLink href="mailto:info@memorylab.co">
                     Contact Us
                   </FooterLink>

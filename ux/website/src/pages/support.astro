@@ -1,0 +1,35 @@
+---
+import DocsLayout from '../layouts/DocsLayout.astro';
+
+const HELP_REQUEST = `mailto:info@memorylab.co?subject=${encodeURIComponent('Help with Memory Lab')}`;
+---
+<DocsLayout
+  title="Support — memory lab"
+  description="How to get help with Memory Lab: the address to email, and what to include when you report a problem."
+  showSidebar={false}
+>
+  <article>
+    <h1>Get help with Memory Lab</h1>
+    <p>Email <a href={HELP_REQUEST}>info@memorylab.co</a> with a question, a problem or an idea, whether you use the phone app or the web app.</p>
+
+    <hr />
+
+    <h2>Reporting a problem</h2>
+    <p>These details help us find the cause:</p>
+    <ul>
+      <li><strong>Your phone:</strong> its model, and its version of iOS or Android. For the web app, tell us your computer and browser instead.</li>
+      <li><strong>What you did,</strong> step by step, just before the problem.</li>
+      <li><strong>What happened,</strong> and what you expected instead. Copy the words of any error message, or attach a screenshot.</li>
+    </ul>
+
+    <hr />
+
+    <h2>Other pages that may help</h2>
+    <ul>
+      <li><a href="/docs">Docs</a>: how to capture, organize and revise your notes</li>
+      <li><a href="/delete-account">Delete your account</a>: how to do it, and what is deleted and kept</li>
+      <li><a href="/privacy-policy">Privacy Policy</a>: how we store and protect your data</li>
+      <li><a href="/terms-of-use">Terms of Use</a>: the terms you agree to when you use Memory Lab</li>
+    </ul>
+  </article>
+</DocsLayout>
