@@ -14,7 +14,6 @@ export function createKeptWritingTable(db: Database) {
 export const newNotePlace = 'new-note';
 export const messagePlace = 'study-ai';
 export const notePlace = (noteId: string) => `note/${noteId}`;
-export const revisionPlace = (noteId: string, editing: 'flashcard' | 'cloze') => `revision/${noteId}/${editing}`;
 
 const draftPlaces = 'study-ai-draft/';
 export const draftPlace = (threadId: string, draftId: string) =>
