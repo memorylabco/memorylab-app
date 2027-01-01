@@ -126,7 +126,7 @@ function firebase(customToken: string, userId: string) {
   const secureToken = answering(({ url, body }) => {
     const sent = new URLSearchParams(body.toString());
     if (url.pathname === '/v1/token' && sent.get('grant_type') === 'refresh_token' && sent.get('refresh_token') === 'refresh') {
-      return json({ access_token: refreshed, refresh_token: 'refresh', expires_in: '3600' });
+      return json({ access_token: refreshed, refresh_token: 'refresh', expires_in: account.expiresIn });
     }
     return json({ error: { message: 'INVALID_REFRESH_TOKEN' } }, 400);
   });
@@ -264,7 +264,7 @@ export type Site = {
   setOffline: (offline: boolean) => void;
   /** Takes every connection and answers nothing on it, as Wi-Fi with no internet can, or moves to a network that answers. */
   setSilent: (silent: boolean) => void;
-  /** The signed-in user's account at Firebase, how long its next ID token lasts, and how long Firebase takes to answer. */
+  /** The signed-in user's account at Firebase, how many seconds its next ID tokens last, and how long Firebase takes to answer. */
   account: { disabled: boolean; expiresIn: string; answerAfterMs: number };
   /** How the web app's address answers a request for a page from now on. `cut short` stops part-way through the page. */
   answerPages: (how: 'served' | 'failing' | 'never' | 'cut short') => void;
