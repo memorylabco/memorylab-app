@@ -108,6 +108,9 @@ export async function operationPlan(
         payload.content = content;
         if (now?.content) before.content = now.content;
       }
+      // The title the user knows is then a rename too, and not the title left alone.
+      const renamedEarlier = note !== undefined && titleOf(note) !== (currentTitle ?? '');
+      if (renamedEarlier && (payload.title !== undefined || payload.content !== undefined)) payload.renamedEarlier = true;
       const { added, removed } = note ? tagsChanged(note, args) : { added: [], removed: [] };
       if (added.length) payload.addTags = added;
       if (removed.length) payload.removeTags = removed;

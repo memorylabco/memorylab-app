@@ -4,6 +4,7 @@ import { Command, END, GraphInterrupt, START, StateGraph, type Interrupt } from 
 
 import type { AiMessage } from './ai';
 import { CUT_SHORT, isCutShort } from './answerLimit';
+import { keepsTitle } from './changeLines';
 import type { AppliedBatch, AppliedTurn } from './changes';
 import { StorageCheckpointSaver } from './checkpointSaver';
 import { answersGiven, ask, outsideAnyRun } from './interrupts';
@@ -438,6 +439,8 @@ export function createStudyAgent(
         const reviewed = shown.get(call.id!);
         const edits = overrides[call.id!];
         const args = { ...(reviewed?.args ?? call.args), ...edits };
+        // The note can have been renamed since, which its old title would undo.
+        if (call.name === 'update_note' && reviewed && keepsTitle({ ...reviewed.plan.actions[0]?.payload, ...edits })) delete args.title;
         const outdated = reviewed && (await editedSince(context, reviewed.plan));
         if (outdated) throw new Error(outdated);
         const result: unknown = await tool.run.invoke({ id: call.id, name: call.name, args, type: 'tool_call' }, config);
