@@ -1,7 +1,5 @@
-import type { Message } from '@memorylab/agent';
-import { answerText } from '@memorylab/agent/answerText';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { PillButton } from '@/capture/parts';
@@ -14,59 +12,103 @@ import { fonts, useColors } from '@/theme';
 const LONGEST_WAIT = 30_000;
 const LONGEST_COMMENT = 2_000;
 
-type Answer = Extract<Message, { role: 'assistant' }>;
-
-/** An answer's words as it was given, with the notes it drafted. */
-export function reportedText({ content, drafts = [] }: Answer) {
-  const drafted = drafts.flatMap(({ title, content, flashcard, cloze }) => [
-    `**${title}**`,
-    content,
-    ...(flashcard ? [flashcard.front, flashcard.back, flashcard.hint] : [cloze.text]),
-  ]);
-  return [answerText(content), ...drafted].filter((part) => part.trim() !== '').join('\n\n');
-}
-
-/** What the person last said before the answer at a place in the history, with the question when it replied to one. */
-export function messageAnswered(history: Message[], at: number): string | undefined {
-  for (const message of history.slice(0, at).reverse()) {
-    if (message.role === 'user') return message.content;
-    if (message.role === 'clarification-result') return `${message.question} ${message.answer}`;
-  }
-  return undefined;
-}
-
-type Props = {
-  /** The answer's markdown, as the report holds it. */
-  answer: string;
-  /** What the person said that it answers. */
-  message: string | undefined;
-  /** Called as the report opens over the conversation. */
-  beforeOpen(): void;
+/** How the dialog speaks of each kind of AI text. The content API names the kind in the report's email. */
+const KINDS = {
+  answer: {
+    this: 'this answer',
+    about: 'an answer that is',
+    label: 'The answer',
+    message: { named: 'the message it answers', label: 'Your message' },
+    rest: 'No other note or message is sent.',
+  },
+  quizQuestion: {
+    this: 'this question',
+    about: 'a quiz question that is',
+    label: 'The question',
+    message: { named: 'your answer', label: 'Your answer' },
+    rest: 'The question can repeat some of your notes. No other part of them is sent.',
+  },
+  noteChanges: {
+    this: 'these changes',
+    about: 'changes that are',
+    label: 'The changes, as Study AI proposed them',
+    message: { named: 'the message that led to them', label: 'Your message' },
+    rest: 'The changes can repeat some of your notes. No other part of them is sent.',
+  },
+  rewrite: {
+    this: 'this rewrite',
+    about: 'a rewrite that is',
+    label: 'The rewrite',
+    message: { named: 'what you asked for', label: 'What you asked for' },
+    rest: 'The rewrite can repeat some of your note. No other part of it is sent.',
+  },
+  newTags: {
+    this: 'these tags',
+    about: 'tags that are',
+    label: 'The new tags',
+    message: undefined,
+    rest: 'No part of your note is sent.',
+  },
+  connectionReason: {
+    this: 'this reason',
+    about: 'a reason that is',
+    label: 'The reason',
+    message: undefined,
+    rest: 'The reason can repeat some of your notes. No other part of them is sent.',
+  },
 };
 
-/** Reports an answer to Memory Lab as offensive or harmful, once the person has seen what the report holds. */
-export function ReportAnswer({ answer, message, beforeOpen }: Props) {
-  const [open, setOpen] = useState(false);
+/** AI text to report, all of which the dialog shows before it is sent. */
+export type Reported = {
+  kind: keyof typeof KINDS;
+  /** The AI's text: markdown for an answer, and plain text for any other kind. */
+  text: string;
+  /** What the person wrote or chose to get it. */
+  message?: string;
+};
+
+type Props = {
+  /** Called only as the report opens, as the text can take long to put together. */
+  reported(): Reported;
+  /** Names the button for screen readers, as in "Report answer". */
+  name: string;
+  /** Called as the report opens over the screen. */
+  beforeOpen?(): void;
+  style?: StyleProp<ViewStyle>;
+};
+
+/** Reports AI text to Memory Lab as offensive or harmful, once the person has seen what the report holds. */
+export function Report({ reported, name, beforeOpen, style }: Props) {
+  // The text as it was when the report opened, as a quiz question can be marked meanwhile.
+  const [open, setOpen] = useState<Reported | null>(null);
   return (
     <>
-      <PillButton
-        label="Report"
-        accessibilityLabel="Report answer"
-        variant="plain"
+      <ReportButton
+        name={name}
         onPress={() => {
-          beforeOpen();
-          setOpen(true);
+          beforeOpen?.();
+          setOpen(reported());
         }}
-        style={styles.report}
+        style={style}
       />
-      {open && <ReportDialog answer={answer} message={message} onClose={() => setOpen(false)} />}
+      {open && <ReportDialog reported={open} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
+type ButtonProps = { label?: string; name?: string; onPress(): void; style?: StyleProp<ViewStyle> };
+
+/** The button alone, for text a sync can take off the screen while its report is open. */
+export function ReportButton({ label = 'Report', name, onPress, style }: ButtonProps) {
+  return <PillButton label={label} accessibilityLabel={name} variant="plain" onPress={onPress} style={[styles.report, style]} />;
+}
+
 type Sending = 'no' | 'sending' | 'sent' | 'tooMany' | 'failed';
 
-function ReportDialog({ answer, message, onClose }: Omit<Props, 'beforeOpen'> & { onClose(): void }) {
+export function ReportDialog({ reported, onClose }: { reported: Reported; onClose(): void }) {
+  const { kind, text, message } = reported;
+  const said = KINDS[kind];
+  const held = [said.this, ...(message !== undefined && said.message ? [said.message.named] : [])].join(', ');
   const colors = useColors();
   const { authorizedFetch } = useAuth();
   const [comment, setComment] = useState('');
@@ -79,7 +121,7 @@ function ReportDialog({ answer, message, onClose }: Omit<Props, 'beforeOpen'> & 
   const send = async () => {
     setSending('sending');
     const words = comment.trim();
-    const report = { answer, message, ...(words ? { comment: words } : {}) };
+    const report = { kind, answer: text, message, ...(words ? { comment: words } : {}) };
     const { status } = await answered((signal) =>
       authorizedFetch('/ai/report', {
         method: 'POST',
@@ -111,11 +153,11 @@ function ReportDialog({ answer, message, onClose }: Omit<Props, 'beforeOpen'> & 
           ) : (
             <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
               <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-                Report this answer
+                Report {said.this}
               </Text>
               <Text style={[styles.text, { color: colors.body }]}>
-                Tell Memory Lab about an answer that is offensive or harmful. The report holds this answer, the message it answers and
-                anything you write here, with the time and your account. No other note or message is sent.
+                Tell Memory Lab about {said.about} offensive or harmful. The report holds {held} and anything you write here, with the
+                time and your account. {said.rest}
               </Text>
               <View style={styles.part}>
                 <Text style={[styles.label, { color: colors.secondary }]}>What’s wrong with it? (optional)</Text>
@@ -130,15 +172,19 @@ function ReportDialog({ answer, message, onClose }: Omit<Props, 'beforeOpen'> & 
                   style={[styles.field, { color: colors.ink, backgroundColor: colors.background, borderColor: colors.border }]}
                 />
               </View>
-              {message !== undefined && (
+              {message !== undefined && said.message && (
                 <View style={styles.part}>
-                  <Text style={[styles.label, { color: colors.secondary }]}>Your message</Text>
+                  <Text style={[styles.label, { color: colors.secondary }]}>{said.message.label}</Text>
                   <Text style={[styles.text, { color: colors.ink }]}>{message}</Text>
                 </View>
               )}
               <View style={styles.part}>
-                <Text style={[styles.label, { color: colors.secondary }]}>The answer</Text>
-                <Markdown answer text={answer} style={[styles.text, { color: colors.ink }]} />
+                <Text style={[styles.label, { color: colors.secondary }]}>{said.label}</Text>
+                {kind === 'answer' ? (
+                  <Markdown answer text={text} style={[styles.text, { color: colors.ink }]} />
+                ) : (
+                  <Text style={[styles.text, { color: colors.ink }]}>{text}</Text>
+                )}
               </View>
             </ScrollView>
           )}

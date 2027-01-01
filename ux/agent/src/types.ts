@@ -108,6 +108,8 @@ export type Message =
       role: 'operation-result';
       content: string;
       plan: OperationPlan;
+      /** The change as it was proposed, when the user edited it before approving it. */
+      proposed?: OperationPlan;
       approved: boolean;
       index: number;
       total: number;

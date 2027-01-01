@@ -25,6 +25,7 @@ import { largestScale, Text } from '@/components/Text';
 import { QuizLeft } from '@/quiz/QuizLeft';
 import { QuizResult } from '@/quiz/QuizResult';
 import { quizOn } from '@/quiz/quizOn';
+import { Report } from '@/report/Report';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId } from '@/storage/useContent';
 import { Markdown } from '@/markdown/Markdown';
@@ -39,7 +40,7 @@ import { Explained } from './Explained';
 import { replacedDrafts } from './draftNotes';
 import { messagePlaceOver, useOpenDocument } from './openDocument';
 import { Question } from './Question';
-import { messageAnswered, ReportAnswer, reportedText } from './ReportAnswer';
+import { messageBefore, reportedAnswer } from './reported';
 import { Sources } from './Sources';
 import { ThreadList } from './ThreadList';
 import { stopKey, useStudyAi, type StudyAi } from './useStudyAi';
@@ -237,7 +238,15 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
                 />
               )}
               {ai.stop?.type === 'operation-review' && (
-                <ProposedChanges key={stopKey(ai.stop)} threadId={ai.threadId!} review={ai.stop} disabled={!canSend} onAnswer={ai.decide} />
+                <ProposedChanges
+                  key={stopKey(ai.stop)}
+                  threadId={ai.threadId!}
+                  review={ai.stop}
+                  disabled={!canSend}
+                  message={messageBefore(ai.history, ai.history.length)}
+                  beforeReport={dictation.stop}
+                  onAnswer={ai.decide}
+                />
               )}
               {question && (
                 <Question
@@ -424,7 +433,14 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
         if ('results' in turn) {
           const batch = turn.results.find((result) => result.batch)?.batch;
           return [
-            <ReviewedChanges key={index} results={turn.results} undo={ai.undoState(batch)} onUndo={() => void (batch && ai.undo(batch))} />,
+            <ReviewedChanges
+              key={index}
+              results={turn.results}
+              undo={ai.undoState(batch)}
+              message={messageBefore(ai.history, index)}
+              beforeReport={beforeEdit}
+              onUndo={() => void (batch && ai.undo(batch))}
+            />,
             kept,
           ];
         }
@@ -433,7 +449,13 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
         if (message.role !== 'assistant') return [<Said key={index} message={message} />, kept];
         const { drafts } = message;
         const text = answerText(message.content);
-        const report = <ReportAnswer answer={reportedText(message)} message={messageAnswered(ai.history, index)} beforeOpen={beforeEdit} />;
+        const report = (
+          <Report
+            reported={() => ({ kind: 'answer', text: reportedAnswer(message), message: messageBefore(ai.history, index) })}
+            name="Report answer"
+            beforeOpen={beforeEdit}
+          />
+        );
         return (
           <View key={index} style={styles.answer}>
             <Said message={message} />

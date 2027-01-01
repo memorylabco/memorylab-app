@@ -358,16 +358,20 @@ export function createStudyAgent(
       }
       const approved = (decision.approvedActions?.length ?? 0) > 0;
       let finalPlan: OperationPlan = plan;
+      let editedByUser = false;
       if (!approved) {
         declined.push(call.id);
       } else if (type === 'create_note') {
         const edited = decision.approvedActions[0]?.payload;
         if (edited) {
-          overrides[call.id] = { ...editsTo(plan, edited), ...(edited.tags !== undefined ? { tags: edited.tags } : {}) };
+          const edits = editsTo(plan, edited);
+          editedByUser = Object.keys(edits).length > 0;
+          overrides[call.id] = { ...edits, ...(edited.tags !== undefined ? { tags: edited.tags } : {}) };
           finalPlan = { ...plan, actions: [{ ...plan.actions[0]!, ...decision.approvedActions[0] }] };
         }
       } else if (type === 'update_note') {
         const edited = editsTo(plan, decision.approvedActions[0]?.payload ?? {});
+        editedByUser = Object.keys(edited).length > 0;
         const [action] = plan.actions;
         const made = follow({ ...action!, payload: { ...action!.payload, ...edited } }, true);
         overrides[call.id] = made.payload!.title !== undefined && keepsTitle(made.payload!) ? { ...edited, title: null } : edited;
@@ -376,7 +380,9 @@ export function createStudyAgent(
       results.push(
         new HumanMessage({
           content: '',
-          additional_kwargs: { operationResult: { plan: finalPlan, approved, index, total: writes.length, call: call.id } },
+          additional_kwargs: {
+            operationResult: { plan: finalPlan, ...(editedByUser ? { proposed: plan } : {}), approved, index, total: writes.length, call: call.id },
+          },
         }),
       );
     }
@@ -1179,6 +1185,7 @@ function history(messages: BaseMessage[]): Message[] {
       const operation = kwargs.operationResult as
         | {
             plan: OperationPlan;
+            proposed?: OperationPlan;
             approved: boolean;
             index?: number;
             total?: number;
@@ -1192,6 +1199,7 @@ function history(messages: BaseMessage[]): Message[] {
           role: 'operation-result',
           content: '',
           plan: operation.plan,
+          ...(operation.proposed ? { proposed: operation.proposed } : {}),
           approved: operation.approved,
           index: operation.index ?? 0,
           total: operation.total ?? 1,

@@ -13,6 +13,7 @@ import { TextField } from '@/components/TextField';
 import { useAndroidBack } from '@/components/useAndroidBack';
 import type { NoteEditorHandle } from '@/editor/NoteEditor';
 import type { RewriteEditorState } from '@/editor/noteBridges';
+import { Report } from '@/report/Report';
 import { fonts, useColors } from '@/theme';
 import { PillButton } from './parts';
 import { useConnectivity } from './useConnectivity';
@@ -62,7 +63,7 @@ type Reply =
 const shapeOf = (request: Request | null) => (request?.label === MAKE_A_LIST ? 'list' : 'text');
 
 /** Asks the AI to rewrite the selected text, and shows the rewrite before it is used. */
-export function AskAiPanel({ ask, editor, note }: { ask: AskAi; editor: Editor; note: NoteText }) {
+export function AskAiPanel({ ask, editor, note, beforeReport }: { ask: AskAi; editor: Editor; note: NoteText; beforeReport(): void }) {
   const colors = useColors();
   const auth = useAuth();
   const { online } = ask;
@@ -138,7 +139,15 @@ export function AskAiPanel({ ask, editor, note }: { ask: AskAi; editor: Editor; 
         )}
         {answer && (
           <View accessibilityLiveRegion="polite" style={[styles.preview, { backgroundColor: colors.accentTint }]}>
-            <Text style={[styles.label, { color: colors.onAccentTint }]}>Suggested rewrite</Text>
+            <View style={styles.previewTop}>
+              <Text style={[styles.label, { color: colors.onAccentTint }]}>Suggested rewrite</Text>
+              <Report
+                reported={() => ({ kind: 'rewrite', text: answer.text, message: request?.label ?? request?.text })}
+                name="Report rewrite"
+                beforeOpen={beforeReport}
+                style={styles.report}
+              />
+            </View>
             {shapeOf(request) === 'list' ? (
               listItems(answer.text).map((item, at) => (
                 <View key={at} style={styles.item}>
@@ -258,7 +267,18 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 14,
   },
+  previewTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  report: {
+    marginVertical: -10,
+    marginRight: -14,
+  },
   label: {
+    flexShrink: 1,
     fontFamily: fonts.bodySemiBold,
     fontSize: 12,
   },

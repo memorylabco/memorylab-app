@@ -8,6 +8,7 @@ import { CloseIcon, TrashIcon } from '@/components/icons';
 import { connectionSentence } from '@memorylab/core';
 import { listedConnections, removeConnection, type Database, type ListedConnection } from '@memorylab/storage';
 import { Text } from '@/components/Text';
+import { ReportButton, ReportDialog } from '@/report/Report';
 import { useContent, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 
@@ -22,6 +23,7 @@ export function NoteConnections({ noteId, title }: Props) {
   const write = useWrite();
   const connections = useContent(useCallback((db: Database, userId: string) => listedConnections(db, userId, noteId), [noteId]));
   const [removing, setRemoving] = useState<ListedConnection | null>(null);
+  const [reporting, setReporting] = useState<string | null>(null);
 
   return (
     <View accessibilityLabel="Connections" style={[styles.section, { borderColor: colors.border }]}>
@@ -35,19 +37,24 @@ export function NoteConnections({ noteId, title }: Props) {
         const madeBy = connection.madeBy === 'person' ? 'Connected by you' : 'Connected by AI';
         return (
           <View key={connection.id} style={[styles.row, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={[connection.title, sentence, connection.reason ?? '', madeBy].filter(Boolean).map(stop).join(' ')}
-              onPress={() => router.push({ pathname: '/note/[id]', params: { id: connection.noteId } })}
-              style={styles.text}
-            >
-              <Text numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
-                {connection.title}
-              </Text>
-              <Text style={[styles.sentence, { color: colors.onChip }]}>{sentence}</Text>
-              {connection.reason && <Text style={[styles.reason, { color: colors.secondary }]}>{connection.reason}</Text>}
-              <Text style={[styles.madeBy, { color: colors.secondary }]}>{madeBy}</Text>
-            </Pressable>
+            <View style={styles.main}>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={[connection.title, sentence, connection.reason ?? '', madeBy].filter(Boolean).map(stop).join(' ')}
+                onPress={() => router.push({ pathname: '/note/[id]', params: { id: connection.noteId } })}
+                style={styles.text}
+              >
+                <Text numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
+                  {connection.title}
+                </Text>
+                <Text style={[styles.sentence, { color: colors.onChip }]}>{sentence}</Text>
+                {connection.reason && <Text style={[styles.reason, { color: colors.secondary }]}>{connection.reason}</Text>}
+                <Text style={[styles.madeBy, { color: colors.secondary }]}>{madeBy}</Text>
+              </Pressable>
+              {connection.reason && (
+                <ReportButton name={`Report reason for ${connection.title}`} onPress={() => setReporting(connection.reason)} style={styles.report} />
+              )}
+            </View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Remove connection to ${connection.title}`}
@@ -68,6 +75,7 @@ export function NoteConnections({ noteId, title }: Props) {
         style={styles.connect}
       />
 
+      {reporting && <ReportDialog reported={{ kind: 'connectionReason', text: reporting }} onClose={() => setReporting(null)} />}
       {removing && (
         <ConfirmDialog
           icon={<TrashIcon color={colors.danger} size={24} />}
@@ -107,8 +115,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 14,
   },
-  text: {
+  main: {
     flex: 1,
+  },
+  report: {
+    marginTop: -10,
+    paddingHorizontal: 14,
+  },
+  text: {
     gap: 3,
     paddingVertical: 12,
     paddingLeft: 14,
