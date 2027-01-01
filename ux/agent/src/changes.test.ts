@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { schedulingSettings } from '@memorylab/core';
-import { editNote, saveRating, syncContent, updateDocument, type Database } from '@memorylab/storage';
+import { deleteDocument, editNote, noteConnections, saveConnection, saveRating, syncContent, updateDocument, type Database } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest, type ContentServer } from '@memorylab/storage/test/contentServer';
 import { and, eq, sql } from 'drizzle-orm';
@@ -336,5 +336,115 @@ describe('Undo', () => {
     await expect(undo(batch!)).rejects.toThrow();
 
     expect(stored(a)).toMatchObject({ title: 'Sleep stages' });
+  });
+});
+
+describe('a deleted note’s connections', () => {
+  const words = {
+    relation: 'causes',
+    reason: 'Dreams come mostly in REM.',
+    fromQuestion: 'Which stage brings most dreams?',
+    toQuestion: 'What does REM bring?',
+  } as const;
+
+  // As the content API does once a note's deletion arrives: it leaves updatedAt as it was.
+  function disconnectOnServer(server: ContentServer, ...ids: string[]) {
+    for (const id of ids) server.save({ id, _deleted: true });
+  }
+
+  /** A note connected by the person and by the AI, and one connection removed, all on the server. */
+  async function connectedNote() {
+    const server = contentServer(userId!);
+    const [sleep, dreams, naps, rest] = ['Sleep', 'Dreams', 'Naps', 'Rest'].map((title) => seedNote({ title }));
+    const made = [
+      saveConnection(db, userId!, { ...words, fromNoteId: sleep!, toNoteId: dreams! }),
+      saveConnection(db, userId!, { fromNoteId: naps!, toNoteId: sleep!, relation: 'partOf', reason: 'A nap is short.', madeBy: 'ai', model: 'gpt-5-mini', confidence: 0.95 }),
+      saveConnection(db, userId!, { fromNoteId: sleep!, toNoteId: rest!, state: 'removed' }),
+    ];
+    await sync(server);
+    return { server, sleep: sleep!, dreams: dreams!, made, ids: made.map((each) => each.id) };
+  }
+
+  async function deleteNote(id: string) {
+    const threadId = await startThread();
+    return (await apply(threadId, await propose(threadId, ['delete_note', { id }])))!;
+  }
+
+  const asMade = ({ updatedAt: _, ...rest }: Record<string, unknown>) => expect.objectContaining(rest);
+
+  it('come back with it on Undo, on this device and on a server that had deleted them', async () => {
+    const { server, sleep, made, ids } = await connectedNote();
+    const batch = await deleteNote(sleep);
+    await sync(server);
+    disconnectOnServer(server, ...ids);
+    await sync(server);
+
+    expect(await undo(batch)).toEqual({ kept: 0 });
+    await sync(server);
+
+    expect(server.get(sleep)).toMatchObject({ _deleted: false });
+    expect(ids.map((id) => server.get(id))).toEqual(made.map(asMade));
+    await sync(server);
+    expect(ids.map(stored)).toEqual(made.map(asMade));
+  });
+
+  it('come back when the server deletes them before this device hears of it', async () => {
+    const { server, sleep, made, ids } = await connectedNote();
+    const batch = await deleteNote(sleep);
+    await sync(server);
+    disconnectOnServer(server, ...ids);
+
+    await undo(batch);
+    await sync(server);
+
+    expect(ids.map((id) => server.get(id))).toEqual(made.map(asMade));
+    expect(ids.map(stored)).toEqual(made.map(asMade));
+  });
+
+  it('are deleted with it without Undo', async () => {
+    const { server, sleep, dreams, ids } = await connectedNote();
+
+    await deleteNote(sleep);
+    await sync(server);
+
+    expect(noteConnections(db, userId!, dreams)).toEqual([]);
+    expect(ids.map((id) => server.get(id)?._deleted)).toEqual([true, true, true]);
+  });
+
+  it('stay deleted on Undo while the note at the other end is deleted, and come back with that one', async () => {
+    const { server, sleep, dreams, ids } = await connectedNote();
+    const first = await deleteNote(sleep);
+    const second = await deleteNote(dreams);
+
+    await undo(first);
+    expect(noteConnections(db, userId!, sleep).map((each) => each.id).sort()).toEqual([ids[1], ids[2]].sort());
+
+    await undo(second);
+    await sync(server);
+    expect(server.get(ids[0]!)).toMatchObject({ ...words, _deleted: false });
+  });
+
+  it('come back when both of a connection’s notes were deleted in one turn', async () => {
+    const { server, sleep, dreams, ids } = await connectedNote();
+    const threadId = await startThread();
+    const batch = await apply(threadId, await propose(threadId, ['delete_note', { id: sleep }], ['delete_note', { id: dreams }]));
+    await sync(server);
+    disconnectOnServer(server, ...ids);
+    await sync(server);
+
+    await undo(batch!);
+
+    expect(noteConnections(db, userId!, dreams)).toEqual([expect.objectContaining({ id: ids[0], ...words })]);
+  });
+
+  it('are left alone by Undo of another change to it', async () => {
+    const { sleep, dreams, ids } = await connectedNote();
+    const threadId = await startThread();
+    const batch = await apply(threadId, await propose(threadId, ['update_note', { id: sleep, title: 'Sleep stages' }]));
+    deleteDocument(db, userId!, ids[0]!);
+
+    await undo(batch!);
+
+    expect(noteConnections(db, userId!, dreams)).toEqual([]);
   });
 });
