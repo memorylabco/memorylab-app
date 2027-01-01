@@ -1,5 +1,5 @@
 import { createDocument, type Database } from '@memorylab/storage';
-import { Dimensions, StyleSheet } from 'react-native';
+import { Dimensions, Platform, StyleSheet } from 'react-native';
 import { content } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
@@ -142,6 +142,42 @@ test('at iOS’s largest text size, a formula grows as much as the words around 
 
   const grown = Math.min(largest, screen.getByText(/^What is/).props.maxFontSizeMultiplier || Infinity);
   expect(formulaWidth() / width).toBeCloseTo(grown);
+});
+
+// Android 14 and later grow a tall line by less than the letters in it, and by nothing at worst.
+test('on Android with larger text, a line keeps the room its formula needs, and its marker is as tall', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  jest.spyOn(Platform, 'Version', 'get').mockReturnValue(36 as never);
+  const lineHeight = (text: string | RegExp) => StyleSheet.flatten(screen.getByText(text).props.style).lineHeight;
+  setTextSize(1);
+  await showNote('- Half is $\\frac{1}{2}$ here.');
+  const atDefault = lineHeight(/^Half is/)!;
+  await cleanup();
+
+  setTextSize(2);
+  await renderRouter('./src/app', { initialUrl: '/revision?note=n1' });
+  await reveal();
+
+  expect(lineHeight(/^Half is/)).toBeGreaterThanOrEqual(2 * atDefault);
+  expect(lineHeight('•')).toBe(lineHeight(/^Half is/));
+});
+
+test.each([
+  ['on Android with larger text', 'android', 2],
+  ['on iOS', 'ios', 1],
+] as const)('%s, a list’s marker is as tall as its first line once a wide formula has left that line', async (_, os, fontScale) => {
+  jest.replaceProperty(Platform, 'OS', os);
+  if (os === 'android') jest.spyOn(Platform, 'Version', 'get').mockReturnValue(36 as never);
+  const lineHeight = (text: string | RegExp) => StyleSheet.flatten(screen.getByText(text).props.style).lineHeight;
+  const wide = Array.from({ length: 12 }, (_, i) => `\\frac{x_{${i}}}{2}`).join(' + ');
+  setTextSize(fontScale);
+  await showNote(`- The sum $${wide}$ grows.`);
+  expect(lineHeight('•')).toBe(lineHeight(/^The sum/));
+
+  await fireEvent(screen.getByText(/^The sum/), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 25 } } });
+
+  expect(scrollsSideways(screen.getByRole('img', { name: wide }))).toBe(true);
+  expect(lineHeight('•')).toBe(lineHeight(/^The sum/));
 });
 
 test('a cloze keeps its blanks in a list, a table and formatting, and shows a formula as an answer', async () => {

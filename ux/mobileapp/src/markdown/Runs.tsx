@@ -21,10 +21,34 @@ function sizesIn(style: StyleProp<TextStyle>) {
   return { fontSize, lineHeight };
 }
 
-/** The style for a list item's marker that puts it beside the item's first line. */
-export function besideLine(runs: Run[], style: StyleProp<TextStyle>): TextStyle {
-  const alone = runs.findIndex((run) => 'tex' in run && run.display);
-  return { lineHeight: tallest(alone === -1 ? runs : runs.slice(0, alone), sizesIn(style)) };
+const holdsFormula = (runs: Run[]) => runs.some((run) => 'tex' in run);
+
+/** The runs as they are drawn: each line of text, and each formula on a line of its own or too wide for the text's. */
+function linesOf(runs: Run[], fontSize: number, width: number): (Run[] | FormulaRun)[] {
+  const isAlone = (run: Run): run is FormulaRun => {
+    if (!('tex' in run)) return false;
+    const drawing = drawingOf(run);
+    return drawing !== undefined && (run.display || sizeOf(drawing, fontSize).width > width);
+  };
+  const lines: (Run[] | FormulaRun)[] = [];
+  for (const run of runs) {
+    const last = lines.at(-1);
+    if (isAlone(run)) lines.push(run);
+    else if (Array.isArray(last)) last.push(run);
+    else lines.push([run]);
+  }
+  return lines;
+}
+
+/**
+ * The line height that puts a list item's marker beside the first line of the item's text, as wide as `Runs` last said
+ * it is, if that isn't the text's own.
+ */
+export function useBesideLine(runs: Run[], style: StyleProp<TextStyle>, width: number): number | undefined {
+  const sizes = sizesIn(style);
+  const scale = useTextScale({ fontSize: sizes.fontSize });
+  const [first] = linesOf(runs, sizes.fontSize * scale, width);
+  return Array.isArray(first) && holdsFormula(first) ? tallest(first, sizes) : undefined;
 }
 
 // iOS takes a line's height from its first character, and a view in text has none to give.
@@ -35,8 +59,15 @@ const startsLine = (runs: Run[], at: number) => {
   return !('text' in runs[at]) && (!before || ('text' in before && before.text.endsWith('\n')));
 };
 
+type Props = {
+  runs: Run[];
+  style?: StyleProp<TextStyle>;
+  /** Called with the width of text that holds a formula, once it is known. */
+  onWidth?(width: number): void;
+};
+
 /** Text with its formatting. A formula on a line of its own, or too wide for this one, splits it. */
-export function Runs({ runs, style }: { runs: Run[]; style?: StyleProp<TextStyle> }) {
+export function Runs({ runs, style, onWidth }: Props) {
   const colors = useColors();
   const [width, setWidth] = useState(Infinity);
   const { fontSize, lineHeight } = sizesIn(style);
@@ -44,18 +75,11 @@ export function Runs({ runs, style }: { runs: Run[]; style?: StyleProp<TextStyle
   const { color = colors.ink } = StyleSheet.flatten(style) ?? {};
   const scaled = fontSize * scale;
 
-  const isAlone = (run: Run): run is FormulaRun => {
-    if (!('tex' in run)) return false;
-    const drawing = drawingOf(run);
-    return drawing !== undefined && (run.display || sizeOf(drawing, scaled).width > width);
+  const lines = linesOf(runs, scaled, width);
+  const measured = (next: number) => {
+    setWidth(next);
+    onWidth?.(next);
   };
-  const lines: (Run[] | FormulaRun)[] = [];
-  for (const run of runs) {
-    const last = lines.at(-1);
-    if (isAlone(run)) lines.push(run);
-    else if (Array.isArray(last)) last.push(run);
-    else lines.push([run]);
-  }
 
   const mark = (run: Run): TextStyle[] => [
     ...(run.bold ? [styles.bold] : []),
@@ -92,14 +116,15 @@ export function Runs({ runs, style }: { runs: Run[]; style?: StyleProp<TextStyle
   };
 
   const line = (inLine: Run[], key: number) => {
-    const hasFormula = inLine.some((run) => 'tex' in run);
+    const hasFormula = holdsFormula(inLine);
     const height = tallest(inLine, { fontSize, lineHeight });
     return (
       <Text
         key={key}
         accessibilityLabel={hasFormula ? inLine.map(spoken).join('') : undefined}
-        onLayout={hasFormula ? ({ nativeEvent }) => setWidth(nativeEvent.layout.width) : undefined}
-        style={[style, hasFormula && { lineHeight: height }]}
+        onLayout={hasFormula ? ({ nativeEvent }) => measured(nativeEvent.layout.width) : undefined}
+        lineHeight={hasFormula ? height : undefined}
+        style={style}
       >
         {inLine.flatMap((run, i) => [startsLine(inLine, i) ? NO_WIDTH : null, drawn(run, i, height)])}
       </Text>
