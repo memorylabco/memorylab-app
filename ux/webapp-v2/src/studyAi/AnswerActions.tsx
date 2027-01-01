@@ -1,4 +1,5 @@
 import type { Message, ReadSource } from '@memorylab/agent';
+import { withoutWebLinks } from '@memorylab/agent/answerText';
 import { FIRST_SOURCES, readNotice } from '@memorylab/agent/sources';
 import { deckColor, type ContentDocument } from '@memorylab/core';
 import { formulasForNote } from '@memorylab/core/formulas';
@@ -16,7 +17,7 @@ import { useQuery } from '../storage/StorageProvider';
 import { suggestForCapture } from '../suggestions/captureSuggest';
 import { useUnsavedText } from '../update/typedText';
 import { ReviewedChanges } from './ChangesCard';
-import { Reply, withoutWebLinks } from './Reply';
+import { Reply } from './Reply';
 import type { StudyAi } from './useStudyAi';
 
 type AnswerMessage = Extract<Message, { role: 'assistant' }>;
