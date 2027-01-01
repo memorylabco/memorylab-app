@@ -62,6 +62,13 @@ git -C "$origin" merge -q --no-ff -m 'merge the pull request' branch
 expect "every commit of a pull request, and none of main's" 'ux/agent/third.ts ux/storage/fourth.ts' "$(checkout 2)" pull_request
 expect 'a pull request whose base was not checked out' fails "$(checkout 1)" pull_request
 
+base=$(git -C "$origin" rev-parse HEAD)
+commit ux/webapp-v2/src/café.ts
+commit 'ux/website/a "quoted" name.ts'
+commit 'ux/website/tab	and \.ts'
+expect 'names git would put in quotes, as they are' \
+  'ux/webapp-v2/src/café.ts ux/website/a "quoted" name.ts ux/website/tab	and \.ts' "$(checkout 2)" merge_group "$base"
+
 expect 'nothing for a push' '' "$(checkout 2)" push
 
 if [ "$failures" -gt 0 ]; then
