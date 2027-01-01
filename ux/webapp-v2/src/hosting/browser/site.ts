@@ -101,12 +101,23 @@ function firebase(customToken: string, userId: string) {
       'signature',
     ].join('.');
   const [first, refreshed] = [idToken(1), idToken(2)];
+  const account = { disabled: false, expiresIn: '3600', answerAfterMs: 0, stallNext: false };
+  const answering =
+    (answer: Host): Host =>
+    async (request) => {
+      if (request.method === 'OPTIONS') return { status: 204, headers: cors };
+      await new Promise((resolve) => setTimeout(resolve, account.answerAfterMs));
+      if (account.stallNext) {
+        account.stallNext = false;
+        return { ...json({}), body: '{', unfinished: true };
+      }
+      return account.disabled ? json({ error: { message: 'USER_DISABLED' } }, 400) : answer(request);
+    };
 
-  const identityToolkit: Host = ({ method, url, body }) => {
-    if (method === 'OPTIONS') return { status: 204, headers: cors };
+  const identityToolkit = answering(({ url, body }) => {
     const sent = JSON.parse(body.toString() || '{}');
     if (url.pathname === '/v1/accounts:signInWithCustomToken' && sent.token === customToken) {
-      return json({ idToken: first, refreshToken: 'refresh', expiresIn: '3600', isNewUser: false });
+      return json({ idToken: first, refreshToken: 'refresh', expiresIn: account.expiresIn, isNewUser: false });
     }
     if (url.pathname === '/v1/accounts:signInWithEmailLink' && sent.email === email && sent.oobCode === emailCode) {
       return json({ idToken: first, refreshToken: 'refresh', expiresIn: '3600', localId: userId, email, isNewUser: false });
@@ -115,16 +126,15 @@ function firebase(customToken: string, userId: string) {
       return json({ users: [{ localId: userId, email, emailVerified: true, createdAt: '1000', lastLoginAt: '1000' }] });
     }
     return json({ error: { message: 'INVALID_CUSTOM_TOKEN' } }, 400);
-  };
-  const secureToken: Host = ({ method, url, body }) => {
-    if (method === 'OPTIONS') return { status: 204, headers: cors };
+  });
+  const secureToken = answering(({ url, body }) => {
     const sent = new URLSearchParams(body.toString());
     if (url.pathname === '/v1/token' && sent.get('grant_type') === 'refresh_token' && sent.get('refresh_token') === 'refresh') {
-      return json({ access_token: refreshed, refresh_token: 'refresh', expires_in: '3600' });
+      return json({ access_token: refreshed, refresh_token: 'refresh', expires_in: account.expiresIn });
     }
     return json({ error: { message: 'INVALID_REFRESH_TOKEN' } }, 400);
-  };
-  return { identityToolkit, secureToken, email, first, refreshed };
+  });
+  return { identityToolkit, secureToken, account, email, first, refreshed };
 }
 
 export const connectorPage = '/api/oauth/sign-in/AAAAAAAA_AAAAAAA-AAAAA';
@@ -133,12 +143,16 @@ export const connectorPage = '/api/oauth/sign-in/AAAAAAAA_AAAAAAA-AAAAA';
  * The content API: Google's sign-in hands back a custom token, the connector's sign-in page is a page of its own, and
  * sync goes to the test's content API.
  */
-function contentApi(api: ContentApi, customToken: string): Host {
+function contentApi(api: ContentApi, customToken: string, registered: string[]): Host {
   return async ({ method, url, headers, body }) => {
     if (url.pathname === '/api/google/authenticate/start') {
       return { status: 302, headers: { Location: `${url.searchParams.get('state')}#customToken=${customToken}` } };
     }
-    if (url.pathname === '/api/authenticate') return method === 'OPTIONS' ? { status: 204, headers: cors } : json({});
+    if (url.pathname === '/api/authenticate') {
+      if (method === 'OPTIONS') return { status: 204, headers: cors };
+      registered.push(JSON.parse(body.toString()).firebaseToken);
+      return json({});
+    }
     if (url.pathname === connectorPage) {
       return { status: 200, headers: { 'Content-Type': 'text/html' }, body: '<!doctype html><h1>Connect to Memory Lab</h1>' };
     }
@@ -153,32 +167,6 @@ function contentApi(api: ContentApi, customToken: string): Host {
   };
 }
 
-// Firebase readies its sign-in popup as the page opens in Safari and on phones: Google's script opens an iframe on the
-// auth domain, and the page waits for it.
-const gapi = `
-  window.gapi = {
-    load: (module, { callback }) => callback(),
-    iframes: {
-      CROSS_ORIGIN_IFRAMES_FILTER: () => true,
-      getContext: () => ({
-        open(options, ready) {
-          const frame = document.createElement('iframe');
-          frame.src = options.url;
-          options.where.appendChild(frame);
-          return ready({ restyle: async () => {}, ping: async () => {}, register: () => {} });
-        },
-      }),
-    },
-  };
-  window[new URL(document.currentScript.src).searchParams.get('onload')]();
-`;
-
-const googleScript: Host = ({ url }) =>
-  url.pathname === '/js/api.js' ? { status: 200, headers: { 'Content-Type': 'text/javascript' }, body: gapi } : { status: 404 };
-
-const authDomain: Host = ({ url }) =>
-  url.pathname === '/__/auth/iframe' ? { status: 200, headers: { 'Content-Type': 'text/html' }, body: '<!doctype html>' } : { status: 404 };
-
 /**
  * Every HTTPS address the browser asks for, answered on this machine. The browser reaches them through a proxy that
  * sends each to one local server, so the page and its workers alike stay off the network.
@@ -186,7 +174,9 @@ const authDomain: Host = ({ url }) =>
 async function fakeInternet(hosts: Record<string, Host>, certificate: { key: string; cert: string }, unexpected: string[]) {
   let closing = false;
   let down = false;
+  let silent = false;
   const https = createHttpsServer(certificate, async (req, res) => {
+    if (silent) return;
     const chunks: Buffer[] = [];
     try {
       for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -244,6 +234,10 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
       down = next;
       if (down) for (const end of tunnels) end();
     },
+    setSilent(next: boolean) {
+      silent = next;
+      for (const end of tunnels) end();
+    },
     close: () => {
       closing = true;
       for (const end of tunnels) end();
@@ -272,10 +266,19 @@ export type Site = {
   mix: (paths?: RegExp, from?: string) => void;
   /** Cuts the browser off from every address, or connects it again. */
   setOffline: (offline: boolean) => void;
+  /** Takes every connection and answers nothing on it, as Wi-Fi with no internet can, or moves to a network that answers. */
+  setSilent: (silent: boolean) => void;
+  /**
+   * The signed-in user's account at Firebase, how many seconds its next ID tokens last, how long Firebase takes to
+   * answer, and whether its next answer stops part-way, with the connection left open.
+   */
+  account: { disabled: boolean; expiresIn: string; answerAfterMs: number; stallNext: boolean };
   /** How the web app's address answers a request for a page from now on. `cut short` stops part-way through the page. */
   answerPages: (how: 'served' | 'failing' | 'never' | 'cut short') => void;
   /** Every path asked of the web app's address since the last `deploy`. */
   asked: () => string[];
+  /** The ID token of each email-link sign-in the content API was told of. */
+  registered: string[];
   api: ContentApi;
   /** The signed-in user's email address. */
   email: string;
@@ -402,6 +405,7 @@ export const test = base.extend<
       let answerLostAfter: Promise<void> | undefined;
       const violations: unknown[] = [];
       const unexpected: string[] = [];
+      const registered: string[] = [];
       // Playwright's WebKit keeps the origin private file system across runs, so each test signs in a user new to it.
       const userId = `alice-${Date.now()}`;
       const api = await startContentApi({ userId });
@@ -429,11 +433,9 @@ export const test = base.extend<
             const from = mixed?.paths.test(pathname) ? mixed.from : request.headers['sec-fetch-dest'] === 'empty' ? asked : dist;
             return staticWebApp(from, violations)(request);
           },
-          [environment.apiHost]: contentApi(api, customToken),
+          [environment.apiHost]: contentApi(api, customToken, registered),
           'identitytoolkit.googleapis.com': auth.identityToolkit,
           'securetoken.googleapis.com': auth.secureToken,
-          'apis.google.com': googleScript,
-          'auth.memorylab.co': authDomain,
         },
         certificate,
         unexpected,
@@ -467,8 +469,11 @@ export const test = base.extend<
         lose,
         mix: (paths, from) => void (mixed = paths && from ? { paths, from } : undefined),
         setOffline: internet.setDown,
+        setSilent: internet.setSilent,
+        account: auth.account,
         answerPages: (how) => void (pages = how),
         asked: () => paths,
+        registered,
         api,
         email: auth.email,
         tokens: auth,

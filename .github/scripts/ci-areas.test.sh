@@ -89,7 +89,7 @@ expect_every_browser "a browser test's helper" true ux/webapp-v2/src/studyAi/bro
 expect_every_browser "a browser test's helper in v2's own browser folder" true ux/webapp-v2/src/browser/fixtures.ts
 expect_every_browser "the browser tests' config" true ux/webapp-v2/playwright.config.ts
 expect_every_browser "v2's build config, which bundles the storage worker" true ux/webapp-v2/vite.config.ts
-expect_every_browser "v2's Static Web Apps config, as only WebKit loads Google's sign-in frame" true \
+expect_every_browser "v2's Static Web Apps config" true \
   ux/webapp-v2/staticwebapp.config.json
 expect_every_browser "the content API address production's build names in its policy" true ux/webapp-v2/.env.production
 expect_every_browser "the content API address staging's build names in its policy" true ux/webapp-v2/.env.staging
