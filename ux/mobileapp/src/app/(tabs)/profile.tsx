@@ -47,7 +47,7 @@ export default function ProfileScreen() {
       edges={isTablet ? ['top', 'bottom', 'right'] : ['top']}
       style={[styles.screen, { backgroundColor: colors.background }]}
     >
-      <ScrollView contentContainerStyle={[styles.content, !isTablet && styles.clearOfPlus]}>
+      <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
           Profile
         </Text>
@@ -277,9 +277,7 @@ const timeOf = ({ hour, minute }: DailyReminder) => {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 20, paddingTop: 16, gap: 14, width: '100%', maxWidth: 560 },
-  // The + button floats over the bottom of the scene.
-  clearOfPlus: { paddingBottom: 96 },
+  content: { paddingHorizontal: 20, paddingVertical: 16, gap: 14, width: '100%', maxWidth: 560 },
   title: { fontFamily: fonts.display, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
   card: { borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
   who: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 14 },

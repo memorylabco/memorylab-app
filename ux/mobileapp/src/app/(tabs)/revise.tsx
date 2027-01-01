@@ -1,10 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { phoneTabBarHeight } from '@/components/TabBar';
 import { stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { firstNoteText } from '@/home/home';
@@ -46,17 +45,13 @@ export default function ReviseScreen() {
 function Screen({ children }: { children: ReactNode }) {
   const colors = useColors();
   const isTablet = useIsTablet();
-  const insets = useSafeAreaInsets();
   return (
     <SafeAreaView
       edges={isTablet ? ['top', 'bottom', 'right'] : ['top']}
       style={[styles.screen, { backgroundColor: colors.background }]}
     >
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          isTablet ? styles.tabletContent : { paddingBottom: phoneTabBarHeight(insets.bottom) + 92 },
-        ]}
+        contentContainerStyle={[styles.content, isTablet && styles.tabletContent]}
       >
         {children}
       </ScrollView>
@@ -256,7 +251,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingVertical: 16,
     gap: 18,
   },
   tabletContent: {

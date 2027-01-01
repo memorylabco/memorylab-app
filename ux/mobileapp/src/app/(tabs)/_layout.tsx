@@ -1,9 +1,8 @@
 import { Tabs } from 'expo-router/js-tabs';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DecksIcon, HomeIcon, PlusIcon, ProfileIcon, ReviseIcon } from '@/components/icons';
-import { phoneTabBarHeight, TabBar } from '@/components/TabBar';
+import { TabBar } from '@/components/TabBar';
 import { useNewNote } from '@/studyAi/newNote';
 import { CannotSync } from '@/sync/CannotSync';
 import { useColors, useIsTablet } from '@/theme';
@@ -11,12 +10,20 @@ import { useColors, useIsTablet } from '@/theme';
 export default function TabsLayout() {
   const colors = useColors();
   const isTablet = useIsTablet();
-  const insets = useSafeAreaInsets();
 
   return (
     <View style={styles.root}>
       <Tabs
-        tabBar={(props) => <TabBar {...props} />}
+        tabBar={(props) =>
+          isTablet ? (
+            <TabBar {...props} />
+          ) : (
+            <>
+              <PlusRow />
+              <TabBar {...props} />
+            </>
+          )
+        }
         screenOptions={{
           headerShown: false,
           tabBarPosition: isTablet ? 'left' : 'bottom',
@@ -38,33 +45,29 @@ export default function TabsLayout() {
         />
         <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ProfileIcon }} />
       </Tabs>
-      {!isTablet && <PlusButton />}
-      {!isTablet && <CannotSync style={[styles.cannotSync, { bottom: phoneTabBarHeight(insets.bottom) + 16 }]} />}
     </View>
   );
 }
 
-function PlusButton() {
+/** + in a row of its own between the tab and the tab bar, so nothing in the tab is ever under it. */
+function PlusRow() {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
   const newNote = useNewNote();
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="New note"
-      onPress={newNote}
-      style={[
-        styles.plus,
-        {
-          bottom: phoneTabBarHeight(insets.bottom) + 16,
-          backgroundColor: colors.plus,
-          shadowColor: colors.shadow,
-        },
-      ]}
-    >
-      <PlusIcon color={colors.onPlus} />
-    </Pressable>
+    <View style={[styles.plusRow, { backgroundColor: colors.background }]}>
+      <View style={styles.beside}>
+        <CannotSync />
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="New note"
+        onPress={newNote}
+        style={[styles.plus, { backgroundColor: colors.plus, shadowColor: colors.shadow }]}
+      >
+        <PlusIcon color={colors.onPlus} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -72,15 +75,18 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  // It stops short of the plus button.
-  cannotSync: {
-    position: 'absolute',
-    left: 20,
-    right: 92,
+  plusRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 12,
+    paddingTop: 8,
+    paddingBottom: 16,
+    paddingHorizontal: 20,
+  },
+  beside: {
+    flex: 1,
   },
   plus: {
-    position: 'absolute',
-    right: 20,
     width: 60,
     height: 60,
     borderRadius: 20,
