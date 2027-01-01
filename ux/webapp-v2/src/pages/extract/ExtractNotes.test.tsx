@@ -78,16 +78,31 @@ function openPage({
   page = week3,
   decks = [],
   deckFor = () => null,
+  olderBuild = false,
 }: {
   notes?: Partial<ContentDocument>[];
   insights?: Insight[] | (() => Insight[]);
   page?: unknown;
   decks?: Partial<ContentDocument>[];
   deckFor?: (note: { title: string }) => string | null;
+  /** Whether a tab on a build that saved no draft in a deck holds the database. */
+  olderBuild?: boolean;
 } = {}) {
   const firebase = new FakeFirebase({ signedInAs: 'ada@example.com', restoredBeforeSubscribing: true });
   const userId = signedInId(firebase);
-  const { db, storage, sent, ...control } = testStorage();
+  const { db, storage: current, sent, ...control } = testStorage();
+  const storage: typeof current = olderBuild
+    ? {
+        ...current,
+        write: (async (name: string, ...args: unknown[]) => {
+          const write = current.write as (name: string, ...args: unknown[]) => Promise<unknown>;
+          if (name !== 'saveExtractedNotes') return write(name, ...args);
+          const [notes, ...rest] = [...args].reverse();
+          await write(name, ...rest.reverse(), (notes as { id: string; title: string; content: string }[]).map(({ id, title, content }) => ({ id, title, content })));
+          return null;
+        }) as typeof current.write,
+      }
+    : current;
   createDocument(db, { id: 'week-3', userId, contentType: 'page', title: 'Week 3 — Energy', content: page });
   for (const note of notes) {
     const id = note.id ?? crypto.randomUUID();
@@ -638,6 +653,37 @@ describe('the deck suggested for a draft', () => {
     await act(async () => app.releaseReply());
 
     expect(await (await draft(theory)).findByText('Cell Biology · suggested')).toBeInTheDocument();
+  });
+
+  it('is still shown, and not asked for again, once back online after a save failed offline', async () => {
+    const user = userEvent.setup();
+    const app = openPage({ decks, deckFor: byTitle });
+    await extractFromPage(user);
+    await (await draft(theory)).findByText('Cell Biology · suggested');
+    await waitFor(() => expect(screen.queryByText('Suggesting a deck…')).not.toBeInTheDocument());
+
+    goOffline();
+    app.refuseNext('saveExtractedNotes');
+    await user.click((await aside()).getByRole('button', { name: 'Save both' }));
+    await (await aside()).findByRole('alert');
+    goOnline();
+
+    expect(await (await draft(theory)).findByText('Cell Biology · suggested')).toBeInTheDocument();
+    expect((await draft(reception)).queryByText(/Suggesting/)).not.toBeInTheDocument();
+    expect(app.deckAi.sent).toHaveLength(2);
+  });
+
+  it('is where the note goes though a tab on an older build, which saves drafts in no deck, saves it', async () => {
+    const user = userEvent.setup();
+    const app = openPage({ decks, deckFor: byTitle, olderBuild: true });
+    await extractFromPage(user);
+    await (await draft(theory)).findByText('Cell Biology · suggested');
+
+    await user.click((await aside()).getByRole('button', { name: 'Save both' }));
+
+    await waitFor(() => expect(app.notesSaved()).toHaveLength(2));
+    await waitFor(() => expect(deckOf(app, theory)).toBe('cells'));
+    expect(deckOf(app, reception)).toBeNull();
   });
 
   it('is not asked for again when you come back to the page', async () => {
