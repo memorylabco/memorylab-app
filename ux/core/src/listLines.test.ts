@@ -15,5 +15,5 @@ it('reads a numbered list from its own lines, whatever follows it', () => {
   read('1. a\nstill a\n\n- not a number', [], lexer);
   read('1. a', [], lexer);
 
-  expect(given.map((src) => src.trimEnd())).toEqual(['1. a\n\n   more\n2. b', '1. a\nstill a', '1. a']);
+  expect(given.map((src) => src.trimEnd())).toEqual(['1. a\n\n   more\n2. b', '1. a\n   still a', '1. a']);
 });

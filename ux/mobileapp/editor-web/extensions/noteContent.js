@@ -86,7 +86,9 @@ const NoteListItem = ListItem.extend({
     // Marked reads a marker with a space and nothing after it as text.
     const marker = context.parentType === 'orderedList' ? `${node.attrs?.number ?? context.index + 1}.` : '-';
     const [first, ...rest] = node.content ?? [];
-    const opening = first ? helpers.renderChildren([first]) : '';
+    const text = first ? helpers.renderChildren([first]) : '';
+    // TipTap 3.13 ends a numbered list at a line that isn't indented.
+    const opening = context.parentType === 'orderedList' ? text.replace(/\n(?=[^\n])/g, `\n${' '.repeat(marker.length + 1)}`) : text;
     const output = [opening || rest.length === 0 ? `${marker} ${opening}` : marker];
     for (const [index, child] of rest.entries()) {
       const written = helpers.renderChildren([child]);
