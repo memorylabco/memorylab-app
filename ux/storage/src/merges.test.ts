@@ -248,6 +248,15 @@ test('merging points a link in a table to the newer note at the older note, and 
   expect(stored('reader')?.content).toBe('| See |\n| --- |\n| [[older\\|the spacing effect]] |');
 });
 
+test('merging points a link to the newer note at the older note after brackets that open no link', () => {
+  seedPair();
+  seedNote('reader', { content: 'Type [[ to start a link.\n\nSee [[newer|Rome]].\n\n| Key | See |\n| --- | --- |\n| [[ | [[newer\\|Rome]] |' });
+
+  mergeNotes(db, alice, offerId);
+
+  expect(stored('reader')?.content).toBe('Type [[ to start a link.\n\nSee [[older|Rome]].\n\n| Key | See |\n| --- | --- |\n| [[ | [[older\\|Rome]] |');
+});
+
 test.each([
   ['the offer was declined', () => keepBothNotes(db, alice, offerId)],
   ['the older note is deleted', () => deleteDocument(db, alice, 'older')],

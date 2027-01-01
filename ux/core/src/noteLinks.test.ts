@@ -63,6 +63,13 @@ describe('linkedNotes', () => {
         ]);
     });
 
+    it('gives a link that comes after brackets that open none', () => {
+        expect(linkedNotes('Type [[ to start a link. See [[krebs|Krebs cycle]] and [[[atp|ATP yield]].')).toEqual([
+            { id: 'krebs', title: 'Krebs cycle' },
+            { id: 'atp', title: 'ATP yield' },
+        ]);
+    });
+
     it('leaves out a link to a note not written yet', () => {
         expect(linkedNotes('See [[Krebs cycle]].')).toEqual([]);
     });

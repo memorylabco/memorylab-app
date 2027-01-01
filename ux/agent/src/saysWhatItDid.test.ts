@@ -263,6 +263,16 @@ describe('what the model is told once a change is applied', () => {
     expect(getDocument(db, userId!, told.id as string)?.content).toBe(table('[[Spleen]]'));
   });
 
+  it('keeps the text and the link after brackets that open no link', async () => {
+    const thymus = seedNote({ title: 'Thymus' });
+    const content = `Type [[ to start a link. See [[${thymus}|Thymus]].`;
+
+    const told = await applied('create_note', { ...note, content, deckId: null, deckTitle: null });
+
+    expect(told).not.toHaveProperty('linksToNoNote');
+    expect(getDocument(db, userId!, told.id as string)?.content).toBe(content);
+  });
+
   it('says what changed in a note, with its deck and tags as they are now', async () => {
     const deckId = seedDeck('Immunology');
     const id = seedNote({ title: 'Cells', tags: ['old'], topicId: deckId });

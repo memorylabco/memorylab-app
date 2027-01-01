@@ -125,6 +125,13 @@ describe('words replaced in a note', () => {
     expect(await after(note(sun), swap(sun, moon))).toBe(note(moon));
   });
 
+  it('can come after brackets that open no link, with a link further on', async () => {
+    const note = (key: string) => `Type [[ on ${key}, then see [[${seeded}|the Moon]].`;
+    const seeded = seedNote({ title: 'Moon' });
+
+    expect(await after(note('Mac'), swap('Mac', 'Windows'))).toBe(note('Windows'));
+  });
+
   it('are put back as they were typed, whatever a search pattern would make of them', async () => {
     expect(await after('It costs (about) 5.', swap('(about) 5', '$& $1'))).toBe('It costs $& $1.');
   });
