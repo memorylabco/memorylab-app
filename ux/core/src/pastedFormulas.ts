@@ -64,7 +64,7 @@ function withoutOuterBreaks(paragraph: ProseMirrorNode): ProseMirrorNode {
   return content.lastChild?.type.name === 'hardBreak' ? withoutOuterBreaks(paragraph.cut(0, content.size - 1)) : paragraph;
 }
 
-// Puts each formula over several of the paragraphs, or over line breaks in one, in a paragraph of its own.
+// Puts each formula over several of the paragraphs, or over line breaks in one or in a heading, in a paragraph of its own.
 function joined(paragraphs: ProseMirrorNode[]): ProseMirrorNode[] {
   const text = paragraphs.map((paragraph) => paragraph.content.content.map(readable).join('')).join('\n');
   const formulas = formulasOverLines(text).filter(({ from, to }) => !text.slice(from, to).includes(NOT_TEXT));
@@ -141,8 +141,8 @@ function withFormulasWhole(content: Fragment): Fragment {
   content.forEach((node) => {
     if (node.type.name === 'paragraph') return void paragraphs.push(node);
     endRun();
-    if (node.isTextblock) nodes.push(withAddressesInFormulasUnlinked(node));
-    else nodes.push(node.isLeaf ? node : node.copy(withFormulasWhole(node.content)));
+    if (node.type.name === 'heading') nodes.push(...joined([node]).map(withAddressesInFormulasUnlinked));
+    else nodes.push(node.isLeaf || node.isTextblock ? node : node.copy(withFormulasWhole(node.content)));
   });
   endRun();
   return Fragment.from(nodes);
