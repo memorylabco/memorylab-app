@@ -407,6 +407,10 @@ describe('a note written in a tab with v1 still open', () => {
     const user = userEvent.setup();
     const v2 = v2Browser();
     const v1 = await v1Browser();
+    // Synced from a device whose clock runs ahead.
+    const ahead = serverCopy(v2.ada, 'ahead', { title: 'From the phone', updatedAt: Date.now() + 1_000_000 });
+    storePull(v2.db, v2.ada, [ahead], { token: 'ada' });
+    await v1.sync(v2.ada, [ahead]);
     await v1.insert({ id: 'mine', userId: v2.ada, contentType: 'note', title: 'Written offline', content: '' });
     await v1.insert({ id: 'bobs', userId: 'bob', contentType: 'note', title: 'Bob’s', content: '' });
     await v1.close();

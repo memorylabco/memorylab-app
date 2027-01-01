@@ -63,8 +63,8 @@ export async function v1Content(userId: string): Promise<ContentDocument[] | und
   const owners = v1Guests().add(userId);
   return (await storedDocuments()).flatMap((row) => {
     // RxDB stores _deleted as '1' or '0', for IndexedDB to index it.
-    const { _deleted, _meta: _m, _rev: _r, _attachments: _a, ...fields } = row;
-    if (_deleted === '1' || _deleted === true || !owners.has(fields.userId)) return [];
+    const { _deleted: _d, _meta: _m, _rev: _r, _attachments: _a, ...fields } = row;
+    if (isDeleted(row) || !owners.has(fields.userId)) return [];
     return [{ ...fields, _deleted: false } as ContentDocument];
   });
 }
@@ -79,15 +79,26 @@ export function within<T>(work: Promise<T>): Promise<T | undefined> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
+// An open can wait behind a deletion that another tab holds off.
+async function inTime<T>(work: Promise<T>): Promise<T> {
+  const done = await within(work.then((value) => ({ value })));
+  if (!done) throw new Error('v1’s database took too long to open');
+  return done.value;
+}
+
 const finished = (transaction: IDBTransaction) =>
   new Promise<void>((resolve, reject) => {
     transaction.oncomplete = () => resolve();
     transaction.onerror = transaction.onabort = () => reject(transaction.error);
   });
 
-/** Deletes every row but those of someone not among `owners`, and returns whether any of those are left. */
-async function eraseRows(db: IDBDatabase, owners: Set<unknown>): Promise<boolean> {
-  let others = false;
+type Row = { id?: unknown; userId?: unknown; contentType?: unknown; threadId?: unknown; updatedAt?: unknown; _deleted?: unknown };
+
+const isDeleted = ({ _deleted }: Row) => _deleted === '1' || _deleted === true;
+
+/** Deletes the rows `mine` says to, and returns whether it left any that `others` counts. */
+async function eraseRows(db: IDBDatabase, mine: (row: Row) => boolean, others: (row: Row) => boolean): Promise<boolean> {
+  let left = false;
   const stores = [...db.objectStoreNames];
   if (stores.length === 0) return false;
   const transaction = db.transaction(stores, 'readwrite');
@@ -98,15 +109,15 @@ async function eraseRows(db: IDBDatabase, owners: Set<unknown>): Promise<boolean
       const cursor = rows.result;
       if (!cursor) return;
       // Beside each document, RxDB keeps the copy it last synced as `docData`.
-      const row = cursor.value as { userId?: unknown; docData?: { userId?: unknown } };
-      const owner = row.userId ?? row.docData?.userId;
-      if (typeof owner === 'string' && !owners.has(owner)) others = true;
-      else cursor.delete();
+      const value = cursor.value as Row & { docData?: Row };
+      const row = value.docData ?? value;
+      if (mine(row)) cursor.delete();
+      else if (others(row)) left = true;
       cursor.continue();
     };
   }
   await done;
-  return others;
+  return left;
 }
 
 async function opened(name: string): Promise<IDBDatabase> {
@@ -116,47 +127,47 @@ async function opened(name: string): Promise<IDBDatabase> {
   return settled(open);
 }
 
-const deleteDatabase = (name: string) =>
-  new Promise<void>((resolve, reject) => {
-    const request = indexedDB.deleteDatabase(name);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error(`${name} is still open`));
-  });
-
 /**
  * Deletes what v1 kept in this browser for the account and for a guest its session names, even while a tab holds v1's
- * database open. It returns whether anyone else's is left, and throws if any of theirs may be. With `unread`, a
- * database that can't be opened is deleted whole, with anyone else's notes in it.
+ * database open. A document is deleted only as it is in `leftovers`, as `v1Content` read it, since a tab with v1 still
+ * open can have written it again or others since. The database goes too once it holds nothing of anyone's. It throws
+ * if it can't be sure what is left, having deleted nothing of anyone else's.
  */
-export async function eraseV1Content(userId: string, { unread = false } = {}): Promise<boolean> {
+export async function eraseV1Content(userId: string, leftovers: ContentDocument[]): Promise<void> {
   const owners = v1Guests().add(userId);
-  let others = false;
+  const names = await v1Databases();
+  if (names.length === 0) return;
+  const read = new Map<unknown, unknown>(leftovers.map((doc) => [doc.id, doc.updatedAt]));
+  // Study AI's state names its thread, and only the thread names its owner.
+  const threads = new Map<unknown, unknown>();
+  if (names.includes(contentDatabase)) for (const row of await inTime(storedDocuments())) if (row.contentType === 'thread') threads.set(row.id, row.userId);
+  const ownerOf = (row: Row) => row.userId ?? threads.get(row.threadId);
+  const isRxDBs = (row: Row) => row.userId === undefined && row.contentType === undefined && row.threadId === undefined;
+  let left = false;
   // The notes go last, as they are what shows on another try that there is more to delete.
-  const names = (await v1Databases()).sort((a, b) => Number(a === contentDatabase) - Number(b === contentDatabase));
-  for (const name of names) {
-    // An open can wait behind a deletion that another tab holds off.
+  for (const name of names.sort((a, b) => Number(a === contentDatabase) - Number(b === contentDatabase))) {
     const opening = opened(name);
-    const db = await within(opening).catch((error: unknown) => {
-      if (!unread) throw error;
-    });
-    if (!db) {
+    const db = await inTime(opening).catch((error: unknown) => {
       opening.then((late) => late.close()).catch(() => {});
-      if (!unread) throw new Error(`${name} took too long to open`);
-      await deleteDatabase(name);
-      continue;
-    }
+      throw error;
+    });
+    const wasRead = (row: Row) => name !== contentDatabase || isDeleted(row) || read.get(row.id) === row.updatedAt;
     try {
-      others = (await eraseRows(db, owners)) || others;
+      const here = await eraseRows(
+        db,
+        (row) => (owners.has(ownerOf(row)) && wasRead(row)) || isRxDBs(row),
+        (row) => ownerOf(row) !== undefined,
+      );
+      left ||= here;
     } finally {
       db.close();
     }
   }
-  return others;
+  if (!left) await deleteV1Databases();
 }
 
-/** Deletes v1's database. A tab still holding it open delays that until it closes. */
-export async function deleteV1Content(): Promise<void> {
+/** Deletes v1's databases. A tab still holding one open delays that until it closes. */
+async function deleteV1Databases(): Promise<void> {
   await Promise.all(
     (await v1Databases()).map(
       (name) =>
@@ -170,18 +181,18 @@ export async function deleteV1Content(): Promise<void> {
 
 const chosenChannel = 'memorylab-v1-leftovers';
 
-/** Tells every other tab that the person chose what to keep of v1's notes. */
-export function announceV1Chosen() {
+/** Tells every other tab that the account's person chose what to keep of v1's notes. */
+export function announceV1Chosen(userId: string) {
   if (typeof BroadcastChannel === 'undefined') return;
   const channel = new BroadcastChannel(chosenChannel);
-  channel.postMessage('chosen');
+  channel.postMessage(userId);
   channel.close();
 }
 
-/** Calls the listener when the person chooses in another tab. */
-export function onV1Chosen(listener: () => void): () => void {
+/** Calls the listener when the account's person chooses in another tab. */
+export function onV1Chosen(userId: string, listener: () => void): () => void {
   if (typeof BroadcastChannel === 'undefined') return () => {};
   const channel = new BroadcastChannel(chosenChannel);
-  channel.onmessage = () => listener();
+  channel.onmessage = ({ data }) => data === userId && listener();
   return () => channel.close();
 }

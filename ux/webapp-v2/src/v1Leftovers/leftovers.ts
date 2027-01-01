@@ -43,17 +43,17 @@ function keeping(db: Database, userId: string, leftovers: ContentDocument[], not
 }
 
 function leftoverNotes(db: Database, userId: string, leftovers: ContentDocument[]) {
-  return leftovers.filter((doc) => doc.contentType === 'note' && laterThanHeld(db, userId, doc));
+  const choices = choicesOf(db, userId);
+  return leftovers.filter((doc) => doc.contentType === 'note' && choices.get(doc.id) !== doc.updatedAt && laterThanHeld(db, userId, doc));
 }
 
 const titled = (title: unknown, untitled: string) => (typeof title === 'string' && title.trim() ? title : untitled);
 
 /**
- * The notes v1 left that the account lacks, or holds an earlier copy of, each with the deck it would be kept in. None
- * once a choice is recorded.
+ * The notes v1 left that the account lacks, or holds an earlier copy of, each with the deck it would be kept in. It
+ * leaves out those the person has already chosen about.
  */
 export function v1Offer(db: Database, userId: string, leftovers: ContentDocument[]): LeftoverNote[] {
-  if (v1LeftoversChosen(db)) return [];
   return leftoverNotes(db, userId, leftovers)
     .map((note) => {
       const deck = place(db, userId, leftovers, note.topicId, 'deck');
@@ -62,27 +62,28 @@ export function v1Offer(db: Database, userId: string, leftovers: ContentDocument
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }
 
-// The choice is this browser's, whoever made it, as v1's database is.
+// Each person chooses for themselves, about each note as it was then, as a tab with v1 open can write it again.
 export function createV1LeftoversTables(db: Database) {
-  db.run(sql`create table if not exists v1_leftovers_chosen (chosen integer primary key)`);
+  db.run(sql`create table if not exists v1_leftovers_choices
+    (user_id text not null, note_id text not null, updated_at integer not null, primary key (user_id, note_id))`);
 }
 
-/** Whether a person has chosen, in any tab, what to keep of the notes v1 left in this browser. */
-export function v1LeftoversChosen(db: Database): boolean {
-  return db.get(sql`select 1 from v1_leftovers_chosen`) !== undefined;
-}
+const choicesOf = (db: Database, userId: string) =>
+  new Map(
+    db
+      .all<{ id: string; updatedAt: number }>(sql`select note_id as id, updated_at as updatedAt from v1_leftovers_choices where user_id = ${userId}`)
+      .map(({ id, updatedAt }) => [id, updatedAt]),
+  );
 
 /**
- * Saves the chosen notes v1 left to the account, with their decks, for the next sync to send, and records the choice.
- * Once a choice is recorded it saves nothing, and returns false.
+ * Saves the chosen notes v1 left to the account, with their decks, for the next sync to send, and records the choice
+ * about them all. It saves none already chosen about, as in another tab.
  */
-export function chooseV1Leftovers(db: Database, userId: string, leftovers: ContentDocument[], noteIds: string[]): boolean {
-  if (v1LeftoversChosen(db)) return false;
+export function chooseV1Leftovers(db: Database, userId: string, leftovers: ContentDocument[], noteIds: string[]): void {
   const chosen = new Set(noteIds);
   for (const note of leftoverNotes(db, userId, leftovers)) {
-    if (!chosen.has(note.id)) continue;
-    for (const doc of keeping(db, userId, leftovers, note)) replaceDocument(db, userId, doc);
+    if (chosen.has(note.id)) for (const doc of keeping(db, userId, leftovers, note)) replaceDocument(db, userId, doc);
+    db.run(sql`insert into v1_leftovers_choices (user_id, note_id, updated_at) values (${userId}, ${note.id}, ${note.updatedAt})
+      on conflict (user_id, note_id) do update set updated_at = excluded.updated_at`);
   }
-  db.run(sql`insert into v1_leftovers_chosen (chosen) values (1)`);
-  return true;
 }

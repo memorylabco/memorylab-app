@@ -126,13 +126,13 @@ export function SignOutButton({ gettingNotes = false }: { gettingNotes?: boolean
   );
 }
 
-/** What the question about the notes v1 left says, and its button that deletes them. */
-function leftWords(left: V1Left): [title: string, description: string, discard: string] {
+/** What the question about the notes v1 left says, and its button that signs out. */
+function leftWords(left: V1Left): [title: string, description: string, signOut: string] {
   if (left === 'unread') {
     return [
       'Notes from the old Memory Lab can’t be read',
-      'Some may be only in this browser. Stay and finish, or delete everything it left in this browser, whoever wrote it, and sign out.',
-      'Delete everything and sign out',
+      'Some may be only in this browser. If you sign out now they stay in this browser, and Memory Lab looks for them again when you next sign in here.',
+      'Leave them and sign out',
     ];
   }
   const { sure, more } = left;
