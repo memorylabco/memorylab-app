@@ -171,9 +171,98 @@ test('a card opened and left empty on an empty note closes at once', async () =>
   await openCapture();
   await press('Add flashcard');
 
-  await pressBack();
+  await swipeDown();
 
   await waitFor(() => expect(screen).toHavePathname('/'));
+});
+
+describe('Android’s back button in the card editor', () => {
+  const askingOfCard = () => screen.queryByRole('header', { name: 'Discard this flashcard?' });
+
+  async function noteWithCard(front?: string) {
+    await openCapture();
+    await typeInEditor('Cristae');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+    await press('Add flashcard');
+    if (front) await fireEvent.changeText(screen.getByLabelText('Front'), front);
+  }
+
+  const backInNote = () => {
+    expect(screen).toHavePathname('/capture');
+    expect(screen.queryByLabelText('Front')).toBeNull();
+    expect(screen.getByRole('header', { name: 'New note' })).toBeVisible();
+    expect(editorText()).toBe('Cristae');
+  };
+
+  test('closes a card with nothing on it at once, and then asks about the note', async () => {
+    await noteWithCard();
+
+    await pressBack();
+
+    backInNote();
+    expect(asking()).toBeNull();
+    expect(askingOfCard()).toBeNull();
+    await pressBack();
+    expect(asking()).toBeVisible();
+  });
+
+  test('asks about a card with writing on it, and Discard drops only the card', async () => {
+    await noteWithCard('Why folds?');
+
+    await pressBack();
+
+    expect(askingOfCard()).toBeVisible();
+    expect(asking()).toBeNull();
+    await press('Keep editing');
+    expect(askingOfCard()).toBeNull();
+    expect(screen.getByLabelText('Front')).toHaveDisplayValue('Why folds?');
+    await pressBack();
+    await press('Discard');
+    backInNote();
+    expect(screen.getByText('Cards · 0')).toBeVisible();
+    await save();
+    await waitFor(() => expect(allNotes(db, user.id)).toHaveLength(1));
+    expect(allNotes(db, user.id)[0]).toMatchObject({ content: 'Cristae' });
+    expect(allNotes(db, user.id)[0].flashcard?.front).toBeUndefined();
+  });
+
+  test('names the card whose writing would be lost, though the other kind is showing', async () => {
+    await noteWithCard('Why folds?');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Cloze' }));
+
+    await pressBack();
+
+    expect(askingOfCard()).toBeVisible();
+  });
+
+  test('says so when Discard would drop a card of each kind, and drops both', async () => {
+    await noteWithCard('Why folds?');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Cloze' }));
+    await fireEvent.changeText(screen.getByLabelText('Cloze text'), 'The {{matrix}} holds');
+
+    await pressBack();
+
+    expect(screen.getByRole('header', { name: 'Discard both cards?' })).toBeVisible();
+    await press('Discard');
+    backInNote();
+    await press('Add flashcard');
+    expect(screen.getByLabelText('Front')).toHaveDisplayValue('');
+  });
+
+  test('stops dictation first, keeping the words heard on the card', async () => {
+    await noteWithCard();
+    await press('Dictate');
+    await waitFor(() => expect(speech.listening).toBe(true));
+    await act(async () => speech.say('why folds', false));
+
+    await pressBack();
+
+    expect(speech.listening).toBe(false);
+    expect(askingOfCard()).toBeNull();
+    expect(screen.getByLabelText('Front')).toHaveDisplayValue('why folds');
+    await pressBack();
+    expect(askingOfCard()).toBeVisible();
+  });
 });
 
 test('a card written and then discarded leaves nothing to ask about', async () => {

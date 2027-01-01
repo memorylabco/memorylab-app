@@ -77,6 +77,8 @@ test.each(exits)('%s closes a note with nothing changed at once, a card opened a
   await openNote();
   await press('Edit flashcard');
   if (leave === pressClose) await press('Done');
+  // Back leaves the card first.
+  if (leave === pressBack) await pressBack();
 
   await leave();
 
@@ -134,6 +136,21 @@ test('a card being edited is asked about, and Keep editing returns to it as writ
   expect(asking()).toBeVisible();
   await press('Keep editing');
   expect(screen.getByLabelText('Back')).toHaveDisplayValue('The inner one');
+});
+
+test('Android’s back button on a card being edited asks about the card, and Discard puts it back as it was', async () => {
+  await openNote();
+  await press('Edit flashcard');
+  await type('Back', 'The inner one');
+
+  await pressBack();
+
+  expect(screen.getByRole('header', { name: 'Discard your changes to this flashcard?' })).toBeVisible();
+  expect(asking()).toBeNull();
+  await press('Discard');
+  expect(screen).toHavePathname('/note/n-mito');
+  await press('Edit flashcard');
+  expect(screen.getByLabelText('Back')).toHaveDisplayValue('The inner membrane');
 });
 
 test('a note saved with changes closes without asking', async () => {

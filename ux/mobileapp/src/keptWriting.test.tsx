@@ -685,6 +685,26 @@ describe('a Study AI draft being edited', () => {
     expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ubiquitous (adj.)');
   });
 
+  test('is left open by Android’s back in its card editor, which asks about the card alone', async () => {
+    await editDraft();
+    let modal = screen.getAllByLabelText('Title').at(-1)!.parent!;
+    while (modal.type !== 'Modal') modal = modal.parent!;
+    const back = () => act(async () => modal.props.onRequestClose());
+    await press('Add cloze');
+    await fireEvent.changeText(screen.getByLabelText('Cloze text'), 'The {{matrix}} holds');
+
+    await back();
+    expect(screen.getByRole('header', { name: 'Discard this cloze card?' })).toBeVisible();
+    await back();
+    expect(screen.queryByRole('header', { name: 'Discard this cloze card?' })).toBeNull();
+    expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The {{matrix}} holds');
+
+    await back();
+    await press('Discard');
+    expect(screen.queryByLabelText('Cloze text')).toBeNull();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ubiquitous (adj.)');
+  });
+
   test('asks before it closes with changes, and Discard keeps the draft as it was', async () => {
     await editDraft();
 
