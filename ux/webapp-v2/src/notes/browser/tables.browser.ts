@@ -53,6 +53,63 @@ test('Tab, Enter and what is typed all go in the table before its tools are fetc
   await expect.poll(() => saved(tab)).toBe('Rome fought.\n\n| War | Years |\n| :--- | ---: |\n| I | 241 |\n| Second! |  |\n\nCarthage lost.');
 });
 
+for (const [how, from, to] of [
+  ['dragging down', 'one', 'four'],
+  ['dragging up', 'four', 'one'],
+  ['Shift and an arrow key', 'one', null],
+] as const) {
+  for (const key of ['Backspace', 'x', 'ControlOrMeta+V']) {
+    test(`${key} after ${how} keeps every row and the other cells, before the table\'s tools are fetched`, async ({ context, tabs }) => {
+      await context.route('**/assets/tableTools-*.js', () => new Promise(() => {}));
+      const { page, note } = await openNote(tabs, 'Copied\n\n| A | B |\n| --- | --- |\n| one | two |\n| three | four |');
+      await note.getByText('Copied').dblclick({ position: { x: 10, y: 10 } });
+      await page.keyboard.press('ControlOrMeta+C');
+
+      if (to) {
+        await note.getByRole('cell', { name: from }).hover();
+        await page.mouse.down();
+        await note.getByRole('cell', { name: to }).hover();
+        await page.mouse.up();
+      } else {
+        await note.getByRole('cell', { name: from }).click();
+        for (let step = 0; step < 3; step += 1) await page.keyboard.press('Shift+ArrowDown');
+      }
+      await page.keyboard.press(key);
+
+      await expect(note.getByRole('row')).toHaveCount(3);
+      const others = ['one', 'two', 'three', 'four'].filter((text) => text !== from);
+      for (const text of others) await expect(note.getByRole('cell', { name: text, exact: true })).toBeVisible();
+      if (key.endsWith('+V')) await expect(note.getByText('Copied')).toHaveCount(2);
+    });
+  }
+}
+
+for (const key of ['Backspace', 'x']) {
+  test(`${key} after dragging over cells as the table\'s tools arrive keeps every row and the other cells`, async ({ context, tabs }) => {
+    let arrive = () => {};
+    const held = new Promise<void>((resolve) => (arrive = resolve));
+    await context.route('**/assets/tableTools-*.js', async (route) => {
+      await held;
+      await route.continue();
+    });
+    const { page, note } = await openNote(tabs, '| A | B |\n| --- | --- |\n| one | two |\n| three | four |');
+    const to = (await note.getByRole('cell', { name: 'three' }).boundingBox())!;
+
+    await note.getByRole('cell', { name: 'one' }).hover();
+    await page.mouse.down();
+    const arrived = page.waitForResponse('**/assets/tableTools-*.js');
+    arrive();
+    await (await arrived).finished();
+    await page.waitForTimeout(150);
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await page.keyboard.press(key);
+
+    await expect(note.getByRole('row')).toHaveCount(3);
+    for (const text of ['two', 'four']) await expect(note.getByRole('cell', { name: text, exact: true })).toBeVisible();
+  });
+}
+
 test('Tab pressed as a cell is clicked stays in the table', async ({ tabs }) => {
   const { page, note } = await openNote(tabs, wars);
   await expect(note.getByRole('cell', { name: 'First' })).toBeVisible();
@@ -147,12 +204,15 @@ test('undo gives a pasted table and an edited cell back as they were', async ({ 
 
 test('cells selected by dragging are cleared together, and the table keeps its shape', async ({ tabs }) => {
   const { tab, page, note } = await openNote(tabs, '| A | B |\n| --- | --- |\n| one | two |\n| three | four |');
-  await note.getByRole('cell', { name: 'one' }).click();
-  await note.getByRole('cell', { name: 'one' }).hover();
-  await page.mouse.down();
-  await note.getByRole('cell', { name: 'three' }).hover();
-  await page.mouse.up();
-  await expect(note.locator('.selectedCell')).toHaveCount(2);
+  // A drag selects cells only once the table's tools have loaded, which says nothing on the page.
+  await expect(async () => {
+    await note.getByRole('cell', { name: 'one' }).click();
+    await note.getByRole('cell', { name: 'one' }).hover();
+    await page.mouse.down();
+    await note.getByRole('cell', { name: 'three' }).hover();
+    await page.mouse.up();
+    await expect(note.locator('.selectedCell')).toHaveCount(2, { timeout: 500 });
+  }).toPass();
   await page.keyboard.press('Backspace');
 
   await expect.poll(() => saved(tab)).toBe('| A | B |\n| --- | --- |\n|  | two |\n|  | four |');
