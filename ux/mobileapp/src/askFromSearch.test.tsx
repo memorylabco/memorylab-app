@@ -82,6 +82,25 @@ test('asking sends what was typed in a new conversation, which closes back to th
   expect(screen.getByLabelText('Search notes')).toHaveDisplayValue('osmosis');
 });
 
+test('asks what was typed as it was typed', async () => {
+  await search('what does %20 mean? 100% & a+b');
+
+  await fireEvent.press(ask('what does %20 mean? 100% & a+b'));
+
+  expect(await screen.findByText('Heard: what does %20 mean? 100% & a+b')).toBeVisible();
+});
+
+test('a link to Study AI asks nothing by itself', async () => {
+  await renderRouter('./src/app', { initialUrl: '/study-ai?ask=osmosis&asked=osmosis' });
+  jest.useRealTimers();
+
+  expect(await screen.findByText('What do you want to ask or remember?')).toBeVisible();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Study AI' })).toBeEnabled());
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(asked).toHaveLength(0);
+  expect(studyAiThreads(db, user.id)).toHaveLength(0);
+});
+
 test('offline, it is off and says that Study AI needs a connection', async () => {
   await search('osmosis');
   expect(ask('osmosis')).toBeEnabled();
