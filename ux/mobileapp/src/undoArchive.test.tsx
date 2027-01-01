@@ -2,9 +2,10 @@ import { createDocument, dueNotes, getDocument, type Database } from '@memorylab
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
 import { router } from 'expo-router';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
+import { initialSyncState, setSyncState } from './sync/syncState';
 import { editorPage } from './test/editorPage';
 import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
 import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
@@ -38,6 +39,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   db.run(sql`drop trigger if exists full_disk`);
+  setSyncState(initialSyncState);
   jest.restoreAllMocks();
   jest.useRealTimers();
 });
@@ -127,6 +129,23 @@ test('a note archived over a session, from a note opened there, says so on the n
   await press('Archive note');
 
   expect(floating()).not.toBeNull();
+});
+
+test('over a tab the message sits just above the tab bar, and above the word that it can’t sync while that shows', async () => {
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+  await press('Options for Cell Biology');
+  await press('Archive deck');
+  const bar = StyleSheet.flatten(screen.getByRole('tab', { name: 'Decks' }).parent!.props.style).height as number;
+  const above = () => (StyleSheet.flatten(message()!.parent!.props.style).bottom as number) - bar;
+  const gap = above();
+  expect(gap).toBeGreaterThan(0);
+  expect(gap).toBeLessThan(24);
+
+  await act(() => setSyncState({ failing: true }));
+  const notice = screen.getByRole('button', { name: 'Can’t sync. Your notes are saved on this phone.' });
+  await fireEvent(notice.parent!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 44 } } });
+
+  expect(above()).toBe(gap + 44);
 });
 
 test('while the message floats, a screen reader can still reach the screen', async () => {
