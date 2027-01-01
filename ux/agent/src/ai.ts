@@ -103,7 +103,7 @@ function withoutTags(title: string, message: string): string {
     .trim();
 }
 
-// Asked for a title, the model makes up a subject. With more examples, it names threads after them.
+// With more examples, the model names threads after them.
 const namePrompt = (message: string) => `Shorten the message below to a name for the conversation it starts. A student sent it to their study assistant.
 
 - Use the message's own words, in its own language. Don't translate it.
