@@ -302,7 +302,8 @@ export function NoteForm({
   const { answer: suggested, current, leave } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, suggest);
   const fileSaved = async (id: string, { note, reply }: Left<CaptureSuggestion>) => {
     const filed = await (reply ?? suggest(note, new AbortController().signal));
-    onFiled?.(write((db, userId) => fileLeftNote(db, userId, id, note, filed, { deckChosen, settled })));
+    const changes = write((db, userId) => fileLeftNote(db, userId, id, note, filed, { deckChosen, settled }));
+    onFiled?.(changes);
   };
   const filing = suggested
     ? fileNewNote({
