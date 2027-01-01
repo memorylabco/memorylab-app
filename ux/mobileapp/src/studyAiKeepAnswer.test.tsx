@@ -1,4 +1,4 @@
-import { allNotes, createDocument, getDocument, updateDocument, type Database } from '@memorylab/storage';
+import { allNotes, changeAiMode, createDocument, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
 
@@ -7,7 +7,7 @@ import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { acceptIdToken, clipboard, network, user, type AgentReply } from './test/fakes';
 import { killApp } from './test/killApp';
 import { reachesThePhone } from './test/onThePhone';
-import { configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
+import { act, configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
 configure({ asyncUtilTimeout: 10_000 });
@@ -88,6 +88,30 @@ test('a web address the model wrote is neither shown nor copied, except in code'
   await press('Copy answer');
   await screen.findByText('Copied');
   expect(clipboard.text).toBe('Read \n\n```\ncurl https://example.com\n```');
+});
+
+test('an answer that opens with code is copied and made a note of as code', async () => {
+  network.agent = (): AgentReply => ({ tokens: ['    # literal\n\nThat is a comment.'] });
+  await ask();
+
+  await press('Copy answer');
+  await screen.findByText('Copied');
+  expect(clipboard.text).toBe('    # literal\n\nThat is a comment.');
+  await openForm();
+  await save();
+
+  await screen.findByText('Saved as a note');
+  expect(notes()[0].content).toMatch(/^( {4}|```\n)# literal/);
+});
+
+test('an answer of a web address alone, which isn’t shown, can’t be copied or made a note of', async () => {
+  network.agent = (): AgentReply => ({ tokens: ['https://example.com/cristae'] });
+  await openStudyAi();
+  await send('Why do cristae matter?');
+
+  await screen.findByText(/read none of your notes/);
+  expect(screen.queryByRole('button', { name: 'Copy answer' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save as note' })).toBeNull();
 });
 
 test('an answer that can’t be copied says so', async () => {
@@ -174,6 +198,70 @@ test('a note that can’t be saved says so in the form, which keeps what was wri
   expect(form().getByLabelText('Title')).toHaveDisplayValue('Why cristae fold');
 });
 
+test('a save that can’t forget what was kept of the form saves nothing, and the next one saves one note', async () => {
+  await ask();
+  await openForm();
+  await fireEvent.changeText(form().getByLabelText('Title'), 'Why cristae fold');
+  await reachesThePhone(db, 'Why cristae fold');
+  db.run(sql`create trigger full_disk before delete on kept_writing begin select raise(fail, 'database or disk is full'); end`);
+  await save();
+  expect(await screen.findByText('Memory Lab couldn’t save this note. Try again.')).toBeVisible();
+  expect(notes()).toEqual([]);
+  db.run(sql`drop trigger full_disk`);
+
+  await save();
+
+  await screen.findByText('Saved as a note');
+  expect(notes()).toHaveLength(1);
+});
+
+describe('a note saved before its deck and tags are suggested, under Autopilot', () => {
+  let release: () => void;
+
+  beforeEach(() => {
+    changeAiMode(db, user.id, 'autopilot');
+    createDocument(db, { id: 'n-tagged', userId: user.id, contentType: 'note', title: 'Tagged', content: '', tags: ['membranes'] });
+    network.suggest = () => ({ flashcard: null, cloze: null, deckId: 'd-cell', tags: ['membranes'], newTags: [] });
+  });
+
+  const made = () => notes().find((note) => note.id !== 'n-tagged');
+
+  async function saveAtOnce() {
+    await ask();
+    network.heldPath = { path: '/ai/completion', until: new Promise((resolve) => (release = resolve)) };
+    await openForm();
+    await save();
+    await screen.findByText('Saved as a note');
+    expect(made()).toMatchObject({ topicId: null, tags: [] });
+  }
+
+  const filed = async () => {
+    await act(async () => release());
+    await waitFor(() => expect(made()).toMatchObject({ topicId: 'd-cell', tags: ['membranes'] }));
+  };
+
+  test('is filed once they come, and Undo still takes it back', async () => {
+    await saveAtOnce();
+    await filed();
+
+    await press('Undo');
+
+    expect(await screen.findByRole('button', { name: 'Save as note' })).toBeVisible();
+    expect(made()).toBeUndefined();
+  });
+
+  test('is left by Undo once it is also changed by hand', async () => {
+    await saveAtOnce();
+    updateDocument(db, user.id, made()!.id, { title: 'Mine now' });
+    await filed();
+
+    await press('Undo');
+
+    expect(await screen.findByText('Saved as a note. You’ve changed it since, so Undo left it as it is.')).toBeVisible();
+    expect(made()).toMatchObject({ title: 'Mine now', topicId: 'd-cell' });
+  });
+});
+
 test('the form opens again over its conversation with what was changed in it, once the app is closed half-way', async () => {
   await ask();
   await openForm();
@@ -185,6 +273,7 @@ test('the form opens again over its conversation with what was changed in it, on
   await editorPage();
 
   expect(editorText()).toBe('In my own words.');
+  expect(screen.queryByText('These changes aren’t saved yet.')).toBeNull();
   await save();
   await screen.findByText('Saved as a note');
   expect(notes()).toEqual([expect.objectContaining({ content: 'In my own words.' })]);
