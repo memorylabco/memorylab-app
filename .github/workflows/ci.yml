@@ -95,8 +95,10 @@ jobs:
       fail-fast: false
       matrix:
         browser:
-          - { project: firefox, name: Firefox, part: 1 }
-          # In parts, to keep the slowest browser's job short.
+          # In parts, to keep each job well inside its time limit.
+          - { project: firefox, name: Firefox (1 of 3), shard: 1/3, part: 1 }
+          - { project: firefox, name: Firefox (2 of 3), shard: 2/3, part: 2 }
+          - { project: firefox, name: Firefox (3 of 3), shard: 3/3, part: 3 }
           - { project: webkit, name: WebKit (1 of 3), shard: 1/3, part: 1 }
           - { project: webkit, name: WebKit (2 of 3), shard: 2/3, part: 2 }
           - { project: webkit, name: WebKit (3 of 3), shard: 3/3, part: 3 }
@@ -115,7 +117,7 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.browser.project }}
 
       - name: Test web app v2 in ${{ matrix.browser.name }}
-        run: npm run test:browser --workspace=ux/webapp-v2 -- --project=${{ matrix.browser.project }} --workers=100% --shard=${{ matrix.browser.shard || '1/1' }}
+        run: npm run test:browser --workspace=ux/webapp-v2 -- --project=${{ matrix.browser.project }} --workers=100% --shard=${{ matrix.browser.shard }}
         timeout-minutes: 20
 
       # test-results also holds every test's browser profile, several megabytes each.
