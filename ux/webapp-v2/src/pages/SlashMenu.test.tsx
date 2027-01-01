@@ -160,6 +160,47 @@ describe('typing / on an empty line of a page', () => {
     );
   });
 
+  const lineOf = (n: number) => (body: HTMLElement) => body.querySelectorAll('li > p')[n]!;
+  const list = (...items: unknown[]) => ({ type: 'bulletList', content: items });
+  const numbers = (start: number, ...items: unknown[]) => ({ type: 'orderedList', attrs: { start, type: null }, content: items });
+  const itemWith = (value: string, ...below: unknown[]) => ({ type: 'listItem', content: [paragraph(value), ...below] });
+  const h2 = (value: string) => ({ type: 'heading', attrs: { level: 2 }, content: [text(value)] });
+  const code = (value: string) => ({ type: 'codeBlock', attrs: { language: null }, content: [text(value)] });
+
+  const family = list(item('Carthage'), itemWith('', bullets('Hanno')), item('Gaul'));
+  const nested = list(itemWith('Carthage', bullets('Hanno', '', 'Hamilcar')), item('Gaul'));
+
+  it.each([
+    ['a heading, above the lines under it', '/h2', family, 1, [bullets('Carthage'), h2('Sicily'), bullets('Hanno'), bullets('Gaul')]],
+    ['code, above the lines under it', '/code', family, 1, [bullets('Carthage'), code('Sicily'), bullets('Hanno'), bullets('Gaul')]],
+    ['numbered, with the lines under it', '/num', family, 1, [bullets('Carthage'), numbers(1, itemWith('Sicily', bullets('Hanno'))), bullets('Gaul')]],
+    ['a heading where it is under another line', '/h2', nested, 2, [list(itemWith('Carthage', bullets('Hanno'), h2('Sicily'), bullets('Hamilcar')), item('Gaul'))]],
+    ['numbered where it is under another line', '/num', nested, 2, [list(itemWith('Carthage', bullets('Hanno'), numbers(1, item('Sicily')), bullets('Hamilcar')), item('Gaul'))]],
+    ['a bullet, the numbers after it going on', '/bul', numbers(1, item('Carthage'), item(), item('Gaul')), 1, [numbers(1, item('Carthage')), bullets('Sicily'), numbers(2, item('Gaul'))]],
+  ])('makes a list’s empty line %s, and moves no other line', async (_what, typed, content, line, blocks) => {
+    const app = openPage(doc(content));
+
+    await type(`${typed}{Enter}Sicily`, lineOf(line));
+
+    await waitFor(() => expect(app.blocks().slice(0, blocks.length)).toEqual(blocks), saved);
+  });
+
+  it('joins the list above it', async () => {
+    const app = openPage(doc(bullets('Carthage'), paragraph()));
+
+    await type('/bul{Enter}Sicily');
+
+    await waitFor(() => expect(app.blocks()[0]).toEqual(bullets('Carthage', 'Sicily')), saved);
+  });
+
+  it('changes an empty heading', async () => {
+    const app = openPage(doc(paragraph()));
+
+    await type('/h1{Enter}/h3{Enter}Wars');
+
+    await waitFor(() => expect(app.blocks()[0]).toEqual({ type: 'heading', attrs: { level: 3 }, content: [text('Wars')] }), saved);
+  });
+
   it('keeps a list’s line in it when the same kind of list is picked', async () => {
     const app = openPage(doc(bullets('Carthage', '')));
 
