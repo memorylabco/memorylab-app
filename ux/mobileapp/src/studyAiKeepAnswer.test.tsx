@@ -250,15 +250,21 @@ describe('a note saved before its deck and tags are suggested, under Autopilot',
     expect(made()).toBeUndefined();
   });
 
-  test('is left by Undo once it is also changed by hand', async () => {
+  test.each([
+    ['its title', { title: 'Cristae and ATP output' }, { title: 'Cristae and ATP output', topicId: 'd-cell', tags: ['membranes'] }],
+    ['its tags', { tags: ['mine'] }, { topicId: 'd-cell', tags: ['mine', 'membranes'] }],
+    ['its deck', { topicId: 'd-other' }, { topicId: 'd-other', tags: ['membranes'] }],
+  ])('is left by Undo once %s is also changed by hand', async (_, byHand, left) => {
+    createDocument(db, { id: 'd-other', userId: user.id, contentType: 'deck', title: 'Other' });
     await saveAtOnce();
-    updateDocument(db, user.id, made()!.id, { title: 'Cristae and ATP output' });
-    await filed();
+    updateDocument(db, user.id, made()!.id, byHand);
+    await act(async () => release());
+    await waitFor(() => expect(made()).toMatchObject(left));
 
     await press('Undo');
 
     expect(await screen.findByText('Saved as a note. You’ve changed it since, so Undo left it as it is.')).toBeVisible();
-    expect(made()).toMatchObject({ title: 'Cristae and ATP output', topicId: 'd-cell' });
+    expect(made()).toMatchObject(left);
   });
 });
 
