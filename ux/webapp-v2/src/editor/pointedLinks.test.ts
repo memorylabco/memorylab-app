@@ -38,6 +38,8 @@ it.each([
   ['in a table whose header is code', '`A`\n| --- |\n| [[X]] |'],
   ['below a row that is only code', 'A\n| --- |\n| `b` |\n| [[X]] |'],
   ['in a table in code', '```\n| A |\n| --- |\n| [[X]] |\n```\n\n[[X]]'],
+  ['above dashes, where its own bar would make a table', '| [[X]] |\n--- | ---'],
+  ['in a list above dashes, where its own bar would make a table', '- [[X]]\n| :-: | -: |'],
   ['beside a bar in text', '[[X]] | A\n\nB | [[X]]'],
 ])('a link pointed at its note goes there and leaves the note’s tables as they were, %s', (_, markdown) => {
   const before = shown(markdown);

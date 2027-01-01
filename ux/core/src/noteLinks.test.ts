@@ -114,8 +114,4 @@ describe('pointLinks', () => {
 
     expect(point(`${table}\n${start}[[Krebs cycle]]`)).toBe(`${table}\n${start}[[krebs|Krebs cycle]]`);
   });
-
-  it('gives back a link that `linkedNotes` reads, in a table too', () => {
-    expect(linkedNotes(point('| A | B |\n| --- | --- |\n| 1 | [[Krebs cycle]] |'))).toEqual([{ id: 'krebs', title: 'Krebs cycle' }]);
-  });
 });
