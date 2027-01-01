@@ -178,12 +178,12 @@ describe('content that changes while a turn waits for the user', () => {
   it('makes no change its review said there was none of', async () => {
     const id = seedNote({ title: 'Cells', tags: ['cells'] });
     const threadId = await startThread();
-    const action = await propose(threadId, 'update_note', { id, title: 'Cells', addTags: ['cells'] });
+    const action = await propose(threadId, 'update_note', { id, title: 'Cells', addTags: ['cells', 'new'] });
     updateDocument(db, userId!, id, { title: 'My cells', tags: [] });
 
     await agent.resume(threadId, { approvedActions: [action!] });
 
-    expect(stored(id)).toMatchObject({ title: 'My cells', tags: [] });
+    expect(stored(id)).toMatchObject({ title: 'My cells', tags: ['new'] });
   });
 
   it('says how many notes a move made, when fewer than its review said', async () => {
@@ -300,6 +300,24 @@ describe('what the model is told once a change is applied', () => {
   });
 });
 
+describe('an approved change with nothing left to do by then', () => {
+  it.each([
+    ['update_note', { id: 'cells', addTags: ['cells'] }, { tags: ['cells'] }],
+    ['archive_note', { id: 'cells' }, { isArchived: true }],
+  ])('leaves the note untouched, and is not marked as made (%s)', async (name, args, meanwhile) => {
+    const id = seedNote({ id: 'cells', title: 'Cells', tags: [] });
+    const threadId = await startThread();
+    const action = await propose(threadId, name, args);
+    updateDocument(db, userId!, id, meanwhile);
+    const before = stored(id);
+
+    await agent.resume(threadId, { approvedActions: [action!] });
+
+    expect(stored(id)).toEqual(before);
+    expect(await agent.threadHistory(threadId)).toContainEqual(expect.objectContaining({ role: 'operation-result', unchanged: true }));
+  });
+});
+
 describe('a change that would do nothing', () => {
   it.each([
     ['update_note', { id: 'n404', addTags: ['cells'] }],
@@ -333,20 +351,6 @@ describe('a change that would do nothing', () => {
 
     expect(answers()).toEqual([expect.stringMatching(/Nothing was put to the user.*Cells/s)]);
     expect(stored(id)).toEqual(before);
-  });
-
-  it('after another in its turn is left out, and the other is put to the user', async () => {
-    const id = seedNote({ title: 'Cells' });
-    const threadId = await startThread();
-    const calls = [['delete_note', { id }], ['update_note', { id, title: 'New' }]].map(([name, args], i) => ({ id: `call_${i}`, name: name as string, arguments: JSON.stringify(args) }));
-    reply(STREAM, streamReply({ toolCalls: calls }));
-    let review: InterruptPayload | undefined;
-    await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (review = payload) });
-
-    expect(review?.type === 'operation-review' && review.plans!.map((plan) => plan.actions[0]!.type)).toEqual(['delete_note']);
-    reply(STREAM, streamReply({ content: 'Left.' }));
-    await agent.resume(threadId, { approvedActions: [] });
-    expect(answers()).toEqual(['User declined.', expect.stringMatching(/Nothing was put to the user/)]);
   });
 });
 
@@ -492,42 +496,36 @@ describe('a change to a note the same turn renames', () => {
   });
 });
 
-describe('a change that would do nothing after one the user declines', () => {
+describe('a change that would do nothing after another of its turn', () => {
   async function declineFirst(...calls: [string, Record<string, unknown>][]) {
     const threadId = await startThread();
     reply(STREAM, streamReply({ toolCalls: calls.map(([name, args], i) => ({ id: `call_${i + 1}`, name, arguments: JSON.stringify(args) })) }));
     let review: InterruptPayload | undefined;
     await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (review = payload) });
     if (review?.type !== 'operation-review') throw new Error('Expected a review');
+    expect(review.plans!.map((plan) => plan.actions[0]!.type)).toEqual([calls[0]![0]]);
     reply(STREAM, streamReply({ content: 'Done.' }));
-    await agent.resume(threadId, { approvedActions: [], later: [{ approvedActions: review.plans![1]!.actions }] });
+    await agent.resume(threadId, { approvedActions: [] });
     return answers()[1]!;
   }
 
-  it("tells the model the note's deck as it is, not as it would have been", async () => {
-    const deckId = seedDeck('Immunology');
-    const id = seedNote({ title: 'Cells', tags: ['cells'] });
-
-    const told = await declineFirst(['move_note', { noteIds: [id], deckId }], ['update_note', { id, addTags: ['cells'] }]);
-
-    expect(JSON.parse(told)).toMatchObject({ changed: [], deck: expect.stringMatching(/no deck/) });
-  });
-
-  it('does not say a note is in a deck it was not moved to', async () => {
-    const deckId = seedDeck('Immunology');
+  it.each<[string, (id: string) => [string, Record<string, unknown>][]]>([
+    ['the same move', (id) => [['move_note', { noteIds: [id], deckId: 'deck' }], ['move_note', { noteIds: [id], deckId: 'deck' }]]],
+    ['archived twice', (id) => [['archive_note', { id }], ['archive_note', { id }]]],
+    ['renamed once deleted', (id) => [['delete_note', { id }], ['update_note', { id, title: 'New' }]]],
+  ])('is not put to the user, and the model is told the other may not be made (%s)', async (_, calls) => {
+    seedDeck('Immunology', { id: 'deck' });
     const id = seedNote({ title: 'Cells' });
 
-    const told = await declineFirst(['move_note', { noteIds: [id], deckId }], ['move_note', { noteIds: [id], deckId }]);
+    expect(await declineFirst(...calls(id))).toMatch(/Nothing was put to the user.*other changes made, which the user can still decline/s);
 
-    expect(JSON.parse(told)).toEqual({ deck: 'Immunology', moved: 0, leftAsTheyWere: ['Cells'] });
+    expect(stored(id)).toMatchObject({ title: 'Cells', topicId: null, _deleted: false, isArchived: false });
   });
 
-  it('does not say a note is archived, or gone, when it is not', async () => {
+  it('for want of a note still names that note to the model', async () => {
     const id = seedNote({ title: 'Cells' });
 
-    expect(await declineFirst(['archive_note', { id }], ['archive_note', { id }])).toMatch(/^Nothing was changed/);
-    expect(await declineFirst(['delete_note', { id }], ['update_note', { id, title: 'New' }])).toMatch(/^Tool error: Nothing was changed\. When this was proposed/);
-    expect(stored(id)).toMatchObject({ title: 'Cells', _deleted: false, isArchived: false });
+    expect(await declineFirst(['update_note', { id, title: 'New' }], ['bulk_update_notes', { noteIds: ['n404'], addTags: ['cells'] }])).toContain('"notFound":["n404"]');
   });
 });
 
@@ -535,9 +533,9 @@ describe('the review of a change', () => {
   it('shows no new title or text for a note that has them already', async () => {
     const id = seedNote({ title: 'Cells', content: 'Units of life.' });
 
-    const { payload } = (await propose(await startThread(), 'update_note', { id, title: 'Cells', content: 'Units of life.' }))!;
+    const { payload } = (await propose(await startThread(), 'update_note', { id, title: 'Cells', content: 'Units of life.', addTags: ['new'] }))!;
 
-    expect(payload).toEqual({ id, noteTitle: 'Cells' });
+    expect(payload).toEqual({ id, noteTitle: 'Cells', addTags: ['new'] });
   });
 
   it('counts only the notes a move would move', async () => {
@@ -562,14 +560,6 @@ describe('the review of a change', () => {
 
     expect(payload).toMatchObject({ addTags: ['new'] });
     expect(payload).not.toHaveProperty('removeTags');
-  });
-
-  it("says so when what notes would move to isn't a deck", async () => {
-    const topicId = seed({ contentType: 'topic', title: 'Medicine' });
-
-    const { payload } = (await propose(await startThread(), 'move_note', { noteIds: [seedNote()], deckId: topicId }))!;
-
-    expect(payload!.deckTitle).toBe(`Deck ${topicId} (not found)`);
   });
 
   it('shows a link to a note that is not there as one to no note, as it would be saved', async () => {

@@ -280,20 +280,24 @@ export function createStudyAgent(
           review.settled[call.id!] = `Tool error: ${unread}`;
           continue;
         }
-        if (givesText && plan.actions[0]?.payload?.content !== undefined) rewritten.add(call.args.id);
         const args = argsShown(call.name, call.args, plan);
         const before = staging.size();
-        // The user is shown that it changes nothing, so it must not come to change something by the time they approve it.
-        // An earlier change can be the reason, and the user can decline that one.
+        // It is worked out as if the turn's earlier changes were made, which the user can still decline.
+        const given = before > 0 ? " With this turn's other changes made, which the user can still decline:" : '';
         try {
-          const answer = await tool.run.invoke(call.args);
-          // The others have been left nothing to do by `args`, and then say how the note is now.
-          const settles = call.name === 'archive_note' || call.name === 'delete_note';
-          if (settles && staging.size() === before) review.settled[call.id!] = `Nothing was changed. When this was proposed: ${answer}`;
+          const answer = (await tool.run.invoke(args)) as string;
+          if (staging.size() === before) {
+            const left = await leftOut(staged, call.name, call.args, args);
+            const told = Object.keys(left).length > 0 ? withMore(answer, left) : answer;
+            review.settled[call.id!] = `Nothing was put to the user, as this would change nothing.${given} ${told}`;
+            continue;
+          }
         } catch (error) {
           staging.dropAfter(before);
-          review.settled[call.id!] = `Tool error: Nothing was changed. When this was proposed: ${messageOf(error)}`;
+          review.settled[call.id!] = `Tool error: Nothing was put to the user.${given} ${messageOf(error)}`;
+          continue;
         }
+        if (givesText && plan.actions[0]?.payload?.content !== undefined) rewritten.add(call.args.id);
         review.calls.push({ id: call.id!, plan, args });
       }
     } finally {

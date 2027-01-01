@@ -23,8 +23,11 @@ function fromHuman(message: HumanMessage): AiMessage[] {
   const mark = kwargs.draftMark as ({ draftId: string; title: string; savedAs?: SavedAs } & DraftMark) | undefined;
   if (mark) {
     const { savedAs } = mark;
-    const saved = savedAs && ` "${savedAs.title}" ${savedAs.deck === null ? 'in no deck' : `in the deck "${savedAs.deck}"`}`;
-    const did = { saved: saved ? `saved it as the note${saved}` : 'saved it as a note', removed: 'removed it', drafted: 'undid saving or removing it' }[mark.status];
+    const where = savedAs ? ` "${savedAs.title}" ${savedAs.deck === null ? 'in no deck' : `in the deck "${savedAs.deck}"`}` : '';
+    const did =
+      mark.status === 'saved'
+        ? `saved it as the note${where}. That note's id is "${mark.noteId}", not the draft's`
+        : { removed: 'removed it', drafted: 'undid saving or removing it' }[mark.status];
     return [{ role: 'user', content: `[Draft "${mark.title}" (id: ${mark.draftId}): the user ${did}]` }];
   }
   // The tool message already says what happened; sent as a user message, the model takes it as a new request.

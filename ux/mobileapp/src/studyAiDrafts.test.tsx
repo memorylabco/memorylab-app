@@ -301,6 +301,29 @@ test('a request for several things gets one draft for each, and Save all saves e
   expect(notes().map((note) => note.title).sort()).toEqual(['Ephemeral', 'Laconic', 'Old', 'Sanguine']);
 });
 
+test('notes just saved from drafts are changed when asked for in the same conversation', async () => {
+  model(() => [word('Ephemeral'), word('Laconic')]);
+  await openStudyAi();
+  await send('Add these: ephemeral, laconic');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Save all' }));
+  await waitFor(() => expect(notes()).toHaveLength(3));
+  await waitFor(() => expect(screen.getAllByText('Saved · first review tomorrow')).toHaveLength(2));
+  // The model takes the ids from what it is told of the drafts saved.
+  network.agent = ({ messages }): AgentReply => {
+    if (messages.at(-1)!.role === 'tool') return { tokens: ['Tagged.'] };
+    const noteIds = messages.flatMap(({ role, content }) => (role === 'user' ? (content!.match(/saved it as the note.*id is "([^"]+)"/)?.slice(1) ?? []) : []));
+    return { toolCalls: [{ id: 'call_tag', name: 'bulk_update_notes', arguments: JSON.stringify({ noteIds, addTags: ['vocab'] }) }] };
+  };
+
+  await send('Tag both with vocab');
+
+  const review = within(await screen.findByLabelText('1 change to review'));
+  expect(review.getByText('Change 2 notes: add #vocab')).toBeVisible();
+  await fireEvent.press(review.getByRole('button', { name: 'Apply 1 change' }));
+  expect(await screen.findByLabelText('1 change applied')).toBeVisible();
+  expect(notes().map((note) => note.tags)).toEqual([['vocab'], ['vocab'], ['vocab']]);
+});
+
 test('Save all saves only the drafts not yet saved or removed', async () => {
   model(() => [word('Ephemeral'), word('Laconic'), word('Sanguine')]);
   await openStudyAi();

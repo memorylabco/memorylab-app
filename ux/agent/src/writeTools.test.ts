@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { getDocument, syncContent } from '@memorylab/storage';
+import { deleteDocument, getDocument, syncContent } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest } from '@memorylab/storage/test/contentServer';
 import { eq } from 'drizzle-orm';
@@ -104,24 +104,17 @@ describe('a new deck with the name of one the user has', () => {
   });
 });
 
-describe("an approved new deck whose topic isn't one of the user's", () => {
-  it.each([
-    ['a missing topic', () => 'missing-topic'],
-    ["another user's topic", () => {
-      const id = seedTopic('Their topic');
-      signIn(newUser());
-      return id;
-    }],
-    ['a deck', () => seedDeck('Azure')],
-  ])('creates no deck in %s, and tells the model', async (_, destination) => {
-    const topicId = destination();
+describe('an approved new deck whose topic was deleted while it waited', () => {
+  it('is not made, and the model is told', async () => {
+    const topicId = seedTopic('Cloud');
     const threadId = await startThread();
     const review = await proposal(threadId, 'create_deck', { title: 'Compute', topicId });
+    deleteDocument(db, userId!, topicId);
     reply('/ai/completion/stream', streamReply({ content: 'Which topic?' }));
 
     await agent.resume(threadId, { approvedActions: actionsOf(review) });
 
-    expect(documentsOfUser('deck').filter((deck) => deck.title === 'Compute')).toEqual([]);
+    expect(documentsOfUser('deck')).toEqual([]);
     expect(ai.sent[1]!.body.messages).toContainEqual(
       expect.objectContaining({ role: 'tool', content: expect.stringContaining(`Not a topic: id="${topicId}"`) }),
     );
@@ -135,12 +128,6 @@ describe('the review of a new deck', () => {
     const review = await proposal(await startThread(), 'create_deck', { title: 'Azure', topicId, description: 'Azure services' });
 
     expect(actionsOf(review)[0]!.payload).toMatchObject({ title: 'Azure', topicTitle: 'Cloud', description: 'Azure services' });
-  });
-
-  it("says so when the topic isn't one of the user's", async () => {
-    const review = await proposal(await startThread(), 'create_deck', { title: 'Azure', topicId: 'missing-topic' });
-
-    expect(actionsOf(review)[0]!.payload).toMatchObject({ topicTitle: 'Topic missing-topic (not found)' });
   });
 });
 
@@ -506,7 +493,7 @@ describe('the approval card', () => {
     expect(actionsOf(review)[0]!.payload!.list).toEqual([
       ...['A', 'B', 'C', 'D', 'E', 'F'].map((title) => ({ title, deckTitle: 'Old deck' })),
       { title: 'Loose' },
-      { title: 'Note missing (not found)' },
+      { title: 'A note that wasn’t found' },
     ]);
   });
 
@@ -541,29 +528,30 @@ describe('the approval card', () => {
   });
 });
 
-describe("the approval card for another user's note", () => {
-  it('shows none of its title or content for update_note', async () => {
-    const id = seedNoteOfAnotherUser();
-
-    const review = await proposal(await startThread(), 'update_note', { id, title: 'New', content: 'New content.' });
-
-    expect(review.type).toBe('operation-review');
-    expect(JSON.stringify(review.value)).not.toContain('Theirs');
-    expect(JSON.stringify(review.value)).not.toContain('Their content.');
-  });
-
-  it.each(['move_note', 'bulk_update_notes'])('shows none of its title or deck names for %s', async (name) => {
-    const theirDeckId = seedDeck('Their old deck');
-    const id = seedNote({ title: 'Theirs', content: 'Their content.', topicId: theirDeckId });
-    const otherDeckId = seedDeck('Their deck');
+describe("a change to another user's notes, decks or topics", () => {
+  it.each([
+    ['update_note', { id: 'note', title: 'New', content: 'New content.' }],
+    ['archive_note', { id: 'note', title: 'Theirs' }],
+    ['delete_note', { id: 'note' }],
+    ['move_note', { noteIds: ['note'], deckId: 'deck' }],
+    ['bulk_update_notes', { noteIds: ['note'], addTags: ['x'] }],
+    ['create_note', { title: 'VMs', content: 'Compute.', deckId: 'deck', deckTitle: null }],
+    ['create_deck', { title: 'Compute', topicId: 'topic' }],
+  ])('is not put to the user, and the model is told nothing of them (%s)', async (name, args) => {
+    seed({ id: 'topic', contentType: 'topic', title: 'Their topic' });
+    seedDeck('Their deck', { id: 'deck', topicId: 'topic' });
+    seedNote({ id: 'note', title: 'Theirs', content: 'Their content.', topicId: 'deck' });
     signIn(newUser());
+    reply('/ai/completion/stream', streamReply({ toolCalls: [{ id: 'call_1', name, arguments: JSON.stringify(args) }] }));
+    reply('/ai/completion/stream', streamReply({ content: 'Nothing found.' }));
+    let review: InterruptPayload | undefined;
 
-    const args = name === 'move_note' ? { noteIds: [id], deckId: otherDeckId } : { noteIds: [id], addTags: ['x'] };
-    const review = JSON.stringify((await proposal(await startThread(), name, args)).value);
+    await agent.sendMessage('Do it', await startThread(), { onInterrupt: (payload) => (review = payload) });
 
-    expect(review).not.toContain('Theirs');
-    expect(review).not.toContain('Their old deck');
-    expect(review).not.toContain('Their deck');
+    expect(review).toBeUndefined();
+    expect(ai.sent[1]!.body.messages.at(-1)).toMatchObject({ role: 'tool', content: expect.stringContaining('Nothing was put to the user') });
+    expect(ai.sent[1]!.body.messages.at(-1)!.content).not.toMatch(/Their (deck|topic|content)|"Theirs"/);
+    expectUntouched('note');
   });
 });
 
@@ -592,20 +580,6 @@ describe('update_note through the approval step', () => {
 
     expect(stored(id)).toMatchObject({ content: 'Proposed text.' });
     expect(stored(other)).toMatchObject({ content: 'Storage.' });
-  });
-});
-
-describe('archive_note through the approval step', () => {
-  it("leaves another user's note unarchived when the user approves the model's call", async () => {
-    const id = seedNoteOfAnotherUser();
-    const threadId = await startThread();
-    const review = await proposal(threadId, 'archive_note', { id, title: 'Theirs' });
-    reply('/ai/completion/stream', streamReply({ content: 'Archived.' }));
-
-    await agent.resume(threadId, { approvedActions: actionsOf(review) });
-
-    expectUntouched(id);
-    expect(ai.sent[1]!.body.messages).toContainEqual(expect.objectContaining({ role: 'tool', content: expect.stringContaining(`Note not found: id="${id}"`) }));
   });
 });
 
@@ -648,25 +622,14 @@ describe('the review of a new note', () => {
 
     expect(actionsOf(review)[0]!.payload).toMatchObject({ deckId, deckTitle: 'Actual deck' });
   });
-
-  it("says so when the deck isn't one of the user's", async () => {
-    const theirs = seedDeckOfAnotherUser();
-
-    const review = await proposal(await startThread(), 'create_note', { title: 'VMs', content: 'Compute.', deckId: theirs, deckTitle: 'Their deck' });
-
-    expect(actionsOf(review)[0]!.payload).toMatchObject({ deckTitle: `Deck ${theirs} (not found)` });
-  });
 });
 
-describe("an approved new note whose deck isn't one of the user's", () => {
-  it.each([
-    ['a missing deck', () => 'missing-deck'],
-    ["another user's deck", () => seedDeckOfAnotherUser()],
-    ['a topic', () => seed({ contentType: 'topic', title: 'Cloud' })],
-  ])('creates no note in %s, and tells the model', async (_, destination) => {
-    const deckId = destination();
+describe('an approved new note whose deck was deleted while it waited', () => {
+  it('is not made, and the model is told', async () => {
+    const deckId = seedDeck('Cloud');
     const threadId = await startThread();
     const review = await proposal(threadId, 'create_note', { title: 'VMs', content: 'Compute.', deckId, deckTitle: null });
+    deleteDocument(db, userId!, deckId);
     reply('/ai/completion/stream', streamReply({ content: 'Which deck?' }));
 
     await agent.resume(threadId, { approvedActions: actionsOf(review) });

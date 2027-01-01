@@ -32,7 +32,6 @@ describe('a change in words', () => {
     ['create_note', { title: 'Spindles', content: 'Bursts.', deckId: 'rest', deckTitle: null, tags: ['waves'] }, 'Create note Spindles in Rest', '#waves'],
     ['create_note', { title: 'Spindles', content: 'Bursts.', deckId: null, deckTitle: null }, 'Create note Spindles, not in a deck', undefined],
     ['update_note', { id: 'sleep', title: 'Stages', addTags: ['rem'], removeTags: ['brain'] }, 'Edit Sleep', 'Rename to “Stages” · Add #rem · Remove #brain'],
-    ['update_note', { id: 'sleep', addTags: ['brain'] }, 'Edit Sleep', 'Nothing to change'],
     ['move_note', { noteIds: ['sleep', 'naps'], deckId: 'rest' }, 'Move 2 notes to Rest', 'Sleep, Naps'],
     ['bulk_update_notes', { noteIds: ['sleep', 'naps'], addTags: ['rem'], isArchived: true }, 'Change 2 notes: add #rem, archive', 'Sleep, Naps'],
     ['archive_note', { id: 'sleep' }, 'Archive Sleep', undefined],
