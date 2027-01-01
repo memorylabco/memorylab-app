@@ -30,7 +30,7 @@ import {
   useAgentHarness,
   userId,
 } from './test/harness';
-import type { InterruptPayload, OperationPlan } from './types';
+import type { InterruptPayload, MessageAttachment, OperationPlan } from './types';
 
 useAgentHarness();
 
@@ -624,6 +624,54 @@ describe('a question left without an answer', () => {
     expect(tools!.map((tool) => tool.name)).not.toContain('update_note');
     expect(messages.at(-1)!.content).toMatch(/fewer words/);
     expect(messages.at(-1)!.content).not.toMatch(/update_note/);
+  });
+
+  const long = 'The tide turns twice a day. '.repeat(500);
+
+  it.each<[string, (id: string) => { attachments?: MessageAttachment[] }, boolean]>([
+    ['sent with the message', (id) => ({ attachments: [{ type: 'mention', id, title: 'Tides', contentType: 'note', content: long }] }), false],
+    ['read with a tool', () => ({}), true],
+  ])('is told beside a long note, %s, that it is too long to write out again', async (_, options, reads) => {
+    const id = seedNote({ title: 'Tides', content: long });
+    if (reads) reply(STREAM, callTool('get_notes_by_id', { noteId: id }));
+    reply(STREAM, streamReply({ content: 'It is too long.' }));
+
+    await agent.sendMessage('Translate my note', await startThread(), options(id));
+
+    expect(ai.sent.at(-1)!.body.messages.at(-1)!.content).toMatch(/too long for you to write out again.*one part/s);
+  });
+
+  it('is told nothing of the kind beside a note it can write out', async () => {
+    const id = seedNote({ title: 'Tides', content: 'Short.' });
+    reply(STREAM, callTool('get_notes_by_id', { noteId: id }));
+    reply(STREAM, streamReply({ content: 'Yes.' }));
+
+    await agent.sendMessage('Translate my note', await startThread(), { attachments: [{ type: 'mention', id, title: 'Tides', contentType: 'note', content: 'Short.' }] });
+
+    expect(JSON.stringify(ai.sent.at(-1)!.body.messages)).not.toMatch(/too long/);
+  });
+
+  it('says so to the user when an answer stops in the middle of a sentence at the length limit', async () => {
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ content: `${long}In the morning the` }));
+    let shown = '';
+
+    const answer = await agent.sendMessage('Put it in the present tense', threadId, { onToken: (token) => (shown += token) });
+
+    expect(answer).toMatch(/In the morning the…\n\n.*too long to finish.*one part/s);
+    expect(shown).toBe(answer);
+    expect((await agent.threadHistory(threadId)).at(-1)).toMatchObject({ role: 'assistant', content: answer });
+  });
+
+  it.each([
+    ['a long answer that ends where it should', `${long}That is all.`],
+    ['a long answer that ends in a list', `${long}\n\n- spring tides\n- neap tides`],
+    ['a long answer that ends in code', `${long}\n\n\`\`\`\nlet tide = 1\n\`\`\``],
+    ['a short answer with no full stop', 'Twice a day'],
+  ])('says nothing of the kind of %s', async (_, content) => {
+    reply(STREAM, streamReply({ content }));
+
+    expect(await agent.sendMessage('Tell me about tides', await startThread())).toBe(content);
   });
 
   it('keeps nothing in the thread of the answer that was too long, or of what the model was told', async () => {
