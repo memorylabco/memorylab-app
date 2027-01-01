@@ -75,6 +75,7 @@ type Answering = {
   title: string;
   onQuiz?: (explaining: Explaining) => void;
   onAskAgain?: (record: QuizRecord, question: MissedQuestion) => void;
+  onAdded: () => void;
 };
 
 function Bubble({
@@ -94,7 +95,7 @@ function Bubble({
   quizBefore?: QuizRecord;
   answering: Answering;
 }) {
-  const { ai, online, title, onQuiz, onAskAgain } = answering;
+  const { ai, online, title, onQuiz, onAskAgain, onAdded } = answering;
   switch (message.role) {
     case 'user':
       return <div className="study-ai-user">{message.content}</div>;
@@ -108,6 +109,7 @@ function Bubble({
           online={online}
           writing={writing}
           settles={settles}
+          onAdded={onAdded}
           explaining={explaining ? { quote: explaining.quote, onQuiz: onQuiz && (() => onQuiz(explaining)) } : undefined}
           askAgain={quizBefore && onAskAgain ? { missed: missedQuestions(quizBefore), onAsk: (question) => onAskAgain(quizBefore, question) } : undefined}
         />
@@ -423,7 +425,12 @@ export function StudyAiPanel({ place, online, thread, question, selection, box, 
     // The run's steps above it go as the run ends, which moves it.
     if (!ai.busy) placed.current = ai.question;
     element.scrollTop += asked.current.getBoundingClientRect().top - element.getBoundingClientRect().top - ABOVE_QUESTION;
-  });
+    // Any sync draws the panel again too, and a scroll then could move a button as it is pressed.
+  }, [showOffline, ai.history, ai.kept, ai.sentText, ai.working, ai.question, ai.unanswered, ai.busy]);
+  const onAdded = () => {
+    const element = body.current;
+    if (element && following.current && !asked.current) element.scrollTop = element.scrollHeight;
+  };
 
   return (
     <>
@@ -488,6 +495,7 @@ export function StudyAiPanel({ place, online, thread, question, selection, box, 
                 ai,
                 online,
                 title,
+                onAdded,
                 onQuiz: quiz
                   ? ({ quote, sourceId }) => void quiz.start({ kind: 'selection', text: quote, ...(sourceId ? { sourceId } : {}) })
                   : undefined,

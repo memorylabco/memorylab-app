@@ -14,8 +14,8 @@ const cors = {
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Study AI' });
 
-/** The completion endpoint's capture-suggest and insight-extraction presets; registered after `fakeAiRoute`, so it comes first. */
-async function notePresets(context: BrowserContext) {
+/** The completion endpoint's capture-suggest and insight-extraction presets; registered after `fakeAiRoute`, so it comes first. A flashcard's draft waits for `drafted`. */
+async function notePresets(context: BrowserContext, drafted?: Promise<void>) {
   await context.route(`${API}/ai/completion`, async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
@@ -23,6 +23,7 @@ async function notePresets(context: BrowserContext) {
     const body = request.postDataJSON() as { preset?: string; capture?: { kind?: string }; messages?: unknown[] };
     let text: unknown = null;
     if (body.preset === 'capture-suggest' && body.capture?.kind === 'flashcard') {
+      await drafted;
       text = {
         flashcard: { front: 'Why do more cristae make more ATP?', back: 'More membrane holds more chains.', hint: '' },
         cloze: null,
@@ -116,6 +117,85 @@ test("offers an explanation's key terms as flashcards to draft, in this browser"
 
   await expect(terms.getByRole('button', { name: '✓ Proton gradient' })).toBeDisabled();
   await bothSchemes(tab.page, testInfo, 'explanation-key-terms');
+});
+
+/** Asks a question whose answer is longer than the panel. */
+async function longAnswer(tab: AppTab, ai: Awaited<ReturnType<typeof fakeAiRoute>>) {
+  await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+  const box = panel(tab.page).getByRole('textbox', { name: 'Ask Study AI' });
+  await expect(box).toBeEnabled({ timeout: 15_000 });
+  ai.reply(Array.from({ length: 20 }, (_, i) => `Paragraph ${i + 1}.`).join('\n\n'));
+  await box.fill('Why do cristae matter?');
+  await panel(tab.page).getByRole('button', { name: 'Send' }).click();
+  return panel(tab.page).getByRole('group', { name: 'Answer' });
+}
+
+test('a press aimed at Save flashcard saves it, though the app syncs before the press', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  await notePresets(context);
+  const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
+  await tab.holds();
+  await cellBiology(tab);
+  const answer = await longAnswer(tab, ai);
+  await answer.getByRole('button', { name: 'Make a flashcard' }).click();
+  const save = panel(tab.page).getByRole('button', { name: 'Save flashcard' });
+  await expect(save).toBeEnabled();
+  // Just in view, a little short of the panel's end.
+  const at = await save.evaluate((button) => {
+    button.scrollIntoView({ block: 'end' });
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  });
+  await tab.page.mouse.move(at.x, at.y);
+
+  const [thread] = await tab.read('studyAiThreads', 'alice');
+  await tab.write('updateDocument', 'alice', thread!.id, { name: 'Named on the phone' });
+  await expect(panel(tab.page).getByRole('button', { name: 'Named on the phone' })).toBeVisible();
+  await tab.page.mouse.down();
+  await tab.page.mouse.up();
+
+  await expect(panel(tab.page).getByRole('group', { name: '1 change applied' })).toBeVisible();
+});
+
+test('a second press where Make a flashcard was saves no draft unseen', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  await notePresets(context);
+  const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
+  await tab.holds();
+  await cellBiology(tab);
+  const answer = await longAnswer(tab, ai);
+  const { x, y, width, height } = (await answer.getByRole('button', { name: 'Make a flashcard' }).boundingBox())!;
+  await tab.page.mouse.click(x + width / 2, y + height / 2);
+  const save = panel(tab.page).getByRole('button', { name: 'Save flashcard' });
+  await expect(save).toBeEnabled();
+
+  await tab.page.mouse.click(x + width / 2, y + height / 2);
+
+  await expect(save).toBeEnabled();
+  expect((await tab.read('allNotes', 'alice')).filter((note) => note.flashcard)).toEqual([]);
+});
+
+test('a drafted flashcard leaves a reader who has scrolled up where they are', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  let draft!: () => void;
+  await notePresets(context, new Promise((resolve) => (draft = resolve)));
+  const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
+  await tab.holds();
+  await cellBiology(tab);
+  const answer = await longAnswer(tab, ai);
+  await answer.getByRole('button', { name: 'Make a flashcard' }).click();
+  await expect(panel(tab.page).getByText('Drafting a flashcard…')).toBeInViewport();
+  const first = answer.getByText('Paragraph 1.', { exact: true });
+  await first.hover();
+  const before = await first.boundingBox();
+
+  draft();
+
+  await expect(panel(tab.page).getByRole('group', { name: 'New flashcard' })).toBeVisible();
+  expect(await first.boundingBox()).toEqual(before);
 });
 
 test('chips for notes with long titles hold their whole title, inside the panel and clear of the text around them', async ({ api, context, tabs }) => {
