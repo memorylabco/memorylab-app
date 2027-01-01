@@ -7,6 +7,7 @@ import { editorHtml } from './editorHtml';
 import {
   noteBridges,
   openNoteLink,
+  type CaretEditorState,
   type CodeBlockEditorInstance,
   type CodeBlockEditorState,
   type DictationEditorInstance,
@@ -23,7 +24,7 @@ type HandleInstances = MarkdownEditorInstance & DictationEditorInstance & NoteLi
 
 type NoteEditorBridge = EditorBridge & HandleInstances & CodeBlockEditorInstance;
 
-type NoteEditorState = BridgeState & CodeBlockEditorState & NoteLinkEditorState & RewriteEditorState;
+type NoteEditorState = BridgeState & CodeBlockEditorState & NoteLinkEditorState & RewriteEditorState & CaretEditorState;
 
 export type NoteFormat = 'bold' | 'italic' | 'heading' | 'bulletList' | 'orderedList' | 'codeBlock';
 
@@ -39,13 +40,16 @@ const formats: Record<NoteFormat, { isOn(state: NoteEditorState): boolean; toggl
 
 export type NoteEditorHandle = HandleInstances & {
   toggle: (format: NoteFormat) => void;
-  /** Puts the caret at the start of the text, and opens the keyboard. */
-  focus: () => void;
+  /** Puts the caret at the start of the text, or its end, and opens the keyboard. */
+  focus: (at?: 'start' | 'end') => void;
   blur: () => void;
 };
 
-/** A `[[` being typed: where it starts, the text typed after it, how far down the editor its line ends, and whether the editor has the focus. */
-export type TypedLink = { from: number; query: string; bottom: number; focused: boolean };
+/** A `[[` being typed: where it starts, the text typed after it, and whether the editor has the focus. */
+export type TypedLink = { from: number; query: string; focused: boolean };
+
+/** How far down the editor the line with the cursor starts and ends. */
+export type Caret = NonNullable<CaretEditorState['caret']>;
 
 type Props = {
   /** The note's content, in the markdown the web's editor writes. */
@@ -59,10 +63,15 @@ type Props = {
   onFormats?: (formats: NoteFormat[]) => void;
   /** Called with the `[[` the cursor is in, or null in none, whenever that changes. */
   onTypedLink?: (typed: TypedLink | null) => void;
+  /** Called with the line the cursor is on, or null without the focus or a cursor, whenever that changes. */
+  onCaret?: (caret: Caret | null) => void;
   /** Called with whether the AI can be asked about the selection, and a rewrite taken back, whenever either changes. */
   onRewriteState?: (state: RewriteEditorState) => void;
   ref?: Ref<NoteEditorHandle>;
 };
+
+/** How tall the text of a short note is, so there is room to tap in. */
+export const shortestText = 240;
 
 const themeCss = (colors: Colors, linksOpen: boolean) => `
   body { color: ${colors.ink}; background-color: ${colors.background}; }
@@ -72,10 +81,11 @@ const themeCss = (colors: Colors, linksOpen: boolean) => `
   .highlight-background { background-color: ${colors.accentTint}; }
   .ProseMirror blockquote { padding-left: 14px; border-left: 3px solid ${colors.border}; }
   .ProseMirror pre { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background-color: ${colors.chip}; font-family: Courier, monospace; white-space: pre-wrap; }
+  #root div.dynamic-height .ProseMirror { min-height: ${shortestText}px; }
   .ProseMirror hr { border: 0; border-top: 1px solid ${colors.border}; }
 `;
 
-export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, onRewriteState, onTypedLink, ref }: Props) {
+export function NoteEditor({ markdown, onCaret, onChange, onEdit, onFormats, onOpenLink, onRewriteState, onTypedLink, ref }: Props) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const onEditRef = useRef(onEdit);
@@ -89,6 +99,7 @@ export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, 
     initialContent: markdown,
     // Otherwise RichText's style replaces the WebView's own layout instead of adding to it.
     mergeStyles: true,
+    dynamicHeight: true,
     onChange: async () => {
       onEditRef.current?.();
       onChangeRef.current?.(await (editor as NoteEditorBridge).getMarkdown());
@@ -118,13 +129,26 @@ export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, 
     });
   }, [editor]);
 
+  const onCaretRef = useRef(onCaret);
+  onCaretRef.current = onCaret;
+  useEffect(() => {
+    let told = 'null';
+    return editor._subscribeToEditorStateUpdate((state) => {
+      const { isFocused, caret } = state as NoteEditorState;
+      const at = isFocused ? caret : null;
+      if (JSON.stringify(at) === told) return;
+      told = JSON.stringify(at);
+      onCaretRef.current?.(at);
+    });
+  }, [editor]);
+
   const onTypedLinkRef = useRef(onTypedLink);
   onTypedLinkRef.current = onTypedLink;
   useEffect(() => {
     let told = 'null';
     return editor._subscribeToEditorStateUpdate((state) => {
       const { isFocused, typedLink } = state as NoteEditorState;
-      const typed = typedLink ? { from: typedLink.from, query: typedLink.query, bottom: typedLink.bottom, focused: isFocused } : null;
+      const typed = typedLink ? { from: typedLink.from, query: typedLink.query, focused: isFocused } : null;
       if (JSON.stringify(typed) === told) return;
       told = JSON.stringify(typed);
       onTypedLinkRef.current?.(typed);
@@ -160,7 +184,7 @@ export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, 
       useRewrite: (answer, placement, shape) => editor.useRewrite(answer, placement, shape),
       undoRewrite: () => editor.undoRewrite(),
       toggle: (format) => formats[format].toggle(editor),
-      focus: () => editor.focus('start'),
+      focus: (at = 'start') => editor.focus(at),
       blur: () => editor.blur(),
     }),
     [editor],

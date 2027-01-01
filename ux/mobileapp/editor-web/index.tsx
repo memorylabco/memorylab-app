@@ -32,6 +32,13 @@ const style = document.createElement('style');
 style.textContent = textCss((size) => size);
 document.head.append(style);
 
+// The page is as tall as its text, so it scrolls only until the app has made room for a new line, and would stay scrolled.
+const keepAtTop = ({ target }: Event) => {
+  const scrolled = target === document ? document.scrollingElement : (target as Element);
+  if (scrolled && scrolled.scrollTop !== 0 && (target === document || scrolled.matches('.dynamic-height'))) scrolled.scrollTop = 0;
+};
+document.addEventListener('scroll', keepAtTop, true);
+
 const runtime = boot();
 runtime.whenConfigured(() => {
   try {

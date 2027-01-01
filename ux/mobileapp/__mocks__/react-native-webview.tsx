@@ -7,6 +7,7 @@ import { hideKeyboard, keyboard, showKeyboard } from '../src/test/fakes';
 type Props = {
   source?: { html?: string };
   style?: StyleProp<ViewStyle>;
+  containerStyle?: StyleProp<ViewStyle>;
   injectedJavaScript?: string;
   injectedJavaScriptBeforeContentLoaded?: string;
   onMessage?: (event: { nativeEvent: { data: string } }) => void;
@@ -19,6 +20,31 @@ type PageWindow = JSDOM['window'] & {
   eval(script: string): unknown;
   ReactNativeWebView?: { postMessage(data: string): void };
 };
+
+/** How tall each block of a page's editor is, for a test of how tall the page gets. jsdom lays nothing out. */
+export const layout = { blockHeight: 0 };
+
+function layOut(window: PageWindow) {
+  const { MutationObserver, HTMLElement } = window;
+  const unlaid = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    return this.matches('.ProseMirror') ? new window.DOMRect(0, 0, 350, this.children.length * layout.blockHeight) : unlaid.call(this);
+  };
+  Object.assign(window, {
+    ResizeObserver: class {
+      changes: MutationObserver;
+      constructor(resized: () => void) {
+        this.changes = new MutationObserver(() => resized());
+      }
+      observe(element: Element) {
+        this.changes.observe(element, { childList: true });
+      }
+      disconnect() {
+        this.changes.disconnect();
+      }
+    },
+  });
+}
 
 /** The page each WebView has open, so a test can act on it as the user would. */
 export const openPages = new Set<PageWindow>();
@@ -63,6 +89,7 @@ export const WebView = forwardRef<object, Props>(function WebView(props, ref) {
           getClientRects: () => [],
           getBoundingClientRect: () => new pageWindow.DOMRect(0, 0, 0, 0),
         });
+        if (layout.blockHeight > 0) layOut(pageWindow);
         pageWindow.ReactNativeWebView = {
           postMessage: (data) => latest.current.onMessage?.({ nativeEvent: { data } }),
         };
@@ -93,7 +120,11 @@ export const WebView = forwardRef<object, Props>(function WebView(props, ref) {
     };
   }, [html]);
 
-  return <View testID="webview" style={props.style} />;
+  return (
+    <View testID="webview-container" style={props.containerStyle}>
+      <View testID="webview" style={props.style} />
+    </View>
+  );
 });
 
 export default WebView;

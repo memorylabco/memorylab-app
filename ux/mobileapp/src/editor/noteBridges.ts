@@ -107,8 +107,7 @@ export type NoteLinkEditorInstance = {
   startNoteLink: () => void;
 };
 
-/** The `[[` being typed, with how far down the page its line ends. */
-export type NoteLinkEditorState = { typedLink: (LinkQuery & { bottom: number }) | null };
+export type NoteLinkEditorState = { typedLink: LinkQuery | null };
 
 // A ] would end the link's text early when the note is next read.
 const linkName = (title: string) => (title.includes(']') ? title.replace(/\[/g, '(').replace(/\]/g, ')') : title);
@@ -191,10 +190,7 @@ export const NoteLinkBridge = new BridgeExtension<NoteLinkEditorState, NoteLinkE
     linkTypedText: (noteId, title) => sendBridgeMessage({ type: 'link-typed-text', payload: { noteId, title } }),
     startNoteLink: () => sendBridgeMessage({ type: 'start-note-link' }),
   }),
-  extendEditorState: (editor: Editor) => {
-    const typed = typedLink(editor.state.selection);
-    return { typedLink: typed && { ...typed, bottom: editor.view.coordsAtPos(typed.to).bottom } };
-  },
+  extendEditorState: (editor: Editor) => ({ typedLink: typedLink(editor.state.selection) }),
 });
 
 type Rewrite = { answer: string; placement: Placement; shape: Shape };
@@ -230,6 +226,19 @@ export const RewriteBridge = new BridgeExtension<object, RewriteEditorInstance, 
   }),
 });
 
+/** Where the line with the cursor is, from the top of the text, or null while text is selected. */
+export type CaretEditorState = { caret: { top: number; bottom: number } | null };
+
+export const CaretBridge = new BridgeExtension<CaretEditorState, object, { type: never }>({
+  forceName: 'caret',
+  extendEditorState: ({ state: { selection }, view }: Editor) => {
+    if (!selection.empty) return { caret: null };
+    const text = view.dom.getBoundingClientRect();
+    const { top, bottom } = view.coordsAtPos(selection.head);
+    return { caret: { top: top - text.top, bottom: bottom - text.top } };
+  },
+});
+
 /**
  * The bridges the note editor uses, on the phone and in its WebView bundle.
  * The bundle drops their TipTap extensions and takes the web's instead.
@@ -252,4 +261,5 @@ export const noteBridges = [
   DictationBridge,
   NoteLinkBridge,
   RewriteBridge,
+  CaretBridge,
 ];

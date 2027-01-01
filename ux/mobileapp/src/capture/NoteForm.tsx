@@ -14,7 +14,7 @@ import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { useAndroidBack } from '@/components/useAndroidBack';
-import { NoteEditor, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
+import { NoteEditor, shortestText, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
 import { fileNewNote, linkedNotes, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText } from '@memorylab/core';
 import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
 import { linkTarget } from '@/notes/linkTarget';
@@ -50,6 +50,7 @@ import { DictationBar, LinkPaths, PillButton } from './parts';
 import { useAiGate, useAskOnPause, type Left } from './useAskOnPause';
 import { TitleField } from './TitleField';
 import { useCardDictation } from './useDictation';
+import { useCaretInView } from './useCaretInView';
 import { useLinkSuggestions } from './useLinkSuggestions';
 
 // A deck's name shares its line with a swatch and an arrow, so it grows less than other text.
@@ -143,6 +144,7 @@ export function NoteForm({
   const userId = useUserId();
   const editor = useRef<NoteEditorHandle>(null);
   const [formats, setFormats] = useState<NoteFormat[]>([]);
+  const view = useCaretInView();
   const link = useTypedLink(editor);
   const askAi = useAskAi(editor);
   const aboveKeyboard = useKeyboardLift();
@@ -432,7 +434,7 @@ export function NoteForm({
 
           <ScrollView
             testID="note-form"
-            {...link.form}
+            {...view.form}
             style={styles.screen}
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
@@ -495,7 +497,7 @@ export function NoteForm({
 
             <TitleField value={draft.title} onChangeText={(title) => update({ title })} onNext={() => editor.current?.focus()} />
 
-            <View testID="note-text" onLayout={link.onEditorLayout} style={styles.editor}>
+            <View testID="note-text" onLayout={view.onEditorLayout} style={styles.editor}>
               <NoteEditor
                 ref={editor}
                 markdown={opened.draft.content}
@@ -504,6 +506,7 @@ export function NoteForm({
                   update({ content });
                 }}
                 onFormats={setFormats}
+                onCaret={view.onCaret}
                 onTypedLink={link.onTypedLink}
                 onRewriteState={askAi.onRewriteState}
                 onOpenLink={linksAsText ? undefined : ({ noteId: id, title }) => openLink({ id, title })}
@@ -904,7 +907,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   editor: {
-    height: 240,
+    minHeight: shortestText,
   },
   section: {
     gap: 8,
