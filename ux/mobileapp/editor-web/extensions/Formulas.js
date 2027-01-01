@@ -35,5 +35,5 @@ export const Formulas = Extension.create({
   markdownTokenizer: { name: 'formulaInline', level: 'inline', start: inline.start, tokenize: (src, before) => inline.tokenize(src, before) },
   markdownTokenName: 'formulaInline',
   parseMarkdown: (token, helpers) => helpers.createTextNode(restoreNoteLinks(token.raw)),
-  addProseMirrorPlugins: () => [new Plugin({ props: pastedFormulas })],
+  addProseMirrorPlugins: () => [new Plugin(pastedFormulas)],
 });
