@@ -205,7 +205,7 @@ export type RewriteMessage =
 export type RewriteEditorInstance = {
   /** The selected text, which the rewrite then replaces or goes below, or nothing where none is selected. */
   askAboutSelection: () => Promise<string>;
-  /** The same text, leaving what a rewrite replaces as it was. */
+  /** The words selected, and no more of a link or a table they are part of. What a rewrite replaces stays as it was. */
   selectedText: () => Promise<string>;
   /** What a rewrite of the text asked about would leave out, as a sentence, or nothing. */
   rewriteLeavesOut: (answer: string, shape: Shape) => Promise<string>;
