@@ -2,6 +2,7 @@ import { typedLink, type LinkQuery } from '@memorylab/core';
 import type { Editor } from '@tiptap/core';
 import type {} from '@tiptap/extension-code-block';
 import type {} from '@tiptap/markdown';
+import type { Node } from '@tiptap/pm/model';
 import {
   BoldBridge,
   BridgeExtension,
@@ -101,17 +102,20 @@ export type NoteLinkEditorInstance = {
   insertNoteLink: (noteId: string, title: string) => void;
   /** Puts a link in place of the `[[` being typed and the text after it. */
   linkTypedText: (noteId: string, title: string) => void;
-  /** Types `[[` at the cursor, before any selected text. */
+  /** Types `[[` before the selected text, or after text that can't be searched for, changing none of it. */
   startNoteLink: () => void;
 };
 
 /** The `[[` being typed, with how far down the page its line ends. */
 export type NoteLinkEditorState = { typedLink: (LinkQuery & { bottom: number }) | null };
 
+// A ] would end the link's text early when the note is next read.
+const linkName = (title: string) => (title.includes(']') ? title.replace(/\[/g, '(').replace(/\]/g, ')') : title);
+
 /** A link in the form the web's NoteLink reads. */
 const linkTo = ({ noteId, title }: { noteId: string; title: string }) => [
   { type: 'text', text: '[[', marks: [{ type: 'noteLinkBracket', attrs: { side: 'open' } }] },
-  { type: 'text', text: title, marks: [{ type: 'noteLink', attrs: { noteId } }] },
+  { type: 'text', text: linkName(title), marks: [{ type: 'noteLink', attrs: { noteId } }] },
   { type: 'text', text: ']]', marks: [{ type: 'noteLinkBracket', attrs: { side: 'close' } }] },
 ];
 
@@ -126,15 +130,38 @@ function addLinkAtEnd(editor: Editor, link: ReturnType<typeof linkTo>) {
   }
 }
 
+const linkMarks = new Set(['link', 'noteLink', 'noteLinkBracket']);
+const inLink = (node: Node | null) => !!node?.marks.some(({ type }) => linkMarks.has(type.name));
+const opensLink = (node: Node | null) => !!node?.marks.some(({ type, attrs }) => type.name === 'noteLinkBracket' && attrs.side === 'open');
+
+/** The position, or the end of the link it is inside. */
+function outsideLink(doc: Node, pos: number): number {
+  let $pos = doc.resolve(pos);
+  while (inLink($pos.nodeBefore) && inLink($pos.nodeAfter) && !opensLink($pos.nodeAfter)) $pos = doc.resolve($pos.pos + $pos.nodeAfter!.nodeSize);
+  return $pos.pos;
+}
+
+/** Types `[[` at a position, with the cursor then at `caret`, or changes nothing where that would start no link. */
+const typeBrackets = (editor: Editor, at: number, caret: number) =>
+  editor
+    .chain()
+    .command(({ tr, state }) => !!tr.insert(at, state.schema.text('[[')))
+    .setTextSelection(caret + 2)
+    .command(({ tr }) => {
+      const starts = typedLink(tr.selection)?.from === at;
+      if (!starts) tr.setMeta('preventDispatch', true);
+      return starts;
+    })
+    .run();
+
 function startLink(editor: Editor) {
+  editor.commands.focus();
   const { doc, selection } = editor.state;
-  const { from, to, $from } = selection;
-  const start = editor.chain().focus();
-  // In code, and after a [[ already typed, it would start nothing.
-  if (!$from.parent.type.spec.code && !typedLink(selection)) {
-    start.insertContentAt({ from, to }, { type: 'text', text: `[[${doc.textBetween(from, to, ' ')}` });
-  }
-  start.run();
+  const { from, to, $from, $to } = selection;
+  if (!$from.parent.isTextblock || !$to.parent.isTextblock || typedLink(selection)) return;
+  // Selected text the picker can't search for, such as a link, stays as it is, and the new link goes after it.
+  const end = outsideLink(doc, to);
+  if (from === to || !typeBrackets(editor, from, to)) typeBrackets(editor, end, end);
 }
 
 export const NoteLinkBridge = new BridgeExtension<NoteLinkEditorState, NoteLinkEditorInstance, NoteLinkMessage>({
