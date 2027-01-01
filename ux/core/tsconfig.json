@@ -18,7 +18,11 @@
     "../../node_modules/ts-fsrs/dist/**/*.d.mts",
     "../../node_modules/@open-spaced-repetition/srs-kit/dist/esm/**/*.d.ts",
     "../../node_modules/@types/d3-force/index.d.ts",
-    "../../node_modules/marked/lib/marked.d.ts"
+    "../../node_modules/marked/lib/marked.d.ts",
+    "../../node_modules/orderedmap/dist/index.d.ts",
+    "../../node_modules/prosemirror-model/dist/index.d.ts",
+    "../../node_modules/prosemirror-state/dist/index.d.ts",
+    "../../node_modules/prosemirror-transform/dist/index.d.ts"
   ],
   "exclude": ["src/**/*.test.ts"]
 }

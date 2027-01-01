@@ -1,7 +1,5 @@
+import { cellAt, sourceText, wholeSources } from '@memorylab/core/rewrite';
 import type { Editor } from '@tiptap/core';
-
-import { cellAt } from '../../editor/table';
-import { sourceText, wholeSources } from '../../writingAssist/askSelection';
 
 // Blocks and line breaks each start a new line, and a table is markdown with a blank line around it.
 function textBetween({ state: { doc } }: Editor, from: number, to: number): string {

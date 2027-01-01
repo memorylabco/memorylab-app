@@ -1,4 +1,4 @@
-import { connectionSentence, fold, holdsWords, RELATION_NAMES, searchTerms } from '@memorylab/core';
+import { connectionSentence, fold, holdsWords, RELATION_NAMES, searchTerms, titleMatches } from '@memorylab/core';
 import { findRelatedNotes, type ConnectionCandidate, type ListedConnection } from '@memorylab/storage';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -10,7 +10,6 @@ import { Combobox } from '../../components/Combobox';
 import { Popover } from '../../components/Popover';
 import { useToast } from '../../components/Toast';
 import { useOnline } from '../../frame/frameData';
-import { titleMatches } from '../../linkPicker/notes';
 import { useQuery, useStorage } from '../../storage/StorageProvider';
 import { NoteLinkIcon } from '../toolbarIcons';
 

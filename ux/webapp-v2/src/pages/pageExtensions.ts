@@ -1,3 +1,4 @@
+import { cellAt } from '@memorylab/core/rewrite';
 import { Extension } from '@tiptap/core';
 import CodeBlock from '@tiptap/extension-code-block';
 import { Fragment } from '@tiptap/pm/model';
@@ -7,7 +8,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { ClickedCaret } from '../editor/clickedCaret';
 import { PastedText } from '../editor/pastedText';
 import { pastedTable, tablesStayBlocks } from '../editor/sourceText';
-import { cellAt, Table } from '../editor/table';
+import { Table } from '../editor/table';
 import { TypedMarkdown } from '../editor/typedMarkdown';
 import { isTableCode, noteTableMarkdown, TABLE_LANGUAGE } from './pageTables';
 
