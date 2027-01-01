@@ -3,7 +3,7 @@ const SAFE_LENGTH = 10_000;
 
 const TOO_LONG_TO_WRITE =
   'This note is too long for you to write out again in one answer, here or in a tool call. Asked to translate it, or to rewrite all of it, ' +
-  'write none of it: say that it is too long to do in one go, and offer to do one part of it. You can still answer questions on it and change some of its words.';
+  'write none of it: say that it is too long to do in one go, and offer to do one part of it. You can still answer questions on it and, if you have update_note, change some of its words.';
 
 /** What the model is told beside a note too long for it to write out, or undefined. */
 export const lengthWarning = (content: unknown) => (String(content ?? '').length > SAFE_LENGTH ? TOO_LONG_TO_WRITE : undefined);
