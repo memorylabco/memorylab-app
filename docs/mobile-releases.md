@@ -46,7 +46,7 @@ Use an update to fix a fault or improve what is there. Put a new feature in a ne
 
 The first release is part of the switch to web app v2, so it follows that plan, [mono#196](https://github.com/memorylabco/mono/issues/196), and shares its milestone, `2.0.0`:
 
-- **In step 1,** check that every issue blocking [mono#78](https://github.com/memorylabco/mono/issues/78) is closed, in place of the milestone. There is no earlier release to list migrations since.
+- **In step 1,** check that every issue blocking [mono#78](https://github.com/memorylabco/mono/issues/78) is closed, in place of the milestone. [mono#89](https://github.com/memorylabco/mono/issues/89) can stay open for Play's signing keys alone, which exist only after the first upload. Finish it before step 4. There is no earlier release to list migrations since.
 - **In step 3,** there is no earlier version to update over.
 - **After step 4, stop.** Both stores hold the approved app until mono#196 reaches its step 10. Only then do step 5 here.
 - **In step 5,** leave the milestone open. The switch still has work in it.
