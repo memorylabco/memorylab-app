@@ -177,7 +177,7 @@ test('a card opened and left empty on an empty note closes at once', async () =>
 });
 
 describe('Android’s back button in the card editor', () => {
-  const askingOfCard = () => screen.queryByRole('header', { name: 'Discard this card?' });
+  const askingOfCard = () => screen.queryByRole('header', { name: 'Discard this flashcard?' });
 
   async function noteWithCard(front?: string) {
     await openCapture();
@@ -224,6 +224,29 @@ describe('Android’s back button in the card editor', () => {
     await waitFor(() => expect(allNotes(db, user.id)).toHaveLength(1));
     expect(allNotes(db, user.id)[0]).toMatchObject({ content: 'Cristae' });
     expect(allNotes(db, user.id)[0].flashcard?.front).toBeUndefined();
+  });
+
+  test('names the card whose writing would be lost, though the other kind is showing', async () => {
+    await noteWithCard('Why folds?');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Cloze' }));
+
+    await pressBack();
+
+    expect(askingOfCard()).toBeVisible();
+  });
+
+  test('says so when Discard would drop a card of each kind, and drops both', async () => {
+    await noteWithCard('Why folds?');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Cloze' }));
+    await fireEvent.changeText(screen.getByLabelText('Cloze text'), 'The {{matrix}} holds');
+
+    await pressBack();
+
+    expect(screen.getByRole('header', { name: 'Discard both cards?' })).toBeVisible();
+    await press('Discard');
+    backInNote();
+    await press('Add flashcard');
+    expect(screen.getByLabelText('Front')).toHaveDisplayValue('');
   });
 
   test('stops dictation first, keeping the words heard on the card', async () => {

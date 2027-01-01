@@ -145,7 +145,7 @@ test('Android’s back button on a card being edited asks about the card, and Di
 
   await pressBack();
 
-  expect(screen.getByRole('header', { name: 'Discard your changes to this card?' })).toBeVisible();
+  expect(screen.getByRole('header', { name: 'Discard your changes to this flashcard?' })).toBeVisible();
   expect(asking()).toBeNull();
   await press('Discard');
   expect(screen).toHavePathname('/note/n-mito');

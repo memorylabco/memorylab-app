@@ -694,9 +694,9 @@ describe('a Study AI draft being edited', () => {
     await fireEvent.changeText(screen.getByLabelText('Cloze text'), 'The {{matrix}} holds');
 
     await back();
-    expect(screen.getByRole('header', { name: 'Discard this card?' })).toBeVisible();
+    expect(screen.getByRole('header', { name: 'Discard this cloze card?' })).toBeVisible();
     await back();
-    expect(screen.queryByRole('header', { name: 'Discard this card?' })).toBeNull();
+    expect(screen.queryByRole('header', { name: 'Discard this cloze card?' })).toBeNull();
     expect(screen.getByLabelText('Cloze text')).toHaveDisplayValue('The {{matrix}} holds');
 
     await back();
