@@ -2,6 +2,8 @@ import { AIMessage, HumanMessage, ToolMessage, type BaseMessage, type ToolCall }
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { Command, END, GraphInterrupt, START, StateGraph, type Interrupt } from '@langchain/langgraph';
 
+import type { AiMessage } from './ai';
+import { CUT_SHORT, isCutShort } from './answerLimit';
 import type { AppliedBatch, AppliedTurn } from './changes';
 import { StorageCheckpointSaver } from './checkpointSaver';
 import { answersGiven, ask, outsideAnyRun } from './interrupts';
@@ -91,6 +93,14 @@ const TOOL_STATUS: Record<string, string> = {
 const MAX_QUIZ_QUESTIONS = 20;
 
 const NO_REPLY = 'Agent failed to generate a response';
+
+// The content API sends nothing of an answer that calls a tool and is cut off at its length limit.
+const TOO_LONG = '[Nothing of your last answer reached the user, most likely as it was too long. Answer again, in far fewer words.]';
+const TOO_LONG_CHANGE =
+  "[Nothing of your last answer reached the user, most likely as it was too long: one answer can't hold a long note's text. " +
+  "Don't write the note out. If the change is to some of its words, call update_note with replace, with an entry for each place, and to add to it, with add. " +
+  'If most of the note would change, as in a translation or a new tone, make no change: tell the user the note is too long for you to rewrite in one go, ' +
+  'and offer to do one part of it that they name.]';
 
 const SECOND_REWRITE =
   "Nothing was put to the user: another call in this turn already changes this note's text. Put all of its text changes in one call, or make this one once the user has answered.";
@@ -207,15 +217,20 @@ export function createStudyAgent(
 
   async function agentNode(state: AgentStateType, config: RunnableConfig): Promise<Partial<AgentStateType>> {
     emitStatus('Thinking...');
-    const { content, toolCalls } = await context.ai.stream(
-      { messages: toServerMessages(state.messages), tools: definitions, preset },
-      emitToken,
-      config.signal,
-    );
+    const messages = toServerMessages(state.messages);
+    const ask = (asked: AiMessage[]) => context.ai.stream({ messages: asked, tools: definitions, preset }, emitToken, config.signal);
+    const drafted = draftedSinceAsked(state.messages);
+    let { content, toolCalls } = await ask(messages);
+    // Asked the same again, it would most likely write the same again. What it is told here isn't kept in the thread.
+    if (!toolCalls?.length && !content.trim() && !drafted) {
+      ({ content, toolCalls } = await ask([...messages, { role: 'user', content: definitions.some((tool) => tool.name === 'update_note') ? TOO_LONG_CHANGE : TOO_LONG }]));
+    }
     if (!toolCalls?.length) {
       // Kept, an empty reply would end the thread's turn. A turn's drafts show with its reply, even an empty one.
-      if (!content.trim() && !draftedSinceAsked(state.messages)) throw new Error(NO_REPLY);
-      return { messages: [new AIMessage({ content })] };
+      if (!content.trim() && !drafted) throw new Error(NO_REPLY);
+      if (!isCutShort(content)) return { messages: [new AIMessage({ content })] };
+      emitToken(CUT_SHORT);
+      return { messages: [new AIMessage({ content: content + CUT_SHORT })] };
     }
     return {
       messages: [

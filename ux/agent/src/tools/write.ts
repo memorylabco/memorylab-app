@@ -136,7 +136,7 @@ export function writeTools(context: AgentContext) {
           additionalProperties: false,
         },
         content: string(
-          "The note's whole new text, only to rewrite most of it. It replaces all of the note, so read it with get_notes_by_id first. Not with replace or add",
+          "The note's whole new text, only to rewrite most of it, and never for a note over 10,000 characters, which is too long to write out. It replaces all of the note, so read it with get_notes_by_id first. Not with replace or add",
         ),
         addTags: strings(`Tags to add — ${tagGuidance}`),
         removeTags: strings('Tags to remove'),

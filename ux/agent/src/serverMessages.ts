@@ -1,6 +1,7 @@
 import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 
 import type { AiMessage } from './ai';
+import { lengthWarning } from './answerLimit';
 import { recordText } from './quizRecord';
 import type { QuizRecord } from './quizRecord';
 import type { DraftMark, MessageAttachment, SavedAs } from './types';
@@ -36,7 +37,9 @@ function fromHuman(message: HumanMessage): AiMessage[] {
   const context = mentions
     .map((mention) => {
       const header = `<context name="[${mention.title}] (${mention.contentType}, id: ${mention.id})">`;
-      return mention.content ? `${header}\n${mention.content}\n</context>` : `${header}\n</context>`;
+      const warning = mention.contentType === 'note' ? lengthWarning(mention.content) : undefined;
+      const body = mention.content ? `${header}\n${mention.content}\n</context>` : `${header}\n</context>`;
+      return warning ? `${body}\n[${warning}]` : body;
     })
     .join('\n\n');
   const text = message.content as string;
