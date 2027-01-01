@@ -170,13 +170,23 @@ test('a second press where Make a flashcard was saves no draft unseen', async ({
   await cellBiology(tab);
   const answer = await longAnswer(tab, ai);
   const { x, y, width, height } = (await answer.getByRole('button', { name: 'Make a flashcard' }).boundingBox())!;
-  await tab.page.mouse.click(x + width / 2, y + height / 2);
-  const save = panel(tab.page).getByRole('button', { name: 'Save flashcard' });
-  await expect(save).toBeEnabled();
+  const at = { x: x + width / 2, y: y + height / 2 };
+  const pressedAgain = tab.page.evaluate(
+    ({ x, y }) =>
+      new Promise<void>((resolve) => {
+        const look = () => {
+          if (![...document.querySelectorAll('.study-ai textarea')].some((field) => (field as HTMLTextAreaElement).value.startsWith('Why do more'))) return requestAnimationFrame(look);
+          (document.elementFromPoint(x, y) as HTMLElement).click();
+          resolve();
+        };
+        look();
+      }),
+    at,
+  );
+  await tab.page.mouse.click(at.x, at.y);
+  await pressedAgain;
 
-  await tab.page.mouse.click(x + width / 2, y + height / 2);
-
-  await expect(save).toBeEnabled();
+  await expect(panel(tab.page).getByRole('button', { name: 'Save flashcard' })).toBeEnabled();
   expect((await tab.read('allNotes', 'alice')).filter((note) => note.flashcard)).toEqual([]);
 });
 
