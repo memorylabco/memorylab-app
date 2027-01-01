@@ -6,6 +6,7 @@ import { ScrollView } from 'react-native';
 import { openAppDatabase } from './storage/appDatabase';
 import { editorPage, editorText } from './test/editorPage';
 import { acceptIdToken, network, speech, user, type AgentReply, type AgentRequest } from './test/fakes';
+import { killApp } from './test/killApp';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -16,6 +17,8 @@ beforeEach(async () => {
   db = await openAppDatabase();
   db.run(sql`drop trigger if exists full_disk`);
   db.run(sql`drop trigger if exists unreadable`);
+  db.run(sql`drop trigger if exists closing`);
+  db.run(sql`drop trigger if exists changed`);
   db.delete(content).run();
   await signedIn();
   createDocument(db, { id: 'd-words', userId: user.id, contentType: 'deck', title: 'Words' });
@@ -615,6 +618,110 @@ test('an earlier conversation chosen shows its drafts as saved, removed or still
   expect((await draft('Laconic')).getByText('Removed')).toBeVisible();
   expect((await draft('Sanguine')).getByRole('button', { name: 'Save' })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Save all' })).toBeEnabled();
+});
+
+describe('a draft saved or put back as the app closes', () => {
+  async function draftTwo() {
+    model(() => [word('Ephemeral'), word('Laconic')]);
+    network.model = (preset) => (preset === 'thread-title' ? 'Two words' : '');
+    await openStudyAi();
+    await send('Add these: ephemeral, laconic');
+    await draft('Laconic');
+    await screen.findByRole('button', { name: 'Two words' });
+  }
+
+  async function reopen() {
+    await killApp(db);
+    db.run(sql`drop trigger closing`);
+    db.run(sql`drop trigger if exists changed`);
+    await renderRouter('./src/app', { initialUrl: '/' });
+    jest.useRealTimers();
+    await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+    // A draft left while it was being edited opens its conversation again.
+    await waitFor(() => expect(screen.queryByText('What do you want to ask or remember?') ?? drafts('Laconic')[0]).toBeTruthy());
+    if (drafts('Laconic').length === 0) {
+      await fireEvent.press(screen.getByRole('button', { name: 'Study AI' }));
+      await fireEvent.press(within(await screen.findByLabelText('Earlier conversations')).getByRole('button', { name: /^Two words/ }));
+    }
+    await draft('Laconic');
+  }
+
+  // Nothing is changed after the new note, as if the app had closed then.
+  const closeOnceSaved = () =>
+    db.run(sql`create trigger closing before update on content begin select raise(fail, 'the app closed'); end`);
+
+  const titles = () => notes().map((note) => note.title).sort();
+
+  test('shows as saved when its conversation opens again, and Save all saves only the rest', async () => {
+    await draftTwo();
+    closeOnceSaved();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save all' }));
+    await waitFor(() => expect(titles()).toEqual(['Ephemeral', 'Old']));
+
+    await reopen();
+
+    expect((await draft('Ephemeral')).getByText('Saved · first review tomorrow')).toBeVisible();
+    expect((await draft('Ephemeral')).queryByRole('button', { name: 'Save' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save all' }));
+    await (await draft('Laconic')).findByText('Saved · first review tomorrow');
+    expect(titles()).toEqual(['Ephemeral', 'Laconic', 'Old']);
+  });
+
+  test('can still be undone, and saved again once', async () => {
+    await draftTwo();
+    closeOnceSaved();
+    await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(titles()).toEqual(['Ephemeral', 'Old']));
+    await reopen();
+
+    await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Undo' }));
+
+    const save = await (await draft('Ephemeral')).findByRole('button', { name: 'Save' });
+    expect(titles()).toEqual(['Old']);
+    await fireEvent.press(save);
+    await (await draft('Ephemeral')).findByText('Saved · first review tomorrow');
+    expect(titles()).toEqual(['Ephemeral', 'Old']);
+  });
+
+  test('shows as the note it was edited to', async () => {
+    await draftTwo();
+    await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Edit' }));
+    await editorPage();
+    await fireEvent.changeText(screen.getByLabelText('Title'), 'Ephemeral (adj.)');
+    const save = form().getByRole('button', { name: 'Save' });
+    await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
+    closeOnceSaved();
+    await fireEvent.press(save);
+    await waitFor(() => expect(titles()).toEqual(['Ephemeral (adj.)', 'Old']));
+
+    await reopen();
+
+    expect((await draft('Ephemeral (adj.)')).getByText('Saved · first review tomorrow')).toBeVisible();
+    expect(screen.queryByRole('header', { name: 'New note' })).toBeNull();
+    expect(titles()).toEqual(['Ephemeral (adj.)', 'Old']);
+  });
+
+  test('still shows as saved when the app closed before Undo took its note back', async () => {
+    await draftTwo();
+    await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Save' }));
+    await (await draft('Ephemeral')).findByText('Saved · first review tomorrow');
+    // The conversation changes once, to say the draft was put back, and nothing is changed after that.
+    db.run(sql`create table if not exists closed (closed)`);
+    db.run(sql`delete from closed`);
+    db.run(sql`create trigger closing before update on content when new.content_type = 'note' or exists (select 1 from closed)
+      begin select raise(fail, 'the app closed'); end`);
+    db.run(sql`create trigger changed after update on content when new.content_type = 'thread' begin insert into closed values (1); end`);
+    await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Undo' }));
+    await screen.findByText('Memory Lab couldn’t change this draft. Try again.');
+
+    await reopen();
+
+    expect(titles()).toEqual(['Ephemeral', 'Old']);
+    expect((await draft('Ephemeral')).queryByRole('button', { name: 'Save' })).toBeNull();
+    await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Undo' }));
+    await (await draft('Ephemeral')).findByRole('button', { name: 'Save' });
+    expect(titles()).toEqual(['Old']);
+  });
 });
 
 test('the conversation chosen from the list scrolls to its end', async () => {

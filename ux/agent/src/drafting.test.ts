@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { createDocument, getDocument, openDatabase, saveAgentCheckpointWrites, storePull, syncContent, type Database } from '@memorylab/storage';
+import { createDocument, deleteDocument, getDocument, openDatabase, saveAgentCheckpointWrites, storePull, syncContent, type Database } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest } from '@memorylab/storage/test/contentServer';
 import Sqlite from 'better-sqlite3';
@@ -614,6 +614,56 @@ describe('what the user did with each draft', () => {
     await draftThree(agent, threadId);
 
     await expect(agent.markDraft(threadId, 'no-such-draft', { status: 'removed' })).rejects.toThrow('no-such-draft');
+  });
+});
+
+describe('a draft saved as a note that its thread was not told of, as when the app closed', () => {
+  async function savedUntold(note: Record<string, unknown> = {}) {
+    const agent = drafter();
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [draftCall(ubiquitous)] }));
+    reply(STREAM, streamReply({ content: 'Drafted.' }));
+    await agent.sendMessage('Add ubiquitous', threadId);
+    const draftId = drafts(await agent.threadHistory(threadId))[0]![0]!.id;
+    return { threadId, draftId, noteId: seedNote({ title: 'Ubiquitous (adj.)', draftId, ...note }) };
+  }
+
+  const shown = async (threadId: string) => drafts(await drafter().threadHistory(threadId))[0]![0];
+
+  it.each([
+    ['', {}],
+    [', archived since', { isArchived: true }],
+  ])('shows as saved%s', async (_, note) => {
+    const { threadId, noteId } = await savedUntold(note);
+
+    expect(await shown(threadId)).toMatchObject({ status: 'saved', noteId });
+  });
+
+  it('shows as drafted once the note is deleted', async () => {
+    const { threadId, noteId } = await savedUntold();
+    expect(await shown(threadId)).toMatchObject({ status: 'saved' });
+
+    deleteDocument(db, userId!, noteId);
+
+    expect(await shown(threadId)).toMatchObject({ status: 'drafted' });
+  });
+
+  it('is told to the model once, with the next message', async () => {
+    const { threadId, noteId } = await savedUntold({ topicId: seedDeck('Words') });
+    const agent = drafter();
+    reply(STREAM, streamReply({ content: 'Yes.' }));
+    await agent.sendMessage('Is it in a deck?', threadId);
+    reply(STREAM, streamReply({ content: 'Welcome.' }));
+
+    await agent.sendMessage('Thanks', threadId);
+
+    expect(ai.sent.at(-1)!.body.messages.slice(-5).map(({ content }) => content)).toEqual([
+      'Drafted.',
+      expect.stringMatching(new RegExp(`Ubiquitous.*saved it as the note "Ubiquitous \\(adj\\.\\)" in the deck "Words".*"${noteId}"`)),
+      'Is it in a deck?',
+      'Yes.',
+      'Thanks',
+    ]);
   });
 });
 
