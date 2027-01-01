@@ -24,9 +24,11 @@ export function useCaretInView() {
     // A form too short for the margins shows the end of the line.
     const y = scrolled.current < highest || highest > lowest ? highest : Math.min(scrolled.current, lowest);
     if (y === scrolled.current) return;
-    scrolled.current = Math.max(0, y);
-    form.current?.scrollTo({ y: scrolled.current, animated: false });
-    // The text grows a moment after the cursor moves on to a new line, and can't be scrolled to until it has.
+    form.current?.scrollTo({ y: Math.max(0, y), animated: false });
+    // The text can grow after the cursor moves on to a new line. The form scrolls no further than it is until then, and
+    // says nothing where that leaves it in place.
+    const furthest = contentHeight > 0 ? Math.max(0, contentHeight - formHeight) : Infinity;
+    scrolled.current = Math.min(Math.max(0, y), furthest);
   }, [caret, formHeight, contentHeight, editorTop]);
 
   return {
