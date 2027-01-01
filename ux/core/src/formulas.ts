@@ -93,6 +93,9 @@ export function formulasIn(text: string): FormulaPlace[] {
 // What markdown starts another block at, draws as a rule, or makes a heading or a table of the line above with.
 const OTHER_BLOCK = /^ {0,3}(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#{1,6}(?:\s|$)|>|`{3}|~{3}|<|(?:[*_][ \t]*){3,}(?=\n|$)|[ \t]*[|:=-][ \t|:=-]*(?=\n|$))/;
 
+// A link's address, which markdown finds within the text of a list item, though not within a paragraph.
+const ADDRESS = /^ {0,3}\[[^\]\n]+\]:/;
+
 const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+(?=\n|$)/;
 
 /**
@@ -107,12 +110,13 @@ export function formulaParagraph(src: string): string | undefined {
   let guarded = false;
   let end = upToBlank.length;
   for (const { index } of upToBlank.matchAll(/\n/g)) {
-    if (!OTHER_BLOCK.test(upToBlank.slice(index + 1))) continue;
-    if (formulas.some(({ from, to }) => from <= index && index < to)) guarded = true;
-    else {
+    const below = upToBlank.slice(index + 1);
+    const inFormula = formulas.some(({ from, to }) => from <= index && index < to);
+    if (inFormula) guarded ||= OTHER_BLOCK.test(below) || ADDRESS.test(below);
+    else if (OTHER_BLOCK.test(below)) {
       // A table's header is the line above its rule.
       const above = upToBlank.lastIndexOf('\n', index - 1);
-      const headed = above > 0 && TABLE_RULE.test(upToBlank.slice(index + 1)) && !formulas.some(({ from, to }) => from <= above && above < to);
+      const headed = above > 0 && TABLE_RULE.test(below) && !formulas.some(({ from, to }) => from <= above && above < to);
       end = headed ? above : index;
       break;
     }
