@@ -62,12 +62,14 @@ export function QuizProvider({ children, onOpenThread }: { children: ReactNode; 
   // A start that opened no quiz: on nothing to ask about, or on notes that couldn't be read.
   const [unopened, setUnopened] = useState<{ scope: QuizScope; failed: boolean } | null>(null);
   const latest = useRef(0);
+  const closeNotLoaded = useRef<(() => void) | null>(null);
 
   const quiz = useMemo<Quiz>(
     () => ({
       async start(scope, options = {}) {
         if (!user) return null;
         const ticket = ++latest.current;
+        closeNotLoaded.current?.();
         const id = shownId(scope);
         const onScreen = id ? textOnScreen(id) : undefined;
         let material: QuizMaterial | null;
@@ -107,7 +109,12 @@ export function QuizProvider({ children, onOpenThread }: { children: ReactNode; 
   const notFetched = () => {
     setUnopened(null);
     setOpen(null);
-    void unfetched().then((replaced) => !replaced && toast.show({ title: 'The quiz couldn’t load. Check your connection and try again.' }));
+    const ticket = latest.current;
+    void unfetched().then((replaced) => {
+      if (replaced || ticket !== latest.current) return;
+      const shown = toast.show({ title: 'The quiz couldn’t load. Check your connection and try again.' });
+      closeNotLoaded.current = () => toast.close(shown);
+    });
   };
 
   return (
