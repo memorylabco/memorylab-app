@@ -5,17 +5,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/Text';
 import { DeckDetail } from '@/decks/DeckDetail';
 import { DeckList } from '@/decks/DeckList';
-import { fonts, useColors, useHasSplitView } from '@/theme';
+import { fonts, useColors, useHasSplitView, useIsTablet } from '@/theme';
 
 export default function DecksScreen() {
   const colors = useColors();
   const split = useHasSplitView();
+  const isTablet = useIsTablet();
   const router = useRouter();
   const { deck: selected } = useLocalSearchParams<{ deck?: string }>();
 
   if (!split) {
     return (
-      <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <SafeAreaView edges={isTablet ? ['top', 'bottom', 'right'] : ['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
         <DeckList compact={false} onOpen={(id) => router.push({ pathname: '/deck/[id]', params: { id } })} />
       </SafeAreaView>
     );
