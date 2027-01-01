@@ -1,10 +1,11 @@
 import { withoutBegun } from '@memorylab/core/formulas';
+import { useState } from 'react';
 import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { readCloze, readMarkdown, type Blanks, type Block } from './read';
-import { besideLine, Runs } from './Runs';
+import { Runs, useBesideLine } from './Runs';
 import { Table } from './Table';
 
 type Props = {
@@ -26,7 +27,14 @@ export function Cloze({ text, style, blanks }: { text: string; style?: StyleProp
   return <Blocks blocks={readCloze(text, blanks)} style={style} />;
 }
 
-export function Blocks({ blocks, style }: { blocks: Block[]; style?: StyleProp<TextStyle> }) {
+type BlocksProps = {
+  blocks: Block[];
+  style?: StyleProp<TextStyle>;
+  /** Called with the width of the first paragraph, if it holds a formula. */
+  onFirstWidth?(width: number): void;
+};
+
+export function Blocks({ blocks, style, onFirstWidth }: BlocksProps) {
   const colors = useColors();
   return (
     <View style={styles.blocks}>
@@ -37,15 +45,8 @@ export function Blocks({ blocks, style }: { blocks: Block[]; style?: StyleProp<T
           case 'list':
             return (
               <View key={i} style={styles.list}>
-                {block.items.map(({ marker, blocks: [first, ...rest] }, at) => (
-                  <View key={at} testID="list-item" style={styles.item}>
-                    <Text lineHeight={first?.kind === 'paragraph' ? besideLine(first.runs, style) : undefined} style={style}>
-                      {marker}
-                    </Text>
-                    <View style={styles.itemText}>
-                      <Blocks blocks={first ? [first, ...rest] : []} style={style} />
-                    </View>
-                  </View>
+                {block.items.map((item, at) => (
+                  <ListItem key={at} item={item} style={style} />
                 ))}
               </View>
             );
@@ -62,9 +63,27 @@ export function Blocks({ blocks, style }: { blocks: Block[]; style?: StyleProp<T
           case 'rule':
             return <View key={i} accessible role="separator" accessibilityLabel="Divider" style={[styles.rule, { backgroundColor: colors.border }]} />;
           default:
-            return <Runs key={i} runs={block.runs} style={style} />;
+            return <Runs key={i} runs={block.runs} style={style} onWidth={i === 0 ? onFirstWidth : undefined} />;
         }
       })}
+    </View>
+  );
+}
+
+type Item = Extract<Block, { kind: 'list' }>['items'][number];
+
+function ListItem({ item: { marker, blocks }, style }: { item: Item; style?: StyleProp<TextStyle> }) {
+  const [width, setWidth] = useState(Infinity);
+  const first = blocks[0];
+  const lineHeight = useBesideLine(first?.kind === 'paragraph' ? first.runs : [], style, width);
+  return (
+    <View testID="list-item" style={styles.item}>
+      <Text lineHeight={lineHeight} style={style}>
+        {marker}
+      </Text>
+      <View style={styles.itemText}>
+        <Blocks blocks={blocks} style={style} onFirstWidth={setWidth} />
+      </View>
     </View>
   );
 }
