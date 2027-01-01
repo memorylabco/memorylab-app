@@ -79,9 +79,48 @@ for (const [how, from, to] of [
       await expect(note.getByRole('row')).toHaveCount(3);
       const others = ['one', 'two', 'three', 'four'].filter((text) => text !== from);
       for (const text of others) await expect(note.getByRole('cell', { name: text, exact: true })).toBeVisible();
+      if (key.endsWith('+V')) await expect(note.getByText('Copied')).toHaveCount(2);
     });
   }
 }
+
+for (const key of ['Backspace', 'x']) {
+  test(`${key} after dragging over cells as the table\'s tools arrive keeps every row and the other cells`, async ({ context, tabs }) => {
+    let arrive = () => {};
+    const held = new Promise<void>((resolve) => (arrive = resolve));
+    await context.route('**/assets/tableTools-*.js', async (route) => {
+      await held;
+      await route.continue();
+    });
+    const { page, note } = await openNote(tabs, '| A | B |\n| --- | --- |\n| one | two |\n| three | four |');
+    const to = (await note.getByRole('cell', { name: 'three' }).boundingBox())!;
+
+    await note.getByRole('cell', { name: 'one' }).hover();
+    await page.mouse.down();
+    const arrived = page.waitForResponse('**/assets/tableTools-*.js');
+    arrive();
+    await (await arrived).finished();
+    await page.waitForTimeout(150);
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await page.keyboard.press(key);
+
+    await expect(note.getByRole('row')).toHaveCount(3);
+    for (const text of ['two', 'four']) await expect(note.getByRole('cell', { name: text, exact: true })).toBeVisible();
+  });
+}
+
+test('a word double-clicked above a table is copied, before the table\'s tools are fetched', async ({ context, tabs }) => {
+  await context.route('**/assets/tableTools-*.js', () => new Promise(() => {}));
+  const { page, note } = await openNote(tabs, 'Copied\n\n| A | B |\n| --- | --- |\n| one | two |\n\nEnd');
+  await note.getByText('Copied').dblclick();
+  await page.keyboard.press('ControlOrMeta+C');
+  await note.getByText('End').click();
+  await page.keyboard.press('ControlOrMeta+V');
+
+  await expect(note.getByText('Copied')).toHaveCount(2);
+  await expect(note.getByRole('row')).toHaveCount(2);
+});
 
 test('Tab pressed as a cell is clicked stays in the table', async ({ tabs }) => {
   const { page, note } = await openNote(tabs, wars);
