@@ -83,6 +83,28 @@ describe('saving notes extracted from a page', () => {
     expect(app.pushed()).toEqual(['n1', 'n2']);
   });
 
+  it('saves each in the deck named for it, or in none if that deck is gone or archived', async () => {
+    const app = setUp([
+      { ...v1Note('cells'), contentType: 'deck', title: 'Cell Biology' },
+      { ...v1Note('old'), contentType: 'deck', title: 'Old deck', isArchived: true },
+      { ...v1Note('dropped'), contentType: 'deck', title: 'Dropped', _deleted: true },
+      v1Note('a-note'),
+    ]);
+    const into = (deckId: string | null) => ({ id: `in-${deckId}`, title: 'Chemiosmotic theory', content: 'The chain pumps protons.', deckId });
+
+    await app.storage.write('saveExtractedNotes', userId, 'week-3', ['cells', 'old', 'dropped', 'a-note', 'unknown', null].map(into));
+
+    const decks = app.notes().filter((note) => note.id.startsWith('in-')).map((note) => [note.id, note.topicId]);
+    expect(Object.fromEntries(decks)).toEqual({
+      'in-cells': 'cells',
+      'in-old': null,
+      'in-dropped': null,
+      'in-a-note': null,
+      'in-unknown': null,
+      'in-null': null,
+    });
+  });
+
   it('saves none of them when one fails to save', async () => {
     const app = setUp();
     app.failSavingOf('n2');
