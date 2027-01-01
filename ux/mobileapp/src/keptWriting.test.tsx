@@ -425,6 +425,111 @@ describe('changes to a note, once the app is closed half-way', () => {
   });
 });
 
+const notSavedYet = 'These changes aren’t saved yet.';
+
+describe('changes that come back unsaved', () => {
+  const reviewData = { easeFactor: 2.3, interval: 4, repetitions: 3, nextReviewDate: '2026-01-01T09:00:00.000Z' };
+  const openNote = () => openForm('/note/n-mito');
+  const said = () => screen.queryByText(notSavedYet);
+
+  async function leaveTitle() {
+    seedNote();
+    await openNote();
+    await type('Title', 'Mitochondria, the powerhouse');
+    expect(said()).toBeNull();
+    await killApp(db);
+    await openNote();
+  }
+
+  test('are said to be in Edit note, until they are put back as the note was', async () => {
+    await leaveTitle();
+
+    expect(said()).toBeVisible();
+    await type('Title', 'Mitochondria');
+    expect(said()).toBeNull();
+  });
+
+  test.each([
+    ['saved', save],
+    ['discarded', async () => {
+      await press('Close');
+      await press('Discard');
+    }],
+  ])('are said no more once %s', async (_, finish) => {
+    await leaveTitle();
+    expect(said()).toBeVisible();
+    await finish();
+    await waitFor(() => expect(screen).toHavePathname('/'));
+    await killApp(db);
+
+    await openNote();
+
+    expect(said()).toBeNull();
+  });
+
+  test('are said to be only once when they are to text changed somewhere else too', async () => {
+    await leaveTitle();
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { title: 'Renamed on the web' });
+
+    await openNote();
+
+    expect(screen.getByText(changedElsewhere)).toBeVisible();
+    expect(said()).toBeNull();
+  });
+
+  test('are said to be over a card left open in Edit note, and in the note once it is done', async () => {
+    seedNote();
+    await openNote();
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+    await killApp(db);
+    await openNote();
+
+    expect(screen.getByRole('header', { name: 'Edit card' })).toBeVisible();
+    expect(screen.getAllByText(notSavedYet)).toHaveLength(1);
+    await press('Done');
+    expect(said()).toBeVisible();
+  });
+
+  test('are not said of a card discarded and then edited afresh', async () => {
+    seedNote();
+    await openNote();
+    await press('Edit flashcard');
+    await type('Back', 'The inner one');
+    await killApp(db);
+    await openNote();
+    await press('Discard');
+    expect(said()).toBeNull();
+
+    await press('Edit flashcard');
+    await type('Hint (optional)', 'Folded');
+
+    expect(screen.getByRole('header', { name: 'Edit card' })).toBeVisible();
+    expect(said()).toBeNull();
+  });
+
+  test.each([
+    ['a note', 'recall', 'Edit note', () => type('Title', 'Mitochondria, the powerhouse'), { flashcard: undefined }],
+    ['a card', 'flashcard', 'Edit flashcard', () => type('Back', 'The inner one'), {}],
+  ])('are said to be when %s is edited again in a revision session', async (_, card, edit, change, fields) => {
+    seedNote({ reviewData, ...fields });
+    const openEditor = async () => {
+      await open(`/revision?note=n-mito&card=${card}`);
+      await press(edit);
+      if (edit === 'Edit note') await editorPage();
+    };
+    await openEditor();
+    await change();
+    expect(said()).toBeNull();
+    await killApp(db);
+
+    await openEditor();
+
+    expect(said()).toBeVisible();
+  });
+});
+
 describe('an edit made during a revision session, once the app is closed half-way', () => {
   const reviewData = { easeFactor: 2.3, interval: 4, repetitions: 3, nextReviewDate: '2026-01-01T09:00:00.000Z' };
 
