@@ -110,6 +110,12 @@ export default function HomeScreen() {
           ) : (
             <Text style={[styles.empty, { color: colors.secondary }]}>Your decks will show here.</Text>
           )}
+          {home.ungrouped > 0 && (
+            <Ungrouped
+              count={home.ungrouped}
+              onPress={() => router.push({ pathname: '/all-notes', params: { filter: 'ungrouped' } })}
+            />
+          )}
         </View>
         <YourNotes settled={home.settled} count={home.notes} />
         {home.hard.length > 0 && (
@@ -215,6 +221,27 @@ function WeekDot({ day, name, colors }: { day: WeekDay; name: string; colors: Co
       />
       <Text {...barText} style={[styles.dayLetter, { color: colors.onHeroSecondary }]}>{name[0]}</Text>
     </View>
+  );
+}
+
+function Ungrouped({ count, onPress }: { count: number; onPress(): void }) {
+  const colors = useColors();
+  const large = useLargeText();
+  const title = count === 1 ? '1 note isn’t in a deck yet' : `${count} notes aren’t in a deck yet`;
+  const detail = 'Study AI suggests a deck for each one.';
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`${title}. ${detail}`}
+      onPress={onPress}
+      style={[styles.list, styles.row, large && stacked, { backgroundColor: colors.card, borderColor: colors.border }]}
+    >
+      <View style={[styles.rowText, !large && styles.grow]}>
+        <Text style={[styles.deckTitle, { color: colors.ink }]}>{title}</Text>
+        <Text style={[styles.meta, { color: colors.secondary }]}>{detail}</Text>
+      </View>
+      <Text style={[styles.seeAllText, { color: colors.link }]}>Sort them</Text>
+    </Pressable>
   );
 }
 

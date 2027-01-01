@@ -16,6 +16,7 @@ beforeEach(async () => {
   db = await openAppDatabase();
   db.run(sql`drop trigger if exists full_disk`);
   db.delete(content).run();
+  db.run(sql`delete from deck_suggestions`);
   await signedIn();
   deck('deck-cells', 'Cell Biology');
   deck('deck-spanish', 'Spanish');
