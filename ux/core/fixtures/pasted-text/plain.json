@@ -1,0 +1,67 @@
+[
+  {
+    "name": "a formula on lines of its own",
+    "text": "$$\np\n+ \\rho g h\n= c_1 * c_2\n$$",
+    "saved": "$$\np\n+ \\rho g h\n= c_1 * c_2\n$$"
+  },
+  {
+    "name": "a formula from Windows",
+    "text": "$$\r\np\r\n+ q\r\n$$\r\n",
+    "saved": "$$\np\n+ q\n$$"
+  },
+  {
+    "name": "a formula between lines of text",
+    "text": "The pressure is\n$$\np\n+ q\n$$\nwhere\n\n* q is heat.",
+    "saved": "The pressure is\n\n$$\np\n+ q\n$$\n\nwhere\n\n\\* q is heat."
+  },
+  {
+    "name": "a formula between brackets",
+    "text": "\\[\np\n+ \\rho g h\n\\]",
+    "saved": "\\[\np\n+ \\rho g h\n\\]"
+  },
+  {
+    "name": "a formula that starts and ends within lines of text",
+    "text": "So $$p\n+ q$$ holds",
+    "saved": "So $$p\n+ q$$ holds"
+  },
+  {
+    "name": "an indented formula",
+    "text": "where\n    $$\n      p\n    + q\n    $$",
+    "saved": "where\n\n$$\n      p\n    + q\n    $$"
+  },
+  {
+    "name": "two formulas, one right below the other",
+    "text": "$$\na\n+ b\n$$\n$$\nc\n- d\n$$",
+    "saved": "$$\na\n+ b\n$$\n\n$$\nc\n- d\n$$"
+  },
+  {
+    "name": "a formula in a list",
+    "text": "- a\n- $$\n  p\n  + q\n  $$\n- b",
+    "saved": "\\- a\n\n\\- $$\n  p\n  + q\n  $$\n\n\\- b"
+  },
+  {
+    "name": "a formula in a block of code",
+    "text": "```\nx\n\n$$\np\n+ q\n$$\n```",
+    "saved": "\\`\\`\\`\n\nx\n\n$$\n\np\n\n\\+ q\n\n$$\n\n\\`\\`\\`"
+  },
+  {
+    "name": "dollar signs with a blank line between them",
+    "text": "$$\np\n\n+ q\n$$",
+    "saved": "$$\n\np\n\n\\+ q\n\n$$"
+  },
+  {
+    "name": "amounts of money",
+    "text": "It is $$5\nand $$6",
+    "saved": "It is $$5\n\nand $$6"
+  },
+  {
+    "name": "a list",
+    "text": "Verbs:\n- ser\n- estar",
+    "saved": "Verbs:\n\n\\- ser\n\n\\- estar"
+  },
+  {
+    "name": "a table",
+    "text": "| A | B |\n| --- | --- |\n| 1 | 2 |",
+    "saved": "| A | B |\n\n| --- | --- |\n\n| 1 | 2 |"
+  }
+]

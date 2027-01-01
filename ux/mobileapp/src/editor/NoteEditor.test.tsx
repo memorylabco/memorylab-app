@@ -352,6 +352,36 @@ test('keeps what is pasted meaning what it did', async () => {
   });
 });
 
+// What a person copies as plain text, which v2 and the phone are both tested against.
+const plainText: { name: string; text: string; saved: string }[] = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '../../../core/fixtures/pasted-text/plain.json'), 'utf8'),
+);
+
+test.each(plainText)('keeps what is pasted as plain text meaning what it did: $name', async ({ text, saved }) => {
+  const { page, document } = await openNote('');
+  const { editor } = document.querySelector('.ProseMirror') as Element & { editor: Editor };
+
+  await act(async () => editor.view.pasteText(text, new page.Event('paste') as ClipboardEvent));
+
+  expect(editor.getMarkdown()).toBe(saved);
+});
+
+test.each([
+  ['after a word', 'So', 3, 'So\n\n$$\np\n+ q\n$$'],
+  ['after a heading', '# Energy', 7, '# Energy\n\n$$\np\n+ q\n$$'],
+  ['in an item', '- a\n- b', 4, '- a\n\n  $$\n  p\n  + q\n  $$\n- b'],
+])('keeps a formula pasted %s whole', async (_, markdown, caret, saved) => {
+  const { page, document } = await openNote(markdown);
+  const { editor } = document.querySelector('.ProseMirror') as Element & { editor: Editor };
+
+  await act(async () => {
+    editor.commands.setTextSelection(caret);
+    editor.view.pasteText('$$\np\n+ q\n$$', new page.Event('paste') as ClipboardEvent);
+  });
+
+  expect(editor.getMarkdown()).toBe(saved);
+});
+
 test('keeps a table copied from a note a table, and a word of one a word', async () => {
   const { page, document } = await openNote('| War | Years |\n| --- | --- |\n| First | 264 |');
   const { editor } = document.querySelector('.ProseMirror') as Element & { editor: Editor };
