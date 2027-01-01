@@ -220,6 +220,60 @@ describe('typed in a note', () => {
   });
 });
 
+describe('in a note with no text', () => {
+  async function newNote() {
+    const editor = createRef<NoteEditorHandle>();
+    await render(<NoteEditor ref={editor} markdown="" />);
+    await editor.current!.getMarkdown();
+    const page = ([...openPages][0].document.querySelector('.ProseMirror') as Element & { editor: Editor }).editor;
+    return { handle: editor.current!, page };
+  }
+
+  const blocks = [
+    { format: 'heading', saved: '## dot' },
+    { format: 'bulletList', saved: '- dot' },
+    { format: 'orderedList', saved: '1. dot' },
+    { format: 'codeBlock', saved: '```\ndot\n```' },
+  ] as const;
+
+  test.each(blocks)('$format chosen from the toolbar formats what is typed next, with nothing selected', async ({ format, saved }) => {
+    const { handle, page } = await newNote();
+
+    await act(async () => handle.toggle(format));
+    expect(page.state.selection).toMatchObject({ empty: true });
+    await act(async () => typeIn(page, 'dot'));
+
+    expect(await handle.getMarkdown()).toBe(saved);
+  });
+
+  test.each(blocks)('$format does the same once the title’s Return key has put the cursor in the text', async ({ format, saved }) => {
+    const { handle, page } = await newNote();
+
+    await act(async () => handle.focus());
+    await act(async () => handle.toggle(format));
+    await act(async () => typeIn(page, 'dot'));
+
+    expect(await handle.getMarkdown()).toBe(saved);
+  });
+
+  test('markdown typed first is formatted', async () => {
+    const { handle, page } = await newNote();
+
+    await act(async () => typeIn(page, '> dot'));
+
+    expect(await handle.getMarkdown()).toBe('> dot');
+  });
+
+  test.each(['bold', 'italic'] as const)('%s chosen from the toolbar formats what is typed next', async (format) => {
+    const { handle, page } = await newNote();
+
+    await act(async () => handle.toggle(format));
+    await act(async () => typeIn(page, 'dot'));
+
+    expect(await handle.getMarkdown()).toBe(format === 'bold' ? '**dot**' : '*dot*');
+  });
+});
+
 // What a person copies from the web, Word and Google Docs, which v2 and the phone are both tested against.
 const pastedText: { name: string; html: string; saved: string }[] = JSON.parse(
   fs.readFileSync(path.join(__dirname, '../../../core/fixtures/pasted-text/cases.json'), 'utf8'),
