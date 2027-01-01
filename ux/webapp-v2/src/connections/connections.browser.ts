@@ -291,6 +291,55 @@ test.describe('writing a note not written yet while a note that links to it is o
   });
 });
 
+test.describe('zoomed out to its decks', () => {
+  async function openZoomedOut(tabs: Tabs) {
+    const tab = await tabs.openApp('/connections');
+    await tab.holds();
+    await tab.write('createDocument', { id: 'biology', userId: 'alice', contentType: 'topic', title: 'Biology' });
+    await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology', topicId: 'biology' });
+    for (const [id, title, topicId] of [
+      ['krebs', 'Krebs cycle', 'cells'],
+      ['atp', 'ATP', 'cells'],
+      ['life', 'What life is', 'biology'],
+      ['ser', 'Ser vs estar', null],
+    ] as const) {
+      await tab.write('createNote', 'alice', id, { title, content: '', tags: [], topicId });
+    }
+    await tab.write('saveConnection', 'alice', { fromNoteId: 'krebs', toNoteId: 'life', relation: 'partOf', reason: 'It is how cells live.' });
+    const graph = tab.page.getByRole('img', { name: 'Graph of 4 notes' });
+    await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+    const decks = tab.page.getByRole('list', { name: 'Decks in the graph' });
+    await expect(decks).toHaveCount(0);
+    for (let press = 0; press < 8; press++) await tab.page.getByRole('button', { name: 'Zoom out' }).click();
+    await expect(decks).toBeVisible();
+    return { tab, graph, decks };
+  }
+
+  test('each deck is listed with its notes and links, and choosing one with the keyboard goes to its notes', async ({ tabs }) => {
+    const { tab, decks } = await openZoomedOut(tabs);
+
+    await expect(decks.getByRole('listitem')).toHaveText([
+      'Cell Biology, 2 notes Linked to Biology',
+      'Biology (topic), 1 note Linked to Cell Biology',
+      'Not in a deck, 1 note No links',
+    ]);
+    await decks.getByRole('button', { name: 'Cell Biology, 2 notes' }).focus();
+    await tab.page.keyboard.press('Enter');
+
+    await expect(decks).toHaveCount(0);
+    await expect(tab.page.getByRole('list', { name: 'Notes in the graph' }).getByRole('button', { name: /^(Krebs cycle|ATP)$/ }).and(tab.page.locator(':focus'))).toBeVisible();
+    expect(await tab.path()).toBe('/connections');
+  });
+
+  test('zooming back in shows the notes, and takes the decks off the list', async ({ tabs }) => {
+    const { tab, decks } = await openZoomedOut(tabs);
+
+    for (let press = 0; press < 4; press++) await tab.page.getByRole('button', { name: 'Zoom in' }).click();
+
+    await expect(decks).toHaveCount(0);
+  });
+});
+
 test('the graph is as wide as the header over it at every window height', async ({ tabs }) => {
   const tab = await tabs.openApp('/connections');
   await tab.holds();

@@ -1,5 +1,14 @@
-import { connectionSentence, RELATION_NAMES, type Graph, type GraphLink, type GraphNode, type GraphPlace } from '@memorylab/core';
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  connectionSentence,
+  RELATION_NAMES,
+  type DeckGroup,
+  type Graph,
+  type GraphLink,
+  type GraphNode,
+  type GraphPlace,
+  type Grouping,
+} from '@memorylab/core';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { Button } from '../components/Button';
 import { CloseIcon, PlusIcon } from '../components/icons';
@@ -14,13 +23,26 @@ const named = (node: GraphNode) => (node.unwritten ? `${node.title} (not written
 
 /**
  * The graph, drawn on a canvas. The notes and lines are listed for the keyboard and screen readers too, out of sight:
- * focusing a note marks it on the graph, and choosing a line selects it.
+ * focusing a note marks it on the graph, and choosing a line selects it. Zoomed out, the decks are drawn in place of the
+ * notes and listed before them, and choosing one zooms in to its notes.
  */
-export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty: string; onOpen: (node: GraphNode) => void }) {
+export function ConnectionsGraph({
+  graph,
+  grouping,
+  empty,
+  onOpen,
+}: {
+  graph: Graph;
+  grouping: Grouping;
+  empty: string;
+  onOpen: (node: GraphNode) => void;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawn = useRef<GraphCanvas | null>(null);
   const opened = useRef(onOpen);
   const kept = useVisit()?.kept;
+  const lists = useRef<HTMLDivElement>(null);
+  const [grouped, setGrouped] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const details = useRef<HTMLElement>(null);
   // The line's button in the list, when the keyboard chose it there, to go back to once its details close.
@@ -42,6 +64,7 @@ export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty
         chosenFrom.current = null;
         setSelectedId(action.select?.id ?? null);
       },
+      setGrouped,
       kept?.get(placeKept) as GraphPlace | undefined,
     );
     drawn.current = canvas;
@@ -54,8 +77,8 @@ export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty
   }, []);
 
   useEffect(() => {
-    drawn.current?.show(graph);
-  }, [graph]);
+    drawn.current?.show(graph, grouping);
+  }, [graph, grouping]);
 
   useEffect(() => {
     if (selectedId !== null && chosenFrom.current) details.current?.focus();
@@ -64,6 +87,24 @@ export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty
   const select = (id: string | null) => {
     setSelectedId(id);
     drawn.current?.select(id);
+  };
+  const selectedNow = useRef(selectedId);
+  useEffect(() => {
+    selectedNow.current = selectedId;
+  });
+
+  const mark = useCallback((id: string | null) => drawn.current?.focus(id), []);
+  const open = useCallback((node: GraphNode) => opened.current(node), []);
+  const choose = useCallback((id: string, button: HTMLElement) => {
+    chosenFrom.current = button;
+    if (id === selectedNow.current) details.current?.focus();
+    else select(id);
+  }, []);
+
+  const openDeck = (id: string) => {
+    const note = drawn.current?.openDeck(id);
+    // The decks' list goes as the notes show, and the keyboard would go with it.
+    if (note) lists.current?.querySelector<HTMLElement>(`[data-note="${CSS.escape(note)}"]`)?.focus();
   };
 
   const close = () => {
@@ -75,39 +116,10 @@ export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty
   return (
     <div className="connections-graph">
       <canvas ref={canvasRef} role="img" aria-label={`Graph of ${plural(graph.nodes.length, 'note')}`} className="connections-canvas" />
-      <ul aria-label="Notes in the graph" className="ml-visually-hidden connections-list">
-        {graph.nodes.map((node) => (
-          <li key={node.id}>
-            <button
-              type="button"
-              onClick={() => onOpen(node)}
-              onFocus={() => drawn.current?.focus(node.id)}
-              onBlur={() => drawn.current?.focus(null)}
-            >
-              {named(node)}
-            </button>{' '}
-            <span data-links="">{node.linked.length > 0 ? `Linked to ${node.linked.join(', ')}` : 'No links'}</span>
-          </li>
-        ))}
-      </ul>
-      <ul aria-label="Connections in the graph" className="ml-visually-hidden connections-list">
-        {graph.links.map((link) => (
-          <li key={link.id}>
-            <button
-              type="button"
-              onClick={(event) => {
-                chosenFrom.current = event.currentTarget;
-                if (link.id === selectedId) details.current?.focus();
-                else select(link.id);
-              }}
-              onFocus={() => drawn.current?.focus(link.id)}
-              onBlur={() => drawn.current?.focus(null)}
-            >
-              {connectionSentence(named(nodes.get(link.source)!), link.relation, named(nodes.get(link.target)!))}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div ref={lists}>
+        {grouped && <DeckList groups={grouping.groups} onOpen={openDeck} onMark={mark} />}
+        <NoteLists graph={graph} nodes={nodes} onOpen={open} onChoose={choose} onMark={mark} />
+      </div>
       {selected && <ConnectionDetails ref={details} link={selected} nodes={nodes} onClose={close} />}
       {graph.nodes.length === 0 && <p className="connections-empty">{empty}</p>}
       <div className="connections-zoom" data-over-graph="">
@@ -122,19 +134,86 @@ export function ConnectionsGraph({ graph, empty, onOpen }: { graph: Graph; empty
         </Button>
       </div>
       <div className="connections-key" data-over-graph="" aria-hidden="true">
-        <span>
-          <span className="connections-key-note" />
-          Note
-        </span>
-        <span>
-          <span className="connections-key-unwritten" />
-          Not written yet
-        </span>
-        <span>Bigger = more links</span>
+        {grouped ? (
+          <>
+            <span>
+              <span className="connections-key-note" />
+              Deck
+            </span>
+            <span>Bigger = more notes</span>
+            <span>Thicker = more connections</span>
+          </>
+        ) : (
+          <>
+            <span>
+              <span className="connections-key-note" />
+              Note
+            </span>
+            <span>
+              <span className="connections-key-unwritten" />
+              Not written yet
+            </span>
+            <span>Bigger = more links</span>
+          </>
+        )}
       </div>
     </div>
   );
 }
+
+function DeckList({ groups, onOpen, onMark }: { groups: DeckGroup[]; onOpen: (id: string) => void; onMark: (id: string | null) => void }) {
+  return (
+    <ul aria-label="Decks in the graph" className="ml-visually-hidden connections-list">
+      {groups.map((group) => (
+        <li key={group.id}>
+          <button type="button" onClick={() => onOpen(group.id)} onFocus={() => onMark(group.id)} onBlur={() => onMark(null)}>
+            {`${group.title}${group.kind === 'topic' ? ' (topic)' : ''}, ${plural(group.noteIds.length, 'note')}`}
+          </button>{' '}
+          <span>{group.linked.length > 0 ? `Linked to ${group.linked.join(', ')}` : 'No links'}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Drawn again only with a new graph: a large one has tens of thousands of buttons. */
+const NoteLists = memo(function NoteLists({
+  graph,
+  nodes,
+  onOpen,
+  onChoose,
+  onMark,
+}: {
+  graph: Graph;
+  nodes: Map<string, GraphNode>;
+  onOpen: (node: GraphNode) => void;
+  onChoose: (id: string, button: HTMLElement) => void;
+  onMark: (id: string | null) => void;
+}) {
+  return (
+    <>
+      <ul aria-label="Notes in the graph" className="ml-visually-hidden connections-list">
+        {graph.nodes.map((node) => (
+          <li key={node.id}>
+            <button type="button" data-note={node.id} onClick={() => onOpen(node)} onFocus={() => onMark(node.id)} onBlur={() => onMark(null)}>
+              {named(node)}
+            </button>{' '}
+            <span data-links="">{node.linked.length > 0 ? `Linked to ${node.linked.join(', ')}` : 'No links'}</span>
+          </li>
+        ))}
+      </ul>
+      <ul aria-label="Connections in the graph" className="ml-visually-hidden connections-list">
+        {graph.links.map((link) => (
+          <li key={link.id}>
+            <button type="button" onClick={(event) => onChoose(link.id, event.currentTarget)} onFocus={() => onMark(link.id)} onBlur={() => onMark(null)}>
+              {connectionSentence(named(nodes.get(link.source)!), link.relation, named(nodes.get(link.target)!))}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+});
 
 function ConnectionDetails({
   ref,

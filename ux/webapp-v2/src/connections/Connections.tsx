@@ -1,4 +1,4 @@
-import { connectionGraph, type GraphNode, type Scope } from '@memorylab/core';
+import { connectionGraph, groupByDeck, type GraphNode, type Scope } from '@memorylab/core';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -56,6 +56,7 @@ export function Connections() {
     () => connectionGraph(data ?? { notes: [], connections: [] }, { scope: JSON.parse(narrowed) as Scope, search, orphans }),
     [data, narrowed, search, orphans],
   );
+  const grouping = useMemo(() => groupByDeck(graph, data?.decks ?? []), [graph, data]);
 
   const typed = search.trim();
   let empty = 'No connections to display';
@@ -87,7 +88,7 @@ export function Connections() {
           Memory Lab couldn’t read your notes. {error.message}
         </p>
       )}
-      {data && (read || scope === everything) && <ConnectionsGraph key={visit?.id} graph={graph} empty={empty} onOpen={open} />}
+      {data && (read || scope === everything) && <ConnectionsGraph key={visit?.id} graph={graph} grouping={grouping} empty={empty} onOpen={open} />}
       {writing && <WriteNote userId={userId} title={writing.title} onClose={() => setWriting(null)} />}
     </div>
   );

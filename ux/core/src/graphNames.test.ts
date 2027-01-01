@@ -26,6 +26,17 @@ describe('placeNames', () => {
     expect(placed!.top).toBeLessThan(320);
   });
 
+  it('puts a name across a dot large enough to show around it, where there is no room beside it and the dot may be written on', () => {
+    const deck = note('deck', 400, 300, { radius: 20, width: 60, across: true });
+    const crowded = [note('over', 400, 268, { width: undefined }), note('under', 400, 332, { width: undefined })];
+
+    const [placed] = placeNames([deck, ...crowded], size);
+    expect(placed).toMatchObject({ id: 'deck', left: 370, top: 291 });
+
+    expect(placeNames([{ ...deck, across: false }, ...crowded], size)).toEqual([]);
+    expect(placeNames([{ ...deck, radius: 10 }, note('over', 400, 278, { width: undefined }), note('under', 400, 322, { width: undefined })], size)).toEqual([]);
+  });
+
   it('leaves no name over another, or over another note', () => {
     const notes = scattered(300);
 

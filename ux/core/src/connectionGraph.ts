@@ -13,8 +13,11 @@ export type GraphNote = {
   unwritten: string[];
 };
 
-/** The notes not archived or deleted, and the connections, which the graph draws only between those notes. */
-export type GraphContent = { notes: GraphNote[]; connections: Connection[] };
+/** A deck, or a topic, which notes can sit in directly. */
+export type GraphDeck = { id: string; title: string; color?: string; topic: boolean };
+
+/** The notes not archived or deleted, the connections, which the graph draws only between those notes, and the decks. */
+export type GraphContent = { notes: GraphNote[]; connections: Connection[]; decks: GraphDeck[] };
 
 /** The notes the graph is narrowed to: a deck's, or a topic's, which holds its decks' notes. */
 export type Scope = { deckId: string } | { topicId: string; deckIds: string[] } | null;
@@ -22,6 +25,8 @@ export type Scope = { deckId: string } | { topicId: string; deckIds: string[] } 
 export type GraphNode = {
   id: string;
   title: string;
+  /** Its deck, or a topic it sits in directly. */
+  deckId: string | null;
   color?: string;
   /** A note a `[[title]]` link names that hasn't been written. */
   unwritten: boolean;
@@ -49,10 +54,10 @@ function inScope(note: GraphNote, scope: Scope) {
  * one line for each pair. Without `orphans`, notes with no line are left out. A search keeps the notes whose titles
  * hold its every word, with the notes they are linked to.
  */
-export function connectionGraph({ notes, connections }: GraphContent, { scope, search, orphans }: GraphOptions): Graph {
+export function connectionGraph({ notes, connections }: Pick<GraphContent, 'notes' | 'connections'>, { scope, search, orphans }: GraphOptions): Graph {
   const scoped = notes.filter((note) => inScope(note, scope));
   const nodes = new Map<string, Omit<GraphNode, 'linked'>>(
-    scoped.map((note) => [note.id, { id: note.id, title: note.title, ...(note.color ? { color: note.color } : {}), unwritten: false }]),
+    scoped.map((note) => [note.id, { id: note.id, title: note.title, deckId: note.deckId, ...(note.color ? { color: note.color } : {}), unwritten: false }]),
   );
   const ids = new Set(nodes.keys());
   const pairs = new Map<string, GraphLink>();
@@ -74,7 +79,7 @@ export function connectionGraph({ notes, connections }: GraphContent, { scope, s
     for (const title of note.unwritten) {
       const id = unwrittenId(title);
       if (ids.has(id)) continue;
-      if (!nodes.has(id)) nodes.set(id, { id, title, unwritten: true });
+      if (!nodes.has(id)) nodes.set(id, { id, title, deckId: null, unwritten: true });
       join({ id: `${note.id}\0${id}`, source: note.id, target: id, relation: null, reason: null });
     }
   }

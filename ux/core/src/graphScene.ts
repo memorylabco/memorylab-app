@@ -1,5 +1,6 @@
 import type { Graph, GraphLink, GraphNode } from './connectionGraph';
-import { isSettling, layoutInFrames, type LayoutCommand, type LayoutRunner } from './graphLayout';
+import { placeDecks, type DeckGroup, type Grouping } from './deckGroups';
+import { isSettling, layoutInFrames, type LayoutCommand, type LayoutReport, type LayoutRunner } from './graphLayout';
 
 export type Point = { x: number; y: number };
 
@@ -10,13 +11,23 @@ export type GraphBody = { id: string; node: GraphNode; radius: number; x: number
 
 export type GraphTie = { link: GraphLink; source: GraphBody; target: GraphBody };
 
+export type DeckBody = Point & { id: string; group: DeckGroup; radius: number };
+
+/** The line between two decks. Its weight, up to 1, grows with the connections it stands for. */
+export type DeckTie = { source: DeckBody; target: DeckBody; weight: number };
+
 /** What a tap asks for: a note opened, or a line selected, or none when the tap misses every line. */
 export type GraphAction = { open: GraphNode } | { select: GraphLink | null };
 
 type WithoutId<C> = C extends LayoutCommand ? Omit<C, 'id'> : never;
 
-type Press = { pointerId: number; start: Point; last: Point; moved: boolean; body: GraphBody | null };
+type Press = { pointerId: number; start: Point; last: Point; moved: boolean; body: GraphBody | null; deck: DeckBody | null };
 
+/** The zoom below which decks show in place of notes. Around it a note is two points wide and its lines run together. */
+export const deckZoom = 0.3;
+
+// Clear of the level above, so a small step back doesn't hide the notes again.
+const notesZoom = deckZoom * 1.5;
 const minZoom = 0.1;
 const maxZoom = 16;
 const fitZoom = 4;
@@ -92,12 +103,21 @@ export type GraphScene = {
   readonly focusedLine: GraphTie | null;
   /** The notes to mark: the active one and its neighbours, or else the ends of the focused or selected line. Empty for none. */
   readonly near: ReadonlySet<GraphBody>;
+  /** Whether decks show in place of notes, as they do zoomed out past `deckZoom` where there are two or more. */
+  readonly grouped: boolean;
+  /** The decks, largest first, where they show among the notes. */
+  readonly decks: readonly DeckBody[];
+  readonly deckTies: readonly DeckTie[];
+  /** The deck pointed at, or else the one focused, while decks show. */
+  readonly activeDeck: DeckBody | null;
+  /** The active deck and those it is linked to. Empty for none. */
+  readonly nearDecks: ReadonlySet<DeckBody>;
   /** What an unpressed pointer is over. */
-  readonly under: 'note' | 'line' | null;
+  readonly under: 'note' | 'line' | 'deck' | null;
   /** Whether a note is being dragged. */
   readonly dragging: boolean;
-  /** Shows the graph, keeping where each note already in it was. */
-  show(graph: Graph): void;
+  /** Shows the graph, keeping where each note already in it was, and its decks when zoomed out, if given them. */
+  show(graph: Graph, grouping?: Grouping): void;
   resize(width: number, height: number): void;
   /** Advances the layout and the view for a frame drawn at `time`, in milliseconds. True while more frames are needed. */
   frame(time: number): boolean;
@@ -111,7 +131,9 @@ export type GraphScene = {
   zoomAt(point: Point, factor: number): void;
   zoom(factor: number): void;
   fit(): void;
-  /** Marks a note or a line as the keyboard's, by its id, bringing it into view, or none. */
+  /** Zooms in to a deck until its notes show, and gives the id of one on the screen. */
+  openDeck(id: string): string | null;
+  /** Marks a note, a line or a deck shown as the keyboard's, by its id, bringing it into view, or none. */
   focus(id: string | null): void;
   /** Selects the line with the id, bringing it into view, or none. */
   select(id: string | null): void;
@@ -130,8 +152,15 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
   let following = false;
   let viewed = false;
   let hovered: GraphBody | null = null;
-  let under: 'note' | 'line' | null = null;
+  let under: 'note' | 'line' | 'deck' | null = null;
   let focused: GraphBody | null = null;
+  let grouping: Grouping = { groups: [], links: [] };
+  let decks: DeckBody[] = [];
+  let deckTies: DeckTie[] = [];
+  // Placed only when asked for, as the notes move many times a second while they settle.
+  let decksPlaced = false;
+  let hoveredDeck: string | null = null;
+  let focusedDeck: string | null = null;
   let selected: GraphTie | null = null;
   let focusedLine: GraphTie | null = null;
   let press: Press | null = null;
@@ -142,6 +171,7 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
   // released a note, which its reports from before then know nothing of.
   let started = 0;
   let stirred = 0;
+  let applied: LayoutReport | null = null;
   let heard = 0;
   let released: { body: GraphBody; id: number } | null = null;
   let reopening = place;
@@ -154,13 +184,85 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
     return at.x < 0 || at.x > size.width || at.y < 0 || at.y > size.height;
   };
   const middle = ({ source, target }: GraphTie): Point => ({ x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 });
-  const centre = (point: Point) => {
-    view = { ...view, x: size.width / 2 - point.x * view.k, y: size.height / 2 - point.y * view.k };
+  const centre = (point: Point, k = view.k) => {
+    view = { x: size.width / 2 - point.x * k, y: size.height / 2 - point.y * k, k };
     following = false;
   };
+  const grouped = () => viewed && view.k < deckZoom && grouping.groups.length > 1;
+  /** Brings a point among the notes into view, zoomed in to where notes show. */
+  const reveal = (point: Point) => {
+    if (!viewed) return;
+    if (grouped()) centre(point, notesZoom);
+    else if (offScreen(point)) centre(point);
+  };
+
+  function placed() {
+    if (decksPlaced) return;
+    decksPlaced = true;
+    const { groups, links } = grouping;
+    if (groups.length === 0) {
+      [decks, deckTies] = [[], []];
+      return;
+    }
+    const byId = new Map(bodies.map((body) => [body.id, body]));
+    const places = placeDecks(groups.map((group) => group.noteIds.map((id) => byId.get(id)!)));
+    decks = groups.map((group, i) => ({ id: group.id, group, ...places[i]! }));
+    const deck = new Map(decks.map((each) => [each.id, each]));
+    const most = Math.max(...links.map((link) => link.connections));
+    deckTies = links.map(({ source, target, connections }) => ({
+      source: deck.get(source)!,
+      target: deck.get(target)!,
+      weight: connections / most,
+    }));
+  }
+
+  const deckOf = (id: string | null) => {
+    placed();
+    return decks.find((deck) => deck.id === id) ?? null;
+  };
+
+  const activeDeck = () => (grouped() ? (deckOf(hoveredDeck) ?? deckOf(focusedDeck)) : null);
+
+  function deckAt(point: Point) {
+    if (!grouped()) return null;
+    placed();
+    const at = toGraph(point);
+    let nearest: DeckBody | null = null;
+    let best = 4 / view.k;
+    for (const deck of decks) {
+      const outside = Math.hypot(deck.x - at.x, deck.y - at.y) - deck.radius;
+      if (outside <= best) [nearest, best] = [deck, outside];
+    }
+    return nearest;
+  }
+
+  function openDeck(id: string) {
+    const group = grouping.groups.find((each) => each.id === id);
+    if (!group) return null;
+    const ids = new Set(group.noteIds);
+    const notes = bodies.filter((body) => ids.has(body.id));
+    view = fitted(notes, size.width, size.height);
+    if (view.k < notesZoom) {
+      const at = { x: notes.reduce((sum, { x }) => sum + x, 0) / notes.length, y: notes.reduce((sum, { y }) => sum + y, 0) / notes.length };
+      centre(at, notesZoom);
+    }
+    following = false;
+    viewed = true;
+    const at = toGraph({ x: size.width / 2, y: size.height / 2 });
+    const from = (body: GraphBody) => Math.hypot(body.x - at.x, body.y - at.y);
+    const nearest = notes.reduce((best, body) => (from(body) < from(best) ? body : best));
+    if (offScreen(nearest)) centre(nearest);
+    forgetPointer();
+    onChange();
+    return nearest.id;
+  }
+
+  function forgetPointer() {
+    [hovered, hoveredDeck, under] = [null, null, null];
+  }
 
   function bodyAt(point: Point) {
-    if (!viewed) return null;
+    if (!viewed || grouped()) return null;
     const at = toGraph(point);
     for (let i = bodies.length - 1; i >= 0; i--) {
       const body = bodies[i]!;
@@ -171,7 +273,7 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
   }
 
   function tieAt(point: Point) {
-    if (!viewed) return null;
+    if (!viewed || grouped()) return null;
     const at = toGraph(point);
     let nearest: GraphTie | null = null;
     let best = lineReach / view.k;
@@ -184,18 +286,22 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
 
   function hover(point: Point | null) {
     const body = point ? bodyAt(point) : null;
-    const over = body ? 'note' : point && tieAt(point) ? 'line' : null;
-    if (body === hovered && over === under) return;
+    const deck = point ? (deckAt(point)?.id ?? null) : null;
+    const over = deck ? 'deck' : body ? 'note' : point && tieAt(point) ? 'line' : null;
+    if (body === hovered && deck === hoveredDeck && over === under) return;
     hovered = body;
+    hoveredDeck = deck;
     under = over;
     onChange();
   }
 
   function zoomAt(point: Point, factor: number) {
     const k = clamp(view.k * factor, minZoom, maxZoom);
+    const before = grouped();
     view = { x: point.x - (point.x - view.x) * (k / view.k), y: point.y - (point.y - view.y) * (k / view.k), k };
     following = false;
     viewed = true;
+    if (grouped() !== before) forgetPointer();
     onChange();
   }
 
@@ -223,7 +329,8 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
   /** Moves the notes to where the layout has them now, and gives the steps it took to get there. */
   function follow(time: number) {
     const report = layout.latest(time);
-    if (!report || report.heard < started) return 0;
+    if (!report || report === applied || report.heard < started) return 0;
+    applied = report;
     heard = report.heard;
     alpha = report.alpha;
     if (released && heard >= released.id) released = null;
@@ -232,6 +339,7 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
       body.x = report.points[i * 2]!;
       body.y = report.points[i * 2 + 1]!;
     }
+    decksPlaced = false;
     const taken = report.steps - steps;
     steps = report.steps;
     return taken;
@@ -273,6 +381,30 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
       }
       return near;
     },
+    get grouped() {
+      return grouped();
+    },
+    get decks() {
+      placed();
+      return decks;
+    },
+    get deckTies() {
+      placed();
+      return deckTies;
+    },
+    get activeDeck() {
+      return activeDeck();
+    },
+    get nearDecks() {
+      const active = activeDeck();
+      if (!active) return new Set<DeckBody>();
+      const near = new Set([active]);
+      for (const { source, target } of deckTies) {
+        if (source === active) near.add(target);
+        if (target === active) near.add(source);
+      }
+      return near;
+    },
     get under() {
       return under;
     },
@@ -280,7 +412,9 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
       return !!press?.body && press.moved;
     },
 
-    show(graph) {
+    show(graph, given = { groups: [], links: [] }) {
+      grouping = given;
+      decksPlaced = false;
       const byId = new Map(graph.nodes.map((node) => [node.id, node]));
       const links = new Map(graph.links.map((link) => [link.id, link]));
       const next = structure(graph);
@@ -371,7 +505,7 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
       // A second finger or pen is ignored until the first lifts.
       if (press) return;
       const body = bodyAt(point);
-      press = { pointerId, start: point, last: point, moved: false, body };
+      press = { pointerId, start: point, last: point, moved: false, body, deck: deckAt(point) };
       if (body) keep('hold', body);
     },
 
@@ -399,7 +533,8 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
       press = null;
       letGo(done.body);
       let action: GraphAction | null = null;
-      if (!done.moved && done.body) action = { open: done.body.node };
+      if (!done.moved && done.deck) openDeck(done.deck.id);
+      else if (!done.moved && done.body) action = { open: done.body.node };
       else if (!done.moved) {
         selected = tieAt(point);
         action = { select: selected?.link ?? null };
@@ -432,19 +567,24 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
       onChange();
     },
 
+    openDeck,
+
     focus(id) {
+      const deck = grouped() ? deckOf(id) : null;
+      focusedDeck = deck?.id ?? null;
       focused = id === null ? null : (bodies.find((body) => body.id === id) ?? null);
       focusedLine = id === null || focused ? null : (ties.find((tie) => tie.link.id === id) ?? null);
       // The note marked is the one the pointer or the keyboard came to last.
-      if (focused || focusedLine) hovered = null;
+      if (focused || focusedLine || deck) forgetPointer();
       const point = focused ?? (focusedLine && middle(focusedLine));
-      if (point && viewed && offScreen(point)) centre(point);
+      if (point) reveal(point);
+      if (deck && offScreen(deck)) centre(deck);
       onChange();
     },
 
     select(id) {
       selected = id === null ? null : (ties.find((tie) => tie.link.id === id) ?? null);
-      if (selected && viewed && offScreen(middle(selected))) centre(middle(selected));
+      if (selected) reveal(middle(selected));
       onChange();
     },
 
