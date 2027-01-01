@@ -3,6 +3,7 @@ import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/ro
 import { ScrollView } from 'react-native';
 import { allNotes, createDocument, createNote, deleteDocument, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
+import type { Editor } from '@tiptap/core';
 import { openAppDatabase } from './storage/appDatabase';
 import { editorPage, editorText, selectInEditor, tapEditor, typeAtCursor } from './test/editorPage';
 import { acceptIdToken, network, setOffline, user } from './test/fakes';
@@ -138,6 +139,21 @@ test.each([
   await waitFor(() => expect(saved('Respiration and Krebs')).toBe(linked));
 });
 
+test.each([1, 2, 5])('Link a note with the cursor %i characters into a link goes after the link, and leaves it a link', async (at) => {
+  await open('/note/resp');
+  await tapEditor();
+  await selectInEditor('[[', 0);
+  const page = await editorPage();
+  const { editor } = page.document.querySelector('.ProseMirror') as unknown as { editor: Editor };
+  await act(async () => void editor.commands.setTextSelection(editor.state.selection.from + at));
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Link a note' }));
+  await pick('Link to Krebs cycle, Cell Biology');
+  await save();
+
+  await waitFor(() => expect(saved('Respiration and Krebs')).toBe(respiration.replace('yield]]', 'yield]][[krebs|Krebs cycle]]')));
+});
+
 test('a note with brackets in its title is linked by a name that opens again as the link', async () => {
   createNote(db, user.id, 'bio', { title: '[Bio] ATP synthase', content: '', tags: [], topicId: null });
   await open('/note/resp');
@@ -147,6 +163,7 @@ test('a note with brackets in its title is linked by a name that opens again as 
   await save();
   await waitFor(() => expect(saved('Respiration and Krebs')).toBe(`${respiration} [[bio|(Bio) ATP synthase]]`));
 
+  await screen.unmount();
   await open('/note/resp');
 
   const page = await editorPage();
