@@ -15,7 +15,7 @@ import {
 import { schedulingSettings } from '@memorylab/core';
 import { openAppDatabase } from './storage/appDatabase';
 import { content } from '@memorylab/storage/schema';
-import { user } from './test/fakes';
+import { acceptIdToken, user } from './test/fakes';
 import { scrollToEnd } from './test/scroll';
 import { signedIn, syncedBefore } from './test/signedIn';
 import { restoreTimeZone, setTimeZone } from './test/timeZone';
@@ -24,6 +24,7 @@ const otherUser = 'uid-2';
 
 beforeEach(async () => {
   jest.useFakeTimers();
+  acceptIdToken('stored-id-token');
   const db = await openAppDatabase();
   db.delete(content).run();
   await signedIn();
