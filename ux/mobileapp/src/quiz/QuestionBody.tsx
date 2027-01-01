@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInst
 import { appendWords } from '@/capture/draft';
 import { DictateButton, DictationBar, PillButton } from '@/capture/parts';
 import { useDictation } from '@/capture/useDictation';
+import { readingColumn } from '@/components/column';
 import { barText } from '@/components/largeText';
 import { largestScale, Text } from '@/components/Text';
 import { Button } from '@/decks/ui';
@@ -290,9 +291,7 @@ const styles = StyleSheet.create({
   body: {
     gap: 16,
     padding: 20,
-    width: '100%',
-    maxWidth: 680,
-    alignSelf: 'center',
+    ...readingColumn,
   },
   question: {
     gap: 8,
@@ -453,9 +452,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    width: '100%',
-    maxWidth: 680,
-    alignSelf: 'center',
+    ...readingColumn,
   },
   others: {
     flexDirection: 'row',

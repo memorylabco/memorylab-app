@@ -20,6 +20,7 @@ import { CloseIcon, SearchIcon } from '@/components/icons';
 import { barText, stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
+import { deviceName } from '@/deviceName';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -102,7 +103,7 @@ export default function ConnectScreen() {
         <View style={styles.close} />
       </View>
       {!there ? (
-        <Text style={[styles.message, styles.missing, { color: colors.secondary }]}>This note isn’t on this phone.</Text>
+        <Text style={[styles.message, styles.missing, { color: colors.secondary }]}>This note isn’t on this {deviceName()}.</Text>
       ) : (
         <>
           <View style={styles.bar}>

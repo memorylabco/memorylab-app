@@ -6,6 +6,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useIsFocused, useRouter } from 'expo-router';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { readingColumn } from '@/components/column';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CloseIcon, TrashIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
@@ -14,6 +15,7 @@ import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { useAndroidBack } from '@/components/useAndroidBack';
+import { deviceName } from '@/deviceName';
 import { NoteEditor, shortestText, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
 import { fileNewNote, linkedNotes, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText } from '@memorylab/core';
 import { explainPassage } from '@memorylab/agent/explain';
@@ -378,7 +380,7 @@ export function NoteForm({
     if (link.id === noteId) return;
     const target = linkTarget(appDatabase(), userId, link.id);
     if (typeof target === 'string') {
-      setDeadLink(`“${link.title}” ${target === 'archived' ? 'is archived.' : 'was deleted, or isn’t on this phone yet.'}`);
+      setDeadLink(`“${link.title}” ${target === 'archived' ? 'is archived.' : `was deleted, or isn’t on this ${deviceName()} yet.`}`);
       return;
     }
     setDeadLink(null);
@@ -452,12 +454,14 @@ export function NoteForm({
           </View>
           {gate.offline && (
             <Notices>
-              <View accessibilityRole="alert" style={[styles.offline, { backgroundColor: colors.chip }]}>
-                <OfflineIcon color={colors.ink} />
-                <Text {...barText} style={[styles.offlineText, { color: colors.ink }]}>
-                  <Text style={styles.offlineLead}>Offline.</Text> AI suggestions are off. Your note saves on this phone and syncs
-                  when you’re back online.
-                </Text>
+              <View style={{ backgroundColor: colors.chip }}>
+                <View accessibilityRole="alert" style={styles.offline}>
+                  <OfflineIcon color={colors.ink} />
+                  <Text {...barText} style={[styles.offlineText, { color: colors.ink }]}>
+                    <Text style={styles.offlineLead}>Offline.</Text> AI suggestions are off. Your note saves on this {deviceName()} and
+                    syncs when you’re back online.
+                  </Text>
+                </View>
               </View>
             </Notices>
           )}
@@ -671,13 +675,15 @@ export function NoteForm({
           </ScrollView>
 
           {deadLink && (
-            <View style={[styles.deadLink, { backgroundColor: colors.accentTint }]}>
-              <Text accessibilityRole="alert" style={[styles.deadLinkText, { color: colors.onAccentTint }]}>
-                {deadLink}
-              </Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={12} onPress={() => setDeadLink(null)}>
-                <CloseIcon color={colors.onAccentTint} size={18} />
-              </Pressable>
+            <View style={readingColumn}>
+              <View style={[styles.deadLink, { backgroundColor: colors.accentTint }]}>
+                <Text accessibilityRole="alert" style={[styles.deadLinkText, { color: colors.onAccentTint }]}>
+                  {deadLink}
+                </Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={12} onPress={() => setDeadLink(null)}>
+                  <CloseIcon color={colors.onAccentTint} size={18} />
+                </Pressable>
+              </View>
             </View>
           )}
           <DictationBar dictation={card === null ? dictation : { ...dictation, problem: null, listening: false }} />
@@ -844,6 +850,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   body: {
+    ...readingColumn,
     padding: 20,
     gap: 14,
   },
@@ -863,6 +870,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   offline: {
+    ...readingColumn,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { WarningIcon } from '@/components/icons';
 import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
+import { deviceName } from '@/deviceName';
 import { fonts, useColors } from '@/theme';
 import { useSyncState } from './syncState';
 
@@ -15,10 +16,11 @@ export function CannotSync({ strip = false }: { strip?: boolean }) {
   // Profile's own card says more.
   const onProfile = usePathname() === '/profile';
   if (!failing || onProfile) return null;
+  const saved = `Your notes are saved on this ${deviceName()}.`;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Can’t sync. Your notes are saved on this phone."
+      accessibilityLabel={`Can’t sync. ${saved}`}
       accessibilityLiveRegion="polite"
       onPress={() => router.navigate('/profile')}
       style={[
@@ -29,7 +31,7 @@ export function CannotSync({ strip = false }: { strip?: boolean }) {
       <WarningIcon color={colors.ink} size={20} />
       <View style={strip ? styles.stripText : styles.text}>
         <Text {...barText} style={[styles.title, { color: colors.ink }]}>Can’t sync</Text>
-        <Text {...barText} style={[styles.detail, { color: colors.secondary }]}>Your notes are saved on this phone.</Text>
+        <Text {...barText} style={[styles.detail, { color: colors.secondary }]}>{saved}</Text>
       </View>
     </Pressable>
   );

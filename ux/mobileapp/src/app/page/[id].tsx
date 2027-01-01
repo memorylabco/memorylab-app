@@ -10,6 +10,7 @@ import { goBack } from '@/components/goBack';
 import { BackIcon } from '@/components/icons';
 import { NoteRow, type NoteRowData } from '@/components/NoteRow';
 import { Text } from '@/components/Text';
+import { deviceName } from '@/deviceName';
 import { Blocks } from '@/markdown/Markdown';
 import { cardsLabel, deckTitle, deckTitles, dayLabel, snippet, textOf, titleOf, ungrouped } from '@/notes/notes';
 import { PageRow } from '@/pages/PageRow';
@@ -66,7 +67,7 @@ export default function PageScreen() {
         </Pressable>
       </View>
       {!page ? (
-        <Text style={[styles.message, styles.missing, { color: colors.secondary }]}>This page isn’t on this phone.</Text>
+        <Text style={[styles.message, styles.missing, { color: colors.secondary }]}>This page isn’t on this {deviceName()}.</Text>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.heading}>

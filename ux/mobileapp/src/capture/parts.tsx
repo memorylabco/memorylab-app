@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
+import { readingColumn } from '@/components/column';
 import { barText } from '@/components/largeText';
 import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
@@ -157,6 +158,7 @@ export const styles = StyleSheet.create({
     opacity: 0.4,
   },
   dictation: {
+    ...readingColumn,
     flexShrink: 1,
   },
   problem: {

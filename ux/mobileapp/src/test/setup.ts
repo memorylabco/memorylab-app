@@ -30,6 +30,10 @@ jest.unmock('react-native/Libraries/Utilities/useColorScheme');
 jest.mock('react-native/Libraries/Components/StatusBar/NativeStatusBarManagerIOS', () => require('./fakes').fakeStatusBarManager);
 jest.mock('react-native/Libraries/Components/StatusBar/NativeStatusBarManagerAndroid', () => require('./fakes').fakeStatusBarManager);
 
+// React Native's preset gives a screen as large as a tablet's.
+const { Dimensions } = require('react-native') as typeof import('react-native');
+Dimensions.set({ window: Dimensions.get('window'), screen: { width: 390, height: 844, scale: 3, fontScale: 1 } });
+
 beforeEach(() => {
   resetFakes();
   globalThis.fetch = fakeFetch as unknown as typeof fetch;

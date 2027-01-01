@@ -2,6 +2,7 @@ import { quizSummary, type QuizQuestion } from '@memorylab/agent/quiz';
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { readingColumn } from '@/components/column';
 import { useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { Button } from '@/decks/ui';
@@ -68,9 +69,7 @@ const styles = StyleSheet.create({
   body: {
     gap: 18,
     padding: 20,
-    width: '100%',
-    maxWidth: 680,
-    alignSelf: 'center',
+    ...readingColumn,
   },
   head: {
     gap: 4,
@@ -130,9 +129,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    width: '100%',
-    maxWidth: 680,
-    alignSelf: 'center',
+    ...readingColumn,
   },
   stackedActions: {
     flexDirection: 'column',

@@ -15,6 +15,7 @@ import { appendWords } from '@/capture/draft';
 import { DictateButton, DictationBar, onAccent, PillButton } from '@/capture/parts';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { useDictation } from '@/capture/useDictation';
+import { readingColumn } from '@/components/column';
 import { goBack } from '@/components/goBack';
 import { GrowingField } from '@/components/GrowingField';
 import { CheckIcon, ChevronDownIcon, CloseIcon, StopIcon } from '@/components/icons';
@@ -191,18 +192,22 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
         </View>
         {offline && (
           <Notices>
-            <Text {...barText} accessibilityRole="alert" style={[styles.offline, { color: colors.ink, backgroundColor: colors.chip }]}>
-              <Text style={styles.bold}>Offline.</Text> Study AI needs a connection. Write a note yourself, and it syncs when you’re
-              back online.
-            </Text>
+            <View style={{ backgroundColor: colors.chip }}>
+              <Text {...barText} accessibilityRole="alert" style={[styles.offline, { color: colors.ink }]}>
+                <Text style={styles.bold}>Offline.</Text> Study AI needs a connection. Write a note yourself, and it syncs when
+                you’re back online.
+              </Text>
+            </View>
           </Notices>
         )}
 
         {reading && !offline && !listing && (
-          <Text {...barText} numberOfLines={2} style={[styles.reading, { color: colors.secondary, borderColor: colors.border }]}>
-            Reading <Text style={[styles.bold, { color: colors.ink }]}>{reading.title}</Text>
-            {linkedToo(reading)}
-          </Text>
+          <View style={[styles.readingBar, { borderColor: colors.border }]}>
+            <Text {...barText} numberOfLines={2} style={[styles.reading, { color: colors.secondary }]}>
+              Reading <Text style={[styles.bold, { color: colors.ink }]}>{reading.title}</Text>
+              {linkedToo(reading)}
+            </Text>
+          </View>
         )}
 
         <ScrollView
@@ -270,9 +275,11 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
           <>
             {ai.failed && (
               <Notices>
-                <Text {...barText} accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-                  Study AI couldn’t answer. Try again.
-                </Text>
+                <View style={readingColumn}>
+                  <Text {...barText} accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
+                    Study AI couldn’t answer. Try again.
+                  </Text>
+                </View>
               </Notices>
             )}
             <DictationBar dictation={dictation} />
@@ -568,15 +575,19 @@ const styles = StyleSheet.create({
   flipped: {
     transform: [{ rotate: '180deg' }],
   },
+  readingBar: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   reading: {
+    ...readingColumn,
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 18,
     paddingVertical: 8,
     paddingHorizontal: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   offline: {
+    ...readingColumn,
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 18,
@@ -587,6 +598,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyBold,
   },
   body: {
+    ...readingColumn,
     flexGrow: 1,
     padding: 20,
   },
@@ -656,6 +668,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   composer: {
+    ...readingColumn,
     gap: 8,
     paddingHorizontal: 12,
     paddingTop: 10,

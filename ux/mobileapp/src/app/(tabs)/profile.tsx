@@ -10,6 +10,7 @@ import { languageName, useDictationLanguage } from '@/capture/dictationLanguage'
 import { ChevronIcon, ProfileIcon } from '@/components/icons';
 import { stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
+import { deviceName } from '@/deviceName';
 import {
   defaultReminder,
   formatReminderTime,
@@ -239,13 +240,13 @@ function DailyReminderRows() {
       {unscheduled && allowed !== false && (
         <Text accessibilityRole="alert" style={[styles.notice, styles.noticeText, { color: colors.danger, borderTopColor: colors.divider }]}>
           {reminder?.on
-            ? 'Memory Lab couldn’t schedule the reminder on this phone. Turn it on to try again.'
-            : 'Memory Lab couldn’t cancel this phone’s reminders yet. It will try again when you next open the app.'}
+            ? `Memory Lab couldn’t schedule the reminder on this ${deviceName()}. Turn it on to try again.`
+            : `Memory Lab couldn’t cancel this ${deviceName()}’s reminders yet. It will try again when you next open the app.`}
         </Text>
       )}
       {failed && (
         <Text accessibilityRole="alert" style={[styles.notice, styles.noticeText, { color: colors.danger, borderTopColor: colors.divider }]}>
-          Memory Lab couldn’t keep this choice on the phone. Try again.
+          Memory Lab couldn’t keep this choice on the {deviceName()}. Try again.
         </Text>
       )}
     </>
@@ -277,7 +278,7 @@ const timeOf = ({ hour, minute }: DailyReminder) => {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 20, paddingVertical: 16, gap: 14, width: '100%', maxWidth: 560 },
+  content: { paddingHorizontal: 20, paddingVertical: 16, gap: 14, width: '100%', maxWidth: 560, alignSelf: 'center' },
   title: { fontFamily: fonts.display, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
   card: { borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
   who: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 14 },

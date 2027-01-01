@@ -2,6 +2,7 @@ import { clozeAnswers } from '@memorylab/core';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
+import { readingColumn } from '@/components/column';
 import { TrashIcon } from '@/components/icons';
 import { barText, useLargeText } from '@/components/largeText';
 import { largestScale, Text } from '@/components/Text';
@@ -227,6 +228,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   body: {
+    ...readingColumn,
     padding: 20,
     gap: 14,
   },
@@ -309,6 +311,7 @@ const styles = StyleSheet.create({
     lineHeight: 26,
   },
   footer: {
+    ...readingColumn,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',

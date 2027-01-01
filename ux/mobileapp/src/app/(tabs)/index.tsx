@@ -34,6 +34,14 @@ export default function HomeScreen() {
   );
   const home = useContent(read);
   const { now } = home;
+  const welcome = (
+    <View style={styles.welcome}>
+      <Text style={[styles.date, { color: colors.secondary }]}>{longDate(now)}</Text>
+      <Text accessibilityRole="header" style={[styles.greeting, { color: colors.ink }]}>
+        {greeting(now)}
+      </Text>
+    </View>
+  );
 
   return (
     <SafeAreaView
@@ -44,12 +52,17 @@ export default function HomeScreen() {
         contentContainerStyle={[styles.content, isTablet && styles.tabletContent]}
       >
         <View style={styles.topBar}>
-          <View style={styles.brand}>
-            <LogoMark />
-            <Text {...barText} accessibilityRole="header" style={[styles.brandName, { color: colors.ink }]}>
-              Memory Lab
-            </Text>
-          </View>
+          {/* The tablet's sidebar says the name already. */}
+          {isTablet ? (
+            welcome
+          ) : (
+            <View style={styles.brand}>
+              <LogoMark />
+              <Text {...barText} accessibilityRole="header" style={[styles.brandName, { color: colors.ink }]}>
+                Memory Lab
+              </Text>
+            </View>
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Search notes and decks"
@@ -59,13 +72,7 @@ export default function HomeScreen() {
             <SearchIcon color={colors.ink} />
           </Pressable>
         </View>
-
-        <View style={styles.welcome}>
-          <Text style={[styles.date, { color: colors.secondary }]}>{longDate(now)}</Text>
-          <Text accessibilityRole="header" style={[styles.greeting, { color: colors.ink }]}>
-            {greeting(now)}
-          </Text>
-        </View>
+        {!isTablet && welcome}
 
         <TodaysRevision
           noNotes={home.notes === 0}
@@ -360,6 +367,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   welcome: {
+    flexShrink: 1,
     gap: 4,
   },
   date: {

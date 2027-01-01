@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
+import { deviceName } from '@/deviceName';
 import {
   defaultDictationLanguage,
   iosRecognisesOnDevice,
@@ -13,14 +14,14 @@ import {
 
 const messages = {
   denied: 'Memory Lab can’t hear you. Allow the microphone and speech recognition for Memory Lab in Settings.',
-  noOnDevice: 'This phone can’t recognise speech offline, so dictation is off.',
+  noOnDevice: () => `This ${deviceName()} can’t recognise speech offline, so dictation is off.`,
   languageOffDevice: (language: string) =>
-    `This phone can’t recognise ${languageName(language)} offline, so dictation is off. Pick another language in Profile, under Dictation language.`,
+    `This ${deviceName()} can’t recognise ${languageName(language)} offline, so dictation is off. Pick another language in Profile, under Dictation language.`,
   notDownloaded: (language: string) =>
-    `This phone hasn’t downloaded ${languageName(language)} for dictation yet. Pick it again in Profile, under Dictation language, to download it.`,
+    `This ${deviceName()} hasn’t downloaded ${languageName(language)} for dictation yet. Pick it again in Profile, under Dictation language, to download it.`,
   failed: 'Dictation stopped. Try again.',
   busy: 'Dictation is still finishing. Try again.',
-  unread: 'Memory Lab couldn’t read the dictation language on this phone. Try again.',
+  unread: () => `Memory Lab couldn’t read the dictation language on this ${deviceName()}. Try again.`,
 };
 
 // Errors that only mean the user said nothing, or stopped.
@@ -175,7 +176,7 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     const ios = Platform.OS === 'ios';
     // On iOS this asks about the phone's own language, not the one dictated in.
     if (!ios && !ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()) {
-      setProblem(messages.noOnDevice);
+      setProblem(messages.noOnDevice());
       return;
     }
     const askPermission = () => ExpoSpeechRecognitionModule.requestPermissionsAsync();
@@ -186,7 +187,7 @@ export function useDictation(onHeard: (text: string) => void): Dictation {
     ]);
     if (!current()) return;
     if (language === null) {
-      setProblem(messages.unread);
+      setProblem(messages.unread());
       return;
     }
     if (ios) {

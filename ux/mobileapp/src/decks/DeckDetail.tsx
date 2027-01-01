@@ -9,6 +9,7 @@ import { Chip } from '@/components/Chip';
 import { BackIcon, MoreIcon, PlusIcon, ReviseIcon } from '@/components/icons';
 import { stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
+import { deviceName } from '@/deviceName';
 import { cardKinds, textOf, titleOf } from '@/notes/notes';
 import { QuizMe } from '@/quiz/QuizMe';
 import { useRefreshWhileOpen } from '@/revise/useRefreshWhileOpen';
@@ -134,7 +135,7 @@ export function DeckDetail({ deckId, wide, onBack, onDeleted }: Props) {
             <BackIcon color={colors.ink} />
           </IconButton>
         )}
-        <Text style={[styles.meta, { color: colors.secondary }]}>This deck isn’t on this phone.</Text>
+        <Text style={[styles.meta, { color: colors.secondary }]}>This deck isn’t on this {deviceName()}.</Text>
       </View>
     );
   }
