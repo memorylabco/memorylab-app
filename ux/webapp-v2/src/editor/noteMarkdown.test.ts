@@ -90,6 +90,17 @@ describe('a numbered item whose text goes on over more lines', () => {
     expect(saved(note.getMarkdown())).toBe(note.getMarkdown());
   });
 
+  it('keeps the whole of a formula with a line indented further than the others', () => {
+    const markdown = '1. $$\n   x\n       + y\n   $$\n2. b';
+
+    expect(depths(opened(markdown))).toEqual(['1: $$\nx\n    + y\n$$', '1: b']);
+    expect(saved(markdown)).toBe(markdown);
+  });
+
+  it('takes no item of a list numbered another way for its text', () => {
+    expect(depths(opened('1. one\n1) two\n2) three\n2. four'))).toEqual(['1: one', '1: two', '1: three', '1: four']);
+  });
+
   it('keeps the whole of a formula on lines of its own', () => {
     const markdown = '1. $$\n   a_1\n   + b\n   $$\n2. $$\n   c\n   $$';
 

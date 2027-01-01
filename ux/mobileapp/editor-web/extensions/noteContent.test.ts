@@ -100,6 +100,11 @@ function depths(note: Editor) {
   return shown;
 }
 
+describe('a numbered item', () => {
+  test('takes no item of a list numbered another way for its text', () => {
+    expect(depths(opened('1. one\n1) two\n2) three\n2. four'))).toEqual(['1: one', '1: two', '1: three', '1: four']);
+  });
+});
 describe('a note saved with its nested lists two spaces in', () => {
   test.each(savedLists)('opens nested, and saves as markdown reads it nested, for $name', ({ saved: before, shows, savesAs }) => {
     const note = opened(before);
