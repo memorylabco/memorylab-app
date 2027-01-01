@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+  merge_group:
   push:
     branches:
       - main
@@ -31,7 +32,12 @@ jobs:
           fetch-depth: 2
 
       - name: Test the area rules
-        run: bash .github/scripts/ci-areas.test.sh
+        run: |
+          bash .github/scripts/ci-areas.test.sh
+          bash .github/scripts/changed-paths.test.sh
+
+      - name: Test that the last job covers every other
+        run: bash .github/scripts/ci-passed.test.sh
 
       - name: Test the web app deploy's check of its build
         run: bash .github/scripts/webapp-dist.test.sh
@@ -41,14 +47,14 @@ jobs:
 
       - name: Work out which jobs this change needs
         id: areas
+        # Named, bash stops at a failure anywhere in a pipe: a change whose paths can't be listed would need no job.
+        shell: bash
         env:
           EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.merge_group.base_sha }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            # A pull request checks out its merge commit, whose first parent is the base branch.
-            # Without --no-renames, a moved file lists only where it went, not where it came from.
-            git diff --no-renames --name-only HEAD^1 HEAD
-          fi | bash .github/scripts/ci-areas.sh "$EVENT" | tee -a "$GITHUB_OUTPUT"
+          bash .github/scripts/changed-paths.sh "$EVENT" "$BASE" |
+            bash .github/scripts/ci-areas.sh "$EVENT" | tee -a "$GITHUB_OUTPUT"
 
   web_app_v2:
     name: Web app v2
@@ -219,3 +225,17 @@ jobs:
 
       - name: Build and test website
         run: npm test --workspace=ux/website
+
+  # The one check to require: a job that isn't needed is skipped, and a skipped matrix has another name.
+  ci_passed:
+    name: CI passed
+    needs: [changes, web_app_v2, web_app_v2_browsers, mobile_app, study_ai_hermes, website]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every other job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS"
