@@ -12,6 +12,7 @@ import { KeepVisits } from './frame/visits';
 import { NoteScreen } from './notes/NoteScreen';
 import { Onboarding } from './onboarding/Onboarding';
 import { PageScreen } from './pages/PageScreen';
+import { PhoneBrowser } from './phoneBrowser/PhoneBrowser';
 import { RevisionPicker } from './revision/RevisionPicker';
 import { RevisionSession } from './revision/RevisionSession';
 import { Placeholder } from './screens/Placeholder';
@@ -81,22 +82,27 @@ export const routes: RouteObject[] = [
         element: <RequireSignIn />,
         children: [
           {
-            element: <KeepVisits />,
+            element: <PhoneBrowser />,
             children: [
               {
-                element: <FirstSync />,
+                element: <KeepVisits />,
                 children: [
                   {
-                    element: <V1Leftovers />,
+                    element: <FirstSync />,
                     children: [
                       {
-                        element: <Onboarding />,
+                        element: <V1Leftovers />,
                         children: [
                           {
-                            element: <SettingsOverScreen />,
+                            element: <Onboarding />,
                             children: [
-                              { path: '/', element: <AppLayout />, children: screens },
-                              { path: '/revision/session', element: <RevisionSession /> },
+                              {
+                                element: <SettingsOverScreen />,
+                                children: [
+                                  { path: '/', element: <AppLayout />, children: screens },
+                                  { path: '/revision/session', element: <RevisionSession /> },
+                                ],
+                              },
                             ],
                           },
                         ],
