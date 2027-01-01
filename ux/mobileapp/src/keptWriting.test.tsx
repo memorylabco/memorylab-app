@@ -802,6 +802,13 @@ describe('changes left to a note’s cards, in Edit note or from its revision ca
 
     await openFromCard('flashcard');
     shows('flashcard', 'The inner one');
+    await killApp(db);
+    await openForm('/note/n-mito');
+    expect(screen.queryByRole('header', { name: 'Edit card' })).toBeNull();
+    await killApp(db);
+
+    await openFromCard('flashcard');
+    shows('flashcard', 'The inner one');
     await press('Done');
 
     await waitFor(() => expect(storedNote()?.flashcard?.back).toBe('The inner one'));

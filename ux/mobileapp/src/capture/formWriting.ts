@@ -1,6 +1,6 @@
 import { nothingSettled, type SettledFiling } from '@memorylab/core';
 
-import { draftChanged, ontoCards, ontoNote, type CardKind, type CardWriting, type NoteDraft, type NoteField } from './draft';
+import { cardWritingFor, draftChanged, kindsChanged, ontoCards, ontoNote, type CardKind, type CardWriting, type NoteDraft, type NoteField } from './draft';
 
 /** What a form left on the phone held. */
 export type FormWriting = {
@@ -35,6 +35,10 @@ export function ontoNoteNow(left: FormWriting, note: NoteDraft): FormWriting {
   };
 }
 
+const onNote = (left: FormWriting | undefined, note: NoteDraft): FormWriting => (left ? ontoNoteNow(left, note) : unwritten(note));
+
+const orNothing = (form: FormWriting) => (form.card || draftChanged(form.draft, form.saved) ? form : null);
+
 const unwritten = (note: NoteDraft): FormWriting => ({
   opened: note,
   saved: note,
@@ -52,19 +56,52 @@ const unwritten = (note: NoteDraft): FormWriting => ({
  */
 export function besideText(left: FormWriting): FormWriting | null {
   const { title, content } = left.saved;
-  const draft = { ...left.draft, title, content };
-  if (!left.card && !draftChanged(draft, left.saved)) return null;
-  return { ...left, draft, clashes: left.clashes.filter((field) => field !== 'title' && field !== 'content') };
+  const clashes = left.clashes.filter((field) => field !== 'title' && field !== 'content');
+  return orNothing({ ...left, draft: { ...left.draft, title, content }, clashes });
 }
 
 /** What was left of a note as an editor of its title and text opens, and how each of its changes joins the rest. */
 export function textLeft(left: FormWriting | undefined, note: NoteDraft) {
-  const form = left ? ontoNoteNow(left, note) : unwritten(note);
+  const form = onNote(left, note);
   return {
     title: form.draft.title,
     content: form.draft.content,
     clashes: form.clashes,
     beside: besideText(form),
     with: (text: { title: string; content: string }): FormWriting => ({ ...form, draft: { ...form.draft, ...text } }),
+  };
+}
+
+/**
+ * What was left of a note as the editor of one of its cards opens. `beside` is the rest, which that editor doesn't
+ * show: it stays once the card is discarded, and `besideSaved` once it is saved.
+ */
+export function cardLeft(left: FormWriting | undefined, note: NoteDraft, kind: CardKind) {
+  const form = onNote(left, note);
+  const other = kind === 'flashcard' ? 'cloze' : 'flashcard';
+  const halfWritten = form.card ? kindsChanged(form.card, form.draft) : [];
+  const removed = form.saved[kind] !== undefined && form.draft[kind] === undefined;
+  // A card removed in Edit note but not saved is still the one being revised.
+  const shown = halfWritten.includes(kind) ? form.card! : cardWritingFor(kind, removed ? note : form.draft);
+  const card: CardWriting = { ...cardWritingFor(kind, note), [kind]: shown[kind] };
+
+  const without = (draft: NoteDraft) =>
+    orNothing({
+      ...form,
+      draft,
+      card: halfWritten.includes(other) ? { ...cardWritingFor(other, draft), [other]: form.card![other] } : null,
+      clashes: form.clashes.filter((field) => field !== kind || draft[kind] !== form.saved[kind]),
+      cardClashes: form.cardClashes.filter((clash) => clash !== kind),
+    });
+  const asStored = { ...form.draft, [kind]: form.saved[kind] };
+  return {
+    card: kindsChanged(card, note).length > 0 ? card : null,
+    clashes: form.cardClashes.includes(kind) || form.clashes.includes(kind) ? [kind] : [],
+    beside: without(removed ? form.draft : asStored),
+    besideSaved: without(asStored),
+    with: (writing: CardWriting): FormWriting => {
+      const card = { ...cardWritingFor(kind, form.draft), ...(halfWritten.includes(other) && { [other]: form.card![other] }), [kind]: writing[kind] };
+      return { ...form, card: kindsChanged(card, form.draft).length > 0 ? card : null };
+    },
   };
 }
