@@ -100,6 +100,13 @@ expect_every_browser 'the CI workflow' true .github/workflows/ci.yml
 expect_every_browser 'the CI scripts' true .github/scripts/ci-areas.sh
 expect_every_browser 'a v2 screen and storage' true ux/webapp-v2/src/notes/NoteScreen.tsx ux/storage/src/content.ts
 
+check 'jobs for a merge queue batch with a phone screen' 'web_v2=false mobile=true website=false' \
+  "$(jobs_for merge_group ux/mobileapp/src/app/capture.tsx)"
+check 'jobs for a merge queue batch with a phone screen and the website' 'web_v2=false mobile=true website=true' \
+  "$(jobs_for merge_group ux/mobileapp/src/app/capture.tsx ux/website/src/pages/index.astro)"
+check 'every browser for a merge queue batch with a v2 screen' false "$(every_browser_for merge_group ux/webapp-v2/src/notes/NoteScreen.tsx)"
+check "every browser for a merge queue batch with v2's sync" true "$(every_browser_for merge_group ux/webapp-v2/src/sync/workerSync.ts)"
+
 for event in push workflow_dispatch; do
   check "jobs for a $event" 'web_v2=true mobile=true website=true' "$(jobs_for $event ux/webapp-v2/src/notes/NoteScreen.tsx)"
   check "every browser for a $event" true "$(every_browser_for $event ux/webapp-v2/src/notes/NoteScreen.tsx)"

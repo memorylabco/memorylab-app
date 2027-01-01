@@ -3,7 +3,7 @@ set -euo pipefail
 
 event=${1:?usage: ci-areas.sh <event> < changed-paths}
 
-if [ "$event" != pull_request ]; then
+if [ "$event" != pull_request ] && [ "$event" != merge_group ]; then
   printf 'web_v2=true\nmobile=true\nwebsite=true\nweb_v2_every_browser=true\n'
   exit 0
 fi
