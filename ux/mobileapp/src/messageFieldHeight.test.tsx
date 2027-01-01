@@ -50,7 +50,7 @@ function IosTextInput(props: TextInputProps) {
 }
 
 beforeEach(async () => {
-  jest.spyOn(ReactNative, 'TextInput', 'get').mockReturnValue(IosTextInput as unknown as typeof RealTextInput);
+  jest.spyOn(ReactNative as unknown as { TextInput: object }, 'TextInput', 'get').mockReturnValue(IosTextInput);
   acceptIdToken('stored-id-token');
   db = await openAppDatabase();
   db.delete(content).run();
