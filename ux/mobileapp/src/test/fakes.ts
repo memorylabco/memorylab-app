@@ -108,6 +108,18 @@ export const fakeUpdates = {
   },
 };
 
+// --- expo-clipboard ----------------------------------------------------------
+
+export const clipboard = { text: '', fails: false };
+
+export const fakeClipboard = {
+  setStringAsync: async (text: string) => {
+    if (clipboard.fails) throw new Error('The clipboard is not available');
+    clipboard.text = text;
+    return true;
+  },
+};
+
 // --- expo-crypto -------------------------------------------------------------
 
 export const fakeCrypto = {
@@ -912,6 +924,7 @@ export function resetFakes() {
   network.nearest = undefined;
   network.relatedFails = false;
   network.server = undefined;
+  Object.assign(clipboard, { text: '', fails: false });
   connectivityListeners.clear();
   idTokenExpiry.clear();
   speech.permission = 'granted';
