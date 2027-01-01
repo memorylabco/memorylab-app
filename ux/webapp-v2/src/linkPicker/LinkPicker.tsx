@@ -1,4 +1,13 @@
-import { deckColor, fold, type ContentDocument } from '@memorylab/core';
+import {
+  deckColor,
+  fold,
+  MIN_WORDS,
+  noteTitle,
+  stripNoteLinks,
+  titleMatches,
+  type ContentDocument,
+  type LinkQuery,
+} from '@memorylab/core';
 import type { RelatedNote } from '@memorylab/storage';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -9,13 +18,12 @@ import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
 import { PlusIcon } from '../components/icons';
 import { useToast } from '../components/Toast';
-import { linkQuery, linkTo, type LinkQuery } from '../editor/noteLinkTrigger';
+import { linkQuery, linkTo } from '../editor/noteLinkTrigger';
 import { writeNoteMarkdown } from '../editor/noteMarkdown';
 import { useOnline } from '../frame/frameData';
 import { Marked } from '../search/Marked';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { nearestNotes } from '../suggestions/relatedNotes';
-import { noteTitle, saysEnough, titleMatches } from './notes';
 import './LinkPicker.css';
 
 const TITLE_MATCHES = 5;
@@ -25,6 +33,10 @@ const MARGIN = 16;
 const MAX_HEIGHT = 480;
 
 type Related = Promise<RelatedNote[]>;
+
+/** Whether a note says enough to be related to others, by the count of words the phone asks for. */
+const saysEnough = (note: { title: string; content: string }) =>
+  `${note.title} ${stripNoteLinks(note.content)}`.split(/[^\p{L}\p{N}]+/u).filter(Boolean).length >= MIN_WORDS;
 
 export type LinkPickerProps = {
   editor: Editor;

@@ -1,4 +1,4 @@
-import { tagsOf } from '@memorylab/core';
+import { noteTitle, tagsOf } from '@memorylab/core';
 import type { MergeOffer as Offer } from '@memorylab/storage';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/Button';
 import { Dialog, DialogClose } from '../components/Dialog';
 import { noteExtensions } from '../editor/noteMarkdown';
-import { noteTitle } from '../linkPicker/notes';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { CardText } from './details/CardText';
 import { clozeOf, flashcardOf } from './details/fields';

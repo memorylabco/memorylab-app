@@ -1,4 +1,4 @@
-import type { Ai } from '@memorylab/agent/ai';
+import type { Ai } from './ai';
 
 export type WritingRequest = { context: string; selected: string; request: string };
 
@@ -12,7 +12,7 @@ export const quickActions = [
   { label: 'Expand', request: 'Expand on this with a sentence or two more.' },
 ];
 
-/** Asks the content API's writing-assistant preset, as v1's co-writer does, for a drop-in replacement for the selected text. */
+/** Asks the content API's writing-assistant preset for a drop-in replacement for the selected text. */
 export async function askWritingAssistant(ai: Ai, { context, selected, request }: WritingRequest, signal: AbortSignal) {
   const content = `Context:\n${context}\n\nSelected text:\n${selected}\n\nRequest: ${request}`;
   return (await ai.complete({ messages: [{ role: 'user', content }], preset: 'writing-assistant' }, signal)).trim();
