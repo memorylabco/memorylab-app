@@ -4,7 +4,7 @@ import type { MissedQuestion } from '@memorylab/agent/quiz';
 import { FIRST_SOURCES, readNotice } from '@memorylab/agent/sources';
 import { deckColor, type ContentDocument } from '@memorylab/core';
 import { formulasForNote } from '@memorylab/core/formulas';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -198,7 +198,7 @@ const cardForNote = ({ front, back, hint }: NonNullable<NoteDraft['flashcard']>)
 });
 
 /** Makes new notes from an answer, each checked first and saved as a batch Undo takes back. */
-function useMaking(ai: StudyAi, online: boolean) {
+function useMaking(ai: StudyAi, online: boolean, onAdded: () => void) {
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const decks = useQuery('decks', userId).data ?? [];
@@ -209,6 +209,12 @@ function useMaking(ai: StudyAi, online: boolean) {
   const saving = useRef(false);
   const drafting = useRef<AbortController | null>(null);
   useEffect(() => () => drafting.current?.abort(), []);
+
+  // A note to check opens with the focus in its title. Scrolled further, its Save would come under a double click.
+  const added = making?.step === 'checking' && !making.draft.flashcard ? undefined : making?.step;
+  useLayoutEffect(() => {
+    if (added) onAdded();
+  }, [added]);
 
   function draftFlashcard(title: string, answer: string, term?: string) {
     if (!user) return;
@@ -308,7 +314,21 @@ function useMaking(ai: StudyAi, online: boolean) {
 /** Up to the first ten words of the selection, as the title of a note made from its explanation. */
 const quoteTitle = (quote: string) => quote.trim().split(/\s+/).slice(0, 10).join(' ');
 
-function KeyTerms({ text, online, busy, made, onDraft }: { text: string; online: boolean; busy: boolean; made: (term: string) => boolean; onDraft: (term: { title: string; content: string }) => void }) {
+function KeyTerms({
+  text,
+  online,
+  busy,
+  made,
+  onDraft,
+  onAdded,
+}: {
+  text: string;
+  online: boolean;
+  busy: boolean;
+  made: (term: string) => boolean;
+  onDraft: (term: { title: string; content: string }) => void;
+  onAdded: () => void;
+}) {
   const { user } = useAuth();
   const [terms, setTerms] = useState<{ title: string; content: string }[]>([]);
 
@@ -322,6 +342,9 @@ function KeyTerms({ text, online, busy, made, onDraft }: { text: string; online:
     );
     return () => controller.abort();
   }, [text, online, user]);
+  useLayoutEffect(() => {
+    if (terms.length) onAdded();
+  }, [terms]);
 
   if (!online || terms.length === 0) return null;
   return (
@@ -377,6 +400,7 @@ export function Answer({
   settles = false,
   explaining,
   askAgain,
+  onAdded,
 }: {
   message: AnswerMessage;
   ai: StudyAi;
@@ -390,9 +414,11 @@ export function Answer({
   explaining?: { quote: string; onQuiz?: () => void };
   /** Given for an answer after a quiz: the questions missed in it, and what asks one again. */
   askAgain?: { missed: MissedQuestion[]; onAsk: (question: MissedQuestion) => void };
+  /** Called as something is added under the answer after it is finished. */
+  onAdded: () => void;
 }) {
   const toast = useToast();
-  const { userId, chipDecks, drafting, saving, cards, madeTerm, draftFlashcard, check } = useMaking(ai, online);
+  const { userId, chipDecks, drafting, saving, cards, madeTerm, draftFlashcard, check } = useMaking(ai, online, onAdded);
   const text = withoutWebLinks(message.content).trim();
   const copy = () =>
     navigator.clipboard.writeText(text).then(
@@ -411,6 +437,7 @@ export function Answer({
             busy={drafting || saving}
             made={madeTerm}
             onDraft={(term) => draftFlashcard(term.title, draftMarkdown(term.content), term.title)}
+            onAdded={onAdded}
           />
           <div className="study-ai-actions">
             <Button size="sm" disabled={saving} onClick={() => check({ title: quoteTitle(explaining.quote), content: formulasForNote(text), deckId: null })}>
