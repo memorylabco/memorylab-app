@@ -131,10 +131,16 @@ function holdsBlock(doc: Node, from: number, to: number): boolean {
 const textAt = (doc: Node, pos: number, direction: 1 | -1) => Selection.findFrom(doc.resolve(pos), direction, true)?.from;
 const takesLink = (doc: Node, pos: number | undefined): pos is number => pos !== undefined && doc.resolve(pos).parent.isTextblock && !doc.resolve(pos).parent.type.spec.code;
 
+// The start of the first text from there on that can hold a link.
+function linkableBelow(doc: Node, from: number): number | undefined {
+  for (let pos = textAt(doc, from, 1); pos !== undefined; pos = textAt(doc, doc.resolve(pos).after(), 1)) if (takesLink(doc, pos)) return pos;
+  return undefined;
+}
+
 /**
  * Where the selected text starts and ends, in from the edges of paragraphs it takes nothing of, as Shift and Down can
  * reach the start of the next one. An end that is no place for a link, after a rule or in code, is the start of the
- * text below. Cells selected by dragging are ranges of their own.
+ * first text below that is. Cells selected by dragging are ranges of their own.
  */
 function selectedText({ doc, selection }: EditorState): { from: number; to: number | undefined } {
   const from = Math.min(...selection.ranges.map(({ $from }) => $from.pos));
@@ -145,7 +151,7 @@ function selectedText({ doc, selection }: EditorState): { from: number; to: numb
   const below = $from.parent.isTextblock && $from.parentOffset < $from.parent.content.size ? undefined : textAt(doc, $from.parent.isTextblock ? $from.after() : from, 1);
   const above = $to.parent.isTextblock && $to.parentOffset > 0 ? undefined : textAt(doc, $to.parent.isTextblock ? $to.before() : to, -1);
   const start = below !== undefined && below <= to && !holdsBlock(doc, from, below) ? below : from;
-  const ends = [above !== undefined && above >= from && !holdsBlock(doc, above, to) ? above : undefined, to, textAt(doc, $to.parent.isTextblock ? $to.after() : to, 1)];
+  const ends = [above !== undefined && above >= from && !holdsBlock(doc, above, to) ? above : undefined, to, linkableBelow(doc, $to.parent.isTextblock ? $to.after() : to)];
   const end = ends.find((pos) => takesLink(doc, pos));
   return { from: start, to: end };
 }
@@ -188,6 +194,7 @@ export function startNoteLink(editor: Editor) {
   const { from, to } = selectedText(state);
   if (to === undefined) return;
   const end = outsideLink(state.doc, to);
-  const tr = (from < to ? withBrackets(state, from, to) : null) ?? withBrackets(state, end, end) ?? withBrackets(state, end, end, ' ');
+  const inOneBlock = from < to && state.doc.resolve(from).sameParent(state.doc.resolve(to));
+  const tr = (inOneBlock ? withBrackets(state, from, to) : null) ?? withBrackets(state, end, end) ?? withBrackets(state, end, end, ' ');
   if (tr) editor.view.dispatch(closeHistory(tr).scrollIntoView());
 }
