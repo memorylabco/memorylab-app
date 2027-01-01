@@ -278,18 +278,13 @@ export function NoteForm({
   useImperativeHandle(ref, () => ({ back: inCard ? backFromCard : close }));
   const focused = useIsFocused();
   useAndroidBack(inCard && focused ? backFromCard : undefined);
-  const cardEdited = cardWriting !== null && kindsChanged(cardWriting, draft).some((kind) => draft[kind]);
+  const unsavedKinds = cardWriting ? kindsChanged(cardWriting, draft) : [];
   const question =
     unsaved.question ||
     (leavingCard && (
       <ConfirmDialog
         icon={<TrashIcon color={colors.danger} size={24} />}
-        title={cardEdited ? 'Discard your changes to this card?' : 'Discard this card?'}
-        message={
-          cardEdited
-            ? 'They haven’t been saved, so what you’ve changed will be lost.'
-            : 'It hasn’t been added to the note, so what you’ve written will be lost.'
-        }
+        {...cardQuestion(unsavedKinds, unsavedKinds.some((kind) => draft[kind]))}
         confirm="Discard"
         cancel="Keep editing"
         inModal={inModal}
@@ -705,6 +700,17 @@ export function NoteForm({
       {question}
     </SafeAreaView>
   );
+}
+
+/** Asks about the cards whose writing would be lost, which can be on the tab that isn't showing. */
+function cardQuestion(kinds: CardKind[], edited: boolean) {
+  const both = kinds.length > 1;
+  const cards = both ? 'both cards' : kinds[0] === 'cloze' ? 'this cloze card' : 'this flashcard';
+  if (edited) return { title: `Discard your changes to ${cards}?`, message: 'They haven’t been saved, so what you’ve changed will be lost.' };
+  return {
+    title: `Discard ${cards}?`,
+    message: `${both ? 'They haven’t' : 'It hasn’t'} been added to the note, so what you’ve written will be lost.`,
+  };
 }
 
 const filedAs = (draft: NoteDraft, filed: NewNoteFiling['apply']): NoteDraft => ({
