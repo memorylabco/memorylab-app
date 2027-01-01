@@ -227,7 +227,13 @@ export function graphScene({ onChange = () => {}, now, slop = 3, place, layout =
     if (!grouped()) return null;
     placed();
     const at = toGraph(point);
-    return [...decks].reverse().find((deck) => Math.hypot(deck.x - at.x, deck.y - at.y) <= deck.radius + 4 / view.k) ?? null;
+    let nearest: DeckBody | null = null;
+    let best = 4 / view.k;
+    for (const deck of decks) {
+      const outside = Math.hypot(deck.x - at.x, deck.y - at.y) - deck.radius;
+      if (outside <= best) [nearest, best] = [deck, outside];
+    }
+    return nearest;
   }
 
   function openDeck(id: string) {

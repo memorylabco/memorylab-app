@@ -65,6 +65,10 @@ export function groupByDeck(graph: Graph, decks: readonly GraphDeck[]): Grouping
 export type PlacedDeck = Point & { radius: number };
 
 const steps = 40;
+// In the graph's units, which zoomed all the way out are a tenth of a screen point. A few notes cover too little ground
+// there for their decks to be seen apart.
+const leastReach = 300;
+const leastRadius = 50;
 
 /**
  * Where each group goes among its notes, given the points of each group's notes: near their middle, clear of the other
@@ -81,11 +85,11 @@ export function placeDecks(groups: readonly (readonly Point[])[]): PlacedDeck[] 
   let squares = 0;
   for (const { x, y } of all) squares += (x - middle.x) ** 2 + (y - middle.y) ** 2;
   // The radius of a disc whose points are as far from its middle, which a few stray notes don't stretch.
-  const reach = Math.max(Math.sqrt((2 * squares) / all.length), 1);
+  const reach = Math.max(Math.sqrt((2 * squares) / all.length), leastReach);
 
   const placed = groups.map((points) => ({
     ...middleOf(points),
-    radius: Math.max(reach * 0.4 * Math.sqrt(points.length / all.length), reach * 0.02),
+    radius: Math.max(reach * 0.4 * Math.sqrt(points.length / all.length), leastRadius),
   }));
   const from = (deck: Point) => Math.hypot(deck.x - middle.x, deck.y - middle.y);
   const furthest = Math.max(...placed.map(from));
