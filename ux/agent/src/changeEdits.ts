@@ -1,0 +1,30 @@
+import type { OperationAction } from './types';
+
+/** A note's title and text as the user edits them in a proposed change. */
+export type ChangeDraft = { title: string; content: string };
+
+export const proposedDraft = ({ payload = {} }: OperationAction): ChangeDraft => ({
+  title: String(payload.title ?? payload.noteTitle ?? ''),
+  content: String(payload.content ?? ''),
+});
+
+/** Which of a change's fields the user can edit before applying it. */
+export const editableFields = ({ type, payload = {} }: OperationAction) => ({
+  title: type === 'create_note' || (type === 'update_note' && (payload.title !== undefined || payload.content !== undefined)),
+  content: type === 'create_note' || (type === 'update_note' && payload.content !== undefined),
+});
+
+/** The change with the user's edits, which leave a note's title alone unless the change or the user renames it. */
+export function editedChange(action: OperationAction, draft: ChangeDraft | undefined): OperationAction {
+  if (!draft) return action;
+  if (action.type === 'create_note') return { ...action, label: draft.title, payload: { ...action.payload, ...draft } };
+  const renames = action.payload?.title !== undefined || draft.title !== proposedDraft(action).title;
+  return {
+    ...action,
+    payload: {
+      ...action.payload,
+      ...(renames ? { title: draft.title } : {}),
+      ...(editableFields(action).content ? { content: draft.content } : {}),
+    },
+  };
+}

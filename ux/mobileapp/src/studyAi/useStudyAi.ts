@@ -24,8 +24,10 @@ export type Sending = { message: string | null; working: Working };
 export type Stop = Extract<InterruptPayload, { type: 'clarification' | 'operation-review' }>;
 export type Asked = Extract<Stop, { type: 'clarification' }>;
 
-/** Tells a question from every other, as two asked in one turn share the id of their stop. */
-export const questionKey = ({ id, call }: Asked) => `${id}/${call ?? ''}`;
+export type Review = Extract<Stop, { type: 'operation-review' }>;
+
+/** Tells a stop from every other, as two in one turn share an id. */
+export const stopKey = (stop: Stop) => `${stop.id}/${(stop.type === 'clarification' ? stop.call : stop.index) ?? ''}`;
 
 // A quiz from an older conversation asks its questions this way too, which the phone doesn't show.
 const stopIn = (stop: InterruptPayload | undefined): Stop | null => (stop && stop.type !== 'quiz-question' ? stop : null);
@@ -33,14 +35,14 @@ const stopIn = (stop: InterruptPayload | undefined): Stop | null => (stop && sto
 // What each turn of changes applied since the app opened replaced, so Undo works until it closes.
 const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo: UndoState }>();
 
-/** A thread's messages, and what it waits on. An answer half-written to any question but that is forgotten. */
+/** A thread's messages, and what it waits on. What was written for any stop but that is forgotten. */
 async function readThread({ agent, forgetOldAnswers }: StudyAiSession, id: string) {
   const [messages, stop] = await Promise.all([
     agent.threadHistory(id),
     agent.pendingQuestion(id).then(
       (waiting) => {
         const stop = stopIn(waiting);
-        forgetOldAnswers(id, stop?.type === 'clarification' ? questionKey(stop) : undefined);
+        forgetOldAnswers(id, stop ? stopKey(stop) : undefined);
         return stop;
       },
       () => null,

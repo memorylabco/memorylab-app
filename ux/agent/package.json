@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./ai": "./src/ai.ts",
     "./asyncLocalStorage": "./src/asyncLocalStorageShim.ts",
+    "./changeEdits": "./src/changeEdits.ts",
     "./changeLines": "./src/changeLines.ts",
     "./changeParts": "./src/changeParts.ts",
     "./changes": "./src/changes.ts",
