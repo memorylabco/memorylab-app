@@ -38,6 +38,8 @@ async function notePresets(context: BrowserContext, { drafted, found }: { drafte
         insights: [
           { title: 'Proton gradient', content: 'More protons outside the inner membrane than in.' },
           { title: 'Chemiosmosis', content: 'Making ATP from protons flowing back.' },
+          { title: 'ATP synthase', content: 'The enzyme protons flow back through.' },
+          { title: 'Inner membrane', content: 'What the protons are pumped across.' },
         ],
       };
     }
