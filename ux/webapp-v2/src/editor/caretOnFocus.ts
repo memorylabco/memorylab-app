@@ -3,7 +3,7 @@ import { Plugin } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 
 // What ProseMirror keeps of its focus, which its types leave out.
-type Focusing = { focused: boolean; domObserver: { stop: () => void; start: () => void } };
+type Focusing = { focused: boolean; domObserver: { stop: () => void; start: () => void }; input: { mouseDown: object | null } };
 
 /**
  * Keeps the caret where a click or a key has put it just as the editor takes the focus. The browser says where it is in
@@ -12,6 +12,8 @@ type Focusing = { focused: boolean; domObserver: { stop: () => void; start: () =
  */
 export const CaretOnFocus = Extension.create({
   name: 'caretOnFocus',
+  // A plugin that redraws on focus has ProseMirror put the caret back, so this asks the browser before any does.
+  priority: 1000,
   addProseMirrorPlugins: () => [
     new Plugin({
       props: {
@@ -19,6 +21,8 @@ export const CaretOnFocus = Extension.create({
           focus: (view) => {
             const focusing = view as unknown as Focusing;
             if (focusing.focused) return false;
+            // Firefox has moved the caret to the click by now.
+            if (focusing.input.mouseDown) askForCaret(view);
             focusing.domObserver.stop();
             view.dom.classList.add('ProseMirror-focused');
             focusing.domObserver.start();
@@ -35,7 +39,13 @@ export const CaretOnFocus = Extension.create({
 
 function lookAtCaret(view: EditorView) {
   if (view.isDestroyed || !view.hasFocus()) return;
+  if (!askForCaret(view)) view.focus();
+}
+
+// Whether the browser has the caret in the editor, which then takes it from there.
+function askForCaret(view: EditorView): boolean {
   const { anchorNode } = view.dom.ownerDocument.getSelection() ?? {};
-  if (anchorNode && view.dom.contains(anchorNode)) view.dom.ownerDocument.dispatchEvent(new Event('selectionchange'));
-  else view.focus();
+  if (!anchorNode || !view.dom.contains(anchorNode)) return false;
+  view.dom.ownerDocument.dispatchEvent(new Event('selectionchange'));
+  return true;
 }
