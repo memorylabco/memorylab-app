@@ -1256,6 +1256,23 @@ describe('changes it proposes', () => {
     expect(getDocument(db, userId, 'naps')).toMatchObject({ isArchived: false });
   });
 
+  it('has nothing to apply once a change is put back as the note is', async () => {
+    openApp('/', seedSleep);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    ai.reply(STREAM, toolCalls(['update_note', { id: 'naps', title: 'Power naps' }]));
+    await ask(user, 'Rename naps');
+    const review = await card('1 change to review');
+
+    await user.click(within(review).getByRole('button', { name: 'Edit' }));
+    const title = within(review).getByRole('textbox', { name: 'Title' });
+    await user.clear(title);
+    await user.type(title, 'Naps');
+
+    expect(review).toHaveTextContent('Edit NapsNothing to change');
+    expect(within(review).getByRole('button', { name: 'Apply 0 changes' })).toBeDisabled();
+  });
+
   it('applies nothing on Cancel, and tells Study AI each change was declined', async () => {
     const { db, userId } = openApp('/', seedSleep);
     const user = userEvent.setup();

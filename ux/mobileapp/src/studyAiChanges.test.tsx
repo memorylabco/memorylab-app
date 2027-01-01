@@ -184,6 +184,21 @@ test('a note’s new title and text can be edited, and it is saved as the card t
   expect(doc('n-sleep')).toMatchObject({ title: 'Stages of sleep' });
 });
 
+test('a change put back as the note is has nothing to apply', async () => {
+  model(['update_note', { id: 'n-naps', content: 'Short sleep, under an hour.' }], tag);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('2 changes to review');
+  await press('Edit');
+
+  await fireEvent.changeText(field('Text'), 'Short sleep.');
+
+  expect((await card('2 changes to review')).getByText('Nothing to change')).toBeVisible();
+  await press('Apply 1 change');
+  await card('1 change applied');
+  expect(doc('n-naps')).toMatchObject({ title: 'Naps', content: 'Short sleep.', tags: ['rest'] });
+});
+
 test('a change whose text alone is edited leaves the note’s title as it is', async () => {
   model(['update_note', { id: 'n-naps', content: 'Short sleep, under an hour.' }]);
   await openStudyAi();
