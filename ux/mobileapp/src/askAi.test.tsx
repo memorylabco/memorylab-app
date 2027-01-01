@@ -13,16 +13,18 @@ let db: Database;
 const first = 'The matrix holds the enzymes.';
 const note = `${first} The inner membrane folds.`;
 
-type Asked = { context: string; selected: string; request: string };
+type Asked = { context: string; selected: string; request: string; sentence?: string };
 
 const asked: Asked[] = [];
 
-// The content API's writing-assistant preset, which reads the parts of its one message in this order.
+// The content API's writing-assistant preset, which reads the parts of its one message in this order. For part of a
+// sentence, the message ends with the sentence's text, with [gap] in its place.
 function answering(answer: (request: Asked) => string) {
   network.model = (preset, prompt) => {
-    const parts = /^Context:\n([\s\S]*)\n\nSelected text:\n([\s\S]*)\n\nRequest: ([\s\S]*)$/.exec(prompt);
+    const parts = /^Context:\n([\s\S]*)\n\nSelected text:\n([\s\S]*)\n\nRequest: ([\s\S]*?)(\n\nThe selected text is part of a sentence[\s\S]*)?$/.exec(prompt);
     if (preset !== 'writing-assistant' || !parts) throw new Error(`The writing assistant can't read ${preset}: ${prompt}`);
-    const request = { context: parts[1], selected: parts[2], request: parts[3] };
+    const sentence = parts[4]?.split('\n').find((line) => line.includes('[gap]') && !line.endsWith(':'));
+    const request = { context: parts[1], selected: parts[2], request: parts[3], ...(sentence && { sentence }) };
     asked.push(request);
     return answer(request);
   };
@@ -96,6 +98,39 @@ test.each([
 
   await answered('The matrix has enzymes.');
   expect(asked.map((sent) => sent.request)).toEqual([request]);
+});
+
+test('a word is rewritten to fit the sentence it is in', async () => {
+  answering(({ sentence, request }) =>
+    sentence === 'The [gap] of water across a membrane.' && request === 'Expand on this by adding a few words that describe it, six at most.'
+      ? 'net movement'
+      : 'The movement of water across a membrane, which needs no energy.',
+  );
+  await open('- The movement of water across a membrane.\n- It needs no energy.');
+  await ask('movement');
+
+  await press('Expand');
+  await answered('net movement');
+  await press('Replace');
+
+  expect(await saved()).toBe('- The net movement of water across a membrane.\n- It needs no energy.');
+});
+
+test('Make a list of part of a sentence lists only that part', async () => {
+  const prompts: string[] = [];
+  answering(() => '- enzymes\n- ribosomes');
+  const model = network.model!;
+  network.model = (preset, prompt) => {
+    prompts.push(prompt);
+    return model(preset, prompt);
+  };
+  await open('The matrix holds enzymes and ribosomes');
+  await ask('enzymes and ribosomes');
+
+  await press('Make a list');
+  await answered('enzymes');
+
+  expect(prompts[0]).toContain('List only what the selected text itself says');
 });
 
 test('a request of the person’s own is asked as typed', async () => {
@@ -175,7 +210,7 @@ test('Undo puts the text back, links and all', async () => {
   await answered('Shorter.');
   await press('Replace');
   expect(await screen.findByText('Replaced with the AI version')).toBeVisible();
-  await waitFor(() => expect(editorText()).toBe('The Shorter.[[Krebs cycle]] and folds.'));
+  await waitFor(() => expect(editorText()).toBe('The Shorter. [[Krebs cycle]] and folds.'));
 
   await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
 

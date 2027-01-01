@@ -1,10 +1,10 @@
 import { BridgeExtension } from '@10play/tentap-editor';
-import { askable, askedText, leavesOut, leftOut, rewritten, type Asked } from '@memorylab/core/rewrite';
+import { aroundPart, askable, askedText, leavesOut, leftOut, rewritten, type Asked } from '@memorylab/core/rewrite';
 import type { Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import type { Node } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
-import type { RewriteEditorState, RewriteMessage } from '../src/editor/noteBridges';
+import type { AskedAbout, RewriteEditorState, RewriteMessage } from '../src/editor/noteBridges';
 
 /** The text last asked about, and where it is now. */
 let asked: Asked | null = null;
@@ -17,11 +17,11 @@ function follow({ transaction: { docChanged, mapping } }: { transaction: Transac
   asked = { ...asked, from, to: Math.max(from, mapping.map(asked.to, -1)) };
 }
 
-function ask(editor: Editor): string {
+function ask(editor: Editor): AskedAbout | null {
   asked = askable(editor.state);
   editor.off('transaction', follow);
   editor.on('transaction', follow);
-  return asked?.text ?? '';
+  return asked && { text: asked.text, around: aroundPart(editor.state.doc, asked) };
 }
 
 /** The selected words, with a line for each paragraph, without the brackets of links. */

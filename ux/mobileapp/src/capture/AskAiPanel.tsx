@@ -13,7 +13,7 @@ import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { useAndroidBack } from '@/components/useAndroidBack';
 import type { NoteEditorHandle } from '@/editor/NoteEditor';
-import type { RewriteEditorState } from '@/editor/noteBridges';
+import type { AskedAbout, RewriteEditorState } from '@/editor/noteBridges';
 import { Report } from '@/report/Report';
 import { fonts, useColors } from '@/theme';
 import { PillButton } from './parts';
@@ -25,7 +25,7 @@ type Editor = RefObject<NoteEditorHandle | null>;
 export function useAskAi(editor: Editor) {
   const connectivity = useConnectivity();
   const [state, setState] = useState<RewriteEditorState>({ askable: false, rewriteUndoable: false });
-  const [asked, setAsked] = useState<{ key: number; text: string } | null>(null);
+  const [asked, setAsked] = useState<({ key: number } & AskedAbout) | null>(null);
   const [used, setUsed] = useState<Placement | null>(null);
   const online = connectivity === 'online';
   return {
@@ -37,12 +37,12 @@ export function useAskAi(editor: Editor) {
     undoable: state.rewriteUndoable && !asked ? used : null,
     onRewriteState: setState,
     open: async () => {
-      const text = await editor.current?.askAboutSelection().catch(() => '');
-      if (!text) return;
+      const selected = await editor.current?.askAboutSelection().catch(() => null);
+      if (!selected) return;
       // The keyboard would take the room the rewrite shows in.
       editor.current?.blur();
       Keyboard.dismiss();
-      setAsked((last) => ({ key: (last?.key ?? 0) + 1, text }));
+      setAsked((last) => ({ key: (last?.key ?? 0) + 1, ...selected }));
     },
     close: () => setAsked(null),
     use: (placement: Placement) => {
@@ -68,7 +68,7 @@ export function AskAiPanel({ ask, editor, note, beforeReport }: { ask: AskAi; ed
   const colors = useColors();
   const auth = useAuth();
   const { online } = ask;
-  const selected = ask.asked!.text;
+  const { text: selected, around } = ask.asked!;
   const [typed, setTyped] = useState('');
   const [request, setRequest] = useState<Request | null>(null);
   const [reply, setReply] = useState<Reply>({ status: 'idle' });
@@ -101,7 +101,7 @@ export function AskAiPanel({ ask, editor, note, beforeReport }: { ask: AskAi; ed
     const context = [note.title.trim(), note.content].filter(Boolean).join('\n\n');
     let answered: Reply = { status: 'failed' };
     try {
-      const text = await askWritingAssistant(aiClient(auth.authorizedFetch), { context, selected, request: next.text }, controller.signal);
+      const text = await askWritingAssistant(aiClient(auth.authorizedFetch), { context, selected, request: next.text, around }, controller.signal);
       if (text) answered = { status: 'answered', text, leavesOut: await editor.current!.rewriteLeavesOut(text, shapeOf(next)), changed: false };
     } catch {
       // It says it failed, unless it was given up.

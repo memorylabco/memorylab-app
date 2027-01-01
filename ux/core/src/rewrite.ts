@@ -21,9 +21,36 @@ export function askable({ selection, doc }: EditorState): Asked | null {
   const first = Math.min(...selection.ranges.map(({ $from }) => $from.pos));
   const last = Math.max(...selection.ranges.map(({ $to }) => $to.pos));
   const between = TextSelection.between(doc.resolve(first), doc.resolve(last));
-  const { from, to } = wholeSources(doc, wholeLinks(doc, between));
+  const { from, to } = withoutOuterSpaces(doc, wholeSources(doc, wholeLinks(doc, between)));
   const text = from < to ? textIn(doc, { from, to }) : '';
   return text.trim() ? { from, to, text } : null;
+}
+
+// The AI's answer comes without the spaces at its ends, so those selected stay out of what it replaces.
+function withoutOuterSpaces(doc: ProseMirrorNode, { from, to }: Range): Range {
+  const $from = doc.resolve(from);
+  const $to = doc.resolve(to);
+  const first = $from.parent.textBetween($from.parentOffset, $from.parent.content.size, undefined, '\n');
+  const last = $to.parent.textBetween(0, $to.parentOffset, undefined, '\n');
+  const start = from + /^[^\S\n]*/.exec(first)![0].length;
+  return { from: start, to: Math.max(start, to - /[^\S\n]*$/.exec(last)![0].length) };
+}
+
+/** The text on the same line before and after part of a sentence, which its rewrite has to fit between. */
+export type Around = { before: string; after: string };
+
+const SENTENCE_END = /[.!?…。！？]["'”’»)\]]*\s*$/;
+
+/** The text around the range, or null where it holds only whole sentences, or code. */
+export function aroundPart(doc: ProseMirrorNode, range: Range): Around | null {
+  const $from = doc.resolve(range.from);
+  const $to = doc.resolve(range.to);
+  const isText = ({ parent }: ResolvedPos) => !parent.type.spec.code && !isSource(parent);
+  const before = isText($from) ? $from.parent.textBetween(0, $from.parentOffset, undefined, '\n').split('\n').at(-1)! : '';
+  const after = isText($to) ? $to.parent.textBetween($to.parentOffset, $to.parent.content.size, undefined, '\n').split('\n')[0]! : '';
+  const startsInside = before.trim() !== '' && !SENTENCE_END.test(before);
+  const endsInside = after.trim() !== '' && !SENTENCE_END.test(textIn(doc, range));
+  return startsInside || endsInside ? { before, after } : null;
 }
 
 const isTable = (text: string) => tableLength(text.split('\n'), 0) > 0;

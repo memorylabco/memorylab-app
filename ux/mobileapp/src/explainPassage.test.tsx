@@ -269,7 +269,7 @@ test('text already asked about in Ask AI is still what its rewrite replaces', as
   await waitFor(() => expect(panel.getByRole('button', { name: 'Replace' })).toBeEnabled());
   await fireEvent.press(panel.getByRole('button', { name: 'Replace' }));
 
-  await waitFor(() => expect(editorText()).toBe(`${passage} Water moves..`));
+  await waitFor(() => expect(editorText()).toBe(`${passage} Water moves.`));
 });
 
 test('a note edited while revising has no Explain, as Study AI doesn’t open over a session', async () => {

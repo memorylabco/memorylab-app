@@ -1,5 +1,5 @@
 import { typedLink, type LinkQuery } from '@memorylab/core';
-import type { Placement, Shape } from '@memorylab/core/rewrite';
+import type { Around, Placement, Shape } from '@memorylab/core/rewrite';
 import type { Editor } from '@tiptap/core';
 import type {} from '@tiptap/extension-code-block';
 import type {} from '@tiptap/markdown';
@@ -202,9 +202,12 @@ export type RewriteMessage =
   | { type: 'use-rewrite'; payload: Rewrite & { messageId: string } }
   | { type: 'undo-rewrite'; payload?: undefined };
 
+/** Text to rewrite, and the text around it where it is part of a sentence. */
+export type AskedAbout = { text: string; around: Around | null };
+
 export type RewriteEditorInstance = {
-  /** The selected text, which the rewrite then replaces or goes below, or nothing where none is selected. */
-  askAboutSelection: () => Promise<string>;
+  /** The selected text, which the rewrite then replaces or goes below, or null where none is selected. */
+  askAboutSelection: () => Promise<AskedAbout | null>;
   /** The words selected, and no more of a link or a table they are part of. What a rewrite replaces stays as it was. */
   selectedText: () => Promise<string>;
   /** What a rewrite of the text asked about would leave out, as a sentence, or nothing. */
@@ -222,7 +225,7 @@ export type RewriteEditorState = { askable: boolean; rewriteUndoable: boolean };
 export const RewriteBridge = new BridgeExtension<object, RewriteEditorInstance, RewriteMessage>({
   forceName: 'rewrite',
   extendEditorInstance: (sendBridgeMessage, _webView, _state, _setState, _platform, context) => ({
-    askAboutSelection: () => context!.rpc<string>({ type: 'ask-about-selection' }),
+    askAboutSelection: () => context!.rpc<AskedAbout | null>({ type: 'ask-about-selection' }),
     selectedText: () => context!.rpc<string>({ type: 'selected-text' }),
     rewriteLeavesOut: (answer, shape) => context!.rpc<string>({ type: 'rewrite-leaves-out', payload: { answer, shape } }),
     useRewrite: (answer, placement, shape) => context!.rpc<boolean>({ type: 'use-rewrite', payload: { answer, placement, shape } }),

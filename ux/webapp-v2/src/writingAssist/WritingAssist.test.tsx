@@ -159,6 +159,22 @@ async function askToSimplify(body: HTMLElement, text: string) {
   return user;
 }
 
+// Selects from the start of `first` to the end of `last`, each part of its text node.
+async function selectFrom(body: HTMLElement, first: string, last: string) {
+  const user = userEvent.setup();
+  await user.click(body);
+  const [start, end] = [textNodeWith(body, first), textNodeWith(body, last)];
+  const range = document.createRange();
+  range.setStart(start, start.textContent!.indexOf(first));
+  range.setEnd(end, end.textContent!.indexOf(last) + last.length);
+  act(() => {
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  return user;
+}
+
 const answerShown = async (text: string | RegExp) => expect(await within(await prompt()).findByText(text)).toBeInTheDocument();
 
 describe('⌘J on a selection', () => {
@@ -242,6 +258,93 @@ describe('⌘J on a selection', () => {
 
     await answerShown('The matrix has enzymes.');
     expect(app.ai.sent.map((request) => request.selected)).toEqual(['The matrix holds the enzymes.']);
+  });
+});
+
+describe('a selection that is part of a sentence', () => {
+  const ask = async (app: ReturnType<typeof open>, action: string, selectIn: (body: HTMLElement) => Promise<ReturnType<typeof userEvent.setup>>) => {
+    const user = await selectIn(await noteEditor());
+    await pressAsk(user);
+    await user.click(within(await prompt()).getByRole('radio', { name: action }));
+    await waitFor(() => expect(app.ai.sent).toHaveLength(1));
+    return user;
+  };
+  const replace = async (user: ReturnType<typeof userEvent.setup>) => {
+    const button = within(await prompt()).getByRole('button', { name: 'Replace' });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+  };
+  const line = (text: string) => (body: HTMLElement) => select(body, text);
+
+  it('is rewritten to fit the words around it', async () => {
+    const app = open('/notes/n1', aNote('- The movement of water across a membrane.\n- It needs no energy.'), ({ sentence }) =>
+      sentence === 'The [gap] of water across a membrane.' ? 'net movement' : 'The movement of water across a membrane, which needs no energy.',
+    );
+
+    await replace(await ask(app, 'Expand', line('movement')));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('- The net movement of water across a membrane.\n- It needs no energy.'), saved);
+  });
+
+  it.each([
+    ['its first word', 'Cells rely on it. So do we.', line('Cells'), '[gap] rely on it. So do we.'],
+    ['a phrase at its end, without the full stop', 'Cells rely on it. So do we.', line('do we'), 'Cells rely on it. So [gap].'],
+    ['its last words, with the full stop', 'Cells rely on it.', line('on it.'), 'Cells rely [gap]'],
+    ['all of it but the full stop', 'Cells rely on it. So do we.', line('Cells rely on it'), '[gap]. So do we.'],
+    ['the end of one sentence and the start of the next', 'Cells rely on it. So do we.', line('on it. So'), 'Cells rely [gap] do we.'],
+    ['a word in a sentence over two lines', 'Cells rely\\\non it daily.', line('it'), 'on [gap] daily.'],
+    ['a word in a table’s cell', '| Cell | Needs |\n| --- | --- |\n| Root hair | much water |', line('hair'), 'Root [gap]'],
+    ['words across two paragraphs', 'Cells rely on it.\n\nSo do we.', (body: HTMLElement) => selectFrom(body, 'on it', 'So'), 'Cells rely [gap] do we.'],
+  ])('is asked about with the text around it: %s', async (_, markdown, selectIn, sentence) => {
+    const app = open('/notes/n1', aNote(markdown));
+
+    await ask(app, 'Simplify', selectIn);
+
+    expect(app.ai.sent[0]!.sentence).toBe(sentence);
+  });
+
+  it.each([
+    ['one sentence of several', 'Cells rely on it. So do we. Plants too.', line('So do we.')],
+    ['a quoted sentence', 'He said so. “Cells rely on it.” So do we.', line('“Cells rely on it.”')],
+    ['two sentences', 'Cells rely on it. So do we. Plants too.', line('Cells rely on it. So do we.')],
+    ['a list item with no full stop', '- Cells rely on it\n- So do we', line('So do we')],
+    ['a table’s whole cell', '| Cell | Needs |\n| --- | --- |\n| Root hair | much water |', line('Root hair')],
+    ['code', '```\nlet x = 1\n```', line('x')],
+  ])('is not what this is, so it is asked about as it was: %s', async (_, markdown, selectIn) => {
+    const app = open('/notes/n1', aNote(markdown));
+
+    await ask(app, 'Expand', selectIn);
+
+    expect(app.ai.sent[0]).toMatchObject({ request: 'Expand on this with a sentence or two more.' });
+    expect(app.ai.sent[0]!.sentence).toBeUndefined();
+  });
+
+  it('is not expanded by whole sentences', async () => {
+    const app = open('/notes/n1', aNote('Cells rely on it.'));
+
+    await ask(app, 'Expand', line('rely'));
+
+    expect(app.ai.sent[0]!.request).toBe('Expand on this by adding a few words that describe it, six at most.');
+  });
+
+  it('keeps the spaces selected around it', async () => {
+    const app = open('/notes/n1', aNote('The matrix holds the enzymes.'), () => 'keeps');
+
+    await replace(await ask(app, 'Simplify', line(' holds ')));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe('The matrix keeps the enzymes.'), saved);
+  });
+
+  it.each([
+    ['a comma', 'When prices rise, firms make more.', 'rise', 'rise as demand grows,', 'When prices rise as demand grows, firms make more.'],
+    ['a full stop', 'Firms make more.', 'more', 'more of it.', 'Firms make more of it.'],
+    ['the dot of a shortened word', 'They need sugar, and salt.', 'sugar', 'sugar etc.', 'They need sugar etc., and salt.'],
+  ])('does not double the punctuation after it: %s', async (_, markdown, selected, answer, expected) => {
+    const app = open('/notes/n1', aNote(markdown), () => answer);
+
+    await replace(await ask(app, 'Expand', line(selected)));
+
+    await waitFor(() => expect(app.document('n1')?.content).toBe(expected), saved);
   });
 });
 
