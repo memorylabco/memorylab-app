@@ -1,5 +1,5 @@
 import { useKeyboard } from '@10play/tentap-editor';
-import type { ReactNode, RefObject } from 'react';
+import { useState, type ReactNode, type RefObject } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -11,19 +11,30 @@ import type { AskAi } from './AskAiPanel';
 import { DictateButton, LinkPaths } from './parts';
 import type { Dictation } from './useDictation';
 
-// The web's tools, in its order, with its icons.
+// The web's tools, with its icons. The lists come first, as the last ones are out of sight beside Dictate.
 const tools: { format: NoteFormat; label: string; paths: string[] }[] = [
-  { format: 'bold', label: 'Bold', paths: ['M7 4h6a4 4 0 0 1 0 8H7z', 'M7 12h7a4 4 0 0 1 0 8H7z'] },
-  { format: 'italic', label: 'Italic', paths: ['M14 4h-4M14 20h-4M14 4l-4 16'] },
-  { format: 'heading', label: 'Heading', paths: ['M6 4v16M18 4v16M6 12h12'] },
   { format: 'bulletList', label: 'Bulleted list', paths: ['M9 6h11M9 12h11M9 18h11', 'M4 6h.01M4 12h.01M4 18h.01'] },
   {
     format: 'orderedList',
     label: 'Numbered list',
     paths: ['M10 6h10M10 12h10M10 18h10', 'M4 5l1.5-1v5M3.5 14.5a1.5 1.5 0 1 1 2.5 1.2L3.5 19h3'],
   },
+  { format: 'bold', label: 'Bold', paths: ['M7 4h6a4 4 0 0 1 0 8H7z', 'M7 12h7a4 4 0 0 1 0 8H7z'] },
+  { format: 'italic', label: 'Italic', paths: ['M14 4h-4M14 20h-4M14 4l-4 16'] },
+  { format: 'heading', label: 'Heading', paths: ['M6 4v16M18 4v16M6 12h12'] },
   { format: 'codeBlock', label: 'Code', paths: ['M8 8l-4 4 4 4M16 8l4 4-4 4'] },
 ];
+
+const TOOL = 44;
+const GAP = 4;
+const COUNT = tools.length + 2;
+
+/** The space between the tools: where they don't all fit, what cuts the last in sight in half, which shows there are more. */
+function gapIn(width: number) {
+  if (width === 0 || COUNT * (TOOL + GAP) - GAP <= width) return GAP;
+  const beforeLast = width - TOOL / 2;
+  return beforeLast / Math.max(1, Math.floor(beforeLast / TOOL)) - TOOL;
+}
 
 type Props = {
   editor: RefObject<NoteEditorHandle | null>;
@@ -38,6 +49,7 @@ export function NoteToolbar({ editor, formats, onLinkNote, askAi, dictation }: P
   const colors = useColors();
   const large = useLargeText();
   const { isKeyboardUp } = useKeyboard();
+  const [width, setWidth] = useState(0);
 
   const hideKeyboard = () => {
     editor.current?.blur();
@@ -51,10 +63,11 @@ export function NoteToolbar({ editor, formats, onLinkNote, askAi, dictation }: P
         showsHorizontalScrollIndicator={false}
         // A tap would otherwise close the keyboard first.
         keyboardShouldPersistTaps="always"
+        testID="note-tools"
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         style={styles.tools}
-        contentContainerStyle={styles.toolRow}
+        contentContainerStyle={{ gap: gapIn(width) }}
       >
-        {/* First, as the last tools are out of sight while the keyboard is up. */}
         <ToolButton
           label="Ask AI"
           hint={askAi.offline ? 'You’re offline, so AI is paused' : 'Rewrites the selected text'}
@@ -121,8 +134,8 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   tool: {
-    width: 44,
-    height: 44,
+    width: TOOL,
+    height: TOOL,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -132,9 +145,6 @@ const styles = StyleSheet.create({
   },
   tools: {
     flex: 1,
-  },
-  toolRow: {
-    gap: 4,
   },
   hideKeyboard: {
     marginLeft: 4,
