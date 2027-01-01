@@ -665,7 +665,7 @@ export const network = {
   // search finds them before leaving any out. Undefined answers 404, as while the server's graph is off.
   nearest: undefined as ((text: string) => string[]) | undefined,
   relatedFails: false,
-  // The reports of Study AI answers the content API has emailed on, each as it was sent.
+  // The reports of AI text the content API has emailed on, each as it read it.
   reports: [] as unknown[],
   // The status it refuses a report with, such as 404 from one released before it took them.
   reportFails: undefined as 404 | 429 | 500 | 503 | undefined,
@@ -754,6 +754,9 @@ export const acceptIdToken = (idToken: string) => idTokenExpiry.set(idToken, Dat
 
 const valid = (idToken: unknown) => typeof idToken === 'string' && (idTokenExpiry.get(idToken) ?? 0) > Date.now();
 
+// Any other kind of report is read as one of an answer.
+const reportKinds = ['answer', 'quizQuestion', 'noteChanges', 'rewrite', 'newTags', 'connectionReason'];
+
 function contentApi(req: Request): Reply | undefined {
   if (network.contentApiDown) return { status: 503 };
   const path = req.url.pathname.replace(new URL(env.contentApiUrl).pathname, '');
@@ -809,7 +812,7 @@ function contentApi(req: Request): Reply | undefined {
       if (network.reportFails) return { status: network.reportFails };
       if (!valid(req.headers['x-user-auth'])) return { status: 401, body: { error: 'Missing authentication token.' } };
       if (typeof req.body?.answer !== 'string' || !req.body.answer.trim()) return { status: 400, body: { error: 'Answer is required' } };
-      network.reports.push(req.body);
+      network.reports.push({ ...req.body, kind: reportKinds.includes(req.body.kind) ? req.body.kind : 'answer' });
       return { status: 204 };
     }
     case 'POST /notes/related': {

@@ -10,6 +10,7 @@ import { openDriver } from './storage/nodeDriver';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { acceptIdToken, contentServer, network, speech, user, type AgentRequest } from './test/fakes';
 import { syncNow } from './sync/useContentSync';
+import { openReport, reportDialog, sendReport } from './test/report';
 import { act, configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -578,4 +579,86 @@ describe('changes to the note Study AI was opened from', () => {
     expect(screen.queryByText('#rest')).toBeNull();
     expect(doc('n-naps')).toMatchObject({ content: 'Short sleep.', tags: [] });
   });
+});
+
+const reported = () => network.reports as { kind: string; answer: string; message?: string }[];
+
+test('proposed changes are reported as proposed, without the edits made to them, and are then still there to apply', async () => {
+  model(['update_note', { id: 'n-naps', title: 'Cruel naps', content: 'Cruel words.' }], move);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('2 changes to review');
+  await press('Edit');
+  await fireEvent.changeText(field('Text'), 'My own words.');
+  await fireEvent.press(tick('Move 2 notes to Rest'));
+
+  await openReport('Report changes');
+  expect(reportDialog().getByText(/these changes, the message that led to them and anything you write here/)).toBeVisible();
+  expect(reportDialog().getByText(/can repeat some of your notes\. No other part of them is sent/)).toBeVisible();
+  expect(reportDialog().getByText(/Cruel words\./)).toBeVisible();
+  await sendReport();
+
+  const [{ kind, answer, message }] = reported();
+  expect({ kind, message }).toEqual({ kind: 'noteChanges', message: 'Tidy up' });
+  for (const proposed of ['Edit Naps', 'Rename to “Cruel naps”', 'Cruel words.', 'Move 2 notes to Rest']) expect(answer).toContain(proposed);
+  expect(answer).not.toContain('My own words');
+  await press('Apply 1 change');
+  await card('1 change applied');
+  expect(doc('n-naps')).toMatchObject({ content: 'My own words.' });
+});
+
+test('changes are reported once applied as Study AI proposed them, not as they were edited, and can still be undone', async () => {
+  model(['update_note', { id: 'n-naps', content: 'Cruel words.' }]);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('1 change to review');
+  await press('Edit');
+  await fireEvent.changeText(field('Text'), 'My own words.');
+  await press('Apply 1 change');
+  await card('1 change applied');
+
+  await openReport('Report changes');
+  await sendReport();
+
+  const [{ kind, answer, message }] = reported();
+  expect({ kind, message }).toEqual({ kind: 'noteChanges', message: 'Tidy up' });
+  expect(answer).toContain('Cruel words.');
+  expect(answer).not.toContain('My own words');
+  await press('Undo');
+  await card('Changes undone');
+});
+
+test('changes are reported after they are cancelled', async () => {
+  model(['update_note', { id: 'n-naps', content: 'Cruel words.' }], tag);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('2 changes to review');
+  await press('Cancel');
+  await card('Changes cancelled');
+
+  await openReport('Report changes');
+  await sendReport();
+
+  const [{ answer }] = reported();
+  expect(answer).toContain('Cruel words.');
+  expect(answer).toContain('Add #rest');
+});
+
+test('a report of changes leaves out a note’s text that Study AI didn’t write, but for the words beside a change', async () => {
+  const long = 'My secret diary entry. '.repeat(20);
+  updateDocument(db, user.id, 'n-naps', { content: `${long}Short sleep helps.` });
+  updateDocument(db, user.id, 'n-sleep', { content: 'My private text.' });
+  model(['update_note', { id: 'n-naps', content: `${long}Short sleep harms.` }], ['delete_note', { id: 'n-sleep' }]);
+  await openStudyAi();
+  await send('Tidy up');
+  await card('2 changes to review');
+
+  await openReport('Report changes');
+  await sendReport();
+
+  const [{ answer }] = reported();
+  expect(answer).toContain('Short sleep harms.');
+  expect(answer).toContain('Delete Sleep');
+  expect(answer).not.toMatch(/helps|private/);
+  expect(answer.match(/secret/g)!.length).toBeLessThan(4);
 });

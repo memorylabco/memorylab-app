@@ -19,6 +19,7 @@ import { editorPage, typeInEditor } from './test/editorPage';
 import { acceptIdToken, network, setOffline, user } from './test/fakes';
 import { killApp } from './test/killApp';
 import { reachesThePhone } from './test/onThePhone';
+import { openReport, reportDialog, sendReport } from './test/report';
 import { signedIn } from './test/signedIn';
 
 const { openPages }: typeof import('../__mocks__/react-native-webview') = require('react-native-webview');
@@ -944,4 +945,57 @@ test('offline, a note’s screen shows no AI banner, as it asks the AI nothing',
   await pause(1000);
 
   expect(screen.queryByText(/^Offline\./)).toBeNull();
+});
+
+test('under Copilot, the new tags suggested are reported, and are then still there to add', async () => {
+  setMode('copilot');
+  replying({ newTags: ['krebs cycle', 'atp'] });
+  await openCapture();
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByText(askNewTag('krebs cycle'))).toBeVisible());
+
+  await openReport('Report new tags');
+  expect(reportDialog().getByText(/The report holds these tags and anything you write here/)).toBeVisible();
+  expect(reportDialog().getByText(/No part of your note is sent/)).toBeVisible();
+  expect(reportDialog().getByText('#krebs cycle, #atp')).toBeVisible();
+  await sendReport();
+
+  expect(network.reports).toEqual([{ kind: 'newTags', answer: '#krebs cycle, #atp' }]);
+  await press('Add #krebs cycle');
+  await press('Not now, #atp');
+  await save();
+  expect((await saved()).tags).toEqual(['krebs cycle']);
+});
+
+test('under Autopilot, the new tags added are reported until they are removed, and a tag of the person’s own never is', async () => {
+  setMode('autopilot');
+  replying({ newTags: ['krebs cycle'] });
+  await openCapture();
+  await writeNote();
+  await pause(2000);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Remove tag krebs cycle' })).toBeVisible());
+  await press('Add tag');
+  await fireEvent.changeText(screen.getByLabelText('New tag'), 'my own');
+  await fireEvent(screen.getByLabelText('New tag'), 'submitEditing');
+
+  await openReport('Report new tags');
+  await sendReport();
+
+  expect(network.reports).toEqual([{ kind: 'newTags', answer: '#krebs cycle' }]);
+  await press('Remove tag krebs cycle');
+  expect(screen.queryByRole('button', { name: 'Report new tags' })).toBeNull();
+});
+
+test('a suggested tag the person already has can’t be reported, as the AI didn’t write it', async () => {
+  setMode('copilot');
+  seedTags(user.id, 'mine', ['membranes']);
+  replying({ tags: ['membranes'] });
+  await openCapture();
+  await writeNote();
+  await pause(2000);
+
+  await waitFor(() => expect(screen.getByText(askTag('membranes'))).toBeVisible());
+
+  expect(screen.queryByRole('button', { name: 'Report new tags' })).toBeNull();
 });

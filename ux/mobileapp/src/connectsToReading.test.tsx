@@ -5,6 +5,7 @@ import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { openAppDatabase } from './storage/appDatabase';
 import { contentChanged } from './storage/useContent';
 import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
+import { openReport, sendReport, writeInReport } from './test/report';
 import { signedIn } from './test/signedIn';
 
 const { openPages }: typeof import('../__mocks__/react-native-webview') = require('react-native-webview');
@@ -298,4 +299,25 @@ test('once both notes are kept, Home shows what the new note connects to, the ol
   await waitFor(() => expect(card()).not.toBeNull());
   expect(mergeCard()).toBeNull();
   expect(shown()).toEqual(['The forgetting curve']);
+});
+
+test('a reason on Home can be reported, and a sync that takes the card away meanwhile loses nothing of the report', async () => {
+  seedLibrary();
+  await renderRouter('./src/app', { initialUrl: '/' });
+  const id = await capture('Spaced repetition');
+  aiConnects(id, 'curve', 'It flattens the curve.');
+  aiConnects(id, 'leitner', null);
+  await syncAgain();
+  await waitFor(() => expect(card()).not.toBeNull());
+  expect(screen.queryByRole('button', { name: 'Report reason for Leitner boxes' })).toBeNull();
+
+  await openReport('Report reason for The forgetting curve');
+  await writeInReport('This is cruel.');
+  aiConnects(id, 'curve', 'It flattens the curve.', { state: 'removed' });
+  aiConnects(id, 'leitner', null, { state: 'removed' });
+  await syncAgain();
+  await waitFor(() => expect(card()).toBeNull());
+  await sendReport();
+
+  expect(network.reports).toEqual([{ kind: 'connectionReason', answer: 'It flattens the curve.', comment: 'This is cruel.' }]);
 });
