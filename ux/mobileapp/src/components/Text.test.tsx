@@ -56,6 +56,14 @@ describe('the height of a line', () => {
     expect(Math.min(androidGrown(lineHeight), lineHeight * maxFontSizeMultiplier)).toBeCloseTo((46 / 40) * 48);
   });
 
+  test('grows no more than text given a limit of its own, as a bar’s is', async () => {
+    setPhone('android', 36, 2);
+    await render(<Text maxFontSizeMultiplier={1.5} style={{ fontSize: 12, lineHeight: 16 }}>Title</Text>);
+
+    const lineHeight = lineHeightOf('Title')!;
+    expect(Math.min(androidGrown(lineHeight), lineHeight * 1.5)).toBeCloseTo(16 * 1.5);
+  });
+
   test.each([
     ['at the default size on Android', 'android', 36, 1],
     ['on Android 13, where both grow alike', 'android', 33, 2],
