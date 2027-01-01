@@ -168,8 +168,8 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
     keep((draft) => (draft.id === id && !draft.submitted ? { ...draft, deckId } : draft)),
   );
 
-  const send = (drafts: KeptDraft[]) =>
-    storage.write(
+  const send = async (drafts: KeptDraft[]) => {
+    const filed: boolean | null = await storage.write(
       'saveExtractedNotes',
       userId,
       pageId,
@@ -180,6 +180,12 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
         deckId: deckId ?? null,
       })),
     );
+    if (filed) return;
+    // A tab on an older build can hold the database, and it saves drafts in no deck.
+    for (const { id, deckId } of drafts) {
+      if (deckId) await storage.write('acceptDeckSuggestion', userId, id, deckId).catch(() => undefined);
+    }
+  };
 
   const settle = (saved: Draft[]) => keep((draft) => (saved.some(({ id }) => id === draft.id) ? null : draft));
 
@@ -199,8 +205,8 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
         () => settle(chosen),
         () => {
           // One submitted on an earlier visit may be stored all the same.
-          const refused = chosen.filter((draft) => !draft.submitted).map((draft) => draft.id);
-          keep((draft) => (refused.includes(draft.id) ? { ...draft, submitted: false } : draft));
+          const refused = new Map(chosen.filter((draft) => !draft.submitted).map((draft) => [draft.id, draft]));
+          keep((draft) => refused.get(draft.id) ?? draft);
           setSaveFailed(true);
         },
       )
