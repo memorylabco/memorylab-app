@@ -555,6 +555,17 @@ function test(action: TestAction): unknown {
       for (const refuse of held) refuse();
       return null;
     }
+    // A disk busy with other work, which takes this long over each flush.
+    case 'slowDisk': {
+      const { prototype } = (self as unknown as { FileSystemSyncAccessHandle: { prototype: { flush(): void } } }).FileSystemSyncAccessHandle;
+      const { flush } = prototype;
+      prototype.flush = function () {
+        const until = performance.now() + 100;
+        while (performance.now() < until);
+        flush.call(this);
+      };
+      return null;
+    }
     case 'freeze':
       backlog = [];
       return null;
