@@ -17,15 +17,15 @@ export function useAiAllowed(): boolean {
 
 export type Ask<T> = (note: NoteText, signal: AbortSignal) => Promise<T>;
 
-type Asked<T> = { note: NoteText; words: string[]; controller: AbortController; reply: Promise<T>; answered: boolean; left: boolean };
+type Asked<T> = { note: NoteText; words: string[]; controller: AbortController; reply: Promise<T>; answered: boolean; failed: boolean; left: boolean };
 
-/** The text of a note left before the ask about it was answered, with the reply on its way, if it was asked. */
+/** The text of a note as it was left, with the reply to the ask about it, if it was asked. The screen may have used that reply. */
 export type Left<T> = { note: NoteText; reply?: Promise<T> };
 
 /**
  * Asks once typing pauses, and again only when the note changes substantially. A failed ask answers nothing, and nor
- * does one about text `read` shows has since changed substantially. An ask still to be made or answered as the screen
- * goes is handed to `onLeave`, or dropped without it.
+ * does one about text `read` shows has since changed substantially. As the screen goes, an ask still to be made, or its
+ * reply, whether or not it has come, is handed to `onLeave`, though asking wasn't `allowed` yet, or dropped without it.
  */
 export function useAskOnPause<T>(
   allowed: boolean,
@@ -37,25 +37,25 @@ export function useAskOnPause<T>(
   const [answer, setAnswer] = useState<T>();
   const words = useMemo(() => noteWords({ title, content }), [title, content]);
   const asked = useRef<Asked<T> | null>(null);
-  const latest = useRef({ ask, read, allowed, onLeave });
+  const latest = useRef({ ask, read, onLeave });
 
   useEffect(() => {
-    latest.current = { ask, read, allowed, onLeave };
+    latest.current = { ask, read, onLeave };
   });
 
   useEffect(
     () => () => {
-      const { read, allowed, onLeave } = latest.current;
+      const { read, onLeave } = latest.current;
       const last = asked.current;
-      if (allowed && onLeave) {
+      if (onLeave) {
         const note = read();
         const words = noteWords(note);
         // An ask dropped for a change since undone never answered for this text.
         if (last && !last.controller.signal.aborted && !changedSubstantially(last.words, words)) {
-          if (!last.answered) {
-            last.left = true;
-            return onLeave({ note: last.note, reply: last.reply });
-          }
+          // An answer can come too late for the screen to have used it, so `onLeave` gets one that has come too.
+          if (last.failed) return;
+          last.left = true;
+          return onLeave({ note: last.note, reply: last.reply });
         } else if (words.length >= MIN_WORDS) onLeave({ note });
       }
       last?.controller.abort();
@@ -77,7 +77,7 @@ export function useAskOnPause<T>(
       const controller = new AbortController();
       const note = { title, content };
       const reply = latest.current.ask(note, controller.signal);
-      const current: Asked<T> = { note, words, controller, reply, answered: false, left: false };
+      const current: Asked<T> = { note, words, controller, reply, answered: false, failed: false, left: false };
       asked.current = current;
       reply.then(
         (found) => {
@@ -89,6 +89,7 @@ export function useAskOnPause<T>(
         },
         () => {
           current.answered = true;
+          current.failed = true;
         },
       );
     }, pause);

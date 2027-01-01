@@ -15,6 +15,9 @@ import { linkedNotes, nearestNotes } from './relatedNotes';
 
 const mostRelated = 3;
 
+const decksToSend = (...stored: Parameters<typeof deckChoices>) =>
+  deckChoices(...stored).flatMap(({ id, title }) => (id === null ? [] : [{ id, title }]));
+
 /**
  * What the AI suggests for the note being written, as on the phone. A new note, one created in this editor, gets a
  * deck, tags and related notes to link once typing pauses. Nothing is sent once the browser has been offline since
@@ -44,28 +47,25 @@ export function useNoteSuggestions({
   const { data: mode } = useQuery('aiMode', userId);
   const decided = useRef<Decided>({ deckChosen: false, settled: nothingSettled });
 
-  const sentDecks = useMemo(
-    () =>
-      decks && topics
-        ? deckChoices(decks, topics).flatMap((choice) => (choice.id === null ? [] : [{ id: choice.id, title: choice.title }]))
-        : undefined,
-    [decks, topics],
-  );
+  const sentDecks = useMemo(() => (decks && topics ? decksToSend(decks, topics) : undefined), [decks, topics]);
   const signedIn = user?.id === userId ? user : undefined;
-  const ready = allowed && !!signedIn && !!sentDecks && !!knownTags;
+  // The mode too, as whether an ask on its way outlives the note depends on it.
+  const ready = allowed && !!signedIn && !!sentDecks && !!knownTags && mode !== undefined;
 
-  const suggest = (note: NoteText, signal: AbortSignal) =>
-    suggestForCapture(
-      authorisedFetch(contentApiUrl, signedIn!.idToken),
-      { noteId: id, ...note, decks: sentDecks!, tags: knownTags!, suggestNewTags: true },
-      signal,
-    );
+  const suggest = (note: NoteText, signal: AbortSignal, decks = sentDecks!, tags = knownTags!) =>
+    suggestForCapture(authorisedFetch(contentApiUrl, signedIn!.idToken), { noteId: id, ...note, decks, tags, suggestNewTags: true }, signal);
+  // The note can be left before what the screen reads has come, so what an ask needs is read again here.
+  const suggestOnceLeft = async (note: NoteText) => {
+    const [decks, topics, tags] = await Promise.all([storage.read('decks', userId), storage.read('topics', userId), storage.read('tags', userId)]);
+    return suggest(note, new AbortController().signal, decksToSend(decks, topics), tags);
+  };
   const file = async ({ note, reply }: Left<CaptureSuggestion>) => {
     if (!reply) {
+      if ((await storage.read('aiMode', userId)) !== 'autopilot') return;
       const stored = await storage.read('getDocument', userId, id);
       if (!stored || stored.isArchived === true) return;
     }
-    const { deckId, tags, newTags } = await (reply ?? suggest(note, new AbortController().signal));
+    const { deckId, tags, newTags } = await (reply ?? suggestOnceLeft(note));
     await storage.write('fileLeftNote', userId, id, note, { deckId, tags, newTags }, decided.current);
   };
   const suggested = useAskOnPause(
@@ -74,7 +74,7 @@ export function useNoteSuggestions({
     read,
     suggest,
     // Nobody is there to tell when it fails, and the note stays ungrouped.
-    mode === 'autopilot' ? (left) => void file(left).catch(() => {}) : undefined,
+    isNew && allowed && signedIn && mode !== 'copilot' ? (left) => void file(left).catch(() => {}) : undefined,
   );
   // A failed ask answers none, so related notes found for text since rewritten go.
   const nearest = useAskOnPause(isNew && ready, text, read, (note, signal) =>
