@@ -1,4 +1,6 @@
 import { aiClient } from '@memorylab/agent/ai';
+import { askWritingAssistant, MAKE_A_LIST, quickActions } from '@memorylab/agent/writingAssistant';
+import { askedText, leavesOut, leftOut, listItems, type Asked, type Placement, type Range } from '@memorylab/core/rewrite';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,20 +13,7 @@ import { useToast } from '../components/Toast';
 import { focusNow } from '../editor/focusNow';
 import { useOnline } from '../frame/frameData';
 import { shortcutKeyLabel, withShortcutKey } from '../frame/shortcuts';
-import { askWritingAssistant, MAKE_A_LIST, quickActions } from './askAi';
-import {
-  applyAnswer,
-  askedRange,
-  askedText,
-  followRange,
-  leftOut,
-  listItems,
-  stopFollowing,
-  type Asked,
-  type LeftOut,
-  type Placement,
-  type Range,
-} from './askSelection';
+import { applyAnswer, askedRange, followRange, stopFollowing } from './askSelection';
 import './WritingAssist.css';
 
 const GAP = 8;
@@ -306,17 +295,6 @@ function Prompt({
     </div>,
     document.body,
   );
-}
-
-const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
-
-function leavesOut({ links, tables, addresses }: LeftOut): string | null {
-  const parts = [
-    ...(links.length ? [`the ${links.length === 1 ? 'link' : 'links'} to ${listed(links)}`] : []),
-    ...tables.map((header) => (header.length ? `the table of ${listed(header)}` : 'a table')),
-    ...addresses,
-  ];
-  return parts.length ? `Leaves out ${parts.join(', and ')}.` : null;
 }
 
 function usePlace(editor: Editor, popup: React.RefObject<HTMLDivElement | null>, range: Range | null): CSSProperties {
