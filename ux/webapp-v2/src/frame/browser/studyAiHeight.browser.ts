@@ -70,6 +70,23 @@ test('the top bar ends where Study AI starts, and the two are in line', async ({
   }
 });
 
+test('closing Study AI part way down a note leaves the note where it was, with the focus on the button that opens it again', async ({ tabs }) => {
+  const page = await openNote(tabs);
+  // Wide enough that no line of the note wraps with the panel open or closed.
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await openStudyAi(page);
+  await page.evaluate(() => window.scrollTo(0, 900));
+  const line = page.getByText(/^Paragraph 25 /);
+  await expect(line).toBeInViewport();
+  const at = (await edges(line)).top;
+
+  await close(page).click();
+
+  await expect(panel(page)).toHaveCount(0);
+  await expect(bar(page).getByRole('button', { name: 'Open Study AI' })).toBeFocused();
+  expect((await edges(line)).top).toBe(at);
+});
+
 test('messages over the page stay clear of Study AI', async ({ tabs }) => {
   const page = await openNote(tabs);
   await openStudyAi(page);
