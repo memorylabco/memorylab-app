@@ -65,6 +65,13 @@ describe('a formula in a note', () => {
     expect(editor.getMarkdown()).toBe(markdown);
   });
 
+  it('is drawn once pasted over several lines as plain text', async () => {
+    const editor = opened('');
+    editor.view.pasteText('$$\np\n+ \\rho g h\n$$', new Event('paste') as ClipboardEvent);
+
+    await drawsAll(editor, ['p\n+ \\rho g h']);
+  });
+
   it.each([
     ['at the top of the note', '', []],
     ['below a paragraph', 'Hello there.\n\n', ['Hello there.']],

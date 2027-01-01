@@ -76,6 +76,15 @@ describe('pasted in a note as plain text', () => {
 
     expect(note.getMarkdown()).toBe(saved);
   });
+
+  it('leaves the caret after a formula, to type on from', () => {
+    const note = opened('- a\n- b');
+    note.commands.setTextSelection(4);
+    paste(note, formula);
+    note.view.dispatch(note.state.tr.insertText(' holds'));
+
+    expect(note.getMarkdown()).toBe('- a\n\n  $$\n  p\n  + q\n  $$ holds\n- b');
+  });
 });
 
 describe('a formula of many nested parts', () => {

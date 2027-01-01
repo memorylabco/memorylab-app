@@ -1,5 +1,7 @@
 import { formulaParagraph, formulaTokenizers } from '@memorylab/core/formulas';
+import { pastedFormulas } from '@memorylab/core/pastedFormulas';
 import { Extension } from '@tiptap/core';
+import { Plugin } from '@tiptap/pm/state';
 import { restoreNoteLinks } from './custom';
 import { OWN_PARAGRAPH } from './MarkupAsText';
 
@@ -26,11 +28,12 @@ const FormulaParagraph = Extension.create({
   },
 });
 
-/** Shows a formula as its text, with nothing in it read as markdown. */
+/** Shows a formula as its text, with nothing in it read as markdown, and keeps one pasted over several lines whole. */
 export const Formulas = Extension.create({
   name: 'formulas',
   addExtensions: () => [FormulaParagraph],
   markdownTokenizer: { name: 'formulaInline', level: 'inline', start: inline.start, tokenize: (src, before) => inline.tokenize(src, before) },
   markdownTokenName: 'formulaInline',
   parseMarkdown: (token, helpers) => helpers.createTextNode(restoreNoteLinks(token.raw)),
+  addProseMirrorPlugins: () => [new Plugin({ props: pastedFormulas })],
 });
