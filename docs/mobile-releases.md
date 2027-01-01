@@ -35,15 +35,25 @@ Use an update to fix a fault or improve what is there. Put a new feature in a ne
    - **Google:** add a service account key on the app's Credentials page at expo.dev. Without one, the owner downloads the `.aab` from the build's page at expo.dev and uploads it in Play Console.
 4. Have the owner run the first production build for iPhone, or be there for it. EAS asks for their Apple sign-in to make the store's certificate and profile.
 5. Add the people who will try the builds: an internal testing group in TestFlight, and a tester list for internal testing in Play Console, which gives a link each tester opens once.
-6. After the first upload to Google, add Play App Signing's keys to Google and Firebase, or Google sign-in and emailed links fail in the version Play delivers. Google signs new apps with three keys, listed on the Play app signing page. **Each key's** SHA-1 needs an Android OAuth client, and its SHA-256 a place in Firebase.
+6. After the first upload to Google, add Play App Signing's keys to Google and Firebase, or Google sign-in and emailed links fail in the version Play delivers. Google signs new apps with up to three keys, listed on the Play app signing page. For **each key**:
+   - Make an Android OAuth client in Google for `co.memorylab.app` with the key's SHA-1.
+   - Add that client's ID to the allowed client IDs of Firebase's Google provider.
+   - Give Firebase the key's SHA-256, which [emailed links](mobile-device-builds.md#email-sign-in-links) need.
 7. Run a closed test on Google, which Google reviews. Managed publishing, which holds an approved release back, can't be used for an app that isn't available yet, and Google recommends a closed test first. A personal account made after 13 November 2023 also needs 12 testers opted in for 14 days in a row, and then has to apply for production. Someone in the internal test has to leave it before they can join the closed one.
 8. Turn on managed publishing in Publishing overview. **If it won't turn on, don't send the production release for review:** it would go public as soon as Google approved it.
 
-The first release has no milestone of its own. Its issues are in `2.0.0`, in `memorylabco/mono`.
+### How the first release differs
+
+The first release is part of the switch to web app v2, so it follows that plan, [mono#196](https://github.com/memorylabco/mono/issues/196), and shares its milestone, `2.0.0`:
+
+- **In step 1,** check that every issue blocking [mono#78](https://github.com/memorylabco/mono/issues/78) is closed, in place of the milestone. There is no earlier release to list migrations since.
+- **In step 3,** there is no earlier version to update over.
+- **After step 4, stop.** Both stores hold the approved app until mono#196 reaches its step 10. Only then do step 5 here.
+- **In step 5,** leave the milestone open. The switch still has work in it.
 
 ## 1. Check it is ready
 
-- The version's milestone in `memorylabco/mono`, named like `mobile-1.1.0`, has no open issues.
+- The version's milestone in `memorylabco/mono`, named like `mobile-1.1.0`, has no open issues. The first release [has none](#how-the-first-release-differs).
 - The content API in production has everything this version calls. If not, it is deployed first.
 - CI passed on the commit to ship:
 
@@ -140,7 +150,7 @@ Only with the owner's approval for that release. An installed version can't be c
    gh release create mobile-v<version> --target <full commit SHA> --title "Mobile <version>" --notes-file ../../docs/release-notes/mobile-<version>.md --latest=false
    ```
 
-5. Close the version's milestone in `memorylabco/mono`.
+5. Close the version's milestone in `memorylabco/mono`, except after the first release.
 
 ## If something is wrong after the release
 
