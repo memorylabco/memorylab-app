@@ -1,5 +1,3 @@
-import { forceCollide, forceSimulation } from 'd3-force';
-
 import type { Graph, GraphDeck } from './connectionGraph';
 import type { Point } from './graphScene';
 
@@ -64,11 +62,37 @@ export function groupByDeck(graph: Graph, decks: readonly GraphDeck[]): Grouping
 
 export type PlacedDeck = Point & { radius: number };
 
-const steps = 40;
-// In the graph's units, which zoomed all the way out are a tenth of a screen point. A few notes cover too little ground
-// there for their decks to be seen apart.
-const leastReach = 300;
-const leastRadius = 50;
+// In the graph's units, which zoomed all the way out are a tenth of a screen point. Over less ground than this, or with a
+// smaller radius, a small graph's decks can't be seen apart there.
+const leastReach = 350;
+const leastRadius = 40;
+const rounds = 40;
+
+/** Moves discs apart to leave `gap` between each two, or at least half of it where they are crowded, the smaller of each pair further. */
+function clear(discs: PlacedDeck[], gap: number) {
+  for (let round = 0, met = true; met && round < rounds; round++) {
+    met = false;
+    for (let i = 0; i < discs.length; i++) {
+      const a = discs[i]!;
+      for (let j = i + 1; j < discs.length; j++) {
+        const b = discs[j]!;
+        let [dx, dy] = [b.x - a.x, b.y - a.y];
+        const apart = a.radius + b.radius + gap;
+        if (dx * dx + dy * dy >= apart * apart) continue;
+        // Two in the same place part in a direction of their own.
+        if (dx === 0 && dy === 0) [dx, dy] = [Math.cos(i + j) * 0.01, Math.sin(i + j) * 0.01];
+        const distance = Math.hypot(dx, dy);
+        const over = (apart - distance) / distance;
+        if (apart - distance > gap * 0.5) met = true;
+        const share = b.radius ** 2 / (a.radius ** 2 + b.radius ** 2);
+        a.x -= dx * over * share;
+        a.y -= dy * over * share;
+        b.x += dx * over * (1 - share);
+        b.y += dy * over * (1 - share);
+      }
+    }
+  }
+}
 
 /**
  * Where each group goes among its notes, given the points of each group's notes: near their middle, clear of the other
@@ -82,25 +106,25 @@ export function placeDecks(groups: readonly (readonly Point[])[]): PlacedDeck[] 
   };
   const all = groups.flat();
   const middle = middleOf(all);
-  let squares = 0;
-  for (const { x, y } of all) squares += (x - middle.x) ** 2 + (y - middle.y) ** 2;
-  // The radius of a disc whose points are as far from its middle, which a few stray notes don't stretch.
-  const reach = Math.max(Math.sqrt((2 * squares) / all.length), leastReach);
+  // The radius of a disc whose points are as far from its middle on the whole, which a few stray ones don't stretch.
+  const reachOf = (points: readonly Point[]) => {
+    let squares = 0;
+    for (const { x, y } of points) squares += (x - middle.x) ** 2 + (y - middle.y) ** 2;
+    return Math.sqrt((2 * squares) / points.length);
+  };
+  const reach = Math.max(reachOf(all), leastReach);
 
-  const placed = groups.map((points) => ({
-    ...middleOf(points),
-    radius: Math.max(reach * 0.4 * Math.sqrt(points.length / all.length), leastRadius),
-  }));
-  const from = (deck: Point) => Math.hypot(deck.x - middle.x, deck.y - middle.y);
-  const furthest = Math.max(...placed.map(from));
-  const spread = furthest > 0 ? Math.max(1, (reach * 0.9) / furthest) : 1;
+  // Smaller and closer the more decks there are, so together they cover about half the ground however many there are.
+  const each = reach / Math.sqrt(groups.length);
+  const least = Math.min(leastRadius, each * 0.35);
+  const placed = groups.map((points) => ({ ...middleOf(points), radius: Math.hypot(least, reach * 0.4 * Math.sqrt(points.length / all.length)) }));
+  const spread = Math.max(1, (reach * 0.9) / (reachOf(placed) || reach));
   for (const deck of placed) {
-    deck.x = middle.x + (deck.x - middle.x) * spread;
-    deck.y = middle.y + (deck.y - middle.y) * spread;
+    const [dx, dy] = [(deck.x - middle.x) * spread, (deck.y - middle.y) * spread];
+    const inward = Math.min(1, (reach * 0.9) / (Math.hypot(dx, dy) || 1));
+    deck.x = middle.x + dx * inward;
+    deck.y = middle.y + dy * inward;
   }
-  forceSimulation(placed)
-    .force('collide', forceCollide<PlacedDeck>((deck) => deck.radius + reach * 0.06).iterations(3))
-    .stop()
-    .tick(steps);
-  return placed.map(({ x, y, radius }) => ({ x, y, radius }));
+  clear(placed, Math.min(reach * 0.12, each * 0.5));
+  return placed;
 }
