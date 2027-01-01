@@ -73,7 +73,7 @@ test('the thread title opens earlier conversations, newest first, with those sta
 
   await fireEvent.press(await screen.findByRole('button', { name: 'The word laconic' }));
 
-  const rows = within(await earlier()).getAllByRole('button', { name: /, / });
+  const rows = within(await earlier()).getAllByRole('button');
   expect(rows).toHaveLength(3);
   expect(rows[0]).toHaveAccessibleName(/^The word laconic, Today/);
   expect(rows[1]).toHaveAccessibleName(/^Azure chat, Yesterday/);

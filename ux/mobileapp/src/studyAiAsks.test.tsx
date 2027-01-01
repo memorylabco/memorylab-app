@@ -53,7 +53,7 @@ async function send(message: string) {
 
 async function openThread(name: string) {
   await press('Study AI');
-  await fireEvent.press(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
+  await fireEvent.press(await screen.findByRole('button', { name: new RegExp(name) }));
 }
 
 test('Study AI’s question waits in the conversation, and its answer goes on with the request and stays there', async () => {

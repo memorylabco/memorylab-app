@@ -191,7 +191,7 @@ test('a quiz left has its card when its conversation is opened again, off while 
   await press('New note');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Study AI' })).toBeEnabled());
   await press('Study AI');
-  await fireEvent.press(within(await screen.findByLabelText('Earlier conversations')).getByRole('button', { name: /, Today$/ }));
+  await fireEvent.press(within(await screen.findByLabelText('Earlier conversations')).getByRole('button'));
 
   const card = within(await left());
   expect(card.getByRole('button', { name: 'Open quiz' })).toBeEnabled();
@@ -240,7 +240,7 @@ test('a quiz on the deck Study AI was opened from, left, opens on that deck agai
   await press('New note');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Study AI' })).toBeEnabled());
   await press('Study AI');
-  await fireEvent.press(within(await screen.findByLabelText('Earlier conversations')).getByRole('button', { name: /, Today$/ }));
+  await fireEvent.press(within(await screen.findByLabelText('Earlier conversations')).getByRole('button'));
 
   await fireEvent.press(within(await left()).getByRole('button', { name: 'Open quiz' }));
 

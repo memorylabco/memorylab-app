@@ -235,17 +235,28 @@ async function openList(title: string) {
   return within(await screen.findByLabelText('Earlier conversations'));
 }
 
-test('the name Study AI gave a conversation is reported from the list of them, without what was said in it', async () => {
+const nameReports = () => screen.queryAllByRole('button', { name: /^Report this name/ });
+
+async function openThread(name: RegExp, title: string) {
+  await fireEvent.press(within(screen.getByLabelText('Earlier conversations')).getByRole('button', { name }));
+  await waitFor(() => expect(screen.queryByLabelText('Earlier conversations')).toBeNull());
+  await openList(title);
+}
+
+test('the name Study AI gave the open conversation is reported from under the list of them, without what was said in it', async () => {
   thread('t-older', 'A harmful name');
   await openStudyAi();
   await send('Why do cristae matter?');
   await openList('Cristae and ATP');
+  expect(nameReports()).toHaveLength(1);
 
-  await openReportOf('Report name: Cristae and ATP');
+  await openReportOf('Report this name: Cristae and ATP');
   expect(dialog().getByText(/holds this name and anything you write here/)).toBeVisible();
   expect(dialog().getByText('Cristae and ATP')).toBeVisible();
   await sendReport();
-  await openReportOf('Report name: A harmful name');
+  await openThread(/^A harmful name, /, 'A harmful name');
+  expect(nameReports()).toHaveLength(1);
+  await openReportOf('Report this name: A harmful name');
   await write('This is cruel.');
   await sendReport();
 
@@ -256,24 +267,30 @@ test('the name Study AI gave a conversation is reported from the list of them, w
   expect(screen.getByLabelText('Earlier conversations')).toBeVisible();
 });
 
-test('a conversation Study AI hasn’t named has no name to report', async () => {
+test('there is no name to report until a conversation Study AI has named is open', async () => {
   thread('t-named', 'Folds');
   thread('t-new', 'New thread');
   thread('t-new-v1', 'New Thread');
   thread('t-blank', ' ');
   await openStudyAi();
+  await openList('Study AI');
+  expect(nameReports()).toEqual([]);
 
-  const list = await openList('Study AI');
+  for (const [name, title] of [[/^New thread, /, 'Study AI'], [/^New Thread, /, 'New Thread'], [/^Untitled conversation, /, ' ']] as const) {
+    await openThread(name, title);
+    expect(nameReports()).toEqual([]);
+  }
+  await openThread(/^Folds, /, 'Folds');
 
-  expect(list.getAllByRole('button', { name: /^(New thread|Untitled conversation), /i })).toHaveLength(3);
-  expect(list.getAllByRole('button', { name: /^Report/ })).toEqual([list.getByRole('button', { name: 'Report name: Folds' })]);
+  expect(nameReports()).toHaveLength(1);
 });
 
 test('a report of a conversation’s name stays open when a sync takes the conversation away', async () => {
   thread('t-older', 'A harmful name');
   await openStudyAi();
   await openList('Study AI');
-  await openReportOf('Report name: A harmful name');
+  await openThread(/^A harmful name, /, 'A harmful name');
+  await openReportOf('Report this name: A harmful name');
   await write('This is cruel.');
 
   await act(async () => {
