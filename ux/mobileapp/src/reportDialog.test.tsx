@@ -86,8 +86,10 @@ async function openOn(phone: Phone) {
   };
   const dialog = () => body().parent!;
   const screenView = () => dialog().parent!;
+  let keyboardTop = phone.height;
   let viewport = 0;
   let dialogTop = 0;
+  let dialogHeight = 0;
 
   const layOut = async () => {
     for (let round = 0; round < 8; round += 1) {
@@ -100,8 +102,9 @@ async function openOn(phone: Phone) {
       viewport = Math.max(0, content - Math.max(0, whole - space));
       furthest = content - viewport;
       scrolled = Math.min(scrolled, furthest);
-      const shrunk = whole - content + viewport;
-      dialogTop = top + (space - shrunk) / 2;
+      // What doesn't fit once the body has no height left runs out of the dialog.
+      dialogHeight = Math.min(whole - content + viewport, space);
+      dialogTop = top + (space - dialogHeight) / 2;
       // What is under the body moves up as the body shrinks.
       for (const child of inFlow(dialog())) {
         const box = boxes.get(child)!;
@@ -124,6 +127,11 @@ async function openOn(phone: Phone) {
     throw new Error('The dialog never settles');
   };
 
+  const inSight = () => {
+    const top = dialogTop + boxes.get(body())!.y;
+    return { top, bottom: top + viewport };
+  };
+
   /** Where something in the dialog is on the screen, and whether all of it shows. */
   const where = (node: Node) => {
     let top = 0;
@@ -134,13 +142,12 @@ async function openOn(phone: Phone) {
     }
     top += dialogTop - (inBody ? scrolled : 0);
     const bottom = top + boxes.get(node)!.height;
-    const bodyTop = dialogTop + boxes.get(body())!.y;
-    return { top, bottom, inBody, whole: !inBody || (top >= bodyTop - 0.5 && bottom <= bodyTop + viewport + 0.5) };
+    const shown = inBody ? inSight() : { top: dialogTop, bottom: Math.min(dialogTop + dialogHeight, keyboardTop) };
+    return { top, bottom, inBody, whole: top >= shown.top - 0.5 && bottom <= shown.bottom + 0.5 };
   };
 
   const field = () => screen.getByLabelText('What’s wrong with it?');
   const button = (name: string) => screen.getByRole('button', { name });
-  let keyboardTop = phone.height;
   await layOut();
   return {
     layOut,
@@ -148,13 +155,14 @@ async function openOn(phone: Phone) {
     button: (name: string) => where(button(name)),
     failure: () => where(within(dialog()).getByText(/couldn’t be sent/)),
     keyboardTop: () => keyboardTop,
-    dialog: () => ({ top: dialogTop, bottom: dialogTop + boxes.get(dialog())!.height - (furthest > 0 ? furthest : 0) }),
-    /** Scrolls the body as far as it goes, and says whether that shows all of something there. */
-    async reaches(node: Node) {
-      const { top, bottom, inBody } = where(node);
-      const bodyTop = dialogTop + boxes.get(body())!.y;
-      const furthestUp = bottom - (furthest - scrolled);
-      return !inBody || (furthestUp <= bodyTop + viewport + 0.5 && top + scrolled >= bodyTop - 0.5);
+    dialog: () => ({ top: dialogTop, bottom: dialogTop + dialogHeight }),
+    inSight,
+    /** Whether all of something shows, once the person has scrolled to it if they can. */
+    reaches(node: Node) {
+      const { top, inBody } = where(node);
+      if (inBody && body().props.scrollEnabled !== false)
+        scrolled = Math.max(0, Math.min(scrolled + top - inSight().top, furthest));
+      return where(node).whole;
     },
     async openKeyboard() {
       await fireEvent(field(), 'focus');
@@ -229,7 +237,7 @@ describe.each([
     await report.openKeyboard();
 
     for (const node of [screen.getByRole('button', { name: 'Send report' }), screen.getByRole('button', { name: 'Cancel' }), screen.getByText('The rewrite')])
-      expect(await report.reaches(node)).toBe(true);
+      expect(report.reaches(node)).toBe(true);
     expect(report.dialog().bottom).toBeCloseTo(report.keyboardTop());
   });
 
@@ -261,8 +269,10 @@ describe.each([
 
     await report.sendAndFail();
 
-    const { top, whole } = report.failure();
-    expect(whole || top < report.button('Send report').top).toBe(true);
-    expect(top).toBeGreaterThanOrEqual(report.dialog().top);
+    const { top, bottom, whole } = report.failure();
+    const shown = report.inSight();
+    // One taller than the body shows from its start.
+    const fills = bottom - top > shown.bottom - shown.top && top >= shown.top && top < shown.bottom - (shown.bottom - shown.top) / 2;
+    expect(whole || fills).toBe(true);
   });
 });
