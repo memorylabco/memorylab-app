@@ -10,7 +10,8 @@ import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
 import { AskAiPanel, RewriteUndo, useAskAi } from './AskAiPanel';
 import { ChangedElsewhere } from './ChangedElsewhere';
-import { changedFields, draftChanged, ontoNote, type NoteDraft, type NoteField } from './draft';
+import { changedFields, draftChanged, type NoteDraft } from './draft';
+import { textLeft, type FormWriting } from './formWriting';
 import { LinkPicker, useTypedLink } from './LinkPicker';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
@@ -19,14 +20,13 @@ import { useDictation } from './useDictation';
 
 type Fields = { title: string; content: string };
 
-type TextWriting = { from: NoteDraft; draft: NoteDraft; clashes: NoteField[] };
-
 type Props = {
   noteId: string;
-  /** Where its writing is kept on the phone until it is saved or discarded. */
+  /** Where its writing is kept on the phone until it is saved or discarded, with any other changes left to the note. */
   place: string;
   initial: NoteDraft;
-  onSave(fields: Fields): void;
+  /** Saves the title and text. `beside` is what was left of the note's other changes, for its place to keep. */
+  onSave(fields: Fields, beside: FormWriting | null): void;
   /** Closes the editor, leaving the note as it was. */
   onClose(): void;
 };
@@ -43,23 +43,19 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
   const [formats, setFormats] = useState<NoteFormat[]>([]);
   const link = useTypedLink(editor);
   const askAi = useAskAi(editor);
-  const left = useWritingLeft<TextWriting>(place);
-  const [opened] = useState(() => {
-    if (!left) return { draft: initial, clashes: [] };
-    const { draft, clashes } = ontoNote(left.draft, left.from, initial);
-    return { draft, clashes: [...left.clashes, ...clashes] };
-  });
-  const [title, setTitle] = useState(opened.draft.title);
-  const [content, setContent] = useState(opened.draft.content);
+  const left = useWritingLeft<FormWriting>(place);
+  const [opened] = useState(() => textLeft(left, initial));
+  const [title, setTitle] = useState(opened.title);
+  const [content, setContent] = useState(opened.content);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const dictation = useDictation((text) => editor.current?.insertDictation(text));
 
   const draft = { ...initial, title, content };
   const changed = draftChanged(draft, initial) || dictation.heard.trim() !== '';
-  const writingOf = (draft: NoteDraft): TextWriting => ({ from: initial, draft, clashes: opened.clashes });
-  const unsaved = useUnsavedWriting(place, changed ? writingOf(draft) : null, {
+  const unsaved = useUnsavedWriting(place, changed ? opened.with({ title, content }) : null, {
     discards: 'changes',
+    beside: opened.beside,
     onAsk: () => {
       if (dictation.listening) dictation.stop();
     },
@@ -78,7 +74,7 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
     // Save or Cancel has closed it meanwhile.
     if (!editor.current) return;
     const last = edited.current && markdown !== undefined ? { ...latest.current, content: markdown } : latest.current;
-    unsaved.closeKeeping(draftChanged(last, initial) ? writingOf(last) : null, onClose);
+    unsaved.closeKeeping(draftChanged(last, initial) ? opened.with({ title: last.title, content: last.content }) : null, onClose);
   };
   useAndroidBack(dictation.listening ? dictation.stop : closeKeeping);
 
@@ -90,7 +86,7 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
       const markdown = (await editor.current.getMarkdown()).trim();
       if (markdown) {
         unsaved.finish();
-        return onSave({ title, content: markdown });
+        return onSave({ title, content: markdown }, opened.beside);
       }
     } catch {
       setSaveFailed(true);
@@ -128,7 +124,7 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
         <View testID="note-text" onLayout={link.onEditorLayout} style={styles.editor}>
           <NoteEditor
             ref={editor}
-            markdown={opened.draft.content}
+            markdown={opened.content}
             onChange={setContent}
             onEdit={() => (edited.current = true)}
             onFormats={setFormats}

@@ -66,7 +66,7 @@ import { useToday } from '@/revise/useToday';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId, useWrite } from '@/storage/useContent';
 import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
-import { forgetWriting, revisionPlace } from '@/writing/keptWriting';
+import { keepRest, notePlace, revisionPlace } from '@/writing/keptWriting';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
 
@@ -246,10 +246,10 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single, giv
     router.push({ pathname: '/note/[id]', params: { id: card.note.id } });
   };
 
-  const saveEdit = (noteId: string, place: string, changes: Partial<ContentDocument>) => {
+  const saveEdit = (noteId: string, place: string, changes: Partial<ContentDocument>, rest: object | null = null) => {
     const edited = write((db, userId) =>
       db.transaction((tx) => {
-        forgetWriting(tx, userId, place);
+        keepRest(tx, userId, place, rest);
         return updateDocument(tx, userId, noteId, changes);
       }),
     );
@@ -257,7 +257,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single, giv
     setEditing(null);
   };
 
-  const editPlace = editing && revisionPlace(editing.note.id, asNote(editing.exercise) ? 'text' : editing.exercise);
+  const editPlace = editing && (asNote(editing.exercise) ? notePlace(editing.note.id) : revisionPlace(editing.note.id, editing.exercise));
 
   return (
     <SafeAreaView style={[styles.grow, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
@@ -291,7 +291,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single, giv
                 noteId={editing.note.id}
                 place={editPlace}
                 initial={draftOf(editing.note)}
-                onSave={(fields) => saveEdit(editing.note.id, editPlace, fields)}
+                onSave={(fields, beside) => saveEdit(editing.note.id, editPlace, fields, beside)}
                 onClose={() => setEditing(null)}
               />
             ) : (

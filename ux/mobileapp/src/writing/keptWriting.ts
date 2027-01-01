@@ -14,7 +14,7 @@ export function createKeptWritingTable(db: Database) {
 export const newNotePlace = 'new-note';
 export const messagePlace = 'study-ai';
 export const notePlace = (noteId: string) => `note/${noteId}`;
-export const revisionPlace = (noteId: string, editing: 'flashcard' | 'cloze' | 'text') => `revision/${noteId}/${editing}`;
+export const revisionPlace = (noteId: string, editing: 'flashcard' | 'cloze') => `revision/${noteId}/${editing}`;
 
 const draftPlaces = 'study-ai-draft/';
 export const draftPlace = (threadId: string, draftId: string) =>
@@ -47,6 +47,12 @@ export function forgetWriting(db: Database, userId: string, place: string) {
 
 export function forgetAllWriting(db: Database, userId: string) {
   db.run(sql`delete from kept_writing where user_id = ${userId}`);
+}
+
+/** Keeps what is left to write in a place once the rest of it is saved, or forgets the place if nothing is. */
+export function keepRest(db: Database, userId: string, place: string, rest: object | null) {
+  if (rest) keepWriting(db, userId, place, JSON.stringify(rest));
+  else forgetWriting(db, userId, place);
 }
 
 /** What was left in a place, or undefined if nothing was. */
