@@ -18,6 +18,7 @@ import { Highlighted, NoteRow } from '@/components/NoteRow';
 import { TextField } from '@/components/TextField';
 import { deckTitle, deckTitles, snippet, titleOf, ungrouped } from '@/notes/notes';
 import { useContent } from '@/storage/useContent';
+import { studyAiAsking } from '@/studyAi/askedInApp';
 import { fonts, useColors } from '@/theme';
 
 type NoteItem = { kind: 'note'; id: string; note: ContentDocument; meta: string; archived: boolean };
@@ -147,7 +148,7 @@ function AskStudyAi({ question }: { question: string }) {
       disabled={offline}
       onPress={() => {
         Keyboard.dismiss();
-        router.push({ pathname: '/study-ai', params: { ask: question } });
+        router.push(studyAiAsking(question));
       }}
       style={[styles.row, styles.deckRow, styles.ask, cardRow(placeOf(0, 1), colors)]}
     >

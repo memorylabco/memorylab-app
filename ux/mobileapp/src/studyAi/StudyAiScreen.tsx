@@ -27,6 +27,7 @@ import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
 import { newNotePlace, threadsWithWritingLeft, writingLeft } from '@/writing/keptWriting';
 import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
+import { questionSent, questionToAsk } from './askedInApp';
 import { ProposedChanges, ReviewedChanges } from './Changes';
 import { Drafts } from './Drafts';
 import { replacedDrafts } from './draftNotes';
@@ -57,16 +58,16 @@ const noteLeft = (db: Database, userId: string) => writingLeft(db, userId, newNo
 const threadWithWritingLeft = (db: Database, userId: string) =>
   threadsWithWritingLeft(db, userId).find((id) => getDocument(db, userId, id));
 
-/** Study AI, which answers questions from the user's notes, and drafts notes from what they tell it. Opened over a note, a deck or a page, it reads that too. Opened to `ask` something, it asks it in a new conversation. */
-export function StudyAiScreen({ over, ask }: { over: OpenDocument | null; ask?: string }) {
+/** Study AI, which answers questions from the user's notes, and drafts notes from what they tell it. Opened over a note, a deck or a page, it reads that too. Opened with a question `asked` in the app, it sends that in a new conversation. */
+export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; asked?: string }) {
   const colors = useColors();
   const large = useLargeText();
   const router = useRouter();
   const place = messagePlaceOver(over);
   const left = useWritingLeft<MessageWriting>(place);
   const leftIn = useContent(threadWithWritingLeft);
-  const [goOnIn] = useState(ask ? undefined : ((over ? undefined : leftIn) ?? left?.threadId));
-  const [toAsk, setToAsk] = useState(ask);
+  const [toAsk, setToAsk] = useState(() => questionToAsk(asked));
+  const [goOnIn] = useState(toAsk ? undefined : ((over ? undefined : leftIn) ?? left?.threadId));
   const [text, setText] = useState(left?.text ?? '');
   const field = useRef(text);
   field.current = text;
@@ -134,6 +135,7 @@ export function StudyAiScreen({ over, ask }: { over: OpenDocument | null; ask?: 
   useEffect(() => {
     if (!toAsk || !ai.ready) return;
     ai.send(toAsk);
+    questionSent(asked!);
     setToAsk(undefined);
   }, [toAsk, ai.ready]);
 
