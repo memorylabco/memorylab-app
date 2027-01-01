@@ -120,6 +120,13 @@ export function formulaParagraph(src: string): string | undefined {
   return guarded ? upToBlank.slice(0, end) : undefined;
 }
 
+// What markdown ends a list item's text at, in a line that isn't indented with it.
+const ENDS_ITEM = /^\s*(?:[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|#|`{3}|~{3}|<(?:[a-z].*>|!--)|(?:- *){3,}$|(?:_ *){3,}$|(?:\* *){3,}$)/i;
+
+/** Whether a formula in the text a list item opens with has a line that would end the item, were it not indented with it. */
+export const formulaEndsItem = (text: string) =>
+  formulasIn(text).some(({ from, to }) => text.slice(from, to).split('\n').slice(1).some((line) => ENDS_ITEM.test(line)));
+
 const closesItsBrackets = (tex: string) => {
   let open = 0;
   for (const character of tex) {

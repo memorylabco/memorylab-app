@@ -1,4 +1,5 @@
 import { followsBlankLine, numberedListTokenizer, withItemsOpeningWithParagraphs, withParagraphFirst, writeNoteMarkdown as writeMarkdown } from '@memorylab/core';
+import { formulaEndsItem } from '@memorylab/core/formulas';
 import {
   Extension,
   type Editor,
@@ -114,7 +115,8 @@ const NoteListItem = ListItem.extend({
     const [first, ...rest] = node.content ?? [];
     const opening = first ? helpers.renderChildren([first]) : '';
     // The phone's editor ends a numbered list at a line that isn't indented.
-    let written = `${marker}${numbered ? opening.replace(/\n(?=[^\n])/g, `\n${' '.repeat(marker.length)}`) : opening}`;
+    const indented = numbered || formulaEndsItem(opening);
+    let written = `${marker}${indented ? opening.replace(/\n(?=[^\n])/g, `\n${' '.repeat(marker.length)}`) : opening}`;
     rest.forEach((child, index) => {
       const content = (helpers as ChildRenderer).renderChild?.(child, index + 1) ?? helpers.renderChildren([child]);
       if (content === undefined || content === null) return;
