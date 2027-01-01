@@ -157,6 +157,15 @@ describe.each(['%%throws%%', '%%unknown%%'])('a note that can’t be read, as %s
   });
 });
 
+describe('a quote with a line that starts with a tag', () => {
+  it('keeps every line, and saves the same again', () => {
+    const note = opened('> One\n<b>two</b>\n> three\nfour');
+
+    expect(note.state.doc.textBetween(0, note.state.doc.content.size, '\n')).toBe('One\n<b>two</b>\nthree\nfour');
+    expect(saved(note.getMarkdown())).toBe(note.getMarkdown());
+  });
+});
+
 describe('a note with backslash escapes', () => {
   it('shows each escaped character without its backslash', () => {
     expect(shownText('2 \\* 3 = 6 in C:\\\\Users, \\# one and \\[x\\](y)')).toEqual(['2 * 3 = 6 in C:\\Users, # one and [x](y)']);
