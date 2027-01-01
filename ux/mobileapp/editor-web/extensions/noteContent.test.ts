@@ -64,6 +64,15 @@ describe('a note the phone opens and saves after an edit elsewhere', () => {
   });
 });
 
+describe('a task that starts with a tag', () => {
+  test('opens with its box beside it, and is saved as it was', () => {
+    const note = opened('- [x] <b>Hi</b>\n- [ ] Next');
+
+    expect(note.state.doc.textBetween(0, note.state.doc.content.size, '\n')).toBe('[x] <b>Hi</b>\n[ ] Next');
+    expect(note.getMarkdown()).toBe('- [x] <b>Hi</b>\n- [ ] Next');
+  });
+});
+
 describe('a quote with a line that starts with a tag', () => {
   test('keeps every line, and saves the same again', () => {
     const note = opened('> One\n<b>two</b>\n> three\nfour');
