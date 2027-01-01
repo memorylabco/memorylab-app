@@ -2,7 +2,7 @@ import { formulasForNote } from '@memorylab/core/formulas';
 import { getDocument, type NoteFields } from '@memorylab/storage';
 import { setStringAsync } from 'expo-clipboard';
 import { randomUUID } from 'expo-crypto';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Modal, StyleSheet, View } from 'react-native';
 
 import type { NoteDraft } from '@/capture/draft';
@@ -30,10 +30,12 @@ type Props = {
   ai: StudyAi;
   /** Called as the note form opens over the conversation. */
   beforeEdit(): void;
+  /** What else can be done with the answer. */
+  children?: ReactNode;
 };
 
 /** Keeps an answer: a copy of it, or a note made from it, which is checked in the note form before it is saved. */
-export function AnswerActions({ threadId, at, text, onlyCopy, ai, beforeEdit }: Props) {
+export function AnswerActions({ threadId, at, text, onlyCopy, ai, beforeEdit, children }: Props) {
   const colors = useColors();
   const userId = useUserId();
   const [copied, setCopied] = useState<boolean | null>(null);
@@ -90,6 +92,7 @@ export function AnswerActions({ threadId, at, text, onlyCopy, ai, beforeEdit }: 
         variant="plain"
         onPress={() => void copy()}
       />
+      {children}
       {making && (
         <AnswerNote
           threadId={threadId}
