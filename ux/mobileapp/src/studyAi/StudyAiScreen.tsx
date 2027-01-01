@@ -261,6 +261,7 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
                 }}
                 onFocus={() => {
                   focused.current = true;
+                  leaving.current = false;
                 }}
                 onBlur={() => {
                   focused.current = false;
