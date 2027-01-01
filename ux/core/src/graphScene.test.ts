@@ -370,6 +370,14 @@ describe('graphScene', () => {
       }
     });
 
+    it('is at rest when shown nothing before the graph that had settled', () => {
+      const scene = reopened(settled(), { nodes: [], links: [] });
+
+      scene.show(row);
+
+      expect(scene.frame((clock += 16))).toBe(false);
+    });
+
     it('has no place before anything is drawn', () => {
       expect(graphScene().place()).toBeNull();
     });
