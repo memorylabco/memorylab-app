@@ -1,5 +1,8 @@
 import { Dimensions, StyleSheet } from 'react-native';
-import { fireEvent, renderRouter, screen, within } from './test/router';
+import type { TestInstance } from 'test-renderer';
+
+import { initialSyncState, setSyncState } from './sync/syncState';
+import { act, fireEvent, renderRouter, screen, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
 beforeEach(signedIn);
@@ -20,7 +23,10 @@ function setWindowSize(width: number, height: number) {
     );
 }
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  setSyncState(initialSyncState);
+});
 
 test.each(tabs)('the $label tab shows its screen', async ({ label, path, heading }) => {
   await renderRouter('./src/app', { initialUrl: path === '/' ? '/profile' : '/' });
@@ -39,6 +45,19 @@ test.each(tabs)('the + button on the $label tab opens Study AI', async ({ path }
 
   expect(screen).toHavePathname('/study-ai');
   expect(screen.getByText('What do you want to ask or remember?')).toBeVisible();
+});
+
+// Layout isn't worked out in these tests, so this looks for what would take + or its notice out of the flow beside the tab.
+test.each(tabs)('nothing in the $label tab is under +, or under the word that it can’t sync', async ({ path, heading }) => {
+  await renderRouter('./src/app', { initialUrl: path });
+  await act(() => setSyncState({ failing: true }));
+  const above = (node: TestInstance | null): TestInstance[] => (node ? [node, ...above(node.parent)] : []);
+  const aroundTab = above(screen.getByRole('header', { name: heading }));
+
+  for (const name of ['New note', ...(path === '/profile' ? [] : ['Can’t sync. Your notes are saved on this phone.'])]) {
+    const outsideTab = above(screen.getByRole('button', { name })).filter((node) => !aroundTab.includes(node));
+    expect(outsideTab.map((node) => StyleSheet.flatten(node.props.style)?.position)).not.toContain('absolute');
+  }
 });
 
 // Android drops a rounded view that has no background, and draws it square once it is given one.
@@ -81,6 +100,16 @@ test('a tablet shows decks as a list beside a detail pane', async () => {
 
   expect(screen.getByRole('header', { name: 'Decks' })).toBeVisible();
   expect(screen.getByText('Pick a deck to see its notes.')).toBeVisible();
+});
+
+// No tab bar is under them, as one is on a phone.
+test('a tablet held upright keeps its decks clear of the bottom of the screen', async () => {
+  setWindowSize(834, 1194);
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  const around = (node: TestInstance | null): TestInstance[] => (node ? [node, ...around(node.parent)] : []);
+  const edges = around(screen.getByRole('header', { name: 'Decks' })).map((node) => node.props.edges).find(Boolean);
+  expect(edges).toMatchObject({ bottom: 'additive' });
 });
 
 test('a phone shows decks without a detail pane', async () => {

@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import type { WeekDay } from '@memorylab/core';
@@ -9,7 +9,6 @@ import type { Database } from '@memorylab/storage';
 
 import { PillButton } from '@/capture/parts';
 import { FlameIcon, LogoMark, SearchIcon } from '@/components/icons';
-import { phoneTabBarHeight } from '@/components/TabBar';
 import { barText, stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { plural } from '@/decks/library';
@@ -24,7 +23,6 @@ import { fonts, useColors, useIsTablet, type Colors } from '@/theme';
 export default function HomeScreen() {
   const colors = useColors();
   const isTablet = useIsTablet();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const tick = useRefreshWhileOpen();
   const read = useCallback(
@@ -43,10 +41,7 @@ export default function HomeScreen() {
       style={[styles.screen, { backgroundColor: colors.background }]}
     >
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          isTablet ? styles.tabletContent : { paddingBottom: phoneTabBarHeight(insets.bottom) + 92 },
-        ]}
+        contentContainerStyle={[styles.content, isTablet && styles.tabletContent]}
       >
         <View style={styles.topBar}>
           <View style={styles.brand}>
@@ -332,7 +327,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingVertical: 16,
     gap: 22,
   },
   tabletContent: {
