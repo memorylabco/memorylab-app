@@ -1,4 +1,6 @@
-import { fold, holdsWords, MIN_WORDS, searchTerms, stripNoteLinks, type ContentDocument } from '@memorylab/core';
+import type { ContentDocument } from './contentDocument';
+import { fold } from './fold';
+import { holdsWords, searchTerms } from './search';
 
 export const noteTitle = (note: ContentDocument) =>
   typeof note.title === 'string' && note.title.trim() ? note.title : 'Untitled note';
@@ -19,7 +21,3 @@ export function titleMatches(notes: ContentDocument[], query: string, limit: num
     .slice(0, limit)
     .map(({ note }) => note);
 }
-
-/** Whether a note says enough to be related to others, by the count of words the phone asks for. */
-export const saysEnough = (note: { title: string; content: string }) =>
-  `${note.title} ${stripNoteLinks(note.content)}`.split(/[^\p{L}\p{N}]+/u).filter(Boolean).length >= MIN_WORDS;

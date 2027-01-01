@@ -154,6 +154,14 @@ export function CheckIcon({ color, size = 16 }: IconProps) {
   );
 }
 
+export function StopIcon({ color, size = 14 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+      <Rect x="5" y="5" width="14" height="14" rx="2" />
+    </Svg>
+  );
+}
+
 export function FlameIcon({ color, size = 14 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={2.2}>

@@ -1,6 +1,7 @@
 import {
   fileNewNote,
   nextReview,
+  noteTitle,
   nothingSettled,
   sameTag,
   tagsOf,
@@ -16,7 +17,6 @@ import { Button } from '../../components/Button';
 import { ChevronDownIcon, OfflineIcon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
 import { useOnline } from '../../frame/frameData';
-import { noteTitle } from '../../linkPicker/notes';
 import { useToday } from '../../revision/useToday';
 import { useQuery } from '../../storage/StorageProvider';
 import { NoteLinkIcon } from '../toolbarIcons';

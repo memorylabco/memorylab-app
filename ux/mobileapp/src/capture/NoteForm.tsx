@@ -22,6 +22,7 @@ import { useShownOnScreen } from '@/studyAi/onScreen';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
+import { AskAiPanel, RewriteUndo, useAskAi } from './AskAiPanel';
 import { CardEditor } from './CardEditor';
 import { suggestForCapture, type CaptureSuggestion } from './captureSuggest';
 import { ChangedElsewhere } from './ChangedElsewhere';
@@ -43,9 +44,10 @@ import {
   type NoteDraft,
   type NoteField,
 } from './draft';
+import { LinkPicker, useTypedLink } from './LinkPicker';
 import { linkedNotes } from './linkSuggestions';
 import { NoteToolbar } from './NoteToolbar';
-import { DictationBar, PillButton } from './parts';
+import { DictationBar, LinkPaths, PillButton } from './parts';
 import { useAiGate, useAskOnPause, type Left } from './useAskOnPause';
 import { TitleField } from './TitleField';
 import { useCardDictation } from './useDictation';
@@ -168,6 +170,8 @@ export function NoteForm({
   const userId = useUserId();
   const editor = useRef<NoteEditorHandle>(null);
   const [formats, setFormats] = useState<NoteFormat[]>([]);
+  const link = useTypedLink(editor);
+  const askAi = useAskAi(editor);
   const aboveKeyboard = useKeyboardLift();
   const left = useWritingLeft<FormWriting>(place);
   const [opened] = useState(() => ({
@@ -421,6 +425,8 @@ export function NoteForm({
           )}
 
           <ScrollView
+            testID="note-form"
+            {...link.form}
             style={styles.screen}
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
@@ -483,7 +489,7 @@ export function NoteForm({
 
             <TitleField value={draft.title} onChangeText={(title) => update({ title })} onNext={() => editor.current?.focus()} />
 
-            <View style={styles.editor}>
+            <View testID="note-text" onLayout={link.onEditorLayout} style={styles.editor}>
               <NoteEditor
                 ref={editor}
                 markdown={opened.draft.content}
@@ -492,6 +498,8 @@ export function NoteForm({
                   update({ content });
                 }}
                 onFormats={setFormats}
+                onTypedLink={link.onTypedLink}
+                onRewriteState={askAi.onRewriteState}
                 onOpenLink={linksAsText ? undefined : ({ noteId: id, title }) => openLink({ id, title })}
               />
             </View>
@@ -625,7 +633,14 @@ export function NoteForm({
             </View>
           )}
           <DictationBar dictation={card === null ? dictation : { ...dictation, problem: null, listening: false }} />
-          <NoteToolbar editor={editor} formats={formats} dictation={dictation} />
+          {askAi.asked ? (
+            <AskAiPanel key={askAi.asked.key} ask={askAi} editor={editor} note={draft} />
+          ) : (
+            // A note written while offline is never sent to the AI for suggestions.
+            <LinkPicker link={link} editor={editor} noteId={noteId} note={draft} related={!gate.wasOffline} />
+          )}
+          <RewriteUndo ask={askAi} editor={editor} />
+          <NoteToolbar editor={editor} formats={formats} onLinkNote={link.start} askAi={askAi} dictation={dictation} />
         </View>
 
         {card !== null && (
@@ -719,8 +734,7 @@ function OfflineIcon({ color }: { color: string }) {
 function LinkIcon({ color }: { color: string }) {
   return (
     <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
-      <Path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+      <LinkPaths />
     </Svg>
   );
 }

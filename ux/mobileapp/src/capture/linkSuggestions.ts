@@ -16,21 +16,22 @@ export function linkedNotes(markdown: string): LinkedNote[] {
 
 const MAX_SUGGESTIONS = 3;
 
-/** The user's notes nearest in meaning to the note, nearest first, leaving out those it links to and those not on the phone. */
+/** The user's notes nearest in meaning to the note, nearest first, leaving out itself, those it links to and those not on the phone. */
 export async function suggestLinks(
   db: Database,
   userId: string,
-  note: { title: string; content: string },
+  note: { id?: string; title: string; content: string },
   send: Request,
   signal?: AbortSignal,
+  most = MAX_SUGGESTIONS,
 ): Promise<LinkedNote[]> {
   const exclude = linkedNotes(note.content).map(({ id }) => id);
-  const found = await findRelatedNotes(send, { title: note.title, content: note.content, exclude }, signal);
+  const found = await findRelatedNotes(send, { noteId: note.id, title: note.title, content: note.content, exclude }, signal);
   const suggested: LinkedNote[] = [];
   for (const { id } of found) {
     const doc = getDocument(db, userId, id);
     if (doc?.contentType === 'note' && doc.isArchived !== true) suggested.push({ id, title: titleOf(doc) });
-    if (suggested.length === MAX_SUGGESTIONS) break;
+    if (suggested.length === most) break;
   }
   return suggested;
 }

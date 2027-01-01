@@ -7,7 +7,8 @@ import { KeyboardDownIcon } from '@/components/icons';
 import { useLargeText } from '@/components/largeText';
 import type { NoteEditorHandle, NoteFormat } from '@/editor/NoteEditor';
 import { useColors } from '@/theme';
-import { DictateButton } from './parts';
+import type { AskAi } from './AskAiPanel';
+import { DictateButton, LinkPaths } from './parts';
 import type { Dictation } from './useDictation';
 
 // The web's tools, in its order, with its icons.
@@ -28,10 +29,12 @@ type Props = {
   editor: RefObject<NoteEditorHandle | null>;
   /** The formatting the cursor is in. */
   formats: NoteFormat[];
+  onLinkNote(): void;
+  askAi: AskAi;
   dictation: Dictation;
 };
 
-export function NoteToolbar({ editor, formats, dictation }: Props) {
+export function NoteToolbar({ editor, formats, onLinkNote, askAi, dictation }: Props) {
   const colors = useColors();
   const large = useLargeText();
   const { isKeyboardUp } = useKeyboard();
@@ -51,6 +54,18 @@ export function NoteToolbar({ editor, formats, dictation }: Props) {
         style={styles.tools}
         contentContainerStyle={styles.toolRow}
       >
+        {/* First, as the last tools are out of sight while the keyboard is up. */}
+        <ToolButton
+          label="Ask AI"
+          hint={askAi.offline ? 'You’re offline, so AI is paused' : 'Rewrites the selected text'}
+          disabled={!askAi.ready}
+          onPress={() => void askAi.open()}
+        >
+          <Path d="M4 5h16v11H10l-5 4v-4H4z" />
+        </ToolButton>
+        <ToolButton label="Link a note" disabled={formats.includes('codeBlock')} onPress={onLinkNote}>
+          <LinkPaths />
+        </ToolButton>
         {tools.map(({ format, label, paths }) => (
           <ToolButton key={format} label={label} on={formats.includes(format)} onPress={() => editor.current?.toggle(format)}>
             {paths.map((d) => (
@@ -74,15 +89,19 @@ export function NoteToolbar({ editor, formats, dictation }: Props) {
   );
 }
 
-function ToolButton({ label, on, onPress, children }: { label: string; on: boolean; onPress(): void; children: ReactNode }) {
+type ToolButtonProps = { label: string; hint?: string; on?: boolean; disabled?: boolean; onPress(): void; children: ReactNode };
+
+function ToolButton({ label, hint, on, disabled = false, onPress, children }: ToolButtonProps) {
   const colors = useColors();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected: on }}
+      accessibilityHint={hint}
+      accessibilityState={{ selected: on, disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={[styles.tool, on && { backgroundColor: colors.accentTint }]}
+      style={[styles.tool, disabled && styles.off, on && { backgroundColor: colors.accentTint }]}
     >
       <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={on ? colors.onAccentTint : colors.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
         {children}
@@ -107,6 +126,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  off: {
+    opacity: 0.4,
   },
   tools: {
     flex: 1,

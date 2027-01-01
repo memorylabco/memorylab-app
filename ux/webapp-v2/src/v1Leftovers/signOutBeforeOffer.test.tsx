@@ -9,7 +9,7 @@ import { finishFirstSync } from '../sync/syncStatus';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, currentPath, openApp } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
-import { databaseNames, v1Browser, v1GuestSession } from '../test/v1Browser';
+import { databaseNames, inIndexedDB, v1Browser, v1GuestSession } from '../test/v1Browser';
 import { v1Content } from './v1Database';
 
 type V1 = Awaited<ReturnType<typeof v1Browser>>;
@@ -32,18 +32,6 @@ async function gettingNotes(leave: (v1: V1, ada: string) => Promise<void>) {
 
 const guestNote = (v1: V1, id: string, title = id) => v1.insert({ id, userId: 'guest-1', contentType: 'note', title, content: `${title}, as a guest` });
 const serverCopy = (userId: string, id: string): ContentDocument => ({ id, userId, contentType: 'note', title: id, createdAt: 100, updatedAt: 100, _deleted: false });
-
-/** Everything in every IndexedDB database, as the next person at this computer could read it. */
-async function inIndexedDB() {
-  const settled = <T,>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => ((request.onsuccess = () => resolve(request.result)), (request.onerror = () => reject(request.error))));
-  const all: unknown[] = [];
-  for (const name of await databaseNames()) {
-    const db = await settled(indexedDB.open(name));
-    for (const store of db.objectStoreNames) all.push(await settled(db.transaction(store).objectStore(store).getAll()));
-    db.close();
-  }
-  return JSON.stringify(all);
-}
 
 const stay = 'Stay and finish';
 const discard = 'Delete them and sign out';
@@ -170,7 +158,6 @@ test('leaves someone else’s notes for them, and offers them when they sign in'
   const left = await inIndexedDB();
   expect(left).not.toMatch(/hola|cells/);
   expect((await v1Content('bob'))!.map((doc) => doc.id).sort()).toEqual(['bobs', 'bobs-sent']);
-  expect(await v2.storage.read('v1LeftoversChosen')).toBe(false);
 });
 
 test('stays signed in when the notes can’t be deleted, and deletes them when asked again', async () => {
@@ -265,23 +252,50 @@ test('leaves someone else’s notes when v1’s database fails to open just as t
   expect(await inIndexedDB()).toMatch(/hola.*bobs|bobs.*hola/s);
 });
 
-test('asks to delete everything v1 left when its notes can’t be read, whoever’s they are, and then does', async () => {
+test.each<[string, string, string[], RegExp]>([
+  ['a guest’s page alone', '1 page is only in this browser', ['page'], /^The old Memory Lab left it here/],
+  ['a guest’s page and note', '1 note and 1 page are only in this browser', ['page', 'note'], /^The old Memory Lab left them here/],
+])('asks about %s', async (_, title, kinds, description) => {
+  const v2 = await gettingNotes(async (v1) => {
+    v1GuestSession('guest-1');
+    for (const contentType of kinds) await v1.insert({ id: contentType, userId: 'guest-1', contentType, title: `Written as a ${contentType}`, content: null });
+  });
+
+  await v2.signOut();
+
+  const question = await screen.findByRole('alertdialog', { name: title });
+  expect(question).toHaveAccessibleDescription(description);
+  await v2.user.click(within(question).getByRole('button', { name: /^Delete (it|them) and sign out$/ }));
+  await waitFor(() => expect(currentPath()).toBe('/login'));
+  expect(await inIndexedDB()).not.toContain('Written as a');
+});
+
+test('asks about the account’s own pages, which may be in it already', async () => {
+  const v2 = await gettingNotes(async (v1, ada) => v1.insert({ id: 'wars', userId: ada, contentType: 'page', title: 'The Punic Wars', content: null }));
+
+  await v2.signOut();
+
+  expect(await screen.findByRole('alertdialog', { name: 'Some pages may be only in this browser' })).toBeInTheDocument();
+});
+
+test('leaves notes that can’t be read where they are, whoever’s they are, and signs out once the person chooses that', async () => {
   const v2 = await gettingNotes(async (v1) => {
     v1GuestSession('guest-1');
     await guestNote(v1, 'hola');
+    await v1.insert({ id: 'bobs', userId: 'bob', contentType: 'note', title: 'Bob’s, never sent', content: '' });
   });
-  const damaged = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
-    throw new DOMException('The database is damaged', 'UnknownError');
+  const unreadable = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+    throw new DOMException('Try again', 'UnknownError');
   });
 
   await v2.signOut();
 
   const question = await screen.findByRole('alertdialog', { name: 'Notes from the old Memory Lab can’t be read' });
-  expect(question).toHaveAccessibleDescription(/delete everything it left in this browser, whoever wrote it/);
-  await v2.user.click(within(question).getByRole('button', { name: 'Delete everything and sign out' }));
+  expect(question).toHaveAccessibleDescription(/they stay in this browser/);
+  await v2.user.click(within(question).getByRole('button', { name: 'Leave them and sign out' }));
   await waitFor(() => expect(currentPath()).toBe('/login'));
-  damaged.mockRestore();
-  expect(await databaseNames()).toEqual([]);
+  unreadable.mockRestore();
+  expect(await inIndexedDB()).toMatch(/hola.*bobs|bobs.*hola/s);
 });
 
 test.each<[string, (v1: V1, ada: string) => Promise<void>]>([

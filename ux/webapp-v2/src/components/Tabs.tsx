@@ -13,9 +13,11 @@ export type TabsProps<Value extends string> = {
   children?: ReactNode;
   // Shown on the tabs' row, after them, such as a search of the list they filter.
   beside?: ReactNode;
+  /** Makes every panel as tall as the tallest, so what holds the tabs keeps its size from one to the next. */
+  sameHeight?: boolean;
 };
 
-export function Tabs<Value extends string>({ label, tabs, value, onValueChange, children, beside }: TabsProps<Value>) {
+export function Tabs<Value extends string>({ label, tabs, value, onValueChange, children, beside, sameHeight = false }: TabsProps<Value>) {
   const list = (
     <BaseTabs.List className="ml-tab-list" aria-label={label} activateOnFocus>
       {tabs.map((tab) => (
@@ -31,6 +33,11 @@ export function Tabs<Value extends string>({ label, tabs, value, onValueChange, 
       ))}
     </BaseTabs.List>
   );
+  const panels = tabs.map((tab) => (
+    <BaseTabs.Panel key={tab.value} value={tab.value} keepMounted={sameHeight} className="ml-tab-panel">
+      {tab.panel ?? children}
+    </BaseTabs.Panel>
+  ));
   return (
     <BaseTabs.Root className="ml-tabs" value={value} onValueChange={(next) => onValueChange(next as Value)}>
       {beside ? (
@@ -41,11 +48,7 @@ export function Tabs<Value extends string>({ label, tabs, value, onValueChange, 
       ) : (
         list
       )}
-      {tabs.map((tab) => (
-        <BaseTabs.Panel key={tab.value} value={tab.value} className="ml-tab-panel">
-          {tab.panel ?? children}
-        </BaseTabs.Panel>
-      ))}
+      {sameHeight ? <div className="ml-tab-panels">{panels}</div> : panels}
     </BaseTabs.Root>
   );
 }
