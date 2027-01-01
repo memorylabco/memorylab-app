@@ -91,7 +91,8 @@ export function Frame({ data }: { data: FrameData }) {
   useLayoutEffect(() => {
     if (!focusStudyAi.current) return;
     focusStudyAi.current = false;
-    studyAiRef.current?.focus();
+    // The top bar can have scrolled out of sight.
+    studyAiRef.current?.focus({ preventScroll: true });
   }, [studyAIOpen]);
 
   // The dialog would give focus back even after the screen its link opened, or the search, has taken it.
