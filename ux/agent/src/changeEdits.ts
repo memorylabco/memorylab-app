@@ -1,4 +1,5 @@
-import type { OperationAction } from './types';
+import { changesNothing } from './changeLines';
+import type { OperationAction, OperationPlan } from './types';
 
 /** A note's title and text as the user edits them in a proposed change. */
 export type ChangeDraft = { title: string; content: string };
@@ -27,4 +28,12 @@ export function editedChange(action: OperationAction, draft: ChangeDraft | undef
       ...(editableFields(action).content ? { content: draft.content } : {}),
     },
   };
+}
+
+/** Each of a turn's changes as the user has edited it, and those of them that Apply would make. */
+export function chosenChanges(plans: OperationPlan[], ticked: (at: number) => boolean, drafts: Record<number, ChangeDraft>) {
+  return plans.map((plan, at) => {
+    const actions = plan.actions.map((action) => editedChange(action, drafts[at]));
+    return { actions, chosen: ticked(at) && !actions.every(changesNothing) ? actions : [] };
+  });
 }

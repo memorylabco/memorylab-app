@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { getDocument, updateDocument } from '@memorylab/storage';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createStudyAgent } from './agent';
-import { editedChange } from './changeEdits';
-import { changeLines, changesNothing } from './changeLines';
+import { chosenChanges } from './changeEdits';
+import { changeLines } from './changeLines';
 import { streamReply } from './test/fakeAiEndpoint';
 import { agent, ai, context, db, invoke, reply, seed, seedDeck, seedNote, startThread, storage, stored, useAgentHarness, userId } from './test/harness';
 import type { InterruptPayload, OperationAction } from './types';
@@ -470,61 +470,65 @@ describe('changes in one turn to the same note', () => {
   });
 });
 
-describe('a note’s title put back in its review', () => {
+describe('a turn that renames a note twice', () => {
   const update = (id: string, args: Record<string, unknown>) => ({ id, name: 'update_note', arguments: JSON.stringify(args) });
-  const lineOf = (action: OperationAction) => changeLines.update_note!(action).detail;
 
-  it('by a later change of the turn is shown as the rename it is', async () => {
-    const id = seedNote({ title: 'Naps', tags: [] });
+  /** The turn's card, with each change as ticked and its title as edited, and the turn applied from it. */
+  async function card(changes: Record<string, unknown>[], choices: { ticked?: boolean; title?: string }[], meanwhile = () => {}) {
     const threadId = await startThread();
-    reply(STREAM, streamReply({ toolCalls: [update('call_1', { id, title: 'Power naps' }), update('call_2', { id, title: 'Naps', addTags: ['rest'] })] }));
+    reply(STREAM, streamReply({ toolCalls: changes.map((args, i) => update(`call_${i}`, { id: 'naps', ...args })) }));
     let review: InterruptPayload | undefined;
     await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (review = payload) });
-    const [first, second] = review?.type === 'operation-review' ? review.plans!.map((plan) => plan.actions[0]!) : [];
-
-    expect(lineOf(second!)).toBe('Rename to “Naps” · Add #rest');
+    if (review?.type !== 'operation-review') throw new Error('Expected a review');
+    const drafts = Object.fromEntries(choices.flatMap(({ title }, at) => (title === undefined ? [] : [[at, { title, content: '' }]])));
+    const shown = chosenChanges(review.plans!, (at) => choices[at]?.ticked ?? true, drafts);
+    const lines = shown.map(({ actions }) => changeLines.update_note!(actions[0]!).detail);
+    const count = shown.filter(({ chosen }) => chosen.length > 0).length;
+    meanwhile();
     reply(STREAM, streamReply({ content: 'Done.' }));
-    await agent.resume(threadId, { approvedActions: [first!], later: [{ approvedActions: [second!] }] });
-    expect(stored(id)).toMatchObject({ title: 'Naps', tags: ['rest'] });
+    const [first, ...later] = shown.map(({ chosen }) => ({ approvedActions: chosen }));
+    await agent.resume(threadId, { ...first!, later });
+    const made = (await agent.threadHistory(threadId)).flatMap((message) =>
+      message.role === 'operation-result' && message.approved && !message.unchanged ? [changeLines.update_note!(message.plan.actions[0]!).detail] : [],
+    );
+    return { lines, count, made };
+  }
+
+  beforeEach(() => void seedNote({ id: 'naps', title: 'Naps', tags: [] }));
+
+  const power = { title: 'Power naps' };
+  const short = { title: 'Short naps' };
+  const back = { title: 'Naps', addTags: ['rest'] };
+
+  it.each<[string, Record<string, unknown>[], { ticked?: boolean; title?: string }[], string[], number, string]>([
+    ['the second puts the title back', [power, back], [], ['Rename to “Power naps”', 'Rename to “Naps” · Add #rest'], 2, 'Naps'],
+    ['the user puts the second title back', [power, short], [{}, { title: 'Naps' }], ['Rename to “Power naps”', 'Rename to “Naps”'], 2, 'Naps'],
+    ['the user puts the second back and unticks the first', [power, short], [{ ticked: false }, { title: 'Naps' }], ['Rename to “Power naps”', 'Nothing to change'], 0, 'Naps'],
+    ['the user puts both back', [power, short], [{ title: 'Naps' }, { title: 'Naps' }], ['Nothing to change', 'Nothing to change'], 0, 'Naps'],
+    ['the user gives the second the first’s title', [power, short], [{}, { title: 'Power naps' }], ['Rename to “Power naps”', 'Nothing to change'], 1, 'Power naps'],
+    ['the user unticks the first', [power, back], [{ ticked: false }], ['Rename to “Power naps”', 'Add #rest'], 1, 'Naps'],
+  ])('shows, counts and makes only the renames that change it, when %s', async (_, changes, choices, lines, count, title) => {
+    const told = await card(changes, choices);
+
+    expect(told).toMatchObject({ lines, count });
+    expect(told.made).toEqual(lines.filter((line, at) => line !== 'Nothing to change' && (choices[at]?.ticked ?? true)));
+    expect(stored('naps')).toMatchObject({ title });
   });
 
-  it('by the user, after the turn renames it, is shown as the rename it is', async () => {
-    const id = seedNote({ title: 'Naps', tags: [] });
-    const threadId = await startThread();
-    reply(STREAM, streamReply({ toolCalls: [update('call_1', { id, title: 'Power naps' }), update('call_2', { id, title: 'Short naps' })] }));
-    let review: InterruptPayload | undefined;
-    await agent.sendMessage('Do it', threadId, { onInterrupt: (payload) => (review = payload) });
-    const [first, second] = review?.type === 'operation-review' ? review.plans!.map((plan) => plan.actions[0]!) : [];
-    const edited = editedChange(second!, { title: 'Naps', content: '' });
+  it.each([
+    ['once', [{ ...power, addTags: ['rest'] }], [{ title: 'Naps' }]],
+    ['after an unticked rename', [power, { ...short, addTags: ['rest'] }], [{ ticked: false }, { title: 'Naps' }]],
+  ])('leaves a title the user put back alone, though the note was renamed elsewhere as it waited (%s)', async (_, changes, choices) => {
+    const { lines } = await card(changes, choices, () => void updateDocument(db, userId!, 'naps', { title: 'Siestas' }));
 
-    expect(lineOf(edited)).toBe('Rename to “Naps”');
-    expect(changesNothing(edited)).toBe(false);
-    reply(STREAM, streamReply({ content: 'Done.' }));
-    await agent.resume(threadId, { approvedActions: [first!], later: [{ approvedActions: [edited] }] });
-    expect(stored(id)).toMatchObject({ title: 'Naps' });
+    expect(lines.at(-1)).toBe('Add #rest');
+    expect(stored('naps')).toMatchObject({ title: 'Siestas', tags: ['rest'] });
   });
 
-  it('by the user is no rename, even of a note renamed elsewhere while it waited', async () => {
-    const id = seedNote({ title: 'Naps', tags: [] });
-    const threadId = await startThread();
-    const action = await propose(threadId, 'update_note', { id, title: 'Power naps', addTags: ['rest'] });
-    const edited = editedChange(action!, { title: 'Naps', content: '' });
-    expect(lineOf(edited)).toBe('Add #rest');
-    updateDocument(db, userId!, id, { title: 'Siestas' });
+  it('counts no rename to none of a note with no title', async () => {
+    updateDocument(db, userId!, 'naps', { title: '' });
 
-    await agent.resume(threadId, { approvedActions: [edited] });
-
-    expect(stored(id)).toMatchObject({ title: 'Siestas', tags: ['rest'] });
-  });
-
-  it('to none, as the note has none, changes nothing', async () => {
-    const id = seedNote({ title: '' });
-    const action = await propose(await startThread(), 'update_note', { id, title: 'Naps' });
-
-    const edited = editedChange(action!, { title: '', content: '' });
-
-    expect(lineOf(edited)).toBe('Nothing to change');
-    expect(changesNothing(edited)).toBe(true);
+    expect(await card([power], [{ title: '' }])).toMatchObject({ lines: ['Nothing to change'], count: 0 });
   });
 });
 
