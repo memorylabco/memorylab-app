@@ -308,5 +308,15 @@
     "name": "a formula with a linked address that runs on past it",
     "html": "<p>$\\text{<a href=\"https://example.com}$—a\">https://example.com}$—a</a> site</p>",
     "saved": "$\\text{https://example.com}$—a site"
+  },
+  {
+    "name": "a formula with a line break after each line, in a heading",
+    "html": "<h2>$$<br>p<br>+ q<br>$$</h2><p>holds</p>",
+    "saved": "$$\np\n+ q\n$$\n\nholds"
+  },
+  {
+    "name": "a formula under a heading's own words",
+    "html": "<h2><i>Heat</i> flow<br>$$<br>p<br>+ q<br>$$</h2>",
+    "saved": "## *Heat* flow\n\n$$\np\n+ q\n$$"
   }
 ]
