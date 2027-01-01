@@ -303,5 +303,10 @@
     "name": "amounts of money in two blocks",
     "html": "<p>It costs $$5</p><p>and then $$6 to post</p>",
     "saved": "It costs $$5\n\nand then $$6 to post"
+  },
+  {
+    "name": "a formula with a linked address that runs on past it",
+    "html": "<p>$\\text{<a href=\"https://example.com}$—a\">https://example.com}$—a</a> site</p>",
+    "saved": "$\\text{https://example.com}$—a site"
   }
 ]

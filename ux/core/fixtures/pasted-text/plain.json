@@ -103,5 +103,15 @@
     "name": "an address between amounts of money",
     "text": "It is $5 at www.example.com and $6",
     "saved": "It is $5 at [www.example.com](http://www.example.com) and $6"
+  },
+  {
+    "name": "a formula on one line whose address runs on into the text after it",
+    "text": "$\\text{https://example.com}$—a site",
+    "saved": "$\\text{https://example.com}$—a site"
+  },
+  {
+    "name": "a formula on one line whose address runs on into brackets",
+    "text": "$\\text{https://example.com}$(1)",
+    "saved": "$\\text{https://example.com}$(1)"
   }
 ]
