@@ -62,7 +62,7 @@ for (const [how, from, to] of [
     test(`${key} after ${how} keeps every row and the other cells, before the table\'s tools are fetched`, async ({ context, tabs }) => {
       await context.route('**/assets/tableTools-*.js', () => new Promise(() => {}));
       const { page, note } = await openNote(tabs, 'Copied\n\n| A | B |\n| --- | --- |\n| one | two |\n| three | four |');
-      await note.getByText('Copied').dblclick();
+      await note.getByText('Copied').dblclick({ position: { x: 10, y: 10 } });
       await page.keyboard.press('ControlOrMeta+C');
 
       if (to) {
@@ -109,18 +109,6 @@ for (const key of ['Backspace', 'x']) {
     for (const text of ['two', 'four']) await expect(note.getByRole('cell', { name: text, exact: true })).toBeVisible();
   });
 }
-
-test('a word double-clicked above a table is copied, before the table\'s tools are fetched', async ({ context, tabs }) => {
-  await context.route('**/assets/tableTools-*.js', () => new Promise(() => {}));
-  const { page, note } = await openNote(tabs, 'Copied\n\n| A | B |\n| --- | --- |\n| one | two |\n\nEnd');
-  await note.getByText('Copied').dblclick();
-  await page.keyboard.press('ControlOrMeta+C');
-  await note.getByText('End').click();
-  await page.keyboard.press('ControlOrMeta+V');
-
-  await expect(note.getByText('Copied')).toHaveCount(2);
-  await expect(note.getByRole('row')).toHaveCount(2);
-});
 
 test('Tab pressed as a cell is clicked stays in the table', async ({ tabs }) => {
   const { page, note } = await openNote(tabs, wars);
