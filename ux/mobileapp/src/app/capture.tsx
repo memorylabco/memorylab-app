@@ -4,18 +4,21 @@ import { useCallback, useState } from 'react';
 
 import { noteChoices } from '@/capture/choices';
 import { emptyDraft } from '@/capture/draft';
+import type { FormWriting } from '@/capture/formWriting';
 import { NoteForm } from '@/capture/NoteForm';
 import { rememberCapture } from '@/home/latestCapture';
 import { createNote } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
 import { forgetWriting, newNotePlace } from '@/writing/keptWriting';
+import { useWritingLeft } from '@/writing/useKeptWriting';
 
 export default function CaptureScreen() {
   const router = useRouter();
   const { deck } = useLocalSearchParams<{ deck?: string }>();
   const stored = useContent(useCallback((db, userId) => noteChoices(db, userId, deck), [deck]));
   const write = useWrite();
-  const [id] = useState(randomUUID);
+  const left = useWritingLeft<FormWriting>(newNotePlace);
+  const [id] = useState(() => left?.newNoteId ?? randomUUID());
   const deckId = stored.decks.find((option) => option.id === deck)?.id ?? null;
 
   return (

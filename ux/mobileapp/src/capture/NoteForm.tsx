@@ -210,6 +210,7 @@ export function NoteForm({
   const alsoWritten = cardWritten || dictation.heard.trim() !== '';
   const written = (discards === 'note' ? hasWriting(draft) : changed) || alsoWritten;
   const writing: FormWriting = {
+    ...(discards === 'note' && { newNoteId: noteId }),
     opened: opened.note,
     saved,
     draft,
