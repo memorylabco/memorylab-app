@@ -112,7 +112,7 @@ test('Save as note opens the note form with the answer, titled after the convers
   await fireEvent.changeText(form().getByLabelText('Title'), 'Why cristae fold');
   await save();
 
-  expect(await screen.findByText('Saved as a note · first review tomorrow')).toBeVisible();
+  expect(await screen.findByText('Saved as a note')).toBeVisible();
   expect(formOpen()).toBe(false);
   expect(notes()).toEqual([expect.objectContaining({ title: 'Why cristae fold', content: expect.stringContaining('More **folds** hold more chains, $x^2$. See Wikipedia.'), topicId: null })]);
   expect(notes()[0]).not.toHaveProperty('flashcard.front');
@@ -134,13 +134,13 @@ test('Undo takes the note back, also once Study AI is opened again, and it can b
   await ask();
   await openForm();
   await save();
-  await screen.findByText('Saved as a note · first review tomorrow');
+  await screen.findByText('Saved as a note');
   await press('Close');
   await press('New note');
   await screen.findByLabelText('Message');
   await press('Study AI');
   await fireEvent.press(await screen.findByRole('button', { name: /Cristae and ATP/ }));
-  expect(await screen.findByText('Saved as a note · first review tomorrow')).toBeVisible();
+  expect(await screen.findByText('Saved as a note')).toBeVisible();
 
   await press('Undo');
 
@@ -152,7 +152,7 @@ test('Undo leaves a note edited since, and says so', async () => {
   await ask();
   await openForm();
   await save();
-  await screen.findByText('Saved as a note · first review tomorrow');
+  await screen.findByText('Saved as a note');
   updateDocument(db, user.id, notes()[0].id, { title: 'Mine now' });
 
   await press('Undo');
@@ -186,7 +186,7 @@ test('the form opens again over its conversation with what was changed in it, on
 
   expect(editorText()).toBe('In my own words.');
   await save();
-  await screen.findByText('Saved as a note · first review tomorrow');
+  await screen.findByText('Saved as a note');
   expect(notes()).toEqual([expect.objectContaining({ content: 'In my own words.' })]);
 });
 

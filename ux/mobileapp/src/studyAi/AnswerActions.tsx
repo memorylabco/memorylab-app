@@ -63,7 +63,7 @@ export function AnswerActions({ threadId, at, answer, onlyCopy, ai, beforeEdit }
         <View style={styles.saved}>
           <CheckIcon color={colors.link} />
           <Text style={[styles.status, { color: colors.ink }]}>
-            {kept ? 'Saved as a note. You’ve changed it since, so Undo left it as it is.' : 'Saved as a note · first review tomorrow'}
+            {kept ? 'Saved as a note. You’ve changed it since, so Undo left it as it is.' : 'Saved as a note'}
           </Text>
           {!kept && <PillButton label="Undo" variant="plain" disabled={undo?.status === 'undoing'} onPress={() => void ai.undo(batch)} />}
         </View>
