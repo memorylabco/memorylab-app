@@ -66,16 +66,30 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const left = useWritingLeft<MessageWriting>(place);
   const leftIn = useContent(threadWithWritingLeft);
   const [goOnIn] = useState((over ? undefined : leftIn) ?? left?.threadId);
-  const ai = useStudyAi(goOnIn, over, (scope, thread) => {
-    Keyboard.dismiss();
-    router.push(quizOn(scope, thread));
+  const [text, setText] = useState(left?.text ?? '');
+  const field = useRef(text);
+  field.current = text;
+  const ai = useStudyAi({
+    goOnIn,
+    left: goOnIn === left?.threadId ? left?.text : undefined,
+    over,
+    openQuiz: (scope, thread) => {
+      Keyboard.dismiss();
+      router.push(quizOn(scope, thread));
+    },
+    // The user can have started another message since.
+    writeAgain: (message) => {
+      if (field.current.trim()) return false;
+      field.current = message;
+      setText(message);
+      return true;
+    },
   });
   const reading = useOpenDocument(over);
   const unfinishedNote = useContent(noteLeft);
   const offline = useConnectivity() === 'offline';
   const aboveKeyboard = useKeyboardLift();
   const scroll = useRef<ScrollViewInstance>(null);
-  const [text, setText] = useState(left?.text ?? '');
   const [listing, setListing] = useState(false);
   const intoMessage = (heard: string) => setText((current) => appendWords(current, heard));
   // The field that takes what is heard: the one whose Dictate was pressed.
@@ -110,7 +124,9 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
   const canList = ai.ready && !ai.busy;
 
   const sendField = () => {
-    if (canSend && ai.send(text)) setText('');
+    if (!canSend || !ai.send(text)) return;
+    field.current = '';
+    setText('');
   };
 
   const openSource = ({ id, page }: ReadSource) => {
@@ -119,12 +135,6 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
     if (over?.id === id) goBack(router, '/');
     else router.push({ pathname: page ? '/page/[id]' : '/note/[id]', params: { id } });
   };
-
-  // A message whose reply failed goes back in the field to send again, unless the user has started another.
-  useEffect(() => {
-    // An answer to a question that still waits is still in its own field.
-    if (ai.failed && !question) setText((current) => (current.trim() ? current : ai.failed!));
-  }, [ai.failed]);
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
@@ -208,7 +218,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
 
         {!listing && (
           <>
-            {ai.failed !== null && (
+            {ai.failed && (
               <Notices>
                 <Text {...barText} accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
                   Study AI couldn’t answer. Try again.

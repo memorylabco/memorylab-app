@@ -619,7 +619,7 @@ export type AgentRequest = {
   messages: { role: string; content?: string; toolCallId?: string; toolCalls?: ToolCall[] }[];
 };
 
-/** What the model streams back: tokens of text, or tool calls. Its reply ends once `until` settles. */
+/** What the model streams back: tokens of text, or tool calls. Its reply ends once `until` resolves, or is cut short if it rejects. */
 export type AgentReply = { tokens?: string[]; toolCalls?: ToolCall[]; until?: Promise<void> };
 
 export const network = {
@@ -800,8 +800,8 @@ function streamed({ tokens = [], toolCalls, until }: AgentReply, signal?: AbortS
       signal?.addEventListener('abort', () => controller.error(new DOMException('The operation was aborted.', 'AbortError')));
       try {
         for (const event of events) controller.enqueue(encoder.encode(`data: ${event}\n\n`));
-        await until;
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        const finished = await Promise.resolve(until).then(() => true, () => false);
+        if (finished) controller.enqueue(encoder.encode('data: [DONE]\n\n'));
         controller.close();
       } catch {
         // The stream errors once the request is aborted, and enqueuing then throws.

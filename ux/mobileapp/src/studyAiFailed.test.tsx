@@ -135,7 +135,7 @@ test('a message changed before it is sent again takes the place of the one that 
     api: async () => new Response(null, { status: 404 }),
   });
   await waitFor(async () => {
-    storePull(webDb, user.id, [server.get(id)!], { token: 'save-1' });
+    storePull(webDb, user.id, [server.get(id) as never], { token: 'save-1' });
     expect((await web.threadHistory(id)).map((message) => message.content)).toEqual([
       'Add the word ubiquitous',
       'Heard: Add the word ubiquitous',
@@ -236,6 +236,6 @@ test('an answer sent again after it fails is in the conversation once', async ()
 
   expect(await screen.findByText(/^Heard: .*Biology/)).toBeVisible();
   expect(conversation().getByText('Which deck? Biology')).toBeVisible();
-  expect(conversation().queryByText('Biology')).toBeNull();
+  expect(conversation().getAllByText('Biology')).toHaveLength(1);
   expect(toldByUser()).toHaveLength(2);
 });
