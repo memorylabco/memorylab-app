@@ -57,15 +57,16 @@ const noteLeft = (db: Database, userId: string) => writingLeft(db, userId, newNo
 const threadWithWritingLeft = (db: Database, userId: string) =>
   threadsWithWritingLeft(db, userId).find((id) => getDocument(db, userId, id));
 
-/** Study AI, which answers questions from the user's notes, and drafts notes from what they tell it. Opened over a note, a deck or a page, it reads that too. */
-export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
+/** Study AI, which answers questions from the user's notes, and drafts notes from what they tell it. Opened over a note, a deck or a page, it reads that too. Opened to `ask` something, it asks it in a new conversation. */
+export function StudyAiScreen({ over, ask }: { over: OpenDocument | null; ask?: string }) {
   const colors = useColors();
   const large = useLargeText();
   const router = useRouter();
   const place = messagePlaceOver(over);
   const left = useWritingLeft<MessageWriting>(place);
   const leftIn = useContent(threadWithWritingLeft);
-  const [goOnIn] = useState((over ? undefined : leftIn) ?? left?.threadId);
+  const [goOnIn] = useState(ask ? undefined : ((over ? undefined : leftIn) ?? left?.threadId));
+  const [toAsk, setToAsk] = useState(ask);
   const [text, setText] = useState(left?.text ?? '');
   const field = useRef(text);
   field.current = text;
@@ -128,6 +129,13 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
     field.current = '';
     setText('');
   };
+
+  // Study AI takes a message only once it has loaded.
+  useEffect(() => {
+    if (!toAsk || !ai.ready) return;
+    ai.send(toAsk);
+    setToAsk(undefined);
+  }, [toAsk, ai.ready]);
 
   const openSource = ({ id, page }: ReadSource) => {
     dictation.stop();
@@ -211,7 +219,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
                 />
               )}
             </>
-          ) : (
+          ) : toAsk ? null : (
             <Welcome over={over} disabled={!canSend} onChoose={(example) => canSend && ai.send(example)} />
           )}
         </ScrollView>

@@ -107,6 +107,15 @@ export function SearchIcon({ color, size = 20 }: IconProps) {
   );
 }
 
+export function StudyAiIcon({ color, size = 20 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
+      <Path d="M4 5h16v11H10l-5 4v-4H4z" />
+      <Path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" />
+    </Svg>
+  );
+}
+
 export function MoreIcon({ color, size = 20, vertical }: IconProps & { vertical?: boolean }) {
   const dots = vertical ? [[12, 5], [12, 12], [12, 19]] : [[5, 12], [12, 12], [19, 12]];
   return (

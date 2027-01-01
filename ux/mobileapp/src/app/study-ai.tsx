@@ -4,8 +4,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { StudyAiScreen } from '@/studyAi/StudyAiScreen';
 
 export default function StudyAi() {
-  const params = useLocalSearchParams<{ note?: string; deck?: string; page?: string }>();
+  const params = useLocalSearchParams<{ note?: string; deck?: string; page?: string; ask?: string }>();
   const contentType = (['note', 'deck', 'page'] as const).find((type) => params[type]);
   const over: OpenDocument | null = contentType ? { contentType, id: params[contentType]! } : null;
-  return <StudyAiScreen over={over} />;
+  return <StudyAiScreen over={over} ask={params.ask} />;
 }
