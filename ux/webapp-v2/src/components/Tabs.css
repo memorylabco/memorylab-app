@@ -54,3 +54,24 @@
 .ml-tab-panel {
   outline: none;
 }
+
+.ml-tab-panels {
+  display: grid;
+}
+
+.ml-tab-panels > .ml-tab-panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.ml-tab-panels > .ml-tab-panel:focus-visible {
+  border-radius: var(--radius-10);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+/* It still takes up its height, and nothing can see it or focus what it holds. */
+.ml-tab-panels > .ml-tab-panel[hidden] {
+  display: block;
+  visibility: hidden;
+}

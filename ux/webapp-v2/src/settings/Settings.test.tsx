@@ -19,11 +19,12 @@ type User = ReturnType<typeof userEvent.setup>;
 const combobox = (name: string) => screen.getByRole('combobox', { name });
 const toggle = (name: string) => screen.getByRole('switch', { name });
 
-async function settingsDialog() {
-  const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+const settingsDialog = () => screen.findByRole('dialog', { name: 'Settings' });
+
+async function revisionTab() {
+  await screen.findByRole('tabpanel', { name: 'Revision' });
   // The settings stay disabled until the settings document is read.
   await waitFor(() => expect(toggle('Forgot button')).toBeEnabled());
-  return dialog;
 }
 
 async function choose(user: User, name: string, option: string) {
@@ -70,9 +71,9 @@ describe('the settings document', () => {
   it('shows the settings the phone saved', async () => {
     const app = settingsApp();
     app.settings({ revisionNotesCount: 20, targetRecall: 0.85, longestGapDays: 730, forgotButton: true });
-    app.open('/settings');
+    app.open('/settings?tab=revision');
 
-    await settingsDialog();
+    await revisionTab();
     await waitFor(() => expect(combobox('Notes per session')).toHaveTextContent('20'));
     expect(combobox('Target recall')).toHaveTextContent('85%');
     expect(combobox('Longest gap')).toHaveTextContent('2 years');
@@ -82,9 +83,9 @@ describe('the settings document', () => {
   it('shows a notes-per-session the phone offers but Settings doesn’t', async () => {
     const app = settingsApp();
     app.settings({ revisionNotesCount: 15 });
-    app.open('/settings');
+    app.open('/settings?tab=revision');
 
-    await settingsDialog();
+    await revisionTab();
     await waitFor(() => expect(combobox('Notes per session')).toHaveTextContent('15'));
   });
 
@@ -96,8 +97,8 @@ describe('the settings document', () => {
     const user = userEvent.setup();
     const app = settingsApp();
     app.settings(settings);
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
     await waitFor(() => expect(combobox('Notes per session')).toHaveTextContent(chosen));
 
     await user.click(combobox('Notes per session'));
@@ -108,9 +109,9 @@ describe('the settings document', () => {
 
   it('shows the defaults with no settings document, with the email reminder off and no time to pick', async () => {
     const app = settingsApp();
-    app.open('/settings');
+    app.open('/settings?tab=revision');
 
-    await settingsDialog();
+    await revisionTab();
     await waitFor(() => expect(combobox('Notes per session')).toHaveTextContent('10'));
     expect(combobox('Target recall')).toHaveTextContent('90%');
     expect(combobox('Longest gap')).toHaveTextContent('1 year');
@@ -123,8 +124,8 @@ describe('the settings document', () => {
     const user = userEvent.setup();
     const app = settingsApp();
     app.settings({ hardIntervalMultiplier: 0.7 });
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
 
     await choose(user, 'Notes per session', '20');
     await choose(user, 'Target recall', '80%');
@@ -146,8 +147,8 @@ describe('the settings document', () => {
   it('with no settings document, creates the one with the id the phone gives it, and no other', async () => {
     const user = userEvent.setup();
     const app = settingsApp();
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
 
     await choose(user, 'Target recall', '95%');
     await user.click(toggle('Forgot button'));
@@ -162,8 +163,8 @@ describe('the settings document', () => {
     const app = settingsApp();
     const older = { id: 'v1-random-id', userId: app.userId, contentType: 'settings', createdAt: 1, updatedAt: 1, _deleted: false, revisionNotesCount: 30 };
     storePull(app.db, app.userId, [older], { token: 't1' });
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
     await waitFor(() => expect(combobox('Notes per session')).toHaveTextContent('30'));
 
     await choose(user, 'Notes per session', '10');
@@ -184,8 +185,8 @@ describe('a change applies to Revise', () => {
 
     const app = settingsApp();
     const id = app.note({ reviewData: reviewedEvery(6) });
-    const opened = app.open('/settings');
-    await settingsDialog();
+    const opened = app.open('/settings?tab=revision');
+    await revisionTab();
     await choose(user, 'Target recall', '80%');
 
     expect(await easyGap(app, opened, user, id)).toBeGreaterThan(atNinety);
@@ -201,8 +202,8 @@ describe('a change applies to Revise', () => {
 
     const app = settingsApp();
     const id = app.note({ reviewData: reviewedEvery(300) });
-    const opened = app.open('/settings');
-    await settingsDialog();
+    const opened = app.open('/settings?tab=revision');
+    await revisionTab();
     await choose(user, 'Longest gap', 'No limit');
 
     expect(await easyGap(app, opened, user, id)).toBeGreaterThan(365);
@@ -212,8 +213,8 @@ describe('a change applies to Revise', () => {
     const user = userEvent.setup();
     const app = settingsApp();
     const ids = Array.from({ length: 25 }, (_, n) => app.note({ title: `Note ${n}` }));
-    const opened = app.open('/settings');
-    await settingsDialog();
+    const opened = app.open('/settings?tab=revision');
+    await revisionTab();
     await choose(user, 'Notes per session', '20');
 
     await act(() => opened.router.navigate(`/revision/session?notes=${ids.join(',')}`));
@@ -227,8 +228,8 @@ describe('a change applies to Revise', () => {
     const deck = app.deck('Spanish verbs');
     for (let n = 0; n < 35; n++) app.note({ title: `Verb ${n}`, topicId: deck });
     app.note({ title: 'In no deck' });
-    const opened = app.open('/settings');
-    await settingsDialog();
+    const opened = app.open('/settings?tab=revision');
+    await revisionTab();
 
     await choose(user, 'Notes per session', 'All due');
 
@@ -251,8 +252,8 @@ describe('the email reminder', () => {
     vi.useFakeTimers({ now: summer, toFake: ['Date'] });
     const user = userEvent.setup();
     const app = settingsApp();
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
 
     await user.click(toggle('Email me when notes are due'));
 
@@ -270,8 +271,8 @@ describe('the email reminder', () => {
     const user = userEvent.setup();
     const app = settingsApp();
     app.settings({ reminderEnabled: true, reminderTime: '08:00', timezone: 'Australia/Sydney', reminderUtcTime: '22:00:00' });
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
 
     await choose(user, 'Send it at', '6:00 pm');
 
@@ -287,8 +288,8 @@ describe('the email reminder', () => {
     vi.useFakeTimers({ now: summer, toFake: ['Date'] });
     const app = settingsApp();
     app.settings({ reminderEnabled: true, reminderTime: '08:00', timezone: 'Europe/London', reminderUtcTime: '08:00:00' });
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
 
     await waitFor(() => expect(combobox('Send it at')).toHaveTextContent('7:00 pm'));
   });
@@ -300,8 +301,8 @@ describe('the email reminder', () => {
     vi.useFakeTimers({ now, toFake: ['Date'] });
     const app = settingsApp();
     app.settings({ reminderEnabled: true, reminderTime: '08:00', timezone: 'Australia/Sydney', reminderUtcTime: savedUtcTime });
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
 
     await waitFor(() => expect(combobox('Send it at')).toHaveTextContent('8:00 am'));
   });
@@ -311,8 +312,8 @@ describe('the email reminder', () => {
     const app = settingsApp();
     // 8:00 am in London's summer, an hour ahead of UTC.
     app.settings({ reminderEnabled: true, reminderTime: '08:00', timezone: 'Europe/London', reminderUtcTime: '07:00:00' });
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
 
     await waitFor(() => expect(combobox('Send it at')).toHaveTextContent('7:00 pm'));
   });
@@ -327,8 +328,8 @@ describe('the email reminder', () => {
       vi.useFakeTimers({ now, toFake: ['Date'] });
       const app = settingsApp();
       app.settings({ reminderEnabled: true, reminderTime, timezone, reminderUtcTime });
-      app.open('/settings');
-      await settingsDialog();
+      app.open('/settings?tab=revision');
+      await revisionTab();
 
       await waitFor(() => expect(combobox('Send it at')).toHaveTextContent(shown));
     },
@@ -344,8 +345,8 @@ describe('the email reminder', () => {
     vi.useFakeTimers({ now: winter, toFake: ['Date'] });
     const app = settingsApp();
     app.settings({ reminderEnabled: true, reminderUtcTime: '21:00:00', ...fields });
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
 
     await waitFor(() => expect(combobox('Send it at')).toHaveTextContent('7:00 am'));
   });
@@ -362,8 +363,8 @@ describe('the email reminder', () => {
       const user = userEvent.setup();
       const app = settingsApp();
       app.settings({ reminderEnabled: true, reminderTime: '08:30', timezone: 'Asia/Kolkata', reminderUtcTime: '03:00:00' });
-      app.open('/settings');
-      await settingsDialog();
+      app.open('/settings?tab=revision');
+      await revisionTab();
       await waitFor(() => expect(combobox('Send it at')).toHaveTextContent('8:30 am'));
 
       await user.click(combobox('Send it at'));
@@ -380,8 +381,8 @@ describe('the email reminder', () => {
       vi.useFakeTimers({ now: summer, toFake: ['Date'] });
       const app = settingsApp();
       app.settings({ reminderEnabled: true, reminderTime: '08:00', timezone: 'Asia/Kolkata', reminderUtcTime: '02:30:00' });
-      app.open('/settings');
-      await settingsDialog();
+      app.open('/settings?tab=revision');
+      await revisionTab();
 
       await waitFor(() => expect(combobox('Send it at')).toHaveTextContent('7:30 am'));
     });
@@ -391,8 +392,8 @@ describe('the email reminder', () => {
     const user = userEvent.setup();
     const app = settingsApp();
     app.settings({ reminderEnabled: true, reminderTime: '18:00', timezone: 'Australia/Sydney', reminderUtcTime: '07:00:00' });
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
     await waitFor(() => expect(toggle('Email me when notes are due')).toHaveAttribute('aria-checked', 'true'));
 
     await user.click(toggle('Email me when notes are due'));
@@ -407,8 +408,8 @@ describe('each setting', () => {
   it('is described to assistive technology by the text under its name', async () => {
     const app = settingsApp();
     app.settings({ reminderEnabled: true });
-    app.open('/settings');
-    await settingsDialog();
+    app.open('/settings?tab=revision');
+    await revisionTab();
 
     await waitFor(() => expect(combobox('Send it at')).toHaveAccessibleDescription('In your time zone, taken from this device.'));
     expect(combobox('Notes per session')).toHaveAccessibleDescription('The rest wait for your next session.');
@@ -421,8 +422,7 @@ describe('AI for new notes', () => {
   const settingsId = (app: App) => `settings-${app.userId}`;
 
   async function modeGroup() {
-    await settingsDialog();
-    const group = screen.getByRole('radiogroup', { name: 'AI for new notes' });
+    const group = await screen.findByRole('radiogroup', { name: 'AI for new notes' });
     await waitFor(() => expect(within(group).getByRole('radio', { name: 'Copilot' })).not.toHaveAttribute('aria-disabled', 'true'));
     return group;
   }
@@ -430,7 +430,7 @@ describe('AI for new notes', () => {
   it('shows Copilot for an account whose settings hold no mode', async () => {
     const app = settingsApp();
     app.settings({ revisionNotesCount: 20 });
-    app.open('/settings');
+    app.open('/settings?tab=ai');
 
     const group = await modeGroup();
 
@@ -441,7 +441,7 @@ describe('AI for new notes', () => {
   it('shows the mode the phone saved, saying what each one does', async () => {
     const app = settingsApp();
     app.settings({ aiMode: 'autopilot' });
-    app.open('/settings');
+    app.open('/settings?tab=ai');
 
     const group = await modeGroup();
 
@@ -460,7 +460,7 @@ describe('AI for new notes', () => {
     app.settings({ revisionNotesCount: 20 });
     const noteId = app.note({ title: 'Filed by hand', tags: ['biology'] });
     const note = app.stored(noteId);
-    app.open('/settings');
+    app.open('/settings?tab=ai');
     const group = await modeGroup();
 
     await user.click(within(group).getByRole('radio', { name: 'Autopilot' }));
@@ -477,7 +477,7 @@ describe('AI for new notes', () => {
   it('shows a mode chosen on another device once a sync brings it', async () => {
     const app = settingsApp();
     app.settings({ aiMode: 'copilot' });
-    app.open('/settings');
+    app.open('/settings?tab=ai');
     const group = await modeGroup();
     const synced = { ...app.stored(settingsId(app))!, aiMode: 'autopilot', updatedAt: Date.now() + 1000 };
 

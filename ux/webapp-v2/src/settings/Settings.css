@@ -5,6 +5,10 @@
   padding-bottom: var(--space-4);
 }
 
+.settings-tab {
+  padding-top: var(--space-8);
+}
+
 .settings a.ml-button {
   text-decoration: none;
 }

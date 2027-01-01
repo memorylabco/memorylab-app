@@ -11,6 +11,7 @@ import { RadioGroup } from '../components/RadioGroup';
 import { ProfileIcon } from '../components/icons';
 import { Select } from '../components/Select';
 import { Switch } from '../components/Switch';
+import { Tabs } from '../components/Tabs';
 import { useToast } from '../components/Toast';
 import { useOpenedOverScreen, useSettingsOpen } from '../frame/screenLocation';
 import { useSettingsTitle } from '../frame/screenTitle';
@@ -26,6 +27,7 @@ import {
   sessionLimitChoices,
   targetRecallChoices,
 } from './choices';
+import { useSettingsTab } from './settingsTab';
 import './Settings.css';
 
 const aiModes = [
@@ -82,133 +84,157 @@ function Settings({ onClose }: { onClose: () => void }) {
   const settings = revisionSettings(doc);
   const reminder = reminderOf(doc);
   const ready = read && !!userId;
+  const [tab, chooseTab] = useSettingsTab();
 
   const failed = () => toast.show({ title: 'Couldn’t save that setting. Try again.' });
   const change = (changes: Record<string, unknown>) => storage.write('changeSettings', userId, changes).catch(failed);
   const changeAiMode = (mode: AiMode) => storage.write('changeAiMode', userId, mode).catch(failed);
 
+  const unread = error && !read && (
+    <p role="alert" className="settings-error">
+      Couldn’t read your settings.
+    </p>
+  );
+
+  const revision = (
+    <div className="settings-tab settings-section">
+      {unread}
+      <Row label="Notes per session" description="The rest wait for your next session.">
+        {(describedBy) => (
+          <Select
+            describedBy={describedBy}
+            label="Notes per session"
+            hideLabel
+            disabled={!ready}
+            items={sessionLimitChoices(settings.sessionLimit)}
+            value={String(settings.sessionLimit)}
+            onValueChange={(value) => change({ revisionNotesCount: Number(value) })}
+          />
+        )}
+      </Row>
+      <Row label="Target recall" description="Higher means more reviews and fewer forgotten notes.">
+        {(describedBy) => (
+          <Select
+            describedBy={describedBy}
+            label="Target recall"
+            hideLabel
+            disabled={!ready}
+            items={targetRecallChoices}
+            value={String(settings.targetRecall)}
+            onValueChange={(value) => change({ targetRecall: Number(value) })}
+          />
+        )}
+      </Row>
+      <Row label="Longest gap" description="The most time between two reviews of a note.">
+        {(describedBy) => (
+          <Select
+            describedBy={describedBy}
+            label="Longest gap"
+            hideLabel
+            disabled={!ready}
+            items={longestGapChoices}
+            value={String(settings.longestGapDays)}
+            onValueChange={(value) => change({ longestGapDays: Number(value) })}
+          />
+        )}
+      </Row>
+      <Switch
+        label="Forgot button"
+        description="Adds a third button for notes you couldn’t recall. They come back tomorrow."
+        disabled={!ready}
+        checked={settings.forgotButton}
+        onCheckedChange={(on) => change({ forgotButton: on })}
+      />
+      <Switch
+        label="Email me when notes are due"
+        description="One email a day at most."
+        disabled={!ready}
+        checked={reminder.on}
+        onCheckedChange={(on) => change(on ? { reminderEnabled: true, ...reminderAt(reminder.time) } : { reminderEnabled: false })}
+      />
+      {reminder.on && (
+        <Row label="Send it at" description="In your time zone, taken from this device.">
+          {(describedBy) => (
+            <Select
+              describedBy={describedBy}
+              label="Send it at"
+              hideLabel
+              disabled={!ready}
+              items={reminderTimeChoices(reminder.time)}
+              value={reminder.time}
+              onValueChange={(time) => change(reminderAt(time))}
+            />
+          )}
+        </Row>
+      )}
+    </div>
+  );
+
+  const ai = (
+    <div className="settings-tab settings-section">
+      {unread}
+      <RadioGroup
+        label="AI for new notes"
+        options={aiModes}
+        value={aiModeOf(doc)}
+        disabled={!ready}
+        onValueChange={changeAiMode}
+      />
+      <p className="settings-note settings-paragraph">Only notes you make from now on follow this. Notes you already have stay as they are.</p>
+    </div>
+  );
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title="Settings" size="lg">
-      <div className="settings">
-        <div className="settings-who">
-          <span className="settings-avatar" aria-hidden="true">
-            <ProfileIcon />
-          </span>
-          <span className="settings-name">{user?.email ?? 'Signed in'}</span>
-          <SignOutButton />
-        </div>
-
-        <Section title="Appearance">
-          <div className="settings-row">
-            <span className="settings-label">Theme</span>
-            <ThemeToggle />
-          </div>
-        </Section>
-
-        <Section title="Revision">
-          {error && !read && (
-            <p role="alert" className="settings-error">
-              Couldn’t read your settings.
-            </p>
-          )}
-          <Row label="Notes per session" description="The rest wait for your next session.">
-            {(describedBy) => (
-              <Select
-                describedBy={describedBy}
-                label="Notes per session"
-                hideLabel
-                disabled={!ready}
-                items={sessionLimitChoices(settings.sessionLimit)}
-                value={String(settings.sessionLimit)}
-                onValueChange={(value) => change({ revisionNotesCount: Number(value) })}
-              />
-            )}
-          </Row>
-          <Row label="Target recall" description="Higher means more reviews and fewer forgotten notes.">
-            {(describedBy) => (
-              <Select
-                describedBy={describedBy}
-                label="Target recall"
-                hideLabel
-                disabled={!ready}
-                items={targetRecallChoices}
-                value={String(settings.targetRecall)}
-                onValueChange={(value) => change({ targetRecall: Number(value) })}
-              />
-            )}
-          </Row>
-          <Row label="Longest gap" description="The most time between two reviews of a note.">
-            {(describedBy) => (
-              <Select
-                describedBy={describedBy}
-                label="Longest gap"
-                hideLabel
-                disabled={!ready}
-                items={longestGapChoices}
-                value={String(settings.longestGapDays)}
-                onValueChange={(value) => change({ longestGapDays: Number(value) })}
-              />
-            )}
-          </Row>
-          <Switch
-            label="Forgot button"
-            description="Adds a third button for notes you couldn’t recall. They come back tomorrow."
-            disabled={!ready}
-            checked={settings.forgotButton}
-            onCheckedChange={(on) => change({ forgotButton: on })}
-          />
-          <Switch
-            label="Email me when notes are due"
-            description="One email a day at most."
-            disabled={!ready}
-            checked={reminder.on}
-            onCheckedChange={(on) => change(on ? { reminderEnabled: true, ...reminderAt(reminder.time) } : { reminderEnabled: false })}
-          />
-          {reminder.on && (
-            <Row label="Send it at" description="In your time zone, taken from this device.">
-              {(describedBy) => (
-                <Select
-                  describedBy={describedBy}
-                  label="Send it at"
-                  hideLabel
-                  disabled={!ready}
-                  items={reminderTimeChoices(reminder.time)}
-                  value={reminder.time}
-                  onValueChange={(time) => change(reminderAt(time))}
-                />
-              )}
-            </Row>
-          )}
-        </Section>
-
-        <Section title="AI">
-          <RadioGroup
-            label="AI for new notes"
-            options={aiModes}
-            value={aiModeOf(doc)}
-            disabled={!ready}
-            onValueChange={changeAiMode}
-          />
-          <p className="settings-note settings-paragraph">Only notes you make from now on follow this. Notes you already have stay as they are.</p>
-        </Section>
-
-        <Section title="Capture anywhere">
-          <Row label="Chrome extension" description="Save a note from any web page.">
-            {(describedBy) => (
-              <Button render={<a href={extensionUrl} target="_blank" rel="noreferrer" />} nativeButton={false} aria-describedby={describedBy}>
-                Get the extension
-              </Button>
-            )}
-          </Row>
-        </Section>
-
-        <Section title="Account">
-          <Row label="Delete account" description="Deletes your notes, decks and pages on every device. This can’t be undone.">
-            {(describedBy) => <DeleteAccount describedBy={describedBy} />}
-          </Row>
-        </Section>
-      </div>
+      <Tabs
+        label="Settings"
+        value={tab}
+        onValueChange={chooseTab}
+        sameHeight
+        tabs={[
+          { value: 'profile', label: 'Profile', panel: <ProfileSettings email={user?.email} /> },
+          { value: 'revision', label: 'Revision', panel: revision },
+          { value: 'ai', label: 'AI', panel: ai },
+        ]}
+      />
     </Dialog>
+  );
+}
+
+function ProfileSettings({ email }: { email?: string | null }) {
+  return (
+    <div className="settings-tab settings">
+      <div className="settings-who">
+        <span className="settings-avatar" aria-hidden="true">
+          <ProfileIcon />
+        </span>
+        <span className="settings-name">{email ?? 'Signed in'}</span>
+        <SignOutButton />
+      </div>
+
+      <Section title="Appearance">
+        <div className="settings-row">
+          <span className="settings-label">Theme</span>
+          <ThemeToggle />
+        </div>
+      </Section>
+
+      <Section title="Capture anywhere">
+        <Row label="Chrome extension" description="Save a note from any web page.">
+          {(describedBy) => (
+            <Button render={<a href={extensionUrl} target="_blank" rel="noreferrer" />} nativeButton={false} aria-describedby={describedBy}>
+              Get the extension
+            </Button>
+          )}
+        </Row>
+      </Section>
+
+      <Section title="Account">
+        <Row label="Delete account" description="Deletes your notes, decks and pages on every device. This can’t be undone.">
+          {(describedBy) => <DeleteAccount describedBy={describedBy} />}
+        </Row>
+      </Section>
+    </div>
   );
 }
 
