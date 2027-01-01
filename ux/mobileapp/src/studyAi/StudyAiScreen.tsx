@@ -10,11 +10,11 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type Scro
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { appendWords } from '@/capture/draft';
-import { DictateButton, DictationBar, PillButton } from '@/capture/parts';
+import { DictateButton, DictationBar, onAccent, PillButton } from '@/capture/parts';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { useDictation } from '@/capture/useDictation';
 import { goBack } from '@/components/goBack';
-import { CheckIcon, ChevronDownIcon, CloseIcon } from '@/components/icons';
+import { CheckIcon, ChevronDownIcon, CloseIcon, StopIcon } from '@/components/icons';
 import { useKeyboardLift } from '@/components/keyboardLift';
 import { barText, useLargeText } from '@/components/largeText';
 import { Notices } from '@/components/Notices';
@@ -250,7 +250,22 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
                     }}
                   />
                 )}
-                <PillButton {...barText} label="Send" disabled={!canSend || !text.trim()} onPress={sendField} style={styles.send} />
+                {/* Each has its own key, or a finger put down on one and lifted once it is the other would press that. */}
+                {ai.sending ? (
+                  <PillButton
+                    key="stop"
+                    {...barText}
+                    label="Stop"
+                    accessibilityLabel="Stop answering"
+                    disabled={!ai.sending.canStop}
+                    onPress={ai.stopAnswer}
+                    style={styles.send}
+                  >
+                    <StopIcon color={onAccent} />
+                  </PillButton>
+                ) : (
+                  <PillButton key="send" {...barText} label="Send" disabled={!canSend || !text.trim()} onPress={sendField} style={styles.send} />
+                )}
               </View>
             </View>
           </>
@@ -354,12 +369,18 @@ function Conversation({ ai, beforeEdit, onOpenSource }: { ai: StudyAi; beforeEdi
     <View accessibilityLabel="Conversation" style={styles.conversation}>
       {turnsOf(ai.history).map((turn) => {
         const index = turn.last;
+        const kept = ai.kept
+          .filter((entry) => entry.after === index + 1)
+          .map(({ text }, i) => <Said key={`${index}-${i}`} message={{ role: 'assistant', content: text }} writing />);
         if ('results' in turn) {
           const batch = turn.results.find((result) => result.batch)?.batch;
-          return <ReviewedChanges key={index} results={turn.results} undo={ai.undoState(batch)} onUndo={() => void (batch && ai.undo(batch))} />;
+          return [
+            <ReviewedChanges key={index} results={turn.results} undo={ai.undoState(batch)} onUndo={() => void (batch && ai.undo(batch))} />,
+            kept,
+          ];
         }
         const { message } = turn;
-        if (message.role !== 'assistant') return <Said key={index} message={message} />;
+        if (message.role !== 'assistant') return [<Said key={index} message={message} />, kept];
         const { drafts } = message;
         return (
           <View key={index} style={styles.answer}>
