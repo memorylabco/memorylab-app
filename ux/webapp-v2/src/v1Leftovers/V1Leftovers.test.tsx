@@ -10,7 +10,7 @@ import { finishFirstSync } from '../sync/syncStatus';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { closeApps, findApp, openApp, queryApp } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
-import { databaseNames, inIndexedDB, v1Browser, v1GuestSession, v1SignInOverGuest, writeInOpenV1 } from '../test/v1Browser';
+import { databaseNames, inIndexedDB, v1Browser, v1GuestSession, v1SignInOverGuest, openV1, writeInOpenV1 } from '../test/v1Browser';
 
 const offerHeading = 'Notes from the old Memory Lab';
 
@@ -368,6 +368,54 @@ describe('a browser v1 kept another person’s notes in', () => {
     await user.click(screen.getByRole('button', { name: 'Add 1 note' }));
     await findApp();
     expect(getDocument(v2.db, v2.bob, 'bobs')).toMatchObject({ title: 'Bob’s, never sent' });
+    await waitFor(async () => expect(await databaseNames()).toEqual([]));
+  });
+
+  test.each<[string, (v1: IDBDatabase, write: () => Promise<void>) => void]>([
+    ['before its tab closes', (v1, write) => void setTimeout(() => void write().then(() => v1.close()), 300)],
+    ['as its tab gives the database up', (v1, write) => (v1.onversionchange = () => (void write(), v1.close()))],
+  ])('keeps one v1 writes after the last of the others’ has gone, %s', async (_, writes) => {
+    const v2 = sharedBrowser();
+    const v1 = await v1Browser();
+    await v1.insert({ id: 'mine', userId: v2.ada, contentType: 'note', title: 'Written offline', content: '' });
+    await v1.close();
+    openApp('/', v2.firebase, v2.storage);
+    await screen.findByRole('heading', { name: offerHeading });
+    const held = await openV1();
+    let written!: () => void;
+    const done = new Promise<void>((resolve) => (written = resolve));
+    writes(held, () => writeInOpenV1(bobsNote(v2.bob), held).then(written));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Don’t add them' }));
+    await findApp();
+    await done;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    v2.bobSignsIn();
+    await screen.findByRole('heading', { name: offerHeading });
+    expect(titles()).toEqual(['Bob’s, never sent']);
+  });
+
+  test.each([['Add 1 note'], ['Don’t add them']])('offers a guest’s note to nobody after “%s”, though it couldn’t be deleted then', async (answer) => {
+    const v2 = sharedBrowser();
+    const v1 = await v1Browser();
+    v1GuestSession('guest-1');
+    await v1.insert({ id: 'hola', userId: 'guest-1', contentType: 'note', title: 'Hola', content: '' });
+    await v1.close();
+    openApp('/', v2.firebase, v2.storage);
+    await screen.findByRole('heading', { name: offerHeading });
+    const failing = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      throw new DOMException('The disk is failing', 'UnknownError');
+    });
+    await userEvent.click(screen.getByRole('button', { name: answer }));
+    await findApp();
+    failing.mockRestore();
+    expect(await inIndexedDB()).toContain('Hola');
+
+    v2.bobSignsIn();
+
+    await findApp();
+    expect(getDocument(v2.db, v2.bob, 'hola')).toBeUndefined();
     await waitFor(async () => expect(await databaseNames()).toEqual([]));
   });
 

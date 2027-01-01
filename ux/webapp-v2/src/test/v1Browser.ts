@@ -190,10 +190,13 @@ export async function inIndexedDB(): Promise<string> {
   return JSON.stringify(all);
 }
 
-/** Writes a document as a tab with v1 still open does, now. */
-export async function writeInOpenV1(doc: V1Document) {
-  const db = await settled(indexedDB.open('rxdb-dexie-memorylab--0--content'));
+/** v1's notes, held open as a tab with v1 open holds them. */
+export const openV1 = () => settled(indexedDB.open('rxdb-dexie-memorylab--0--content'));
+
+/** Writes a document as a tab with v1 open does, now. */
+export async function writeInOpenV1(doc: V1Document, held?: IDBDatabase) {
+  const db = held ?? (await openV1());
   const now = Date.now() + 1;
   await settled(db.transaction('docs', 'readwrite').objectStore('docs').put({ createdAt: now, updatedAt: now, _deleted: '0', ...doc }));
-  db.close();
+  if (!held) db.close();
 }
