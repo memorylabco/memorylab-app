@@ -4,6 +4,7 @@ import { Fragment } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 
+import { ClickedCaret } from '../editor/clickedCaret';
 import { PastedText } from '../editor/pastedText';
 import { pastedTable, tablesStayBlocks } from '../editor/sourceText';
 import { cellAt, Table } from '../editor/table';
@@ -89,4 +90,4 @@ const CodeInCellsAsText = Extension.create({
 });
 
 /** What the page editor shows and edits. `withTablesAsCode` writes its document in the stored schema. */
-export const pageExtensions = [StarterKit.configure({ codeBlock: false }), CodeBlockOrTable, Table, CodeInCellsAsText, PastedText, TypedMarkdown];
+export const pageExtensions = [StarterKit.configure({ codeBlock: false }), CodeBlockOrTable, Table, CodeInCellsAsText, PastedText, TypedMarkdown, ClickedCaret];

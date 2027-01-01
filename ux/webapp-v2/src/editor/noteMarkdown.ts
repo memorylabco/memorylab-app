@@ -17,6 +17,7 @@ import Paragraph from '@tiptap/extension-paragraph';
 import Strike from '@tiptap/extension-strike';
 import StarterKit from '@tiptap/starter-kit';
 
+import { ClickedCaret } from './clickedCaret';
 import { NoteLink, NoteLinkBracket } from './noteLink';
 import { PastedText } from './pastedText';
 import { Table } from './table';
@@ -178,6 +179,7 @@ export const noteExtensions = ({
   NoteLinkBracket,
   PastedText,
   TypedMarkdown,
+  ClickedCaret,
   ...editing,
 ];
 
