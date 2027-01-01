@@ -1010,13 +1010,16 @@ test.describe('a release that takes away the files of the one before', () => {
     site.lose(/\/(?:QuizCard|StudyAiPanel)-/);
 
     await page.getByRole('button', { name: 'Quiz me' }).click();
-    await expect(page.getByText('The quiz couldn’t load. Check your connection and try again.')).toBeVisible({ timeout: 15_000 });
+    const notLoaded = page.getByText('The quiz couldn’t load. Check your connection and try again.');
+    await expect(notLoaded).toBeVisible({ timeout: 15_000 });
     await expect(crashed(page)).toHaveCount(0);
     await expect(updated(page)).toHaveCount(0);
 
     site.lose();
     await page.getByRole('button', { name: 'Quiz me' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('dialog', { name: 'Nothing to quiz on' })).toBeVisible({ timeout: 15_000 });
+    // Sooner than a message goes by itself.
+    await expect(notLoaded).toHaveCount(0, { timeout: 2_000 });
   });
 
   for (const [name, file] of [
