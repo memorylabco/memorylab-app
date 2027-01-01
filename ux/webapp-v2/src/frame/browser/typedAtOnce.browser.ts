@@ -108,7 +108,11 @@ const shortcut = async (tab: AppTab, key: string) => {
   await tab.page.keyboard.press(`${title?.includes('⌘') ? 'Meta' : 'Control'}+${key}`);
 };
 
-const selectNote = (tab: AppTab) => tab.page.getByRole('checkbox', { name: 'Select Mitochondria' }).check();
+const selectNote = async (tab: AppTab) => {
+  await tab.page.getByRole('checkbox', { name: 'Select Mitochondria' }).check();
+  // A press from the page does nothing on a button still disabled, where a click of Playwright's would wait.
+  for (const name of ['Move to deck', 'Add tag']) await expect(button(tab, name)).toBeEnabled();
+};
 
 async function holdStudyAi(context: BrowserContext) {
   let load!: () => void;

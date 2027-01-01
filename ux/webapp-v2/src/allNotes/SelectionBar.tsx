@@ -7,16 +7,22 @@ import { Popover } from '../components/Popover';
 import { useToast } from '../components/Toast';
 import { plural } from '../home/homeData';
 import { DeckChoices, deckChoices, TagChoices, type DeckChoice } from '../notes/details/choices';
-import { useQuery, useStorage } from '../storage/StorageProvider';
+import type { CallResult, ReadName } from '../storage/calls';
+import { useStorage } from '../storage/StorageProvider';
 
 export type Action = 'tag' | 'move' | 'archive' | 'delete';
 
 export type Run = (action: Action, write: () => Promise<string[]>, done: (changed: string[]) => void) => Promise<void>;
 
+type Read<N extends ReadName> = CallResult<N> | undefined;
+
 type Props = {
   userId: string;
   /** The selected notes still listed. */
   ids: string[];
+  decks: Read<'decks'>;
+  topics: Read<'topics'>;
+  knownTags: Read<'tags'>;
   /** False while the list may not be what the notes hold, so no action can start. */
   ready: boolean;
   busy: boolean;
@@ -57,12 +63,9 @@ export function useActions(onDone: () => void) {
   return { busy, failed, run };
 }
 
-export function SelectionBar({ userId, ids, ready, busy, run: runAction, onClear }: Props) {
+export function SelectionBar({ userId, ids, decks, topics, knownTags, ready, busy, run: runAction, onClear }: Props) {
   const storage = useStorage();
   const toast = useToast();
-  const { data: decks } = useQuery('decks', userId);
-  const { data: topics } = useQuery('topics', userId);
-  const { data: knownTags } = useQuery('tags', userId);
   const [open, setOpen] = useState<'tag' | 'move' | 'delete' | null>(null);
   const disabled = busy || !ready;
   // The list can stop being what the notes hold while a picker or Delete is open.

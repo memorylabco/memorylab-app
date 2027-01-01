@@ -41,6 +41,10 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
   const list = useQuery('notesList', userId);
   const typed = text.trim();
   const matching = useQuery('noteIdsMatching', userId, typed);
+  // Read before any note is selected, so the actions on a selection are ready as soon as they show.
+  const { data: decks } = useQuery('decks', userId);
+  const { data: topics } = useQuery('topics', userId);
+  const { data: knownTags } = useQuery('tags', userId);
   const matchingIds = useMemo(
     () => (typed && matching.data?.query ? new Set(matching.data.ids) : undefined),
     [typed, matching.data],
@@ -115,6 +119,9 @@ function NotesOf({ deckSuggestion, suggestionHint, headerActions }: Props) {
                   <SelectionBar
                     userId={userId}
                     ids={selected}
+                    decks={decks}
+                    topics={topics}
+                    knownTags={knownTags}
                     ready={filtered}
                     busy={actions.busy}
                     run={actions.run}
