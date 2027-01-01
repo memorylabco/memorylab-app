@@ -1,6 +1,9 @@
+import { typedLink, type LinkQuery } from '@memorylab/core';
+import type { Placement, Shape } from '@memorylab/core/rewrite';
 import type { Editor } from '@tiptap/core';
 import type {} from '@tiptap/extension-code-block';
 import type {} from '@tiptap/markdown';
+import type { Node } from '@tiptap/pm/model';
 import {
   BoldBridge,
   BridgeExtension,
@@ -90,34 +93,140 @@ export const openNoteLink = 'open-note-link';
 
 export type TappedNoteLink = { noteId: string; title: string };
 
-type NoteLinkMessage = { type: 'insert-note-link'; payload: { noteId: string; title: string } };
+type NoteLinkMessage =
+  | { type: 'insert-note-link'; payload: { noteId: string; title: string } }
+  | { type: 'link-typed-text'; payload: { noteId: string; title: string } }
+  | { type: 'start-note-link' };
 
-export type NoteLinkEditorInstance = { insertNoteLink: (noteId: string, title: string) => void };
+export type NoteLinkEditorInstance = {
+  /** Adds a link to another note at the end of the note. */
+  insertNoteLink: (noteId: string, title: string) => void;
+  /** Puts a link in place of the `[[` being typed and the text after it. */
+  linkTypedText: (noteId: string, title: string) => void;
+  /** Types `[[` before the selected text, or after text that can't be searched for, changing none of it. */
+  startNoteLink: () => void;
+};
 
-/** Adds a link to another note at the end of the note, in the form the web's NoteLink reads. */
-export const NoteLinkBridge = new BridgeExtension<object, NoteLinkEditorInstance, NoteLinkMessage>({
+/** The `[[` being typed, with how far down the page its line ends. */
+export type NoteLinkEditorState = { typedLink: (LinkQuery & { bottom: number }) | null };
+
+// A ] would end the link's text early when the note is next read.
+const linkName = (title: string) => (title.includes(']') ? title.replace(/\[/g, '(').replace(/\]/g, ')') : title);
+
+/** A link in the form the web's NoteLink reads. */
+const linkTo = ({ noteId, title }: { noteId: string; title: string }) => [
+  { type: 'text', text: '[[', marks: [{ type: 'noteLinkBracket', attrs: { side: 'open' } }] },
+  { type: 'text', text: linkName(title), marks: [{ type: 'noteLink', attrs: { noteId } }] },
+  { type: 'text', text: ']]', marks: [{ type: 'noteLinkBracket', attrs: { side: 'close' } }] },
+];
+
+function addLinkAtEnd(editor: Editor, link: ReturnType<typeof linkTo>) {
+  const { doc } = editor.state;
+  const last = doc.lastChild;
+  if (last?.type.name === 'paragraph') {
+    const spaced = last.textContent && !/\s$/.test(last.textContent) ? [{ type: 'text', text: ' ' }, ...link] : link;
+    editor.commands.insertContentAt(doc.content.size - 1, spaced);
+  } else {
+    editor.commands.insertContentAt(doc.content.size, { type: 'paragraph', content: link });
+  }
+}
+
+const linkMarks = new Set(['link', 'noteLink', 'noteLinkBracket']);
+const inLink = (node: Node | null) => !!node?.marks.some(({ type }) => linkMarks.has(type.name));
+const opensLink = (node: Node | null) => !!node?.marks.some(({ type, attrs }) => type.name === 'noteLinkBracket' && attrs.side === 'open');
+
+/** The position, or the end of the link it is inside. */
+function outsideLink(doc: Node, pos: number): number {
+  let $pos = doc.resolve(pos);
+  // Between two links side by side, the one after opens and the one before doesn't.
+  const inside = () => inLink($pos.nodeBefore) && inLink($pos.nodeAfter) && (opensLink($pos.nodeBefore) || !opensLink($pos.nodeAfter));
+  while (inside()) $pos = doc.resolve($pos.pos + $pos.nodeAfter!.nodeSize);
+  return $pos.pos;
+}
+
+/** Types `[[` at a position, with the cursor then at `caret`, or changes nothing where that would start no link. */
+const typeBrackets = (editor: Editor, at: number, caret: number) =>
+  editor
+    .chain()
+    .command(({ tr, state }) => !!tr.insert(at, state.schema.text('[[')))
+    .setTextSelection(caret + 2)
+    .command(({ tr }) => {
+      const starts = typedLink(tr.selection)?.from === at;
+      if (!starts) tr.setMeta('preventDispatch', true);
+      return starts;
+    })
+    .run();
+
+function startLink(editor: Editor) {
+  editor.commands.focus();
+  const { doc, selection } = editor.state;
+  const { from, to, $from, $to } = selection;
+  if (!$from.parent.isTextblock || !$to.parent.isTextblock || typedLink(selection)) return;
+  // Selected text the picker can't search for, such as a link, stays as it is, and the new link goes after it.
+  const end = outsideLink(doc, to);
+  if (from === to || !typeBrackets(editor, from, to)) typeBrackets(editor, end, end);
+}
+
+export const NoteLinkBridge = new BridgeExtension<NoteLinkEditorState, NoteLinkEditorInstance, NoteLinkMessage>({
   forceName: 'noteLink',
   onBridgeMessage: (editor: Editor, message) => {
-    if (message.type !== 'insert-note-link') return false;
-    const { noteId, title } = message.payload;
-    const { doc } = editor.state;
-    const last = doc.lastChild;
-    const link = [
-      { type: 'text', text: '[[', marks: [{ type: 'noteLinkBracket', attrs: { side: 'open' } }] },
-      { type: 'text', text: title, marks: [{ type: 'noteLink', attrs: { noteId } }] },
-      { type: 'text', text: ']]', marks: [{ type: 'noteLinkBracket', attrs: { side: 'close' } }] },
-    ];
-    if (last?.type.name === 'paragraph') {
-      const spaced = last.textContent && !/\s$/.test(last.textContent) ? [{ type: 'text', text: ' ' }, ...link] : link;
-      editor.commands.insertContentAt(doc.content.size - 1, spaced);
-    } else {
-      editor.commands.insertContentAt(doc.content.size, { type: 'paragraph', content: link });
+    switch (message.type) {
+      case 'insert-note-link':
+        addLinkAtEnd(editor, linkTo(message.payload));
+        return true;
+      case 'link-typed-text': {
+        const typed = typedLink(editor.state.selection);
+        if (typed) editor.chain().focus().insertContentAt({ from: typed.from, to: typed.to }, linkTo(message.payload)).run();
+        return true;
+      }
+      case 'start-note-link':
+        startLink(editor);
+        return true;
+      default:
+        return false;
     }
-    return true;
   },
   extendEditorInstance: (sendBridgeMessage) => ({
-    insertNoteLink: (noteId: string, title: string) =>
-      sendBridgeMessage({ type: 'insert-note-link', payload: { noteId, title } }),
+    insertNoteLink: (noteId, title) => sendBridgeMessage({ type: 'insert-note-link', payload: { noteId, title } }),
+    linkTypedText: (noteId, title) => sendBridgeMessage({ type: 'link-typed-text', payload: { noteId, title } }),
+    startNoteLink: () => sendBridgeMessage({ type: 'start-note-link' }),
+  }),
+  extendEditorState: (editor: Editor) => {
+    const typed = typedLink(editor.state.selection);
+    return { typedLink: typed && { ...typed, bottom: editor.view.coordsAtPos(typed.to).bottom } };
+  },
+});
+
+type Rewrite = { answer: string; placement: Placement; shape: Shape };
+
+export type RewriteMessage =
+  | { type: 'ask-about-selection'; payload: { messageId: string } }
+  | { type: 'rewrite-leaves-out'; payload: Omit<Rewrite, 'placement'> & { messageId: string } }
+  | { type: 'use-rewrite'; payload: Rewrite & { messageId: string } }
+  | { type: 'undo-rewrite'; payload?: undefined };
+
+export type RewriteEditorInstance = {
+  /** The selected text, which the rewrite then replaces or goes below, or nothing where none is selected. */
+  askAboutSelection: () => Promise<string>;
+  /** What a rewrite of the text asked about would leave out, as a sentence, or nothing. */
+  rewriteLeavesOut: (answer: string, shape: Shape) => Promise<string>;
+  /** Puts the rewrite in the note, or answers false where the text asked about has changed since. */
+  useRewrite: (answer: string, placement: Placement, shape: Shape) => Promise<boolean>;
+  /** Takes the rewrite back, while the note is as the rewrite left it. */
+  undoRewrite: () => void;
+};
+
+/** Whether text is selected that the AI can be asked about, and whether `undoRewrite` would take a rewrite back. */
+export type RewriteEditorState = { askable: boolean; rewriteUndoable: boolean };
+
+// The page answers these from `editor-web/rewriteOnPage.ts`, which needs ProseMirror, and the app carries none.
+export const RewriteBridge = new BridgeExtension<object, RewriteEditorInstance, RewriteMessage>({
+  forceName: 'rewrite',
+  extendEditorInstance: (sendBridgeMessage, _webView, _state, _setState, _platform, context) => ({
+    askAboutSelection: () => context!.rpc<string>({ type: 'ask-about-selection' }),
+    rewriteLeavesOut: (answer, shape) => context!.rpc<string>({ type: 'rewrite-leaves-out', payload: { answer, shape } }),
+    useRewrite: (answer, placement, shape) => context!.rpc<boolean>({ type: 'use-rewrite', payload: { answer, placement, shape } }),
+    undoRewrite: () => sendBridgeMessage({ type: 'undo-rewrite' }),
   }),
 });
 
@@ -142,4 +251,5 @@ export const noteBridges = [
   MarkdownBridge,
   DictationBridge,
   NoteLinkBridge,
+  RewriteBridge,
 ];

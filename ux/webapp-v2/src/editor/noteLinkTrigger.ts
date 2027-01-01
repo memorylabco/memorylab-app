@@ -1,12 +1,10 @@
+import { typedLink, type LinkQuery } from '@memorylab/core';
 import { Extension, getMarkRange, type Editor, type Range } from '@tiptap/core';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 import { focusNow } from './focusNow';
 import { wrapWithBrackets } from './noteLink';
-
-/** The `[[` being typed and the text after it, up to the caret. */
-export type LinkQuery = { from: number; to: number; query: string };
 
 /** Where the picker takes the keys it is given while open; it returns whether it used one. */
 type TriggerStorage = { onKeyDown: ((event: KeyboardEvent) => boolean) | null };
@@ -17,33 +15,11 @@ declare module '@tiptap/core' {
   }
 }
 
-// In a link's text, and as a backslash-escaped bracket, a [[ starts nothing.
-const TAKEN = new Set(['link', 'noteLink', 'noteLinkBracket', 'escapedCharacter']);
-const NOT_TEXT = '￼';
 const PICKER_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Enter']);
 
 type TriggerState = { found: LinkQuery | null; dismissed: number | null };
 
 const key = new PluginKey<TriggerState>('noteLinkTrigger');
-
-function findQuery(state: EditorState): LinkQuery | null {
-  const { selection } = state;
-  if (!selection.empty) return null;
-  const { $from } = selection;
-  if (!$from.parent.isTextblock || $from.parent.type.spec.code) return null;
-  let before = '';
-  $from.parent.forEach((node, offset) => {
-    const length = Math.min(node.nodeSize, $from.parentOffset - offset);
-    if (length <= 0) return;
-    const plain = node.isText && !node.marks.some((mark) => TAKEN.has(mark.type.name));
-    before += plain ? node.text!.slice(0, length) : NOT_TEXT.repeat(length);
-  });
-  const open = before.lastIndexOf('[[');
-  if (open < 0 || before[open - 1] === '[') return null;
-  const query = before.slice(open + 2);
-  if (query.includes(']') || query.includes(NOT_TEXT)) return null;
-  return { from: $from.start() + open, to: $from.pos, query };
-}
 
 /**
  * Finds the `[[` typed before the caret, for the link picker, and while one is open gives it Up, Down and Enter.
@@ -62,9 +38,9 @@ export const NoteLinkTrigger = Extension.create<Record<string, never>, TriggerSt
       new Plugin<TriggerState>({
         key,
         state: {
-          init: (_config, state) => ({ found: findQuery(state), dismissed: null }),
+          init: (_config, state) => ({ found: typedLink(state.selection), dismissed: null }),
           apply(tr, previous, _old, state) {
-            const found = findQuery(state);
+            const found = typedLink(state.selection);
             let dismissed = tr.getMeta(key) === 'dismiss' ? (found?.from ?? null) : previous.dismissed;
             if (dismissed !== null && tr.docChanged) dismissed = tr.mapping.map(dismissed);
             // A dismissed [[ stays closed only while the caret stays in it.

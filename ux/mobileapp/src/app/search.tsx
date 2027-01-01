@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, View } from 'react-native';
+import { Keyboard, Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { deckColor, fillBlanks, plainText, tagsFound, type ContentDocument } from '@memorylab/core';
 import { findAll, noteCounts, noteTextFound, type CardMatch, type Database, type FoundPage } from '@memorylab/storage';
+import { useConnectivity } from '@/capture/useConnectivity';
 import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { plural } from '@/decks/library';
@@ -12,11 +13,12 @@ import { Swatch } from '@/decks/ui';
 import { cardRow, placeOf, type Place } from '@/components/cardRow';
 import { Chip } from '@/components/Chip';
 import { goBack } from '@/components/goBack';
-import { SearchIcon } from '@/components/icons';
+import { SearchIcon, StudyAiIcon } from '@/components/icons';
 import { Highlighted, NoteRow } from '@/components/NoteRow';
 import { TextField } from '@/components/TextField';
 import { deckTitle, deckTitles, snippet, titleOf, ungrouped } from '@/notes/notes';
 import { useContent } from '@/storage/useContent';
+import { studyAiAsking } from '@/studyAi/askedInApp';
 import { fonts, useColors } from '@/theme';
 
 type NoteItem = { kind: 'note'; id: string; note: ContentDocument; meta: string; archived: boolean };
@@ -132,6 +134,35 @@ function PageResult({ page, place, query }: { page: FoundPage; place: Place; que
   );
 }
 
+function AskStudyAi({ question }: { question: string }) {
+  const colors = useColors();
+  const router = useRouter();
+  const offline = useConnectivity() === 'offline';
+  const label = `Ask Study AI about “${question}”`;
+  const needs = 'Study AI needs a connection';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={offline ? `${label}. ${needs}` : label}
+      accessibilityState={{ disabled: offline }}
+      disabled={offline}
+      onPress={() => {
+        Keyboard.dismiss();
+        router.push(studyAiAsking(question));
+      }}
+      style={[styles.row, styles.deckRow, styles.ask, cardRow(placeOf(0, 1), colors)]}
+    >
+      <StudyAiIcon color={offline ? colors.secondary : colors.ink} />
+      <View style={styles.deckText}>
+        <Text numberOfLines={3} style={[styles.deckTitle, { color: offline ? colors.secondary : colors.ink }]}>
+          {label}
+        </Text>
+        {offline && <Text style={[styles.kind, { color: colors.secondary }]}>{needs}</Text>}
+      </View>
+    </Pressable>
+  );
+}
+
 const nothing: Record<Filter, string> = {
   All: 'Nothing matches',
   Notes: 'No notes match',
@@ -228,6 +259,7 @@ export default function SearchScreen() {
           return <NoteRow note={note} place={place} query={query} />;
         }}
         ListEmptyComponent={<Text style={[styles.message, { color: colors.secondary }]}>{empty}</Text>}
+        ListFooterComponent={text.trim() ? <AskStudyAi question={text.trim()} /> : undefined}
         contentContainerStyle={styles.content}
       />
     </SafeAreaView>
@@ -301,6 +333,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  ask: {
+    marginTop: 20,
   },
   deckText: {
     flex: 1,
