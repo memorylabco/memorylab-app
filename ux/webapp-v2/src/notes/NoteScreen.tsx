@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
-import { Menu, MenuItem, MenuSeparator } from '../components/Menu';
+import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { Gone } from '../components/Gone';
 import { focusNow } from '../editor/focusNow';
@@ -37,7 +37,7 @@ import { QuizMe } from './details/QuizMe';
 import { AfterDrafts, type AdoptedDraft } from './drafts';
 import { isToWrite } from './newNote';
 import { TitleField } from './TitleField';
-import { AskAiIcon, BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, NoteLinkIcon, NumberedListIcon, TableIcon } from './toolbarIcons';
+import { AskAiIcon, BoldIcon, BulletListIcon, CodeIcon, ItalicIcon, MoreToolsIcon, NoteLinkIcon, NumberedListIcon, TableIcon } from './toolbarIcons';
 import { useNoteSaver, type NoteText, type SaveStatus } from './useNoteSaver';
 import './NoteScreen.css';
 
@@ -383,7 +383,11 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
       table: current.isActive('table'),
     }),
   });
-  const command = (run: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () => run(focusNow(editor)).run();
+  type Command = (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>;
+  const command = (run: Command) => () => run(focusNow(editor)).run();
+  const fromMenu = (run: Command) => thenWrite(editor, () => run(editor.chain()).run());
+  const toggleNumbered: Command = (chain) => chain.toggleOrderedList();
+  const toggleCode: Command = (chain) => chain.toggleCodeBlock();
 
   const tool = (label: string, pressed: boolean, onClick: () => void, icon: ReactNode) => (
     <button type="button" className="note-tool" aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
@@ -398,25 +402,68 @@ export function Toolbar({ editor, onLinkNote, disabled = false }: { editor: Edit
       {tool('Heading', active.heading, command((chain) => chain.toggleHeading({ level: 2 })), <span className="note-tool-letter">H</span>)}
       <span className="note-toolbar-divider" aria-hidden="true" />
       {tool('Bulleted list', active.bulletList, command((chain) => chain.toggleBulletList()), <BulletListIcon />)}
-      {tool('Numbered list', active.orderedList, command((chain) => chain.toggleOrderedList()), <NumberedListIcon />)}
-      {tool('Code', active.codeBlock, command((chain) => chain.toggleCodeBlock()), <CodeIcon />)}
-      {active.table ? (
-        <TableTool editor={editor} disabled={disabled} />
-      ) : (
-        <button
-          type="button"
-          className="note-tool"
-          aria-label="Insert table"
-          title="Insert table"
-          disabled={disabled}
-          onClick={() => {
-            focusNow(editor).run();
-            insertTable(editor);
-          }}
-        >
-          <TableIcon />
-        </button>
-      )}
+      <span className="note-toolbar-foldable">
+        {tool('Numbered list', active.orderedList, command(toggleNumbered), <NumberedListIcon />)}
+        {tool('Code', active.codeBlock, command(toggleCode), <CodeIcon />)}
+        {active.table ? (
+          <Menu
+            align="start"
+            trigger={
+              <button type="button" className="note-tool" aria-label="Table" title="Table" disabled={disabled}>
+                <TableIcon />
+              </button>
+            }
+          >
+            <TableItems editor={editor} />
+          </Menu>
+        ) : (
+          <button
+            type="button"
+            className="note-tool"
+            aria-label="Insert table"
+            title="Insert table"
+            disabled={disabled}
+            onClick={() => {
+              focusNow(editor).run();
+              insertTable(editor);
+            }}
+          >
+            <TableIcon />
+          </button>
+        )}
+      </span>
+      <Menu
+        align="start"
+        trigger={
+          <button
+            type="button"
+            className="note-tool note-toolbar-more"
+            aria-label="More formatting"
+            title="More formatting"
+            data-active={active.orderedList || active.codeBlock || active.table || undefined}
+            disabled={disabled}
+          >
+            <MoreToolsIcon />
+          </button>
+        }
+      >
+        <MenuCheckboxItem icon={<NumberedListIcon />} checked={active.orderedList} onClick={fromMenu(toggleNumbered)}>
+          Numbered list
+        </MenuCheckboxItem>
+        <MenuCheckboxItem icon={<CodeIcon />} checked={active.codeBlock} onClick={fromMenu(toggleCode)}>
+          Code
+        </MenuCheckboxItem>
+        {active.table ? (
+          <>
+            <MenuSeparator />
+            <TableItems editor={editor} />
+          </>
+        ) : (
+          <MenuItem icon={<TableIcon />} onClick={thenWrite(editor, () => insertTable(editor))}>
+            Insert table
+          </MenuItem>
+        )}
+      </Menu>
       {onLinkNote && (
         <>
           <span className="note-toolbar-divider" aria-hidden="true" />
@@ -448,29 +495,24 @@ const tableDeletes: [label: string, command: TableCommand][] = [
   ['Delete table', 'deleteTable'],
 ];
 
+/** Runs a menu's command, then puts the focus in the note, once the menu has given it back to its button. */
+const thenWrite = (editor: Editor, run: () => unknown) => () =>
+  void Promise.resolve(run()).then(() => setTimeout(() => !editor.isDestroyed && focusNow(editor).run()));
+
 /** What the table the caret is in can be asked to do. */
-function TableTool({ editor, disabled }: { editor: Editor; disabled: boolean }) {
-  // The menu gives the focus back to its button, so the note takes it once that is done.
-  const run = (command: TableCommand) => () => void changeTable(editor, command).then(() => setTimeout(() => !editor.isDestroyed && editor.view.focus()));
+function TableItems({ editor }: { editor: Editor }) {
   const items = (entries: typeof tableItems, danger = false) =>
     entries.map(([label, command]) => (
-      <MenuItem key={command} danger={danger} onClick={run(command)}>
+      <MenuItem key={command} danger={danger} onClick={thenWrite(editor, () => changeTable(editor, command))}>
         {label}
       </MenuItem>
     ));
   return (
-    <Menu
-      align="start"
-      trigger={
-        <button type="button" className="note-tool" aria-label="Table" title="Table" disabled={disabled}>
-          <TableIcon />
-        </button>
-      }
-    >
+    <>
       {items(tableItems)}
       <MenuSeparator />
       {items(tableDeletes, true)}
-    </Menu>
+    </>
   );
 }
 

@@ -157,7 +157,8 @@
 }
 
 .note-tool:hover:not(:disabled),
-.note-tool[aria-pressed='true'] {
+.note-tool[aria-pressed='true'],
+.note-tool[data-active] {
   background: var(--color-chip);
 }
 
@@ -189,6 +190,25 @@
 @container note-tools (max-width: 660px) {
   .note-tool-key {
     display: none;
+  }
+}
+
+.note-toolbar-foldable {
+  display: contents;
+}
+
+.note-toolbar-more {
+  display: none;
+}
+
+/* No wider than this, the row can't hold every tool beside Quiz me and the options, which a page and the Edit note panel don't have there. */
+@container note-tools (max-width: 594px) {
+  .note-tools:has(.note-actions > *) .note-toolbar-foldable {
+    display: none;
+  }
+
+  .note-tools:has(.note-actions > *) .note-toolbar-more {
+    display: flex;
   }
 }
 

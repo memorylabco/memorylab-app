@@ -58,6 +58,13 @@ export const CodeIcon = () => (
   </Icon>
 );
 
+// Upright, as the note's own options have the level dots beside it.
+export const MoreToolsIcon = () => (
+  <Icon strokeWidth="3.6">
+    <path d="M12 5h.01M12 12h.01M12 19h.01" />
+  </Icon>
+);
+
 export const NoteLinkIcon = ({ size = 18 }: { size?: number }) => (
   <Icon strokeWidth="2" width={size} height={size}>
     <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
