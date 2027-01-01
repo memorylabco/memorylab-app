@@ -28,15 +28,21 @@ export type UnsavedWriting = {
 
 /**
  * Keeps a form's writing on the phone as it is written, null while it holds none, and asks before the form or its
- * screen closes over it.
+ * screen closes over it. What was left in its place that the form doesn't show, its `beside`, is kept without the
+ * form's writing, and stays once that is discarded.
  */
 export function useUnsavedWriting(
   place: string,
   writing: object | null,
-  { discards, inModal, onAsk }: { discards: keyof typeof questions; inModal?: boolean; onAsk?: () => void },
+  {
+    discards,
+    inModal,
+    onAsk,
+    beside = null,
+  }: { discards: keyof typeof questions; inModal?: boolean; onAsk?: () => void; beside?: object | null },
 ): UnsavedWriting {
   const colors = useColors();
-  const kept = useKeepWriting(place, writing);
+  const kept = useKeepWriting(place, writing ?? beside);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [closing, setClosing] = useState(false);
 
@@ -45,7 +51,7 @@ export function useUnsavedWriting(
     setLeaving(() => leave);
   };
   const discard = (leave: () => void) => {
-    kept.forget();
+    kept.leave(beside);
     setClosing(true);
     leave();
   };
@@ -64,7 +70,7 @@ export function useUnsavedWriting(
       else ask(leave);
     },
     closeKeeping: (writing, leave) => {
-      kept.keepLast(writing);
+      kept.keepLast(writing ?? beside);
       leave();
     },
     discard,

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { appDatabase } from '@/storage/appDatabase';
 import { useUserId } from '@/storage/useContent';
-import { forgetWriting, keepWriting, writingLeft } from './keptWriting';
+import { forgetWriting, keepRest, keepWriting, writingLeft } from './keptWriting';
 
 /** What was left in a place when the screen opened. */
 export function useWritingLeft<T>(place: string): T | undefined {
@@ -44,9 +44,10 @@ export function useKeepWriting(place: string, writing: object | null) {
       finished.current = false;
       keep();
     },
-    forget: () => {
+    /** Keeps only the rest of what the place held, or nothing if that is null. */
+    leave: (rest: object | null) => {
       finished.current = true;
-      forgetWriting(appDatabase(), userId, place);
+      keepRest(appDatabase(), userId, place, rest);
     },
   };
 }

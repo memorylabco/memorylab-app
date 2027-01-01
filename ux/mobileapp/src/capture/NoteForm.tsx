@@ -15,7 +15,7 @@ import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
 import { useAndroidBack } from '@/components/useAndroidBack';
 import { NoteEditor, type NoteEditorHandle, type NoteFormat } from '@/editor/NoteEditor';
-import { fileNewNote, linkedNotes, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText, type SettledFiling } from '@memorylab/core';
+import { fileNewNote, linkedNotes, nothingSettled, type NewNoteFiling, type NoteRef, type NoteText } from '@memorylab/core';
 import { aiMode, fileLeftNote, type NoteFields } from '@memorylab/storage';
 import { linkTarget } from '@/notes/linkTarget';
 import { appDatabase } from '@/storage/appDatabase';
@@ -38,14 +38,12 @@ import {
   cardWritingFor,
   kindsChanged,
   noteFields,
-  ontoCards,
-  ontoNote,
   withTag,
   type CardKind,
   type CardWriting,
   type NoteDraft,
-  type NoteField,
 } from './draft';
+import { ontoNoteNow, type FormWriting } from './formWriting';
 import { LinkPicker, useTypedLink } from './LinkPicker';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, LinkPaths, PillButton } from './parts';
@@ -71,41 +69,15 @@ export type NoteFormState = {
   stopDictation(): void;
 };
 
-/** What a form left on the phone held. */
-type FormWriting = {
-  /** The note as the form opened with it. */
-  opened: NoteDraft;
-  saved: NoteDraft;
-  draft: NoteDraft;
-  card: CardWriting | null;
-  deckChosen: boolean;
-  settled: SettledFiling;
-  /** Whether the phone was offline at any point as it was written. */
-  wasOffline?: boolean;
-  /** The fields the draft changes that were changed somewhere else too. */
-  clashes: NoteField[];
-  /** The same of the cards being written. */
-  cardClashes: CardKind[];
-};
-
 type Opened = Pick<FormWriting, 'saved' | 'draft' | 'card' | 'clashes' | 'cardClashes'>;
 
 /** Puts what a form left onto its note as that is now, or a new note back as it was, whatever deck this one opened in. */
 function restored(left: FormWriting, note: NoteDraft, decks: DeckOption[], isNew: boolean): Opened {
-  const { saved } = left;
   const otherDeck = isNew ? null : note.deckId;
-  const inDeck = (draft: NoteDraft) =>
-    draft.deckId === null || decks.some((deck) => deck.id === draft.deckId) ? draft : { ...draft, deckId: otherDeck };
-  if (isNew || !draftChanged(note, left.opened)) return { ...left, draft: inDeck(left.draft) };
-  const { draft, clashes } = ontoNote(left.draft, saved, note);
-  const { card, clashes: cardClashes } = left.card ? ontoCards(left.card, left.draft, draft) : { card: null, clashes: [] };
-  return {
-    saved: note,
-    draft: inDeck(draft),
-    card,
-    clashes: [...left.clashes, ...clashes],
-    cardClashes: [...left.cardClashes, ...cardClashes],
-  };
+  const onto = isNew ? left : ontoNoteNow(left, note);
+  const { draft } = onto;
+  const gone = draft.deckId !== null && !decks.some((deck) => deck.id === draft.deckId);
+  return gone ? { ...onto, draft: { ...draft, deckId: otherDeck } } : onto;
 }
 
 export type NoteFormHandle = {

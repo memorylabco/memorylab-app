@@ -5,6 +5,7 @@ import { DeviceEventEmitter } from 'react-native';
 import { openAppDatabase } from './storage/appDatabase';
 import { editorPage, editorText, typeInEditor } from './test/editorPage';
 import { speech, user } from './test/fakes';
+import { killApp } from './test/killApp';
 import { onThePhone, reachesThePhone } from './test/onThePhone';
 import { act, configure, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { signedIn } from './test/signedIn';
@@ -223,6 +224,24 @@ describe('during a revision session', () => {
     await press('Edit note');
     await editorPage();
     expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria, the powerhouse');
+  });
+
+  test('Android’s back button, with nothing typed from the card, leaves what Edit note had waiting', async () => {
+    await openNote();
+    await press('Deck: Cell Biology');
+    await press('Ungrouped');
+    await killApp(db);
+
+    await openSession('recall');
+    await press('Edit note');
+    await editorPage();
+    jest.useRealTimers();
+    await pressBack();
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Edit note' })).toBeNull());
+    await killApp(db);
+
+    await openNote();
+    expect(screen.getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
   });
 
   test('Android’s back button stops dictation first, keeping the words heard in the editor', async () => {

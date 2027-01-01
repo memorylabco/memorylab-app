@@ -512,6 +512,104 @@ describe('an edit made during a revision session, once the app is closed half-wa
   });
 });
 
+describe('changes left to a note’s text, in Edit note or from its revision card', () => {
+  const reviewData = { easeFactor: 2.3, interval: 4, repetitions: 3, nextReviewDate: '2026-01-01T09:00:00.000Z' };
+
+  async function openFromCard() {
+    await open('/revision?note=n-mito&card=recall');
+    await press('Edit note');
+    await editorPage();
+  }
+
+  async function leaveText(openIt: () => Promise<void>) {
+    await openIt();
+    await type('Title', 'Mitochondria, the powerhouse');
+    await typeInEditor('Two membranes and a matrix.');
+    await reachesThePhone(db, 'Two membranes and a matrix.');
+    await killApp(db);
+  }
+
+  const openNote = () => openForm('/note/n-mito');
+  const title = () => screen.getByLabelText('Title');
+
+  beforeEach(() => seedNote({ reviewData, flashcard: undefined }));
+
+  test.each([
+    ['from its card show in Edit note', openFromCard, openNote],
+    ['in Edit note show from its card', openNote, openFromCard],
+  ])('%s, and saved there are gone from both', async (_, leaveIn, openIn) => {
+    await leaveText(leaveIn);
+    await openIn();
+
+    expect(title()).toHaveDisplayValue('Mitochondria, the powerhouse');
+    expect(editorText()).toBe('Two membranes and a matrix.');
+    await save();
+    await waitFor(() => expect(storedNote()).toMatchObject({ title: 'Mitochondria, the powerhouse', content: 'Two membranes and a matrix.' }));
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { title: 'Renamed on the web' });
+    for (const openAgain of [openNote, openFromCard]) {
+      await openAgain();
+      expect(title()).toHaveDisplayValue('Renamed on the web');
+      await killApp(db);
+    }
+  });
+
+  test.each([
+    ['from its card', openFromCard, openNote, 'Close'],
+    ['in Edit note', openNote, openFromCard, 'Cancel'],
+  ])('%s, discarded in the other place, are gone from both', async (_, leaveIn, openIn, close) => {
+    await leaveText(leaveIn);
+    await openIn();
+    await press(close);
+    await press('Discard');
+
+    await killApp(db);
+    for (const openAgain of [openNote, openFromCard]) {
+      await openAgain();
+      expect(title()).toHaveDisplayValue('Mitochondria');
+      await killApp(db);
+    }
+  });
+
+  // Leaves the note moved to another deck in Edit note, which its card's editor doesn't show.
+  async function leaveDeck() {
+    await openNote();
+    await press('Deck: Cell Biology');
+    await press('Genetics');
+    await killApp(db);
+  }
+
+  test.each([
+    ['saved', async () => {
+      await type('Title', 'Mitochondria, the powerhouse');
+      await save();
+      await waitFor(() => expect(storedNote()?.title).toBe('Mitochondria, the powerhouse'));
+    }, 'Mitochondria, the powerhouse'],
+    ['discarded', async () => {
+      await type('Title', 'Changed my mind');
+      await press('Cancel');
+      await press('Discard');
+    }, 'Mitochondria'],
+    ['left as it was', async () => {
+      await press('Cancel');
+      expect(screen.queryByText('Discard your changes?')).toBeNull();
+    }, 'Mitochondria'],
+  ])('from its card, once %s, leave the note’s move to another deck waiting in Edit note', async (_, finish, kept) => {
+    await leaveDeck();
+    await openFromCard();
+    await finish();
+
+    await killApp(db);
+    expect(storedNote()?.topicId).toBe('d-cell');
+    await openNote();
+    expect(title()).toHaveDisplayValue(kept);
+    expect(screen.getByRole('button', { name: 'Deck: Genetics' })).toBeVisible();
+    expect(screen.queryByText(changedElsewhere)).toBeNull();
+    await save();
+    await waitFor(() => expect(storedNote()).toMatchObject({ title: kept, topicId: 'd-gen' }));
+  });
+});
+
 test('an edit left in a revision session keeps what another device changed in the note since', async () => {
   seedNote({ flashcard: undefined });
   await open('/revision?note=n-mito&card=recall');
