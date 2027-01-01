@@ -288,15 +288,18 @@
   height: var(--control-lg);
 }
 
+/* A width of its own, so the tools beside it wrap no sooner in the wider font it may show in until the app's has loaded. */
 .note-quiz {
+  width: 106px;
   height: var(--control-md);
-  padding: 0 var(--space-12);
+  padding: 0;
   border-radius: var(--radius-12);
   border: 1px solid var(--color-border);
   background: var(--color-card);
   color: var(--color-ink);
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-6);
   font-family: inherit;
   font-size: var(--text-14);
