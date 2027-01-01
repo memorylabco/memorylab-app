@@ -10,6 +10,7 @@ import { useToast } from '../components/Toast';
 import { useOnline } from '../frame/frameData';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { discardV1Left, v1LeftBeforeOffer, type V1Left } from '../v1Leftovers/beforeOffer';
+import { counted } from '../v1Leftovers/words';
 import './StorageScreens.css';
 
 type Step = { name: 'v1'; left: V1Left } | { name: 'ask' | 'waiting'; count: number } | { name: 'unsaved'; unsaved: Unsaved[]; unsent: number };
@@ -135,27 +136,27 @@ function leftWords(left: V1Left): [title: string, description: string, signOut: 
       'Leave them and sign out',
     ];
   }
-  const { sure, more } = left;
-  const them = sure === 1 && !more ? 'it' : 'them';
+  const { sure, more, what } = left;
+  const them = sure.length === 1 && !more ? 'it' : 'them';
   const discard = `Delete ${them} and sign out`;
-  const notes = `${sure} ${sure === 1 ? 'note is' : 'notes are'} only in this browser`;
+  const only = `${counted(sure)} ${sure.length === 1 ? 'is' : 'are'} only in this browser`;
   if (more) {
-    const others = sure === 0 ? 'notes here, and which ones your account lacks' : 'them here with others, and whether your account has the others';
+    const others = sure.length === 0 ? `${what} here, and which ones your account lacks` : 'them here with others, and whether your account has the others';
     return [
-      sure === 0 ? 'Some notes may be only in this browser' : `At least ${notes}`,
+      sure.length === 0 ? `Some ${what} may be only in this browser` : `At least ${only}`,
       `The old Memory Lab left ${others} isn’t known until all your notes have arrived. Stay to choose which to add then, or delete them all from this browser and sign out.`,
       discard,
     ];
   }
-  if (sure === 0) {
+  if (sure.length === 0) {
     return [
-      'Your notes from the old Memory Lab are still in this browser',
+      `Your ${what} from the old Memory Lab are still in this browser`,
       'There’s nothing in them to add to your account. Stay and finish, or delete them from this browser and sign out.',
       discard,
     ];
   }
   return [
-    notes,
+    only,
     `The old Memory Lab left ${them} here, and your account doesn’t have ${them}. Stay to add ${them} once your notes have arrived, or delete ${them} and sign out.`,
     discard,
   ];

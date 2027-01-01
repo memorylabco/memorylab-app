@@ -468,7 +468,7 @@ describe('a page v1 never sent', () => {
     expect([...sending.keys()].sort()).toEqual(['history', 'hola', 'plain', 'wars']);
     expect(sending.get('wars')).toMatchObject({ userId: v2.ada, contentType: 'page', title: 'The Punic Wars', content: text, topicId: 'history' });
     expect(sending.get('plain')).toMatchObject({ topicId: null });
-    await userEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'The Punic Wars' }));
+    await userEvent.click(await within(screen.getByRole('navigation', { name: 'Main' })).findByRole('link', { name: 'The Punic Wars' }));
     expect(await screen.findByRole('textbox', { name: 'Page' })).toHaveTextContent('Rome and Carthage');
   });
 
@@ -481,7 +481,7 @@ describe('a page v1 never sent', () => {
 
     await screen.findByRole('heading', { name: 'Pages from the old Memory Lab' });
     expect(screen.getByRole('button', { name: 'Add 1 page' })).toBeInTheDocument();
-    await addOffered('Don’t add it');
+    await addOffered('Don’t add them');
 
     expect(getDocument(v2.db, v2.ada, 'wars')).toBeUndefined();
     await waitFor(async () => expect(await databaseNames()).toEqual([]));
