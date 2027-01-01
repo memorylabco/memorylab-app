@@ -18,7 +18,10 @@ import { followEnd, runEnd } from './runs';
 import type { StudyAiSession } from './session';
 
 /** A message on its way, or an answer to a question when it is null, and how far its reply has got. */
-export type Sending = { message: string | null; working: Working };
+export type Sending = { message: string | null; working: Working; canStop: boolean };
+
+/** What a stopped answer had written, which its thread doesn't hold, and how many messages it comes after. */
+export type Kept = { after: number; text: string };
 
 /** What Study AI stopped for: a question, or changes to approve. */
 export type Stop = Extract<InterruptPayload, { type: 'clarification' | 'operation-review' }>;
@@ -95,6 +98,8 @@ export function useStudyAi({
   const [history, setHistory] = useState<Message[]>([]);
   const [opened, setOpened] = useState(!goOnIn);
   const [sending, setSending] = useState<Sending | null>(null);
+  const [kept, setKept] = useState<Kept[]>([]);
+  const stopped = useRef(false);
   const [stop, setStop] = useState<Stop | null>(null);
   const [, batchesChanged] = useReducer((count: number) => count + 1, 0);
   const [failed, setFailed] = useState(false);
@@ -201,7 +206,7 @@ export function useStudyAi({
   async function startQuiz(request: Parameters<typeof askedScope>[0], threadId: string) {
     const scope = askedScope(request, over);
     const material = scope && (await covered(userId!, scope));
-    if (!material || !open.current) return null;
+    if (!material || !open.current || stopped.current) return null;
     openQuiz(scope, threadId);
     return material.title;
   }
@@ -253,8 +258,15 @@ export function useStudyAi({
     shown.current++;
     setFailed(false);
     setStop(null);
-    setSending({ message, working: starting });
-    const { onToken, onStatus, onToolEnd } = followRun((working) => setSending({ message, working }));
+    stopped.current = false;
+    // Stopped any sooner, the message wouldn't be in its thread, or changes just approved might not be made.
+    let canStop = false;
+    setSending({ message, working: starting, canStop });
+    const { onToken, onStatus: follow, onToolEnd, now } = followRun((working) => setSending({ message, working, canStop }));
+    const onStatus = (status: string) => {
+      canStop ||= status === 'Thinking...';
+      follow(status);
+    };
     const onApplied: RunCallbacks['onApplied'] = ({ id, changes }) => {
       if (userId) batches.set(id, { userId, changes, undo: { status: 'ready' } });
     };
@@ -275,11 +287,13 @@ export function useStudyAi({
         ok = quizOpened;
       }
       // Closing Study AI cuts a run short without an error.
+      const cut = stopped.current;
       if (message !== null && !quizOpened && (!ok || !open.current) && writeAgain(message)) {
         const sentIn = current.current;
         if (sentIn && session && (await takeBack(session, sentIn, message)) && open.current) {
           goTo(null);
           setHistory([]);
+          setKept([]);
         }
       }
       const id = current.current;
@@ -288,6 +302,11 @@ export function useStudyAi({
       if (!open.current) return;
       // The thread holds at least the message sent, unless it couldn't be read.
       if (thread?.messages.length) setHistory(thread.messages);
+      const { text: written } = now();
+      // Stop can be pressed just as the thread takes the whole answer.
+      if (cut && thread && written.trim() && thread.messages.at(-1)?.role !== 'assistant') {
+        setKept((before) => [...before, { after: thread.messages.length, text: written }]);
+      }
       setStop(thread?.stop ?? null);
       if (!ok) {
         setFailed(true);
@@ -297,6 +316,13 @@ export function useStudyAi({
       setSending(null);
     })();
     if (threadId) followEnd(threadId, runEnded.current);
+  }
+
+  /** Stops the answer being written, keeping what it has so far on screen. */
+  function stopAnswer() {
+    if (!sending?.canStop) return;
+    stopped.current = true;
+    session?.agent.abort();
   }
 
   /**
@@ -310,6 +336,7 @@ export function useStudyAi({
     if (!open.current || opening !== shown.current) return false;
     goTo(id);
     setHistory(messages);
+    setKept([]);
     setStop(stop);
     setFailed(false);
     return true;
@@ -367,9 +394,11 @@ export function useStudyAi({
     threadId,
     history,
     sending,
+    kept,
     stop,
     failed,
     send: sendMessage,
+    stopAnswer,
     answer,
     decide,
     undoState,

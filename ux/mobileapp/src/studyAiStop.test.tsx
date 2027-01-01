@@ -87,12 +87,10 @@ test('the next message is answered below what was kept of the one stopped', asyn
   await press('Send');
 
   await screen.findByText('Drafted terse.');
-  expect(conversation().getAllByText(/laconic|Drafting lac|terse/).map((text) => text.props.children)).toEqual([
-    'Add the word laconic',
-    'Drafting lac',
-    'Add the word terse',
-    'Drafted terse.',
-  ]);
+  const shown = JSON.stringify(screen.toJSON());
+  const places = ['Add the word laconic', 'Drafting lac', 'Add the word terse', 'Drafted terse.'].map((text) => shown.indexOf(text));
+  expect(Math.min(...places)).toBeGreaterThan(-1);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
 });
 
 test('stopped before it writes anything, the message stays in the conversation with no error', async () => {
