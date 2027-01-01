@@ -27,7 +27,6 @@ import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
 import { AskAiPanel, RewriteUndo, useAskAi } from './AskAiPanel';
 import { CardEditor } from './CardEditor';
 import { suggestForCapture, type CaptureSuggestion } from './captureSuggest';
-import { ChangedElsewhere } from './ChangedElsewhere';
 import {
   canSave,
   cardChanged,
@@ -44,6 +43,7 @@ import {
   type NoteDraft,
 } from './draft';
 import { ontoNoteNow, type FormWriting } from './formWriting';
+import { LeftUnsaved } from './LeftUnsaved';
 import { LinkPicker, useTypedLink } from './LinkPicker';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, LinkPaths, PillButton } from './parts';
@@ -171,6 +171,8 @@ export function NoteForm({
   // Each opening of the card editor, which starts afresh when one card added leads on to the other.
   const [cardOpened, setCardOpened] = useState(0);
   const [cardClashes, setCardClashes] = useState(opened.cardClashes);
+  // Whether the card editor holds what it was left with, until it closes.
+  const [cardLeft, setCardLeft] = useState(opened.card !== null);
   const [leavingCard, setLeavingCard] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -214,6 +216,8 @@ export function NoteForm({
     clashes: opened.clashes,
     cardClashes,
   };
+  const editsNote = discards === 'changes' && noteId !== undefined;
+  const changedElsewhere = changedFields(draft, saved).some((field) => opened.clashes.includes(field));
   const unsaved = useUnsavedWriting(place, written ? writing : null, {
     discards,
     inModal,
@@ -234,6 +238,7 @@ export function NoteForm({
     setCard(null);
     setCardWriting(null);
     setCardClashes([]);
+    setCardLeft(false);
     setLeavingCard(false);
   };
   const backFromCard = () => {
@@ -440,7 +445,7 @@ export function NoteForm({
                 Memory Lab couldn’t save this note. Try again.
               </Text>
             )}
-            {changedFields(draft, saved).some((field) => opened.clashes.includes(field)) && <ChangedElsewhere />}
+            {(changedElsewhere || (editsNote && left && written && !saveDisabled)) && <LeftUnsaved changedElsewhere={changedElsewhere} />}
             {banner?.(form)}
             <View style={styles.deckRow}>
               <Text style={[styles.label, styles.deckLabel, { color: colors.secondary }]}>Deck</Text>
@@ -657,6 +662,7 @@ export function NoteForm({
               cloze={draft.cloze}
               left={cardWriting}
               clashes={cardClashes}
+              unsaved={editsNote && cardLeft && cardWritten}
               dictation={dictation}
               onDictationTarget={onDictationTarget}
               onWriting={setCardWriting}
