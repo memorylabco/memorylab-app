@@ -356,7 +356,7 @@ function AskAgain({ missed, onAsk, disabled }: { missed: MissedQuestion[]; onAsk
   return (
     <Menu align="start" trigger={button()}>
       {missed.map((question, i) => (
-        <MenuItem key={i} onClick={() => onAsk(question)}>
+        <MenuItem key={i} disabled={disabled} onClick={() => onAsk(question)}>
           {question.question}
         </MenuItem>
       ))}
