@@ -223,31 +223,38 @@ const holdsTable = ({ doc }: EditorState) => {
   return holds;
 };
 
-const cellElement = (node: globalThis.Node | null | undefined) => (node instanceof Element ? node : node?.parentElement)?.closest('th, td');
+const cellElement = (node: globalThis.Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest('th, td');
 
-// Until the tools have loaded, which select whole cells, text selected from one cell into another is kept to the first.
-// A key pressed on it would join the two, with their rows.
+// Whether the browser's own selection goes from one cell into another. Firefox selects cells as ranges of their own.
+function crossesCells(selection: globalThis.Selection | null): boolean {
+  if (!selection) return false;
+  const [from, to] = [cellElement(selection.anchorNode), cellElement(selection.focusNode)];
+  return selection.rangeCount > 1 || (!!from && !!to && from !== to);
+}
+
+// Keeps text selected from one cell into another to the first, where a key pressed on it would join the two, with their
+// rows. The tools select whole cells in its place, but not before they have loaded, nor for a drag begun by then.
 const withinOneCell = () =>
   new Plugin({
     appendTransaction(_transactions, before, { doc, selection, tr }) {
-      if (loaded || selection.empty || !(selection instanceof TextSelection)) return null;
+      if (selection.empty || !(selection instanceof TextSelection)) return null;
       const { $anchor, $head } = selection;
       const from = cellAt($anchor);
       const to = cellAt($head);
       if (!from || !to || from.before !== to.before || $anchor.sameParent($head)) return null;
-      // Firefox selects cells as ranges of their own, which don't say where the drag started. The caret was there before.
+      // Firefox's ranges don't say where the drag started. The caret was there before.
       const started = before.doc.eq(doc) && before.selection.$anchor.sameParent(before.doc.resolve($head.pos)) ? $head : $anchor;
       const other = started === $head ? $anchor : $head;
       return tr.setSelection(TextSelection.create(doc, started.pos, other.pos > started.pos ? started.end() : started.start()));
     },
     props: {
       handleKeyDown(view) {
-        if (loaded || !holdsTable(view.state)) return false;
+        const { ownerDocument } = view.dom;
+        if (!(view.state.selection instanceof TextSelection) || !crossesCells(ownerDocument.getSelection())) return false;
         // The browser tells the editor of a new selection in a task of its own, which a key can come before.
-        view.dom.ownerDocument.dispatchEvent(new Event('selectionchange'));
+        ownerDocument.dispatchEvent(new Event('selectionchange'));
         // ProseMirror puts off setting the browser's own selection until after a drag, and a letter replaces what that holds.
-        const { anchorNode, focusNode } = view.dom.ownerDocument.getSelection() ?? {};
-        if (cellElement(anchorNode) !== cellElement(focusNode)) view.focus();
+        if (crossesCells(ownerDocument.getSelection())) view.focus();
         return false;
       },
     },
