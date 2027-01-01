@@ -1,5 +1,5 @@
 import { nothingSettled } from '@memorylab/core';
-import { beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { changeAiMode } from './aiMode';
 import { archiveNote, changeSettings, createNote, deleteDocument, editNote, getDocument, updateDocument } from './content';
@@ -25,6 +25,10 @@ beforeEach(() => {
   network.offline = false;
   db = device();
   changeAiMode(db, alice, 'autopilot');
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const note = (id: string, tags: string[], on = db) => createNote(on, alice, id, { title: id, content: `About ${id}.`, tags });
@@ -77,6 +81,58 @@ test('a tag removed on one device is not made again on another once both sync, t
   await sync(other);
 
   expect(tagsGiven({ newTags: ['krebs cycle', 'atp'] }, other)).toEqual(['atp']);
+});
+
+test('a tag taken off one note on each of two devices is not made again on either once both sync', async () => {
+  const other = device();
+  note('n1', ['krebs cycle']);
+  note('n2', ['Krebs cycle']);
+  await sync(db);
+  await sync(other);
+
+  updateDocument(db, alice, 'n1', { tags: [] });
+  updateDocument(other, alice, 'n2', { tags: [] });
+  for (const each of [db, other, db, other]) await sync(each);
+
+  expect(tagsGiven({ newTags: ['krebs cycle', 'atp'] })).toEqual(['atp']);
+  expect(tagsGiven({ newTags: ['krebs cycle', 'atp'] }, other)).toEqual(['atp']);
+});
+
+test('a tag taken off one note on another device, and whose last note was then deleted there, can be made again', async () => {
+  const other = device();
+  note('n1', ['krebs cycle']);
+  note('n2', ['krebs cycle']);
+  await sync(db);
+  await sync(other);
+
+  updateDocument(db, alice, 'n1', { tags: [] });
+  deleteDocument(db, alice, 'n2');
+  await sync(db);
+  await sync(other);
+
+  expect(tagsGiven({ newTags: ['krebs cycle'] }, other)).toEqual(['krebs cycle']);
+});
+
+test('a tag added as a later edit from another device arrives, which wins, can be made again', async () => {
+  const other = device();
+  note('n1', []);
+  await sync(db);
+  await sync(other);
+  vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ['Date'] });
+  updateDocument(db, alice, 'n1', { title: 'Respiration' });
+  await sync(db);
+  vi.setSystemTime(Date.now() - 30_000);
+
+  let added = false;
+  await syncContent(other, alice, async (path, init) => {
+    const reply = await request(path, init);
+    if (!added) updateDocument(other, alice, 'n1', { tags: ['krebs cycle'] });
+    added = true;
+    return reply;
+  });
+
+  expect(getDocument(other, alice, 'n1')).toMatchObject({ title: 'Respiration', tags: [] });
+  expect(tagsGiven({ newTags: ['krebs cycle'] }, other)).toEqual(['krebs cycle']);
 });
 
 test('a removed tag the person gives a note again is suggested as one of theirs', () => {
