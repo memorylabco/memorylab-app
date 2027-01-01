@@ -35,7 +35,7 @@ function IosTextInput(props: TextInputProps) {
   useLayoutEffect(() => {
     if (look === laidOutFor.current) return;
     laidOutFor.current = look;
-    if (props.accessibilityLabel === 'Message') tall = linesOf(held.current);
+    if (props.accessibilityLabel === 'Message') tall = props.multiline ? linesOf(held.current) : 1;
     held.current = props.value ?? '';
   });
   return (
