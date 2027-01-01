@@ -4,19 +4,21 @@ import type { EditorState } from 'prosemirror-state';
 import { codeIn, formulasIn } from './formulas';
 
 const BLANK_LINES = /(\n(?:[ \t]*\n)+)/;
-// Indented lines are code to markdown, and often a formula to whoever copied them.
-const FENCE_OR_SPAN = /^ {0,3}[`~]/;
+const FENCE = /^ {0,3}(?:`{3}|~{3})/;
 
 // Where the formulas that take several lines are.
 function formulasOverLines(text: string) {
-  const code = codeIn(text).filter(([start]) => FENCE_OR_SPAN.test(text.slice(start)));
+  // Indented lines are code to markdown, and often a formula to whoever copied them, so only fenced code is left out.
+  const readable = codeIn(text)
+    .filter(([from]) => FENCE.test(text.slice(from)))
+    .reduce((all, [from, to]) => all.slice(0, from) + all.slice(from, to).replace(/[^\n]/g, ' ') + all.slice(to), text);
   let start = 0;
-  return text.split(BLANK_LINES).flatMap((paragraph) => {
+  return readable.split(BLANK_LINES).flatMap((paragraph) => {
     const from = start + paragraph.length - paragraph.trimStart().length;
     start += paragraph.length;
     return formulasIn(paragraph.trimStart())
       .map((formula) => ({ from: from + formula.from, to: from + formula.to }))
-      .filter((formula) => text.slice(formula.from, formula.to).includes('\n') && !code.some(([at, end]) => at <= formula.from && formula.from < end));
+      .filter((formula) => text.slice(formula.from, formula.to).includes('\n'));
   });
 }
 
