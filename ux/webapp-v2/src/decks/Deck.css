@@ -193,7 +193,6 @@
   border: 1px solid var(--color-border);
   border-radius: 20px;
   overflow-x: auto;
-  container-type: inline-size;
 }
 
 .deck-table {
@@ -331,20 +330,9 @@
   text-align: center;
 }
 
-@container (max-width: 760px) {
-  .deck-tags-heading,
-  .deck-tags,
-  .deck-edited-heading,
-  .deck-edited {
-    display: none;
-  }
-}
-
-@container (max-width: 560px) {
-  .deck-kinds-heading,
-  .deck-kinds {
-    display: none;
-  }
+.deck-table-frame[data-narrow] :is(.deck-tags-heading, .deck-tags, .deck-edited-heading, .deck-edited),
+.deck-table-frame[data-narrowest] :is(.deck-kinds-heading, .deck-kinds) {
+  display: none;
 }
 
 @media (max-width: 720px) {

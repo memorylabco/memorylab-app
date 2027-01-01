@@ -9,6 +9,7 @@ import { plural } from '../home/homeData';
 import { useToday } from '../revision/useToday';
 import { useQuery } from '../storage/StorageProvider';
 import { filterFrom, filterLabels, filters, notesView, previewOf, type Filter, type ListedNote } from './allNotesView';
+import { markWidth } from './markWidth';
 import { failures, SelectionBar, useActions } from './SelectionBar';
 import { TagFilter } from './TagFilter';
 import { useWindowedRows } from './useWindowedRows';
@@ -209,7 +210,7 @@ function NotesTable({
   }, [selectedCount, all]);
 
   return (
-    <div className="all-notes-table-frame">
+    <div ref={markWidth} className="all-notes-table-frame">
       <table className="all-notes-table" aria-label="Notes" aria-rowcount={Math.max(notes.length, 1) + 1}>
         <thead>
           <tr aria-rowindex={1}>

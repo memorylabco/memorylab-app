@@ -1,6 +1,7 @@
 import { memo, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
+import { markWidth } from '../allNotes/markWidth';
 import { useWindowedRows } from '../allNotes/useWindowedRows';
 import { useAuth } from '../auth/AuthProvider';
 import { Gone } from '../components/Gone';
@@ -213,7 +214,7 @@ function NotesTable({ rows, empty, now, archived }: { rows: DeckNoteRow[]; empty
   const [body, { start, end, rowHeight: drawnHeight }] = useWindowedRows(rows.length, rowHeight);
   const message = rows.length === 0 ? empty : undefined;
   return (
-    <div className="deck-table-frame">
+    <div ref={markWidth} className="deck-table-frame">
       <table className="deck-table" aria-label="Notes" aria-rowcount={rows.length + (message ? 2 : 1)}>
         <thead>
           <tr aria-rowindex={1}>
