@@ -6,6 +6,7 @@ import { DictateButton, PillButton } from '@/capture/parts';
 import type { Dictation } from '@/capture/useDictation';
 import { barText } from '@/components/largeText';
 import { largestScale, Text } from '@/components/Text';
+import { Report } from '@/report/Report';
 import { fonts, useColors } from '@/theme';
 import { answerPlace } from '@/writing/keptWriting';
 import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
@@ -14,14 +15,18 @@ import { stopKey, type Asked } from './useStudyAi';
 type Props = {
   threadId: string;
   question: Asked;
+  /** What the person said that led to the question. */
+  message: string | undefined;
   /** The screen's dictation, for the field that takes what it hears. */
   dictateInto(field: (heard: string) => void): Dictation;
   disabled: boolean;
+  /** Called as a report opens over the conversation. */
+  beforeReport(): void;
   onAnswer(answer: string): void;
 };
 
 /** What Study AI stopped to ask, with a field for the answer, which is kept with its question until that is answered. */
-export function Question({ threadId, question, dictateInto, disabled, onAnswer }: Props) {
+export function Question({ threadId, question, message, dictateInto, disabled, beforeReport, onAnswer }: Props) {
   const colors = useColors();
   const place = answerPlace(threadId, stopKey(question));
   const left = useWritingLeft<{ answer: string }>(place);
@@ -46,6 +51,13 @@ export function Question({ threadId, question, dictateInto, disabled, onAnswer }
       />
       <View style={styles.actions}>
         <DictateButton dictation={dictateInto((heard) => setAnswer((current) => appendWords(current, heard)))} />
+        <Report
+          reported={() => ({ kind: 'question', text: question.value.map((asked) => asked.question).join('\n\n'), message })}
+          name="Report question"
+          beforeOpen={beforeReport}
+          quiet
+          style={styles.report}
+        />
         <PillButton {...barText} label="Answer" disabled={disabled || !answer.trim()} onPress={() => onAnswer(answer)} style={styles.send} />
       </View>
     </View>
@@ -80,6 +92,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
+  },
+  report: {
+    alignSelf: 'center',
   },
   send: {
     marginLeft: 'auto',

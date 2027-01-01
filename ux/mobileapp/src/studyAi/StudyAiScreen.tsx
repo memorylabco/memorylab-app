@@ -253,8 +253,10 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
                   key={stopKey(question)}
                   threadId={ai.threadId!}
                   question={question}
+                  message={messageBefore(ai.history, ai.history.length)}
                   dictateInto={dictateInto}
                   disabled={!canSend}
+                  beforeReport={dictation.stop}
                   onAnswer={ai.answer}
                 />
               )}
