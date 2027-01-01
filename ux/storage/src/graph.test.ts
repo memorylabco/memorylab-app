@@ -77,4 +77,14 @@ describe('writeLinkedNote', () => {
     expect(getDocument(db, alice, 'mitochondria')?.content).toBe('See [[krebs|Krebs cycle]], twice: [[krebs|Krebs cycle]].');
     expect(getDocument(db, alice, 'respiration')?.content).toBe('Then the [[dollars|Krebs cycle $&]].');
   });
+
+  it('keeps a table that holds the link a table', () => {
+    note('steps', { content: 'See [[Krebs cycle]].\n\n| Step | Note |\n| --- | --- |\n| 1 | [[Krebs cycle]] |' });
+
+    writeLinkedNote(db, alice, 'krebs', 'Krebs cycle');
+
+    expect(getDocument(db, alice, 'steps')?.content).toBe(
+      'See [[krebs|Krebs cycle]].\n\n| Step | Note |\n| --- | --- |\n| 1 | [[krebs\\|Krebs cycle]] |',
+    );
+  });
 });
