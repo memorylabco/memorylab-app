@@ -169,7 +169,8 @@ export async function eraseV1Content(userId: string, leftovers: ContentDocument[
 /**
  * Deletes a database unless it holds something of someone's, and returns whether it did. A deletion can't be called off
  * once asked for, and takes what is written before it runs. So this first asks for a new version, which runs once no
- * other tab can write, and looks again then. A tab holding the database open delays that, until it closes.
+ * other tab can write, looks again then, and empties the database, so that v1 can't write to what is about to go. A tab
+ * holding the database open delays that, until it closes.
  */
 async function deleteUnlessHeld(name: string): Promise<boolean> {
   const found = (await indexedDB.databases()).find((database) => database.name === name);
@@ -184,15 +185,14 @@ async function deleteUnlessHeld(name: string): Promise<boolean> {
         const rows = transaction.objectStore(store).openCursor();
         rows.onsuccess = () => {
           const cursor = rows.result;
-          if (!cursor) return;
-          if ((cursor.value as Row).userId === undefined) cursor.continue();
+          if (!cursor) request.result.deleteObjectStore(store);
+          else if ((cursor.value as Row).userId === undefined) cursor.continue();
           else transaction.abort();
         };
       }
     };
     request.onsuccess = () => {
       request.result.close();
-      // A tab with v1 open can't open this version, so nothing is written to it now.
       const deletion = indexedDB.deleteDatabase(name);
       deletion.onsuccess = deletion.onerror = deletion.onblocked = () => resolve(true);
     };
@@ -202,8 +202,11 @@ async function deleteUnlessHeld(name: string): Promise<boolean> {
 /** Deletes v1's databases, the notes first, and the rest only once those have gone. */
 async function deleteV1Databases(): Promise<void> {
   if (!(await deleteUnlessHeld(contentDatabase))) return;
+  const rest = await v1Databases();
+  // A tab with v1 open has made it again, and what it has written there is someone's.
+  if (rest.includes(contentDatabase)) return;
   await Promise.all(
-    (await v1Databases()).map(
+    rest.map(
       (name) =>
         new Promise<void>((resolve) => {
           const request = indexedDB.deleteDatabase(name);
