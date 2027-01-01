@@ -12,7 +12,7 @@ import { generateJSON, getSchema, type JSONContent } from '@tiptap/core';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
@@ -25,6 +25,7 @@ import { ImagesLeftOut } from '../editor/imagesLeftOut';
 import { showDocument } from '../editor/noteMarkdown';
 import { drawAtOnce, DrawAtOnceLink } from '../frame/DrawAtOnceLink';
 import { useOnline } from '../frame/frameData';
+import { useScreenLocation } from '../frame/screenLocation';
 import { useScreenTitle } from '../frame/screenTitle';
 import { ArchivedNotice } from '../notes/ArchivedNotice';
 import { ConflictNotice } from '../notes/ConflictNotice';
@@ -84,7 +85,7 @@ const begin = (pageId: string | undefined, parentId: string | null, locationKey:
 // A new page keeps its editor when it moves to its own address, and each visit to New page starts another.
 function useSession(): Session {
   const { pageId, parentId = null } = useParams();
-  const { key: locationKey } = useLocation();
+  const { key: locationKey } = useScreenLocation();
   const [session, setSession] = useState(() => begin(pageId, parentId, locationKey));
   const current = pageId ? session.id === pageId : session.isNew && session.locationKey === locationKey;
   if (current) return session;

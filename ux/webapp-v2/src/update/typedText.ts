@@ -77,9 +77,10 @@ export function textKept(id: string, kept: boolean) {
 const holdsText = (field: Element) =>
   (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : (field.textContent ?? '')).trim() !== '';
 
-export function typedText(): TypedText {
+/** Given `within`, a selector, only fields inside what it matches count as holding text that isn't saved. */
+export function typedText(within?: string): TypedText {
   forgetRemoved();
   if (unkept.size > 0) return 'note-lost';
-  if (holders.size > 0 || [...fields].some(holdsText)) return 'lost';
+  if (holders.size > 0 || [...fields].some((field) => holdsText(field) && (!within || field.closest(within)))) return 'lost';
   return Date.now() - keptTypedAt < typingMs ? 'interrupted' : 'kept';
 }

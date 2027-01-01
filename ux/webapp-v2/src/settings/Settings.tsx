@@ -1,6 +1,6 @@
 import { aiModeOf, type AiMode, type ContentDocument } from '@memorylab/core';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { Outlet, useNavigate } from 'react-router';
 
 import { useAccount } from '../account/useAccount';
 import { useAuth } from '../auth/AuthProvider';
@@ -12,7 +12,8 @@ import { ProfileIcon } from '../components/icons';
 import { Select } from '../components/Select';
 import { Switch } from '../components/Switch';
 import { useToast } from '../components/Toast';
-import { Home } from '../home/Home';
+import { useOpenedOverScreen, useSettingsOpen } from '../frame/screenLocation';
+import { useSettingsTitle } from '../frame/screenTitle';
 import { revisionSettings } from '../revision/revision';
 import { useStorage } from '../storage/StorageProvider';
 import { SignOutButton } from '../storageScreens/SignOut';
@@ -25,7 +26,6 @@ import {
   sessionLimitChoices,
   targetRecallChoices,
 } from './choices';
-import { isOpenedOverApp } from './link';
 import './Settings.css';
 
 const aiModes = [
@@ -58,20 +58,22 @@ function useSettingsDocument(userId: string) {
   return state;
 }
 
-/** Settings opens over Home, and closing it goes back to the screen it opened from. */
-export function SettingsScreen() {
+/** The screen at the address, with Settings over it while that is open. */
+export function SettingsOverScreen() {
   const navigate = useNavigate();
-  const { state } = useLocation();
-  const close = () => (isOpenedOverApp(state) ? navigate(-1) : navigate('/', { replace: true }));
+  const open = useSettingsOpen();
+  const overScreen = useOpenedOverScreen();
+  const close = () => (overScreen ? navigate(-1) : navigate('/', { replace: true }));
   return (
     <>
-      <Home />
-      <Settings onClose={close} />
+      <Outlet />
+      {open && <Settings onClose={close} />}
     </>
   );
 }
 
-export function Settings({ onClose }: { onClose: () => void }) {
+function Settings({ onClose }: { onClose: () => void }) {
+  useSettingsTitle();
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const storage = useStorage();

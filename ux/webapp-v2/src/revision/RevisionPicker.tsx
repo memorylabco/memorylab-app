@@ -1,10 +1,11 @@
 import { sessionSize } from '@memorylab/core';
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
+import { useScreenLocation } from '../frame/screenLocation';
 import { useQuery } from '../storage/StorageProvider';
 import { deckRows, minutesFor, notes, type DeckRow } from './revision';
 import { useRevisionSettings } from './useRevisionSettings';
@@ -15,7 +16,7 @@ import './Revision.css';
 export function RevisionPicker() {
   const userId = useAuth().user!.id;
   const navigate = useNavigate();
-  const location = useLocation();
+  const location = useScreenLocation();
   const [params] = useSearchParams();
   const { today } = useToday();
   const dueQuery = useQuery('notesDueToday', userId, today);

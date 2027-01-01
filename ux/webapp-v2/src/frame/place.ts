@@ -1,6 +1,6 @@
 import { useMatches, type Params } from 'react-router';
 
-export type PlainScreen = 'home' | 'revision' | 'notes' | 'new-note' | 'connections' | 'archive' | 'settings' | 'not-found';
+export type PlainScreen = 'home' | 'revision' | 'notes' | 'new-note' | 'connections' | 'archive' | 'not-found';
 
 export type Place =
   | { screen: PlainScreen }

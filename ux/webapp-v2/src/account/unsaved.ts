@@ -64,6 +64,6 @@ export async function unsavedWork(storage: Storage, userId: string): Promise<Uns
   }
 
   const unsaved: Unsaved[] = [...found.values()].map(({ texts: _texts, ...held }) => held).sort((a, b) => a.title.localeCompare(b.title));
-  // Study AI is all that holds typed text beside the screens Sign out is on.
-  return typedText() === 'lost' ? [...unsaved, { kind: 'study-ai', count: 1 }] : unsaved;
+  // The screen behind Settings can hold typed text too, but only to filter a list by.
+  return typedText('.study-ai') === 'lost' ? [...unsaved, { kind: 'study-ai', count: 1 }] : unsaved;
 }

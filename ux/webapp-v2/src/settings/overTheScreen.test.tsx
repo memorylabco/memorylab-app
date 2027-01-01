@@ -69,11 +69,9 @@ describe('Settings opened from a screen', () => {
   });
 
   it('keeps what was typed, the notes ticked and the filter in All notes', async () => {
-    const view = app.open('/notes');
-    await user.click(await screen.findByRole('tab', { name: /^No cards/ }));
-    await user.type(screen.getByRole('searchbox', { name: 'Filter notes' }), 'krebs');
-    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select Mitochondria' })).not.toBeInTheDocument());
-    await user.click(screen.getByRole('checkbox', { name: 'Select Krebs cycle' }));
+    const view = app.open('/notes?filter=no-cards');
+    await user.type(await screen.findByRole('searchbox', { name: 'Filter notes' }), 'krebs');
+    await user.click(await screen.findByRole('checkbox', { name: 'Select Krebs cycle' }));
 
     await openSettings();
     await closeSettings();

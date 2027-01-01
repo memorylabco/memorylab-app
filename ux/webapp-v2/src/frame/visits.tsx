@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useState } from 'react';
-import { Outlet, useLocation, useNavigationType } from 'react-router';
+import { Outlet, useNavigationType } from 'react-router';
 
 import { useAuth } from '../auth/AuthProvider';
+import { useScreenLocation } from './screenLocation';
 
 /** A visit to a screen, which going back returns to, with what the screen keeps for it by name. */
 export type Visit = { id: string; kept: Map<string, unknown> };
@@ -20,7 +21,7 @@ export function KeepVisits() {
 }
 
 function VisitsOf() {
-  const { key, pathname, search } = useLocation();
+  const { key, pathname, search } = useScreenLocation();
   const type = useNavigationType();
   const address = pathname + search;
   const [visits] = useState(() => new Map<string, Visit>());
