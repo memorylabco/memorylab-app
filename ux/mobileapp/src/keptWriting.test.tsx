@@ -730,6 +730,153 @@ describe('changes left to a note’s text, in Edit note or from its revision car
   });
 });
 
+describe('changes left to a note’s cards, in Edit note or from its revision card', () => {
+  const reviewData = { easeFactor: 2.3, interval: 4, repetitions: 3, nextReviewDate: '2026-01-01T09:00:00.000Z' };
+  const cloze = { title: '', text: 'The {{matrix}} holds', answers: ['matrix'] };
+  const both = {
+    flashcard: { edit: 'Edit flashcard', field: 'Back', was: flashcard.back, typed: 'The inner one', stored: () => storedNote()?.flashcard?.back },
+    cloze: { edit: 'Edit cloze', field: 'Cloze text', was: cloze.text, typed: 'The {{matrix}} is inside', stored: () => storedNote()?.cloze?.text },
+  };
+  type Kind = keyof typeof both;
+
+  beforeEach(() => seedNote({ reviewData, cloze }));
+
+  async function openFromCard(kind: Kind) {
+    await open(`/revision?note=n-mito&card=${kind}`);
+    await press(both[kind].edit);
+  }
+  // A card left half-written opens again with the note.
+  async function openInNote(kind: Kind) {
+    await openForm('/note/n-mito');
+    if (!screen.queryByRole('header', { name: 'Edit card' })) await press(both[kind].edit);
+  }
+  const shows = (kind: Kind, text: string) => expect(screen.getByLabelText(both[kind].field)).toHaveDisplayValue(text);
+  const typeCard = (kind: Kind) => type(both[kind].field, both[kind].typed);
+
+  const ways = (['flashcard', 'cloze'] as const).flatMap((kind) => [
+    [kind, 'from its revision card show in Edit note', openFromCard, openInNote] as const,
+    [kind, 'in Edit note show from its revision card', openInNote, openFromCard] as const,
+  ]);
+
+  test.each(ways)('to a %s %s, and discarded there are gone from both', async (kind, _, leaveIn, openIn) => {
+    await leaveIn(kind);
+    await typeCard(kind);
+    await killApp(db);
+
+    await openIn(kind);
+    shows(kind, both[kind].typed);
+    await press('Discard');
+    await killApp(db);
+
+    for (const openAgain of [openFromCard, openInNote]) {
+      await openAgain(kind);
+      shows(kind, both[kind].was);
+      await killApp(db);
+    }
+  });
+
+  test.each(ways)('to a %s %s, and saved there are gone from both', async (kind, _, leaveIn, openIn) => {
+    await leaveIn(kind);
+    await typeCard(kind);
+    await killApp(db);
+
+    await openIn(kind);
+    await press('Done');
+    if (openIn === openInNote) await save();
+    await waitFor(() => expect(both[kind].stored()).toBe(both[kind].typed));
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { flashcard, cloze });
+
+    for (const openAgain of [openFromCard, openInNote]) {
+      await openAgain(kind);
+      shows(kind, both[kind].was);
+      await killApp(db);
+    }
+  });
+
+  test('accepted in Edit note but not saved with it show from the revision card, and saving there keeps them', async () => {
+    await openInNote('flashcard');
+    await typeCard('flashcard');
+    await press('Done');
+    await killApp(db);
+
+    await openFromCard('flashcard');
+    shows('flashcard', 'The inner one');
+    await press('Done');
+
+    await waitFor(() => expect(storedNote()?.flashcard?.back).toBe('The inner one'));
+  });
+
+  // Leaves a deck, a title and the cloze changed in Edit note, none of which the flashcard's editor shows.
+  async function leaveTheRest() {
+    await openForm('/note/n-mito');
+    await type('Title', 'Mitochondria, the powerhouse');
+    await press('Deck: Cell Biology');
+    await press('Genetics');
+    await press('Edit cloze');
+    await typeCard('cloze');
+    await killApp(db);
+  }
+
+  test.each([
+    ['saved', async () => {
+      await typeCard('flashcard');
+      await press('Done');
+      await waitFor(() => expect(storedNote()?.flashcard?.back).toBe('The inner one'));
+    }, 'The inner one'],
+    ['discarded', async () => {
+      await typeCard('flashcard');
+      await press('Discard');
+    }, flashcard.back],
+    ['closed as it was', () => press('Discard'), flashcard.back],
+  ])('from the flashcard, once %s, leave the note’s other changes waiting in Edit note', async (_, finish, back) => {
+    await leaveTheRest();
+    await openFromCard('flashcard');
+    shows('flashcard', flashcard.back);
+    await finish();
+    await killApp(db);
+    expect(storedNote()).toMatchObject({ title: 'Mitochondria', topicId: 'd-cell', cloze });
+
+    await openInNote('cloze');
+    shows('cloze', both.cloze.typed);
+    expect(screen.queryByText(cardChangedElsewhere)).toBeNull();
+    await press('Done');
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Mitochondria, the powerhouse');
+    await save();
+
+    await waitFor(() => expect(storedNote()).toMatchObject({ title: 'Mitochondria, the powerhouse', topicId: 'd-gen' }));
+    expect(storedNote()?.cloze?.text).toBe(both.cloze.typed);
+    expect(storedNote()?.flashcard?.back).toBe(back);
+  });
+
+  test('a flashcard removed in Edit note but not saved opens from its revision card as it is stored, and closing that keeps it removed', async () => {
+    await openInNote('flashcard');
+    await press('Remove card');
+    await killApp(db);
+
+    await openFromCard('flashcard');
+    shows('flashcard', flashcard.back);
+    await press('Discard');
+    await killApp(db);
+
+    await openForm('/note/n-mito');
+    expect(screen.queryByRole('button', { name: 'Edit flashcard' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Edit cloze' })).toBeVisible();
+  });
+
+  test('to a flashcard say so in Edit note when another device has changed it since', async () => {
+    await openFromCard('flashcard');
+    await typeCard('flashcard');
+    await killApp(db);
+    updateDocument(db, user.id, 'n-mito', { flashcard: { ...flashcard, back: 'Rewritten on the web' } });
+
+    await openInNote('flashcard');
+
+    shows('flashcard', 'The inner one');
+    expect(screen.getByText(cardChangedElsewhere)).toBeVisible();
+  });
+});
+
 test('an edit left in a revision session keeps what another device changed in the note since', async () => {
   seedNote({ flashcard: undefined });
   await open('/revision?note=n-mito&card=recall');
