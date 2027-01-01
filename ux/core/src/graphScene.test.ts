@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Graph, GraphLink, GraphNode } from './connectionGraph';
 import { graphLayout, type LayoutCommand, type LayoutReport } from './graphLayout';
-import { graphScene, type GraphScene, type Point } from './graphScene';
+import type { Grouping } from './deckGroups';
+import { deckZoom, graphScene, type GraphScene, type Point } from './graphScene';
 
 const size = { width: 800, height: 600 };
 
-const node = (id: string, linked: string[] = []): GraphNode => ({ id, title: id, unwritten: false, linked });
+const node = (id: string, linked: string[] = []): GraphNode => ({ id, title: id, deckId: null, unwritten: false, linked });
 const link = (source: string, target: string): GraphLink => ({ id: `${source}-${target}`, source, target, relation: 'partOf', reason: 'Why' });
 
 /** Three notes in a row, a—b—c, and one on its own. */
@@ -380,6 +381,147 @@ describe('graphScene', () => {
 
     it('has no place before anything is drawn', () => {
       expect(graphScene().place()).toBeNull();
+    });
+  });
+
+  describe('zoomed out past the level that shows decks', () => {
+    /** A library in three decks of 100, 60 and 40 notes, with more connections between the first two than the rest. */
+    const graph = library(200);
+    const deckOf = (i: number) => (i < 100 ? 'big' : i < 160 ? 'middle' : 'small');
+    const group = (id: string, linked: string[]) => ({
+      id,
+      kind: 'deck' as const,
+      title: id,
+      noteIds: graph.nodes.filter((_, i) => deckOf(i) === id).map((each) => each.id),
+      linked,
+    });
+    const grouping: Grouping = {
+      groups: [group('big', ['middle', 'small']), group('middle', ['big']), group('small', ['big'])],
+      links: [
+        { source: 'big', target: 'middle', connections: 40 },
+        { source: 'big', target: 'small', connections: 4 },
+      ],
+    };
+    const middle = { x: size.width / 2, y: size.height / 2 };
+
+    function zoomedOut(given: Grouping = grouping) {
+      const scene = graphScene({ now: () => clock });
+      scene.resize(size.width, size.height);
+      scene.show(graph, given);
+      settle(scene);
+      scene.zoomAt(middle, (deckZoom * 0.9) / scene.view.k);
+      return scene;
+    }
+
+    const deck = (scene: GraphScene, id: string) => scene.decks.find((each) => each.id === id)!;
+    const onScreen = ({ x, y }: Point) => x >= 0 && x <= size.width && y >= 0 && y <= size.height;
+
+    it('shows decks there, and the notes again where they were once zoomed back in', () => {
+      const scene = graphScene({ now: () => clock });
+      scene.resize(size.width, size.height);
+      scene.show(graph, grouping);
+      settle(scene);
+      expect(scene.grouped).toBe(false);
+      const before = scene.bodies.map((body) => scene.toScreen(body));
+      const out = (deckZoom * 0.9) / scene.view.k;
+
+      scene.zoomAt(middle, out);
+      expect(scene.grouped).toBe(true);
+      scene.zoomAt(middle, 1 / out);
+
+      expect(scene.grouped).toBe(false);
+      for (const [i, body] of scene.bodies.entries()) expect(distance(scene.toScreen(body), before[i]!)).toBeLessThan(0.01);
+    });
+
+    it('sizes each deck by its notes, clear of the others, over the ground its notes cover', () => {
+      const scene = zoomedOut();
+
+      const [big, second, small] = scene.decks;
+      expect(big!.radius ** 2 / second!.radius ** 2).toBeCloseTo(100 / 60);
+      expect(second!.radius).toBeGreaterThan(small!.radius);
+      for (const each of scene.decks) {
+        for (const other of scene.decks) if (other !== each) expect(distance(each, other)).toBeGreaterThan(each.radius + other.radius);
+      }
+      const reach = (all: readonly Point[]) => Math.max(...all.map((point) => Math.hypot(point.x, point.y)));
+      expect(reach(scene.decks)).toBeLessThan(reach(scene.bodies));
+    });
+
+    it('keeps decks apart when their notes are mixed evenly', () => {
+      const mixed = { ...grouping, groups: grouping.groups.map((each, i) => ({ ...each, noteIds: graph.nodes.filter((_, j) => j % 3 === i).map((n) => n.id) })) };
+
+      const scene = zoomedOut(mixed);
+
+      for (const each of scene.decks) {
+        for (const other of scene.decks) if (other !== each) expect(distance(each, other)).toBeGreaterThan(each.radius + other.radius);
+      }
+    });
+
+    it('makes the line for more connections the heavier', () => {
+      const scene = zoomedOut();
+
+      const [many, few] = scene.deckTies;
+      expect(many!.weight).toBeGreaterThan(few!.weight);
+    });
+
+    it('goes on showing notes where there is only one deck to show', () => {
+      const scene = zoomedOut({ groups: [grouping.groups[0]!], links: [] });
+
+      expect(scene.grouped).toBe(false);
+    });
+
+    it('zooms in to a deck that is tapped, until its notes show, opening none', () => {
+      const scene = zoomedOut();
+
+      const action = tap(scene, scene.toScreen(deck(scene, 'small')));
+
+      expect(action).toBeNull();
+      expect(scene.grouped).toBe(false);
+      const notes = new Set(grouping.groups[2]!.noteIds);
+      expect(scene.bodies.filter((body) => notes.has(body.id) && onScreen(scene.toScreen(body))).length).toBeGreaterThan(0);
+    });
+
+    it('names a note of the deck opened that is on the screen', () => {
+      const scene = zoomedOut();
+
+      const id = scene.openDeck('middle')!;
+
+      expect(grouping.groups[1]!.noteIds).toContain(id);
+      expect(onScreen(at(scene, id))).toBe(true);
+    });
+
+    it('pans when dragged from a deck', () => {
+      const scene = zoomedOut();
+      const start = scene.toScreen(deck(scene, 'big'));
+
+      scene.press(1, start);
+      scene.move(1, { x: start.x + 50, y: start.y + 20 });
+      expect(scene.release(1, { x: start.x + 50, y: start.y + 20 })).toBeNull();
+
+      expect(scene.grouped).toBe(true);
+      expect(distance(scene.toScreen(deck(scene, 'big')), { x: start.x + 50, y: start.y + 20 })).toBeLessThan(0.01);
+    });
+
+    it('marks a deck focused or pointed at, with the decks it is linked to', () => {
+      const scene = zoomedOut();
+
+      scene.focus('small');
+      expect(scene.activeDeck?.id).toBe('small');
+      expect([...scene.nearDecks].map((each) => each.id).sort()).toEqual(['big', 'small']);
+
+      scene.move(1, scene.toScreen(deck(scene, 'middle')));
+      expect(scene.activeDeck?.id).toBe('middle');
+      expect(scene.under).toBe('deck');
+    });
+
+    it('zooms in to a note focused, or a line selected, which decks would hide', () => {
+      const focused = zoomedOut();
+      focused.focus('n5');
+      expect(focused.grouped).toBe(false);
+      expect(onScreen(at(focused, 'n5'))).toBe(true);
+
+      const selected = zoomedOut();
+      selected.select(graph.links[0]!.id);
+      expect(selected.grouped).toBe(false);
     });
   });
 

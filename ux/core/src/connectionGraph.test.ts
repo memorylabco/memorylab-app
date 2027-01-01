@@ -61,7 +61,7 @@ describe('connectionGraph', () => {
     );
 
     const unwritten = graph.nodes.filter((node) => node.unwritten);
-    expect(unwritten).toEqual([{ id: expect.any(String), title: 'Krebs cycle', unwritten: true, linked: ['mitochondria', 'respiration'] }]);
+    expect(unwritten).toEqual([{ id: expect.any(String), title: 'Krebs cycle', deckId: null, unwritten: true, linked: ['mitochondria', 'respiration'] }]);
     expect(graph.links.map((link) => [link.source, link.target])).toEqual([
       ['mitochondria', unwritten[0]!.id],
       ['respiration', unwritten[0]!.id],

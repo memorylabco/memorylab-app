@@ -44,6 +44,25 @@ describe('graphContent', () => {
     expect(notes).toHaveLength(3);
   });
 
+  it('gives each deck, archived or not, with its colour, and each topic', () => {
+    deck('cells', '#FBA73B');
+    deck('genetics', '#E9C46A', true);
+    deck('gone', '#9CC3A3');
+    deleteDocument(db, alice, 'gone');
+    createDocument(db, { id: 'biology', userId: alice, contentType: 'topic', title: 'Biology' });
+
+    const { decks } = graphContent(db, alice);
+
+    expect(decks).toHaveLength(3);
+    expect(decks).toEqual(
+      expect.arrayContaining([
+        { id: 'cells', title: 'cells', color: '#FBA73B', topic: false },
+        { id: 'genetics', title: 'genetics', color: '#E9C46A', topic: false },
+        { id: 'biology', title: 'Biology', topic: true },
+      ]),
+    );
+  });
+
   it('gives the titles a note’s links name for notes not written yet, and not the notes its other links name', () => {
     note('krebs');
     note('mitochondria', { content: 'See [[krebs|Krebs cycle]], [[ATP synthase]] and [[Cristae]].' });
