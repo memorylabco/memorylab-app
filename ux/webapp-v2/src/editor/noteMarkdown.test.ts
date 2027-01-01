@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { Editor, type JSONContent } from '@tiptap/core';
+import { Editor, Extension, type JSONContent } from '@tiptap/core';
 import { Marked } from 'marked';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { noteExtensions, writeNoteMarkdown } from './noteMarkdown';
+import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from './noteMarkdown';
 import { wrapWithBrackets } from './noteLink';
 
 // The notes all three apps are tested against: v2, v1's web app and the phone.
@@ -107,6 +107,53 @@ describe('a note saved with its nested lists two spaces in', () => {
     expect(depths(note)).toEqual(shows);
     expect(note.getMarkdown()).toBe(savesAs);
     expect(depths(opened(savesAs))).toEqual(shows);
+  });
+});
+
+// Stands for markdown the readers fail on, which none is known to.
+const Unreadable = Extension.create({
+  name: 'unreadable',
+  markdownTokenizer: {
+    name: 'unreadable',
+    level: 'block',
+    start: () => -1,
+    tokenize: (src) => {
+      if (src.startsWith('%%throws%%')) throw new Error('It can’t be read.');
+      return src.startsWith('%%unknown%%') ? { type: 'unreadable', raw: src } : undefined;
+    },
+  },
+  parseMarkdown: () => ({ type: 'no such block' }),
+});
+
+describe.each(['%%throws%%', '%%unknown%%'])('a note that can’t be read, as %s', (unreadable) => {
+  const markdown = `# Verbs\n\n- *Ser* and\n  _estar_\n\n\n${unreadable} [[n1|Nouns]]\n`;
+  const withUnreadable = (content: string) => {
+    const created = new Editor({ element: document.createElement('div'), extensions: noteExtensions({ editing: [Unreadable] }), content, contentType: 'markdown' });
+    editors.push(created);
+    return created;
+  };
+
+  it('opens as its markdown, and is saved byte for byte', () => {
+    const editor = withUnreadable(markdown);
+
+    expect(editor.state.doc.textContent).toBe(markdown);
+    expect(writeNoteMarkdown(editor)).toBe(markdown);
+  });
+
+  it('is saved with what is typed in it, and the rest as it was', () => {
+    const editor = withUnreadable(markdown);
+
+    editor.commands.insertContentAt(3, 'Two ');
+
+    expect(writeNoteMarkdown(editor)).toBe(markdown.replace('# ', '# Two '));
+  });
+
+  it('shows as its markdown when it comes from another tab', () => {
+    const editor = withUnreadable('Nouns');
+
+    showNoteMarkdown(editor, markdown);
+
+    expect(editor.state.doc.textContent).toBe(markdown);
   });
 });
 

@@ -20,6 +20,14 @@ const typed = (text: string) => opened({ type: 'doc', content: [{ type: 'paragra
 
 const drawn = (editor: Editor) => Array.from(editor.view.dom.querySelectorAll('.note-formula'), (formula) => formula.querySelector('annotation')?.textContent);
 
+const blockTexts = (editor: Editor) => {
+  const texts: string[] = [];
+  editor.state.doc.descendants((node) => {
+    if (node.isTextblock && node.content.size) texts.push(node.textContent);
+  });
+  return texts;
+};
+
 // KaTeX loads with the first formula.
 const drawsAll = (editor: Editor, formulas: string[]) => vi.waitFor(() => expect(drawn(editor)).toEqual(formulas), { timeout: 10_000 });
 const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
@@ -49,6 +57,38 @@ describe('a formula in a note', () => {
 
     await drawsAll(editor, formulas);
     expect(editor.getMarkdown()).toBe(markdown);
+  });
+
+  it.each([
+    ['at the top of the note', '', []],
+    ['below a paragraph', 'Hello there.\n\n', ['Hello there.']],
+    ['below a heading', '# Forces\n\n', ['Forces']],
+    ['below a list', '- One\n\n', ['One']],
+  ])('opens above a link’s address %s, with all its text and the text above', (_, above, texts) => {
+    const editor = opened(`${above}$$\n1. One\n$$\n[a]: b\n| --- |`);
+
+    expect(blockTexts(editor)).toEqual([...texts, '$$\n1. One\n$$', '[a]: b', '| --- |']);
+    expect(blockTexts(opened(editor.getMarkdown()))).toEqual(blockTexts(editor));
+  });
+
+  it.each([
+    ['a quote', (text: string) => text.replace(/^/gm, '> ')],
+    ['a bulleted item', (text: string) => `- ${text.replace(/\n/g, '\n  ')}`],
+    ['a numbered item', (text: string) => `1. ${text.replace(/\n/g, '\n   ')}`],
+  ])('opens above a link’s address in %s, with all its text', (_, within) => {
+    const editor = opened(within('$$\n1. One\n$$\n[a]: b\n| --- |'));
+
+    expect(blockTexts(editor).join('\n')).toBe('$$\n1. One\n$$\n[a]: b\n| --- |');
+  });
+
+  it.each([
+    ['with no blank line below it', '- [ ] $$\n  x\n  + y\n  $$\n- [ ] b'],
+    ['with text below it', '- [ ] $$\n  x\n  + y\n  $$\n\n  then\n- [ ] b'],
+  ])('stays beside its task’s box %s', (_, markdown) => {
+    const editor = opened(markdown);
+
+    expect(blockTexts(editor)[0]).toBe('[ ] $$\nx\n+ y\n$$');
+    expect(blockTexts(opened(editor.getMarkdown()))).toEqual(blockTexts(editor));
   });
 
   it.each(['+ y', '- y', '* y', '+', '=', '==', '-', '---', '***', '> y', '1. y', '1) y', '< y', 'a | b\n--- | ---', '| a |\n| - |'])(

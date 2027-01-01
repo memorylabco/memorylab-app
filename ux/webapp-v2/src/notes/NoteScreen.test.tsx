@@ -109,6 +109,14 @@ describe('a note', () => {
     expect(body.querySelector('strong')).toHaveTextContent('ser');
   });
 
+  it('opens with a formula right above a link’s address, in the app as any other', async () => {
+    openApp('/notes/n1', aNote('Hello there.\n\n$$\n1. One\n$$\n[a]: b\n| --- |'));
+
+    const body = await screen.findByRole('textbox', { name: 'Note' });
+    for (const text of ['Hello there.', '1. One', '[a]: b', '| --- |']) expect(body).toHaveTextContent(text);
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+  });
+
   it('has its title as the screen’s heading, following it as it is typed', async () => {
     openApp('/notes/n1', aNote('ser'));
     const user = userEvent.setup();
