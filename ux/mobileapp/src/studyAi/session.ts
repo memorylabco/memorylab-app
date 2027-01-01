@@ -56,7 +56,7 @@ export function startStudyAi(userId: string, send: ApiFetch) {
       contentWritten();
       return undone;
     },
-    /** Forgets the answers half-written in a thread, but for that to the question it waits on. */
+    /** Forgets the answers half-written in a thread, but for that to what it waits on. */
     forgetOldAnswers: (threadId: string, questionId: string | undefined) => forgetOldAnswers(appDatabase(), userId, threadId, questionId),
     async dropThread(threadId: string) {
       await storage.write('deleteDocument', userId, threadId);

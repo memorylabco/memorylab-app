@@ -14,6 +14,23 @@ const notes = (count: unknown, label: string) =>
 
 const removing = (count: number) => (count > 0 ? `, removing ${count} word${count === 1 ? '' : 's'}` : '');
 
+/** Whether a change leaves its note's title alone, as it does once the user has put the title back. */
+export const keepsTitle = ({ title, titleBefore, noteTitle }: Record<string, unknown>) =>
+  title === undefined || title === (titleBefore ?? noteTitle ?? '');
+
+const noteChanges = ({ payload = {}, before = {} }: OperationAction) =>
+  [
+    keepsTitle(payload) ? '' : `Rename to “${text(payload.title)}”`,
+    payload.content !== undefined && text(payload.content) !== text(before.content)
+      ? `Change its text${removing(wordsRemoved(text(before.content), text(payload.content)))}`
+      : '',
+    list(payload.addTags).length ? `Add ${hashtags(payload.addTags)}` : '',
+    list(payload.removeTags).length ? `Remove ${hashtags(payload.removeTags)}` : '',
+  ].filter(Boolean);
+
+/** Whether the user's edits have put a change back as its note is. */
+export const changesNothing = (action: OperationAction) => action.type === 'update_note' && noteChanges(action).length === 0;
+
 /** How the review card shows each write tool's change; the agent is offered only the write tools named here. */
 export const changeLines: Record<string, (action: OperationAction) => ChangeLine> = {
   create_note: ({ payload = {} }) => ({
@@ -23,15 +40,7 @@ export const changeLines: Record<string, (action: OperationAction) => ChangeLine
     tail: payload.deckTitle ? ` in ${text(payload.deckTitle)}` : ', not in a deck',
     detail: hashtags(payload.tags) || undefined,
   }),
-  update_note: ({ label, payload = {}, before = {} }) => {
-    const parts = [
-      payload.title !== undefined ? `Rename to “${text(payload.title)}”` : '',
-      payload.content !== undefined ? `Change its text${removing(wordsRemoved(text(before.content), text(payload.content)))}` : '',
-      list(payload.addTags).length ? `Add ${hashtags(payload.addTags)}` : '',
-      list(payload.removeTags).length ? `Remove ${hashtags(payload.removeTags)}` : '',
-    ];
-    return { icon: 'edit', lead: 'Edit ', name: label, detail: parts.filter(Boolean).join(' · ') || 'Nothing to change' };
-  },
+  update_note: (action) => ({ icon: 'edit', lead: 'Edit ', name: action.label, detail: noteChanges(action).join(' · ') || 'Nothing to change' }),
   move_note: ({ label, payload = {} }) => ({
     icon: 'move',
     lead: 'Move ',

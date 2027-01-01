@@ -34,7 +34,7 @@ import { messagePlaceOver, useOpenDocument } from './openDocument';
 import { Question } from './Question';
 import { Sources } from './Sources';
 import { ThreadList } from './ThreadList';
-import { questionKey, useStudyAi, type StudyAi } from './useStudyAi';
+import { stopKey, useStudyAi, type StudyAi } from './useStudyAi';
 
 const EXAMPLES = ['How do vaccines train the immune system?', 'Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine'];
 
@@ -198,11 +198,11 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
             <>
               <Conversation ai={ai} beforeEdit={dictation.stop} onOpenSource={openSource} />
               {ai.stop?.type === 'operation-review' && (
-                <ProposedChanges review={ai.stop} disabled={!canSend} onAnswer={ai.decide} />
+                <ProposedChanges key={stopKey(ai.stop)} threadId={ai.threadId!} review={ai.stop} disabled={!canSend} onAnswer={ai.decide} />
               )}
               {question && (
                 <Question
-                  key={questionKey(question)}
+                  key={stopKey(question)}
                   threadId={ai.threadId!}
                   question={question}
                   dictateInto={dictateInto}

@@ -1,5 +1,6 @@
-import type { InterruptPayload, Message, OperationAction, OperationDecision } from '@memorylab/agent';
-import { changeLines } from '@memorylab/agent/changeLines';
+import type { Message, OperationAction, OperationDecision } from '@memorylab/agent';
+import { chosenChanges, editableFields, proposedDraft, type ChangeDraft } from '@memorylab/agent/changeEdits';
+import { changeLines, changeText } from '@memorylab/agent/changeLines';
 import {
   applyLabel,
   changeParts,
@@ -13,16 +14,18 @@ import {
 } from '@memorylab/agent/changeParts';
 import { getDocument, type Database } from '@memorylab/storage';
 import { useCallback, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { PillButton } from '@/capture/parts';
+import { onAccent, PillButton } from '@/capture/parts';
 import { CheckIcon } from '@/components/icons';
-import { Text } from '@/components/Text';
+import { largestScale, Text } from '@/components/Text';
 import { Markdown } from '@/markdown/Markdown';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
+import { answerPlace } from '@/writing/keptWriting';
+import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
+import { stopKey, type Review } from './useStudyAi';
 
-export type Review = Extract<InterruptPayload, { type: 'operation-review' }>;
 type Result = Extract<Message, { role: 'operation-result' }>;
 
 // About ten lines of text.
@@ -120,13 +123,84 @@ function Parts({ action }: { action: OperationAction }) {
   return changeParts(action, note).map((part) => <Part key={part.label} part={part} />);
 }
 
-/** The changes Study AI proposed in one turn, to apply or cancel together. */
-export function ProposedChanges({ review, disabled, onAnswer }: { review: Review; disabled: boolean; onAnswer(decision: OperationDecision): void }) {
+function Tick({ action, ticked, disabled, onPress }: { action: OperationAction; ticked: boolean; disabled: boolean; onPress(): void }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={changeText(action)}
+      accessibilityState={{ checked: ticked, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={styles.tick}
+    >
+      <View style={[styles.box, ticked ? { backgroundColor: colors.accent } : { borderWidth: 2, borderColor: colors.radio }]}>
+        {ticked && <CheckIcon color={onAccent} size={16} />}
+      </View>
+      <View style={[styles.ticked, !ticked && styles.off]}>
+        <Line action={action} detail={!action.payload?.list} />
+      </View>
+    </Pressable>
+  );
+}
+
+function Fields({ action, draft, disabled, onChange }: { action: OperationAction; draft: ChangeDraft; disabled: boolean; onChange(draft: ChangeDraft): void }) {
+  const colors = useColors();
+  const field = {
+    multiline: true,
+    scrollEnabled: false,
+    editable: !disabled,
+    maxFontSizeMultiplier: largestScale(styles.field),
+    style: [styles.field, { color: colors.ink, backgroundColor: colors.background, borderColor: colors.border }],
+  };
+  return (
+    <>
+      <TextInput
+        {...field}
+        accessibilityLabel="Title"
+        placeholder="Title"
+        placeholderTextColor={colors.secondary}
+        submitBehavior="blurAndSubmit"
+        returnKeyType="done"
+        value={draft.title}
+        onChangeText={(title) => onChange({ ...draft, title: title.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ') })}
+      />
+      {editableFields(action).content && (
+        <TextInput
+          {...field}
+          accessibilityLabel="Text"
+          placeholder="Text"
+          placeholderTextColor={colors.secondary}
+          value={draft.content}
+          onChangeText={(content) => onChange({ ...draft, content })}
+        />
+      )}
+    </>
+  );
+}
+
+type Props = { threadId: string; review: Review; disabled: boolean; onAnswer(decision: OperationDecision): void };
+
+/** What the user has chosen and edited, by each change's place in the turn. */
+type Edits = { unticked: number[]; drafts: Record<number, ChangeDraft> };
+
+/** The changes Study AI proposed in one turn, to apply, edit or cancel together. Edits are kept until it is answered. */
+export function ProposedChanges({ threadId, review, disabled, onAnswer }: Props) {
   const colors = useColors();
   // A review from before the turn's reviews were sent together shows only itself.
   const plans = review.plans ? review.plans.slice(review.index) : [review.value];
+  const place = answerPlace(threadId, stopKey(review));
+  const left = useWritingLeft<Edits>(place);
+  const [editing, setEditing] = useState(left !== undefined);
+  const [{ unticked, drafts }, setEdits] = useState<Edits>(left ?? { unticked: [], drafts: {} });
+  useKeepWriting(place, unticked.length || Object.keys(drafts).length ? { unticked, drafts } : null);
+  const changes = chosenChanges(plans, (at) => !unticked.includes(at), drafts);
+  const count = changes.filter(({ chosen }) => chosen.length > 0).length;
+
+  const tick = (at: number) =>
+    setEdits((now) => ({ ...now, unticked: now.unticked.includes(at) ? now.unticked.filter((each) => each !== at) : [...now.unticked, at] }));
   const decide = (apply: boolean) => {
-    const [first, ...later] = plans.map((plan) => ({ approvedActions: apply ? plan.actions : [] }));
+    const [first, ...later] = changes.map(({ chosen }) => ({ approvedActions: apply ? chosen : [] }));
     onAnswer({ ...first, ...(review.plans ? { later } : {}) });
   };
   return (
@@ -134,16 +208,34 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
       <Text style={[styles.lead, { color: colors.ink }]}>Here’s what I’ll change. Nothing happens until you apply it.</Text>
       <View accessibilityLabel={changesToReview(plans.length)} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.ink }]}>
         <Text style={[styles.heading, { color: colors.ink }]}>{changesToReview(plans.length)}</Text>
-        {plans.map(({ actions: [action] }, at) =>
-          action ? (
+        {plans.map(({ actions: [action] }, at) => {
+          if (!action) return null;
+          const edited = changes[at].actions[0];
+          const ticked = !unticked.includes(at);
+          return (
             <View key={at} style={styles.change}>
-              <Line action={action} detail={!action.payload?.list} />
-              <Parts action={action} />
+              {editing ? (
+                <Tick action={edited} ticked={ticked} disabled={disabled} onPress={() => tick(at)} />
+              ) : (
+                <Line action={edited} detail={!action.payload?.list} />
+              )}
+              {ticked &&
+                (editing && editableFields(action).title ? (
+                  <Fields
+                    action={action}
+                    draft={drafts[at] ?? proposedDraft(action)}
+                    disabled={disabled}
+                    onChange={(draft) => setEdits((now) => ({ ...now, drafts: { ...now.drafts, [at]: draft } }))}
+                  />
+                ) : (
+                  <Parts action={action} />
+                ))}
             </View>
-          ) : null,
-        )}
+          );
+        })}
         <View style={styles.actions}>
-          <PillButton label={applyLabel(plans.length)} disabled={disabled} onPress={() => decide(true)} />
+          <PillButton label={applyLabel(count)} disabled={disabled || count === 0} onPress={() => decide(true)} />
+          {!editing && <PillButton label="Edit" variant="outline" disabled={disabled} onPress={() => setEditing(true)} />}
           <PillButton label="Cancel" variant="plain" disabled={disabled} onPress={() => decide(false)} />
         </View>
       </View>
@@ -213,6 +305,37 @@ const styles = StyleSheet.create({
   },
   lines: {
     gap: 2,
+  },
+  tick: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    minHeight: 44,
+    paddingVertical: 9,
+  },
+  box: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ticked: {
+    flex: 1,
+  },
+  off: {
+    opacity: 0.6,
+  },
+  field: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingTop: 11,
+    paddingBottom: 11,
+    fontFamily: fonts.body,
+    fontSize: 15,
+    textAlignVertical: 'top',
   },
   line: {
     fontFamily: fonts.body,
