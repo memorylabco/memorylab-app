@@ -746,9 +746,13 @@ export function createStudyAgent(
 
   const threadConfig = (threadId: string) => ({ configurable: { thread_id: threadId } });
 
-  async function lastReply(threadId: string): Promise<string | undefined> {
+  async function messagesOf(threadId: string): Promise<BaseMessage[]> {
     const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
-    const messages = (state.values?.messages ?? []) as BaseMessage[];
+    return (state.values?.messages ?? []) as BaseMessage[];
+  }
+
+  async function lastReply(threadId: string): Promise<string | undefined> {
+    const messages = await messagesOf(threadId);
     const reply = [...messages].reverse().find((m) => m instanceof AIMessage && !m.tool_calls?.length);
     return reply?.content as string | undefined;
   }
@@ -864,6 +868,25 @@ export function createStudyAgent(
     return { canRetry: true, at: String(config.configurable?.checkpoint_id) };
   }
 
+  /**
+   * A mark for each draft saved as a note that the thread doesn't say is saved. The app can close once the note is saved,
+   * or before an undone draft's note is deleted, so the note says which draft it is.
+   */
+  async function savedUntold(messages: BaseMessage[]): Promise<HumanMessage[]> {
+    if (!drafting) return [];
+    const unsaved = draftsIn(messages).filter((draft) => draft.status !== 'saved');
+    if (!unsaved.length) return [];
+    const user = signedInUser(context);
+    const notes = await context.storage.read('notesFromDrafts', user, unsaved.map(({ id }) => id));
+    return Promise.all(
+      notes.map(async ({ id, draftId, title, topicId }) => {
+        const deck = typeof topicId === 'string' ? await context.storage.read('getDocument', user, topicId) : undefined;
+        const draft = unsaved.find((candidate) => candidate.id === draftId)!;
+        return markMessage(draft, { status: 'saved', noteId: id }, { title: String(title), deck: deck ? String(deck.title) : null });
+      }),
+    );
+  }
+
   const beforeConfig = (threadId: string) => ({ configurable: { thread_id: threadId, checkpoint_ns: BEFORE_MESSAGE } });
 
   async function keepBefore(threadId: string) {
@@ -889,6 +912,8 @@ export function createStudyAgent(
       requireThread(threadId);
       const controller = (abortController = new AbortController());
       await endCutOff(threadId);
+      const untold = await savedUntold(await messagesOf(threadId));
+      if (untold.length) await addMessages(threadId, untold);
       if (controller.signal.aborted) return '';
       if (options.canTakeBack) await keepBefore(threadId);
       const input = {
@@ -991,14 +1016,10 @@ export function createStudyAgent(
      */
     async markDraft(threadId: string, draftId: string, mark: DraftMark, savedAs?: SavedAs): Promise<void> {
       requireThread(threadId);
-      const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
-      const draft = history((state.values?.messages ?? []) as BaseMessage[])
-        .flatMap((message) => (message.role === 'assistant' ? (message.drafts ?? []) : []))
-        .find((candidate) => candidate.id === draftId);
+      const draft = draftsIn(await messagesOf(threadId)).find((candidate) => candidate.id === draftId);
       if (!draft) throw new Error(`No draft ${draftId} in this thread`);
       await endCutOff(threadId);
-      const message = new HumanMessage({ id: crypto.randomUUID(), content: '', additional_kwargs: { draftMark: { draftId, title: draft.title, ...markOf(mark), ...(savedAs ? { savedAs } : {}) } } });
-      await addMessages(threadId, [message]);
+      await addMessages(threadId, [markMessage(draft, mark, savedAs)]);
     },
 
     /** What the thread stopped to ask the user, if it is still waiting for the answer. */
@@ -1012,9 +1033,8 @@ export function createStudyAgent(
       if (!threadId?.trim()) return [];
       try {
         const cut = await cutOffSaving(threadId);
-        if (cut?.applied) return history([...cut.state.messages, ...(outputOf(cut.applied).messages ?? [])]);
-        const state = await outsideAnyRun(() => graph.getState(threadConfig(threadId)));
-        return history((state.values?.messages ?? []) as BaseMessage[]);
+        const messages = cut?.applied ? [...cut.state.messages, ...(outputOf(cut.applied).messages ?? [])] : await messagesOf(threadId);
+        return history([...messages, ...(await savedUntold(messages))]);
       } catch {
         return [];
       }
@@ -1080,6 +1100,16 @@ const sentText = (attachments: MessageAttachment[]): ReadSource[] =>
   );
 
 const markOf = (mark: DraftMark): DraftMark => (mark.status === 'saved' ? { status: 'saved', noteId: mark.noteId } : { status: mark.status });
+
+const markMessage = (draft: Draft, mark: DraftMark, savedAs?: SavedAs) =>
+  new HumanMessage({
+    id: crypto.randomUUID(),
+    content: '',
+    additional_kwargs: { draftMark: { draftId: draft.id, title: draft.title, ...markOf(mark), ...(savedAs ? { savedAs } : {}) } },
+  });
+
+const draftsIn = (messages: BaseMessage[]): Draft[] =>
+  history(messages).flatMap((message) => (message.role === 'assistant' ? (message.drafts ?? []) : []));
 
 function draftIds(messages: BaseMessage[]): Set<string> {
   const toolOf = new Map<string, string>();

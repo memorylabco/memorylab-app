@@ -74,7 +74,7 @@ export function startStudyAi(userId: string, send: ApiFetch) {
     /** Saves a draft as a note with the fields given, and keeps in the thread that it was saved. */
     async saveDraft(threadId: string, draft: Draft, fields: NoteFields): Promise<DraftMark> {
       const noteId = randomUUID();
-      createNote(appDatabase(), userId, noteId, fields);
+      createNote(appDatabase(), userId, noteId, { ...fields, draftId: draft.id });
       contentWritten();
       const mark: DraftMark = { status: 'saved', noteId };
       const deck = typeof fields.topicId === 'string' ? getDocument(appDatabase(), userId, fields.topicId) : undefined;
