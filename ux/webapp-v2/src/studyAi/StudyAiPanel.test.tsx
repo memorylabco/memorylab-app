@@ -1133,14 +1133,16 @@ describe('changes it proposes', () => {
     expect(toolAnswers()).toEqual([expect.stringContaining('in no deck')]);
   });
 
-  it('says so when an edit would change nothing in a note', async () => {
+  it('offers no change that would change nothing', async () => {
     openApp('/', seedSleep);
     const user = userEvent.setup();
     await openStudyAi(user);
     ai.reply(STREAM, toolCalls(['update_note', { id: 'sleep', addTags: ['brain'] }]));
+    ai.reply(STREAM, streamReply({ content: 'It has that tag already.' }));
     await ask(user, 'Tag my sleep note brain');
 
-    expect(await card('1 change to review')).toHaveTextContent('Edit SleepNothing to change');
+    expect(await within(panel()).findByText('It has that tag already.')).toBeInTheDocument();
+    expect(within(panel()).queryByRole('button', { name: /^Apply/ })).toBeNull();
   });
 
   it('says which notes a bulk change would leave as they are', async () => {

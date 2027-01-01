@@ -2,7 +2,7 @@ import type { ContentDocument } from '@memorylab/core';
 
 import type { AgentContext } from './context';
 import { ownDocument } from './context';
-import { deckTitled, fieldsChanged, linksChecked, tagsChanged, type NoteChange } from './tools/effects';
+import { deckTitled, fieldsChanged, linksChecked, tagsChanged, titleOf, type NoteChange } from './tools/effects';
 import { newContent } from './tools/noteText';
 import type { OperationPlan } from './types';
 
@@ -21,7 +21,8 @@ export async function operationPlan(
 ): Promise<OperationPlan> {
   const ownNote = (id: unknown) => ownDocument(context, String(id), 'note');
   const known = async (id: unknown) => (await ownDocument(saved, String(id), 'note')) ?? (await ownNote(id));
-  const deckTitleOf = async (id: unknown) => (await deckTitled(context, id)) ?? `Deck ${id} (not found)`;
+  const shownTitle = (note: ContentDocument | undefined) => (note ? titleOf(note) || 'Untitled note' : 'A note that wasn’t found');
+  const deckTitleOf = async (id: unknown) => (await deckTitled(context, id)) ?? 'A deck that wasn’t found';
 
   /**
    * Every note the call names, as the user can only approve what the review shows, with those it leaves as they are
@@ -33,11 +34,12 @@ export async function operationPlan(
     for (const id of new Set(noteIds)) {
       const note = await ownNote(id);
       const deckTitle = withDeck ? await deckTitled(context, note?.topicId) : undefined;
-      const title = (await known(id))?.title as string | undefined;
-      const stays = title !== undefined && (!note || !changes(note));
-      if (note && !stays) changed.push({ id, title: title ?? '', topicId: note.topicId });
+      const now = await known(id);
+      const title = shownTitle(now);
+      const stays = now !== undefined && (!note || !changes(note));
+      if (note && !stays) changed.push({ id, title, topicId: note.topicId });
       list.push({
-        title: title ?? `Note ${id} (not found)`,
+        title,
         ...(deckTitle ? { deckTitle } : {}),
         ...(stays ? { stays } : {}),
       });
@@ -81,7 +83,7 @@ export async function operationPlan(
       // The tool acts on the id, so the review names the note the id is, not the title the model gave.
       const note = await ownNote(args.id);
       const now = await known(args.id);
-      const label = (now?.title as string | undefined) ?? `Note ${args.id} (not found)`;
+      const label = shownTitle(now);
       const verb = name === 'delete_note' ? 'Delete' : 'Archive';
       return {
         description: `${verb} note: "${label}"`,
@@ -111,7 +113,7 @@ export async function operationPlan(
       if (removed.length) payload.removeTags = removed;
       return {
         description: 'Update note',
-        actions: [{ type: 'update_note', label: currentTitle ?? `Note ${args.id}`, payload, ...withBefore(before) }],
+        actions: [{ type: 'update_note', label: shownTitle(now), payload, ...withBefore(before) }],
       };
     }
     case 'move_note': {
@@ -159,7 +161,7 @@ export async function operationPlan(
       const title = args.title as string;
       const topicTitle =
         ((await ownDocument(context, String(args.topicId), 'topic'))?.title as string | undefined) ??
-        `Topic ${args.topicId} (not found)`;
+        'A topic that wasn’t found';
       return {
         description: `Create deck: "${title}"`,
         actions: [
