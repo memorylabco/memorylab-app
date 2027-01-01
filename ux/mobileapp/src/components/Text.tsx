@@ -26,13 +26,11 @@ const leastLine = 1.26;
 
 /**
  * The line height to ask for, so that a line grows as much as its letters and has room for them. Android cuts off what
- * goes past a line, and from Android 14 it grows a line by less than its letters, as the larger of the two.
+ * goes past a line. It grows a line by less than its letters from Android 14, and on past where they stop.
  */
-function lineHeightToAsk(height: number, fontSize: number, scale: number, most: number) {
+function lineHeightToAsk(height: number, fontSize: number, fontScale: number, scale: number) {
   const fits = Platform.OS === 'android' ? Math.max(height, fontSize * leastLine) : height;
-  if (!TextSize || scale === 1) return fits;
-  const grown = fits * scale;
-  return Math.max(TextSize.sizeGrownTo(grown), grown / most);
+  return TextSize && fontScale !== 1 ? TextSize.sizeGrownTo(fits * scale) : fits;
 }
 
 type Props = ComponentProps<typeof NativeText> & {
@@ -43,9 +41,10 @@ type Props = ComponentProps<typeof NativeText> & {
 /** Text that grows with the phone's text size, titles less than the rest, as iOS's own do. */
 export function Text({ style, lineHeight, maxFontSizeMultiplier, ...props }: Props) {
   const { fontSize = defaultSize, lineHeight: designed } = StyleSheet.flatten(style) ?? {};
+  const { fontScale } = useWindowDimensions();
   const most = maxFontSizeMultiplier ?? largestScale(style);
   const scale = useTextScale(style, most);
   const height = lineHeight ?? designed;
-  const line = height !== undefined && { lineHeight: lineHeightToAsk(height, fontSize, scale, most ?? Infinity) };
+  const line = height !== undefined && { lineHeight: lineHeightToAsk(height, fontSize, fontScale, scale) };
   return <NativeText {...props} maxFontSizeMultiplier={most} style={line ? [style, line] : style} />;
 }
