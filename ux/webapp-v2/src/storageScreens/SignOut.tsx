@@ -193,6 +193,9 @@ const kinds: Record<Unsaved['kind'], (count: number) => string> = {
   'study-ai': () => 'What you typed or asked there',
 };
 
+/** A note is opened again to take up what a closed tab left of it, unless its editor here holds the text itself. */
+const stateFor = (work: Unsaved) => (work.kind === 'study-ai' || work.onScreen ? undefined : openAgain);
+
 const isElsewhere = (work: Unsaved) => work.kind !== 'study-ai' && work.elsewhere;
 
 function howToKeep(unsaved: Unsaved[], count: number) {
@@ -240,7 +243,7 @@ function NotSaved({
             Sign out anyway
           </Button>
           {only && (
-            <Button size="lg" variant="accent" disabled={busy} onClick={() => navigate(only.path, { state: openAgain })}>
+            <Button size="lg" variant="accent" disabled={busy} onClick={() => navigate(only.path, { state: stateFor(only) })}>
               {only.path.startsWith('/pages/') ? 'Go to the page' : 'Go to the note'}
             </Button>
           )}
@@ -255,7 +258,7 @@ function NotSaved({
             ) : work.elsewhere ? (
               <strong>{work.title}</strong>
             ) : (
-              <Link to={work.path} state={openAgain}>{work.title}</Link>
+              <Link to={work.path} state={stateFor(work)}>{work.title}</Link>
             )}
             <span>
               {kinds[work.kind](work.count)}

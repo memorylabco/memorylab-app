@@ -77,10 +77,15 @@ export function textKept(id: string, kept: boolean) {
 const holdsText = (field: Element) =>
   (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : (field.textContent ?? '')).trim() !== '';
 
-/** Given `within`, a selector, only fields inside what it matches count as holding text that isn't saved. */
-export function typedText(within?: string): TypedText {
+export function typedText(): TypedText {
   forgetRemoved();
   if (unkept.size > 0) return 'note-lost';
-  if (holders.size > 0 || [...fields].some((field) => holdsText(field) && (!within || field.closest(within)))) return 'lost';
+  if (holders.size > 0 || [...fields].some(holdsText)) return 'lost';
   return Date.now() - keptTypedAt < typingMs ? 'interrupted' : 'kept';
+}
+
+/** Whether a reload would lose text a screen says it holds, or typed in a field inside what the selector matches. */
+export function losesTextIn(selector: string) {
+  forgetRemoved();
+  return holders.size > 0 || [...fields].some((field) => holdsText(field) && field.closest(selector) !== null);
 }

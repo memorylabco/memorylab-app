@@ -1,8 +1,10 @@
 import { clozeOf, flashcardOf, type CardKind, type Cloze, type Flashcard } from '../notes/details/fields';
 import { unsavedDrafts } from '../notes/drafts';
+import type { NoteText } from '../notes/noteText';
+import { saveOpenEditors } from '../notes/openEditors';
 import { keptForms } from '../notes/unsavedForms';
 import type { Storage } from '../storage/storage';
-import { typedText } from '../update/typedText';
+import { losesTextIn } from '../update/typedText';
 
 /** Something the user wrote that is in this browser alone, and that only they can save. */
 export type Unsaved =
@@ -13,6 +15,8 @@ export type Unsaved =
       count: number;
       /** Whether another open tab holds it, which no other tab can open or save. */
       elsewhere: boolean;
+      /** Set when an editor on this page holds unsaved text of it, which opening it again could lose. */
+      onScreen?: true;
     }
   | { kind: 'study-ai'; count: 1 };
 
@@ -26,7 +30,7 @@ const pageAt = (id: string) => `/pages/${encodeURIComponent(id)}`;
 type Card = { kind: CardKind; card: Flashcard | Cloze };
 type Extracted = { drafts: { id: string; title: string; content: string; submitted?: boolean }[] };
 
-/** What signing out would lose that no sync can send, once every draft that can be saved has been. */
+/** What signing out would lose that no sync can send, once every edit and draft that can be saved has been. */
 export async function unsavedWork(storage: Storage, userId: string): Promise<Unsaved[]> {
   const found = new Map<string, Held & { texts: Set<string> }>();
   // Two tabs can hold different work of one kind on one note, or the same.
@@ -37,9 +41,15 @@ export async function unsavedWork(storage: Storage, userId: string): Promise<Uns
     found.set(key, { ...known, count: known.texts.size });
   };
 
+  const addText = (id: string, page: boolean, text: NoteText, elsewhere: boolean) =>
+    add({ kind: page ? 'page' : 'note', title: named(text.title, page), path: page ? pageAt(id) : noteAt(id), elsewhere }, text);
+
+  const editors = await saveOpenEditors();
+  for (const { id, page, text } of editors) addText(id, page, text, false);
+  const onScreen = new Set(editors.map(({ id, page }) => (page ? pageAt(id) : noteAt(id))));
+
   for (const { id, draft, elsewhere } of await unsavedDrafts(storage, userId)) {
-    const page = !!draft.page;
-    add({ kind: page ? 'page' : 'note', title: named(draft.text.title, page), path: page ? pageAt(id) : noteAt(id), elsewhere }, draft.text);
+    addText(id, !!draft.page, draft.text, elsewhere);
   }
 
   for (const { documentId: id, form, value, elsewhere } of await keptForms(userId)) {
@@ -63,7 +73,9 @@ export async function unsavedWork(storage: Storage, userId: string): Promise<Uns
     add({ kind, title: named(doc.title, false), path: noteAt(id), elsewhere }, card);
   }
 
-  const unsaved: Unsaved[] = [...found.values()].map(({ texts: _texts, ...held }) => held).sort((a, b) => a.title.localeCompare(b.title));
+  const unsaved: Unsaved[] = [...found.values()]
+    .map(({ texts: _texts, ...held }) => (!held.elsewhere && onScreen.has(held.path) ? { ...held, onScreen: true as const } : held))
+    .sort((a, b) => a.title.localeCompare(b.title));
   // The screen behind Settings can hold typed text too, but only to filter a list by.
-  return typedText('.study-ai') === 'lost' ? [...unsaved, { kind: 'study-ai', count: 1 }] : unsaved;
+  return losesTextIn('.study-ai') ? [...unsaved, { kind: 'study-ai', count: 1 }] : unsaved;
 }
