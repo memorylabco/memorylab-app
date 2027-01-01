@@ -674,3 +674,15 @@ export function notesFromPage(db: Database, userId: string, pageId: string): Sav
     )
     .all();
 }
+
+export type SavedFromDraft = { id: string; draftId: string; title: unknown; topicId: unknown };
+
+/** The notes saved from these drafts of Study AI's, archived ones too. */
+export function notesFromDrafts(db: Database, userId: string, draftIds: string[]): SavedFromDraft[] {
+  const draftId = sql<string>`json_extract(${content.document}, '$.draftId')`;
+  return db
+    .select({ id: content.id, draftId, title: field('title'), topicId: content.topicId })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.contentType, 'note'), eq(content.deleted, false), inArray(draftId, draftIds)))
+    .all();
+}
