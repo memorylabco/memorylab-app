@@ -137,7 +137,9 @@ const opensLink = (node: Node | null) => !!node?.marks.some(({ type, attrs }) =>
 /** The position, or the end of the link it is inside. */
 function outsideLink(doc: Node, pos: number): number {
   let $pos = doc.resolve(pos);
-  while (inLink($pos.nodeBefore) && inLink($pos.nodeAfter) && !opensLink($pos.nodeAfter)) $pos = doc.resolve($pos.pos + $pos.nodeAfter!.nodeSize);
+  // Between two links side by side, the one after opens and the one before doesn't.
+  const inside = () => inLink($pos.nodeBefore) && inLink($pos.nodeAfter) && (opensLink($pos.nodeBefore) || !opensLink($pos.nodeAfter));
+  while (inside()) $pos = doc.resolve($pos.pos + $pos.nodeAfter!.nodeSize);
   return $pos.pos;
 }
 
