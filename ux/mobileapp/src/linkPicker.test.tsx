@@ -1,5 +1,6 @@
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 
+import { ScrollView } from 'react-native';
 import { allNotes, createDocument, createNote, deleteDocument, getDocument, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { openAppDatabase } from './storage/appDatabase';
@@ -165,6 +166,27 @@ test('Keep as text closes the picker and leaves what was typed, until another [[
 
   await typeAtCursor(' or [[atp');
   await waitFor(() => expect(offered()).toEqual(['Link to ATP yield, Ungrouped']));
+});
+
+test('the line being typed stays in sight above the picker', async () => {
+  const scrolled = jest.spyOn(ScrollView.prototype, 'scrollTo');
+  await open('/note/resp');
+  const page = await editorPage();
+  await tapEditor();
+  const line = new page.DOMRect(0, 100, 40, 26);
+  page.Range.prototype.getClientRects = () => [line] as unknown as DOMRectList;
+  const layout = (y: number, height: number) => ({ nativeEvent: { layout: { x: 0, y, width: 390, height } } });
+  await fireEvent(screen.getByTestId('note-text'), 'layout', layout(250, 240));
+  await fireEvent(screen.getByTestId('note-form'), 'layout', layout(0, 330));
+
+  await typeAtCursor(' [[kreb');
+  await openPicker();
+  await fireEvent(screen.getByTestId('note-form'), 'layout', layout(0, 120));
+
+  const { y } = scrolled.mock.lastCall![0] as { y: number };
+  expect(y).toBeLessThanOrEqual(250 + line.top);
+  expect(y + 120).toBeGreaterThanOrEqual(250 + line.bottom);
+  scrolled.mockRestore();
 });
 
 test('the picker closes as the keyboard does', async () => {

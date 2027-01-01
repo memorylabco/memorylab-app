@@ -52,6 +52,10 @@ export function NoteToolbar({ editor, formats, onLinkNote, dictation }: Props) {
         style={styles.tools}
         contentContainerStyle={styles.toolRow}
       >
+        {/* First, as the last tools are out of sight while the keyboard is up. */}
+        <ToolButton label="Link a note" disabled={formats.includes('codeBlock')} onPress={onLinkNote}>
+          <LinkPaths />
+        </ToolButton>
         {tools.map(({ format, label, paths }) => (
           <ToolButton key={format} label={label} on={formats.includes(format)} onPress={() => editor.current?.toggle(format)}>
             {paths.map((d) => (
@@ -59,9 +63,6 @@ export function NoteToolbar({ editor, formats, onLinkNote, dictation }: Props) {
             ))}
           </ToolButton>
         ))}
-        <ToolButton label="Link a note" disabled={formats.includes('codeBlock')} onPress={onLinkNote}>
-          <LinkPaths />
-        </ToolButton>
       </ScrollView>
       <DictateButton dictation={dictation} short={isKeyboardUp || large} />
       {isKeyboardUp && (

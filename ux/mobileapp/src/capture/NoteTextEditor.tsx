@@ -107,6 +107,8 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
         <PillButton {...barText} label="Save" disabled={content.trim() === '' || dictation.listening || saving} onPress={save} />
       </View>
       <ScrollView
+        testID="note-form"
+        {...link.form}
         style={styles.scroll}
         contentContainerStyle={styles.body}
         alwaysBounceVertical={false}
@@ -121,7 +123,7 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
           </Text>
         )}
         <TitleField value={title} onChangeText={setTitle} onNext={() => editor.current?.focus()} />
-        <View style={styles.editor}>
+        <View testID="note-text" onLayout={link.onEditorLayout} style={styles.editor}>
           <NoteEditor
             ref={editor}
             markdown={opened.draft.content}

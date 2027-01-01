@@ -423,6 +423,8 @@ export function NoteForm({
           )}
 
           <ScrollView
+            testID="note-form"
+            {...link.form}
             style={styles.screen}
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
@@ -485,7 +487,7 @@ export function NoteForm({
 
             <TitleField value={draft.title} onChangeText={(title) => update({ title })} onNext={() => editor.current?.focus()} />
 
-            <View style={styles.editor}>
+            <View testID="note-text" onLayout={link.onEditorLayout} style={styles.editor}>
               <NoteEditor
                 ref={editor}
                 markdown={opened.draft.content}

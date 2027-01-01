@@ -2,7 +2,16 @@ import { deckColor, fold, MIN_WORDS, noteWords, titleMatches, type ContentDocume
 import { allNotes, archivedDecks, createNote, decks, type Database } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+} from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { CloseIcon, PlusIcon } from '@/components/icons';
@@ -19,14 +28,38 @@ import { useConnectivity } from './useConnectivity';
 
 const TITLE_MATCHES = 5;
 const RELATED = 3;
+const LINE_MARGIN = 12;
 
 /** The `[[` being typed in an editor, and whether the picker shows for it. */
 export function useTypedLink(editor: RefObject<NoteEditorHandle | null>) {
   const [typed, setTyped] = useState<TypedLink | null>(null);
   // Where the [[ kept as text starts, until the cursor leaves it.
   const [keptAt, setKeptAt] = useState<number | null>(null);
+  const open = typed?.focused && typed.from !== keptAt ? typed : null;
+
+  const form = useRef<ScrollViewInstance>(null);
+  const scrolled = useRef(0);
+  const [formHeight, setFormHeight] = useState(0);
+  const [editorTop, setEditorTop] = useState(0);
+  const lineEnd = open && editorTop + open.bottom + LINE_MARGIN;
+  // The picker takes room from the form, which would leave the line being typed under it.
+  useEffect(() => {
+    if (lineEnd !== null && formHeight > 0 && scrolled.current < lineEnd - formHeight) {
+      form.current?.scrollTo({ y: lineEnd - formHeight, animated: false });
+    }
+  }, [lineEnd, formHeight]);
+
   return {
-    query: typed?.focused && typed.from !== keptAt ? typed.query : null,
+    query: open && open.query,
+    /** For the ScrollView the editor is in. */
+    form: {
+      ref: form,
+      scrollEventThrottle: 16,
+      onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => (scrolled.current = event.nativeEvent.contentOffset.y),
+      onLayout: (event: LayoutChangeEvent) => setFormHeight(event.nativeEvent.layout.height),
+    },
+    /** For the view the editor is in, straight inside that ScrollView. */
+    onEditorLayout: (event: LayoutChangeEvent) => setEditorTop(event.nativeEvent.layout.y),
     onTypedLink: (next: TypedLink | null) => {
       setTyped(next);
       setKeptAt((at) => (at === next?.from ? at : null));

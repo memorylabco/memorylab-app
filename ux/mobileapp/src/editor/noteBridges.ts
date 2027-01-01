@@ -105,7 +105,8 @@ export type NoteLinkEditorInstance = {
   startNoteLink: () => void;
 };
 
-export type NoteLinkEditorState = { typedLink: LinkQuery | null };
+/** The `[[` being typed, with how far down the page its line ends. */
+export type NoteLinkEditorState = { typedLink: (LinkQuery & { bottom: number }) | null };
 
 /** A link in the form the web's NoteLink reads. */
 const linkTo = ({ noteId, title }: { noteId: string; title: string }) => [
@@ -160,7 +161,10 @@ export const NoteLinkBridge = new BridgeExtension<NoteLinkEditorState, NoteLinkE
     linkTypedText: (noteId, title) => sendBridgeMessage({ type: 'link-typed-text', payload: { noteId, title } }),
     startNoteLink: () => sendBridgeMessage({ type: 'start-note-link' }),
   }),
-  extendEditorState: (editor: Editor) => ({ typedLink: typedLink(editor.state.selection) }),
+  extendEditorState: (editor: Editor) => {
+    const typed = typedLink(editor.state.selection);
+    return { typedLink: typed && { ...typed, bottom: editor.view.coordsAtPos(typed.to).bottom } };
+  },
 });
 
 /**

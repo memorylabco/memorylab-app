@@ -42,8 +42,8 @@ export type NoteEditorHandle = HandleInstances & {
   blur: () => void;
 };
 
-/** A `[[` being typed: where it starts, the text typed after it, and whether the keyboard is still on the text. */
-export type TypedLink = { from: number; query: string; focused: boolean };
+/** A `[[` being typed: where it starts, the text typed after it, how far down the editor its line ends, and whether the editor has the focus. */
+export type TypedLink = { from: number; query: string; bottom: number; focused: boolean };
 
 type Props = {
   /** The note's content, in the markdown the web's editor writes. */
@@ -120,7 +120,7 @@ export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, 
     let told = 'null';
     return editor._subscribeToEditorStateUpdate((state) => {
       const { isFocused, typedLink } = state as NoteEditorState;
-      const typed = typedLink ? { from: typedLink.from, query: typedLink.query, focused: isFocused } : null;
+      const typed = typedLink ? { from: typedLink.from, query: typedLink.query, bottom: typedLink.bottom, focused: isFocused } : null;
       if (JSON.stringify(typed) === told) return;
       told = JSON.stringify(typed);
       onTypedLinkRef.current?.(typed);
