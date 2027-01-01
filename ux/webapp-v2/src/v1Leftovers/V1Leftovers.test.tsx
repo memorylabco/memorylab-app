@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { finishFirstSync } from '../sync/syncStatus';
 import { FakeFirebase } from '../test/fakeFirebase';
-import { closeApps, findApp, openApp, queryApp } from '../test/renderApp';
+import { closeApps, currentPath, findApp, openApp, queryApp } from '../test/renderApp';
 import { testStorage } from '../test/testStorage';
 import { databaseNames, inIndexedDB, v1Browser, v1GuestSession, v1SignInOverGuest, openV1, v1Notes, writeInOpenV1 } from '../test/v1Browser';
 
@@ -613,5 +613,34 @@ describe('a page v1 never sent', () => {
 
     await findApp();
     await waitFor(async () => expect(await databaseNames()).toEqual([]));
+  });
+});
+
+describe('a v1 database emptied in a tab that closed before deleting it', () => {
+  const emptied = async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    await new Promise((resolve) => (indexedDB.open(v1Notes, 11).onsuccess = (event) => ((event.target as IDBOpenDBRequest).result.close(), resolve(null))));
+  };
+
+  test('is deleted the next time v2 opens', async () => {
+    const v2 = v2Browser();
+    await emptied();
+
+    openApp('/', v2.firebase, v2.storage);
+
+    await findApp();
+    await waitFor(async () => expect(await databaseNames()).toEqual([]));
+  });
+
+  test('is nothing to ask about on signing out of “Getting your notes”', async () => {
+    const v2 = v2Browser({ firstSyncFinished: false });
+    await emptied();
+    openApp('/', v2.firebase, v2.storage);
+    await screen.findByRole('heading', { name: 'Getting your notes' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    await waitFor(() => expect(currentPath()).toBe('/login'));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 });

@@ -35,6 +35,12 @@ const heldByV1 = (page: Page) =>
       open.onupgradeneeded = () => open.transaction!.abort();
       open.onerror = () => resolve(null);
       open.onsuccess = () => {
+        open.result.onversionchange = () => open.result.close();
+        // v2 empties it just before it deletes it.
+        if (!open.result.objectStoreNames.contains('docs')) {
+          open.result.close();
+          return resolve([]);
+        }
         const rows = open.result.transaction('docs').objectStore('docs').getAll();
         rows.onsuccess = () => {
           open.result.close();
