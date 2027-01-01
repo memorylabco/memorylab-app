@@ -9,4 +9,5 @@ type Scope = {
 const scope = self as unknown as Scope;
 
 scope.addEventListener('install', (event) => event.waitUntil(scope.skipWaiting()));
-scope.addEventListener('activate', (event) => event.waitUntil(Promise.all([forgetKept(), scope.registration.unregister()])));
+// Last, as WebKit can end a worker that has removed itself before it has deleted anything.
+scope.addEventListener('activate', (event) => event.waitUntil(forgetKept().finally(() => scope.registration.unregister())));
