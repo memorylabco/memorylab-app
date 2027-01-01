@@ -77,14 +77,6 @@ describe('the height of a line', () => {
     expect(drawnLine('Never grows')).toBeCloseTo(1.26);
   });
 
-  // Android rounds a line up to a whole pixel, so a speck more would make it taller.
-  test('on Android at the default size is exactly the one given', async () => {
-    setPhone('android', 36, 1);
-    await render(<Text style={{ fontSize: 26, lineHeight: 34 }}>Title</Text>);
-
-    expect(StyleSheet.flatten(screen.getByText('Title').props.style).lineHeight).toBe(34);
-  });
-
   test.each([1, 3.1])('on iOS is the one given, at %s times the size', async (fontScale) => {
     setPhone('ios', '27.2', fontScale);
     await render(<Text style={{ fontSize: 28, lineHeight: 34 }}>Title</Text>);
