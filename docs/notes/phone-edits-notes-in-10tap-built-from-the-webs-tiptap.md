@@ -46,4 +46,4 @@ Nothing.
 
 - Nothing ran on a device or simulator. The tests run the built page in jsdom through a fake `react-native-webview`, not in WKWebView or Android System WebView. The page targets ES2015 and keeps 10tap's polyfills for old Android WebViews.
 - Typing, selection, the keyboard and a toolbar were not tested. Two tests edit a text node and check `onChange`.
-- `WikiLink`'s `[[` suggestions, the placeholder and the AI co-writer are not in the phone's page. They have no schema, so markdown is unaffected.
+- The placeholder and the AI co-writer are not in the phone's page. They have no schema, so markdown is unaffected. The page tells the app of a `[[` being typed, and the app offers the notes.
