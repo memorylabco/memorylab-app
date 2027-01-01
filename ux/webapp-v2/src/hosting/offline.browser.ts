@@ -177,6 +177,40 @@ test.describe('with the service worker on', () => {
     });
   }
 
+  test("shows the notes when Firebase's answer stops part-way as v2 opens, and signs out a disabled account", async ({
+    site,
+    release,
+  }) => {
+    const { page, account } = site;
+    await signInAndKeep(site, await release(production.mode, on));
+    account.stallNext = true;
+    await page.reload();
+    await expect(listed(page)).toBeVisible({ timeout: 7000 });
+
+    account.disabled = true;
+    account.stallNext = true;
+    await page.reload();
+    await expect(signInButton(page)).toBeVisible({ timeout: 7000 });
+  });
+
+  test("signs out an account disabled before it was opened offline when Firebase's first answer after that stops part-way", async ({
+    site,
+    release,
+  }) => {
+    const { page, account } = site;
+    await signInAndKeep(site, await release(production.mode, on));
+    site.setOffline(true);
+    await page.reload();
+    await expect(listed(page)).toBeVisible({ timeout: 15_000 });
+    account.disabled = true;
+    account.stallNext = true;
+
+    site.setOffline(false);
+
+    await expect.poll(() => account.stallNext, { timeout: 20_000 }).toBe(false);
+    await expect(signInButton(page)).toBeVisible({ timeout: 60_000 });
+  });
+
   test('keeps someone signed out who signs out on Wi-Fi with no internet', async ({ site, release }) => {
     const { origin, page } = site;
     await signInAndKeep(site, await release(production.mode, on));

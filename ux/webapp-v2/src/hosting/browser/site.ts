@@ -101,12 +101,16 @@ function firebase(customToken: string, userId: string) {
       'signature',
     ].join('.');
   const [first, refreshed] = [idToken(1), idToken(2)];
-  const account = { disabled: false, expiresIn: '3600', answerAfterMs: 0 };
+  const account = { disabled: false, expiresIn: '3600', answerAfterMs: 0, stallNext: false };
   const answering =
     (answer: Host): Host =>
     async (request) => {
       if (request.method === 'OPTIONS') return { status: 204, headers: cors };
       await new Promise((resolve) => setTimeout(resolve, account.answerAfterMs));
+      if (account.stallNext) {
+        account.stallNext = false;
+        return { ...json({}), body: '{', unfinished: true };
+      }
       return account.disabled ? json({ error: { message: 'USER_DISABLED' } }, 400) : answer(request);
     };
 
@@ -264,8 +268,11 @@ export type Site = {
   setOffline: (offline: boolean) => void;
   /** Takes every connection and answers nothing on it, as Wi-Fi with no internet can, or moves to a network that answers. */
   setSilent: (silent: boolean) => void;
-  /** The signed-in user's account at Firebase, how many seconds its next ID tokens last, and how long Firebase takes to answer. */
-  account: { disabled: boolean; expiresIn: string; answerAfterMs: number };
+  /**
+   * The signed-in user's account at Firebase, how many seconds its next ID tokens last, how long Firebase takes to
+   * answer, and whether its next answer stops part-way, with the connection left open.
+   */
+  account: { disabled: boolean; expiresIn: string; answerAfterMs: number; stallNext: boolean };
   /** How the web app's address answers a request for a page from now on. `cut short` stops part-way through the page. */
   answerPages: (how: 'served' | 'failing' | 'never' | 'cut short') => void;
   /** Every path asked of the web app's address since the last `deploy`. */
