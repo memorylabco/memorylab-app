@@ -201,6 +201,23 @@ test('a quiz left has its card when its conversation is opened again, off while 
   expect(card.getByText('The quiz needs a connection.')).toBeVisible();
 });
 
+test('a quiz left on a deck too big for one quiz opens on the same notes again', async () => {
+  for (let i = 0; i < 25; i++) note(`n-${i}`, `Note ${i}`, `Fact ${i}.`, 'd-bio');
+  quizzes({});
+  await open('/deck/d-bio');
+  await press('Study AI');
+  await ask('Quiz me on this');
+  await screen.findByText('What crosses the membrane?');
+  await press('End quiz');
+
+  await fireEvent.press(within(await left()).getByRole('button', { name: 'Open quiz' }));
+
+  await waitFor(() => expect(asked).toHaveLength(2));
+  const [first, second] = asked.map(({ material }) => material.map((item: { id: string }) => item.id).sort());
+  expect(first).toHaveLength(12);
+  expect(second).toEqual(first);
+});
+
 test('a quiz left has its card when the reply that opened it fails', async () => {
   quizzes({ notes: biology }, { until: Promise.reject(new Error('The connection dropped')) });
   await open('/study-ai');

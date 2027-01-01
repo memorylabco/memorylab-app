@@ -179,6 +179,7 @@ describe('starting a quiz', () => {
     'null',
     '{',
     '{"kind":"deck"}',
+    '{"kind":"deck","deckId":"cells","noteIds":[3]}',
     '{"kind":"notes","topic":"Cells","notes":[null]}',
     '{"kind":"selection","text":3}',
     '{"kind":"planet"}',
