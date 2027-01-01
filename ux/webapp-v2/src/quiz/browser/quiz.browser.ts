@@ -171,8 +171,8 @@ test('a question missed in a quiz is asked again from an answer about it, by the
   await page.keyboard.press('Enter');
   const one = page.getByRole('dialog', { name: 'Cell Biology · one question' });
   await expect(one.getByText('Where does the Krebs cycle run?')).toBeVisible();
-  const choices = await one.getByRole('radiogroup', { name: 'Choices' }).getByRole('radio').allInnerTexts();
-  await page.keyboard.press(String(choices.findIndex((text) => text.includes('The matrix')) + 1));
+  const choice = await one.getByRole('radio', { name: /The matrix/ }).innerText();
+  await page.keyboard.press(choice.trim()[0]!);
   await expect(one.getByText('Right', { exact: true })).toBeVisible();
   await one.getByRole('button', { name: 'See results' }).click();
   await one.getByRole('button', { name: 'Done' }).click();
