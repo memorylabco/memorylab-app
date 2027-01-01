@@ -299,3 +299,28 @@ test('a question asked before Study AI loaded can be asked again when the connec
   await expect(panel(tab.page).getByRole('log')).toContainText('More room.');
   await expect(panel(tab.page).getByRole('log').getByText('Why do cristae matter?')).toHaveCount(1);
 });
+
+test('New thread shows in full, and its menu of earlier threads opens over Study AI, not the screen beside it', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  const { page, ...tab } = await tabs.openApp('/', { token: TOKEN });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('button', { name: 'Open Study AI' }).click();
+  await askAll({ page, ...tab }, ai, ['Why does the inner membrane fold into cristae, and what would change if it did not?']);
+  await panel(page).getByRole('button', { name: 'Start a new thread' }).click();
+
+  for (const width of [1280, 800]) {
+    await page.setViewportSize({ width, height: 800 });
+    const threads = panel(page).getByRole('button', { name: 'New thread', exact: true });
+    expect(await threads.evaluate((button) => [...button.children].every((part) => part.scrollWidth <= part.clientWidth)), `New thread is whole at ${width} px`).toBe(true);
+    await threads.click();
+
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    const [over, under] = [(await menu.boundingBox())!, (await panel(page).boundingBox())!];
+    expect(over.x, `${width} px`).toBeGreaterThanOrEqual(under.x);
+    expect(over.x + over.width, `${width} px`).toBeLessThanOrEqual(width);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  }
+});
