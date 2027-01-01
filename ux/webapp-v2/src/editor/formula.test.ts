@@ -165,6 +165,18 @@ describe('a formula in a note', () => {
     },
   );
 
+  // Markdown reads an item's text a line at a time, so it finds a link's address there that it wouldn't in a paragraph.
+  it.each([
+    ['at the start of a bulleted item', '- $$\nx\n[a]: b\n$$\n- c'],
+    ['below a bulleted item’s text', '- c\n\n  $$\n  x\n  [a]: b\n  $$'],
+    ['in an item in another', '- c\n  - $$\n  x\n  [a]: b\n  $$'],
+  ])('with a line that looks like a link’s address stays whole %s', (_, markdown) => {
+    const note = opened(markdown);
+
+    expect(blockTexts(note).sort()).toEqual(['$$\nx\n[a]: b\n$$', 'c']);
+    expect(note.getMarkdown()).toBe(markdown);
+  });
+
   it('stays drawn in an item changed from a bulleted one to a numbered one', async () => {
     const editor = opened('- Sum: $$\n  x\n  + y\n  $$\n- b');
     editor.chain().setTextSelection(4).toggleOrderedList().run();
