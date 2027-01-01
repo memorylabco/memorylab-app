@@ -141,6 +141,18 @@ describe('a formula', () => {
     expect(note.getMarkdown()).toBe(markdown);
   });
 
+  // Markdown reads an item's text a line at a time, so it finds a link's address there that it wouldn't in a paragraph.
+  test.each([
+    ['at the start of a bulleted item', '- $$\nx\n[a]: b\n$$\n- c'],
+    ['below a bulleted item’s text', '- c\n\n  $$\n  x\n  [a]: b\n  $$'],
+    ['in an item in another', '- c\n  - $$\n  x\n  [a]: b\n  $$'],
+  ])('with a line that looks like a link’s address stays whole %s', (_, markdown) => {
+    const note = opened(markdown);
+
+    expect(texts(note).sort()).toEqual(['$$\nx\n[a]: b\n$$', 'c']);
+    expect(note.getMarkdown()).toBe(markdown);
+  });
+
   test('typed in a note is saved as typed, though the text around it is escaped', () => {
     const text = '*Not italic* but $\\{x\\} \\, y$ is maths';
     const note = editor({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
