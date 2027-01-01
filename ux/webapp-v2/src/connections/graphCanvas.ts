@@ -9,6 +9,8 @@ import {
   type Point,
 } from '@memorylab/core';
 
+import { layoutInWorker } from './layoutInWorker';
+
 type Palette = { edge: string; ink: string; card: string; plain: string; unwritten: string; font: string };
 
 // Below this zoom only the marked notes are named, so a large graph reads as its shape first.
@@ -51,7 +53,8 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
   const written = new Map<string, { text: string; width: number }>();
   let named = new Set<string>();
   const nameFont = (weight: number) => `${weight} 12px ${colours.font}`;
-  const scene = graphScene({ onChange: schedule, now: () => performance.now(), place });
+  const layout = layoutInWorker();
+  const scene = graphScene({ onChange: schedule, layout, place });
 
   function draw() {
     if (!context || size.width === 0) return;
@@ -257,6 +260,7 @@ export function graphCanvas(canvas: HTMLCanvasElement, onAction: (action: GraphA
     place: scene.place,
     destroy() {
       if (frame) cancelAnimationFrame(frame);
+      layout.end();
       resized.disconnect();
       themed.disconnect();
       document.fonts?.removeEventListener('loadingdone', onFonts);
