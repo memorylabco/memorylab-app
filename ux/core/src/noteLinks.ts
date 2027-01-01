@@ -1,4 +1,4 @@
-import { wordsInTables } from './markdownCode';
+import { readBlocks } from './noteTables';
 
 /** A note as a link names it. */
 export interface NoteRef {
@@ -37,21 +37,17 @@ export const replaceNoteLinks = (content: string, replace: (link: NoteRef, writt
 
 /**
  * The markdown with each link that only names a title, `[[title]]`, going to the note now written under it. In a table
- * the link's bar is escaped, as it would end the cell.
+ * the link's bar is escaped, as it would end the cell, and so is any other whose bar would change what the lines around
+ * it are read as.
  */
 export function pointLinks(content: string, title: string, id: string): string {
   const around = content.split(`[[${title}]]`);
   if (around.length === 1) return content;
   const withLinks = (link: (at: number) => string) => around.reduce((text, after, at) => text + link(at - 1) + after);
-  // Each link stands as a word of its own, in characters no keyboard types, while the tables are found.
-  const inTable = new Set<number>();
-  const findIn = (word: (at: number) => string) => {
-    const words = around.slice(1).map((_, at) => word(at));
-    const found = wordsInTables(withLinks(word), words);
-    words.forEach((each, at) => found.has(each) && inTable.add(at));
-  };
-  findIn((at) => `\uE000${at}\uE001`);
-  // A bar of its own can also make a table, of a line above one of dashes.
-  findIn((at) => `\uE000${at}${inTable.has(at) ? '' : '|'}\uE001`);
-  return withLinks((at) => `[[${id}${inTable.has(at) ? '\\|' : '|'}${title}]]`);
+  // Each link stands as a word of its own, in characters no keyboard types, while the note is read.
+  const word = (at: number) => `\uE000${at}\uE001`;
+  const before = readBlocks(withLinks(word), around.slice(1).map((_, at) => word(at)));
+  const pointed = (escaped: (at: number) => boolean) => withLinks((at) => `[[${id}${escaped(at) ? '\\|' : '|'}${title}]]`);
+  const inTables = pointed((at) => before.inTables.has(word(at)));
+  return readBlocks(inTables).blocks === before.blocks ? inTables : pointed(() => true);
 }
