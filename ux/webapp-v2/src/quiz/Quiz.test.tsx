@@ -979,6 +979,22 @@ describe('an answer after a quiz', () => {
     expect(answer.getByRole('button', { name: 'Ask me again' })).toBeDisabled();
   });
 
+  it('can’t pick a question either once the connection drops with the menu open', async () => {
+    openApp('/decks/cells');
+    const user = userEvent.setup();
+    await startDeckQuiz(user, KREBS, FOLDS);
+    const answer = await askAfter(user, [KREBS, FOLDS]);
+    await user.click(await answer.findByRole('button', { name: 'Ask me again' }));
+    await screen.findAllByRole('menuitem');
+
+    goOffline();
+    await user.keyboard('{ArrowDown}{Enter}');
+    for (const item of screen.queryAllByRole('menuitem')) await user.click(item);
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole('dialog', { name: 'Cell Biology · one question' })).not.toBeInTheDocument();
+  });
+
   it('says so when the question’s note couldn’t be read, and asks it on a second try', async () => {
     const { refuseNextRead } = openApp('/decks/cells');
     const user = userEvent.setup();
