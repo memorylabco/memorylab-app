@@ -25,3 +25,21 @@ test('what is typed after the first click in the Edit note panel goes where the 
 
   await expect(note.getByText(/mine/)).toHaveText('Line 80 mine');
 });
+
+test('what is typed after the first click in the Edit note panel of a note that starts with a formula goes where the click was', async ({ tabs }) => {
+  const seed = await tabs.openApp('/');
+  await seed.holds();
+  await seed.write('createNote', 'alice', 'sums', { title: 'Sums', content: '$$\na + b\n$$\n\nEnd', tags: [], topicId: null });
+  await seed.close();
+  const { page } = await tabs.openApp('/revision/session?notes=sums');
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  const note = page.getByRole('textbox', { name: 'Note', exact: true });
+  const drawn = note.locator('.note-formula .katex-html');
+  await expect(drawn).toHaveCount(1);
+
+  await note.getByText('End', { exact: true }).click();
+  await page.keyboard.type(' typed');
+
+  await expect(note.getByText('End')).toHaveText('End typed');
+  await expect(drawn).toHaveCount(1);
+});
