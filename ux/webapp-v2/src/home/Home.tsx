@@ -1,3 +1,4 @@
+import { settledStages, type SettledCounts } from '@memorylab/core';
 import type { CSSProperties, ReactNode, SVGProps } from 'react';
 import { Link } from 'react-router';
 
@@ -5,7 +6,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { CheckIcon } from '../components/icons';
 import { NewNoteLink } from '../notes/NewNoteLink';
 import { useQuery } from '../storage/StorageProvider';
-import { plural, readHome, soonDays, hardSessions, type Buckets, type Home as HomeData } from './homeData';
+import { plural, readHome, soonDays, hardSessions, type Home as HomeData } from './homeData';
 import { useToday } from '../revision/useToday';
 import './Home.css';
 
@@ -85,7 +86,7 @@ export function Home() {
         <ThisWeek week={home.week} />
       </div>
       <UpNext home={home} />
-      <YourNotes buckets={home.buckets} count={home.noteCount} />
+      <YourNotes settled={home.settled} count={home.noteCount} />
       <div className="home-row">
         <RecentlyCaptured recent={home.recent} />
         <FoundHard hard={home.hard} />
@@ -248,8 +249,8 @@ function Streak({ home }: { home: HomeData }) {
 }
 
 function ThisWeek({ week }: { week: HomeData['week'] }) {
-  const highest = Math.max(1, ...week.bars.map((bar) => bar.count));
-  const sofar = week.bars.filter((bar) => !bar.future);
+  const highest = Math.max(1, ...week.days.map((day) => day.count));
+  const sofar = week.days.filter((day) => !day.future);
   return (
     <section aria-labelledby="home-week" className="home-card home-week">
       <div className="home-week-top">
@@ -268,22 +269,22 @@ function ThisWeek({ week }: { week: HomeData['week'] }) {
         <span className="home-overline">Notes revised per day</span>
         <div
           role="img"
-          aria-label={`Notes revised per day this week: ${sofar.map((bar) => `${bar.day} ${bar.count}`).join(', ')} so far`}
+          aria-label={`Notes revised per day this week: ${sofar.map((day) => `${day.name} ${day.count}`).join(', ')} so far`}
           className="home-bars"
         >
-          {week.bars.map((bar) => (
+          {week.days.map((day) => (
             <div
-              key={bar.day}
+              key={day.name}
               className="home-bar"
-              data-today={bar.today || undefined}
-              data-future={bar.future || undefined}
+              data-today={day.today || undefined}
+              data-future={day.future || undefined}
             >
-              <span className="home-bar-value">{bar.future ? '' : bar.count}</span>
+              <span className="home-bar-value">{day.future ? '' : day.count}</span>
               <div
                 className="home-bar-fill"
-                style={{ height: bar.future ? undefined : `${Math.round((bar.count / highest) * 64)}px` }}
+                style={{ height: day.future ? undefined : `${Math.round((day.count / highest) * 64)}px` }}
               />
-              <span className="home-bar-label">{bar.letter}</span>
+              <span className="home-bar-label">{day.name[0]}</span>
             </div>
           ))}
         </div>
@@ -335,17 +336,10 @@ function UpNext({ home }: { home: HomeData }) {
   );
 }
 
-const bucketNames: { key: keyof Buckets; name: string; detail: string }[] = [
-  { key: 'new', name: 'New', detail: 'Not revised yet' },
-  { key: 'learning', name: 'Learning', detail: 'Revised once or twice' },
-  { key: 'young', name: 'Young', detail: 'Next review within 3 weeks' },
-  { key: 'mature', name: 'Mature', detail: 'Next review 3 weeks or more away' },
-];
-
-function donutStyle(buckets: Buckets, count: number): CSSProperties {
+function donutStyle(settled: SettledCounts, count: number): CSSProperties {
   let start = 0;
-  const stops = bucketNames.map(({ key }) => {
-    const end = count ? start + (buckets[key] / count) * 100 : start;
+  const stops = settledStages.map(({ key }) => {
+    const end = count ? start + (settled[key] / count) * 100 : start;
     const stop = `var(--color-chart-${key}) ${start}% ${end}%`;
     start = end;
     return stop;
@@ -353,11 +347,11 @@ function donutStyle(buckets: Buckets, count: number): CSSProperties {
   return { background: count ? `conic-gradient(${stops.join(', ')})` : undefined };
 }
 
-function YourNotes({ buckets, count }: { buckets: Buckets; count: number }) {
-  const label = `${plural(count, 'note')}: ${buckets.new} new, ${buckets.learning} learning, ${buckets.young} young and ${buckets.mature} mature`;
+function YourNotes({ settled, count }: { settled: SettledCounts; count: number }) {
+  const label = `${plural(count, 'note')}: ${settled.new} new, ${settled.learning} learning, ${settled.young} young and ${settled.mature} mature`;
   return (
     <section aria-labelledby="home-notes" className="home-card home-notes">
-      <div role="img" aria-label={label} className="home-donut" style={donutStyle(buckets, count)}>
+      <div role="img" aria-label={label} className="home-donut" style={donutStyle(settled, count)}>
         <span className="home-donut-hole">
           <strong>{count}</strong>
           <span>{count === 1 ? 'note' : 'notes'}</span>
@@ -369,12 +363,12 @@ function YourNotes({ buckets, count }: { buckets: Buckets; count: number }) {
           <span className="home-muted">How firmly each note has settled, from new to mature.</span>
         </div>
         <div className="home-buckets" aria-hidden="true">
-          {bucketNames.map(({ key, name, detail }) => (
+          {settledStages.map(({ key, name, detail }) => (
             <div key={key} className="home-bucket">
               <span className="home-bucket-name">
                 <span className="home-bucket-swatch" data-bucket={key} />
                 {name}
-                <strong>{buckets[key]}</strong>
+                <strong>{settled[key]}</strong>
               </span>
               <span className="home-muted">{detail}</span>
             </div>

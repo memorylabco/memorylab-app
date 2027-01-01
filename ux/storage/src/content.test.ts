@@ -16,6 +16,7 @@ import {
   documentsToPush,
   dueNotes,
   getDocument,
+  noteProgress,
   notesByDeck,
   notesWithIds,
   pages,
@@ -230,6 +231,24 @@ test('all notes includes notes with no deck and leaves out decks and topics', ()
   createDocument(db, { id: 't1', userId: alice, contentType: 'topic', title: 'Topic' });
 
   expect(ids(allNotes(db, alice))).toEqual(['in-deck', 'no-deck']);
+});
+
+test("note progress is when each of all notes' notes was made, how often it was revised and when it is next due", () => {
+  const nextReviewDate = '2026-03-20T09:00:00.000Z';
+  note(alice, 'revised', { topicId: 'd1', reviewData: { repetitions: 3, nextReviewDate, interval: 4 } });
+  note(alice, 'new');
+  note(alice, 'archived', { isArchived: true });
+  note(alice, 'deleted');
+  deleteDocument(db, alice, 'deleted');
+  note(bob, 'theirs');
+  createDocument(db, { id: 'd1', userId: alice, contentType: 'deck', title: 'Deck' });
+
+  const createdAt = Date.now();
+  const progress = noteProgress(db, alice);
+
+  expect(progress).toHaveLength(2);
+  expect(progress).toContainEqual({ createdAt, reviewData: { repetitions: 3, nextReviewDate } });
+  expect(progress).toContainEqual({ createdAt, reviewData: { repetitions: null, nextReviewDate: null } });
 });
 
 test('all notes and an empty search leave out review days', () => {
