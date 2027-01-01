@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { readingColumn } from '@/components/column';
 import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { useAndroidBack } from '@/components/useAndroidBack';
@@ -171,6 +172,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   body: {
+    ...readingColumn,
     flexGrow: 1,
     padding: 20,
     gap: 14,

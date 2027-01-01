@@ -3,6 +3,7 @@ import { useState, type ReactNode, type RefObject } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { readingColumn } from '@/components/column';
 import { KeyboardDownIcon } from '@/components/icons';
 import { useLargeText } from '@/components/largeText';
 import type { NoteEditorHandle, NoteFormat } from '@/editor/NoteEditor';
@@ -136,6 +137,7 @@ function ToolButton({ label, hint, on, disabled = false, onPress, children }: To
 
 const styles = StyleSheet.create({
   toolbar: {
+    ...readingColumn,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,

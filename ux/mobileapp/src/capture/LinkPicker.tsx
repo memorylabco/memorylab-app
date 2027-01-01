@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { readingColumn } from '@/components/column';
 import { CloseIcon, PlusIcon } from '@/components/icons';
 import { barText } from '@/components/largeText';
 import { Highlighted } from '@/components/NoteRow';
@@ -187,6 +188,7 @@ function Picker({ editor, noteId, note, related: mayAsk = true, query, onClose, 
 
 const styles = StyleSheet.create({
   picker: {
+    ...readingColumn,
     maxHeight: '50%',
     borderTopWidth: StyleSheet.hairlineWidth,
   },

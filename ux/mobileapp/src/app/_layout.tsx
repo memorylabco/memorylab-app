@@ -11,6 +11,7 @@ import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
 import { Text } from '@/components/Text';
 import { Message } from '@/components/Message';
+import { deviceName } from '@/deviceName';
 import { useOnboardingCompleted } from '@/onboarding/useOnboardingCompleted';
 import { DailyReminders } from '@/reminders/dailyReminder';
 import { ReminderOfferProvider, useOfferedIn, useReminderOfferStore } from '@/reminders/reminderOffered';
@@ -92,7 +93,7 @@ function Routes() {
     return (
       <AuthScreen>
         <View style={styles.body}>
-          <ErrorMessage>Memory Lab couldn't read your sign-in from this phone.</ErrorMessage>
+          <ErrorMessage>Memory Lab couldn't read your sign-in from this {deviceName()}.</ErrorMessage>
         </View>
         <AuthButton label="Try again" variant="light" onPress={readSessionAgain} />
       </AuthScreen>

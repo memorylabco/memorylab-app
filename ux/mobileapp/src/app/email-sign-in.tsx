@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Text } from '@/components/Text';
+import { deviceName } from '@/deviceName';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthButton, AuthScreen, EmailField, ErrorMessage, styles } from '../auth/ui';
 
@@ -35,7 +36,7 @@ export default function EmailSignInScreen() {
             <Text accessibilityRole="header" style={styles.heading}>
               Check your email
             </Text>
-            <Text style={styles.text}>We sent a sign-in link to {sentTo}. Open it on this phone to sign in.</Text>
+            <Text style={styles.text}>We sent a sign-in link to {sentTo}. Open it on this {deviceName()} to sign in.</Text>
           </>
         ) : (
           <>

@@ -6,6 +6,7 @@ import { useAccount } from '@/account/useAccount';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
+import { deviceName } from '@/deviceName';
 import { useContent } from '@/storage/useContent';
 import { documentsReceived } from '@/sync/firstSync';
 import { useSyncState } from '@/sync/syncState';
@@ -63,7 +64,7 @@ export default function FirstSyncScreen() {
             ? 'The rest download when you’re back online. Memory Lab opens once everything has arrived.'
             : failing
               ? 'Memory Lab keeps trying, and opens once everything has arrived.'
-              : 'This happens once on each phone. Memory Lab opens once everything has arrived.'}
+              : `This happens once on each ${deviceName()}. Memory Lab opens once everything has arrived.`}
         </Text>
         {large && account}
       </ScrollView>

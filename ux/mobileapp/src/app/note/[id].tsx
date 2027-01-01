@@ -11,6 +11,7 @@ import { BackIcon } from '@/components/icons';
 import { sayArchived } from '@/components/Message';
 import { Text } from '@/components/Text';
 import { deckOf, restoredTo } from '@/decks/ArchivedNotes';
+import { deviceName } from '@/deviceName';
 import { ArchivedNotice } from '@/notes/ArchivedNotice';
 import { MergeOffer } from '@/notes/MergeOffer';
 import { NoteActions } from '@/notes/NoteActions';
@@ -63,8 +64,8 @@ export default function NoteScreen() {
 
   const mergedInto = 'note' in stored ? undefined : stored.mergedInto;
   const last = shown.current;
-  if (!last) return mergedInto ? <Redirect href={{ pathname: '/note/[id]', params: { id: mergedInto.id } }} /> : <NotOnThisPhone onBack={close} />;
-  if (!mergedInto && !('note' in stored)) return <NotOnThisPhone onBack={close} />;
+  if (!last) return mergedInto ? <Redirect href={{ pathname: '/note/[id]', params: { id: mergedInto.id } }} /> : <NotOnThisDevice onBack={close} />;
+  if (!mergedInto && !('note' in stored)) return <NotOnThisDevice onBack={close} />;
 
   const archived = last.note.isArchived === true;
   const restore = (by: 'notice' | 'actions') => {
@@ -178,7 +179,7 @@ function MergedElsewhere({ edited, into, onOpen }: { edited: boolean; into: { id
   );
 }
 
-function NotOnThisPhone({ onBack }: { onBack(): void }) {
+function NotOnThisDevice({ onBack }: { onBack(): void }) {
   const colors = useColors();
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -187,7 +188,7 @@ function NotOnThisPhone({ onBack }: { onBack(): void }) {
           <BackIcon color={colors.ink} />
         </Pressable>
       </View>
-      <Text style={[styles.body, { color: colors.secondary }]}>This note isn’t on this phone.</Text>
+      <Text style={[styles.body, { color: colors.secondary }]}>This note isn’t on this {deviceName()}.</Text>
     </SafeAreaView>
   );
 }

@@ -8,6 +8,7 @@ import { chooseDictationLanguage, iosRecognisesOnDevice, languageName, useDictat
 import { goBack } from '@/components/goBack';
 import { BackIcon, CheckIcon } from '@/components/icons';
 import { Text } from '@/components/Text';
+import { deviceName } from '@/deviceName';
 import { fonts, useColors } from '@/theme';
 
 type Languages = { all: string[]; downloaded: Set<string> };
@@ -31,8 +32,8 @@ async function readLanguages(): Promise<Languages | null> {
 }
 
 const downloadLater = {
-  download_scheduled: (name: string) => `This phone will download ${name}, perhaps once it’s on Wi-Fi. Dictation can use it after that.`,
-  opened_dialog: (name: string) => `Download ${name} in the window the phone opened. Dictation can use it after that.`,
+  download_scheduled: (name: string) => `This ${deviceName()} will download ${name}, perhaps once it’s on Wi-Fi. Dictation can use it after that.`,
+  opened_dialog: (name: string) => `Download ${name} in the window the ${deviceName()} opened. Dictation can use it after that.`,
 };
 
 export default function DictationLanguageScreen() {
@@ -81,7 +82,7 @@ export default function DictationLanguageScreen() {
       try {
         ({ status } = await ExpoSpeechRecognitionModule.androidTriggerOfflineModelDownload({ locale: language }));
       } catch {
-        setMessage(`This phone couldn’t download ${name}. Try again, or pick another language.`);
+        setMessage(`This ${deviceName()} couldn’t download ${name}. Try again, or pick another language.`);
         return;
       }
       if (!(await keep(language))) return;
@@ -98,7 +99,7 @@ export default function DictationLanguageScreen() {
       await chooseDictationLanguage(language);
       return true;
     } catch {
-      setMessage('Memory Lab couldn’t keep this choice on the phone. Try again.');
+      setMessage(`Memory Lab couldn’t keep this choice on the ${deviceName()}. Try again.`);
       return false;
     }
   }
@@ -113,12 +114,12 @@ export default function DictationLanguageScreen() {
           Dictation language
         </Text>
         <Text style={[styles.text, { color: colors.secondary }]}>
-          Dictation listens on this phone only, in a language it can recognise offline.
+          Dictation listens on this {deviceName()} only, in a language it can recognise offline.
         </Text>
 
         {chosen === null && languages !== null && !message && (
           <Text accessibilityRole="alert" style={[styles.message, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-            Memory Lab couldn’t read the dictation language on this phone. Pick one to set it.
+            Memory Lab couldn’t read the dictation language on this {deviceName()}. Pick one to set it.
           </Text>
         )}
         {message && (
@@ -133,8 +134,8 @@ export default function DictationLanguageScreen() {
           chosen !== undefined && (
             <Text style={[styles.text, { color: colors.ink }]}>
               {chosen === null
-                ? 'This phone can’t list the languages it recognises offline, and Memory Lab couldn’t read the dictation language on it.'
-                : `This phone can’t list the languages it recognises offline, so dictation stays in ${languageName(chosen)}.`}
+                ? `This ${deviceName()} can’t list the languages it recognises offline, and Memory Lab couldn’t read the dictation language on it.`
+                : `This ${deviceName()} can’t list the languages it recognises offline, so dictation stays in ${languageName(chosen)}.`}
             </Text>
           )
         ) : (

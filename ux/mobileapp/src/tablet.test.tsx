@@ -1,6 +1,6 @@
 import { createDocument, type Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
-import { Dimensions, Platform, StyleSheet, type PlatformIOSStatic } from 'react-native';
+import { Dimensions, Platform, StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
 import { openAppDatabase } from './storage/appDatabase';
@@ -39,7 +39,7 @@ type Device = keyof typeof devices;
 function use(device: Device) {
   const { os, width, height } = devices[device];
   jest.replaceProperty(Platform, 'OS', os);
-  jest.spyOn(Platform as PlatformIOSStatic, 'isPad', 'get').mockReturnValue(device.startsWith('iPad'));
+  jest.spyOn(Platform as { isPad: boolean }, 'isPad', 'get').mockReturnValue(device.startsWith('iPad'));
   jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height, scale: 2, fontScale: 1 });
 }
 

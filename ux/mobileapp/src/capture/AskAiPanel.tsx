@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { readingColumn } from '@/components/column';
 import { CloseIcon } from '@/components/icons';
 import { barText } from '@/components/largeText';
 import { Text } from '@/components/Text';
@@ -228,6 +229,7 @@ export function RewriteUndo({ ask, editor }: { ask: AskAi; editor: Editor }) {
 
 const styles = StyleSheet.create({
   panel: {
+    ...readingColumn,
     maxHeight: '70%',
     borderTopWidth: StyleSheet.hairlineWidth,
   },
@@ -324,6 +326,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   undo: {
+    ...readingColumn,
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 20,

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { documentsToPush, type Database } from '@memorylab/storage';
 import { useConnectivity } from '@/capture/useConnectivity';
 import { Text } from '@/components/Text';
+import { deviceName } from '@/deviceName';
 import { appDatabase } from '@/storage/appDatabase';
 import { onContentChanged, useContent } from '@/storage/useContent';
 import { useSyncState } from '@/sync/syncState';
@@ -92,7 +93,7 @@ function Asked({ signOut: { unsynced, busy, sendThenSignOut, signOutAnyway, stay
   return (
     <View style={styles.warning}>
       <Text accessibilityRole="alert" style={[styles.warningText, { color: colors.ink }]}>
-        {`${changes(unsynced)} on this phone ${one ? 'hasn’t' : 'haven’t'} been uploaded yet${offline ? ', and can’t be while you’re offline' : ''}. Signing out deletes ${one ? 'it' : 'them'}.`}
+        {`${changes(unsynced)} on this ${deviceName()} ${one ? 'hasn’t' : 'haven’t'} been uploaded yet${offline ? ', and can’t be while you’re offline' : ''}. Signing out deletes ${one ? 'it' : 'them'}.`}
       </Text>
       <WarningButton label={send} disabled={busy} onPress={sendThenSignOut} fill={colors.accent} text={colors.onAccent} />
       <WarningButton label="Sign out anyway" disabled={busy} onPress={signOutAnyway} fill={colors.dangerFill} text={colors.onDangerFill} />

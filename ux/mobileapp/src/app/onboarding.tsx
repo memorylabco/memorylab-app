@@ -13,6 +13,7 @@ import { useCallback, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { Text } from '@/components/Text';
+import { deviceName } from '@/deviceName';
 import { ModeChoices } from '@/onboarding/ModeChoices';
 import { firstOffered, ReminderStep } from '@/onboarding/ReminderStep';
 import { SubjectPicker, subjects } from '@/onboarding/SubjectPicker';
@@ -60,7 +61,7 @@ const counted = (count: number, one: string, many: string) => `${count.toLocaleS
 
 function heldLine(notes: number, decks: number) {
   const held = decks ? `${counted(notes, 'note', 'notes')} and ${counted(decks, 'deck', 'decks')}` : counted(notes, 'note', 'notes');
-  return `Your ${held} are on this phone, with their tags and pages.`;
+  return `Your ${held} are on this ${deviceName()}, with their tags and pages.`;
 }
 
 const sameSubject = (a: string, b: string) => a.toLocaleLowerCase('en') === b.toLocaleLowerCase('en');

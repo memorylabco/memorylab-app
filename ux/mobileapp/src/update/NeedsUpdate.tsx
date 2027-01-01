@@ -4,6 +4,7 @@ import { Platform, View } from 'react-native';
 
 import { AuthButton, AuthScreen, styles } from '@/auth/ui';
 import { Text } from '@/components/Text';
+import { deviceName } from '@/deviceName';
 
 type Update = 'looking' | 'ready' | 'none' | 'failed' | 'stuck';
 
@@ -11,7 +12,7 @@ const store = Platform.OS === 'ios' ? 'App Store' : 'Google Play';
 
 const words: Record<Exclude<Update, 'looking'>, string> = {
   ready: 'The update is ready.',
-  none: `There isn’t one for this phone yet. Try again in a few minutes, or look for a newer version in ${Platform.OS === 'ios' ? 'the ' : ''}${store}.`,
+  none: `There isn’t one for this ${deviceName()} yet. Try again in a few minutes, or look for a newer version in ${Platform.OS === 'ios' ? 'the ' : ''}${store}.`,
   failed: 'Memory Lab couldn’t get the update. Connect to the internet and try again.',
   stuck: 'The update is ready. Close Memory Lab fully, then open it again.',
 };
@@ -47,7 +48,7 @@ export function NeedsUpdate() {
           Memory Lab needs an update
         </Text>
         <Text style={styles.text}>
-          Your notes are safe on this phone. A newer version of Memory Lab has changed how they’re kept, so this one can’t open them.
+          Your notes are safe on this {deviceName()}. A newer version of Memory Lab has changed how they’re kept, so this one can’t open them.
         </Text>
         <Text accessibilityLiveRegion="polite" style={styles.text}>
           {update === 'looking' ? 'Looking for the update…' : words[update]}
