@@ -262,11 +262,7 @@ const places: [string, (typed: string) => JSONContent[], string[]][] = [
   ['italic text', (typed) => [paragraph(text('Before '), text(typed, [{ type: 'italic' }]), text(' after.'))], typedTexts],
   ['the line after a line break', (typed) => [paragraph(text('Before'), { type: 'hardBreak' }, text(typed))], typedTexts],
   ['the text after a note link', (typed) => [paragraph(...wrapWithBrackets([text('Topic A')], 'id1'), text(` ${typed}`))], typedTexts],
-  [
-    "a link's text, without brackets",
-    (typed) => [paragraph(text(typed, [{ type: 'link', attrs: { href: 'https://example.com' } }]))],
-    typedTexts.filter((typed) => !/[[\]]/.test(typed)),
-  ],
+  ["a link's text", (typed) => [paragraph(text(typed, [{ type: 'link', attrs: { href: 'https://example.com' } }]))], typedTexts],
 ];
 
 // What the editor shows: each run of text with its formatting, but not which characters were loaded escaped.
@@ -383,5 +379,37 @@ describe('text the user pastes', () => {
 
     expect(writeNoteMarkdown(note)).toBe(pastedTableMarkdown);
     expect(() => note.state.doc.check()).not.toThrow();
+  });
+});
+
+describe('a link whose text holds brackets', () => {
+  const marksOf = (note: Editor) => (note.getJSON().content![0]!.content ?? []).flatMap((child: JSONContent) => child.marks?.map((mark) => mark.type) ?? []);
+
+  it.each([
+    ['[\\[\\[Topic A\\]\\]](https://example.com)', '[[Topic A]]'],
+    ['[\\[\\[n1|Topic A\\]\\]](https://example.com)', '[[n1|Topic A]]'],
+    ['[\\[x\\]\\(y\\)](https://example.com)', '[x](y)'],
+    ['[a \\] b](https://example.com "Title")', 'a ] b'],
+  ])('shows the brackets escaped in it as text, and is saved as it was: %s', (markdown, shows) => {
+    const note = opened(markdown);
+
+    expect(note.state.doc.child(0).textContent).toBe(shows);
+    expect(marksOf(note)).toContain('link');
+    expect(marksOf(note)).not.toContain('noteLink');
+    expect(writeNoteMarkdown(note)).toBe(markdown);
+  });
+
+  it('keeps their backslashes where the link goes by an address below the text', () => {
+    const note = opened('[a \\[b\\]][1]\n\n[1]: https://example.com');
+
+    expect(note.state.doc.child(0).textContent).toBe('a [b]');
+    expect(writeNoteMarkdown(note)).toBe('[a \\[b\\]](https://example.com)\n\n[1]: https://example.com');
+  });
+
+  it('keeps brackets that need no escape as they were', () => {
+    const markdown = '[a [b] c](https://example.com)';
+
+    expect(opened(markdown).state.doc.textContent).toBe('a [b] c');
+    expect(saved(markdown)).toBe(markdown);
   });
 });
