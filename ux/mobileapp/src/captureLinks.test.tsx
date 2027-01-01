@@ -80,7 +80,7 @@ async function type(text: string) {
 
 const suggestion = (title: string) => screen.queryByRole('button', { name: `Link ${title}` });
 const suggestions = () =>
-  screen.queryAllByRole('button', { name: /^Link / }).map((button) => button.props.accessibilityLabel.replace(/^Link /, ''));
+  screen.queryAllByRole('button', { name: /^Link (?!a note$)/ }).map((button) => button.props.accessibilityLabel.replace(/^Link /, ''));
 
 test('a two-second pause in typing suggests the user’s notes nearest in meaning, nearest first', async () => {
   seedNote(user.id, 'krebs', 'Krebs cycle', 'The citric acid cycle runs in the matrix.');
