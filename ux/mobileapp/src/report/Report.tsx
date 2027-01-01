@@ -1,16 +1,25 @@
-import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useRef, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { PillButton } from '@/capture/parts';
+import { useCaretInView } from '@/capture/useCaretInView';
 import { GrowingField } from '@/components/GrowingField';
-import { largestScale, Text } from '@/components/Text';
+import { useKeyboardLift } from '@/components/keyboardLift';
+import { largestScale, Text, useTextScale } from '@/components/Text';
 import { Button } from '@/decks/ui';
 import { Markdown } from '@/markdown/Markdown';
 import { fonts, useColors } from '@/theme';
 
 const LONGEST_WAIT = 30_000;
 const LONGEST_COMMENT = 2_000;
+
+const PADDING = 24;
+const GAP = 14;
+const FIELD_PADDING = 11;
+const SHORTEST_FIELD = 72;
+const TALLEST_FIELD = 140;
 
 /** How the dialog speaks of each kind of AI text. The content API names the kind in the report's email. */
 const KINDS = {
@@ -142,6 +151,35 @@ export function ReportDialog({ reported, onClose }: { reported: Reported; onClos
   const close = () => {
     if (!busy) onClose();
   };
+  const insets = useSafeAreaInsets();
+  const aboveKeyboard = useKeyboardLift();
+  const view = useCaretInView();
+  const [screenHeight, setScreenHeight] = useState(0);
+  const [buttonsHeight, setButtonsHeight] = useState(0);
+  const field = useRef({ top: 0, bottom: 0 });
+  const typing = useRef(false);
+  const fieldLine = useTextScale(styles.field) * styles.field.fontSize * 1.4;
+
+  const around = Math.max(48, insets.top, insets.bottom + 16);
+  const below = Math.max(around, aboveKeyboard.lift);
+  const room = screenHeight > 0 ? screenHeight - around - below - 2 * PADDING : Infinity;
+  const roomOverButtons = room - buttonsHeight - GAP;
+  // Large text over the keyboard can leave the buttons no room to stay in sight beside the field.
+  const buttonsScroll = roomOverButtons < Math.max(SHORTEST_FIELD, fieldLine + 2 * FIELD_PADDING);
+  const bodyRoom = buttonsScroll ? room : roomOverButtons;
+
+  const onScreenLayout = (event: LayoutChangeEvent) => {
+    aboveKeyboard.onContainerLayout(event);
+    aboveKeyboard.onLayout(event);
+    setScreenHeight(event.nativeEvent.layout.height);
+  };
+  const showField = () => view.onCaret({ ...field.current });
+  const onFieldLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    field.current = { top: layout.y, bottom: layout.y + layout.height };
+    if (typing.current) showField();
+  };
+  const onFailureLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) =>
+    view.onCaret({ top: layout.y, bottom: layout.y + Math.min(layout.height, bodyRoom - 2 * GAP) });
 
   const send = async () => {
     setSending('sending');
@@ -158,9 +196,22 @@ export function ReportDialog({ reported, onClose }: { reported: Reported; onClos
     setSending(status === 204 ? 'sent' : status === 429 ? 'tooMany' : 'failed');
   };
 
+  const buttons = (
+    <View style={styles.buttons} onLayout={(event) => setButtonsHeight(event.nativeEvent.layout.height)}>
+      {sending === 'sent' ? (
+        <Button label="Done" variant="accent" onPress={onClose} />
+      ) : (
+        <>
+          <Button label={busy ? 'Sending…' : 'Send report'} variant="accent" disabled={busy} onPress={() => void send()} />
+          <Button label="Cancel" variant="outline" disabled={busy} onPress={onClose} />
+        </>
+      )}
+    </View>
+  );
+
   return (
     <Modal visible transparent animationType="fade" onRequestClose={close}>
-      <KeyboardAvoidingView behavior="padding" style={styles.centre}>
+      <View style={[styles.centre, { paddingTop: around, paddingBottom: below }]} onLayout={onScreenLayout}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close report"
@@ -176,7 +227,7 @@ export function ReportDialog({ reported, onClose }: { reported: Reported; onClos
               <Text style={[styles.text, { color: colors.body }]}>Thank you. Memory Lab will read it.</Text>
             </View>
           ) : (
-            <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+            <ScrollView {...view.form} style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
               <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
                 Report {said.this}
               </Text>
@@ -184,19 +235,46 @@ export function ReportDialog({ reported, onClose }: { reported: Reported; onClos
                 Tell Memory Lab about {said.about} offensive or harmful. The report holds {held} and anything you write here, with the
                 time and your account. {said.rest}
               </Text>
-              <View style={styles.part}>
+              <View style={styles.part} onLayout={view.onEditorLayout}>
                 <Text style={[styles.label, { color: colors.secondary }]}>What’s wrong with it? (optional)</Text>
                 <GrowingField
                   accessibilityLabel="What’s wrong with it?"
                   maxFontSizeMultiplier={largestScale(styles.field)}
                   maxLength={LONGEST_COMMENT}
-                  minHeight={72}
+                  minHeight={SHORTEST_FIELD}
                   editable={!busy}
                   value={comment}
-                  onChangeText={setComment}
-                  style={[styles.field, { color: colors.ink, backgroundColor: colors.background, borderColor: colors.border }]}
+                  onChangeText={(words) => {
+                    setComment(words);
+                    showField();
+                  }}
+                  onFocus={() => {
+                    typing.current = true;
+                    showField();
+                  }}
+                  onBlur={() => {
+                    typing.current = false;
+                  }}
+                  onLayout={onFieldLayout}
+                  style={[
+                    styles.field,
+                    { maxHeight: Math.min(TALLEST_FIELD, bodyRoom) },
+                    { color: colors.ink, backgroundColor: colors.background, borderColor: colors.border },
+                  ]}
                 />
+                {(sending === 'failed' || sending === 'tooMany') && (
+                  <Text
+                    accessibilityRole="alert"
+                    onLayout={onFailureLayout}
+                    style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}
+                  >
+                    {sending === 'failed'
+                      ? 'Your report couldn’t be sent. Check your connection, or try again later.'
+                      : 'Your report wasn’t sent. You’ve sent as many reports as you can today. Try again tomorrow.'}
+                  </Text>
+                )}
               </View>
+              {buttonsScroll && buttons}
               {message !== undefined && said.message && (
                 <View style={styles.part}>
                   <Text style={[styles.label, { color: colors.secondary }]}>{said.message.label}</Text>
@@ -213,25 +291,9 @@ export function ReportDialog({ reported, onClose }: { reported: Reported; onClos
               </View>
             </ScrollView>
           )}
-          {(sending === 'failed' || sending === 'tooMany') && (
-            <Text accessibilityRole="alert" style={[styles.failed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
-              {sending === 'failed'
-                ? 'Your report couldn’t be sent. Check your connection, or try again later.'
-                : 'Your report wasn’t sent. You’ve sent as many reports as you can today. Try again tomorrow.'}
-            </Text>
-          )}
-          <View style={styles.buttons}>
-            {sending === 'sent' ? (
-              <Button label="Done" variant="accent" onPress={onClose} />
-            ) : (
-              <>
-                <Button label={busy ? 'Sending…' : 'Send report'} variant="accent" disabled={busy} onPress={() => void send()} />
-                <Button label="Cancel" variant="outline" disabled={busy} onPress={onClose} />
-              </>
-            )}
-          </View>
+          {(!buttonsScroll || sending === 'sent') && buttons}
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -272,12 +334,11 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 24,
-    paddingVertical: 48,
   },
   dialog: {
     borderRadius: 28,
-    padding: 24,
-    gap: 14,
+    padding: PADDING,
+    gap: GAP,
     maxWidth: 420,
     maxHeight: '100%',
     flexShrink: 1,
@@ -289,7 +350,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   body: {
-    gap: 14,
+    gap: GAP,
   },
   title: {
     fontFamily: fonts.display,
@@ -310,17 +371,17 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   field: {
-    maxHeight: 140,
     borderWidth: 1,
     borderRadius: 14,
     paddingHorizontal: 14,
-    paddingTop: 11,
-    paddingBottom: 11,
+    paddingTop: FIELD_PADDING,
+    paddingBottom: FIELD_PADDING,
     fontFamily: fonts.body,
     fontSize: 15,
     textAlignVertical: 'top',
   },
   failed: {
+    marginTop: 8,
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 18,
