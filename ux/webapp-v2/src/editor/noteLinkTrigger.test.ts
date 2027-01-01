@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Editor } from '@tiptap/core';
-import { TextSelection } from '@tiptap/pm/state';
-import { afterEach, describe, expect, it } from 'vitest';
+import { AllSelection, NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { NoteLinkEditing } from './noteLinkEditing';
 import { linkQuery, linkTo, NoteLinkTrigger, startNoteLink } from './noteLinkTrigger';
@@ -275,29 +275,40 @@ describe('starting a link from the toolbar with text selected', () => {
     expect(started(editor)).toEqual({ query: '', before: 'Before\nlet a\n', after: 'After' });
   });
 
-  it('adds `[[` alone, but for a space after a bracket, and opens the picker, whatever text is selected but code', () => {
-    const editor = opened(
+  it.each([
+    [
+      'links, a rule, a list, code and a table',
       'A **bo** [[a|Aa]][[b|Bb]] z\n\n[w](https://w.org)[v](https://v.org) [q] x\n\n---\n\n- i\n- j [[c|C]]\n\n```\nco\n```\n\n| T | [[d\\|D]] |\n| --- | --- |\n| 1 | e |\n\n---\n\nEnd',
-    );
+    ],
+    ['rules and code one after another', '---\n\n```\na\n```\n\nOne\n\n```\nb\n```\n\n```\nc\n```\n\n---\n\n---\n\n```\nd\n```\n\nTwo\n\n---'],
+  ])('adds `[[` alone, but for a space after a bracket, and opens the picker, whatever is selected but code, in a note of %s', (_, markdown) => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = opened(markdown);
     const { state } = editor;
     const { doc } = state;
-    const places = Array.from({ length: doc.content.size + 1 }, (_, pos) => pos).filter((pos) => doc.resolve(pos).parent.isTextblock);
+    const places = Array.from({ length: doc.content.size + 1 }, (_, pos) => pos);
+    const inText = places.filter((pos) => doc.resolve(pos).parent.isTextblock);
+    const selections = [
+      ...inText.flatMap((from) => inText.filter((to) => to >= from).map((to) => TextSelection.create(doc, from, to))),
+      ...places.filter((pos) => doc.nodeAt(pos)?.type.name === 'horizontalRule').map((pos) => NodeSelection.create(doc, pos)),
+      new AllSelection(doc),
+    ];
     const wrong: string[] = [];
-    for (const from of places) {
-      for (const to of places.filter((pos) => pos >= from)) {
-        editor.view.updateState(state.apply(state.tr.setSelection(TextSelection.create(doc, from, to))));
-        startNoteLink(editor);
-        const open = linkQuery(editor.state);
-        const inCode = doc.resolve(from).sameParent(doc.resolve(to)) && doc.resolve(from).parent.type.spec.code;
-        // A space goes first after a bracket, where `[[[` would open no picker.
-        const space = open && editor.state.doc.textBetween(Math.max(0, open.from - 2), open.from) === '[ ' ? 1 : 0;
-        const without = open ? editor.state.tr.delete(open.from - space, open.from + 2).doc : editor.state.doc;
-        if (!without.eq(doc) || !open !== !!inCode) wrong.push(`${from} to ${to}`);
-      }
+    for (const selection of selections) {
+      const { from, to, $from, $to } = selection;
+      editor.view.updateState(state.apply(state.tr.setSelection(selection)));
+      startNoteLink(editor);
+      const open = linkQuery(editor.state);
+      const inCode = $from.sameParent($to) && !!$from.parent.type.spec.code;
+      // A space goes first after a bracket, where `[[[` would open no picker.
+      const space = open && editor.state.doc.textBetween(Math.max(0, open.from - 2), open.from) === '[ ' ? 1 : 0;
+      const without = open ? editor.state.tr.delete(open.from - space, open.from + 2).doc : editor.state.doc;
+      if (!without.eq(doc) || !open !== inCode) wrong.push(`${from} to ${to}`);
     }
 
-    expect(places.length).toBeGreaterThan(50);
     expect(wrong).toEqual([]);
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
   });
 
   it('puts a space first where the text selected ends in a bracket', () => {
