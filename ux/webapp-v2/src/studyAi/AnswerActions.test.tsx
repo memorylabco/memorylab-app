@@ -344,6 +344,7 @@ describe('making a flashcard of an answer', () => {
     const back = within(draft).getByRole('textbox', { name: 'Back' });
     expect(back).toHaveValue('More membrane.');
     await user.type(back, ' More chains.');
+    await waitFor(() => expect(within(draft).getByRole('button', { name: 'Save flashcard' })).toBeEnabled());
     await user.click(within(draft).getByRole('button', { name: 'Save flashcard' }));
 
     expect(await within(panel()).findByRole('group', { name: '1 change applied' })).toHaveTextContent(

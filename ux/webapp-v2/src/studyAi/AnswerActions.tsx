@@ -42,6 +42,9 @@ type Making =
 
 const NO_FLASHCARD = { front: '', back: '', hint: '' };
 
+// A card's buttons can come under the second press on the button that asked for it.
+const DOUBLE_CLICK_MS = 500;
+
 type Made = { batch: string; draft: NoteDraft; term?: string };
 
 const titleOf = (doc: ContentDocument | undefined) => (typeof doc?.title === 'string' && doc.title.trim() ? doc.title : 'Untitled');
@@ -138,6 +141,15 @@ function DraftCard({
   const { flashcard } = draft;
   const deck = decks.find((candidate) => candidate.id === draft.deckId);
   const off = step !== 'checking';
+  const drafted = step === 'checking' || step === 'saving';
+  const [settled, setSettled] = useState(!flashcard);
+  useEffect(() => {
+    if (!flashcard) return;
+    setSettled(false);
+    if (!drafted) return;
+    const timer = setTimeout(() => setSettled(true), DOUBLE_CLICK_MS);
+    return () => clearTimeout(timer);
+  }, [drafted]);
   const ready = draft.title.trim() && (flashcard ? flashcard.front.trim() && flashcard.back.trim() : draft.content.trim());
   const field = (label: string, value: string, change: (value: string) => void, rows?: number) => (
     <label className="study-ai-draft-field">
@@ -187,11 +199,11 @@ function DraftCard({
             Try again
           </Button>
         ) : (
-          <Button variant="primary" disabled={off || !ready} onClick={onSave}>
+          <Button variant="primary" disabled={off || !ready || !settled} onClick={onSave}>
             {flashcard ? 'Save flashcard' : 'Save note'}
           </Button>
         )}
-        <Button variant="ghost" disabled={step === 'drafting' || step === 'saving'} onClick={onCancel}>
+        <Button variant="ghost" disabled={step === 'drafting' || step === 'saving' || (drafted && !settled)} onClick={onCancel}>
           Cancel
         </Button>
       </div>
