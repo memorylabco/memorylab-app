@@ -250,8 +250,10 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
                     }}
                   />
                 )}
+                {/* Each has its own key, or a finger put down on one and lifted once it is the other would press that. */}
                 {ai.sending ? (
                   <PillButton
+                    key="stop"
                     {...barText}
                     label="Stop"
                     accessibilityLabel="Stop answering"
@@ -262,7 +264,7 @@ export function StudyAiScreen({ over }: { over: OpenDocument | null }) {
                     <StopIcon color={onAccent} />
                   </PillButton>
                 ) : (
-                  <PillButton {...barText} label="Send" disabled={!canSend || !text.trim()} onPress={sendField} style={styles.send} />
+                  <PillButton key="send" {...barText} label="Send" disabled={!canSend || !text.trim()} onPress={sendField} style={styles.send} />
                 )}
               </View>
             </View>

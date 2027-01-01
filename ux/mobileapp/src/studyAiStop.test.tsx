@@ -56,6 +56,14 @@ async function stop() {
   await press('Stop answering');
 }
 
+/** Puts a finger on a button, and returns what lifts it, as the phone tells the button of each. */
+async function touch(button: ReturnType<typeof screen.getByRole>) {
+  const event = { persist() {}, currentTarget: { measure() {} }, nativeEvent: { pageX: 0, pageY: 0, timestamp: 0 }, dispatchConfig: {} };
+  await fireEvent(button, 'responderGrant', event);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  return () => fireEvent(button, 'responderRelease', event);
+}
+
 test('while Study AI answers, Stop is in the place of Send, and keeps what is written so far', async () => {
   model(() => ({ tokens: ['Plants make sugar ', 'from light'], until: never }));
   await openStudyAi();
@@ -162,4 +170,35 @@ test('dictation of the next message has its own Stop, which leaves the answer go
   expect(field()).toHaveDisplayValue('And in the dark');
   await act(async () => finish());
   expect(await screen.findByRole('button', { name: 'Send' })).toBeEnabled();
+});
+
+test('a finger lifted from Stop once the answer has ended leaves what is typed next unsent', async () => {
+  let finish!: () => void;
+  model(() => ({ tokens: ['Plants make sugar.'], until: new Promise((resolve) => (finish = resolve)) }));
+  await openStudyAi();
+  await send('What is photosynthesis?');
+  await screen.findByText('Plants make sugar.');
+  await fireEvent.changeText(field(), 'And in the');
+  await waitFor(() => expect(stopButton()).toBeEnabled());
+
+  const lift = await touch(stopButton()!);
+  await act(async () => finish());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+  await lift();
+
+  expect(field()).toHaveDisplayValue('And in the');
+  expect(asked).toHaveLength(1);
+});
+
+test('a finger lifted from Stop stops the answer', async () => {
+  model(() => ({ tokens: ['Plants make sugar'], until: never }));
+  await openStudyAi();
+  await send('What is photosynthesis?');
+  await screen.findByText('Plants make sugar');
+  await waitFor(() => expect(stopButton()).toBeEnabled());
+
+  const lift = await touch(stopButton()!);
+  await lift();
+
+  expect(await screen.findByRole('button', { name: 'Send' })).toBeVisible();
 });
