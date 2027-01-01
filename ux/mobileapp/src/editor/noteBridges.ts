@@ -1,4 +1,5 @@
 import { typedLink, type LinkQuery } from '@memorylab/core';
+import type { Placement, Shape } from '@memorylab/core/rewrite';
 import type { Editor } from '@tiptap/core';
 import type {} from '@tiptap/extension-code-block';
 import type {} from '@tiptap/markdown';
@@ -196,6 +197,39 @@ export const NoteLinkBridge = new BridgeExtension<NoteLinkEditorState, NoteLinkE
   },
 });
 
+type Rewrite = { answer: string; placement: Placement; shape: Shape };
+
+export type RewriteMessage =
+  | { type: 'ask-about-selection'; payload: { messageId: string } }
+  | { type: 'rewrite-leaves-out'; payload: Omit<Rewrite, 'placement'> & { messageId: string } }
+  | { type: 'use-rewrite'; payload: Rewrite & { messageId: string } }
+  | { type: 'undo-rewrite'; payload?: undefined };
+
+export type RewriteEditorInstance = {
+  /** The selected text, which the rewrite then replaces or goes below, or nothing where none is selected. */
+  askAboutSelection: () => Promise<string>;
+  /** What a rewrite of the text asked about would leave out, as a sentence, or nothing. */
+  rewriteLeavesOut: (answer: string, shape: Shape) => Promise<string>;
+  /** Puts the rewrite in the note, or answers false where the text asked about has changed since. */
+  useRewrite: (answer: string, placement: Placement, shape: Shape) => Promise<boolean>;
+  /** Takes the rewrite back, while the note is as the rewrite left it. */
+  undoRewrite: () => void;
+};
+
+/** Whether text is selected that the AI can be asked about, and whether `undoRewrite` would take a rewrite back. */
+export type RewriteEditorState = { askable: boolean; rewriteUndoable: boolean };
+
+// The page answers these from `editor-web/rewriteOnPage.ts`, which needs ProseMirror, and the app carries none.
+export const RewriteBridge = new BridgeExtension<object, RewriteEditorInstance, RewriteMessage>({
+  forceName: 'rewrite',
+  extendEditorInstance: (sendBridgeMessage, _webView, _state, _setState, _platform, context) => ({
+    askAboutSelection: () => context!.rpc<string>({ type: 'ask-about-selection' }),
+    rewriteLeavesOut: (answer, shape) => context!.rpc<string>({ type: 'rewrite-leaves-out', payload: { answer, shape } }),
+    useRewrite: (answer, placement, shape) => context!.rpc<boolean>({ type: 'use-rewrite', payload: { answer, placement, shape } }),
+    undoRewrite: () => sendBridgeMessage({ type: 'undo-rewrite' }),
+  }),
+});
+
 /**
  * The bridges the note editor uses, on the phone and in its WebView bundle.
  * The bundle drops their TipTap extensions and takes the web's instead.
@@ -217,4 +251,5 @@ export const noteBridges = [
   MarkdownBridge,
   DictationBridge,
   NoteLinkBridge,
+  RewriteBridge,
 ];

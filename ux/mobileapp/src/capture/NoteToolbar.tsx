@@ -7,6 +7,7 @@ import { KeyboardDownIcon } from '@/components/icons';
 import { useLargeText } from '@/components/largeText';
 import type { NoteEditorHandle, NoteFormat } from '@/editor/NoteEditor';
 import { useColors } from '@/theme';
+import type { AskAi } from './AskAiPanel';
 import { DictateButton, LinkPaths } from './parts';
 import type { Dictation } from './useDictation';
 
@@ -29,10 +30,11 @@ type Props = {
   /** The formatting the cursor is in. */
   formats: NoteFormat[];
   onLinkNote(): void;
+  askAi: AskAi;
   dictation: Dictation;
 };
 
-export function NoteToolbar({ editor, formats, onLinkNote, dictation }: Props) {
+export function NoteToolbar({ editor, formats, onLinkNote, askAi, dictation }: Props) {
   const colors = useColors();
   const large = useLargeText();
   const { isKeyboardUp } = useKeyboard();
@@ -53,6 +55,14 @@ export function NoteToolbar({ editor, formats, onLinkNote, dictation }: Props) {
         contentContainerStyle={styles.toolRow}
       >
         {/* First, as the last tools are out of sight while the keyboard is up. */}
+        <ToolButton
+          label="Ask AI"
+          hint={askAi.offline ? 'You’re offline, so AI is paused' : 'Rewrites the selected text'}
+          disabled={!askAi.ready}
+          onPress={() => void askAi.open()}
+        >
+          <Path d="M4 5h16v11H10l-5 4v-4H4z" />
+        </ToolButton>
         <ToolButton label="Link a note" disabled={formats.includes('codeBlock')} onPress={onLinkNote}>
           <LinkPaths />
         </ToolButton>
@@ -79,14 +89,15 @@ export function NoteToolbar({ editor, formats, onLinkNote, dictation }: Props) {
   );
 }
 
-type ToolButtonProps = { label: string; on?: boolean; disabled?: boolean; onPress(): void; children: ReactNode };
+type ToolButtonProps = { label: string; hint?: string; on?: boolean; disabled?: boolean; onPress(): void; children: ReactNode };
 
-function ToolButton({ label, on, disabled = false, onPress, children }: ToolButtonProps) {
+function ToolButton({ label, hint, on, disabled = false, onPress, children }: ToolButtonProps) {
   const colors = useColors();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       accessibilityState={{ selected: on, disabled }}
       disabled={disabled}
       onPress={onPress}

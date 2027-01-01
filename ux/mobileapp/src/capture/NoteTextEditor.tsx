@@ -8,6 +8,7 @@ import { NoteEditor, type NoteEditorHandle, type NoteFormat } from '@/editor/Not
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
+import { AskAiPanel, RewriteUndo, useAskAi } from './AskAiPanel';
 import { ChangedElsewhere } from './ChangedElsewhere';
 import { changedFields, draftChanged, ontoNote, type NoteDraft, type NoteField } from './draft';
 import { LinkPicker, useTypedLink } from './LinkPicker';
@@ -41,6 +42,7 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
   const editor = useRef<NoteEditorHandle>(null);
   const [formats, setFormats] = useState<NoteFormat[]>([]);
   const link = useTypedLink(editor);
+  const askAi = useAskAi(editor);
   const left = useWritingLeft<TextWriting>(place);
   const [opened] = useState(() => {
     if (!left) return { draft: initial, clashes: [] };
@@ -131,12 +133,18 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
             onEdit={() => (edited.current = true)}
             onFormats={setFormats}
             onTypedLink={link.onTypedLink}
+            onRewriteState={askAi.onRewriteState}
           />
         </View>
       </ScrollView>
       <DictationBar dictation={dictation} />
-      <LinkPicker link={link} editor={editor} noteId={noteId} note={draft} />
-      <NoteToolbar editor={editor} formats={formats} onLinkNote={link.start} dictation={dictation} />
+      {askAi.asked ? (
+        <AskAiPanel key={askAi.asked.key} ask={askAi} editor={editor} note={draft} />
+      ) : (
+        <LinkPicker link={link} editor={editor} noteId={noteId} note={draft} />
+      )}
+      <RewriteUndo ask={askAi} editor={editor} />
+      <NoteToolbar editor={editor} formats={formats} onLinkNote={link.start} askAi={askAi} dictation={dictation} />
       {unsaved.question}
     </View>
   );

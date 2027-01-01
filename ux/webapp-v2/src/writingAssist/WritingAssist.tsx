@@ -1,6 +1,7 @@
 import { aiClient } from '@memorylab/agent/ai';
 import { askWritingAssistant, MAKE_A_LIST, quickActions } from '@memorylab/agent/writingAssistant';
-import { askedText, leavesOut, leftOut, listItems, type Asked, type Placement, type Range } from '@memorylab/core/rewrite';
+import { listItems } from '@memorylab/core';
+import { askedText, leavesOut, leftOut, type Asked, type Placement, type Range } from '@memorylab/core/rewrite';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';

@@ -22,6 +22,7 @@ import { useShownOnScreen } from '@/studyAi/onScreen';
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
+import { AskAiPanel, RewriteUndo, useAskAi } from './AskAiPanel';
 import { CardEditor } from './CardEditor';
 import { suggestForCapture, type CaptureSuggestion } from './captureSuggest';
 import { ChangedElsewhere } from './ChangedElsewhere';
@@ -170,6 +171,7 @@ export function NoteForm({
   const editor = useRef<NoteEditorHandle>(null);
   const [formats, setFormats] = useState<NoteFormat[]>([]);
   const link = useTypedLink(editor);
+  const askAi = useAskAi(editor);
   const aboveKeyboard = useKeyboardLift();
   const left = useWritingLeft<FormWriting>(place);
   const [opened] = useState(() => ({
@@ -497,6 +499,7 @@ export function NoteForm({
                 }}
                 onFormats={setFormats}
                 onTypedLink={link.onTypedLink}
+                onRewriteState={askAi.onRewriteState}
                 onOpenLink={linksAsText ? undefined : ({ noteId: id, title }) => openLink({ id, title })}
               />
             </View>
@@ -630,9 +633,14 @@ export function NoteForm({
             </View>
           )}
           <DictationBar dictation={card === null ? dictation : { ...dictation, problem: null, listening: false }} />
-          {/* A note written while offline is never sent to the AI. */}
-          <LinkPicker link={link} editor={editor} noteId={noteId} note={draft} related={!gate.wasOffline} />
-          <NoteToolbar editor={editor} formats={formats} onLinkNote={link.start} dictation={dictation} />
+          {askAi.asked ? (
+            <AskAiPanel key={askAi.asked.key} ask={askAi} editor={editor} note={draft} />
+          ) : (
+            // A note written while offline is never sent to the AI for suggestions.
+            <LinkPicker link={link} editor={editor} noteId={noteId} note={draft} related={!gate.wasOffline} />
+          )}
+          <RewriteUndo ask={askAi} editor={editor} />
+          <NoteToolbar editor={editor} formats={formats} onLinkNote={link.start} askAi={askAi} dictation={dictation} />
         </View>
 
         {card !== null && (

@@ -13,15 +13,17 @@ import {
   type MarkdownEditorInstance,
   type NoteLinkEditorInstance,
   type NoteLinkEditorState,
+  type RewriteEditorInstance,
+  type RewriteEditorState,
   type TappedNoteLink,
 } from './noteBridges';
 import { textCss } from './textCss';
 
-type HandleInstances = MarkdownEditorInstance & DictationEditorInstance & NoteLinkEditorInstance;
+type HandleInstances = MarkdownEditorInstance & DictationEditorInstance & NoteLinkEditorInstance & RewriteEditorInstance;
 
 type NoteEditorBridge = EditorBridge & HandleInstances & CodeBlockEditorInstance;
 
-type NoteEditorState = BridgeState & CodeBlockEditorState & NoteLinkEditorState;
+type NoteEditorState = BridgeState & CodeBlockEditorState & NoteLinkEditorState & RewriteEditorState;
 
 export type NoteFormat = 'bold' | 'italic' | 'heading' | 'bulletList' | 'orderedList' | 'codeBlock';
 
@@ -57,6 +59,8 @@ type Props = {
   onFormats?: (formats: NoteFormat[]) => void;
   /** Called with the `[[` the cursor is in, or null in none, whenever that changes. */
   onTypedLink?: (typed: TypedLink | null) => void;
+  /** Called with whether the AI can be asked about the selection, and a rewrite taken back, whenever either changes. */
+  onRewriteState?: (state: RewriteEditorState) => void;
   ref?: Ref<NoteEditorHandle>;
 };
 
@@ -71,7 +75,7 @@ const themeCss = (colors: Colors, linksOpen: boolean) => `
   .ProseMirror hr { border: 0; border-top: 1px solid ${colors.border}; }
 `;
 
-export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, onTypedLink, ref }: Props) {
+export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, onRewriteState, onTypedLink, ref }: Props) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const onEditRef = useRef(onEdit);
@@ -127,6 +131,18 @@ export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, 
     });
   }, [editor]);
 
+  const onRewriteStateRef = useRef(onRewriteState);
+  onRewriteStateRef.current = onRewriteState;
+  useEffect(() => {
+    let told: RewriteEditorState = { askable: false, rewriteUndoable: false };
+    return editor._subscribeToEditorStateUpdate((state) => {
+      const { askable, rewriteUndoable } = state as NoteEditorState;
+      if (askable === told.askable && rewriteUndoable === told.rewriteUndoable) return;
+      told = { askable, rewriteUndoable };
+      onRewriteStateRef.current?.(told);
+    });
+  }, [editor]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -139,6 +155,10 @@ export function NoteEditor({ markdown, onChange, onEdit, onFormats, onOpenLink, 
         editor.focus(null);
         editor.startNoteLink();
       },
+      askAboutSelection: () => editor.askAboutSelection(),
+      rewriteLeavesOut: (answer, shape) => editor.rewriteLeavesOut(answer, shape),
+      useRewrite: (answer, placement, shape) => editor.useRewrite(answer, placement, shape),
+      undoRewrite: () => editor.undoRewrite(),
       toggle: (format) => formats[format].toggle(editor),
       focus: () => editor.focus('start'),
       blur: () => editor.blur(),

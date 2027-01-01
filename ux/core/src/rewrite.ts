@@ -2,6 +2,7 @@ import { Fragment, Mark, Slice, type Node as ProseMirrorNode, type ResolvedPos, 
 import { NodeSelection, Selection, TextSelection, type EditorState, type Transaction } from 'prosemirror-state';
 import { canJoin } from 'prosemirror-transform';
 
+import { allLinesOf, linesOf, listItems } from './listItems';
 import { markdownTable, tableCells, tableLength } from './noteMarkdown';
 import { plainText } from './plainText';
 
@@ -99,9 +100,6 @@ function textIn(doc: ProseMirrorNode, { from, to }: Range): string {
 
 /** What asking about the range would send now, which changes if a table at its edge has since grown past it. */
 export const askedText = (doc: ProseMirrorNode, range: Range) => textIn(doc, wholeSources(doc, range));
-
-const allLinesOf = (answer: string) => answer.replace(/\r\n?/g, '\n').split('\n');
-const linesOf = (answer: string) => allLinesOf(answer).filter((line) => line.trim() !== '');
 
 const withoutSourceMarks = (marks: readonly Mark[]) => marks.filter((mark) => !SOURCE_MARKS.has(mark.type.name));
 
@@ -457,15 +455,6 @@ function nodesOf(state: EditorState, range: Range, blocks: Block[], base: readon
   let line = 0;
   return blocks.map((block) => ('source' in block ? block.source : state.schema.nodes.paragraph!.create(null, lines[line++])));
 }
-
-// A marker the AI may start each line of a list with.
-const LIST_MARKER = /^\s*(?:[-*+•]|\d{1,9}[.)])\s+/;
-
-/** The answer's lines as list items, without the markers the AI wrote. */
-export const listItems = (answer: string) =>
-  linesOf(answer)
-    .map((line) => line.replace(LIST_MARKER, '').trim())
-    .filter(Boolean);
 
 const bulletList = (state: EditorState, range: Range, answer: string) =>
   state.schema.nodes.bulletList!.create(
