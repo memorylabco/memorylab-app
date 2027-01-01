@@ -197,6 +197,21 @@ test('Undo is offered only until the note is next written in, so it takes back n
   expect(await saved()).toBe('The matrix has enzymes.! The inner membrane folds.');
 });
 
+test('Undo is still offered after asking about other text and discarding that', async () => {
+  await open();
+  await ask(first);
+  await press('Simplify');
+  await answered('The matrix has enzymes.');
+  await press('Replace');
+  await screen.findByRole('button', { name: 'Undo' });
+
+  await ask('The inner membrane folds.');
+  await press('Close Ask AI');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Undo' }));
+
+  await waitFor(() => expect(editorText()).toBe(note));
+});
+
 test('it says which links a rewrite leaves out, and keeps the links whose text it keeps', async () => {
   answering(() => 'It feeds the Krebs cycle.');
   await open('See [[atp|ATP yield]] and [a paper](https://example.com), then the [[krebs|Krebs cycle]].');
@@ -242,7 +257,7 @@ test('a table the AI changes is saved as changed, and it says which of its links
   const before = '| War | Years |\n| --- | --- |\n| [[first|First]] | 264 |\n| [Second](https://example.com) | 218 |\n| [[third|Third]] | 149 |';
   const after = '| War | Start |\n| --- | --- |\n| [[first|First]] | 264 BC |\n| Second | 218 BC |';
   answering(({ selected }) => {
-    if (selected !== `Rome fought.\n\n${before}`) throw new Error(`Asked about ${selected}`);
+    if (selected !== `Rome fought.\n\n${before}`) { console.log('ASKED', JSON.stringify(selected)); throw new Error(`Asked about ${selected}`); };
     return `Rome fought wars.\n\n${after}`;
   });
   await open(`Rome fought.\n\n${before}`);
