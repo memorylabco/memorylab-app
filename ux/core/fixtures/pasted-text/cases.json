@@ -241,7 +241,7 @@
   },
   {
     "name": "a formula in Word",
-    "html": "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\"><head><style>p.MsoNormal{margin:0}</style></head><body>\r\n<!--StartFragment-->\r\n\r\n<p class=MsoNormal><span lang=EN-US>The pressure is<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>$$<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>p<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>+ \\rho g h<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>= c_1 * c_2<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>$$<o:p></o:p></span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>where x<o:p></o:p></span></p>\r\n\r\n<!--EndFragment-->\r\n</body></html>",
+    "html": "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\"><head><style>p.MsoNormal{margin:0}</style></head><body>\r\n<!--StartFragment-->\r\n\r\n<p class=MsoNormal><span lang=EN-US>The pressure is</span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>$$</span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>p</span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>+ \\rho g h</span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>= c_1 * c_2</span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>$$</span></p>\r\n\r\n<p class=MsoNormal><span lang=EN-US>where x</span></p>\r\n\r\n<!--EndFragment-->\r\n</body></html>",
     "saved": "The pressure is\n\n$$\np\n+ \\rho g h\n= c_1 * c_2\n$$\n\nwhere x"
   },
   {

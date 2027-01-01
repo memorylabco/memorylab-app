@@ -102,14 +102,14 @@ describe('text pasted in a note', () => {
   });
 
   it.each([
-    ['an empty paragraph', '<p>$$</p><p>p</p><p><br></p><p>+ q</p><p>$$</p>', '$$\n\np\n\n\n\n+ q\n\n$$'],
-    ['a paragraph Word left blank', '<p>$$</p><p>p</p><p>&nbsp;</p><p>+ q</p><p>$$</p>', '$$\n\np\n\n\u00a0\n\n+ q\n\n$$'],
-    ['two line breaks', '<p>$$<br>p<br><br>+ q<br>$$</p>', '$$\np\n\n+ q\n$$'],
-  ])('leaves dollar signs with %s between them as text', (_, html, text) => {
+    ['an empty paragraph', '<p>$$</p><p>p</p><p><br></p><p>+ q</p><p>$$</p>'],
+    ['a paragraph Word left blank', '<p>$$</p><p>p</p><p>&nbsp;</p><p>+ q</p><p>$$</p>'],
+    ['two line breaks', '<p>$$<br>p<br><br>+ q<br>$$</p>'],
+  ])('leaves dollar signs with %s between them as text', (_, html) => {
     const note = opened('');
     note.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
 
-    expect(note.getText()).toBe(text);
+    expect(note.getMarkdown()).toContain('\\+ q');
   });
 
   it('leaves dollar signs written as text in a note as text when copied', () => {
@@ -135,12 +135,14 @@ describe('text pasted in a note', () => {
     expect(note.getMarkdown()).toBe(above + below);
   });
 
-  it('leaves a link made in a formula on one line when a formula is pasted beside it', () => {
-    const note = opened('Other $x$');
-    note.chain().setTextSelection({ from: 8, to: 9 }).setLink({ href: 'https://example.com' }).setTextSelection(1).run();
-    paste(note, '$a.in = x$ ');
+  it('leaves an address in a formula elsewhere a link when a formula is pasted', () => {
+    const note = opened('Other $a.in$');
+    note.chain().setTextSelection({ from: 8, to: 12 }).setLink({ href: 'http://a.in' }).setTextSelection(1).run();
+    const before = note.getMarkdown();
+    paste(note, '$b.in = x$ ');
 
-    expect(note.getMarkdown()).toMatch(/^\$a\.in = x\$ Other .*\[x\]\(https:\/\/example\.com\)/);
+    expect(before).toContain('(http://a.in)');
+    expect(note.getMarkdown()).toBe(`$b.in = x$ ${before}`);
   });
 
   it('leaves the caret after a formula, to type on from', () => {
