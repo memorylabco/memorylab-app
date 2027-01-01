@@ -28,9 +28,11 @@ const openV1 = (page: Page, rows: unknown[]) =>
 const heldByV1 = (page: Page) =>
   page.evaluate(async (name) => {
     if (!(await indexedDB.databases()).some((found) => found.name === name)) return null;
-    return new Promise<string[]>((resolve, reject) => {
+    return new Promise<string[] | null>((resolve) => {
       const open = indexedDB.open(name);
-      open.onerror = () => reject(open.error);
+      // Deleted since, and opening it would make it again.
+      open.onupgradeneeded = () => open.transaction!.abort();
+      open.onerror = () => resolve(null);
       open.onsuccess = () => {
         const rows = open.result.transaction('docs').objectStore('docs').getAll();
         rows.onsuccess = () => {
