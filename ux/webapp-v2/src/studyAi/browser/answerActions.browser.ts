@@ -14,8 +14,10 @@ const cors = {
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Study AI' });
 
-/** The completion endpoint's capture-suggest and insight-extraction presets; registered after `fakeAiRoute`, so it comes first. A flashcard's draft waits for `drafted`. */
-async function notePresets(context: BrowserContext, drafted?: Promise<void>) {
+type Outcome = 'fails' | void;
+
+/** The completion endpoint's capture-suggest and insight-extraction presets; registered after `fakeAiRoute`, so it comes first. Each waits for its own promise, which may say it fails. */
+async function notePresets(context: BrowserContext, { drafted, found }: { drafted?: Promise<Outcome>; found?: Promise<Outcome> } = {}) {
   await context.route(`${API}/ai/completion`, async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
@@ -23,7 +25,7 @@ async function notePresets(context: BrowserContext, drafted?: Promise<void>) {
     const body = request.postDataJSON() as { preset?: string; capture?: { kind?: string }; messages?: unknown[] };
     let text: unknown = null;
     if (body.preset === 'capture-suggest' && body.capture?.kind === 'flashcard') {
-      await drafted;
+      if ((await drafted) === 'fails') return route.fulfill({ status: 500, headers: cors, body: 'No draft' });
       text = {
         flashcard: { front: 'Why do more cristae make more ATP?', back: 'More membrane holds more chains.', hint: '' },
         cloze: null,
@@ -31,6 +33,7 @@ async function notePresets(context: BrowserContext, drafted?: Promise<void>) {
         tags: [],
       };
     } else if (body.preset === 'insight-extraction' && body.messages?.length) {
+      if ((await found) === 'fails') return route.fulfill({ status: 500, headers: cors, body: 'No key terms' });
       text = {
         insights: [
           { title: 'Proton gradient', content: 'More protons outside the inner membrane than in.' },
@@ -177,11 +180,70 @@ test('a second press where Make a flashcard was saves no draft unseen', async ({
   expect((await tab.read('allNotes', 'alice')).filter((note) => note.flashcard)).toEqual([]);
 });
 
+/** How far down the window each button is that the panel shows now. */
+const placesOf = (page: Page) =>
+  panel(page)
+    .locator('.study-ai-answer-block')
+    .evaluate((answer) => Object.fromEntries([...answer.querySelectorAll('button')].map((button) => [button.textContent || button.ariaLabel, button.getBoundingClientRect().top])));
+
+for (const outcome of ['comes', 'fails'] as const) {
+  test(`no button under an answer moves as its flashcard's draft ${outcome}`, async ({ api, context, tabs }) => {
+    api.accept(TOKEN);
+    const ai = await fakeAiRoute(context, TOKEN);
+    let draft!: (outcome: Outcome) => void;
+    await notePresets(context, { drafted: new Promise((resolve) => (draft = resolve)) });
+    const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
+    await tab.holds();
+    await cellBiology(tab);
+    const answer = await longAnswer(tab, ai);
+    await answer.getByRole('button', { name: 'Make a flashcard' }).click();
+    await expect(panel(tab.page).getByText('Drafting a flashcard…')).toBeInViewport({ ratio: 1 });
+    const { 'Save flashcard': _, ...before } = await placesOf(tab.page);
+
+    draft(outcome === 'fails' ? 'fails' : undefined);
+
+    const next = panel(tab.page).getByRole('button', { name: outcome === 'fails' ? 'Try again' : 'Save flashcard' });
+    await expect(next).toBeEnabled();
+    expect(await placesOf(tab.page)).toMatchObject(before);
+    await expect(next).toBeInViewport({ ratio: 1 });
+  });
+}
+
+// The panel scrolls in the first, and holds everything in the second.
+for (const height of [720, 1300]) {
+  for (const outcome of ['come', 'fail'] as const) {
+    test(`no button under an explanation moves as its key terms ${outcome}, in a window ${height} px high`, async ({ api, context, tabs }) => {
+      api.accept(TOKEN);
+      const ai = await fakeAiRoute(context, TOKEN);
+      let find!: (outcome: Outcome) => void;
+      await notePresets(context, { found: new Promise((resolve) => (find = resolve)) });
+      const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
+      await tab.page.setViewportSize({ width: 1280, height });
+      await tab.holds();
+      await cellBiology(tab);
+      await tab.page.getByRole('button', { name: 'Open Study AI' }).click();
+      await expect(panel(tab.page).getByRole('textbox', { name: 'Ask Study AI' })).toBeEnabled({ timeout: 15_000 });
+      await tab.editor.getByText(/uses that flow/).click({ clickCount: 3 });
+      ai.reply('They flow back through ATP synthase, which turns and joins ADP and phosphate into ATP.');
+      await panel(tab.page).getByRole('button', { name: 'Explain the selection' }).click();
+      await expect(panel(tab.page).getByRole('button', { name: 'Quiz me on this' })).toBeInViewport({ ratio: 1 });
+      const before = await placesOf(tab.page);
+
+      find(outcome === 'fail' ? 'fails' : undefined);
+
+      const end = outcome === 'fail' ? panel(tab.page).getByText('No key terms found.') : panel(tab.page).getByRole('button', { name: '+ Proton gradient' });
+      await expect(end).toBeVisible();
+      expect(await placesOf(tab.page)).toMatchObject(before);
+      await expect(end).toBeInViewport({ ratio: 1 });
+    });
+  }
+}
+
 test('a drafted flashcard leaves a reader who has scrolled up where they are', async ({ api, context, tabs }) => {
   api.accept(TOKEN);
   const ai = await fakeAiRoute(context, TOKEN);
   let draft!: () => void;
-  await notePresets(context, new Promise((resolve) => (draft = resolve)));
+  await notePresets(context, { drafted: new Promise((resolve) => (draft = resolve)) });
   const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
   await tab.holds();
   await cellBiology(tab);
@@ -194,7 +256,7 @@ test('a drafted flashcard leaves a reader who has scrolled up where they are', a
 
   draft();
 
-  await expect(panel(tab.page).getByRole('group', { name: 'New flashcard' })).toBeVisible();
+  await expect(panel(tab.page).getByRole('button', { name: 'Save flashcard' })).toBeEnabled();
   expect(await first.boundingBox()).toEqual(before);
 });
 
