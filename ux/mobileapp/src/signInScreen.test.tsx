@@ -1,4 +1,4 @@
-import { Dimensions, Platform, StyleSheet } from 'react-native';
+import { Dimensions, Linking, Platform, StyleSheet } from 'react-native';
 
 import { markReminderOffered } from './reminders/reminderOffered';
 import { hideKeyboard, network, setPhoneAppearance, showKeyboard, statusBar } from './test/fakes';
@@ -72,6 +72,19 @@ describe.each([
 
     await waitFor(() => expect(statusText(home)).toBe(following));
   });
+});
+
+test.each([
+  ['Terms', 'https://www.memorylab.co/terms-of-use'],
+  ['Privacy Policy', 'https://www.memorylab.co/privacy-policy'],
+])('%s opens on the website, where it can be read without signing in', async (name, document) => {
+  const visited: string[] = [];
+  jest.spyOn(Linking, 'openURL').mockImplementation(async (url) => void visited.push(url));
+  await renderRouter('./src/app', { initialUrl: '/sign-in' });
+
+  await fireEvent.press(await screen.findByRole('link', { name }));
+
+  expect(visited).toEqual([document]);
 });
 
 describe.each(opened)('on %s', (_, url, name) => {
