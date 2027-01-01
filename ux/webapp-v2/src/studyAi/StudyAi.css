@@ -678,15 +678,8 @@ button.study-ai-source {
   color: var(--color-success);
 }
 
-.study-ai-making-failed {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.study-ai-making-failed p {
+/* As tall as one row of terms and the line under it, so the panel has nothing to scroll back as they come or don't. */
+.study-ai-no-terms {
   margin: 0;
-  flex-basis: 100%;
-  color: var(--color-danger);
+  min-height: 58px;
 }

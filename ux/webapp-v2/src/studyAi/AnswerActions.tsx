@@ -40,6 +40,8 @@ type Making =
   | { step: 'drafting' | 'failed'; title: string; content: string; term?: string }
   | { step: 'checking' | 'saving'; draft: NoteDraft; term?: string; unsaved?: boolean };
 
+const NO_FLASHCARD = { front: '', back: '', hint: '' };
+
 type Made = { batch: string; draft: NoteDraft; term?: string };
 
 const titleOf = (doc: ContentDocument | undefined) => (typeof doc?.title === 'string' && doc.title.trim() ? doc.title : 'Untitled');
@@ -109,19 +111,25 @@ function Sources({ userId, message, decks }: { userId: string; message: AnswerMe
   );
 }
 
+/** A flashcard's card is there from the press that asks for it, so its draft moves nothing as it comes. */
 function DraftCard({
+  step,
   draft,
   decks,
-  saving,
+  online,
   unsaved,
+  onRetry,
   onChange,
   onSave,
   onCancel,
 }: {
+  step: Making['step'];
   draft: NoteDraft;
   decks: ContentDocument[];
-  saving: boolean;
+  online: boolean;
   unsaved?: boolean;
+  /** Drafts a flashcard again after it failed. */
+  onRetry: () => void;
   onChange: (draft: NoteDraft) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -129,16 +137,15 @@ function DraftCard({
   const heading = useId();
   const { flashcard } = draft;
   const deck = decks.find((candidate) => candidate.id === draft.deckId);
+  const off = step !== 'checking';
   const ready = draft.title.trim() && (flashcard ? flashcard.front.trim() && flashcard.back.trim() : draft.content.trim());
-  // A flashcard is drafted only later, when the person may be typing elsewhere.
-  const opensOnPress = !flashcard;
   const field = (label: string, value: string, change: (value: string) => void, rows?: number) => (
     <label className="study-ai-draft-field">
       {label}
       {rows ? (
-        <textarea className="study-ai-answer study-ai-change-content" rows={rows} value={value} disabled={saving} onChange={(event) => change(event.target.value)} />
+        <textarea className="study-ai-answer study-ai-change-content" rows={rows} value={value} disabled={off} onChange={(event) => change(event.target.value)} />
       ) : (
-        <input className="study-ai-answer" value={value} disabled={saving} autoFocus={opensOnPress} onChange={(event) => change(event.target.value)} />
+        <input className="study-ai-answer" value={value} disabled={off} autoFocus={!flashcard} onChange={(event) => change(event.target.value)} />
       )}
     </label>
   );
@@ -158,17 +165,33 @@ function DraftCard({
           field('Text', draft.content, (content) => onChange({ ...draft, content }), 4)
         )}
       </span>
-      <span className="study-ai-hint">In {deck ? titleOf(deck) : 'Ungrouped'}</span>
+      {step === 'drafting' ? (
+        <span role="status" className="study-ai-hint">
+          Drafting a flashcard…
+        </span>
+      ) : step === 'failed' ? (
+        <span role="alert" className="study-ai-hint study-ai-failed">
+          Study AI couldn’t draft a flashcard.
+        </span>
+      ) : (
+        <span className="study-ai-hint">In {deck ? titleOf(deck) : 'Ungrouped'}</span>
+      )}
       {unsaved && (
         <p role="alert" className="study-ai-failed">
           Memory Lab couldn’t save this note. Try again.
         </p>
       )}
       <div className="study-ai-changes-actions">
-        <Button variant="primary" disabled={saving || !ready} onClick={onSave}>
-          {flashcard ? 'Save flashcard' : 'Save note'}
-        </Button>
-        <Button variant="ghost" disabled={saving} onClick={onCancel}>
+        {step === 'failed' ? (
+          <Button disabled={!online} onClick={onRetry}>
+            Try again
+          </Button>
+        ) : (
+          <Button variant="primary" disabled={off || !ready} onClick={onSave}>
+            {flashcard ? 'Save flashcard' : 'Save note'}
+          </Button>
+        )}
+        <Button variant="ghost" disabled={step === 'drafting' || step === 'saving'} onClick={onCancel}>
           Cancel
         </Button>
       </div>
@@ -210,11 +233,11 @@ function useMaking(ai: StudyAi, online: boolean, onAdded: () => void) {
   const drafting = useRef<AbortController | null>(null);
   useEffect(() => () => drafting.current?.abort(), []);
 
-  // A card to check isn't scrolled to: its Save would come under a second press of the button that asked for it.
-  const added = making?.step === 'drafting' || making?.step === 'failed' || (making?.step === 'checking' && making.unsaved);
+  // A note to check isn't scrolled to: its Save would come under a second press of the button that asked for it.
+  const added = making?.step === 'drafting' || (making?.step === 'checking' && making.unsaved);
   useLayoutEffect(() => {
     if (added) onAdded();
-  }, [making?.step, added]);
+  }, [added]);
 
   function draftFlashcard(title: string, answer: string, term?: string) {
     if (!user) return;
@@ -260,36 +283,25 @@ function useMaking(ai: StudyAi, online: boolean, onAdded: () => void) {
     setMaking({ step: 'checking', draft });
   };
 
+  const card = making && ('draft' in making ? making.draft : { title: making.title, content: making.content, deckId: null, flashcard: NO_FLASHCARD });
+  const unsaved = making?.step === 'checking' && making.unsaved;
+
   const cards: ReactNode = (
     <>
       {made.map((one) => (
         <ReviewedChanges key={one.batch} results={[savedResult(one, decks)]} undo={ai.undoState(one.batch)} onUndo={() => void ai.undo(one.batch)} />
       ))}
-      {making?.step === 'drafting' && (
-        <p role="status" className="study-ai-hint">
-          Drafting a flashcard…
-        </p>
-      )}
-      {making?.step === 'failed' && (
-        <div className="study-ai-making-failed">
-          <p role="alert">Study AI couldn’t draft a flashcard.</p>
-          <Button size="sm" disabled={!online} onClick={() => draftFlashcard(making.title, making.content, making.term)}>
-            Try again
-          </Button>
-          <Button size="sm" variant="ghost" onClick={cancel}>
-            Cancel
-          </Button>
-        </div>
-      )}
-      {(making?.step === 'checking' || making?.step === 'saving') && (
+      {making && card && (
         <DraftCard
-          key={making.draft.flashcard ? 'flashcard' : 'note'}
-          draft={making.draft}
+          key={card.flashcard ? 'flashcard' : 'note'}
+          step={making.step}
+          draft={card}
           decks={decks}
-          saving={making.step === 'saving'}
-          unsaved={making.unsaved}
-          onChange={(draft) => setMaking({ ...making, draft })}
-          onSave={() => void save(making.draft, making.term)}
+          online={online}
+          unsaved={unsaved}
+          onRetry={() => draftFlashcard(card.title, card.content, making.term)}
+          onChange={(draft) => setMaking({ step: 'checking', draft, term: making.term, unsaved })}
+          onSave={() => void save(card, making.term)}
           onCancel={cancel}
         />
       )}
@@ -320,47 +332,50 @@ function KeyTerms({
   busy,
   made,
   onDraft,
-  onAdded,
 }: {
   text: string;
   online: boolean;
   busy: boolean;
   made: (term: string) => boolean;
   onDraft: (term: { title: string; content: string }) => void;
-  onAdded: () => void;
 }) {
   const { user } = useAuth();
-  const [terms, setTerms] = useState<{ title: string; content: string }[]>([]);
+  const [terms, setTerms] = useState<{ title: string; content: string }[] | null>(null);
 
   useEffect(() => {
-    setTerms([]);
+    setTerms(null);
     if (!online || !user) return;
     const controller = new AbortController();
     extractNotes(authorisedFetch(contentApiUrl, user.idToken), text, controller.signal).then(
       (found) => !controller.signal.aborted && setTerms(found),
-      () => {},
+      () => !controller.signal.aborted && setTerms([]),
     );
     return () => controller.abort();
   }, [text, online, user]);
-  useLayoutEffect(() => {
-    if (terms.length) onAdded();
-  }, [terms]);
 
-  if (!online || terms.length === 0) return null;
+  if (!online) return null;
   return (
     <div role="group" aria-label="Key terms" className="study-ai-terms">
       <span className="study-ai-label">Key terms · make cards</span>
-      <div className="study-ai-term-list">
-        {terms.map((term, index) => {
-          const done = made(term.title);
-          return (
-            <button key={index} type="button" className="study-ai-term" data-made={done || undefined} disabled={done || busy} onClick={() => onDraft(term)}>
-              {done ? '✓' : '+'} {term.title}
-            </button>
-          );
-        })}
-      </div>
-      <span className="study-ai-hint">Each one drafts a flashcard for you to check.</span>
+      {terms?.length ? (
+        <>
+          <div className="study-ai-term-list">
+            {terms.map((term, index) => {
+              const done = made(term.title);
+              return (
+                <button key={index} type="button" className="study-ai-term" data-made={done || undefined} disabled={done || busy} onClick={() => onDraft(term)}>
+                  {done ? '✓' : '+'} {term.title}
+                </button>
+              );
+            })}
+          </div>
+          <span className="study-ai-hint">Each one drafts a flashcard for you to check.</span>
+        </>
+      ) : (
+        <p role="status" className="study-ai-hint study-ai-no-terms">
+          {terms ? 'No key terms found.' : 'Finding key terms…'}
+        </p>
+      )}
     </div>
   );
 }
@@ -431,14 +446,6 @@ export function Answer({
       {!writing && <Sources userId={userId} message={message} decks={chipDecks} />}
       {writing ? null : explaining ? (
         <>
-          <KeyTerms
-            text={text}
-            online={online}
-            busy={drafting || saving}
-            made={madeTerm}
-            onDraft={(term) => draftFlashcard(term.title, draftMarkdown(term.content), term.title)}
-            onAdded={onAdded}
-          />
           <div className="study-ai-actions">
             <Button size="sm" disabled={saving} onClick={() => check({ title: quoteTitle(explaining.quote), content: formulasForNote(text), deckId: null })}>
               Save as note
@@ -449,6 +456,13 @@ export function Answer({
               </Button>
             )}
           </div>
+          <KeyTerms
+            text={text}
+            online={online}
+            busy={drafting || saving}
+            made={madeTerm}
+            onDraft={(term) => draftFlashcard(term.title, draftMarkdown(term.content), term.title)}
+          />
         </>
       ) : (
         <div className="study-ai-actions">
