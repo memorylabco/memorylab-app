@@ -1,66 +1,37 @@
-.study-ai-header {
-  box-sizing: border-box;
-  min-height: 64px;
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-12) var(--space-12) var(--space-12) var(--space-20);
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.study-ai-header > .ml-button {
-  flex-shrink: 0;
-}
-
-.study-ai-mark {
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-  border-radius: 9px;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.study-ai-title {
-  flex-grow: 1;
-  min-width: 0;
-  font-size: var(--text-15);
-  font-weight: var(--weight-bold);
-}
-
-.study-ai-title-button {
+.study-ai-threads {
   height: 40px;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
+  margin-right: auto;
   padding: 0 6px;
   border: none;
   border-radius: var(--radius-10);
   background: transparent;
-  color: var(--color-ink);
+  color: var(--color-body);
   font-family: inherit;
+  font-size: var(--text-14);
+  font-weight: var(--weight-semibold);
   text-align: left;
   cursor: pointer;
 }
 
-.study-ai-title-button span {
+.study-ai-threads span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.study-ai-title-button svg {
+.study-ai-threads svg {
   flex-shrink: 0;
 }
 
-.study-ai-title-button:hover {
+.study-ai-threads:hover {
   background: var(--color-hover);
 }
 
-.study-ai-title-button:focus-visible {
+.study-ai-threads:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
@@ -70,6 +41,8 @@
   justify-content: space-between;
   gap: var(--space-12);
   width: 100%;
+  /* The menu around it is no wider than the panel. */
+  max-width: calc(var(--study-ai-width) - 64px);
 }
 
 .study-ai-thread-day {

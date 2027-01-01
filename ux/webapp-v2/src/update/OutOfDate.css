@@ -1,6 +1,6 @@
 .ml-out-of-date {
   position: fixed;
-  inset: auto var(--space-16) var(--space-16);
+  inset: auto calc(var(--messages-right) + var(--space-16)) var(--space-16) var(--space-16);
   width: auto;
   max-width: 640px;
   margin: 0 auto;

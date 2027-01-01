@@ -8,6 +8,58 @@
   font-family: var(--font-body);
 }
 
+/* The top bar's own height and padding, so what is in the two is in line. */
+.study-ai-header {
+  container-type: inline-size;
+  box-sizing: border-box;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-12) var(--space-12) var(--space-20);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.study-ai-header .ml-button {
+  flex-shrink: 0;
+}
+
+.study-ai-mark {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* At the panel's narrowest the thread's name needs the room more. */
+@container (max-width: 340px) {
+  .study-ai-mark {
+    display: none;
+  }
+}
+
+.study-ai-title {
+  flex-shrink: 0;
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--text-15);
+  font-weight: var(--weight-bold);
+}
+
+.study-ai-controls {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
+
 .study-ai-body {
   flex-grow: 1;
   min-height: 0;
@@ -84,11 +136,6 @@
 
 .study-ai-field textarea:disabled {
   color: var(--color-secondary);
-}
-
-.study-ai-failed-header {
-  display: flex;
-  justify-content: flex-end;
 }
 
 .study-ai-body > [role='alert'] {

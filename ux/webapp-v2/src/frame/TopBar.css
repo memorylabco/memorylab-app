@@ -207,12 +207,6 @@
   gap: var(--space-8);
 }
 
-.top-bar-study-ai[data-open] {
-  background: var(--color-accent-tint);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent-tint);
-}
-
 .top-bar-study-ai[data-offline] {
   opacity: 0.6;
 }

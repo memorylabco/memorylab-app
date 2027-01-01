@@ -1,5 +1,7 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
+import { Button } from '../components/Button';
+import { CloseIcon, StudyAIIcon } from '../components/icons';
 import type { Place } from '../frame/place';
 import { useUnsavedText } from '../update/typedText';
 import { Composer } from './Composer';
@@ -66,9 +68,15 @@ export function StudyAi({
   const [broken, setBroken] = useState(false);
   const actions: StudyAiPanelProps['actions'] = useRef(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  const [controls, setControls] = useState<HTMLElement | null>(null);
   // Read before the box takes the focus, which clears it.
   const selection = useMainSelection(JSON.stringify(place));
   useBoxFocus(box, [thread, question]);
+  // Offline the box takes no focus, and the button that opened Study AI is gone.
+  useLayoutEffect(() => {
+    if (document.activeElement === document.body) close.current?.focus();
+  }, []);
 
   const loading = !composer && !broken;
   const waiting = loading ? question?.text : undefined;
@@ -90,7 +98,17 @@ export function StudyAi({
 
   return (
     <aside aria-label="Study AI" aria-busy={loading || undefined} className="study-ai">
-      <StudyAiBoundary onFail={() => setBroken(true)} onClose={onClose}>
+      <div className="study-ai-header">
+        <span className="study-ai-mark">
+          <StudyAIIcon size={16} />
+        </span>
+        <h2 className="study-ai-title">Study AI</h2>
+        <div ref={setControls} className="study-ai-controls" />
+        <Button ref={close} variant="ghost" iconOnly aria-label="Close Study AI" onClick={onClose}>
+          <CloseIcon size={16} />
+        </Button>
+      </div>
+      <StudyAiBoundary onFail={() => setBroken(true)}>
         <Suspense fallback={<div className="study-ai-body">{waiting !== undefined && <div className="study-ai-user">{waiting}</div>}</div>}>
           <LazyPanel
             place={place}
@@ -101,7 +119,7 @@ export function StudyAi({
             box={box}
             actions={actions}
             onComposer={setComposer}
-            onClose={onClose}
+            controls={controls}
           />
         </Suspense>
       </StudyAiBoundary>

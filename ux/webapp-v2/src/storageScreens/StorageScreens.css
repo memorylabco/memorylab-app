@@ -110,7 +110,7 @@
   position: fixed;
   top: 76px;
   left: var(--space-16);
-  right: var(--space-16);
+  right: calc(var(--messages-right) + var(--space-16));
   max-width: 1040px;
   margin: 0 auto;
   box-sizing: border-box;
@@ -143,7 +143,7 @@ body:has(.frame-sidebar) .ml-no-storage {
 @media (min-width: 720px) {
   .ml-no-storage {
     left: 40px;
-    right: 40px;
+    right: calc(var(--messages-right) + 40px);
   }
 
   body:has(.frame-sidebar) .ml-no-storage {

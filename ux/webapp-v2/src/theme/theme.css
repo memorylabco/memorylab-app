@@ -110,6 +110,11 @@
   --control-lg: 44px;
   --control-md: 40px;
   --control-sm: 36px;
+
+  /* It narrows before the screen beside it goes below the 624 px it has in a 1280 px window. */
+  --study-ai-width: clamp(340px, 100vw - 624px, 400px);
+  /* What messages shown over the page leave free at its right. */
+  --messages-right: 0px;
 }
 
 :root[data-theme='dark'] {

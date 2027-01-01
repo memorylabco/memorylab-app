@@ -11,7 +11,7 @@ function Unfetched(): never {
 
 const openPanel = () =>
   render(
-    <StudyAiBoundary onFail={() => {}} onClose={() => {}}>
+    <StudyAiBoundary onFail={() => {}}>
       <Unfetched />
     </StudyAiBoundary>,
   );

@@ -185,7 +185,7 @@
 }
 
 @media (max-width: 963px) {
-  .frame-main:has(+ .frame-study-ai) .note-title {
+  .frame-content:has(+ .frame-study-ai) .note-title {
     flex-basis: 100%;
   }
 }
