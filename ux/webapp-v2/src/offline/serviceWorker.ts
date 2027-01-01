@@ -6,7 +6,6 @@ declare const RELEASE: Record<string, string>;
 type Waiting = { waitUntil(work: Promise<unknown>): void };
 type Scope = {
   clients: { claim(): Promise<void> };
-  skipWaiting(): Promise<void>;
   addEventListener(type: 'install' | 'activate', listener: (event: Waiting) => void): void;
   addEventListener(type: 'fetch', listener: (event: { request: Request; respondWith(answer: Promise<Response>): void }) => void): void;
 };
@@ -52,7 +51,9 @@ const answerFile = async (request: Request) => (await orNothing(fromKept(request
 /** The extension's page, and a sign-in on its way back from Google, Apple or an email, which only the network may answer. */
 const isSignInUnderWay = ({ pathname, search }: URL) => /^\/auth(\/|$)/i.test(pathname) || (/^\/login(\/|$)/i.test(pathname) && search !== '');
 
-scope.addEventListener('install', (event) => event.waitUntil(keepRelease().then(() => scope.skipWaiting())));
+// It waits for the tabs on the worker before it to close, which opens what this one has kept meanwhile. Chromium can leave
+// a page loading for half a minute where a worker takes over from one in use.
+scope.addEventListener('install', (event) => event.waitUntil(keepRelease()));
 
 // The tab it was installed from was open before it, and needs it after the next release.
 scope.addEventListener('activate', (event) => event.waitUntil(scope.clients.claim()));

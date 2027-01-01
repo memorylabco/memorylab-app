@@ -19,6 +19,6 @@ description: "Creating a branch, committing, opening a pull request, or deployin
   never by deploying one from before it: v2 refuses a database a later release
   has changed. Check with
   `git diff --stat <ref to deploy>..<live commit> -- ux/storage/drizzle`.
-- **Switch v2's service worker off with `VITE_SERVICE_WORKER=off` in the
-  environment's `.env` file, then a deploy.** Never do it by removing
-  `/sw.js`: a browser that can't fetch it keeps the worker it has.
+- **Stop a faulty service worker in v2 with `VITE_SERVICE_WORKER=off` in the
+  environment's `.env` file, then a deploy.** A fixed one waits until every v2
+  tab has closed, and removing `/sw.js` leaves browsers with the one they have.

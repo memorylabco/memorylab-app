@@ -23,7 +23,7 @@ const keptScript = async (page: Page) =>
   scriptIn(
     await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.getRegistration();
-      // One that is installed can wait for the one before to finish its work, which opens the same kept page.
+      // One that is installed waits for the tabs of the one before to close, which opens the same kept page.
       const settled = registration?.active && !registration.installing;
       return (settled && (await (await caches.match('/index.html'))?.text())) || '';
     }),
@@ -380,7 +380,7 @@ test.describe('with the service worker on', () => {
       if (setUp === 'broken') {
         site.deploy(await release(production.mode, { ...on, broken: true }));
         await expect(async () => {
-          await page.reload();
+          await page.reload({ timeout: 10_000 });
           await expect(page.getByText('Broken')).toBeVisible({ timeout: 1000 });
         }).toPass({ timeout: 30_000 });
       }
@@ -396,7 +396,7 @@ test.describe('with the service worker on', () => {
         await expect(listed(page)).toBeVisible();
       }
       await expect(async () => {
-        await page.reload();
+        await page.reload({ timeout: 10_000 });
         await expect(listed(page)).toBeVisible({ timeout: 5000 });
       }).toPass({ timeout: 60_000 });
 
