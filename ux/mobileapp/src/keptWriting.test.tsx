@@ -542,7 +542,7 @@ function model(until?: Promise<void>) {
   network.agent = (request): AgentReply =>
     request.messages.at(-1)!.role === 'tool'
       ? { tokens: ['Here is your draft.'] }
-      : { toolCalls: [{ id: 'call_1', name: 'draft_note', arguments: JSON.stringify(ubiquitous) }], until };
+      : { toolCalls: [{ id: 'call_1', name: 'draft_note', arguments: JSON.stringify({ ...ubiquitous, subject: 'English vocabulary', deckSubject: null, deckFits: false }) }], until };
 }
 
 async function openStudyAi() {

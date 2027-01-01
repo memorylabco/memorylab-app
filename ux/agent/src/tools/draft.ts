@@ -2,13 +2,16 @@ import { clozeAnswers, stripNoteLinks } from '@memorylab/core';
 
 import type { AgentContext } from '../context';
 import type { DraftedNote } from '../types';
-import { defineTool, idOrNull, string, strings } from './define';
+import { boolean, defineTool, idOrNull, string, stringOrNull, strings } from './define';
 import { deckForModel, deckTitled } from './effects';
 
 type DraftArgs = {
   title: string;
   content: string;
+  subject: string;
   deckId: string | null;
+  deckSubject: string | null;
+  deckFits: boolean;
   tags?: string[];
   flashcard?: { front: string; back: string; hint?: string };
   cloze?: { text: string };
@@ -36,7 +39,14 @@ export function draftNote(context: AgentContext, drafted: (id: string) => boolea
       properties: {
         title: string('The word, term or idea to learn'),
         content: string('A short markdown explanation that stands on its own'),
-        deckId: idOrNull('Id of the deck to file the note in, from get_decks, or null for no deck'),
+        // Given only the deck to choose, the model takes the nearest there is, so it says what both are about and then judges.
+        subject: string('What the note is about, as narrowly as a course would name it: "English vocabulary", "physics" or "European history", never "Science" or "Humanities"'),
+        deckId: idOrNull('Id of the deck nearest that subject, from get_decks, or null when none is near or there are none'),
+        deckSubject: stringOrNull('What the deck deckId names is about, going by its title alone, or null for no deck'),
+        deckFits: boolean(
+          'Whether the note is about what that deck is about, so that someone studying only that would want it. ' +
+            'false for a deck that is only in the same topic or the nearest there is. true when the user named the deck',
+        ),
         tags: strings('Tags from get_tags'),
         flashcard: {
           type: 'object',
@@ -52,13 +62,13 @@ export function draftNote(context: AgentContext, drafted: (id: string) => boolea
         },
         replaces: string("Id of the earlier draft this one changes"),
       },
-      required: ['title', 'content', 'deckId'],
+      required: ['title', 'content', 'subject', 'deckId', 'deckSubject', 'deckFits'],
     },
-    async ({ title, content, deckId, tags = [], flashcard, cloze, replaces }) => {
+    async ({ title, content, deckId, deckFits, tags = [], flashcard, cloze, replaces }) => {
       if (!flashcard === !cloze) throw new Error('Give the draft a flashcard or a cloze, and not both.');
       if (cloze && clozeAnswers(cloze.text).length === 0) throw new Error("Put each of the cloze's blanks in {{ }}.");
       const userId = context.userId() ?? '';
-      const deck = await deckTitled(context, deckId);
+      const deck = deckFits ? await deckTitled(context, deckId) : undefined;
       const own = new Set((await context.storage.read('allNotes', userId)).flatMap((doc) => (doc.tags ?? []) as string[]));
       const draft: DraftedNote = {
         id: crypto.randomUUID(),

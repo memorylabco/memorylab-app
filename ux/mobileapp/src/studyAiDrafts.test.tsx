@@ -55,7 +55,7 @@ function model(drafts: (message: string, ids: string[]) => Args[], reply = 'Here
     const ids = request.messages.flatMap((message) => (message.role === 'tool' ? [JSON.parse(message.content!).id as string] : []));
     const args = drafts(last.content ?? '', ids);
     if (!args.length) return { tokens: [reply], until: held };
-    return { toolCalls: args.map((draft) => ({ id: `call_${++calls}`, name: 'draft_note', arguments: JSON.stringify({ deckId: null, ...draft }) })) };
+    return { toolCalls: args.map((draft) => ({ id: `call_${++calls}`, name: 'draft_note', arguments: JSON.stringify({ subject: 'English vocabulary', deckId: null, deckSubject: null, deckFits: typeof draft.deckId === 'string', ...draft }) })) };
   };
 }
 

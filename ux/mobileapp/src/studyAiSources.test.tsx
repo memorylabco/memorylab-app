@@ -133,7 +133,7 @@ test('a note or a page deleted since shows its title and opens nothing', async (
 
 test('a reply that drafts a note says what it read only if it read some', async () => {
   seed('note', 'n-osmosis', 'Osmosis');
-  const draft: Call = ['draft_note', { title: 'Diffusion', content: 'Spreading out.', deckId: null, flashcard: { front: 'Diffusion?', back: 'Spreading out' } }];
+  const draft: Call = ['draft_note', { title: 'Diffusion', content: 'Spreading out.', subject: 'biology', deckId: null, deckSubject: null, deckFits: false, flashcard: { front: 'Diffusion?', back: 'Spreading out' } }];
   model((message) => (message === 'Add diffusion' ? [['get_decks', {}], draft] : [['search_notes', { query: 'osmosis' }], draft]));
   await openStudyAi();
 

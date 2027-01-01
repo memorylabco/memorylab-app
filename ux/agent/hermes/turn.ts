@@ -169,7 +169,7 @@ async function draft(db: Database, userId: string) {
       preset: 'phone-agent',
       calls: ['draft_note'],
       expects: (body) => !body.tools?.some((tool) => WRITE_TOOLS.has(tool.name)),
-      chunks: streamed([{ __tool_calls: [{ id: 'call_3', name: 'draft_note', arguments: JSON.stringify(draft) }] }]),
+      chunks: streamed([{ __tool_calls: [{ id: 'call_3', name: 'draft_note', arguments: JSON.stringify({ ...draft, subject: 'English vocabulary', deckSubject: 'English vocabulary', deckFits: true }) }] }]),
     },
     { preset: 'phone-agent', chunks: streamed(['Drafted ', 'ubiquitous.']) },
   ]);
