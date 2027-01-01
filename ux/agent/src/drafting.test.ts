@@ -713,6 +713,37 @@ describe('a thread that waits on something', () => {
     expect(history.filter((message) => message.role === 'quiz-summary')).toEqual([expect.objectContaining({ record: expect.objectContaining({ title: 'Biology again' }) })]);
   });
 
+  const savedAs = (noteId: string) => expect.stringContaining(`That note's id is "${noteId}"`);
+
+  it('tells the model with the answer to its question of a draft saved as the app closed', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+    const { question, draftId } = await draftThenAsk(agent, threadId);
+    const noteId = seedNote({ draftId });
+    reply(STREAM, streamReply({ content: 'Moved.' }));
+
+    expect(await drafter().resume(threadId, ['Biology'], { question })).toBe('Moved.');
+
+    expect(ai.sent.at(-1)!.body.messages.map(({ content }) => content)).toContainEqual(savedAs(noteId));
+  });
+
+  it('tells the model of a draft saved as the app closed when a failed message is tried again', async () => {
+    const agent = drafter();
+    const threadId = await startThread();
+    reply(STREAM, streamReply({ toolCalls: [draftCall(ubiquitous)] }));
+    reply(STREAM, streamReply({ content: 'Drafted.' }));
+    await agent.sendMessage('Add ubiquitous', threadId);
+    const [draft] = drafts(await agent.threadHistory(threadId))[0]!;
+    await expect(agent.sendMessage('Simpler', threadId)).rejects.toThrow();
+    const noteId = seedNote({ draftId: draft!.id });
+    reply(STREAM, streamReply({ content: 'Simpler now.' }));
+
+    expect(await agent.retry(threadId, { at: (await agent.unanswered(threadId))!.at })).toBe('Simpler now.');
+
+    const sent = ai.sent.at(-1)!.body.messages.map(({ content }) => content);
+    expect(sent.slice(-2)).toEqual([savedAs(noteId), 'Simpler']);
+  });
+
   it('can still try a message again that failed, once a draft is saved', async () => {
     const agent = drafter();
     const threadId = await startThread();

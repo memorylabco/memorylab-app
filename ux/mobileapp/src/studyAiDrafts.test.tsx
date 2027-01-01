@@ -692,7 +692,9 @@ describe('a draft saved or put back as the app closes', () => {
     await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
     closeOnceSaved();
     await fireEvent.press(save);
-    await waitFor(() => expect(titles()).toEqual(['Ephemeral (adj.)', 'Old']));
+    expect(await (await draft('Ephemeral (adj.)')).findByText('Saved · first review tomorrow')).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'New note' })).toBeNull());
+    expect(titles()).toEqual(['Ephemeral (adj.)', 'Old']);
 
     await reopen();
 
@@ -721,6 +723,63 @@ describe('a draft saved or put back as the app closes', () => {
     await fireEvent.press((await draft('Ephemeral')).getByRole('button', { name: 'Undo' }));
     await (await draft('Ephemeral')).findByRole('button', { name: 'Save' });
     expect(titles()).toEqual(['Old']);
+  });
+});
+
+describe('a draft saved on another device as its conversation is open here', () => {
+  async function savedElsewhere() {
+    const told = asked.at(-1)!.messages.find((message) => message.role === 'tool')!;
+    const draftId = JSON.parse(told.content!).id as string;
+    await act(async () => void createDocument(db, { id: 'n-elsewhere', userId: user.id, contentType: 'note', title: 'Ubiquitous, from my tablet', content: 'Everywhere.', draftId }));
+  }
+
+  const titles = () => notes().map((note) => note.title).sort();
+
+  async function edit() {
+    await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
+    await editorPage();
+    await fireEvent.changeText(screen.getByLabelText('Title'), 'Ubiquitous, from my phone');
+  }
+
+  beforeEach(async () => {
+    model(() => [ubiquitous]);
+    await openStudyAi();
+    await send('Add the word ubiquitous');
+    await draft('Ubiquitous');
+  });
+
+  test('isn’t made a second note by Save, and shows the one it has', async () => {
+    await savedElsewhere();
+
+    await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Save' }));
+
+    expect(await (await draft('Ubiquitous, from my tablet')).findByText('Saved · first review tomorrow')).toBeVisible();
+    expect(titles()).toEqual(['Old', 'Ubiquitous, from my tablet']);
+  });
+
+  test('keeps both notes when it was edited here, so neither’s writing is lost', async () => {
+    await edit();
+    await savedElsewhere();
+    const save = form().getByRole('button', { name: 'Save' });
+    await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
+
+    await fireEvent.press(save);
+
+    await waitFor(() => expect(titles()).toEqual(['Old', 'Ubiquitous, from my phone', 'Ubiquitous, from my tablet']));
+  });
+
+  test('keeps the edits not yet saved here once the app is closed', async () => {
+    await edit();
+    await savedElsewhere();
+
+    await killApp(db);
+    await renderRouter('./src/app', { initialUrl: '/' });
+    jest.useRealTimers();
+    await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
+
+    await screen.findByRole('header', { name: 'New note' });
+    await editorPage();
+    expect(screen.getByLabelText('Title')).toHaveDisplayValue('Ubiquitous, from my phone');
   });
 });
 
