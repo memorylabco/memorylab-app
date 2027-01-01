@@ -68,7 +68,11 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
         onPress={onPress}
         style={styles.phoneItem}
       >
-        <View style={[styles.pill, focused && { backgroundColor: colors.accentTint }]}>{icon}</View>
+        <View style={styles.icon}>
+          {/* Android can draw a view whose background changes with square corners, so this one is made anew instead. */}
+          {focused && <View key={colors.accentTint} style={[styles.pill, { backgroundColor: colors.accentTint }]} />}
+          {icon}
+        </View>
         <Text
           {...barText}
           numberOfLines={1}
@@ -147,12 +151,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
   },
-  pill: {
+  icon: {
     width: 56,
     height: 30,
-    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pill: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 15,
   },
   phoneLabel: {
     fontSize: 11,

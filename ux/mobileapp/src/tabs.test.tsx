@@ -1,5 +1,5 @@
-import { Dimensions } from 'react-native';
-import { fireEvent, renderRouter, screen } from './test/router';
+import { Dimensions, StyleSheet } from 'react-native';
+import { fireEvent, renderRouter, screen, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
 beforeEach(signedIn);
@@ -39,6 +39,22 @@ test.each(tabs)('the + button on the $label tab opens Study AI', async ({ path }
 
   expect(screen).toHavePathname('/study-ai');
   expect(screen.getByText('What do you want to ask or remember?')).toBeVisible();
+});
+
+// Android drops a rounded view that has no background, and draws it square once it is given one.
+test.each(tabs)('the $label tab alone has a pill behind its icon, and no other tab has one waiting for its colour', async ({ label, path }) => {
+  await renderRouter('./src/app', { initialUrl: path });
+  await fireEvent.press(screen.getByRole('tab', { name: label === 'Decks' ? 'Home' : 'Decks' }));
+  await fireEvent.press(screen.getByRole('tab', { name: label }));
+
+  const rounded = (tab: string) =>
+    within(screen.getByRole('tab', { name: tab }))
+      .getByText(tab)
+      .parent!.queryAll((node) => StyleSheet.flatten(node.props.style)?.borderRadius !== undefined)
+      .map((node) => StyleSheet.flatten(node.props.style));
+  for (const tab of tabs) {
+    expect(rounded(tab.label)).toEqual(tab.label === label ? [expect.objectContaining({ borderRadius: 15, backgroundColor: '#FEF1DE' })] : []);
+  }
 });
 
 test('closing Study AI returns to the tab it was opened from', async () => {
