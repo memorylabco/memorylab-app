@@ -1,13 +1,14 @@
-import { createDocument, type Database } from '@memorylab/storage';
+import { createDocument, updateDocument, type Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { Dimensions, Platform, StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
 import { openAppDatabase } from './storage/appDatabase';
+import { contentChanged } from './storage/useContent';
 import { initialSyncState, setSyncState } from './sync/syncState';
 import { editorPage } from './test/editorPage';
 import { acceptIdToken, contentServer, network, user } from './test/fakes';
-import { act, renderRouter, screen, within } from './test/router';
+import { act, fireEvent, renderRouter, screen, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
 let db: Database;
@@ -55,7 +56,7 @@ function widestCentred(element: TestInstance | null): number | undefined {
   return widestCentred(element.parent);
 }
 
-const longestLine = 720;
+const longestLine = 680;
 
 test.each(['iPad', 'iPad upright'] as const)('a note on an %s keeps its text, tags, cards, connections and tools in the middle', async (device) => {
   use(device);
@@ -81,6 +82,99 @@ test('Study AI on an Android tablet keeps its conversation and its message field
 
   expect(widestCentred(await screen.findByText('What do you want to ask or remember?'))).toBeLessThanOrEqual(longestLine);
   expect(widestCentred(screen.getByLabelText('Message'))).toBeLessThanOrEqual(longestLine);
+});
+
+const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+
+function seedNotes() {
+  const note = { userId: user.id, contentType: 'note', content: 'Water crosses.' } as const;
+  createDocument(db, { ...note, id: 'n-osmosis', title: 'Osmosis', tags: ['cells'] });
+  createDocument(db, { ...note, id: 'n-diffusion', title: 'Diffusion', tags: [] });
+}
+
+describe.each(['iPad', 'iPad upright', 'Android tablet', 'Android tablet upright'] as const)('on an %s, in the middle', (device) => {
+  beforeEach(() => {
+    use(device);
+    seedNotes();
+  });
+
+  test('Search keeps its field, filters and results', async () => {
+    await open('/search');
+    await fireEvent.changeText(screen.getByLabelText('Search notes'), 'osmosis');
+
+    for (const part of [
+      screen.getByLabelText('Search notes'),
+      screen.getByRole('button', { name: 'Cancel' }),
+      screen.getByRole('button', { name: 'Cards' }),
+      await screen.findByRole('link', { name: 'Osmosis' }),
+      screen.getByRole('button', { name: 'Ask Study AI about “osmosis”' }),
+    ]) {
+      expect(widestCentred(part)).toBeLessThanOrEqual(longestLine);
+    }
+  });
+
+  test('All notes keeps its sort, filters, notes and what is done to those selected', async () => {
+    await open('/all-notes');
+    for (const part of [
+      screen.getByRole('button', { name: 'Sort: Recently edited' }),
+      screen.getByRole('button', { name: 'All · 2' }),
+      screen.getByRole('link', { name: 'Osmosis' }),
+    ]) {
+      expect(widestCentred(part)).toBeLessThanOrEqual(longestLine);
+    }
+
+    await press('Select');
+    expect(widestCentred(screen.getByRole('button', { name: 'Archive' }))).toBeLessThanOrEqual(longestLine);
+  });
+
+  test('Pages keeps its list', async () => {
+    createDocument(db, { id: 'p-cells', userId: user.id, contentType: 'page', title: 'Cells' });
+    await open('/pages');
+
+    expect(widestCentred(screen.getByRole('link', { name: 'Cells' }))).toBeLessThanOrEqual(longestLine);
+  });
+
+  test('Tags keeps its field, tags and what went wrong', async () => {
+    await open('/tags');
+    expect(widestCentred(screen.getByLabelText('Find a tag'))).toBeLessThanOrEqual(longestLine);
+    expect(widestCentred(screen.getByText('#cells'))).toBeLessThanOrEqual(longestLine);
+
+    await press('Rename tag cells');
+    updateDocument(db, user.id, 'n-osmosis', { tags: [] });
+    await act(async () => contentChanged());
+    expect(widestCentred(screen.getByRole('alert'))).toBeLessThanOrEqual(longestLine);
+  });
+});
+
+describe.each(['Android tablet', 'Android tablet upright'] as const)('on an %s, in the middle', (device) => {
+  beforeEach(() => {
+    use(device);
+    seedNotes();
+  });
+
+  test('New deck keeps its fields, and its topics', async () => {
+    await open('/new-deck');
+    for (const part of [screen.getByLabelText('Name'), screen.getByLabelText('Description (optional)')]) {
+      expect(widestCentred(part)).toBeLessThanOrEqual(longestLine);
+    }
+
+    await press('Topic: No topic');
+    for (const part of [
+      screen.getByLabelText('Search topics'),
+      screen.getByRole('radio', { name: 'No topic' }),
+      screen.getByRole('button', { name: 'Use no topic' }),
+    ]) {
+      expect(widestCentred(part)).toBeLessThanOrEqual(longestLine);
+    }
+  });
+
+  test('Connect a note keeps its field and its notes', async () => {
+    await open('/connect/n-osmosis');
+    await fireEvent.changeText(screen.getByLabelText('Search your notes'), 'diffusion');
+
+    expect(widestCentred(screen.getByLabelText('Search your notes'))).toBeLessThanOrEqual(longestLine);
+    expect(widestCentred(await screen.findByRole('button', { name: 'Connect Diffusion' }))).toBeLessThanOrEqual(longestLine);
+  });
 });
 
 test('Profile on an iPad is in the middle, as wide as Home', async () => {
