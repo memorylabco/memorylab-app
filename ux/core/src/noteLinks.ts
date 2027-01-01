@@ -5,7 +5,7 @@ export interface NoteRef {
 }
 
 // In a table a link's bar is written `\|`, as a bar on its own would end the cell.
-const WIKI_LINK_RE = /\[\[([^\]|]+?)\\?\|([^\]]+)\]\]/g;
+const WIKI_LINK_RE = /\[\[([^[\]|]+?)\\?\|([^\]]+)\]\]/g;
 const PENDING_LINK_RE = /\[\[([^\]|]+)\]\]/g;
 
 /**
