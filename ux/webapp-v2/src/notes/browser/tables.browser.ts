@@ -53,6 +53,36 @@ test('Tab, Enter and what is typed all go in the table before its tools are fetc
   await expect.poll(() => saved(tab)).toBe('Rome fought.\n\n| War | Years |\n| :--- | ---: |\n| I | 241 |\n| Second! |  |\n\nCarthage lost.');
 });
 
+for (const [how, from, to] of [
+  ['dragging down', 'one', 'four'],
+  ['dragging up', 'four', 'one'],
+  ['Shift and an arrow key', 'one', null],
+] as const) {
+  for (const key of ['Backspace', 'x', 'ControlOrMeta+V']) {
+    test(`${key} after ${how} keeps every row and the other cells, before the table\'s tools are fetched`, async ({ context, tabs }) => {
+      await context.route('**/assets/tableTools-*.js', () => new Promise(() => {}));
+      const { page, note } = await openNote(tabs, 'Copied\n\n| A | B |\n| --- | --- |\n| one | two |\n| three | four |');
+      await note.getByText('Copied').dblclick();
+      await page.keyboard.press('ControlOrMeta+C');
+
+      if (to) {
+        await note.getByRole('cell', { name: from }).hover();
+        await page.mouse.down();
+        await note.getByRole('cell', { name: to }).hover();
+        await page.mouse.up();
+      } else {
+        await note.getByRole('cell', { name: from }).click();
+        for (let step = 0; step < 3; step += 1) await page.keyboard.press('Shift+ArrowDown');
+      }
+      await page.keyboard.press(key);
+
+      await expect(note.getByRole('row')).toHaveCount(3);
+      const others = ['one', 'two', 'three', 'four'].filter((text) => text !== from);
+      for (const text of others) await expect(note.getByRole('cell', { name: text, exact: true })).toBeVisible();
+    });
+  }
+}
+
 test('Tab pressed as a cell is clicked stays in the table', async ({ tabs }) => {
   const { page, note } = await openNote(tabs, wars);
   await expect(note.getByRole('cell', { name: 'First' })).toBeVisible();
