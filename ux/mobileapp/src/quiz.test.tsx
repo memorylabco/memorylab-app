@@ -102,14 +102,13 @@ async function openDeck(id = 'cells') {
   jest.useRealTimers();
 }
 
-function createPage() {
-  const text = { type: 'text', text: 'The Krebs cycle runs in the matrix.' };
+function createPage(text = 'The Krebs cycle runs in the matrix.') {
   createDocument(db, {
     id: 'week-3',
     userId: user.id,
     contentType: 'page',
     title: 'Week 3',
-    content: { type: 'doc', content: [{ type: 'paragraph', content: [text] }] },
+    content: { type: 'doc', content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] },
   });
 }
 
@@ -197,6 +196,30 @@ describe('starting a quiz', () => {
 
     expect(screen.getByRole('button', { name: 'Quiz me' })).toBeDisabled();
     expect(screen.getByText('Quiz me needs a connection.')).toBeVisible();
+  });
+
+  test('a page with no text says to write on it in the web app, as notes don’t make it one to quiz on', async () => {
+    createPage('');
+    await openPage();
+    await press('Quiz me');
+
+    expect(await screen.findByRole('header', { name: 'Nothing to quiz on' })).toBeVisible();
+    expect(screen.getByText('This page is empty. Write something on it in the web app, then try again.')).toBeVisible();
+    expect(quizAsks()).toEqual([]);
+  });
+
+  test('a quiz on a page says it is from the page while its questions are written, and when they can’t be', async () => {
+    createPage();
+    const reply = held();
+    network.heldPath = { path: '/ai/completion', until: reply.until };
+    network.modelFails = true;
+    await openPage();
+
+    await press('Quiz me');
+
+    expect(await screen.findByText('Writing questions from this page…')).toBeVisible();
+    await act(async () => reply.release());
+    expect(await screen.findByText('Study AI couldn’t write a quiz from this page. Try again in a moment.')).toBeVisible();
   });
 
   test('Quiz me and Study AI on a page are off while offline, and say why', async () => {
