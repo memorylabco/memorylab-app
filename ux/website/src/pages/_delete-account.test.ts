@@ -17,3 +17,11 @@ test('someone who can’t sign in can email to have their account deleted', () =
   const addresses = mainLinks(page('/delete-account')).map((el) => el.href);
   expect(addresses).toContainEqual(expect.stringMatching(/^mailto:info@memorylab\.co(\?|$)/));
 });
+
+test('the web app’s steps say to email when it has no Delete account yet', () => {
+  const heading = [...page('/delete-account').querySelectorAll('h2')].find((el) => el.textContent === 'In the web app')!;
+  const section: Element[] = [];
+  for (let el = heading.nextElementSibling; el && el.tagName !== 'H2'; el = el.nextElementSibling) section.push(el);
+  const fallback = section.find((el) => /don’t see Delete account/.test(el.textContent!));
+  expect(fallback?.querySelector('a')?.href).toMatch(/^mailto:info@memorylab\.co(\?|$)/);
+});
