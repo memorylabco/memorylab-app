@@ -102,6 +102,16 @@ test('a tablet shows decks as a list beside a detail pane', async () => {
   expect(screen.getByText('Pick a deck to see its notes.')).toBeVisible();
 });
 
+// No tab bar is under them, as one is on a phone.
+test('a tablet held upright keeps its decks clear of the bottom of the screen', async () => {
+  setWindowSize(834, 1194);
+  await renderRouter('./src/app', { initialUrl: '/decks' });
+
+  const around = (node: TestInstance | null): TestInstance[] => (node ? [node, ...around(node.parent)] : []);
+  const edges = around(screen.getByRole('header', { name: 'Decks' })).map((node) => node.props.edges).find(Boolean);
+  expect(edges).toMatchObject({ bottom: 'additive' });
+});
+
 test('a phone shows decks without a detail pane', async () => {
   setWindowSize(390, 844);
   await renderRouter('./src/app', { initialUrl: '/decks' });
