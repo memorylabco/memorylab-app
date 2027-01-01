@@ -227,7 +227,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   const save = () => {
     if (!questions) return;
     const saving = thread.save(
-      quizRecord({ id: recordId, material: quiz.material, scope: quiz.scope, mode, questions, answers: latest.current }),
+      quizRecord({ id: recordId, material: quiz.material, scope: quiz.scope, mode, questions, answers: latest.current, finishedAt: Date.now() }),
     );
     saved.current = saving;
     saving.then(

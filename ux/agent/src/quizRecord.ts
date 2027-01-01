@@ -23,6 +23,8 @@ export type QuizRecord = {
   title: string;
   scope: QuizScope;
   mode: QuizMode;
+  /** Missing on a quiz saved before it was kept. */
+  finishedAt?: number;
   questions: { question: string; source: string; outcome: Outcome; response?: string; answer: string }[];
 };
 

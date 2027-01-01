@@ -8,6 +8,19 @@
   box-shadow: var(--shadow-popup);
 }
 
+.quiz-result-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-12);
+}
+
+.quiz-result-time {
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--color-secondary);
+}
+
 .quiz-result-label {
   font-size: 12px;
   font-weight: var(--weight-bold);

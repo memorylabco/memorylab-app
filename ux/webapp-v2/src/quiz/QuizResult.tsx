@@ -1,9 +1,19 @@
 import { outcomeSaid, outcomesSaid, quizLabel, rightCount, sentence, type QuizRecord } from '@memorylab/agent/quiz';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { useOnline } from '../frame/frameData';
+import { timeAgo } from '../timeAgo';
 import { useQuiz } from './QuizProvider';
 import './QuizResult.css';
+
+function FinishedAgo({ at }: { at: number }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(tick);
+  }, []);
+  return <span className="quiz-result-time">{timeAgo(at, now)}</span>;
+}
 
 /** A finished quiz in its Study AI thread. */
 export function QuizResult({ record }: { record: QuizRecord }) {
@@ -13,7 +23,10 @@ export function QuizResult({ record }: { record: QuizRecord }) {
   const answers = useId();
   return (
     <section className="quiz-result" aria-label={`${record.title} quiz result`}>
-      <span className="quiz-result-label">{quizLabel(record)}</span>
+      <div className="quiz-result-top">
+        <span className="quiz-result-label">{quizLabel(record)}</span>
+        {record.finishedAt !== undefined && <FinishedAgo at={record.finishedAt} />}
+      </div>
       <span className="quiz-result-score">{`${rightCount(record)} of ${record.questions.length} right`}</span>
       <div
         role="img"

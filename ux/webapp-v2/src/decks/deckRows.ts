@@ -1,5 +1,6 @@
 import { localDays, plainText, shortDate } from '@memorylab/core';
 
+import { timeAgo } from '../timeAgo';
 import type { DeckNoteRow } from './deckContent';
 
 export type Filter = 'all' | 'due' | 'cards' | 'bare';
@@ -15,10 +16,7 @@ export type NoteRow = {
   edited: string;
 };
 
-const hourMs = 3_600_000;
-const minuteMs = 60_000;
 const daysAsDays = 30;
-const weeksAsWeeks = 5;
 
 const noteTitle = (title: unknown) => (typeof title === 'string' && title.trim() ? title : 'Untitled note');
 
@@ -41,21 +39,6 @@ function nextReview(row: DeckNoteRow, now: Date, archived: boolean) {
   const days = localDays(now, time);
   if (days <= 1) return 'Tomorrow';
   return days <= daysAsDays ? `In ${days} days` : shortDate(time, now);
-}
-
-function edited(editedAt: unknown, now: Date) {
-  if (typeof editedAt !== 'number') return '—';
-  const time = new Date(editedAt);
-  const ago = now.getTime() - editedAt;
-  const days = localDays(time, now);
-  if (ago < minuteMs) return 'Just now';
-  if (ago < hourMs) return `${Math.floor(ago / minuteMs)} min ago`;
-  if (days <= 0) return `${Math.floor(ago / hourMs)} h ago`;
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days} days ago`;
-  const weeks = Math.floor(days / 7);
-  if (weeks < weeksAsWeeks) return weeks === 1 ? '1 week ago' : `${weeks} weeks ago`;
-  return shortDate(time, now);
 }
 
 const byNextReview = (a: DeckNoteRow, b: DeckNoteRow) => {
@@ -96,7 +79,7 @@ export function noteRow(row: DeckNoteRow, now: Date, archived: boolean): NoteRow
     tags: tagsOf(row.tags),
     next: nextReview(row, now, archived),
     due: row.dueToday,
-    edited: edited(row.editedAt, now),
+    edited: typeof row.editedAt === 'number' ? timeAgo(row.editedAt, now) : '—',
   };
 }
 
