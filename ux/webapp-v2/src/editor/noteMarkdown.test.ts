@@ -90,11 +90,25 @@ describe('a numbered item whose text goes on over more lines', () => {
     expect(saved(note.getMarkdown())).toBe(note.getMarkdown());
   });
 
-  it('keeps the whole of a formula with a line indented further than the others', () => {
-    const markdown = '1. $$\n   x\n       + y\n   $$\n2. b';
+  it.each([
+    [0, 0],
+    [0, 4],
+    [1, 5],
+    [2, 6],
+    [3, 3],
+    [3, 7],
+    [5, 2],
+  ])('keeps the whole of a formula, with its lines indented by %i and one that starts as a list does by %i', (indent, further) => {
+    const note = opened(`1. $$\n${' '.repeat(indent)}x\n${' '.repeat(further)}+ y\n${' '.repeat(indent)}$$\n2. b`);
+    const shown = depths(note);
 
-    expect(depths(opened(markdown))).toEqual(['1: $$\nx\n    + y\n$$', '1: b']);
-    expect(saved(markdown)).toBe(markdown);
+    expect(shown.map((text) => text.replace(/\n +/g, '\n'))).toEqual(['1: $$\nx\n+ y\n$$', '1: b']);
+    expect(depths(opened(note.getMarkdown()))).toEqual(shown);
+    expect(saved(note.getMarkdown())).toBe(note.getMarkdown());
+  });
+
+  it('ends at the next number, though both items open with two dollar signs', () => {
+    expect(depths(opened('1. $$ a\n2. $$ b'))).toEqual(['1: $$ a', '1: $$ b']);
   });
 
   it('takes no item of a list numbered another way for its text', () => {
