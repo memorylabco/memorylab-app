@@ -819,6 +819,7 @@ describe('a whole quiz', () => {
     const log = await within(panel).findByRole('log', { name: 'Conversation' });
     expect(await within(log).findByText('1 of 2 right')).toBeInTheDocument();
     expect(within(log).getByText('Quiz me on Cell Biology')).toBeInTheDocument();
+    expect(within(log).getByText('Just now')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(within(panel).getByRole('textbox', { name: 'Ask Study AI' })).toHaveFocus());
 
