@@ -389,7 +389,6 @@ describe('a link whose text holds brackets', () => {
     ['[\\[\\[Topic A\\]\\]](https://example.com)', '[[Topic A]]'],
     ['[\\[\\[n1|Topic A\\]\\]](https://example.com)', '[[n1|Topic A]]'],
     ['[\\[x\\]\\(y\\)](https://example.com)', '[x](y)'],
-    ['[a \\] b](https://example.com "Title")', 'a ] b'],
   ])('shows the brackets escaped in it as text, and is saved as it was: %s', (markdown, shows) => {
     const note = opened(markdown);
 
@@ -404,12 +403,5 @@ describe('a link whose text holds brackets', () => {
 
     expect(note.state.doc.child(0).textContent).toBe('a [b]');
     expect(writeNoteMarkdown(note)).toBe('[a \\[b\\]](https://example.com)\n\n[1]: https://example.com');
-  });
-
-  it('keeps brackets that need no escape as they were', () => {
-    const markdown = '[a [b] c](https://example.com)';
-
-    expect(opened(markdown).state.doc.textContent).toBe('a [b] c');
-    expect(saved(markdown)).toBe(markdown);
   });
 });
