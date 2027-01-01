@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react-native';
 import { Dimensions, Platform, StyleSheet } from 'react-native';
 
+import { androidGrown } from '../test/fakes';
 import { Text } from './Text';
 
 // iOS's largest accessibility text size.
@@ -34,31 +35,52 @@ describe('the height of a line', () => {
     jest.spyOn(Dimensions, 'get').mockImplementation((dim) => (dim === 'window' ? { ...get(dim), fontScale } : get(dim)));
   }
 
-  const lineHeightOf = (text: string | RegExp) => StyleSheet.flatten(screen.getByText(text).props.style).lineHeight;
-
   afterEach(() => jest.restoreAllMocks());
 
-  // From Android 14, a 26-point title at twice the size grows to about 37, and its 34-point line only to about 41.
-  test('is left to the letters on Android 14 and later with larger text, so their tails are drawn', async () => {
-    setPhone('android', 36, 1.3);
+  /** The line's height as a share of its letters' size, as Android draws them: it holds only the letters to their limit. */
+  function drawnLine(text: string) {
+    const { style, maxFontSizeMultiplier = Infinity } = screen.getByText(text).props;
+    const { fontSize, lineHeight } = StyleSheet.flatten(style);
+    return androidGrown(lineHeight) / Math.min(androidGrown(fontSize), fontSize * maxFontSizeMultiplier);
+  }
+
+  const sizes = [33, 36].flatMap((version) => [1, 1.3, 2].map((fontScale) => [version, fontScale] as const));
+
+  test.each(sizes)('on Android (API %s) at %s times the size, keeps the design’s share of its letters, so their tails are drawn', async (version, fontScale) => {
+    setPhone('android', version, fontScale);
     await render(
-      <Text style={{ fontSize: 26, lineHeight: 34 }}>
-        Title <Text style={{ lineHeight: 34 }}>within</Text>
-      </Text>,
+      <>
+        <Text style={{ fontSize: 16, lineHeight: 25 }}>Body</Text>
+        <Text style={{ fontSize: 40, lineHeight: 52 }}>Title that stops growing</Text>
+        <Text maxFontSizeMultiplier={1.5} style={{ fontSize: 13, lineHeight: 18 }}>
+          Bar
+        </Text>
+      </>,
     );
 
-    expect(lineHeightOf(/^Title/)).toBeUndefined();
-    expect(lineHeightOf('within')).toBeUndefined();
+    expect(drawnLine('Body')).toBeCloseTo(25 / 16);
+    expect(drawnLine('Title that stops growing')).toBeCloseTo(52 / 40);
+    expect(drawnLine('Bar')).toBeCloseTo(18 / 13);
   });
 
-  test.each([
-    ['at the default size on Android', 'android', 36, 1],
-    ['on Android 13, where both grow alike', 'android', 33, 2],
-    ['on iOS', 'ios', '27.2', 3.1],
-  ] as const)('is the one given %s', async (_, os, version, fontScale) => {
-    setPhone(os, version, fontScale);
-    await render(<Text style={{ fontSize: 26, lineHeight: 34 }}>Title</Text>);
+  // The lowest tails in the app's fonts need a line 1.26 times their size, as Android centres the letters in it.
+  test.each(sizes)('on Android (API %s) at %s times the size, has room for tails where the design leaves less', async (version, fontScale) => {
+    setPhone('android', version, fontScale);
+    await render(
+      <>
+        <Text style={{ fontSize: 28, lineHeight: 34 }}>Title</Text>
+        <Text style={{ fontSize: 52, lineHeight: 60 }}>Never grows</Text>
+      </>,
+    );
 
-    expect(lineHeightOf('Title')).toBe(34);
+    expect(drawnLine('Title')).toBeCloseTo(1.26);
+    expect(drawnLine('Never grows')).toBeCloseTo(1.26);
+  });
+
+  test.each([1, 3.1])('on iOS is the one given, at %s times the size', async (fontScale) => {
+    setPhone('ios', '27.2', fontScale);
+    await render(<Text style={{ fontSize: 28, lineHeight: 34 }}>Title</Text>);
+
+    expect(StyleSheet.flatten(screen.getByText('Title').props.style).lineHeight).toBe(34);
   });
 });
