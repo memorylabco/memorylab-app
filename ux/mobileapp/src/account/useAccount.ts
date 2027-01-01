@@ -3,6 +3,7 @@ import { HttpError } from '@/auth/api';
 import { removeUserData } from '@memorylab/storage';
 import { clearFiles } from '@/storage/appDatabase';
 import { useWrite } from '@/storage/useContent';
+import { forgetSuggestions } from '@/suggestions/keptSuggestions';
 import { forgetFirstSync } from '@/sync/firstSync';
 import { haltSync, resumeSync } from '@/sync/useContentSync';
 import { forgetAllWriting } from '@/writing/keptWriting';
@@ -20,6 +21,7 @@ export function useAccount() {
         removeUserData(tx, userId);
         forgetFirstSync(tx, userId);
         forgetAllWriting(tx, userId);
+        forgetSuggestions(tx, userId);
       });
       clearFiles(db);
     });

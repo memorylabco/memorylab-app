@@ -277,7 +277,7 @@ export function NoteForm({
   };
 
   const suggest = (note: NoteText, signal: AbortSignal) =>
-    suggestForCapture(auth.authorizedFetch, { noteId, ...note, decks, tags: knownTags }, signal);
+    suggestForCapture(auth.authorizedFetch, { noteId, ...note, decks, tags: knownTags, suggestNewTags: true }, signal);
   const { answer: suggested, current, leave } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, suggest);
   const fileSaved = async (id: string, { note, reply }: Left<CaptureSuggestion>) => {
     const filed = await (reply ?? suggest(note, new AbortController().signal));

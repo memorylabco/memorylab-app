@@ -12,8 +12,8 @@ import {
   type SettledCounts,
   type WeekDay,
 } from '@memorylab/core';
-import { decks, noteCountsByDeck, noteProgress, reviewDates, reviews, topics, type Database } from '@memorylab/storage';
-import { topicPaths } from '@/decks/library';
+import { archivedDecks, decks, noteCountsByDeck, noteProgress, reviewDates, reviews, topics, type Database } from '@memorylab/storage';
+import { countUngrouped, topicPaths } from '@/decks/library';
 import { deckTitle, deckTitles, titleOf, ungrouped } from '@/notes/notes';
 import { dueDecks, notesToPractise } from '@/revise/revision';
 
@@ -31,6 +31,7 @@ export type Home = {
   due: number;
   dueDecks: number;
   decks: HomeDeck[];
+  ungrouped: number;
   streak: number;
   week: WeekDay[];
   progress: RevisionWeek;
@@ -43,9 +44,11 @@ export function readHome(db: Database, userId: string, now: Date): Home {
   const due = dueDecks(db, userId);
   const dueByDeck = new Map(due.map((deck) => [deck.key, deck.due]));
   const paths = topicPaths(topics(db, userId));
-  const noteCounts = new Map(noteCountsByDeck(db, userId).map((row) => [row.deckId, row.count]));
+  const counts = noteCountsByDeck(db, userId);
+  const noteCounts = new Map(counts.map((row) => [row.deckId, row.count]));
+  const active = decks(db, userId);
 
-  const rows = decks(db, userId)
+  const rows = active
     .map((deck) => ({
       id: deck.id,
       title: (typeof deck.title === 'string' && deck.title) || 'Untitled deck',
@@ -64,6 +67,7 @@ export function readHome(db: Database, userId: string, now: Date): Home {
     due: due.reduce((sum, deck) => sum + deck.due, 0),
     dueDecks: due.length,
     decks: rows.slice(0, shownDecks),
+    ungrouped: countUngrouped(counts, [...active, ...archivedDecks(db, userId)]),
     streak: reviewStreak(reviewed, now),
     week: reviewWeek(reviewed, now),
     progress: revisionWeek(rated, progress, now),

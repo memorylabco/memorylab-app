@@ -1,5 +1,4 @@
 import { hasLeft } from '../account/left';
-import type { NoteText } from './suggestDeck';
 
 /** The deck the AI suggested for a note, or null for none, and the hash of the note's text it was asked about. */
 export type CachedSuggestion = { hash: string; deckId: string | null };
@@ -17,21 +16,6 @@ function attempt<T>(run: () => T): T | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** cyrb53: a fast 53-bit hash, enough to tell an edited note from the one asked about. */
-export function hashOf({ title, content }: NoteText): string {
-  const text = `${title}\u0000${content}`;
-  let h1 = 0xdeadbeef;
-  let h2 = 0x41c6ce57;
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text.charCodeAt(i);
-    h1 = Math.imul(h1 ^ char, 2654435761);
-    h2 = Math.imul(h2 ^ char, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
 export function readSuggestions(userId: string): Cache {

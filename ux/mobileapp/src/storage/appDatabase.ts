@@ -1,6 +1,7 @@
 import { changedByLaterRelease, clearRemoved, openDatabase, type Database } from '@memorylab/storage';
 
 import { authConfig, productionContentApiUrl } from '@/auth/config';
+import { createDeckSuggestionsTable } from '@/suggestions/keptSuggestions';
 import { createFirstSyncTable } from '@/sync/firstSync';
 import { createKeptWritingTable } from '@/writing/keptWriting';
 import { openDriver } from './driver';
@@ -41,6 +42,7 @@ async function open() {
   const db = openDatabase(driver);
   createFirstSyncTable(db);
   createKeptWritingTable(db);
+  createDeckSuggestionsTable(db);
   clearFiles(db);
   return db;
 }
