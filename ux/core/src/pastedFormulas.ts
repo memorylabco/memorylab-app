@@ -1,5 +1,6 @@
-import { Fragment, Slice, type Node as ProseMirrorNode, type ResolvedPos } from 'prosemirror-model';
+import { Fragment, Slice, type MarkType, type Node as ProseMirrorNode, type ResolvedPos } from 'prosemirror-model';
 import type { EditorState, Transaction } from 'prosemirror-state';
+import { AddMarkStep, type Mappable } from 'prosemirror-transform';
 
 import { codeIn, formulasIn } from './formulas';
 import { formulasInContent, type NoteNode } from './noteMarkdown';
@@ -45,18 +46,35 @@ const isPasted = (transaction: Transaction) => {
   return ['paste', 'drop'].includes(root.getMeta('uiEvent') as string);
 };
 
-// The editor makes a link of what reads as an address, such as `a.in`, which would cut a formula in two.
-function withoutLinksInFormulas({ doc, schema, tr }: EditorState): Transaction | null {
+// Where the editor made links of what it took for addresses in text just pasted.
+function linksMade(transactions: readonly Transaction[], link: MarkType) {
+  let made: { from: number; to: number }[] = [];
+  for (const transaction of transactions) {
+    const through = ({ from, to }: { from: number; to: number }, map: Mappable) => ({ from: map.map(from, 1), to: map.map(to, -1) });
+    made = made.map((range) => through(range, transaction.mapping));
+    if (!isPasted(transaction)) continue;
+    transaction.steps.forEach((step, at) => {
+      if (step instanceof AddMarkStep && step.mark.type === link) made.push(through(step, transaction.mapping.slice(at + 1)));
+    });
+  }
+  return made.filter(({ from, to }) => from < to);
+}
+
+// A link made of a part of a formula that reads as an address, such as `a.in`, would cut the formula in two.
+function withoutLinksInFormulas(transactions: readonly Transaction[], { doc, schema, tr }: EditorState): Transaction | null {
   const { link } = schema.marks;
   if (!link) return null;
-  doc.descendants((block, pos) => {
-    if (!holdsLines(block) || !doc.rangeHasMark(pos, pos + block.nodeSize, link)) return !block.isTextblock;
+  for (const made of linksMade(transactions, link)) {
+    const $from = doc.resolve(made.from);
+    const block = $from.parent;
+    if (!holdsLines(block)) continue;
+    const start = $from.start();
     const unlinked = block.copy(Fragment.from(block.content.content.map((node) => node.mark(link.removeFromSet(node.marks)))));
-    for (const { from, to } of formulasInContent((unlinked.toJSON() as NoteNode).content)) {
-      if (unlinked.textBetween(from, to, '', ' ').includes('\n')) tr.removeMark(pos + 1 + from, pos + 1 + to, link);
-    }
-    return false;
-  });
+    const inFormula = formulasInContent((unlinked.toJSON() as NoteNode).content).some(
+      ({ from, to }) => start + from <= made.from && made.to <= start + to && unlinked.textBetween(from, to, '', ' ').includes('\n'),
+    );
+    if (inFormula) tr.removeMark(made.from, made.to, link);
+  }
   return tr.docChanged ? tr.setMeta('preventAutolink', true) : null;
 }
 
@@ -73,6 +91,5 @@ export const pastedFormulas = {
       return new Slice(content, holdsLines(content.firstChild) ? 0 : openStart, textFollows && holdsLines(content.lastChild) ? 0 : openEnd);
     },
   },
-  appendTransaction: (transactions: readonly Transaction[], _before: EditorState, state: EditorState) =>
-    transactions.some(isPasted) ? withoutLinksInFormulas(state) : null,
+  appendTransaction: (transactions: readonly Transaction[], _before: EditorState, state: EditorState) => withoutLinksInFormulas(transactions, state),
 };
