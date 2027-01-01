@@ -44,10 +44,12 @@ beforeEach(async () => {
 const note = (id: string) => createDocument(db, { id, userId: user.id, contentType: 'note', title: id, content: '' });
 const deck = (id: string) => createDocument(db, { id, userId: user.id, contentType: 'deck', title: id });
 
+// The server has them already, or the phone would send it each one as it opens.
 function holding(notes: number, decksHeld = 0) {
-  db.transaction(() => {
+  db.transaction((tx) => {
     for (let i = 0; i < notes; i++) note(`n${i}`);
     for (let i = 0; i < decksHeld; i++) deck(`d${i}`);
+    tx.update(content).set({ pendingPush: false }).run();
   });
 }
 
