@@ -161,6 +161,10 @@ const apart = (above: string, below: string) => (!above.trim() || /\n\n$/.test(a
 
 export type NewText = { content?: string; replace?: Replacement[]; add?: Addition };
 
+/** The words an update_note call puts in a note's text, or undefined when it gives the whole text. */
+export const wordsPutIn = ({ replace, add }: NewText): string | undefined =>
+  replace || add ? [...(replace ?? []).map((each) => each.new), add?.text ?? ''].filter((words) => words.trim()).join('\n') : undefined;
+
 /** The new text an update_note call gives a note, or undefined if it gives none. It throws why, if it can't. */
 export function newContent(note: ContentDocument | undefined, { content, replace, add }: NewText): string | undefined {
   if (!replace && !add) return content;

@@ -8,7 +8,9 @@ import { useDictation } from '@/capture/useDictation';
 import { barText } from '@/components/largeText';
 import { largestScale, Text } from '@/components/Text';
 import { Button } from '@/decks/ui';
+import { Report } from '@/report/Report';
 import { fonts, useColors, type Colors } from '@/theme';
+import { reportedQuestion } from './reported';
 import type { Quiz } from './useQuiz';
 import { useReaderFocus } from './useReaderFocus';
 
@@ -71,20 +73,28 @@ export function QuestionBody({ quiz, question, answer, last, offline, paused, ch
       >
         {children}
         <View style={styles.question}>
-          <Text
-            style={[
-              styles.format,
-              format === 'typed'
-                ? { color: colors.background, backgroundColor: colors.ink }
-                : { color: colors.onAccentTint, backgroundColor: colors.accentTint },
-            ]}
-          >
-            {format === 'typed'
-              ? 'In your own words'
-              : answer.choicesShown
-                ? 'Multiple choice · counts as partly right'
-                : 'Multiple choice'}
-          </Text>
+          <View style={styles.questionTop}>
+            <Text
+              style={[
+                styles.format,
+                format === 'typed'
+                  ? { color: colors.background, backgroundColor: colors.ink }
+                  : { color: colors.onAccentTint, backgroundColor: colors.accentTint },
+              ]}
+            >
+              {format === 'typed'
+                ? 'In your own words'
+                : answer.choicesShown
+                  ? 'Multiple choice · counts as partly right'
+                  : 'Multiple choice'}
+            </Text>
+            <Report
+              reported={() => reportedQuestion(question, quiz.mode, answer)}
+              name="Report question"
+              beforeOpen={dictation.stop}
+              style={styles.report}
+            />
+          </View>
           <Text
             ref={marked ? undefined : readerAt}
             style={[styles.questionText, marked && styles.questionMarked, { color: marked ? colors.body : colors.ink }]}
@@ -287,8 +297,17 @@ const styles = StyleSheet.create({
   question: {
     gap: 8,
   },
+  questionTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  report: {
+    marginRight: -16,
+  },
   format: {
-    alignSelf: 'flex-start',
+    flexShrink: 1,
     fontFamily: fonts.bodyBold,
     fontSize: 11,
     letterSpacing: 0.4,

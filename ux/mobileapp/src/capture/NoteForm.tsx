@@ -19,6 +19,7 @@ import { fileNewNote, linkedNotes, nothingSettled, type NewNoteFiling, type Note
 import { explainPassage } from '@memorylab/agent/explain';
 import { aiMode, fileLeftNote, removedTags, type NoteFields } from '@memorylab/storage';
 import { linkTarget } from '@/notes/linkTarget';
+import { ReportButton, ReportDialog, type Reported } from '@/report/Report';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId, useWrite } from '@/storage/useContent';
 import { studyAiAsking } from '@/studyAi/askedInApp';
@@ -188,6 +189,7 @@ export function NoteForm({
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [deadLink, setDeadLink] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<Reported | null>(null);
 
   // Whether the editor holds dictated words it hasn't told the form of.
   const untold = useRef(false);
@@ -339,6 +341,8 @@ export function NoteForm({
     // What Autopilot files isn't a change the person made, to be asked about.
     setSaved((note) => filedAs(note, filing.apply));
   }, [suggested, mode, current]);
+  const fromAi = new Set([...settled.newTags, ...(filing?.newTags ?? [])]);
+  const newTags = [...draft.tags, ...(filing?.ask.tags ?? [])].filter((tag) => fromAi.has(tag));
   const addTag = (tag: string) => {
     update({ tags: withTag(draft.tags, tag) });
     setTypingTag(null);
@@ -572,6 +576,15 @@ export function NoteForm({
                   onDecline={() => settle({ tags: [tag] })}
                 />
               ))}
+              {newTags.length > 0 && (
+                <ReportButton
+                  label="Report new tags"
+                  onPress={() => {
+                    dictation.stop();
+                    setReporting({ kind: 'newTags', text: newTags.map((tag) => `#${tag}`).join(', ') });
+                  }}
+                />
+              )}
               {typingTag !== null && (
                 <>
                   <TextField
@@ -669,7 +682,7 @@ export function NoteForm({
           )}
           <DictationBar dictation={card === null ? dictation : { ...dictation, problem: null, listening: false }} />
           {askAi.asked ? (
-            <AskAiPanel key={askAi.asked.key} ask={askAi} editor={editor} note={draft} />
+            <AskAiPanel key={askAi.asked.key} ask={askAi} editor={editor} note={draft} beforeReport={dictation.stop} />
           ) : (
             // A note written while offline is never sent to the AI for suggestions.
             <LinkPicker link={link} editor={editor} noteId={noteId} note={draft} related={!gate.wasOffline} />
@@ -711,6 +724,7 @@ export function NoteForm({
         )}
       </View>
 
+      {reporting && <ReportDialog reported={reporting} onClose={() => setReporting(null)} />}
       {question}
     </SafeAreaView>
   );

@@ -143,7 +143,7 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
       </ScrollView>
       <DictationBar dictation={dictation} />
       {askAi.asked ? (
-        <AskAiPanel key={askAi.asked.key} ask={askAi} editor={editor} note={draft} />
+        <AskAiPanel key={askAi.asked.key} ask={askAi} editor={editor} note={draft} beforeReport={dictation.stop} />
       ) : (
         <LinkPicker link={link} editor={editor} noteId={noteId} note={draft} />
       )}

@@ -3,7 +3,7 @@ import type { ContentDocument } from '@memorylab/core';
 import type { AgentContext } from './context';
 import { ownDocument } from './context';
 import { deckTitled, fieldsChanged, linksChecked, tagsChanged, titleOf, type NoteChange } from './tools/effects';
-import { newContent } from './tools/noteText';
+import { newContent, wordsPutIn } from './tools/noteText';
 import type { OperationPlan } from './types';
 
 // The review names at most this many notes, and counts the rest.
@@ -108,12 +108,13 @@ export async function operationPlan(
         payload.content = content;
         if (now?.content) before.content = now.content;
       }
+      const wrote = payload.content === undefined ? undefined : wordsPutIn(args);
       const { added, removed } = note ? tagsChanged(note, args) : { added: [], removed: [] };
       if (added.length) payload.addTags = added;
       if (removed.length) payload.removeTags = removed;
       return {
         description: 'Update note',
-        actions: [{ type: 'update_note', label: shownTitle(now), payload, ...withBefore(before) }],
+        actions: [{ type: 'update_note', label: shownTitle(now), payload, ...withBefore(before), ...(wrote === undefined ? {} : { wrote }) }],
       };
     }
     case 'move_note': {

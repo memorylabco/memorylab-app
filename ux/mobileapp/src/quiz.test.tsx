@@ -9,6 +9,7 @@ import { studyAiThreads } from './studyAi/threads';
 import { editorPage, typeInEditor } from './test/editorPage';
 import { acceptIdToken, contentServer, network, setOffline, speech, user } from './test/fakes';
 import { reachesThePhone } from './test/onThePhone';
+import { openReport, pressInReport, reportDialog, reportOpen, sendReport, writeInReport } from './test/report';
 import { act, configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -590,5 +591,100 @@ describe('closing a quiz', () => {
     await press('End quiz');
 
     expect(asking()).toBeVisible();
+  });
+});
+
+describe('reporting', () => {
+  const reported = () => network.reports as { kind: string; answer: string; message?: string; comment?: string }[];
+
+  test('a question is reported as it is asked, without giving its answer away, and is then still there to answer', async () => {
+    await startQuiz();
+
+    await openReport('Report question');
+    expect(reportDialog().getByText(/The report holds this question and anything you write here/)).toBeVisible();
+    expect(reportDialog().getByText(/can repeat some of your notes\. No other part of them is sent/)).toBeVisible();
+    await writeInReport('This is cruel.');
+    await sendReport();
+
+    const [{ kind, answer, message, comment }] = reported();
+    expect({ kind, message, comment }).toEqual({ kind: 'quizQuestion', message: undefined, comment: 'This is cruel.' });
+    for (const asked of [KREBS.question, ...KREBS.options.map(({ text }) => text)]) expect(answer).toContain(asked);
+    expect(answer).not.toMatch(/right answer|enzymes|electron transport/);
+    await choose('The matrix');
+    expect(screen.getByText('1 right · 0 to work on')).toBeVisible();
+  });
+
+  test('a question answered in your own words is reported without its choices, or what is being written', async () => {
+    await startQuiz(CRISTAE);
+    await fireEvent.changeText(answerField(), 'It has more');
+
+    await openReport('Report question');
+    await sendReport();
+
+    expect(reported()).toEqual([{ kind: 'quizQuestion', answer: CRISTAE.question }]);
+    expect(answerField()).toHaveDisplayValue('It has more');
+  });
+
+  test('a question answered is reported with the choice made and what is said of it, all of which the app shows first', async () => {
+    await startQuiz();
+    await choose('The cristae');
+
+    await openReport('Report question');
+    expect(reportDialog().getByText(/this question, your answer and anything you write here/)).toBeVisible();
+    expect(reportDialog().getByText('The cristae')).toBeVisible();
+    await sendReport();
+
+    const [{ answer, message }] = reported();
+    expect(message).toBe('The cristae');
+    for (const said of ['Not quite', 'They hold the electron transport chain.', 'The answer: Its enzymes sit in the matrix.']) {
+      expect(answer).toContain(said);
+    }
+    expect(screen.getByRole('button', { name: 'See results' })).toBeVisible();
+  });
+
+  test('a typed answer that was marked is reported with what Study AI says of it, and can still be counted as right', async () => {
+    marking = { verdict: 'partly', points: [{ kind: 'missed', text: 'the electron transport chain' }] };
+    await startQuiz(CRISTAE);
+    await fireEvent.changeText(answerField(), 'It has more membrane');
+    await press('Check answer');
+    await screen.findByText('Partly right');
+
+    await openReport('Report question');
+    await sendReport();
+
+    expect(reported()).toEqual([
+      { kind: 'quizQuestion', answer: `${CRISTAE.question}\n\nPartly right\nMissed: The electron transport chain`, message: 'It has more membrane' },
+    ]);
+    await press('I was right');
+    expect(screen.getByText('1 right · 0 to work on')).toBeVisible();
+  });
+
+  test('a mark that comes while a report is written leaves the report as it was opened', async () => {
+    const reply = held();
+    await startQuiz(CRISTAE);
+    await fireEvent.changeText(answerField(), 'It has more membrane');
+    network.heldPath = { path: '/ai/completion', until: reply.until };
+    await press('Check answer');
+    await openReport('Report question');
+    await writeInReport('This is cruel.');
+
+    await act(async () => reply.release());
+    await screen.findByText('Right');
+    await sendReport();
+
+    expect(reported()).toEqual([{ kind: 'quizQuestion', answer: CRISTAE.question, comment: 'This is cruel.' }]);
+  });
+
+  test('a report of a question that can’t be sent says so, and the quiz is as it was', async () => {
+    network.reportFails = 500;
+    await startQuiz();
+    await openReport('Report question');
+
+    await pressInReport('Send report');
+
+    expect(await screen.findByText(/Your report couldn’t be sent/)).toBeVisible();
+    await pressInReport('Cancel');
+    await waitFor(() => expect(reportOpen()).toBe(false));
+    expect(screen.getByText('Question 1 of 1')).toBeVisible();
   });
 });

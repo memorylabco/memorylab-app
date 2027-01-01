@@ -1,14 +1,15 @@
 import { useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ChevronIcon, CloseIcon } from '@/components/icons';
 import { Text } from '@/components/Text';
 import { titleOf } from '@/notes/notes';
+import { ReportButton, ReportDialog } from '@/report/Report';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { connectionSentence } from '@memorylab/core';
-import { getDocument, readingConnections, type Database } from '@memorylab/storage';
+import { getDocument, readingConnections, type Database, type ReadingConnection } from '@memorylab/storage';
 
 import { forgetCapture, useLatestCapture } from './latestCapture';
 
@@ -18,8 +19,6 @@ const stop = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 
 /** The notes from other sources the phone's latest note connects to, the surest first, once its connections sync. */
 export function ConnectsToReading() {
-  const colors = useColors();
-  const router = useRouter();
   const noteId = useLatestCapture();
   const read = useCallback(
     (db: Database, userId: string) => {
@@ -31,8 +30,21 @@ export function ConnectsToReading() {
     [noteId],
   );
   const reading = useContent(read);
-  if (!reading) return null;
+  const [reporting, setReporting] = useState<string | null>(null);
+  // A sync can take the card away while a report of it is open.
+  return (
+    <>
+      {reading && <Card reading={reading} onReport={setReporting} />}
+      {reporting && <ReportDialog reported={{ kind: 'connectionReason', text: reporting }} onClose={() => setReporting(null)} />}
+    </>
+  );
+}
 
+type Reading = { title: string; connections: ReadingConnection[] };
+
+function Card({ reading, onReport }: { reading: Reading; onReport(reason: string): void }) {
+  const colors = useColors();
+  const router = useRouter();
   return (
     <View
       accessibilityLabel="Connects to what you read"
@@ -62,21 +74,25 @@ export function ConnectsToReading() {
           connection.fromNoteId === connection.captureNoteId ? [reading.title, connection.title] : [connection.title, reading.title];
         const why = connection.reason ?? connectionSentence(from, connection.relation, to);
         return (
-          <Pressable
-            key={connection.id}
-            accessibilityRole="link"
-            accessibilityLabel={[connection.title, why].map(stop).join(' ')}
-            onPress={() => router.push({ pathname: '/note/[id]', params: { id: connection.noteId } })}
-            style={[styles.row, { borderTopColor: colors.divider }]}
-          >
-            <View style={styles.rowText}>
-              <Text numberOfLines={2} style={[styles.noteTitle, { color: colors.ink }]}>
-                {connection.title}
-              </Text>
-              <Text style={[styles.why, { color: colors.secondary }]}>{why}</Text>
-            </View>
-            <ChevronIcon color={colors.secondary} />
-          </Pressable>
+          <View key={connection.id} style={{ borderTopWidth: 1, borderTopColor: colors.divider }}>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={[connection.title, why].map(stop).join(' ')}
+              onPress={() => router.push({ pathname: '/note/[id]', params: { id: connection.noteId } })}
+              style={styles.row}
+            >
+              <View style={styles.rowText}>
+                <Text numberOfLines={2} style={[styles.noteTitle, { color: colors.ink }]}>
+                  {connection.title}
+                </Text>
+                <Text style={[styles.why, { color: colors.secondary }]}>{why}</Text>
+              </View>
+              <ChevronIcon color={colors.secondary} />
+            </Pressable>
+            {connection.reason && (
+              <ReportButton name={`Report reason for ${connection.title}`} onPress={() => onReport(connection.reason!)} style={styles.report} />
+            )}
+          </View>
         );
       })}
     </View>
@@ -121,7 +137,9 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderTopWidth: 1,
+  },
+  report: {
+    marginTop: -10,
   },
   rowText: {
     flex: 1,

@@ -1,4 +1,4 @@
-import type { Message, OperationAction, OperationDecision } from '@memorylab/agent';
+import type { Message, OperationAction, OperationDecision, OperationPlan } from '@memorylab/agent';
 import { chosenChanges, editableFields, proposedDraft, type ChangeDraft } from '@memorylab/agent/changeEdits';
 import { changeLines, changeText } from '@memorylab/agent/changeLines';
 import {
@@ -20,10 +20,12 @@ import { onAccent, PillButton } from '@/capture/parts';
 import { CheckIcon } from '@/components/icons';
 import { largestScale, Text } from '@/components/Text';
 import { Markdown } from '@/markdown/Markdown';
+import { Report } from '@/report/Report';
 import { useContent } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { answerPlace } from '@/writing/keptWriting';
 import { useKeepWriting, useWritingLeft } from '@/writing/useKeptWriting';
+import { reportedChanges } from './reported';
 import { stopKey, type Review } from './useStudyAi';
 
 type Result = Extract<Message, { role: 'operation-result' }>;
@@ -179,13 +181,20 @@ function Fields({ action, draft, disabled, onChange }: { action: OperationAction
   );
 }
 
-type Props = { threadId: string; review: Review; disabled: boolean; onAnswer(decision: OperationDecision): void };
+type Asked = {
+  /** What the person said that led to the changes. */
+  message: string | undefined;
+  /** Called as a report opens over the conversation. */
+  beforeReport(): void;
+};
+
+type Props = Asked & { threadId: string; review: Review; disabled: boolean; onAnswer(decision: OperationDecision): void };
 
 /** What the user has chosen and edited, by each change's place in the turn. */
 type Edits = { unticked: number[]; drafts: Record<number, ChangeDraft> };
 
 /** The changes Study AI proposed in one turn, to apply, edit or cancel together. Edits are kept until it is answered. */
-export function ProposedChanges({ threadId, review, disabled, onAnswer }: Props) {
+export function ProposedChanges({ threadId, review, disabled, message, beforeReport, onAnswer }: Props) {
   const colors = useColors();
   // A review from before the turn's reviews were sent together shows only itself.
   const plans = review.plans ? review.plans.slice(review.index) : [review.value];
@@ -237,14 +246,27 @@ export function ProposedChanges({ threadId, review, disabled, onAnswer }: Props)
           <PillButton label={applyLabel(count)} disabled={disabled || count === 0} onPress={() => decide(true)} />
           {!editing && <PillButton label="Edit" variant="outline" disabled={disabled} onPress={() => setEditing(true)} />}
           <PillButton label="Cancel" variant="plain" disabled={disabled} onPress={() => decide(false)} />
+          <ReportChanges plans={plans} message={message} beforeReport={beforeReport} />
         </View>
       </View>
     </View>
   );
 }
 
+function ReportChanges({ plans, message, beforeReport }: Asked & { plans: OperationPlan[] }) {
+  return (
+    <Report
+      reported={() => ({ kind: 'noteChanges', text: reportedChanges(plans), message })}
+      name="Report changes"
+      beforeOpen={beforeReport}
+    />
+  );
+}
+
+type ReviewedProps = Asked & { results: Result[]; undo: UndoState | undefined; onUndo(): void };
+
 /** What became of one turn's changes, with Undo while the app holds what they replaced. */
-export function ReviewedChanges({ results, undo, onUndo }: { results: Result[]; undo: UndoState | undefined; onUndo(): void }) {
+export function ReviewedChanges({ results, undo, message, beforeReport, onUndo }: ReviewedProps) {
   const colors = useColors();
   const { heading, state, notes, made } = outcomeOf(results, undo);
   return (
@@ -266,9 +288,12 @@ export function ReviewedChanges({ results, undo, onUndo }: { results: Result[]; 
           Couldn’t undo these changes. Try again.
         </Text>
       )}
-      {state === 'applied' && undo && (
-        <PillButton label="Undo" variant="outline" disabled={undo.status === 'undoing'} onPress={onUndo} style={styles.toggle} />
-      )}
+      <View style={styles.actions}>
+        {state === 'applied' && undo && (
+          <PillButton label="Undo" variant="outline" disabled={undo.status === 'undoing'} onPress={onUndo} />
+        )}
+        <ReportChanges plans={results.map(({ proposed, plan }) => proposed ?? plan)} message={message} beforeReport={beforeReport} />
+      </View>
     </View>
   );
 }

@@ -7,6 +7,7 @@ import { openAppDatabase } from './storage/appDatabase';
 import { contentChanged } from './storage/useContent';
 import { editorPage } from './test/editorPage';
 import { acceptIdToken, contentServer, network, setOffline, user, type ContentServer } from './test/fakes';
+import { openReport, reportDialog, sendReport } from './test/report';
 import { signedIn } from './test/signedIn';
 
 let db: Database;
@@ -419,4 +420,25 @@ test('a connection synced from another device shows on the open note', async () 
   await act(() => jest.advanceTimersByTimeAsync(60_000));
 
   await waitFor(() => expect(listed()).toEqual(['Active recall', 'Leitner boxes', 'The forgetting curve']));
+});
+
+test('a reason the AI wrote for a connection can be reported, even for one the person made, and no other can', async () => {
+  seedLibrary();
+  seedNote('interleaving', 'Interleaving');
+  connect({ fromNoteId: 'spaced', toNoteId: 'recall', relation: 'causes', reason: 'Spacing forces recall.' });
+  connect({ fromNoteId: 'spaced', toNoteId: 'interleaving' });
+  await openNote('spaced');
+  const reports = within(connectionsList())
+    .getAllByRole('button', { name: /^Report/ })
+    .map((button) => button.props.accessibilityLabel);
+  expect(reports).toEqual(['Active recall', 'Leitner boxes', 'The forgetting curve'].map((title) => `Report reason for ${title}`));
+
+  await openReport('Report reason for Active recall');
+  expect(reportDialog().getByText(/The report holds this reason and anything you write here/)).toBeVisible();
+  expect(reportDialog().getByText(/can repeat some of your notes\. No other part of them is sent/)).toBeVisible();
+  expect(reportDialog().getByText('Spacing forces recall.')).toBeVisible();
+  await sendReport();
+
+  expect(network.reports).toEqual([{ kind: 'connectionReason', answer: 'Spacing forces recall.' }]);
+  expect(screen).toHavePathname('/note/spaced');
 });

@@ -5,6 +5,7 @@ import { content } from '@memorylab/storage/schema';
 import { openAppDatabase } from './storage/appDatabase';
 import { editorPage, editorText, selectInEditor, tapEditor, typeAtCursor } from './test/editorPage';
 import { acceptIdToken, network, setOffline, user } from './test/fakes';
+import { openReport, reportDialog, sendReport } from './test/report';
 import { signedIn } from './test/signedIn';
 
 let db: Database;
@@ -398,4 +399,38 @@ test('text of a note opened for editing while revising can be rewritten too', as
   await press('Replace');
 
   await waitFor(() => expect(editorText()).toBe('The matrix has enzymes. The inner membrane folds.'));
+});
+
+test('a rewrite is reported with what was asked for but not the text selected, and can then still be put in', async () => {
+  await open();
+  await ask(first);
+  const field = panel().getByLabelText('Ask AI to change the selection');
+  await fireEvent.changeText(field, 'Put it simply');
+  await fireEvent(field, 'submitEditing');
+  await answered('The matrix has enzymes.');
+  await fireEvent.changeText(field, 'Something not asked yet');
+
+  await openReport('Report rewrite');
+  expect(reportDialog().getByText(/this rewrite, what you asked for and anything you write here/)).toBeVisible();
+  expect(reportDialog().getByText(/can repeat some of your note\. No other part of it is sent/)).toBeVisible();
+  expect(reportDialog().getByText('Put it simply')).toBeVisible();
+  expect(reportDialog().getByText('The matrix has enzymes.')).toBeVisible();
+  await sendReport();
+
+  expect(network.reports).toEqual([{ kind: 'rewrite', answer: 'The matrix has enzymes.', message: 'Put it simply' }]);
+  await press('Replace');
+  await waitFor(() => expect(screen.queryByTestId('ask-ai')).toBeNull());
+  expect(await saved()).toBe('The matrix has enzymes. The inner membrane folds.');
+});
+
+test('a rewrite asked for with a button is reported with the button’s name', async () => {
+  await open();
+  await ask(first);
+  await press('Simplify');
+  await answered('The matrix has enzymes.');
+
+  await openReport('Report rewrite');
+  await sendReport();
+
+  expect(network.reports).toEqual([{ kind: 'rewrite', answer: 'The matrix has enzymes.', message: 'Simplify' }]);
 });

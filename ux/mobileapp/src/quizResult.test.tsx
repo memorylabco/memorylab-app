@@ -5,6 +5,7 @@ import { content } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { acceptIdToken, contentServer, network, setOffline, user } from './test/fakes';
+import { openReport, reportDialog, sendReport } from './test/report';
 import { act, fireEvent, renderRouter, screen, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -90,4 +91,35 @@ test('a finished quiz’s result shows offline', async () => {
   expect(await screen.findByText('1 of 3 right')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Review answers' }));
   expect(screen.getByText('Missed: “to look nice”')).toBeVisible();
+});
+
+test('each question of a finished quiz is reported with its answer, which the quiz itself never showed, and what was answered', async () => {
+  const again = {
+    kind: 'reason' as const,
+    topic: 'why cristae are folded',
+    explanation: 'folds add surface.',
+    options: [{ text: 'More surface', correct: true, why: '' }],
+    source: { id: 'mito', kind: 'note' as const, title: 'Mitochondria' },
+  };
+  const [right, missed, skipped] = cells.questions;
+  await quizTaken({ ...cells, questions: [right, { ...missed, answer: 'a harmful answer.', again }, skipped] });
+  await openConversation(/^Cell Biology quiz/);
+  await screen.findByText('1 of 3 right');
+  await fireEvent.press(screen.getByRole('button', { name: 'Review answers' }));
+
+  await openReport('Report question 2');
+  expect(reportDialog().getByText(/A harmful answer\./)).toBeVisible();
+  expect(reportDialog().getByText('to look nice')).toBeVisible();
+  await sendReport();
+  await openReport('Report question 3');
+  await sendReport();
+  await openReport('Report question 1');
+  await sendReport();
+
+  expect(network.reports).toEqual([
+    { kind: 'quizQuestion', answer: 'Why are cristae folded?\n\nMissed\nThe answer: A harmful answer.', message: 'to look nice' },
+    { kind: 'quizQuestion', answer: 'What does the Golgi do?\n\nSkipped\nThe answer: It packages proteins.' },
+    { kind: 'quizQuestion', answer: 'Where does the Krebs cycle run?\n\nRight', message: 'the matrix' },
+  ]);
+  expect(screen.getByLabelText('Answers')).toBeVisible();
 });
