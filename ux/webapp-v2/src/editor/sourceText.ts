@@ -1,5 +1,6 @@
-import { markdownSourceText, markdownTable, tableLength, tableRows, type PastedTable } from '@memorylab/core';
+import { linkEscapeTokenizers, markdownSourceText, markdownTable, tableLength, tableRows, type PastedTable } from '@memorylab/core';
 import { Extension, Mark, Node, type MarkdownParseHelpers, type MarkdownToken } from '@tiptap/core';
+import { MarkdownManager } from '@tiptap/markdown';
 import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
 
@@ -134,6 +135,9 @@ export const DefinitionAsSource = Extension.create({
   markdownTokenName: 'def',
   parseMarkdown: asSource,
 });
+
+// The marked every note editor on the page reads with.
+new MarkdownManager().instance.use({ tokenizer: linkEscapeTokenizers });
 
 let keys = 0;
 const nextKey = () => (keys += 1);

@@ -15,6 +15,7 @@ export { gapNames } from './gapNames';
 export * from './graphScene';
 export type { ContentDocument } from './contentDocument';
 export type { Checkpoint, PullResponse, SyncStatus } from './syncModels';
+export { linkEscapeTokenizers } from './linkEscapes';
 export { linkedNotes, NOTE_LINK, pointLinks, replaceNoteLinks, stripNoteLinks, type NoteRef } from './noteLinks';
 export * from './deckColors';
 export { pickExercise, type Exercise, type ExerciseKind } from './exercises';
