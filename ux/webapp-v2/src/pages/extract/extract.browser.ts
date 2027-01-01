@@ -20,7 +20,10 @@ const page = {
   ],
 };
 
-/** The content API's AI, drafting two notes from any text. Returns the texts it was sent. */
+/**
+ * The content API's AI, drafting two notes from any text, and suggesting the deck `cells` for the first. Returns the
+ * texts it was sent to draft from.
+ */
 async function insightExtraction(context: BrowserContext) {
   const sent: string[] = [];
   await context.route(`${API}/ai/completion`, async (route) => {
@@ -28,6 +31,11 @@ async function insightExtraction(context: BrowserContext) {
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const body = request.postDataJSON();
     if ((await request.headerValue('x-user-auth')) !== TOKEN) return route.fulfill({ status: 401, headers: cors });
+    if (body?.preset === 'capture-suggest' && Array.isArray(body.capture?.decks)) {
+      const fits = body.capture.title === 'Chemiosmotic theory' && body.capture.decks.some((deck: { id?: unknown }) => deck.id === 'cells');
+      const reply = { flashcard: null, cloze: null, deckId: fits ? 'cells' : null, tags: [] };
+      return route.fulfill({ status: 200, headers: cors, json: { text: JSON.stringify(reply) } });
+    }
     if (body?.preset !== 'insight-extraction' || typeof body.messages?.[0]?.content !== 'string') {
       return route.fulfill({ status: 400, headers: cors });
     }
@@ -41,7 +49,7 @@ async function insightExtraction(context: BrowserContext) {
   return sent;
 }
 
-test('extracts notes from text selected in a page, and saves both from the page, in this browser', async ({
+test('extracts notes from text selected in a page, and saves both from the page, one in the deck suggested, in this browser', async ({
   api,
   context,
   tabs,
@@ -57,6 +65,7 @@ test('extracts notes from text selected in a page, and saves both from the page,
     title: 'Week 3 — Energy',
     content: page,
   });
+  await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology' });
   const paragraph = tab.page.getByRole('textbox', { name: 'Page', exact: true }).getByText(/^Mitchell proposed/);
   await expect(paragraph).toBeVisible();
 
@@ -66,11 +75,17 @@ test('extracts notes from text selected in a page, and saves both from the page,
   const aside = tab.page.getByRole('complementary', { name: 'Notes from this page' });
   await expect(aside.getByRole('heading', { name: '2 notes from your selection' })).toBeVisible();
   expect(sent).toEqual(['Mitchell proposed that the chain pumps protons across the inner membrane.']);
+  await expect(aside.getByRole('article', { name: 'Chemiosmotic theory' })).toContainText('Cell Biology · suggested');
   await aside.getByRole('button', { name: 'Save both' }).click();
   await expect(aside.getByRole('heading', { name: 'Already saved from this page · 2' })).toBeVisible();
 
   await aside.getByRole('link', { name: /Proton gradient/ }).click();
   await expect(tab.editor).toHaveText('Built across the *inner* membrane.');
+
+  await tab.page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Cell Biology/ }).click();
+  const notes = tab.page.getByRole('main');
+  await expect(notes.getByText('Chemiosmotic theory')).toBeVisible();
+  await expect(notes.getByText('Proton gradient')).toHaveCount(0);
 });
 
 test('drafts not yet saved are there, with their edits, after a reload', async ({ api, context, tabs }) => {

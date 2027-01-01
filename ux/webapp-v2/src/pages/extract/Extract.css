@@ -34,6 +34,16 @@
   white-space: pre-line;
 }
 
+.extract-draft-deck {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-6);
+  font-size: var(--text-12);
+  font-weight: var(--weight-semibold);
+  color: var(--color-secondary);
+  overflow-wrap: anywhere;
+}
+
 .extract-draft-actions {
   display: flex;
   flex-wrap: wrap;

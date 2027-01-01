@@ -15,7 +15,8 @@ const isMessage = (message: any) =>
 
 /**
  * The content API's `/ai/completion` with the insight-extraction preset, answering only a request the real one
- * accepts. `extract` plays the model, given the text of the last message. `fail` answers with that status instead.
+ * accepts. `extract` plays the model, given the text of the last message. `fail` answers with that status instead. A
+ * capture-suggest request goes to the fake stubbed before this one.
  */
 export function fakeInsightExtraction(firebase: FakeFirebase, extract: (text: string) => Insight[]) {
   const holds = new Set<Promise<void>>();
@@ -34,8 +35,10 @@ export function fakeInsightExtraction(firebase: FakeFirebase, extract: (text: st
     },
   };
 
+  const before = globalThis.fetch;
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input);
+    if (JSON.parse(String(init.body ?? 'null'))?.preset === 'capture-suggest') return before(input, init);
     // fetch sends nothing on a signal already aborted.
     init.signal?.throwIfAborted();
     if (init.method !== 'POST' || url !== `${contentApiUrl}/ai/completion`) {
