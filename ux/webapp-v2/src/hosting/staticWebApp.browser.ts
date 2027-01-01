@@ -21,10 +21,12 @@ test('opens a note from its address, without cross-origin isolation', async ({ s
   await openAllNotes(page);
   await expect(page.getByText(note.title)).toBeVisible({ timeout: 15_000 });
 
-  const response = await page.goto(`${origin}/notes/${note.id}`);
+  await page.goto(`${origin}/notes/${note.id}`);
 
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(note.title, { timeout: 15_000 });
-  expect(response?.headers()['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
+  // In WebKit the page itself is opened without the header.
+  const policy = await page.evaluate(async () => (await fetch(location.href)).headers.get('cross-origin-opener-policy'));
+  expect(policy).toBe('same-origin-allow-popups');
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(false);
   expectWithinPolicy(site);
 });

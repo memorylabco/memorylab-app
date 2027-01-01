@@ -431,7 +431,10 @@ export const test = base.extend<
               return { status: 404, headers: { 'Content-Type': 'text/html' }, body: 'Not found' };
             }
             const from = mixed?.paths.test(pathname) ? mixed.from : request.headers['sec-fetch-dest'] === 'empty' ? asked : dist;
-            return staticWebApp(from, violations)(request);
+            const reply = await staticWebApp(from, violations)(request);
+            // Playwright's WebKit, unlike Safari, sometimes never finishes opening or leaving a page sent with this header.
+            if (browserName === 'webkit' && request.headers['sec-fetch-dest'] === 'document') delete reply.headers?.['Cross-Origin-Opener-Policy'];
+            return reply;
           },
           [environment.apiHost]: contentApi(api, customToken, registered),
           'identitytoolkit.googleapis.com': auth.identityToolkit,
