@@ -9,9 +9,9 @@ import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
 import { AskAiPanel, RewriteUndo, useAskAi } from './AskAiPanel';
-import { ChangedElsewhere } from './ChangedElsewhere';
 import { changedFields, draftChanged, type NoteDraft } from './draft';
 import { textLeft, type FormWriting } from './formWriting';
+import { LeftUnsaved } from './LeftUnsaved';
 import { LinkPicker, useTypedLink } from './LinkPicker';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
@@ -60,6 +60,9 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
       if (dictation.listening) dictation.stop();
     },
   });
+
+  const cameBack = draftChanged({ ...initial, title: opened.title, content: opened.content }, initial);
+  const changedElsewhere = changedFields(draft, initial).some((field) => opened.clashes.includes(field));
 
   const edited = useRef(false);
   const closing = useRef(false);
@@ -114,7 +117,7 @@ export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Prop
         keyboardDismissMode="on-drag"
         onScrollBeginDrag={() => editor.current?.blur()}
       >
-        {changedFields(draft, initial).some((field) => opened.clashes.includes(field)) && <ChangedElsewhere />}
+        {(changedElsewhere || (cameBack && changed)) && <LeftUnsaved changedElsewhere={changedElsewhere} />}
         {saveFailed && (
           <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
             Memory Lab couldn’t save this note. Try again.

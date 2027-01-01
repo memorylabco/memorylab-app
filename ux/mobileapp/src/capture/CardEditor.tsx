@@ -6,7 +6,6 @@ import { TrashIcon } from '@/components/icons';
 import { barText, useLargeText } from '@/components/largeText';
 import { largestScale, Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
-import { ChangedElsewhere } from './ChangedElsewhere';
 import {
   appendWords,
   canAddCloze,
@@ -20,6 +19,7 @@ import {
   type Cloze,
   type Flashcard,
 } from './draft';
+import { LeftUnsaved } from './LeftUnsaved';
 import { DictateButton, DictationBar, PillButton } from './parts';
 import type { Dictation } from './useDictation';
 
@@ -33,6 +33,8 @@ type Props = {
   left?: CardWriting | null;
   /** The kinds it was left with changes to that another device has changed since. */
   clashes?: CardKind[];
+  /** Whether it holds changes it was left with, which aren't saved. */
+  unsaved?: boolean;
   dictation: Dictation;
   /** Where dictated words go while this editor is open. */
   onDictationTarget(target: ((text: string) => void) | null): void;
@@ -58,6 +60,7 @@ export function CardEditor(props: Props) {
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const { onDictationTarget } = props;
   const written = props[kind] !== undefined;
+  const changedElsewhere = props.clashes?.includes(kind) ?? false;
 
   useEffect(() => {
     onDictationTarget((text) => {
@@ -111,7 +114,7 @@ export function CardEditor(props: Props) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        {props.clashes?.includes(kind) && <ChangedElsewhere to="card" />}
+        {(changedElsewhere || props.unsaved) && <LeftUnsaved changedElsewhere={changedElsewhere} to="card" />}
         {props.saveFailed && (
           <Text accessibilityRole="alert" style={[styles.saveFailed, { color: colors.ink, backgroundColor: colors.accentTint }]}>
             Memory Lab couldn’t save this card. Try again.
