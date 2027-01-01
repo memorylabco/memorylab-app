@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react-native';
 import { Dimensions, Platform, StyleSheet } from 'react-native';
 
+import { androidGrown } from '../test/fakes';
 import { Text } from './Text';
 
 // iOS's largest accessibility text size.
@@ -38,17 +39,21 @@ describe('the height of a line', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  // From Android 14, a 26-point title at twice the size grows to about 37, and its 34-point line only to about 41.
-  test('is left to the letters on Android 14 and later with larger text, so their tails are drawn', async () => {
-    setPhone('android', 36, 1.3);
-    await render(
-      <Text style={{ fontSize: 26, lineHeight: 34 }}>
-        Title <Text style={{ lineHeight: 34 }}>within</Text>
-      </Text>,
-    );
+  test.each([1.3, 2])('grows as much as the letters on Android 14 and later at %s times the size, so their tails are drawn', async (fontScale) => {
+    setPhone('android', 36, fontScale);
+    await render(<Text style={{ fontSize: 26, lineHeight: 34 }}>Title</Text>);
 
-    expect(lineHeightOf(/^Title/)).toBeUndefined();
-    expect(lineHeightOf('within')).toBeUndefined();
+    expect(androidGrown(34) / androidGrown(26)).toBeLessThan(34 / 26);
+    expect(androidGrown(lineHeightOf('Title')!) / androidGrown(26)).toBeCloseTo(34 / 26);
+  });
+
+  test('still fits its letters where they stop growing', async () => {
+    setPhone('android', 36, 2);
+    await render(<Text style={{ fontSize: 40, lineHeight: 46 }}>Title</Text>);
+    const { maxFontSizeMultiplier } = screen.getByText('Title').props;
+
+    const lineHeight = lineHeightOf('Title')!;
+    expect(Math.min(androidGrown(lineHeight), lineHeight * maxFontSizeMultiplier)).toBeCloseTo((46 / 40) * 48);
   });
 
   test.each([
@@ -59,6 +64,6 @@ describe('the height of a line', () => {
     setPhone(os, version, fontScale);
     await render(<Text style={{ fontSize: 26, lineHeight: 34 }}>Title</Text>);
 
-    expect(lineHeightOf('Title')).toBe(34);
+    expect(lineHeightOf('Title')).toBeCloseTo(34);
   });
 });

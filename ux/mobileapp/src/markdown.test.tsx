@@ -3,7 +3,7 @@ import { Dimensions, Platform, StyleSheet } from 'react-native';
 import { content } from '@memorylab/storage/schema';
 
 import { openAppDatabase } from './storage/appDatabase';
-import { user } from './test/fakes';
+import { androidGrown, user } from './test/fakes';
 import { cleanup, fireEvent, renderRouter, screen, within } from './test/router';
 import { signedIn } from './test/signedIn';
 
@@ -144,22 +144,25 @@ test('at iOS’s largest text size, a formula grows as much as the words around 
   expect(formulaWidth() / width).toBeCloseTo(grown);
 });
 
-// Android 14 and later grow a tall line by less than the letters in it, and by nothing at worst.
-test('on Android with larger text, a line keeps the room its formula needs, and its marker is as tall', async () => {
+test.each([1.3, 2])('on Android at %s times the size, a formula grows as much as the words around it, and its line as much as it needs', async (fontScale) => {
   jest.replaceProperty(Platform, 'OS', 'android');
   jest.spyOn(Platform, 'Version', 'get').mockReturnValue(36 as never);
-  const lineHeight = (text: string | RegExp) => StyleSheet.flatten(screen.getByText(text).props.style).lineHeight;
+  const formulaWidth = () => StyleSheet.flatten(screen.getByRole('img', { name: '\\frac{1}{2}' }).props.style).width;
+  const words = () => StyleSheet.flatten(screen.getByText(/^Half is/).props.style);
   setTextSize(1);
   await showNote('- Half is $\\frac{1}{2}$ here.');
-  const atDefault = lineHeight(/^Half is/)!;
+  const width = formulaWidth();
+  const { fontSize, lineHeight } = words();
   await cleanup();
 
-  setTextSize(2);
+  setTextSize(fontScale);
   await renderRouter('./src/app', { initialUrl: '/revision?note=n1' });
   await reveal();
 
-  expect(lineHeight(/^Half is/)).toBeGreaterThanOrEqual(2 * atDefault);
-  expect(lineHeight('•')).toBe(lineHeight(/^Half is/));
+  const grown = androidGrown(fontSize) / fontSize;
+  expect(formulaWidth() / width).toBeCloseTo(grown);
+  expect(androidGrown(words().lineHeight)).toBeCloseTo(lineHeight * grown);
+  expect(StyleSheet.flatten(screen.getByText('•').props.style).lineHeight).toBe(words().lineHeight);
 });
 
 test.each([
