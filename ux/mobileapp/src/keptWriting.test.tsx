@@ -528,6 +528,21 @@ describe('changes that come back unsaved', () => {
 
     expect(said()).toBeVisible();
   });
+
+  test('are not said to be over new words from a revision card, when only a move to another deck was left', async () => {
+    seedNote({ reviewData, flashcard: undefined });
+    await openNote();
+    await press('Deck: Cell Biology');
+    await press('Genetics');
+    await killApp(db);
+    await open('/revision?note=n-mito&card=recall');
+    await press('Edit note');
+    await editorPage();
+
+    await type('Title', 'Mitochondria, the powerhouse');
+
+    expect(said()).toBeNull();
+  });
 });
 
 describe('an edit made during a revision session, once the app is closed half-way', () => {
