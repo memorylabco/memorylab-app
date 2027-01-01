@@ -1,5 +1,6 @@
 import { stripNoteLinks, type ContentDocument } from '@memorylab/core';
 
+import { lengthWarning } from '../answerLimit';
 import type { AgentContext } from '../context';
 import { ownDocument } from '../context';
 import { pageContentText, pagePlainText, searchRank, searchTerms, searchText } from '@memorylab/core';
@@ -209,7 +210,8 @@ export function readTools(context: AgentContext) {
     async ({ noteId }) => {
       const doc = await ownDocument(context, noteId, 'note');
       if (!doc) return `Note not found: id="${noteId}"`;
-      return JSON.stringify({ id: doc.id, title: doc.title, deckId: doc.topicId, content: doc.content });
+      const warning = lengthWarning(doc.content);
+      return JSON.stringify({ id: doc.id, title: doc.title, deckId: doc.topicId, content: doc.content, ...(warning ? { note: warning } : {}) });
     },
   );
 

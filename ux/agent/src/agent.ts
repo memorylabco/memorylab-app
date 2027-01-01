@@ -3,6 +3,7 @@ import type { RunnableConfig } from '@langchain/core/runnables';
 import { Command, END, GraphInterrupt, START, StateGraph, type Interrupt } from '@langchain/langgraph';
 
 import type { AiMessage } from './ai';
+import { CUT_SHORT, isCutShort } from './answerLimit';
 import type { AppliedBatch, AppliedTurn } from './changes';
 import { StorageCheckpointSaver } from './checkpointSaver';
 import { answersGiven, ask, outsideAnyRun } from './interrupts';
@@ -227,7 +228,9 @@ export function createStudyAgent(
     if (!toolCalls?.length) {
       // Kept, an empty reply would end the thread's turn. A turn's drafts show with its reply, even an empty one.
       if (!content.trim() && !drafted) throw new Error(NO_REPLY);
-      return { messages: [new AIMessage({ content })] };
+      if (!isCutShort(content)) return { messages: [new AIMessage({ content })] };
+      emitToken(CUT_SHORT);
+      return { messages: [new AIMessage({ content: content + CUT_SHORT })] };
     }
     return {
       messages: [
