@@ -142,6 +142,119 @@ describe('typing [[ in a note', () => {
   });
 });
 
+describe('starting a link from the toolbar with text selected', () => {
+  const place = (editor: Editor, text: string, end = false) => {
+    let at = -1;
+    editor.state.doc.descendants((node, pos) => {
+      const found = node.isText ? node.text!.indexOf(text) : -1;
+      if (at < 0 && found >= 0) at = pos + found + (end ? text.length : 0);
+    });
+    if (at < 0) throw new Error(`No ${text} in the note`);
+    return at;
+  };
+
+  /** What starting a link adds, having checked that it is `[[` alone and everything else is as it was. */
+  function started(editor: Editor) {
+    const before = editor.state.doc;
+    startNoteLink(editor);
+    const open = linkQuery(editor.state);
+    if (!open) return null;
+    expect(editor.state.tr.delete(open.from, open.from + 2).doc.toJSON()).toEqual(before.toJSON());
+    return { query: open.query, before: editor.state.doc.textBetween(0, open.from, '\n'), after: editor.state.doc.textBetween(open.to, editor.state.doc.content.size, '\n') };
+  }
+
+  it('searches for text in one paragraph, and keeps the formatting in it', () => {
+    const editor = opened('the **Krebs** *cycle* turns');
+    editor.commands.setTextSelection({ from: place(editor, 'Krebs'), to: place(editor, 'cycle', true) });
+
+    expect(started(editor)).toEqual({ query: 'Krebs cycle', before: 'the ', after: ' turns' });
+  });
+
+  it('leaves bold text whole around what it types in it', () => {
+    const editor = opened('**the Krebs cycle**');
+    editor.commands.setTextSelection({ from: place(editor, 'Krebs'), to: place(editor, 'Krebs', true) });
+
+    startNoteLink(editor);
+
+    expect(editor.view.dom.querySelectorAll('strong')).toHaveLength(1);
+    expect(editor.view.dom.querySelector('strong')).toHaveTextContent('the [[Krebs cycle');
+  });
+
+  it.each([
+    ['two paragraphs', 'First **bold** part.\n\nSecond part.', 'First', 'Second', 'First bold part.\nSecond', ' part.'],
+    ['a link to a note', 'See [[atp|ATP yield]] for more.', 'See', 'for', 'See [[ATP yield]] for', ' more.'],
+    ['part of a link to a note', 'See [[atp|ATP yield]] for more.', 'See', 'ATP', 'See [[ATP yield]]', ' for more.'],
+    ['part of a link to a web page', 'See [ATP yield](https://a.org) for more.', 'See', 'ATP', 'See ATP yield', ' for more.'],
+    ['a ]', 'See [ATP] for more.', 'See', 'ATP]', 'See [ATP]', ' for more.'],
+    ['brackets already round it', 'See [ATP] for more.', 'ATP', 'ATP', 'See [ATP', '] for more.'],
+    ['a list', '- one\n- two\n- three', 'one', 'two', 'one\ntwo', '\nthree\n'],
+  ])('puts the link after %s, with nothing to search for', (_, markdown, first, last, before, after) => {
+    const editor = opened(markdown);
+    editor.commands.setTextSelection({ from: place(editor, first), to: place(editor, last, true) });
+
+    expect(started(editor)).toEqual({ query: '', before, after });
+  });
+
+  it('searches for a paragraph selected with a triple click, which reaches the start of the next', () => {
+    const editor = opened('Krebs cycle\n\nNext');
+    editor.commands.setTextSelection({ from: place(editor, 'Krebs'), to: place(editor, 'Next') });
+
+    expect(started(editor)).toEqual({ query: 'Krebs cycle', before: '', after: '\nNext' });
+  });
+
+  it('puts the link after the whole note when all of it is selected', () => {
+    const editor = opened('First.\n\nSecond.');
+    editor.commands.selectAll();
+
+    expect(started(editor)).toEqual({ query: '', before: 'First.\nSecond.', after: '' });
+  });
+
+  it('puts the link after the last of the cells selected in a table', async () => {
+    const editor = opened('| A | B |\n| --- | --- |\n| one | two |');
+    const { CellSelection } = await import('@tiptap/pm/tables');
+    const cells: number[] = [];
+    editor.state.doc.descendants((node, pos) => void (/^table(Header|Cell)$/.test(node.type.name) && cells.push(pos)));
+    editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cells[3]!, cells[0]!)));
+
+    expect(started(editor)).toMatchObject({ query: '', before: 'A\nB\none\ntwo' });
+  });
+
+  it('puts a space first where the text selected ends in a bracket', () => {
+    const editor = opened('See [[atp|ATP yield]] in [');
+    editor.commands.selectAll();
+
+    startNoteLink(editor);
+
+    expect(query(editor)).toBe('');
+    expect(editor.state.doc.textContent).toBe('See [[ATP yield]] in [ [[');
+  });
+
+  it('changes nothing in code, which holds no links', () => {
+    const editor = opened('```\nlet a = 1;\n```');
+    editor.commands.setTextSelection({ from: place(editor, 'let'), to: place(editor, 'let', true) });
+    const before = editor.getJSON();
+
+    startNoteLink(editor);
+
+    expect(editor.getJSON()).toEqual(before);
+  });
+
+  it('puts the link chosen after the selection, and is taken back by one undo', () => {
+    const editor = opened('First **bold** part.\n\nSecond part.');
+    editor.commands.selectAll();
+    const before = editor.getMarkdown();
+
+    startNoteLink(editor);
+    editor.commands.undo();
+    expect(editor.getMarkdown()).toBe(before);
+
+    editor.commands.selectAll();
+    startNoteLink(editor);
+    pick(editor, { id: 'n2', title: 'Krebs cycle' });
+    expect(editor.getMarkdown()).toBe(`${before}[[n2|Krebs cycle]]`);
+  });
+});
+
 describe('a note linked from the picker', () => {
   it('saves as v1 writes a [[ link', () => {
     const editor = opened();
