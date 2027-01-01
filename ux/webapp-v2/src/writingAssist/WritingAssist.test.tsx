@@ -324,7 +324,7 @@ describe('a selection that is part of a sentence', () => {
 
     await ask(app, 'Expand', line('rely'));
 
-    expect(app.ai.sent[0]!.request).toBe('Expand on this with a few more words.');
+    expect(app.ai.sent[0]!.request).toBe('Expand on this by adding a few words that describe it, six at most.');
   });
 
   it('keeps the spaces selected around it', async () => {

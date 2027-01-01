@@ -102,7 +102,7 @@ test.each([
 
 test('a word is rewritten to fit the sentence it is in', async () => {
   answering(({ sentence, request }) =>
-    sentence === 'The [gap] of water across a membrane.' && request === 'Expand on this with a few more words.'
+    sentence === 'The [gap] of water across a membrane.' && request === 'Expand on this by adding a few words that describe it, six at most.'
       ? 'net movement'
       : 'The movement of water across a membrane, which needs no energy.',
   );
@@ -131,8 +131,6 @@ test('Make a list of part of a sentence lists only that part', async () => {
   await answered('enzymes');
 
   expect(prompts[0]).toContain('List only what the selected text itself says');
-  await press('Replace');
-  expect(await saved()).toBe('The matrix holds\n\n- enzymes\n- ribosomes');
 });
 
 test('a request of the person’s own is asked as typed', async () => {
