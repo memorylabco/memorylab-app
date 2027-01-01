@@ -226,7 +226,7 @@ test.describe('no lasting storage', () => {
     await browser.close();
   });
 
-  test('the banner stays clear of the sidebar, in a wide window, a narrow one and a phone-sized one, with its text inside it', async ({ baseURL, browserName, playwright }) => {
+  test('the banner stays clear of the sidebar, in a wide window, a narrow one and a phone-sized one, with its text inside it, and of Study AI', async ({ baseURL, browserName, playwright }) => {
     test.skip(browserName === 'chromium', "Chromium's incognito keeps the origin private file system in memory, and says nothing");
     const browser =
       browserName === 'firefox'
@@ -249,6 +249,12 @@ test.describe('no lasting storage', () => {
       );
       expect(textRight, `${width}px`).toBeLessThanOrEqual(box.x + box.width);
     }
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: 'Open Study AI' }).click();
+    const panel = (await page.getByRole('complementary', { name: 'Study AI' }).boundingBox())!;
+    const box = (await banner.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(panel.x);
     await browser.close();
   });
 
