@@ -1,5 +1,6 @@
 # build output
 dist/
+dist-guest-accounts/
 # generated types
 .astro/
 
