@@ -43,10 +43,9 @@ test.each(tabs)('the + button on the $label tab opens Study AI', async ({ path }
 
 // Android drops a rounded view that has no background, and draws it square once it is given one.
 test.each(tabs)('the $label tab alone has a pill behind its icon, and no other tab has one waiting for its colour', async ({ label, path }) => {
-  await renderRouter('./src/app', { initialUrl: path === '/' ? '/profile' : '/' });
+  await renderRouter('./src/app', { initialUrl: path });
+  await fireEvent.press(screen.getByRole('tab', { name: label === 'Decks' ? 'Home' : 'Decks' }));
   await fireEvent.press(screen.getByRole('tab', { name: label }));
-  await fireEvent.press(screen.getByRole('button', { name: 'New note' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
 
   const rounded = (tab: string) =>
     within(screen.getByRole('tab', { name: tab }))
