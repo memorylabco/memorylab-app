@@ -45,6 +45,11 @@
     "saved": "\\`\\`\\`\n\nx\n\n$$\n\np\n\n\\+ q\n\n$$\n\n\\`\\`\\`"
   },
   {
+    "name": "a formula right below a block of code with a blank line in it",
+    "text": "```\nx\n\ny\n```\n$$\np\n+ q\n$$",
+    "saved": "\\`\\`\\`\n\nx\n\ny\n\n\\`\\`\\`\n\n$$\np\n+ q\n$$"
+  },
+  {
     "name": "dollar signs with a blank line between them",
     "text": "$$\np\n\n+ q\n$$",
     "saved": "$$\n\np\n\n\\+ q\n\n$$"
