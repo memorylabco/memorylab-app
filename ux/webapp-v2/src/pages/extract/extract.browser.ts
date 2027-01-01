@@ -65,7 +65,7 @@ test('extracts notes from text selected in a page, and saves both from the page,
     title: 'Week 3 — Energy',
     content: page,
   });
-  await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology', customization: { color: '#7FA7D9' } });
+  await tab.write('createDocument', { id: 'cells', userId: 'alice', contentType: 'deck', title: 'Cell Biology' });
   const paragraph = tab.page.getByRole('textbox', { name: 'Page', exact: true }).getByText(/^Mitchell proposed/);
   await expect(paragraph).toBeVisible();
 
