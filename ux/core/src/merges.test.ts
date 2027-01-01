@@ -135,3 +135,12 @@ test('each merge into a note is recorded with what it merged, after the ones bef
     { id: 'newer', title: repeat.title, content: repeat.content, tags: repeat.tags, cloze: repeat.cloze },
   ]);
 });
+
+test('a link in a table that either note has to the other becomes its text too', () => {
+  const merged = mergedNote(
+    { ...kept, content: '| See |\n| --- |\n| [[newer\\|Spacing]] and [[other\\|Other]] |' },
+    { ...repeat, content: '| See |\n| --- |\n| [[older\\|Repetition]] |' },
+  );
+
+  expect(merged.content).toBe('| See |\n| --- |\n| Spacing and [[other\\|Other]] |\n\nSpacing effect\n\n| See |\n| --- |\n| Repetition |');
+});
