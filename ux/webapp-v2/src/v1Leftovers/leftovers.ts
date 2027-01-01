@@ -49,8 +49,7 @@ function keeping(db: Database, userId: string, leftovers: ContentDocument[], not
 }
 
 function notHeld(db: Database, userId: string, leftovers: ContentDocument[]) {
-  const choices = choicesOf(db, userId);
-  return leftovers.filter((doc) => isOffered(doc) && choices.get(doc.id) !== doc.updatedAt && laterThanHeld(db, userId, doc));
+  return leftovers.filter((doc) => isOffered(doc) && !isChosen(db, doc) && laterThanHeld(db, userId, doc));
 }
 
 const titled = (title: unknown, untitled: string) => (typeof title === 'string' && title.trim() ? title : untitled);
@@ -69,18 +68,15 @@ export function v1Offer(db: Database, userId: string, leftovers: ContentDocument
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }
 
-// Each person chooses for themselves, about each note as it was then, as a tab with v1 open can write it again.
+// Kept by who wrote each note in v1, so a guest's is chosen about once whoever signs in, and as the note was then, as a tab
+// with v1 open can write it again.
 export function createV1LeftoversTables(db: Database) {
   db.run(sql`create table if not exists v1_leftovers_choices
-    (user_id text not null, note_id text not null, updated_at integer not null, primary key (user_id, note_id))`);
+    (owner_id text not null, note_id text not null, updated_at integer not null, primary key (owner_id, note_id))`);
 }
 
-const choicesOf = (db: Database, userId: string) =>
-  new Map(
-    db
-      .all<{ id: string; updatedAt: number }>(sql`select note_id as id, updated_at as updatedAt from v1_leftovers_choices where user_id = ${userId}`)
-      .map(({ id, updatedAt }) => [id, updatedAt]),
-  );
+const isChosen = (db: Database, { userId, id, updatedAt }: ContentDocument) =>
+  db.get(sql`select 1 from v1_leftovers_choices where owner_id = ${userId} and note_id = ${id} and updated_at = ${updatedAt}`) !== undefined;
 
 /**
  * Saves the chosen notes and pages v1 left to the account, with their decks and topics, for the next sync to send, and records the choice
@@ -90,7 +86,7 @@ export function chooseV1Leftovers(db: Database, userId: string, leftovers: Conte
   const chosen = new Set(ids);
   for (const note of notHeld(db, userId, leftovers)) {
     if (chosen.has(note.id)) for (const doc of keeping(db, userId, leftovers, note)) replaceDocument(db, userId, doc);
-    db.run(sql`insert into v1_leftovers_choices (user_id, note_id, updated_at) values (${userId}, ${note.id}, ${note.updatedAt})
-      on conflict (user_id, note_id) do update set updated_at = excluded.updated_at`);
+    db.run(sql`insert into v1_leftovers_choices (owner_id, note_id, updated_at) values (${note.userId}, ${note.id}, ${note.updatedAt})
+      on conflict (owner_id, note_id) do update set updated_at = excluded.updated_at`);
   }
 }
