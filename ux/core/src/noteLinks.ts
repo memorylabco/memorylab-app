@@ -1,3 +1,5 @@
+import { linesInTables } from './formulas';
+
 /** A note as a link names it. */
 export interface NoteRef {
   id: string;
@@ -32,3 +34,22 @@ export function linkedNotes(content: string): NoteRef[] {
 /** The markdown with each link to a note replaced by what `replace` gives for it, told how the link is written. */
 export const replaceNoteLinks = (content: string, replace: (link: NoteRef, written: string) => string): string =>
   content.replace(NOTE_LINK, (written, id: string, title: string) => replace({ id, title }, written));
+
+/**
+ * The markdown with each link that only names a title, `[[title]]`, going to the note now written under it. In a table
+ * the link's bar is escaped, as it would end the cell.
+ */
+export function pointLinks(content: string, title: string, id: string): string {
+  const [first = '', ...rest] = content.split(`[[${title}]]`);
+  if (rest.length === 0) return content;
+  const inTables = linesInTables(content);
+  let line = 0;
+  let pointed = first;
+  let before = first;
+  for (const after of rest) {
+    line += before.split('\n').length - 1;
+    pointed += `[[${id}${inTables[line] ? '\\|' : '|'}${title}]]${after}`;
+    before = title + after;
+  }
+  return pointed;
+}

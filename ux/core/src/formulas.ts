@@ -152,18 +152,32 @@ function barsIn(row: string): number[] {
   return bars;
 }
 
+const ONE_COLUMN = /^[\s>]*(?:\|[ \t]*:?-+:?[ \t]*\|?|:?-+:?[ \t]*\|)[ \t]*$/;
+const OTHER_BLOCK_START = /^[\s>]*(?:#{1,6}(?:\s|$)|[-+*]\s|\d{1,9}[.)]\s)/;
+const quotesAround = (line: string) => /^[\s>]*/.exec(line)![0].replace(/\s/g, '').length;
+
+/** Which of the markdown's lines are in a table, where a bar ends a cell. Those of code aren't. */
+export function linesInTables(markdown: string): boolean[] {
+  const lines = withCodeBlank(markdown).split('\n');
+  let header = -1;
+  return lines.map((line, at) => {
+    const next = lines[at + 1] ?? '';
+    const ends = !line.replace(/^[\s>]+/, '') || (at > header + 1 && (OTHER_BLOCK_START.test(line) || quotesAround(line) !== quotesAround(lines[header] ?? '')));
+    if (header >= 0 && ends) header = -1;
+    if (header < 0 && line.trim() && ((line.includes('|') && next.includes('|') && DELIMITER_ROW.test(next)) || ONE_COLUMN.test(next))) header = at;
+    return header >= 0;
+  });
+}
+
 /** Escapes the bars in the formulas of a table's rows, where a bar otherwise ends the cell. */
 export function withBarsInFormulas(markdown: string): string {
   if (!markdown.includes('|')) return markdown;
   const lines = withCodeBlank(markdown).split('\n');
   const bars: number[] = [];
+  const inTables = linesInTables(markdown);
   let start = 0;
-  let inTable = false;
   lines.forEach((line, at) => {
-    const next = lines[at + 1];
-    if (!line.replace(/^[\s>]+/, '')) inTable = false;
-    else if (line.includes('|') && next?.includes('|') && DELIMITER_ROW.test(next)) inTable = true;
-    if (inTable) bars.push(...barsIn(line).map((bar) => start + bar));
+    if (inTables[at]) bars.push(...barsIn(line).map((bar) => start + bar));
     start += line.length + 1;
   });
   return bars.reduceRight((text, bar) => `${text.slice(0, bar)}\\${text.slice(bar)}`, markdown);

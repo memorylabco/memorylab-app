@@ -1,4 +1,4 @@
-import type { GraphContent } from '@memorylab/core';
+import { pointLinks, type GraphContent } from '@memorylab/core';
 
 import { connections } from './connections';
 import { allNotes, archivedDecks, archivedNotes, createNote, decks, updateDocument } from './content';
@@ -30,10 +30,9 @@ export function graphContent(db: Database, userId: string): GraphContent {
 /** Writes the note a `[[title]]` link names, and points every note's `[[title]]` at it, archived notes too. */
 export function writeLinkedNote(db: Database, userId: string, id: string, title: string): void {
   createNote(db, userId, id, { title, content: '', tags: [], topicId: null });
-  const pending = `[[${title}]]`;
   for (const note of [...allNotes(db, userId), ...archivedNotes(db, userId)]) {
-    if (typeof note.content === 'string' && note.content.includes(pending)) {
-      updateDocument(db, userId, note.id, { content: note.content.split(pending).join(`[[${id}|${title}]]`) });
-    }
+    if (typeof note.content !== 'string') continue;
+    const pointed = pointLinks(note.content, title, id);
+    if (pointed !== note.content) updateDocument(db, userId, note.id, { content: pointed });
   }
 }
