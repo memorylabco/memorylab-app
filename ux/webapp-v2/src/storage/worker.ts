@@ -1,7 +1,9 @@
-import { changedByLaterRelease, clearRemoved, openDatabase, type Database } from '@memorylab/storage';
+import { changedByLaterRelease, clearRemoved, lacksChanges, openDatabase, type Database } from '@memorylab/storage';
 import type { SAHPoolUtil } from '@sqlite.org/sqlite-wasm';
 import { sql } from 'drizzle-orm';
 
+import { forgetPageBefore } from '../offline/kept';
+import { keepsForOffline } from '../offline/setting';
 import { createSyncTables, finishFirstSync } from '../sync/syncStatus';
 import { workerSync, type WorkerSync } from '../sync/workerSync';
 import { createV1LeftoversTables } from '../v1Leftovers/leftovers';
@@ -225,6 +227,14 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
     driver.$client.close();
     leaveToLaterRelease(held);
     return undefined;
+  }
+  if (keepsForOffline && lacksChanges(driver)) {
+    await forgetPageBefore(self.location.pathname).catch(() => undefined);
+    if (held.lost) {
+      driver.$client.close();
+      letGo();
+      return undefined;
+    }
   }
   const opened = openDatabase(driver) as WasmDriver;
   openAppliedWrites(opened);

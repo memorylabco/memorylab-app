@@ -8,7 +8,7 @@ export * from './exercises';
 export { fileLeftNote, type Decided } from './fileLeftNote';
 export * from './graph';
 export * from './merges';
-export { changedByLaterRelease, openDatabase, type Database } from './database';
+export { changedByLaterRelease, lacksChanges, openDatabase, type Database } from './database';
 export * from './onboarding';
 export * from './relatedNotes';
 export * from './search';

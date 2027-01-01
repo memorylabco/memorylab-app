@@ -14,6 +14,7 @@ import { contentApiUrl } from './auth/config';
 import { browserAuthServices } from './auth/firebase';
 import { ToastProvider } from './components/Toast';
 import { RestoreDrafts } from './notes/drafts';
+import { KeepForOffline } from './offline/KeepForOffline';
 import { routes } from './routes';
 import { startStorage } from './storage/storage';
 import { StorageProvider } from './storage/StorageProvider';
@@ -33,6 +34,7 @@ createRoot(document.getElementById('root')!).render(
           <AuthProvider services={authServices}>
             <SyncAccount />
             <SignOutEverywhere />
+            <KeepForOffline />
             <RestoreDrafts />
             <RouterProvider router={router} />
           </AuthProvider>

@@ -30,36 +30,33 @@ expect() {
 }
 
 config='{"globalHeaders":{}}'
+worker='dist/sw.js=addEventListener("activate", () => registration.unregister())'
 staging_env='VITE_CONTENT_API_URL=https://sync.staging.memorylab.co/api'
 
-dir=$(app "dist/staticwebapp.config.json=$config" 'dist/assets/index.js=fetch("https://sync.memorylab.co/api")')
+dir=$(app "$worker" "dist/staticwebapp.config.json=$config" 'dist/assets/index.js=fetch("https://sync.memorylab.co/api")')
 expect 'a production build with its config' ok production "$dir"
 
-dir=$(app "staticwebapp.config.json=$config" 'dist/assets/index.js=fetch("https://sync.memorylab.co/api")')
-expect 'a production build from before the build wrote its config' ok production "$dir"
-if ! cmp -s "$dir/staticwebapp.config.json" "$dir/dist/staticwebapp.config.json"; then
-  echo "FAIL a production build from before the build wrote its config: dist has no copy of the source's config"
-  failures=$((failures + 1))
-fi
+dir=$(app "$worker" 'dist/assets/index.js=fetch("https://sync.memorylab.co/api")')
+expect 'a production build with no config' fail production "$dir"
 
-dir=$(app 'dist/assets/index.js=fetch("https://sync.memorylab.co/api")')
-expect 'a production build with no config anywhere' fail production "$dir"
+dir=$(app "dist/staticwebapp.config.json=$config" 'dist/assets/index.js=fetch("https://sync.memorylab.co/api")')
+expect 'a production build with no /sw.js, which would leave an installed service worker as it is' fail production "$dir"
 
-dir=$(app ".env.staging=$staging_env" "dist/staticwebapp.config.json=$config" \
+dir=$(app ".env.staging=$staging_env" "$worker" "dist/staticwebapp.config.json=$config" \
   'dist/assets/index.js=fetch("https://sync.staging.memorylab.co/api")')
 expect "a staging build calling staging's content API" ok staging "$dir"
 
 dir=$(app "staticwebapp.config.json=$config" 'dist/assets/index.js=fetch("https://sync.memorylab.co/api")')
 expect 'a staging build of a commit from before staging existed' fail staging "$dir"
 
-dir=$(app "dist/staticwebapp.config.json=$config" 'dist/assets/index.js=fetch("https://sync.memorylab.co/api")')
+dir=$(app "$worker" "dist/staticwebapp.config.json=$config" 'dist/assets/index.js=fetch("https://sync.memorylab.co/api")')
 expect 'a staging build of a commit with no .env.staging' fail staging "$dir"
 
-dir=$(app ".env.staging=$staging_env" "dist/staticwebapp.config.json=$config" \
+dir=$(app ".env.staging=$staging_env" "$worker" "dist/staticwebapp.config.json=$config" \
   'dist/assets/index.js=fetch("https://sync.memorylab.co/api")')
 expect "a staging build that doesn't call staging's content API" fail staging "$dir"
 
-dir=$(app ".env.staging=$staging_env" "dist/staticwebapp.config.json=$config" \
+dir=$(app ".env.staging=$staging_env" "$worker" "dist/staticwebapp.config.json=$config" \
   'dist/assets/index.js=fetch("https://sync.staging.memorylab.co/api"); fetch("https://sync.memorylab.co/api")')
 expect "a staging build that still names production's content API" fail staging "$dir"
 

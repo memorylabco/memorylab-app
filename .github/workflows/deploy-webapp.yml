@@ -55,7 +55,7 @@ jobs:
         run: npm ci --workspace=ux/webapp-v2
 
       # The content API's address and Firebase's settings come from ux/webapp-v2/.env.<mode>. The build writes
-      # staticwebapp.config.json into dist, except at commits from before it did, which the next step handles.
+      # staticwebapp.config.json and sw.js into dist.
       - name: Build web app v2
         env:
           MODE: ${{ inputs.mode }}
