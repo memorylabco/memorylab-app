@@ -125,7 +125,7 @@ function withAddressesInFormulasUnlinked(block: ProseMirrorNode): ProseMirrorNod
   const formulas = formulasUnlinked(block);
   const nodes: ProseMirrorNode[] = [];
   block.forEach((node, at) => {
-    nodes.push(formulas.some(({ from, to }) => from <= at && at + node.nodeSize <= to) ? unlinked(node) : node);
+    nodes.push(formulas.some(({ from, to }) => from <= at && at < to) ? unlinked(node) : node);
   });
   return block.copy(Fragment.from(nodes));
 }
@@ -189,8 +189,9 @@ function withoutLinksInFormulas(transactions: readonly Transaction[], { doc, sch
   if (!link) return null;
   for (const made of linksMade(transactions, link)) {
     const $from = doc.resolve(made.from);
-    const start = $from.start();
-    if (formulasUnlinked($from.parent).some(({ from, to }) => start + from <= made.from && made.to <= start + to)) tr.removeMark(made.from, made.to, link);
+    const at = $from.parentOffset;
+    // What reads as an address can run on past the formula's end.
+    if (formulasUnlinked($from.parent).some(({ from, to }) => from <= at && at < to)) tr.removeMark(made.from, made.to, link);
   }
   return tr.docChanged ? tr.setMeta('preventAutolink', true) : null;
 }
