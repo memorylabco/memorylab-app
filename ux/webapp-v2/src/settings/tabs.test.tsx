@@ -83,8 +83,11 @@ describe('the tabs of Settings', () => {
 
     expect(tab('Revision')).toHaveFocus();
     expect(tab('Revision')).toHaveAttribute('aria-selected', 'true');
-    const limit = within(await panel('Revision')).getByRole('combobox', { name: 'Notes per session' });
+    const revision = await panel('Revision');
+    const limit = within(revision).getByRole('combobox', { name: 'Notes per session' });
     await waitFor(() => expect(limit).toBeEnabled());
+    await user.tab();
+    expect(revision).toHaveFocus();
     await user.tab();
     expect(limit).toHaveFocus();
   });
@@ -146,7 +149,7 @@ describe('the tabs of Settings', () => {
   });
 
   it.each(['revision', 'ai'])('say on %s when the settings can’t be read', async (name) => {
-    app.refuseReads('settings');
+    app.refuseReads('The disk is full');
     app.open(`/settings?tab=${name}`);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t read your settings.');
