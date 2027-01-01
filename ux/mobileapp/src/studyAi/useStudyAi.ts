@@ -18,14 +18,19 @@ import { followEnd, runEnd } from './runs';
 import type { StudyAiSession } from './session';
 
 /** A message on its way, or an answer to a question when it is null, and how far its reply has got. */
-export type Sending = { message: string | null; working: Working };
+export type Sending = { message: string | null; working: Working; canStop: boolean };
+
+/** What a stopped answer had written, which its thread doesn't hold, and how many messages it comes after. */
+export type Kept = { after: number; text: string };
 
 /** What Study AI stopped for: a question, or changes to approve. */
 export type Stop = Extract<InterruptPayload, { type: 'clarification' | 'operation-review' }>;
 export type Asked = Extract<Stop, { type: 'clarification' }>;
 
-/** Tells a question from every other, as two asked in one turn share the id of their stop. */
-export const questionKey = ({ id, call }: Asked) => `${id}/${call ?? ''}`;
+export type Review = Extract<Stop, { type: 'operation-review' }>;
+
+/** Tells a stop from every other, as two in one turn share an id. */
+export const stopKey = (stop: Stop) => `${stop.id}/${(stop.type === 'clarification' ? stop.call : stop.index) ?? ''}`;
 
 // A quiz from an older conversation asks its questions this way too, which the phone doesn't show.
 const stopIn = (stop: InterruptPayload | undefined): Stop | null => (stop && stop.type !== 'quiz-question' ? stop : null);
@@ -33,14 +38,14 @@ const stopIn = (stop: InterruptPayload | undefined): Stop | null => (stop && sto
 // What each turn of changes applied since the app opened replaced, so Undo works until it closes.
 const batches = new Map<string, { userId: string; changes: AppliedChange[]; undo: UndoState }>();
 
-/** A thread's messages, and what it waits on. An answer half-written to any question but that is forgotten. */
+/** A thread's messages, and what it waits on. What was written for any stop but that is forgotten. */
 async function readThread({ agent, forgetOldAnswers }: StudyAiSession, id: string) {
   const [messages, stop] = await Promise.all([
     agent.threadHistory(id),
     agent.pendingQuestion(id).then(
       (waiting) => {
         const stop = stopIn(waiting);
-        forgetOldAnswers(id, stop?.type === 'clarification' ? questionKey(stop) : undefined);
+        forgetOldAnswers(id, stop ? stopKey(stop) : undefined);
         return stop;
       },
       () => null,
@@ -95,6 +100,8 @@ export function useStudyAi({
   const [history, setHistory] = useState<Message[]>([]);
   const [opened, setOpened] = useState(!goOnIn);
   const [sending, setSending] = useState<Sending | null>(null);
+  const [kept, setKept] = useState<Kept[]>([]);
+  const stopped = useRef(false);
   const [stop, setStop] = useState<Stop | null>(null);
   const [, batchesChanged] = useReducer((count: number) => count + 1, 0);
   const [failed, setFailed] = useState(false);
@@ -201,7 +208,7 @@ export function useStudyAi({
   async function startQuiz(request: Parameters<typeof askedScope>[0], threadId: string) {
     const scope = askedScope(request, over);
     const material = scope && (await covered(userId!, scope));
-    if (!material || !open.current) return null;
+    if (!material || !open.current || stopped.current) return null;
     openQuiz(scope, threadId);
     return material.title;
   }
@@ -253,8 +260,15 @@ export function useStudyAi({
     shown.current++;
     setFailed(false);
     setStop(null);
-    setSending({ message, working: starting });
-    const { onToken, onStatus, onToolEnd } = followRun((working) => setSending({ message, working }));
+    stopped.current = false;
+    // Stopped any sooner, the message wouldn't be in its thread, or changes just approved might not be made.
+    let canStop = false;
+    setSending({ message, working: starting, canStop });
+    const { onToken, onStatus: follow, onToolEnd, now } = followRun((working) => setSending({ message, working, canStop }));
+    const onStatus = (status: string) => {
+      canStop ||= status === 'Thinking...';
+      follow(status);
+    };
     const onApplied: RunCallbacks['onApplied'] = ({ id, changes }) => {
       if (userId) batches.set(id, { userId, changes, undo: { status: 'ready' } });
     };
@@ -275,11 +289,13 @@ export function useStudyAi({
         ok = quizOpened;
       }
       // Closing Study AI cuts a run short without an error.
+      const cut = stopped.current;
       if (message !== null && !quizOpened && (!ok || !open.current) && writeAgain(message)) {
         const sentIn = current.current;
         if (sentIn && session && (await takeBack(session, sentIn, message)) && open.current) {
           goTo(null);
           setHistory([]);
+          setKept([]);
         }
       }
       const id = current.current;
@@ -288,6 +304,11 @@ export function useStudyAi({
       if (!open.current) return;
       // The thread holds at least the message sent, unless it couldn't be read.
       if (thread?.messages.length) setHistory(thread.messages);
+      const { text: written } = now();
+      // Stop can be pressed just as the thread takes the whole answer.
+      if (cut && thread && written.trim() && thread.messages.at(-1)?.role !== 'assistant') {
+        setKept((before) => [...before, { after: thread.messages.length, text: written }]);
+      }
       setStop(thread?.stop ?? null);
       if (!ok) {
         setFailed(true);
@@ -297,6 +318,13 @@ export function useStudyAi({
       setSending(null);
     })();
     if (threadId) followEnd(threadId, runEnded.current);
+  }
+
+  /** Stops the answer being written, keeping what it has so far on screen. */
+  function stopAnswer() {
+    if (!sending?.canStop) return;
+    stopped.current = true;
+    session?.agent.abort();
   }
 
   /**
@@ -310,6 +338,7 @@ export function useStudyAi({
     if (!open.current || opening !== shown.current) return false;
     goTo(id);
     setHistory(messages);
+    setKept([]);
     setStop(stop);
     setFailed(false);
     return true;
@@ -367,9 +396,11 @@ export function useStudyAi({
     threadId,
     history,
     sending,
+    kept,
     stop,
     failed,
     send: sendMessage,
+    stopAnswer,
     answer,
     decide,
     undoState,

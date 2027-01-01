@@ -4,12 +4,13 @@ import { boot } from '@10play/tentap-editor/src/web/runtime';
 import { noteContentExtensions, toNoteEditorContent } from './extensions/noteContent';
 import { OpenNoteLink } from './extensions/OpenNoteLink';
 import { noteBridges, openNoteLink } from '../src/editor/noteBridges';
+import { rewriteOnPage } from './rewriteOnPage';
 import { textCss } from '../src/editor/textCss';
 
 const withoutExtension = (bridge: BridgeExtension) =>
   new BridgeExtension({ ...bridge, forceName: bridge.name, tiptapExtension: undefined, tiptapExtensionDeps: undefined });
 
-const bridges = noteBridges.map(withoutExtension);
+const bridges = [...noteBridges.map(withoutExtension), rewriteOnPage];
 
 const openTappedLinks = OpenNoteLink.configure({ onOpen: (payload) => boot().post({ type: openNoteLink, payload }) });
 

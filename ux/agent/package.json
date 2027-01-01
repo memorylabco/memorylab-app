@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./ai": "./src/ai.ts",
     "./asyncLocalStorage": "./src/asyncLocalStorageShim.ts",
+    "./changeEdits": "./src/changeEdits.ts",
     "./changeLines": "./src/changeLines.ts",
     "./changeParts": "./src/changeParts.ts",
     "./changes": "./src/changes.ts",
@@ -19,6 +20,7 @@
     "./sources": "./src/sources.ts",
     "./steps": "./src/steps.ts",
     "./textEdits": "./src/textEdits.ts",
+    "./writingAssistant": "./src/writingAssistant.ts",
     "./test/extensionThread.json": "./src/test/extensionThread.json",
     "./test/fakeAiEndpoint": "./src/test/fakeAiEndpoint.ts",
     "./test/phoneThread.json": "./src/test/phoneThread.json"

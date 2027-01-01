@@ -1,4 +1,4 @@
-import { archiveNotes, decks, deleteNotes, moveNotes, tagNotes, tags, unarchiveNotes, type Database } from '@memorylab/storage';
+import { archiveNotes, deleteNotes, moveNotes, tagNotes, tags, unarchiveNotes } from '@memorylab/storage';
 import { useEffect, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { barText } from '@/components/largeText';
 import { Notices } from '@/components/Notices';
 import { Text } from '@/components/Text';
 import { TextField } from '@/components/TextField';
-import { plural } from '@/decks/library';
+import { deckChoices, plural, type DeckChoice } from '@/decks/library';
 import { Button, Swatch } from '@/decks/ui';
 import { useContent, useWrite, type Change } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
@@ -262,33 +262,27 @@ function PickTag({ count, onPick, onCancel }: PickProps<string>) {
   );
 }
 
-type DeckChoice = { id: string | null; title: string; color?: string };
+const noDeck = { id: null, title: ungrouped, color: undefined };
 
-const deckChoices = (db: Database, userId: string): DeckChoice[] => [
-  { id: null, title: ungrouped },
-  ...decks(db, userId)
-    .map((deck) => ({
-      id: deck.id,
-      title: (typeof deck.title === 'string' && deck.title) || 'Untitled deck',
-      color: typeof deck.customization?.color === 'string' ? deck.customization.color : undefined,
-    }))
-    .sort((a, b) => a.title.localeCompare(b.title)),
-];
+type PickDeckProps = (PickProps<DeckChoice> & { decksOnly: true }) | (PickProps<DeckChoice | typeof noDeck> & { decksOnly?: false });
 
-function PickDeck({ count, onPick, onCancel }: PickProps<DeckChoice>) {
+export function PickDeck({ count, decksOnly, onPick, onCancel }: PickDeckProps) {
   const colors = useColors();
-  const choices = useContent(deckChoices);
+  const decks = useContent(deckChoices);
+  const options = decksOnly
+    ? decks.map((deck) => ({ deck, pick: () => onPick(deck) }))
+    : [noDeck, ...decks].map((deck) => ({ deck, pick: () => onPick(deck) }));
   return (
     <Sheet title={`Move ${notes(count)}`} onCancel={onCancel}>
       <View style={[styles.options, { borderColor: colors.border }]}>
-        {choices.map((deck, index) => (
+        {options.map(({ deck, pick }, index) => (
           <Option
             key={deck.id ?? 'ungrouped'}
             label={deck.title}
             name={`Move to ${deck.title}`}
             icon={<Swatch color={deck.color} size={24} radius={8} />}
             first={index === 0}
-            onPress={() => onPick(deck)}
+            onPress={pick}
           />
         ))}
       </View>

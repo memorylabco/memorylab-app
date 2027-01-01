@@ -78,6 +78,8 @@ import {
   unarchiveNotes,
   updateDocument,
   writeLinkedNote,
+  acceptDeckSuggestion,
+  ungroupedNotes,
   type Database,
 } from '@memorylab/storage';
 
@@ -92,9 +94,8 @@ import { saveExtractedNotes } from '../pages/extract/extractStore';
 import { archivePage, deletePage, movePage, pageFamily, restorePages, savePageText, unarchivePage } from '../pages/pageStore';
 import { saveCardFields } from '../revision/cardFields';
 import { studyAiThreads } from '../studyAi/threads';
-import { acceptDeckSuggestion, ungroupedNotes } from '../suggestions/ungroupedNotes';
 import { syncStatus } from '../sync/syncStatus';
-import { chooseV1Leftovers, v1LeftoversChosen, v1Offer } from '../v1Leftovers/leftovers';
+import { chooseV1Leftovers, v1Offer } from '../v1Leftovers/leftovers';
 import { signedOutAccounts } from './accounts';
 
 /** The storage functions a screen can read by name. */
@@ -152,7 +153,6 @@ export const reads = {
   tags,
   topics,
   ungroupedNotes,
-  v1LeftoversChosen,
   studyAiTurn,
   v1Offer,
 };

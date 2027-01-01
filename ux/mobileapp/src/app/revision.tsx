@@ -288,6 +288,7 @@ function RevisionSession({ cards: sessionCards, settings, startedAt, single, giv
           <View style={[StyleSheet.absoluteFill, { bottom: aboveKeyboard.lift }]}>
             {asNote(editing.exercise) ? (
               <NoteTextEditor
+                noteId={editing.note.id}
                 place={editPlace}
                 initial={draftOf(editing.note)}
                 onSave={(fields) => saveEdit(editing.note.id, editPlace, fields)}

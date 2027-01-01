@@ -22,9 +22,10 @@ export const draftPlace = (threadId: string, draftId: string) =>
 
 const answerPlaces = 'study-ai-answer/';
 const answersIn = (threadId: string) => `${answerPlaces}${encodeURIComponent(threadId)}/`;
+/** Where an answer to a question Study AI waits on is kept, or edits to the changes it waits on. */
 export const answerPlace = (threadId: string, questionId: string) => `${answersIn(threadId)}${encodeURIComponent(questionId)}`;
 
-/** Forgets the answers half-written in a conversation, but for that to the question it waits on, if any. */
+/** Forgets the answers half-written in a conversation, but for that to the question or changes it waits on, if any. */
 export function forgetOldAnswers(db: Database, userId: string, threadId: string, questionId: string | undefined) {
   const start = answersIn(threadId);
   const kept = questionId === undefined ? '' : answerPlace(threadId, questionId);

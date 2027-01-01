@@ -1,3 +1,4 @@
+import { askQueue, textHash, type UngroupedNote } from '@memorylab/storage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -6,51 +7,8 @@ import { contentApiUrl } from '../auth/config';
 import { useOnline } from '../frame/frameData';
 import { deckChoices, type DeckChoice } from '../notes/details/choices';
 import { useQuery } from '../storage/StorageProvider';
-import { hashOf, readSuggestions, saveSuggestion } from './cache';
+import { readSuggestions, saveSuggestion } from './cache';
 import { suggestDeck } from './suggestDeck';
-import type { UngroupedNote } from './ungroupedNotes';
-
-// Each note is its own request, as the endpoint takes one note.
-const atOnce = 3;
-
-type Job = (signal: AbortSignal) => Promise<void>;
-
-/** Runs a few jobs at a time, each key once, until stopped. */
-function asker() {
-  const controller = new AbortController();
-  const asked = new Set<string>();
-  const queue: { key: string; job: Job }[] = [];
-  let running = 0;
-  const pump = () => {
-    while (running < atOnce && queue.length > 0 && !controller.signal.aborted) {
-      const { job } = queue.shift()!;
-      running += 1;
-      void job(controller.signal).finally(() => {
-        running -= 1;
-        pump();
-      });
-    }
-  };
-  return {
-    want(key: string, job: Job) {
-      if (asked.has(key)) return;
-      asked.add(key);
-      queue.push({ key, job });
-      pump();
-    },
-    forget(key: string) {
-      asked.delete(key);
-    },
-    /** Drops the jobs not started yet, which `want` can then add again. */
-    drop() {
-      for (const { key } of queue.splice(0)) asked.delete(key);
-    },
-    stop() {
-      controller.abort();
-      queue.length = 0;
-    },
-  };
-}
 
 export type DeckSuggestions = {
   /** The deck to offer for an ungrouped note, if the AI suggested one that is still there. */
@@ -72,9 +30,9 @@ export function useDeckSuggestions(userId: string, asking: boolean): DeckSuggest
   const { data: decks } = useQuery('decks', userId);
   const { data: topics } = useQuery('topics', userId);
   const [cache, setCache] = useState(() => readSuggestions(userId));
-  const queue = useRef<ReturnType<typeof asker>>(undefined);
+  const queue = useRef<ReturnType<typeof askQueue>>(undefined);
 
-  const hashes = useMemo(() => new Map(notes?.map((note) => [note.id, hashOf(note)])), [notes]);
+  const hashes = useMemo(() => new Map(notes?.map((note) => [note.id, textHash(note)])), [notes]);
   const choices = useMemo(
     () => (decks && topics ? deckChoices(decks, topics).filter((choice) => choice.id !== null) : []),
     [decks, topics],
@@ -83,7 +41,7 @@ export function useDeckSuggestions(userId: string, asking: boolean): DeckSuggest
   latest.current = { choices, hashes, user };
 
   useEffect(() => {
-    const started = asker();
+    const started = askQueue();
     queue.current = started;
     setCache(readSuggestions(userId));
     return () => started.stop();

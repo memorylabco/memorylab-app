@@ -1,4 +1,5 @@
 import type { InterruptPayload, Message, OperationAction, OperationDecision, OperationPlan } from '@memorylab/agent';
+import { chosenChanges, editableFields, proposedDraft, type ChangeDraft } from '@memorylab/agent/changeEdits';
 import { changeLines, changeText, type ChangeIcon } from '@memorylab/agent/changeLines';
 import { applyLabel, changesToReview, outcomeOf, type UndoState } from '@memorylab/agent/changeParts';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
@@ -56,37 +57,10 @@ function Change({ action }: { action: OperationAction }) {
   );
 }
 
-type Draft = { title: string; content: string };
-
-const proposed = ({ payload = {} }: OperationAction): Draft => ({
-  title: String(payload.title ?? payload.noteTitle ?? ''),
-  content: String(payload.content ?? ''),
-});
-
-const editable = ({ type, payload = {} }: OperationAction) => ({
-  title: type === 'create_note' || (type === 'update_note' && (payload.title !== undefined || payload.content !== undefined)),
-  content: type === 'create_note' || (type === 'update_note' && payload.content !== undefined),
-});
-
-/** The change with the user's edits, which leave a note's title alone unless the change or the user renames it. */
-function edited(action: OperationAction, draft: Draft | undefined): OperationAction {
-  if (!draft) return action;
-  if (action.type === 'create_note') return { ...action, label: draft.title, payload: { ...action.payload, ...draft } };
-  const renames = action.payload?.title !== undefined || draft.title !== proposed(action).title;
-  return {
-    ...action,
-    payload: {
-      ...action.payload,
-      ...(renames ? { title: draft.title } : {}),
-      ...(editable(action).content ? { content: draft.content } : {}),
-    },
-  };
-}
-
 // About as many lines as the text takes in the card, within reason.
 const rowsFor = (content: string) => Math.min(14, Math.max(4, content.split('\n').reduce((rows, line) => rows + 1 + Math.floor(line.length / 42), 0)));
 
-function Fields({ action, draft, disabled, onChange }: { action: OperationAction; draft: Draft; disabled: boolean; onChange: (draft: Draft) => void }) {
+function Fields({ action, draft, disabled, onChange }: { action: OperationAction; draft: ChangeDraft; disabled: boolean; onChange: (draft: ChangeDraft) => void }) {
   return (
     <span className="study-ai-change-edit">
       <input
@@ -96,11 +70,11 @@ function Fields({ action, draft, disabled, onChange }: { action: OperationAction
         disabled={disabled}
         onChange={(event) => onChange({ ...draft, title: event.target.value })}
       />
-      {editable(action).content && (
+      {editableFields(action).content && (
         <textarea
           aria-label="Text"
           className="study-ai-answer study-ai-change-content"
-          rows={rowsFor(proposed(action).content)}
+          rows={rowsFor(proposedDraft(action).content)}
           value={draft.content}
           disabled={disabled}
           onChange={(event) => onChange({ ...draft, content: event.target.value })}
@@ -116,7 +90,7 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
   const plans: OperationPlan[] = review.plans ? review.plans.slice(review.index) : [review.value];
   const [editing, setEditing] = useState(false);
   const [ticked, setTicked] = useState(() => plans.map(() => true));
-  const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+  const [drafts, setDrafts] = useState<Record<number, ChangeDraft>>({});
   const [sent, setSent] = useState(false);
   useUnsavedText(!sent && Object.keys(drafts).length > 0);
   const title = useId();
@@ -125,14 +99,11 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
   useLayoutEffect(() => {
     if (editing) list.current?.querySelector<HTMLElement>('.study-ai-answer')?.focus();
   }, [editing]);
-  const chosen = ticked.filter(Boolean).length;
+  const changes = chosenChanges(plans, (i) => ticked[i]!, drafts);
+  const count = changes.filter(({ chosen }) => chosen.length > 0).length;
   const off = disabled || sent;
 
-  const decide = (apply: boolean): OperationDecision[] =>
-    plans.map((plan, i) => {
-      if (!apply || !ticked[i]) return { approvedActions: [] };
-      return { approvedActions: plan.actions.map((action) => edited(action, drafts[i])) };
-    });
+  const decide = (apply: boolean): OperationDecision[] => changes.map(({ chosen }) => ({ approvedActions: apply ? chosen : [] }));
   const send = (apply: boolean) => {
     if (off) return;
     setSent(true);
@@ -151,7 +122,7 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
           {plans.map((plan, i) => {
             const action = plan.actions[0];
             if (!action) return null;
-            const fields = editing && ticked[i] && editable(action).title;
+            const fields = editing && ticked[i] && editableFields(action).title;
             return (
               <li key={i} className="study-ai-change study-ai-change-review" data-off={!ticked[i] || undefined}>
                 {editing ? (
@@ -166,11 +137,11 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
                 ) : (
                   <Icon icon={changeLines[action.type]?.(action).icon ?? 'edit'} />
                 )}
-                <Line action={edited(action, drafts[i])} withNotes={false} />
+                <Line action={changes[i]!.actions[0]!} withNotes={false} />
                 {fields ? (
                   <Fields
                     action={action}
-                    draft={drafts[i] ?? proposed(action)}
+                    draft={drafts[i] ?? proposedDraft(action)}
                     disabled={off}
                     onChange={(draft) => setDrafts((before) => ({ ...before, [i]: draft }))}
                   />
@@ -182,8 +153,8 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
           })}
         </ul>
         <div className="study-ai-changes-actions">
-          <Button variant="primary" disabled={off || chosen === 0} onClick={() => send(true)}>
-            {applyLabel(chosen)}
+          <Button variant="primary" disabled={off || count === 0} onClick={() => send(true)}>
+            {applyLabel(count)}
           </Button>
           {!editing && (
             <Button disabled={off} onClick={() => setEditing(true)}>

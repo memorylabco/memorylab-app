@@ -1,6 +1,6 @@
 import { editedAtOf, type ContentDocument } from '@memorylab/core';
 import { allNotes, notesDueToday, tags, type Database } from '@memorylab/storage';
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,6 +18,8 @@ import { cardKinds, cardsLabel, deckTitle, deckTitles, editedLabel, snippet, tex
 import { SelectionActions, type Said } from '@/notes/SelectionActions';
 import { useToday } from '@/revise/useToday';
 import { useContent } from '@/storage/useContent';
+import { DeckSuggestion } from '@/suggestions/DeckSuggestion';
+import { useDeckSuggestions, type DeckSuggestions } from '@/suggestions/useDeckSuggestions';
 import { fonts, useColors } from '@/theme';
 
 type Filter = 'all' | 'ungrouped' | 'due' | 'bare';
@@ -74,6 +76,13 @@ const sorts = [
 ];
 type Sort = (typeof sorts)[number];
 
+function ungroupedHint({ offline, hasDecks }: DeckSuggestions) {
+  if (offline) return 'You’re offline, so AI suggestions are paused. You can still move notes to a deck yourself.';
+  return hasDecks
+    ? 'Ungrouped notes still come up for revision. Dashed decks are AI suggestions: tap one to move the note there.'
+    : 'Ungrouped notes still come up for revision. Move them into a deck to keep things tidy.';
+}
+
 function SortMenu({ current, onPick }: { current: Sort; onPick(sort: Sort): void }) {
   const colors = useColors();
   return (
@@ -117,7 +126,10 @@ type Menu = 'sort' | 'tags';
 export default function AllNotesScreen() {
   const colors = useColors();
   const router = useRouter();
-  const [filter, setFilter] = useState<Filter>('all');
+  const params = useLocalSearchParams<{ filter?: string }>();
+  const opened = filters.find(({ value }) => value === params.filter)?.value;
+  const [filter, setFilter] = useState<Filter>(opened ?? 'all');
+  const suggestions = useDeckSuggestions(filter === 'ungrouped');
   const [tag, setTag] = useState<string>();
   const [sort, setSort] = useState(sorts[0]);
   const [open, setOpen] = useState<Menu>();
@@ -164,7 +176,7 @@ export default function AllNotesScreen() {
         </View>
       ) : (
         <View style={styles.nav}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to decks" onPress={() => goBack(router, '/decks')} style={styles.navButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel={opened ? 'Back' : 'Back to decks'} onPress={() => goBack(router, '/decks')} style={styles.navButton}>
             <BackIcon color={colors.ink} />
           </Pressable>
           <View style={styles.navEnd}>
@@ -179,15 +191,19 @@ export default function AllNotesScreen() {
         testID="all-notes"
         data={shown}
         keyExtractor={(row) => row.note.id}
-        renderItem={({ item, index }) => (
-          <NoteRow
-            note={rowData(item, now)}
-            place={placeOf(index, shown.length)}
-            snippetLines={1}
-            onLongPress={() => startSelecting(item.note.id)}
-            tick={picked ? { on: picked.has(item.note.id), onToggle: () => tick(item.note.id) } : undefined}
-          />
-        )}
+        renderItem={({ item, index }) => {
+          const deck = filter === 'ungrouped' && !picked ? suggestions.suggestionFor(item.note.id) : undefined;
+          return (
+            <NoteRow
+              note={rowData(item, now)}
+              place={placeOf(index, shown.length)}
+              snippetLines={1}
+              onLongPress={() => startSelecting(item.note.id)}
+              tick={picked ? { on: picked.has(item.note.id), onToggle: () => tick(item.note.id) } : undefined}
+              below={deck && <DeckSuggestion note={{ id: item.note.id, title: titleOf(item.note) }} deck={deck} onSaid={setSaid} />}
+            />
+          );
+        }}
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.titleRow}>
@@ -254,7 +270,7 @@ export default function AllNotesScreen() {
             {filter === 'ungrouped' && (
               <View style={[styles.hint, { backgroundColor: colors.accentTint }]}>
                 <Text style={[styles.hintText, { color: colors.onAccentTint }]}>
-                  Ungrouped notes still come up for revision. Move them into a deck to keep things tidy.
+                  {ungroupedHint(suggestions)}
                 </Text>
               </View>
             )}

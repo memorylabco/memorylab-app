@@ -8,8 +8,10 @@ import { NoteEditor, type NoteEditorHandle, type NoteFormat } from '@/editor/Not
 import { fonts, useColors } from '@/theme';
 import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
+import { AskAiPanel, RewriteUndo, useAskAi } from './AskAiPanel';
 import { ChangedElsewhere } from './ChangedElsewhere';
 import { changedFields, draftChanged, ontoNote, type NoteDraft, type NoteField } from './draft';
+import { LinkPicker, useTypedLink } from './LinkPicker';
 import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, PillButton } from './parts';
 import { TitleField } from './TitleField';
@@ -20,6 +22,7 @@ type Fields = { title: string; content: string };
 type TextWriting = { from: NoteDraft; draft: NoteDraft; clashes: NoteField[] };
 
 type Props = {
+  noteId: string;
   /** Where its writing is kept on the phone until it is saved or discarded. */
   place: string;
   initial: NoteDraft;
@@ -34,10 +37,12 @@ function answerWithin(ms: number, answer: Promise<string> | undefined): Promise<
 }
 
 /** Edits a note's title and text alone. */
-export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
+export function NoteTextEditor({ noteId, place, initial, onSave, onClose }: Props) {
   const colors = useColors();
   const editor = useRef<NoteEditorHandle>(null);
   const [formats, setFormats] = useState<NoteFormat[]>([]);
+  const link = useTypedLink(editor);
+  const askAi = useAskAi(editor);
   const left = useWritingLeft<TextWriting>(place);
   const [opened] = useState(() => {
     if (!left) return { draft: initial, clashes: [] };
@@ -104,6 +109,8 @@ export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
         <PillButton {...barText} label="Save" disabled={content.trim() === '' || dictation.listening || saving} onPress={save} />
       </View>
       <ScrollView
+        testID="note-form"
+        {...link.form}
         style={styles.scroll}
         contentContainerStyle={styles.body}
         alwaysBounceVertical={false}
@@ -118,12 +125,26 @@ export function NoteTextEditor({ place, initial, onSave, onClose }: Props) {
           </Text>
         )}
         <TitleField value={title} onChangeText={setTitle} onNext={() => editor.current?.focus()} />
-        <View style={styles.editor}>
-          <NoteEditor ref={editor} markdown={opened.draft.content} onChange={setContent} onEdit={() => (edited.current = true)} onFormats={setFormats} />
+        <View testID="note-text" onLayout={link.onEditorLayout} style={styles.editor}>
+          <NoteEditor
+            ref={editor}
+            markdown={opened.draft.content}
+            onChange={setContent}
+            onEdit={() => (edited.current = true)}
+            onFormats={setFormats}
+            onTypedLink={link.onTypedLink}
+            onRewriteState={askAi.onRewriteState}
+          />
         </View>
       </ScrollView>
       <DictationBar dictation={dictation} />
-      <NoteToolbar editor={editor} formats={formats} dictation={dictation} />
+      {askAi.asked ? (
+        <AskAiPanel key={askAi.asked.key} ask={askAi} editor={editor} note={draft} />
+      ) : (
+        <LinkPicker link={link} editor={editor} noteId={noteId} note={draft} />
+      )}
+      <RewriteUndo ask={askAi} editor={editor} />
+      <NoteToolbar editor={editor} formats={formats} onLinkNote={link.start} askAi={askAi} dictation={dictation} />
       {unsaved.question}
     </View>
   );

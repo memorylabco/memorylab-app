@@ -1,9 +1,10 @@
+import { textHash } from '@memorylab/storage';
 import { expect, test } from 'vitest';
 
 import type { SignedInUser } from '../auth/services';
 import { FakeFirebase } from '../test/fakeFirebase';
 import { testStorage } from '../test/testStorage';
-import { hashOf, readSuggestions, saveSuggestion } from '../suggestions/cache';
+import { readSuggestions, saveSuggestion } from '../suggestions/cache';
 import { sendThenSignOut, signOut } from './account';
 
 function signedIn() {
@@ -28,7 +29,7 @@ test("signing out leaves no deck suggestion cached for the user, and keeps anoth
   localStorage.clear();
   const { firebase, user } = signedIn();
   const { storage } = testStorage();
-  const hash = hashOf({ title: 'ATP yield', content: 'Roughly 30 ATP.' });
+  const hash = textHash({ title: 'ATP yield', content: 'Roughly 30 ATP.' });
   saveSuggestion(user.id, 'n1', { hash, deckId: 'cells' }, new Set(['n1']));
   saveSuggestion('someone-else', 'n1', { hash, deckId: 'spanish' }, new Set(['n1']));
 

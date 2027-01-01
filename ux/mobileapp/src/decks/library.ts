@@ -56,6 +56,26 @@ function sectionsOf(deckDocs: ContentDocument[], paths: Map<string, string>, not
   ];
 }
 
+export type DeckChoice = { id: string; title: string; color?: string };
+
+/** The decks a note can be moved to, by title. */
+export const deckChoices = (db: Database, userId: string): DeckChoice[] =>
+  decks(db, userId)
+    .map((deck) => ({
+      id: deck.id,
+      title: (typeof deck.title === 'string' && deck.title) || 'Untitled deck',
+      color: typeof deck.customization?.color === 'string' ? deck.customization.color : undefined,
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title));
+
+const sum = (rows: DeckCount[]) => rows.reduce((total, row) => total + row.count, 0);
+
+/** How many of the notes counted are in none of the decks, archived ones included. */
+export function countUngrouped(counts: DeckCount[], decks: ContentDocument[]): number {
+  const deckIds = new Set<string | null>(decks.map((deck) => deck.id));
+  return sum(counts.filter((row) => !deckIds.has(row.deckId)));
+}
+
 export function readLibrary(db: Database, userId: string): Library {
   const active = decks(db, userId);
   const archived = archivedDecks(db, userId);
@@ -64,13 +84,11 @@ export function readLibrary(db: Database, userId: string): Library {
   const noteCounts = new Map(counts.map((row) => [row.deckId, row.count]));
   const dueCounts = new Map(notesDueTodayByDeck(db, userId).map((row) => [row.deckId, row.count]));
 
-  const deckIds = new Set([...active, ...archived].map((deck) => deck.id));
-  const sum = (rows: DeckCount[]) => rows.reduce((total, row) => total + row.count, 0);
   return {
     sections: sectionsOf(active, paths, noteCounts, dueCounts),
     archived: sectionsOf(archived, paths, noteCounts, dueCounts),
     notes: sum(counts),
-    ungroupedNotes: sum(counts.filter((row) => row.deckId === null || !deckIds.has(row.deckId))),
+    ungroupedNotes: countUngrouped(counts, [...active, ...archived]),
     pages: pageOutlines(db, userId).length,
   };
 }

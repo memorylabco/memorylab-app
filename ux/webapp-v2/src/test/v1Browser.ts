@@ -137,6 +137,11 @@ export async function v1Browser() {
       await replication.awaitInitialReplication();
       await replication.cancel();
     },
+    /** Keeps where a Study AI thread had got to, which v1 never sent. */
+    async checkpoint(threadId: string) {
+      const checkpoint = { threadId, checkpointNs: 'agent', checkpointId: 'c1', checkpoint: `{"of":"${threadId}"}`, checkpointMetadata: '{}' };
+      await db.checkpoint_store.insert({ id: `${threadId}|agent`, ...checkpoint });
+    },
     async close() {
       await db.close();
     },
@@ -166,4 +171,35 @@ export function v1SignInOverGuest(guestId: string, userId: string) {
 /** The names of this browser's IndexedDB databases. */
 export async function databaseNames(): Promise<string[]> {
   return (await indexedDB.databases()).map((database) => database.name!).sort();
+}
+
+const settled = <T>(request: IDBRequest<T>) =>
+  new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+
+/** Everything in every IndexedDB database, as the next person at this computer could read it. */
+export async function inIndexedDB(): Promise<string> {
+  const all: unknown[] = [];
+  for (const name of await databaseNames()) {
+    const db = await settled(indexedDB.open(name));
+    for (const store of db.objectStoreNames) all.push(await settled(db.transaction(store).objectStore(store).getAll()));
+    db.close();
+  }
+  return JSON.stringify(all);
+}
+
+/** The database v1 kept its notes in. */
+export const v1Notes = 'rxdb-dexie-memorylab--0--content';
+
+/** v1's notes, held open as a tab with v1 open holds them. */
+export const openV1 = () => settled(indexedDB.open(v1Notes));
+
+/** Writes a document as a tab with v1 open does, now. */
+export async function writeInOpenV1(doc: V1Document, held?: IDBDatabase) {
+  const db = held ?? (await openV1());
+  const now = Date.now() + 1;
+  await settled(db.transaction('docs', 'readwrite').objectStore('docs').put({ createdAt: now, updatedAt: now, _deleted: '0', ...doc }));
+  if (!held) db.close();
 }
