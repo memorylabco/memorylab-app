@@ -11,6 +11,10 @@ const SPAN_CLOSE = /^<\/span\s*>$/;
 const TAG_START = /^<(?:[A-Za-z][\w-]*(?:[\s/>]|$)|\/[A-Za-z]|!--|\?|![A-Za-z]|!\[CDATA\[)/;
 const BLOCK = /^ {0,3}([^\n]*(?:\n(?![ \t]*(?:\n|$))[^\n]*)*)/;
 
+// Marked adds some of the lines below a `paragraph` to it by writing over the text of the last one it read itself, which
+// for one read here is another paragraph.
+const OWN_PARAGRAPH = 'ownParagraph';
+
 const count = (tokens, pattern) => tokens.filter((t) => t.type === 'html' && pattern.test(t.raw)).length;
 const insideNoteLink = (tokens) => count(tokens, NOTE_LINK_OPEN) > count(tokens, SPAN_CLOSE);
 
@@ -47,9 +51,11 @@ const HtmlBlockAsParagraph = Extension.create({
     tokenize: (src, _tokens, helper) => {
       const [raw, text] = src.match(BLOCK);
       if (!TAG_START.test(text) || NOTE_LINK_OPEN.test(text)) return undefined;
-      return { type: 'paragraph', raw, text, tokens: helper.inlineTokens(text) };
+      return { type: OWN_PARAGRAPH, raw, text, tokens: helper.inlineTokens(text) };
     },
   },
+  markdownTokenName: OWN_PARAGRAPH,
+  parseMarkdown: (token, helpers) => helpers.createNode('paragraph', undefined, helpers.parseInline(token.tokens ?? [])),
 });
 
 export const MarkupAsText = [CodeSpanAsText, TagAsText, HtmlBlockAsParagraph];

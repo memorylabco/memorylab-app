@@ -5,6 +5,8 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, Selection, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 
+import { ownParagraph } from './ownParagraph';
+
 type Tex = typeof import('../revision/tex');
 
 let tex: Tex | undefined;
@@ -118,7 +120,7 @@ const FormulaParagraph = Extension.create({
     start: () => -1,
     tokenize: (src, _tokens, lexer) => {
       const text = formulaParagraph(src);
-      return text === undefined ? undefined : { type: 'paragraph', raw: text, text, tokens: lexer.inlineTokens(text) };
+      return text === undefined ? undefined : { type: ownParagraph, raw: text, text, tokens: lexer.inlineTokens(text) };
     },
   },
 });

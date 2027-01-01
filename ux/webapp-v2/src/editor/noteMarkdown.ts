@@ -22,6 +22,7 @@ import { NoteLink, NoteLinkBracket } from './noteLink';
 import { PastedText } from './pastedText';
 import { Table } from './table';
 import { Formulas } from './formula';
+import { OwnParagraph, ownParagraph } from './ownParagraph';
 import {
   CodeSpanAsText,
   DefinitionAsSource,
@@ -48,6 +49,8 @@ const FencedCodeBlock = CodeBlock.extend({
 // the item opens with another block.
 function withCheckboxAsText(token: MarkdownToken): MarkdownToken {
   const [checkbox, next, ...rest] = token.tokens ?? [];
+  // Marked leaves the box in the text of a paragraph it didn't read itself, whether it adds it alone or in a paragraph.
+  if (token.task && next?.type === ownParagraph) return { ...token, tokens: [next, ...rest] };
   if (checkbox?.type !== 'checkbox') return token;
   const box: MarkdownToken = { type: 'text', raw: checkbox.raw, text: checkbox.raw };
   if (next && (next.type === 'text' || next.type === 'paragraph')) {
@@ -170,6 +173,7 @@ export const noteExtensions = ({
   // A reader draws tables itself.
   ...(inlineCode ? [MarkdownSource] : [CodeSpanAsText, ImageAsText, Table, SourceBlock]),
   ...MarkupAsText,
+  OwnParagraph,
   CheckboxAsText,
   DefinitionAsSource,
   EscapedCharacter,
@@ -187,8 +191,28 @@ type Encoder = { encodeTextForMarkdown: (text: string) => string };
 
 const NoteMarkdown = Markdown.extend({
   onBeforeCreate(event) {
-    this.parent?.(event);
     const { editor } = this;
+    const { content, contentType } = editor.options;
+    const markdown = contentType === 'markdown' && typeof content === 'string' ? content : '';
+    // TipTap would read it here, before it can be read safely.
+    if (markdown) editor.options.content = '';
+    this.parent?.(event);
+    const manager = editor.markdown as MarkdownManager;
+    const parse = manager.parse.bind(manager);
+    manager.parse = (text) => {
+      try {
+        const parsed = parse(text);
+        // TipTap would open an empty note for one the schema refuses.
+        editor.schema.nodeFromJSON(parsed);
+        return parsed;
+      } catch (error) {
+        console.error(error);
+        return { type: 'doc', content: [{ type: 'markdownSource', content: [{ type: 'text', text }] }] };
+      }
+    };
+    const read = manager.parse(markdown);
+    // Without a block to hold the caret, all of the note would be selected.
+    if (read.content?.length) editor.options.content = read;
     // writeNoteMarkdown escapes text itself.
     (editor.markdown as unknown as Encoder).encodeTextForMarkdown = (text) => text;
     editor.getMarkdown = () => writeNoteMarkdown(editor);
