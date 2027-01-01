@@ -100,6 +100,50 @@ function depths(note: Editor) {
   return shown;
 }
 
+describe('a formula', () => {
+  const texts = (note: ReturnType<typeof opened>) => {
+    const shown: string[] = [];
+    note.state.doc.descendants((block) => {
+      if (block.isTextblock) shown.push(block.textContent);
+    });
+    return shown;
+  };
+
+  test.each([
+    ['with a line that starts as a list does', '$$\nx\n+ y\n- z\n$$', ['$$\nx\n+ y\n- z\n$$']],
+    ['with lines of every other kind', '$$\nx\n= y\n=\n> z\n1. 2\n# a\n$$', ['$$\nx\n= y\n=\n> z\n1. 2\n# a\n$$']],
+    ['with such a line, after a sentence and before another', 'So\n$$\nx\n+ y\n$$\nholds.', ['So\n$$\nx\n+ y\n$$\nholds.']],
+    ['with such a line, in brackets', '\\[\nf = \\frac{1}{2} \\\\\n- 1\n\\]', ['\\[\nf = \\frac{1}{2} \\\\\n- 1\n\\]']],
+    ['with such a line, before a list', '$$\nx\n+ y\n$$\n\n- a\n- b', ['$$\nx\n+ y\n$$', 'a', 'b']],
+    ['with such a line, below a bulleted item’s text', '- a\n\n  $$\n  x\n  + y\n  $$', ['a', '$$\nx\n+ y\n$$']],
+    ['with such a line, at the start of a bulleted item', '- $$\n  x\n  + y\n  $$\n- b', ['$$\nx\n+ y\n$$', 'b']],
+    ['with such a line, at the start of an item in another', '- a\n  - $$\n    x\n    - y\n    $$', ['a', '$$\nx\n- y\n$$']],
+    ['with such a line, at the start of a numbered item', '1. $$\n   x\n   + y\n   $$\n2. b', ['$$\nx\n+ y\n$$', 'b']],
+    ['with such a line, in a quote', '> $$\n> x\n> + y\n> $$', ['$$\nx\n+ y\n$$']],
+    ['with braces and stars markdown would read', 'Then $\\{a_1 * b_2 * c_3\\}$ holds', ['Then $\\{a_1 * b_2 * c_3\\}$ holds']],
+  ])('%s shows as it was written, and is saved so', (_, markdown, shows) => {
+    const note = opened(markdown);
+
+    expect(texts(note)).toEqual(shows);
+    expect(note.getMarkdown()).toBe(markdown);
+  });
+
+  test('beside a link to a note keeps the link', () => {
+    const markdown = 'See [[n1|Sums]]:\n$$\nx\n+ y\n$$';
+    const note = opened(markdown);
+
+    expect(note.getHTML()).toContain('data-note-id="n1"');
+    expect(note.getMarkdown()).toBe(markdown);
+  });
+
+  test('typed in a note is saved as typed, though the text around it is escaped', () => {
+    const text = '*Not italic* but $\\{x\\} \\, y$ is maths';
+    const note = editor({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+
+    expect(note.getMarkdown()).toContain('$\\{x\\} \\, y$');
+    expect(texts(opened(note.getMarkdown()))).toEqual([text]);
+  });
+});
 describe('a numbered item', () => {
   test('takes no item of a list numbered another way for its text', () => {
     expect(depths(opened('1. one\n1) two\n2) three\n2. four'))).toEqual(['1: one', '1: two', '1: three', '1: four']);
