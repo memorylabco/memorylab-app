@@ -55,6 +55,7 @@ export function Question({ threadId, question, message, dictateInto, disabled, b
           reported={() => ({ kind: 'question', text: question.value.map((asked) => asked.question).join('\n\n'), message })}
           name="Report question"
           beforeOpen={beforeReport}
+          quiet
           style={styles.report}
         />
         <PillButton {...barText} label="Answer" disabled={disabled || !answer.trim()} onPress={() => onAnswer(answer)} style={styles.send} />

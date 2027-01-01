@@ -88,17 +88,20 @@ type Props = {
   name: string;
   /** Called as the report opens over the screen. */
   beforeOpen?(): void;
+  /** Shows the button as small secondary text, beside what matters more. */
+  quiet?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
 /** Reports AI text to Memory Lab as offensive or harmful, once the person has seen what the report holds. */
-export function Report({ reported, name, beforeOpen, style }: Props) {
+export function Report({ reported, name, beforeOpen, quiet, style }: Props) {
   // The text as it was when the report opened, as a quiz question can be marked meanwhile.
   const [open, setOpen] = useState<Reported | null>(null);
   return (
     <>
       <ReportButton
         name={name}
+        quiet={quiet}
         onPress={() => {
           beforeOpen?.();
           setOpen(reported());
@@ -110,10 +113,18 @@ export function Report({ reported, name, beforeOpen, style }: Props) {
   );
 }
 
-type ButtonProps = { label?: string; name?: string; onPress(): void; style?: StyleProp<ViewStyle> };
+type ButtonProps = { label?: string; name?: string; quiet?: boolean; onPress(): void; style?: StyleProp<ViewStyle> };
 
 /** The button alone, for text a sync can take off the screen while its report is open. */
-export function ReportButton({ label = 'Report', name, onPress, style }: ButtonProps) {
+export function ReportButton({ label = 'Report', name, quiet, onPress, style }: ButtonProps) {
+  const colors = useColors();
+  if (quiet) {
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={name ?? label} onPress={onPress} style={[styles.quiet, style]}>
+        <Text style={[styles.quietText, { color: colors.secondary }]}>{label}</Text>
+      </Pressable>
+    );
+  }
   return <PillButton label={label} accessibilityLabel={name} variant="plain" onPress={onPress} style={[styles.report, style]} />;
 }
 
@@ -245,6 +256,17 @@ async function answered(request: (signal: AbortSignal) => Promise<Response>) {
 const styles = StyleSheet.create({
   report: {
     alignSelf: 'flex-start',
+  },
+  quiet: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  quietText: {
+    fontFamily: fonts.body,
+    fontSize: 13,
   },
   centre: {
     flex: 1,
