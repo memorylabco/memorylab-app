@@ -1,7 +1,7 @@
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer, type IncomingMessage, type OutgoingHttpHeaders, type Server } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { connect, type AddressInfo } from 'node:net';
@@ -30,6 +30,7 @@ export const staging: Environment = { mode: 'staging', webHost: 'staging.memoryl
 type StaticWebAppConfig = {
   globalHeaders?: Record<string, string>;
   navigationFallback?: { rewrite: string; exclude?: string[] };
+  routes?: { route: string; headers?: Record<string, string> }[];
 };
 
 const types: Record<string, string> = {
@@ -73,7 +74,8 @@ function staticWebApp(dist: string, violations: unknown[]): Host {
       (fallback && !fallback.exclude?.some((pattern) => matches(pattern, url.pathname)) ? file(fallback.rewrite) : null);
     if (!served) return { status: 404, headers, body: 'Not found' };
     const type = types[extname(served)] ?? 'application/octet-stream';
-    return { status: 200, headers: { ...headers, 'Content-Type': type }, body: readFileSync(served) };
+    const route = config.routes?.find(({ route }) => matches(route, url.pathname));
+    return { status: 200, headers: { ...headers, 'Content-Type': type, ...route?.headers }, body: readFileSync(served) };
   };
 }
 
@@ -85,7 +87,10 @@ const json = (body: unknown, status = 200): Reply => ({
 });
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
-/** Firebase's sign-in services, accepting the one custom token the content API hands out and refreshing its ID token. */
+/** The code in the sign-in link Firebase's email brings. */
+export const emailCode = 'email-code';
+
+/** Firebase's sign-in services, accepting the one custom token the content API hands out or an email link, and refreshing its ID token. */
 function firebase(customToken: string, userId: string) {
   const now = Math.floor(Date.now() / 1000);
   const email = `${userId}@example.com`;
@@ -103,6 +108,9 @@ function firebase(customToken: string, userId: string) {
     if (url.pathname === '/v1/accounts:signInWithCustomToken' && sent.token === customToken) {
       return json({ idToken: first, refreshToken: 'refresh', expiresIn: '3600', isNewUser: false });
     }
+    if (url.pathname === '/v1/accounts:signInWithEmailLink' && sent.email === email && sent.oobCode === emailCode) {
+      return json({ idToken: first, refreshToken: 'refresh', expiresIn: '3600', localId: userId, email, isNewUser: false });
+    }
     if (url.pathname === '/v1/accounts:lookup' && [first, refreshed].includes(sent.idToken)) {
       return json({ users: [{ localId: userId, email, emailVerified: true, createdAt: '1000', lastLoginAt: '1000' }] });
     }
@@ -116,7 +124,7 @@ function firebase(customToken: string, userId: string) {
     }
     return json({ error: { message: 'INVALID_REFRESH_TOKEN' } }, 400);
   };
-  return { identityToolkit, secureToken, first, refreshed };
+  return { identityToolkit, secureToken, email, first, refreshed };
 }
 
 export const connectorPage = '/api/oauth/sign-in/AAAAAAAA_AAAAAAA-AAAAA';
@@ -130,6 +138,7 @@ function contentApi(api: ContentApi, customToken: string): Host {
     if (url.pathname === '/api/google/authenticate/start') {
       return { status: 302, headers: { Location: `${url.searchParams.get('state')}#customToken=${customToken}` } };
     }
+    if (url.pathname === '/api/authenticate') return method === 'OPTIONS' ? { status: 204, headers: cors } : json({});
     if (url.pathname === connectorPage) {
       return { status: 200, headers: { 'Content-Type': 'text/html' }, body: '<!doctype html><h1>Connect to Memory Lab</h1>' };
     }
@@ -176,6 +185,7 @@ const authDomain: Host = ({ url }) =>
  */
 async function fakeInternet(hosts: Record<string, Host>, certificate: { key: string; cert: string }, unexpected: string[]) {
   let closing = false;
+  let down = false;
   const https = createHttpsServer(certificate, async (req, res) => {
     const chunks: Buffer[] = [];
     try {
@@ -204,6 +214,7 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
   // Node no longer counts a tunnel as the proxy's connection, and the proxy closes only once every tunnel has.
   const tunnels = new Set<() => void>();
   proxy.on('connect', (_req, client, head) => {
+    if (down) return client.destroy();
     const { port } = https.address() as AddressInfo;
     const server = connect(port, '127.0.0.1', () => {
       client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
@@ -228,6 +239,10 @@ async function fakeInternet(hosts: Record<string, Host>, certificate: { key: str
   };
   return {
     proxy: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
+    setDown(next: boolean) {
+      down = next;
+      if (down) for (const end of tunnels) end();
+    },
     close: () => {
       closing = true;
       for (const end of tunnels) end();
@@ -252,10 +267,30 @@ export type Site = {
    * first is lost, and they come back when the page next loads. `answerAfter` holds the answers back.
    */
   lose: (paths?: RegExp, then?: () => void, answerAfter?: Promise<void>) => void;
+  /** Answers these paths from another build, as while a deployment is still reaching every server, until `mix()`. */
+  mix: (paths?: RegExp, from?: string) => void;
+  /** Cuts the browser off from every address, or connects it again. */
+  setOffline: (offline: boolean) => void;
+  /** How the web app's address answers a request for a page from now on. */
+  answerPages: (how: 'served' | 'failing' | 'never') => void;
+  /** Every path asked of the web app's address since the last `deploy`. */
+  asked: () => string[];
   api: ContentApi;
+  /** The signed-in user's email address. */
+  email: string;
   tokens: { first: string; refreshed: string };
   violations: unknown[];
   unexpected: string[];
+};
+
+/** What sets a build of v2 apart from the one this commit ships. */
+type Release = {
+  /** A later release: one whose code has changed, or one that also changes the database. */
+  later?: 'code' | 'database';
+  /** What VITE_SERVICE_WORKER says, in place of what this commit's .env file does. */
+  serviceWorker?: 'on' | 'off';
+  /** Puts a service worker in place of the build's that answers every request with an error. */
+  broken?: boolean;
 };
 
 /** Adds a migration after the app's last, as a later release that changes the database does. */
@@ -270,42 +305,59 @@ const laterMigration: Plugin = {
   },
 };
 
+/** Changes the app's own script, and so the name of every part that imports it. */
+const laterCode: Plugin = {
+  name: 'later-code',
+  transform: (code, id) => (id.endsWith('/webapp-v2/src/main.tsx') ? `${code}\nwindow.laterRelease = true;` : undefined),
+};
+
+const brokenWorker = `
+  addEventListener('install', () => skipWaiting());
+  addEventListener('fetch', (event) => event.respondWith(new Response('Broken', { status: 500 })));
+`;
+
+async function buildRelease(mode: string, { later, serviceWorker, broken }: Release) {
+  const outDir = await mkdtemp(join(tmpdir(), `webapp-v2-${mode}-`));
+  const envDir = await mkdtemp(join(tmpdir(), 'webapp-v2-env-'));
+  const env = `.env.${mode}`;
+  await cp(join(appRoot, env), join(envDir, env));
+  if (serviceWorker) {
+    await writeFile(join(envDir, env), readFileSync(join(envDir, env), 'utf8').replace(/^VITE_SERVICE_WORKER=.*$/m, `VITE_SERVICE_WORKER=${serviceWorker}`));
+  }
+  const plugins = later ? [laterCode, ...(later === 'database' ? [laterMigration] : [])] : [];
+  await build({ root: appRoot, envDir, mode, logLevel: 'error', plugins, worker: { plugins: () => plugins }, build: { outDir, emptyOutDir: true } });
+  if (broken) await writeFile(join(outDir, 'sw.js'), brokenWorker);
+  await rm(envDir, { recursive: true });
+  return outDir;
+}
+
 export const test = base.extend<
-  { environment: Environment; onboarded: boolean; site: Site },
-  { built: (mode: string, later?: boolean) => Promise<string>; certificate: { key: string; cert: string } }
+  { environment: Environment; onboarded: boolean; serviceWorker: Release['serviceWorker']; site: Site },
+  {
+    release: (mode: string, release?: Release) => Promise<string>;
+    built: (mode: string, later?: boolean) => Promise<string>;
+    certificate: { key: string; cert: string };
+  }
 >({
   environment: [production, { option: true }],
   // Completed, so the app opens without onboarding.
   onboarded: [true, { option: true }],
-  // Each worker builds v2 once for each mode its tests ask for, and once for each mode's later release.
-  built: [
+  // What the release first served says, in place of what this commit's .env file does.
+  serviceWorker: [undefined, { option: true }],
+  // Each worker builds a release once, when its tests first ask for it.
+  release: [
     async ({}, use) => {
       const builds = new Map<string, Promise<string>>();
-      await use((mode, later = false) => {
-        const name = later ? `${mode}-later` : mode;
-        if (!builds.has(name)) {
-          builds.set(
-            name,
-            mkdtemp(join(tmpdir(), `webapp-v2-${name}-`)).then(async (outDir) => {
-              const plugins = later ? [laterMigration] : [];
-              await build({
-                root: appRoot,
-                mode,
-                logLevel: 'error',
-                plugins,
-                worker: { plugins: () => plugins },
-                build: { outDir, emptyOutDir: true },
-              });
-              return outDir;
-            }),
-          );
-        }
+      await use((mode, release = {}) => {
+        const name = JSON.stringify([mode, release.later, release.serviceWorker, release.broken]);
+        if (!builds.has(name)) builds.set(name, buildRelease(mode, release));
         return builds.get(name)!;
       });
       for (const outDir of builds.values()) await rm(await outDir, { recursive: true, force: true });
     },
     { scope: 'worker' },
   ],
+  built: [({ release }, use) => use((mode, later) => release(mode, later ? { later: 'database' } : {})), { scope: 'worker' }],
   certificate: [
     async ({}, use) => {
       const dir = await mkdtemp(join(tmpdir(), 'webapp-v2-cert-'));
@@ -321,10 +373,12 @@ export const test = base.extend<
     { scope: 'worker' },
   ],
   site: [
-    async ({ browserName, playwright, environment, onboarded, built, certificate }, use, testInfo) => {
-      let dist = await built(environment.mode);
+    async ({ browserName, playwright, environment, onboarded, serviceWorker, release, certificate }, use, testInfo) => {
+      let dist = await release(environment.mode, { serviceWorker });
       let asked = dist;
-      let workerFetched = false;
+      let paths: string[] = [];
+      let mixed: { paths: RegExp; from: string } | undefined;
+      let pages: Parameters<Site['answerPages']>[0] = 'served';
       let lost: RegExp | undefined;
       let onceLost: (() => void) | undefined;
       let ranOnce = false;
@@ -341,15 +395,21 @@ export const test = base.extend<
       const internet = await fakeInternet(
         {
           [environment.webHost]: async (request) => {
+            const { pathname } = request.url;
+            paths.push(pathname);
+            if (pages !== 'served' && !/^\/(assets\/|sw\.js$|index\.html$)/.test(pathname)) {
+              if (pages === 'never') await new Promise(() => {});
+              return { status: 503, headers: { 'Content-Type': 'text/html' }, body: 'Unavailable' };
+            }
             if (request.headers['sec-fetch-dest'] === 'document' && ranOnce) lost = undefined;
-            if (lost?.test(request.url.pathname)) {
+            if (lost?.test(pathname)) {
               if (!ranOnce) onceLost?.();
               ranOnce = !!onceLost;
               await answerLostAfter;
               return { status: 404, headers: { 'Content-Type': 'text/html' }, body: 'Not found' };
             }
-            workerFetched ||= /^\/assets\/worker-[^/]*\.js$/.test(request.url.pathname);
-            return staticWebApp(request.headers['sec-fetch-dest'] === 'empty' ? asked : dist, violations)(request);
+            const from = mixed?.paths.test(pathname) ? mixed.from : request.headers['sec-fetch-dest'] === 'empty' ? asked : dist;
+            return staticWebApp(from, violations)(request);
           },
           [environment.apiHost]: contentApi(api, customToken),
           'identitytoolkit.googleapis.com': auth.identityToolkit,
@@ -364,6 +424,8 @@ export const test = base.extend<
       const context: BrowserContext = await playwright[browserName].launchPersistentContext(profileDir(testInfo), {
         proxy: { server: internet.proxy },
         ignoreHTTPSErrors: true,
+        // Chromium otherwise still refuses a service worker from an address whose certificate it doesn't trust.
+        args: browserName === 'chromium' ? ['--ignore-certificate-errors'] : [],
       });
       const page = context.pages()[0] ?? (await context.newPage());
       // A database a later release changed in one test would otherwise be there in the next, in Playwright's WebKit.
@@ -373,10 +435,28 @@ export const test = base.extend<
         const names: string[] = [];
         for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name);
         for (const name of names) await root.removeEntry(name, { recursive: true });
+        for (const registration of await navigator.serviceWorker.getRegistrations()) await registration.unregister();
+        for (const name of await caches.keys()) await caches.delete(name);
       });
       const lose: Site['lose'] = (paths, then, answerAfter) => void ([lost, onceLost, ranOnce, answerLostAfter] = [paths, then, false, answerAfter]);
-      const deploy = (next: string, nextAsked = next) => void ([dist, asked, workerFetched] = [next, nextAsked, false]);
-      await use({ origin: `https://${environment.webHost}`, page, context, deploy, workerFetched: () => workerFetched, lose, api, tokens: auth, violations, unexpected });
+      const deploy = (next: string, nextAsked = next) => void ([dist, asked, paths] = [next, nextAsked, []]);
+      await use({
+        origin: `https://${environment.webHost}`,
+        page,
+        context,
+        deploy,
+        workerFetched: () => paths.some((path) => /^\/assets\/worker-[^/]*\.js$/.test(path)),
+        lose,
+        mix: (paths, from) => void (mixed = paths && from ? { paths, from } : undefined),
+        setOffline: internet.setDown,
+        answerPages: (how) => void (pages = how),
+        asked: () => paths,
+        api,
+        email: auth.email,
+        tokens: auth,
+        violations,
+        unexpected,
+      });
       await context.close();
       await internet.close();
       await api.close();

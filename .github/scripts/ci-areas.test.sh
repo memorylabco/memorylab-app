@@ -76,6 +76,7 @@ expect_every_browser 'core outside sync' false ux/core/src/fsrs.ts
 expect_every_browser 'the agent' false ux/agent/src/agent.ts
 expect_every_browser "v2's storage worker" true ux/webapp-v2/src/storage/worker.ts
 expect_every_browser "v2's storage harness" true ux/webapp-v2/src/storage/harness/app.tsx
+expect_every_browser "v2's service worker" true ux/webapp-v2/src/offline/serviceWorker.ts
 expect_every_browser "v2's sync" true ux/webapp-v2/src/sync/workerSync.ts
 expect_every_browser 'storage' true ux/storage/src/content.ts
 expect_every_browser "core's sync models" true ux/core/src/syncConflicts.ts
