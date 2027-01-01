@@ -45,6 +45,12 @@ describe('a formula in a note', () => {
     ['with such a line, in brackets and in cases', '\\[\nf = \\begin{cases} 1 \\\\\n- 1 \\end{cases}\n\\]', ['f = \\begin{cases} 1 \\\\\n- 1 \\end{cases}']],
     ['with such a line, before a list', '$$\nx\n+ y\n$$\n\n- a\n- b', ['x\n+ y']],
     ['with such a line, in a bulleted item', '- a\n\n  $$\n  x\n  + y\n  $$', ['x\n+ y']],
+    ['with such a line, at the start of a bulleted item', '- $$\n  x\n  + y\n  $$\n- b', ['x\n+ y']],
+    ['with such a line, at the start of an item in another', '- a\n  - $$\n    x\n    - y\n    $$', ['x\n- y']],
+    ['with such a line, at the start of a numbered item', '1. $$\n   x\n   + y\n   $$\n2. b', ['x\n+ y']],
+    ['with such a line, right below an item’s text', '- So\n  $$\n  x\n  + y\n  $$', ['x\n+ y']],
+    ['with such a line, in an item in a quote', '> - $$\n>   x\n>   + y\n>   $$', ['x\n+ y']],
+    ['without such a line, in an item that leaves its lines unindented', '- $$\nx\n= y\n$$\n- b', ['x\n= y']],
     ['with such a line, in a numbered item', '1. a\n\n   $$\n   x\n   + y\n   $$\n2. b', ['x\n+ y']],
     ['with a line that is a number, in a numbered item', '1. a\n\n   $$\n   x =\n   1. 2\n   $$\n2. b', ['x =\n1. 2']],
     ['with such a line, in a quote', '> $$\n> x\n> + y\n> $$', ['x\n+ y']],
@@ -145,6 +151,29 @@ describe('a formula in a note', () => {
 
     editor.commands.setTextSelection(1);
     await drawsAll(editor, ['x^2']);
+  });
+
+  // Where markdown would end the item, were the line not indented with it.
+  it.each(['* y', '-', '1. y', '2) y', '# y', '#y', '---', '***', '```', '~~~', '<b>y</b>', '<!-- y'])(
+    'at the start of a bulleted item is saved as it was written, with a line of %s',
+    (line) => {
+      const markdown = `- $$\n  x\n  ${line}\n  $$\n- b`;
+      const editor = opened(markdown);
+
+      expect(blockTexts(editor)).toEqual([`$$\nx\n${line}\n$$`, 'b']);
+      expect(editor.getMarkdown()).toBe(markdown);
+    },
+  );
+
+  it('stays drawn in an item changed from a bulleted one to a numbered one', async () => {
+    const editor = opened('- Sum: $$\n  x\n  + y\n  $$\n- b');
+    editor.chain().setTextSelection(4).toggleOrderedList().run();
+
+    const markdown = editor.getMarkdown();
+    expect(markdown).toBe('1. Sum: $$\n   x\n   + y\n   $$\n2. b');
+    const again = opened(markdown);
+    await drawsAll(again, ['x\n+ y']);
+    expect(again.getMarkdown()).toBe(markdown);
   });
 
   it('is saved as typed, though the text around it is escaped', async () => {
