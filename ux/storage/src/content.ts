@@ -291,11 +291,11 @@ function resolvedConflict(local: ContentDocument, server: ContentDocument): Cont
 
 /**
  * The tags the server's copies take off this device's notes. Two devices can each take a tag off one of its last two
- * notes, and only the pull that brings them together shows that no note has it.
+ * notes, and only the pull that brings them together shows that no note has it. Adds the tags of the notes the copies
+ * delete to `deleted`.
  */
-function tagsLostTo(db: Database, userId: string, copies: ContentDocument[]): string[] {
+function tagsLostTo(db: Database, userId: string, copies: ContentDocument[], deleted: Set<string>): string[] {
   const dropped = new Set<string>();
-  const deleted = new Set<string>();
   for (const copy of copies) {
     if (copy.contentType !== 'note') continue;
     const held = db
@@ -312,9 +312,16 @@ function tagsLostTo(db: Database, userId: string, copies: ContentDocument[]): st
   return [...dropped].filter((tag) => !deleted.has(tag));
 }
 
-export function storePull(db: Database, userId: string, documents: ContentDocument[], checkpoint: Checkpoint): void {
+/** Stores a page of a pull. `deletedTags` holds the tags of the notes the pull has deleted, kept from page to page. */
+export function storePull(
+  db: Database,
+  userId: string,
+  documents: ContentDocument[],
+  checkpoint: Checkpoint,
+  deletedTags: Set<string> = new Set(),
+): void {
   db.transaction((tx) => {
-    const lost = tagsLostTo(tx, userId, documents);
+    const lost = tagsLostTo(tx, userId, documents, deletedTags);
     for (const doc of documents) storeServerCopy(tx, userId, doc);
     if (lost.length > 0) recordRemovedTags(tx, userId, lost);
     tx.insert(syncCheckpoints)
