@@ -140,6 +140,7 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
   const sending = ai.sending !== null;
   useEffect(() => {
     if (sending) Keyboard.dismiss();
+    else leaving.current = false;
   }, [sending]);
 
   // Study AI takes a message only once it has loaded.
