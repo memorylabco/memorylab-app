@@ -1,6 +1,6 @@
 import type { Message, OperationAction, OperationDecision } from '@memorylab/agent';
 import { editableFields, editedChange, proposedDraft, type ChangeDraft } from '@memorylab/agent/changeEdits';
-import { changeLines, changeText } from '@memorylab/agent/changeLines';
+import { changeLines, changesNothing, changeText } from '@memorylab/agent/changeLines';
 import {
   applyLabel,
   changeParts,
@@ -194,14 +194,14 @@ export function ProposedChanges({ threadId, review, disabled, onAnswer }: Props)
   const [editing, setEditing] = useState(left !== undefined);
   const [{ unticked, drafts }, setEdits] = useState<Edits>(left ?? { unticked: [], drafts: {} });
   useKeepWriting(place, unticked.length || Object.keys(drafts).length ? { unticked, drafts } : null);
-  const chosen = plans.length - unticked.length;
+  const shown = plans.map(({ actions }, at) => actions.map((action) => editedChange(action, drafts[at])));
+  const chosen = shown.map((actions, at) => (unticked.includes(at) || actions.every(changesNothing) ? [] : actions));
+  const count = chosen.filter((actions) => actions.length > 0).length;
 
   const tick = (at: number) =>
     setEdits((now) => ({ ...now, unticked: now.unticked.includes(at) ? now.unticked.filter((each) => each !== at) : [...now.unticked, at] }));
   const decide = (apply: boolean) => {
-    const [first, ...later] = plans.map((plan, at) => ({
-      approvedActions: apply && !unticked.includes(at) ? plan.actions.map((action) => editedChange(action, drafts[at])) : [],
-    }));
+    const [first, ...later] = chosen.map((actions) => ({ approvedActions: apply ? actions : [] }));
     onAnswer({ ...first, ...(review.plans ? { later } : {}) });
   };
   return (
@@ -211,14 +211,14 @@ export function ProposedChanges({ threadId, review, disabled, onAnswer }: Props)
         <Text style={[styles.heading, { color: colors.ink }]}>{changesToReview(plans.length)}</Text>
         {plans.map(({ actions: [action] }, at) => {
           if (!action) return null;
-          const shown = editedChange(action, drafts[at]);
+          const edited = shown[at][0];
           const ticked = !unticked.includes(at);
           return (
             <View key={at} style={styles.change}>
               {editing ? (
-                <Tick action={shown} ticked={ticked} disabled={disabled} onPress={() => tick(at)} />
+                <Tick action={edited} ticked={ticked} disabled={disabled} onPress={() => tick(at)} />
               ) : (
-                <Line action={shown} detail={!action.payload?.list} />
+                <Line action={edited} detail={!action.payload?.list} />
               )}
               {ticked &&
                 (editing && editableFields(action).title ? (
@@ -235,7 +235,7 @@ export function ProposedChanges({ threadId, review, disabled, onAnswer }: Props)
           );
         })}
         <View style={styles.actions}>
-          <PillButton label={applyLabel(chosen)} disabled={disabled || chosen === 0} onPress={() => decide(true)} />
+          <PillButton label={applyLabel(count)} disabled={disabled || count === 0} onPress={() => decide(true)} />
           {!editing && <PillButton label="Edit" variant="outline" disabled={disabled} onPress={() => setEditing(true)} />}
           <PillButton label="Cancel" variant="plain" disabled={disabled} onPress={() => decide(false)} />
         </View>

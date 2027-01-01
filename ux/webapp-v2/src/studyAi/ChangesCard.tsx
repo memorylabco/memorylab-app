@@ -1,6 +1,6 @@
 import type { InterruptPayload, Message, OperationAction, OperationDecision, OperationPlan } from '@memorylab/agent';
 import { editableFields, editedChange, proposedDraft, type ChangeDraft } from '@memorylab/agent/changeEdits';
-import { changeLines, changeText, type ChangeIcon } from '@memorylab/agent/changeLines';
+import { changeLines, changesNothing, changeText, type ChangeIcon } from '@memorylab/agent/changeLines';
 import { applyLabel, changesToReview, outcomeOf, type UndoState } from '@memorylab/agent/changeParts';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 
@@ -99,14 +99,12 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
   useLayoutEffect(() => {
     if (editing) list.current?.querySelector<HTMLElement>('.study-ai-answer')?.focus();
   }, [editing]);
-  const chosen = ticked.filter(Boolean).length;
+  const shown = plans.map((plan, i) => plan.actions.map((action) => editedChange(action, drafts[i])));
+  const chosen = shown.map((actions, i) => (ticked[i] && !actions.every(changesNothing) ? actions : []));
+  const count = chosen.filter((actions) => actions.length > 0).length;
   const off = disabled || sent;
 
-  const decide = (apply: boolean): OperationDecision[] =>
-    plans.map((plan, i) => {
-      if (!apply || !ticked[i]) return { approvedActions: [] };
-      return { approvedActions: plan.actions.map((action) => editedChange(action, drafts[i])) };
-    });
+  const decide = (apply: boolean): OperationDecision[] => chosen.map((actions) => ({ approvedActions: apply ? actions : [] }));
   const send = (apply: boolean) => {
     if (off) return;
     setSent(true);
@@ -140,7 +138,7 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
                 ) : (
                   <Icon icon={changeLines[action.type]?.(action).icon ?? 'edit'} />
                 )}
-                <Line action={editedChange(action, drafts[i])} withNotes={false} />
+                <Line action={shown[i]![0]!} withNotes={false} />
                 {fields ? (
                   <Fields
                     action={action}
@@ -156,8 +154,8 @@ export function ProposedChanges({ review, disabled, onAnswer }: { review: Review
           })}
         </ul>
         <div className="study-ai-changes-actions">
-          <Button variant="primary" disabled={off || chosen === 0} onClick={() => send(true)}>
-            {applyLabel(chosen)}
+          <Button variant="primary" disabled={off || count === 0} onClick={() => send(true)}>
+            {applyLabel(count)}
           </Button>
           {!editing && (
             <Button disabled={off} onClick={() => setEditing(true)}>
