@@ -26,7 +26,8 @@ export const nothingSettled: SettledFiling = { deckIds: [], tags: [], newTags: [
 /**
  * What becomes of the deck and tags the AI suggests for a new note: Autopilot applies them and Copilot asks first.
  * `deckChosen` is whether the person picked the note's deck themselves, and nothing in `settled` is offered again. A tag
- * not in `knownTags` is offered only as a new one, when none of those fits.
+ * not in `knownTags` is offered only as a new one, when none of those fits and it isn't in `removedTags`, those the
+ * person took off all their notes.
  */
 export function fileNewNote({
   mode,
@@ -35,6 +36,7 @@ export function fileNewNote({
   deckChosen,
   settled,
   knownTags,
+  removedTags,
 }: {
   mode: AiMode;
   suggested: SuggestedFiling;
@@ -42,6 +44,7 @@ export function fileNewNote({
   deckChosen: boolean;
   settled: SettledFiling;
   knownTags: string[];
+  removedTags: string[];
 }): NewNoteFiling {
   const deckId =
     suggested.deckId !== null && note.deckId === null && !deckChosen && !settled.deckIds.includes(suggested.deckId)
@@ -51,6 +54,7 @@ export function fileNewNote({
   const suggestion = tagsToSuggest({
     suggested,
     knownTags,
+    removedTags,
     noteTags: note.tags,
     decided: settled.tags,
     offered: settled.newTags,

@@ -24,6 +24,7 @@ export { nextReview } from './nextReview';
 export { isRevising } from './revising';
 export * from './reviewDays';
 export * from './reviewLog';
+export { removedTag, removedTagType, type RemovedTag } from './removedTags';
 export * from './progress';
 export { noSessionLimit, sessionLimitOf, sessionSize } from './sessionLimit';
 export type { ReviewRating } from './reviewRating';

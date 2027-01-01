@@ -1,14 +1,18 @@
 import {
+  foldedTag,
   initializeReviewData,
   isRevising,
   laterWrite,
   mergedNote,
   mergedNotes,
   sameWriting,
+  tagsOf,
   tagsText,
   withoutEscapes,
   lastEditAfter,
   rateNote,
+  removedTag,
+  removedTagType,
   reviewDay,
   reviewDayType,
   reviewDocument,
@@ -123,11 +127,40 @@ export function updateDocument(
   changes: Partial<ContentDocument>,
 ): ContentDocument {
   const updatedAt = Date.now();
-  return writeChanges(db, userId, id, (current) => ({
-    ...changes,
-    ...(current.contentType === 'note' ? { lastEdit: lastEditAfter(current, changes, updatedAt) } : {}),
-    updatedAt,
-  }));
+  let dropped: string[] = [];
+  const updated = writeChanges(db, userId, id, (current) => {
+    if (current.contentType === 'note') dropped = droppedTags(current, changes);
+    return {
+      ...changes,
+      ...(current.contentType === 'note' ? { lastEdit: lastEditAfter(current, changes, updatedAt) } : {}),
+      updatedAt,
+    };
+  });
+  if (dropped.length > 0) recordRemovedTags(db, userId, dropped);
+  return updated;
+}
+
+function droppedTags(note: ContentDocument, changes: Partial<ContentDocument>): string[] {
+  const kept = new Set(tagsOf({ ...note, ...changes }).map(foldedTag));
+  return [...new Set(tagsOf(note).map(foldedTag))].filter((tag) => !kept.has(tag));
+}
+
+/** The tags the person took off every note that had them, lower case, which they may have added again since. */
+export const removedTags = (db: Database, userId: string): string[] =>
+  documents(db, userId, eq(content.contentType, removedTagType)).flatMap(({ tag }) => (typeof tag === 'string' ? [tag] : []));
+
+/** Records each of the tags no note has any more, whether taken off a note or renamed. */
+function recordRemovedTags(db: Database, userId: string, dropped: string[]): void {
+  const recorded = new Set(removedTags(db, userId));
+  const unrecorded = dropped.filter((tag) => !recorded.has(tag));
+  if (unrecorded.length === 0) return;
+  const held = new Set(tags(db, userId).map(foldedTag));
+  for (const tag of unrecorded) if (!held.has(tag)) recordRemovedTag(db, userId, tag);
+}
+
+/** Records a tag about to be taken off every note, which spares each of their writes from looking for the last. */
+export function recordRemovedTag(db: Database, userId: string, tag: string): void {
+  if (!removedTags(db, userId).includes(foldedTag(tag))) createDocument(db, removedTag(userId, tag));
 }
 
 /** Changes a document without counting as an edit: it keeps its `updatedAt`, so any edit made elsewhere wins a conflict with it. */

@@ -66,17 +66,20 @@ const canBeMade = (tag: string) => [...tag].length <= mostCharacters && words(ta
 /**
  * The tags to suggest for a new note: those of the person's that fit it or, when none does, up to two new ones.
  * `decided` holds the tags applied to the note, declined for it or removed from it, and `offered` the new tags on offer
- * when the first of those was decided. Returns the new tags to remember as offered too.
+ * when the first of those was decided. No tag in `removedTags`, those the person took off all their notes, is made again,
+ * nor a near-copy of one. Returns the new tags to remember as offered too.
  */
 export function tagsToSuggest({
   suggested,
   knownTags,
+  removedTags,
   noteTags,
   decided,
   offered,
 }: {
   suggested: { tags: string[]; newTags: string[] };
   knownTags: string[];
+  removedTags: string[];
   noteTags: string[];
   decided: string[];
   offered: string[];
@@ -93,13 +96,15 @@ export function tagsToSuggest({
   const owned = named.flatMap((tag) => others.find((other) => isSameWord(tag, other)) ?? []);
   if (owned.length > 0) return { tags: owned, offered: before };
 
+  const wanted = named.filter((tag) => !removedTags.some((removed) => isNearCopyOf(tag, removed)));
+
   // Any tag but those offered means the person's own tags fit the note, or that they tagged it themselves.
   if (settled.length > 0) {
     const onlyOffered = settled.every((tag) => before.includes(tag));
-    return { tags: onlyOffered ? named.filter((tag) => before.includes(tag)) : [], offered: before };
+    return { tags: onlyOffered ? wanted.filter((tag) => before.includes(tag)) : [], offered: before };
   }
 
-  const made = named
+  const made = wanted
     .filter((tag) => canBeMade(tag) && !others.some((other) => isSpelledAlmostAs(tag, other)))
     .reduce<string[]>((kept, tag) => (kept.some((other) => isNearCopyOf(tag, other)) ? kept : [...kept, tag]), [])
     .slice(0, mostNewTags);
