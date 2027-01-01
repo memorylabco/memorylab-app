@@ -121,3 +121,30 @@ test('a table is added and given a row from the menu with the keyboard', async (
   await choose('Add row below', 3);
   await expect(text(page).getByRole('row')).toHaveCount(4);
 });
+
+test('the keyboard shows which of two ticked items it is on', async ({ tabs }) => {
+  const seed = await tabs.openApp('/');
+  await seed.holds();
+  await seed.write('createNote', 'alice', 'n1', { title: 'Loops', content: '1. Count up\n\n   ```\n   i += 1\n   ```', tags: [], topicId: null });
+  await seed.close();
+  const { page } = await tabs.openApp('/notes/n1');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openStudyAi(page);
+  await text(page).getByText('i += 1').click();
+  await expect(toolbar(page).getByRole('button', { name: 'Code', includeHidden: true })).toHaveAttribute('aria-pressed', 'true');
+  await toolbar(page).getByRole('button', { name: 'More formatting' }).focus();
+  await page.keyboard.press('Enter');
+  const list = page.getByRole('menuitemcheckbox', { name: 'Numbered list', checked: true });
+  const code = page.getByRole('menuitemcheckbox', { name: 'Code', checked: true });
+  const look = (item: typeof list) =>
+    item.evaluate((element) => {
+      const { backgroundColor, boxShadow, outlineStyle } = getComputedStyle(element);
+      return { backgroundColor, boxShadow, outlineStyle };
+    });
+
+  await expect(list).toBeFocused();
+  expect(await look(list)).not.toEqual(await look(code));
+  await page.keyboard.press('ArrowDown');
+  await expect(code).toBeFocused();
+  expect(await look(code)).not.toEqual(await look(list));
+});
