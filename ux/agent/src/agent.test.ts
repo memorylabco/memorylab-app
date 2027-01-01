@@ -610,7 +610,7 @@ describe('a question left without an answer', () => {
   });
 
   it.each([
-    ['only drafts notes, as on the phone', { drafting: true }],
+    ['only drafts notes', { drafting: true }],
     ['is offered no change of notes', { writes: false }],
   ])('tells the model only to answer in fewer words where it %s', async (_, options) => {
     const reader = createStudyAgent(context, options);
@@ -624,6 +624,15 @@ describe('a question left without an answer', () => {
     expect(tools!.map((tool) => tool.name)).not.toContain('update_note');
     expect(messages.at(-1)!.content).toMatch(/fewer words/);
     expect(messages.at(-1)!.content).not.toMatch(/update_note/);
+  });
+
+  it('tells the model to change only some words where it drafts notes and changes others, as on the phone', async () => {
+    const phone = createStudyAgent(context, { drafting: true, writes: ['update_note'] });
+    for (const content of ['', 'It is too long.']) reply(STREAM, streamReply({ content }));
+
+    await phone.sendMessage('Translate my note', await startThread());
+
+    expect(ai.sent[1]!.body.messages.at(-1)!.content).toMatch(/update_note with replace/);
   });
 
   const long = 'The tide turns twice a day. '.repeat(500);
