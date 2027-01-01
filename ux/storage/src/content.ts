@@ -143,6 +143,14 @@ export function deleteDocument(db: Database, userId: string, id: string): void {
   updateDocument(db, userId, id, { _deleted: true });
 }
 
+/**
+ * Saves a document as not deleted. It wins a conflict with a deletion the server made itself, which keeps the
+ * document's `updatedAt`, and loses one with any edit made elsewhere.
+ */
+export function undeleteDocument(db: Database, userId: string, id: string): void {
+  writeChanges(db, userId, id, (current) => ({ _deleted: false, updatedAt: current.updatedAt + 1 }));
+}
+
 /** What happens to a deck's notes as it is deleted. */
 export type DeckNotes = 'keep' | 'delete';
 

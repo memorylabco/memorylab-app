@@ -5,9 +5,8 @@ import {
   createDocument,
   createNote,
   deleteDocument,
-  deleteNoteConnections,
+  keepNoteConnections,
   saveAgentCheckpoint,
-  undeleteNoteConnections,
   updateDocument,
   type Database,
 } from '@memorylab/storage';
@@ -56,8 +55,6 @@ export function applyStudyAiChanges(db: Database, userId: string, writes: Staged
     const id = stagedDocumentId(write);
     if (!before.has(id)) before.set(id, storedDocument(db, userId, id) ?? null);
     (stageable[write.name] as StorageFunction)(db, ...write.args);
-    // The server deletes them too, but a device undoing before it hears so would have nothing to put back.
-    if (write.name === 'deleteDocument') deleteNoteConnections(db, userId, id);
   }
   return [...before].map(([id, was]) => ({ id, before: was, after: storedDocument(db, userId, id)! }));
 }
@@ -143,6 +140,6 @@ export function undoStudyAiChanges(db: Database, userId: string, changes: Applie
     if (changedSince) kept++;
   }
   // Last, as a connection comes back only once both its notes have.
-  for (const change of changes) if (deletedBy(change)) undeleteNoteConnections(db, userId, change.id);
+  for (const change of changes) if (deletedBy(change)) keepNoteConnections(db, userId, change.id);
   return { kept };
 }
