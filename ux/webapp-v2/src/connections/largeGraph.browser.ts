@@ -4,11 +4,8 @@ import type { Locator } from '@playwright/test';
 
 import { expect, test } from '../storage/browser/fixtures';
 
-const notes = 2000;
-const lines = 4000;
-
-/** A library of notes in ten decks, with connections between pairs picked the same way each run. */
-function library(userId: string): ContentDocument[] {
+/** A library of notes in ten decks, with twice as many connections between pairs picked the same way each run. */
+function library(userId: string, notes: number): ContentDocument[] {
   const decks = Array.from({ length: 10 }, (_, i) => ({
     id: `deck-${i}`,
     userId,
@@ -28,7 +25,7 @@ function library(userId: string): ContentDocument[] {
   let seed = 7;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   const pairs = new Map<string, ContentDocument>();
-  while (pairs.size < lines) {
+  while (pairs.size < notes * 2) {
     const from = Math.floor(random() * notes);
     // Most connections stay near, as a library's do, with some across it.
     const to = random() < 0.8 ? (from + 1 + Math.floor(random() * 30)) % notes : Math.floor(random() * notes);
@@ -114,7 +111,7 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles in tim
   test.setTimeout(120_000);
   const harness = await tabs.open({ user: 'alice' });
   await harness.holds();
-  await harness.write('storePull', 'alice', library('alice'), { token: null });
+  await harness.write('storePull', 'alice', library('alice', 2000), { token: null });
   await harness.close();
 
   await context.addInitScript(recordSettling, 'Graph of 2000 notes');
@@ -125,7 +122,7 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles in tim
   // Lines alone cover far more of the canvas than this.
   await expect.poll(async () => (await pixels(graph)).drawn, { timeout: 30_000, intervals: [50] }).toBeGreaterThan(5000);
   const opened = Date.now() - started;
-  await expect(tab.page.getByRole('list', { name: 'Connections in the graph' }).getByRole('listitem')).toHaveCount(lines);
+  await expect(tab.page.getByRole('list', { name: 'Connections in the graph' }).getByRole('listitem')).toHaveCount(4000);
   await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
   const drawn = await tab.page.evaluate(() => (window as unknown as { settling: { frames: number[] } }).settling.frames);
   const settled = drawn.at(-1)! - drawn[0]!;
@@ -161,4 +158,29 @@ test('a graph of 2,000 notes and 4,000 connections opens at once, settles in tim
   expect(median(zoomed)).toBeLessThan(100);
   // GRAPH_BENCHMARK is for an idle M4 laptop. Other machines, and CI without a GPU, take up to five times as long.
   expect(settled).toBeLessThan(process.env.GRAPH_BENCHMARK ? 3_000 : 15_000);
+});
+
+test('a graph of 10,000 notes and 20,000 connections settles', async ({ tabs, context }) => {
+  test.setTimeout(240_000);
+  const harness = await tabs.open({ user: 'alice' });
+  await harness.holds();
+  await harness.write('storePull', 'alice', library('alice', 10_000), { token: null });
+  await harness.close();
+
+  await context.addInitScript(recordSettling, 'Graph of 10000 notes');
+  const tab = await tabs.openApp('/connections');
+  // Finding the graph by its role reads the lists of 30,000 buttons each time, which slows the page that is timed.
+  await tab.page.waitForFunction(() => (window as unknown as { settling: { settled: boolean } }).settling.settled, null, { polling: 500, timeout: 180_000 });
+  const graph = tab.page.getByRole('img', { name: 'Graph of 10000 notes' });
+  expect((await pixels(graph)).drawn).toBeGreaterThan(5000);
+
+  const drawn = await tab.page.evaluate(() => (window as unknown as { settling: { frames: number[] } }).settling.frames);
+  const settled = drawn.at(-1)! - drawn[0]!;
+  const between = drawn.slice(1).map((time, i) => time - drawn[i]!);
+  test.info().annotations.push(
+    { type: 'settled', description: `${Math.round(settled)} ms after it was first drawn` },
+    { type: 'settling', description: `${between.length} frames, ${((between.length * 1000) / settled).toFixed(1)} a second, slowest ${Math.max(...between).toFixed(1)} ms` },
+  );
+  // GRAPH_BENCHMARK is for an idle M4 laptop.
+  if (process.env.GRAPH_BENCHMARK) expect(settled).toBeLessThan(6_000);
 });

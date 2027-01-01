@@ -164,6 +164,64 @@ test('the graph settles in seconds when the browser draws only ten frames a seco
   await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 12_000 });
 });
 
+test('the graph goes on settling while the page is too busy to draw it', async ({ tabs }) => {
+  const tab = await tabs.openApp('/connections');
+  await tab.holds();
+  const graph = tab.page.getByRole('img', { name: /^Graph of/ });
+  await expect(graph).toHaveAccessibleName('Graph of 0 notes');
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+  await tab.page.evaluate(() => {
+    const next = window.requestAnimationFrame.bind(window);
+    const waiting: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => waiting.push(callback);
+    Object.assign(window, {
+      drawAgain() {
+        window.requestAnimationFrame = next;
+        for (const callback of waiting) next(callback);
+      },
+    });
+  });
+  await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
+  await expect(graph).toHaveAccessibleName('Graph of 1 note');
+  await tab.page.waitForTimeout(5000);
+
+  const frames = await graph.evaluate(
+    (canvas) =>
+      new Promise<number>((resolve) => {
+        let frames = 0;
+        new MutationObserver(() => {
+          frames++;
+          if (canvas.getAttribute('aria-busy') === 'false') resolve(frames);
+        }).observe(canvas, { attributeFilter: ['aria-busy'] });
+        (window as unknown as { drawAgain(): void }).drawAgain();
+      }),
+  );
+
+  expect(frames).toBeLessThan(5);
+});
+
+test('the graph settles, and its notes open, when the browser cannot load the script that lays it out', async ({ tabs, context }) => {
+  await context.addInitScript(() => {
+    const { Worker } = window;
+    window.Worker = class extends Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(options?.name === 'storage' ? url : '/assets/missing.js', options);
+      }
+    };
+  });
+  const tab = await tabs.openApp('/connections');
+  await tab.holds();
+  await tab.write('createNote', 'alice', 'n1', { title: 'Krebs cycle', content: '', tags: [], topicId: null });
+  const graph = tab.page.getByRole('img', { name: /^Graph of/ });
+  await expect(graph).toHaveAccessibleName('Graph of 1 note');
+  await expect(graph).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+  const box = (await graph.boundingBox())!;
+
+  await tab.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+  await expect.poll(() => tab.path()).toBe('/notes/n1');
+});
+
 test.describe('writing a note not written yet while a note that links to it is open in another tab', () => {
   const mitochondria = { title: 'Mitochondria', content: 'See [[Krebs cycle]].', tags: [], topicId: null };
 
