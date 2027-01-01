@@ -39,6 +39,12 @@ async function send(text: string) {
   await press('Send');
 }
 
+/** Tells the field the keyboard has gone, as the phone does, with its last word corrected if iOS does that. */
+async function fieldLeft(corrected?: string) {
+  if (corrected !== undefined) await fireEvent.changeText(field(), corrected);
+  await fireEvent(field(), 'blur');
+}
+
 const held = (reply: AgentReply) => {
   let release!: () => void;
   const until = new Promise<void>((resolve) => (release = resolve));
@@ -59,13 +65,22 @@ test('the last word iOS corrects as the keyboard goes doesn’t put the sent mes
   const finish = held({ tokens: ['Plants make sugar.'] });
   await send('What is teh');
 
-  await fireEvent.changeText(field(), 'What is the');
-  await fireEvent(field(), 'blur');
+  await fieldLeft('What is the');
 
   expect(field()).toHaveDisplayValue('');
   await type('And in the dark');
   expect(field()).toHaveDisplayValue('And in the dark');
   await finish();
+});
+
+test('a message put back after it fails can be changed, even if the phone never said the field was left', async () => {
+  network.agent = undefined;
+  await send('What is photosynthesis?');
+  await screen.findByText('Study AI couldn’t answer. Try again.');
+
+  await fireEvent.changeText(field(), 'What is osmosis?');
+
+  expect(field()).toHaveDisplayValue('What is osmosis?');
 });
 
 test('an example tapped with the keyboard up puts it away, and keeps what was being typed', async () => {
@@ -82,6 +97,7 @@ test('an example tapped with the keyboard up puts it away, and keeps what was be
 test('the keyboard stays up for the next message, typed while the answer arrives and ends', async () => {
   const finish = held({ tokens: ['Plants make sugar.'] });
   await send('What is photosynthesis?');
+  await fieldLeft();
   await type('And in the dark');
 
   await screen.findByText('Plants make sugar.');
