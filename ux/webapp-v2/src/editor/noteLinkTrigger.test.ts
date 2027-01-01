@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Editor } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { NoteLinkEditing } from './noteLinkEditing';
@@ -217,6 +218,84 @@ describe('starting a link from the toolbar with text selected', () => {
     editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cells[3]!, cells[0]!)));
 
     expect(started(editor)).toMatchObject({ query: '', before: 'A\nB\none\ntwo' });
+  });
+
+  it.each([
+    ['a link to a note', 'See [[atp|ATP]] now', 'See [[ATP]]', ' now'],
+    ['a link to a note beside another', '[[atp|ATP]][[krebs|Krebs]] now', null, null],
+    ['a link to a web page', 'See [ATP](https://a.org) now', 'See ATP', ' now'],
+  ])('keeps %s whole, wherever in it the selection ends', (_, markdown, before, after) => {
+    const { size } = opened(markdown).state.doc.firstChild!.content;
+    for (let to = 2; to <= size + 1; to += 1) {
+      const editor = opened(markdown);
+      editor.commands.setTextSelection({ from: 1, to });
+      const ids = () => [...editor.view.dom.querySelectorAll('[data-note-id], a[href]')].map((link) => link.outerHTML);
+      const links = ids();
+
+      const put = started(editor);
+
+      expect(put, `up to ${to}`).not.toBeNull();
+      expect(ids(), `up to ${to}`).toEqual(links);
+      const start = before === null ? -1 : 'See '.length + 1;
+      if (to > start && to <= (before ?? '').length + 1) expect(put, `up to ${to}`).toEqual({ query: '', before, after });
+    }
+  });
+
+  const rule = (editor: Editor) => {
+    let at = -1;
+    editor.state.doc.descendants((node, pos) => void (node.type.name === 'horizontalRule' && (at = pos)));
+    return at;
+  };
+
+  it.each([
+    ['alone', 'First\n\n---\n\nSecond', null, null, 'First\n', 'Second'],
+    ['at the start of the note', '---\n\nSecond', null, null, '', 'Second'],
+    ['with the text above it', 'First\n\n---\n\nSecond', 'First', null, 'First\n', 'Second'],
+    ['with the text below it', 'First\n\n---\n\nSecond', null, 'Second', 'First\nSecond', ''],
+  ])('puts the link after a rule selected %s', (_, markdown, first, last, before, after) => {
+    const editor = opened(markdown);
+    const at = rule(editor);
+    if (!first && !last) editor.commands.setNodeSelection(at);
+    else editor.commands.setTextSelection({ from: first ? place(editor, first) : at - 1, to: last ? place(editor, last, true) : at + 2 });
+
+    const put = started(editor);
+
+    expect(put?.query).toBe('');
+    expect(put?.before.replace(/\n+/g, '\n')).toBe(before);
+    expect(put?.after).toBe(after);
+  });
+
+  it.each([
+    ['that ends in it', 'let', 'let a'],
+    ['up to the text below it', 'let', 'After'],
+  ])('puts the link after code selected with text above it, %s', (_, __, last) => {
+    const editor = opened('Before\n\n```\nlet a\n```\n\nAfter');
+    editor.commands.setTextSelection({ from: place(editor, 'Before'), to: place(editor, last, last !== 'After') });
+
+    expect(started(editor)).toEqual({ query: '', before: 'Before\nlet a\n', after: 'After' });
+  });
+
+  it('adds `[[` alone and opens the picker, whatever text is selected but code', () => {
+    const editor = opened(
+      'A **bo** [[a|Aa]][[b|Bb]] z\n\n[w](https://w.org)[v](https://v.org) [q] x\n\n---\n\n- i\n- j [[c|C]]\n\n```\nco\n```\n\n| T | [[d\\|D]] |\n| --- | --- |\n| 1 | e |\n\n---\n\nEnd',
+    );
+    const { state } = editor;
+    const { doc } = state;
+    const places = Array.from({ length: doc.content.size + 1 }, (_, pos) => pos).filter((pos) => doc.resolve(pos).parent.isTextblock);
+    const wrong: string[] = [];
+    for (const from of places) {
+      for (const to of places.filter((pos) => pos >= from)) {
+        editor.view.updateState(state.apply(state.tr.setSelection(TextSelection.create(doc, from, to))));
+        startNoteLink(editor);
+        const open = linkQuery(editor.state);
+        const inCode = doc.resolve(from).sameParent(doc.resolve(to)) && doc.resolve(from).parent.type.spec.code;
+        const without = open ? editor.state.tr.delete(open.from, open.from + 2).doc : editor.state.doc;
+        if (!without.eq(doc) || !open !== !!inCode) wrong.push(`${from} to ${to}`);
+      }
+    }
+
+    expect(places.length).toBeGreaterThan(50);
+    expect(wrong).toEqual([]);
   });
 
   it('puts a space first where the text selected ends in a bracket', () => {
