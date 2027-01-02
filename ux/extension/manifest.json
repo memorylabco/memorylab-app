@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "memorylab.co",
+  "name": "Memory Lab",
   "version": "2.0.0",
-  "description": "Take notes while you browse. Connect it to what you know, Retain what you're about to forget.",
+  "description": "Save what you read as notes you'll remember. Select text, pick a page's key ideas or write your own, then revise at the right time.",
   "author": "memorylab.co",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "activeTab", "storage", "contextMenus", "scripting"],
@@ -14,7 +14,7 @@
       "48": "icon48.png",
       "128": "icon128.png"
     },
-    "default_title": "memorylab.co"
+    "default_title": "Memory Lab"
   },
   "background": {
     "service_worker": "worker.js",
