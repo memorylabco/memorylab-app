@@ -49,6 +49,60 @@ test('a tab left as it reads what it opened with stops part-way', async ({ page,
   await expect.poll(count, { timeout: 15_000 }).toBe(asked);
 });
 
+test('a note written as its tab is being left is saved without waiting, though the database is still to open', async ({ page, tabs }) => {
+  await page.goto(`/src/storage/harness/harness.html?db=${tabs.name}-other`);
+  const release = await holdDatabase(page, tabs.name);
+  const tab = await tabs.open();
+  await expect(tab.lasting).toHaveText('true');
+  await tab.fire('written', 'createNote', 'alice', 'n1', note('Written before the database opened'));
+  await leave(tab);
+
+  await release();
+
+  expect((await tab.settled('written', 2000)).ok).toBe(true);
+});
+
+test('a note written as its tab is being left is saved without waiting, though the database is opening', async ({ context, tabs }) => {
+  let fetched!: () => void;
+  const held = new Promise<void>((resolve) => (fetched = resolve));
+  let asked = false;
+  await context.route('**/*.wasm', async (route) => {
+    asked = true;
+    await held;
+    await route.continue();
+  });
+  const tab = await tabs.open();
+  await expect.poll(() => asked).toBe(true);
+  await leave(tab);
+  await readInBackground(tab, 'n1');
+  fetched();
+  await tab.page.waitForTimeout(500);
+  await tab.fire('written', 'createNote', 'alice', 'n1', note('Written while the database opened'));
+
+  expect((await tab.settled('written', 1500)).ok).toBe(true);
+  expect(await readDone(tab)).toBe(false);
+});
+
+test('a sync that fails as its tab is being left writes nothing', async ({ api, tabs }) => {
+  api.accept('token-a');
+  const tab = await tabs.open({ token: 'token-a', syncEveryMs: 10 * 60_000 });
+  await expect(tab.finished).toHaveText('true', { timeout: 15_000 });
+  await expect.poll(() => api.inFlight()).toBe(0);
+  api.step();
+  await tab.page.evaluate(() => window.harness.storage.sync());
+  await expect.poll(() => api.waiting()).toBe(1);
+  await tab.test(`crash:${Number.MAX_SAFE_INTEGER}`);
+  await leave(tab);
+
+  api.fails = true;
+  const answered = tab.page.waitForEvent('requestfinished', (request) => request.url().endsWith('/sync/pull'));
+  api.allow(Infinity);
+  await answered;
+  await tab.page.waitForTimeout(500);
+
+  expect((await tab.test('status')).fileChanges).toBe(0);
+});
+
 test('a sync answered as its tab is being left is stored once the tab turns out to stay', async ({ api, tabs }) => {
   api.accept('token-a');
   const tab = await tabs.open({ token: 'token-a', syncEveryMs: 10 * 60_000 });
