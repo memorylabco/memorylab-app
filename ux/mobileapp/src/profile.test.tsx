@@ -1,3 +1,5 @@
+import { Linking } from 'react-native';
+
 import { act, fireEvent, renderHook, renderRouter, screen, waitFor } from './test/router';
 
 import { useAccount } from './account/useAccount';
@@ -62,6 +64,19 @@ test('Profile shows who is signed in', async () => {
 
   expect(screen.getByText('Ada')).toBeVisible();
   expect(screen.getByText('ada@example.com')).toBeVisible();
+});
+
+test('Profile opens how to use Memory Lab in Claude and ChatGPT, saying it opens the browser', async () => {
+  const visited: string[] = [];
+  jest.spyOn(Linking, 'openURL').mockImplementation(async (url) => void visited.push(url));
+  await signedIn();
+  await renderRouter('./src/app', { initialUrl: '/profile' });
+  const row = screen.getByRole('link', { name: 'Claude and ChatGPT, save and find notes from a chat' });
+  expect(row).toHaveProp('accessibilityHint', 'Opens in your browser');
+
+  await fireEvent.press(row);
+
+  expect(visited).toEqual(['https://www.memorylab.co/connectors']);
 });
 
 test('signing out with nothing unsynced returns to sign-in and removes the tokens and this account’s notes', async () => {
