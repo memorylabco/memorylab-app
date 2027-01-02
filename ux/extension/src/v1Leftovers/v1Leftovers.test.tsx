@@ -28,6 +28,10 @@ const signOut = async () => {
   await screen.findByRole('button', { name: 'Agree and sign up to start saving' });
 };
 const heading = (name: string | RegExp) => screen.findByRole('heading', { name });
+const offer = () => screen.findByRole('region', { name: /from the old Memory Lab$/ });
+const press = async (name: string | RegExp) => fireEvent.click(await screen.findByRole('button', { name }));
+const add = () => press(/^Add \d/);
+const link = { name: 'Notes from the old Memory Lab' };
 const saved = (titles = api.notes().filter(({ _deleted }) => !_deleted)) => titles.flatMap(({ title }) => title ?? []).sort();
 const savedNote = (title: string) => api.notes().find((note) => note.title === title)!;
 const oldSessionLeft = () => oldSession.filter((key) => browser.stored.has(key));
@@ -89,7 +93,114 @@ describe('signed out after the update', () => {
   });
 });
 
-describe('a guest who signs up or in', () => {
+describe('a guest’s notes, once someone has signed in', () => {
+  async function asked(email?: string) {
+    const v1 = await leftBy1213(browser);
+    const view = render(<Home />);
+    await signIn(email);
+    await offer();
+    return { v1, ...view };
+  }
+
+  it('are offered to the account, which is named, with how many there are and their titles, and stay until someone answers', async () => {
+    const { v1 } = await asked();
+
+    expect(screen.getByRole('heading', { name: 'Notes and pages from the old Memory Lab' })).toBeVisible();
+    const question = within(await offer());
+    expect(question.getByText(/2 notes and 1 page/, { selector: 'p' })).toHaveTextContent('ada@example.com');
+    expect(question.getAllByRole('listitem').map(({ textContent }) => textContent).sort()).toEqual(['Opportunity cost', 'Sunk cost', 'Week 1 reading']);
+    expect(question.getByRole('button', { name: 'Add 2 notes and 1 page' })).toBeVisible();
+    await settled();
+    expect(api.requests).toEqual([]);
+    expect(await v1.titles()).toEqual(everything);
+    expect(oldSessionLeft()).toEqual(['token', 'refreshToken', 'user', 'isAnonymous']);
+  });
+
+  it('are shown by three titles where there are more, with one for a note that has none', async () => {
+    const v1 = await leftBy1213(browser);
+    const later = Date.now();
+    await v1.write({ id: 'untitled', userId: guest, contentType: 'note', title: ' ', updatedAt: later + 2 });
+    await v1.write({ id: 'newest', userId: guest, contentType: 'note', title: 'Newest', updatedAt: later + 1 });
+    render(<Home />);
+
+    await signIn();
+
+    const lines = within(await offer()).getAllByRole('listitem').map(({ textContent }) => textContent);
+    expect(lines).toHaveLength(4);
+    expect(lines.slice(0, 2)).toEqual(['Untitled note', 'Newest']);
+    expect(lines[3]).toBe('and 2 more');
+  });
+
+  it('stay here after Not now, which isn’t asked again until the person asks for them in the panel', async () => {
+    const { v1 } = await asked();
+    await press('Not now');
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Add \d/ })).toBeNull());
+    cleanup();
+
+    render(<Home />);
+    const back = await screen.findByRole('button', link);
+    await settled();
+    expect(screen.queryByRole('button', { name: /^Add \d/ })).toBeNull();
+    expect(api.requests).toEqual([]);
+    expect(await v1.titles()).toEqual(everything);
+
+    fireEvent.click(back);
+
+    expect(await offer()).toHaveFocus();
+    expect(screen.queryByRole('button', link)).toBeNull();
+    await add();
+    await heading('Your 2 notes and 1 page are saved');
+    expect(saved()).toEqual(everything);
+    await waitFor(async () => expect(await indexedDB.databases()).toEqual([]));
+    expect(screen.queryByRole('button', link)).toBeNull();
+  });
+
+  it('are offered to the next person who signs in after Not now', async () => {
+    await asked();
+    await press('Not now');
+    await screen.findByRole('button', link);
+    await signOut();
+    await heading('Sign in to keep your 2 notes and 1 page');
+
+    await signIn('bob@example.com');
+
+    expect(await offer()).toHaveTextContent('bob@example.com');
+    expect(api.notes()).toEqual([]);
+  });
+
+  it('can be taken to another account, which is signed in to in their place and agrees for itself', async () => {
+    const { v1 } = await asked();
+
+    await press('Sign in with another account');
+
+    await heading('Sign in to keep your 2 notes and 1 page');
+    await waitFor(() => expect(browser.openedTabs).toHaveLength(1));
+    const page = new URL(browser.openedTabs[0]!);
+    expect(page.origin + page.pathname).toBe('https://app.example/auth');
+    expect(page.searchParams.get('account')).toBe('another');
+    expect(browser.stored.has('agreed')).toBe(false);
+    expect(api.requests).toEqual([]);
+    expect(await v1.titles()).toEqual(everything);
+  });
+
+  it('wait beside the account’s own, which are saved without asking', async () => {
+    const v1 = await leftBy1213(browser);
+    await v1.write({ id: 'adas', userId: ada, contentType: 'note', title: 'Ada’s, never synced' });
+    render(<Home />);
+
+    await signIn();
+
+    await heading('Your note is saved');
+    await offer();
+    expect(saved()).toEqual(['Ada’s, never synced']);
+    expect(await v1.titles()).toEqual(everything);
+    await add();
+    await heading('Your 2 notes and 1 page are saved');
+    expect(saved()).toEqual(['Ada’s, never synced', ...everything]);
+  });
+});
+
+describe('a guest who signs up or in, and adds their notes', () => {
   const moved = 'Your 2 notes and 1 page are saved';
 
   it('has their notes, pages and decks saved as they were, and then the old copy and session deleted', async () => {
@@ -99,6 +210,7 @@ describe('a guest who signs up or in', () => {
     await heading(/^Sign in to keep/);
 
     await signIn();
+    await add();
 
     await heading(moved);
     expect(saved()).toEqual(everything);
@@ -125,9 +237,11 @@ describe('a guest who signs up or in', () => {
     render(<Home />);
     await heading('Before you save');
     await settled();
+    expect(screen.queryByRole('button', { name: /^Add/ })).toBeNull();
     expect(api.requests).toEqual([]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Agree' }));
+    await press('Agree');
+    await add();
 
     await heading(moved);
     expect(await v1.titles()).toEqual([]);
@@ -139,6 +253,7 @@ describe('a guest who signs up or in', () => {
     api.offline = true;
 
     await signIn();
+    await add();
 
     await heading('Your 2 notes and 1 page aren’t all in your account yet');
     expect(screen.getByRole('alert')).toHaveTextContent('still on this computer');
@@ -148,6 +263,7 @@ describe('a guest who signs up or in', () => {
     await signOut();
     await heading('Sign in to keep your 2 notes and 1 page');
     await signIn();
+    await add();
     await heading(/yet$/);
     api.offline = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -162,6 +278,7 @@ describe('a guest who signs up or in', () => {
     api.pushesLeft = 1;
     render(<Home />);
     await signIn();
+    await add();
     await heading('Your 62 notes and 1 page aren’t all in your account yet');
     const half = api.notes().length;
     expect(half).toBeGreaterThan(0);
@@ -185,6 +302,7 @@ describe('a guest who signs up or in', () => {
     api.lostReplies = 1;
     render(<Home />);
     await signIn();
+    await add();
     await heading(/yet$/);
     api.editElsewhere(savedNote('Sunk cost').id, { title: 'Sunk cost, changed on the phone' });
 
@@ -194,16 +312,17 @@ describe('a guest who signs up or in', () => {
     expect(saved()).toEqual(['Economics', 'Opportunity cost', 'Sunk cost, changed on the phone', 'Week 1 reading']);
   });
 
-  it('has them saved once from two windows', async () => {
+  it('has them saved once where two windows ask, and the other stops asking', async () => {
     await leftBy1213(browser);
     const [one, two] = [render(<Home />), render(<Home />)];
-    const release = api.hold();
-
     await signIn();
-    await settled();
-    release();
+    const addIn = ({ container }: typeof one) => within(container).findByRole('button', { name: /^Add \d/ });
+    await addIn(two);
 
-    for (const { container } of [one, two]) await within(container).findByRole('heading', { name: moved });
+    fireEvent.click(await addIn(one));
+
+    await within(one.container).findByRole('heading', { name: moved });
+    await waitFor(() => expect(within(two.container).queryByRole('button', { name: /^Add \d/ })).toBeNull());
     expect(api.requests.filter((url) => url.endsWith('/sync/push'))).toHaveLength(1);
   });
 
@@ -214,6 +333,7 @@ describe('a guest who signs up or in', () => {
     api.lostReplies = 1;
     render(<Home />);
     await signIn();
+    await add();
     await heading(/yet$/);
     await signOut();
     cleanup();
@@ -242,6 +362,7 @@ describe('a guest who signs up or in', () => {
       async () => {
         api.offline = true;
         await signIn();
+        await add();
         await heading(/yet$/);
         await signOut();
         api.offline = false;
@@ -252,6 +373,7 @@ describe('a guest who signs up or in', () => {
       async () => {
         const release = api.hold();
         await signIn();
+        await add();
         await screen.findByText(/^Saving/);
         await signOut();
         release();
@@ -264,6 +386,7 @@ describe('a guest who signs up or in', () => {
     await stop();
 
     await signIn('bob@example.com');
+    await add();
 
     await heading(moved);
     expect(api.notes().map(({ userId }) => userId)).toEqual(Array(4).fill('bob@example.com'));
@@ -287,6 +410,7 @@ describe('a guest who signs up or in', () => {
     render(<Home />);
 
     await signIn();
+    await add();
 
     await heading(moved);
     expect(savedNote('Economics')).toMatchObject({ id: note.topicId, topicId: 'studies' });
@@ -303,6 +427,7 @@ describe('a guest who signs up or in', () => {
     render(<Home />);
 
     await signIn();
+    await add();
 
     await heading(moved);
     expect(saved()).toContain('Studies');
@@ -318,6 +443,7 @@ describe('a guest who signs up or in', () => {
     render(<Home />);
 
     await signIn();
+    await add();
 
     await heading(moved);
     expect(saved()).toEqual(['Opportunity cost', 'Sunk cost', 'Week 1 reading']);
@@ -330,6 +456,7 @@ describe('a guest who signs up or in', () => {
     render(<Home />);
 
     await signIn();
+    await add();
 
     await heading(moved);
     expect(savedNote('Opportunity cost').topicId).toBeNull();
@@ -340,6 +467,7 @@ describe('a guest who signs up or in', () => {
     await leftBy1213(browser);
     render(<Home />);
     await signIn();
+    await add();
     await heading(moved);
 
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
