@@ -72,6 +72,11 @@ export async function redeemEmailLink(email: string, oobCode: string) {
   return credentials(await response.json());
 }
 
+export async function signInWithPassword(email: string, password: string) {
+  const response = await post(firebase('signInWithPassword'), { email, password, returnSecureToken: true });
+  return authenticate(credentials(await response.json()));
+}
+
 export async function sendEmailLink(email: string) {
   await post(`${authConfig.contentApiUrl}/authenticate/email-link`, { email, continueUrl: authConfig.emailLinkUrl });
 }

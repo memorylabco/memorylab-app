@@ -893,7 +893,8 @@ function firebase(req: Request): Reply | undefined {
     }
     case 'POST /v1/accounts:signInWithPassword': {
       if (network.passwordsLocked) return { status: 400, body: { error: { message: 'TOO_MANY_ATTEMPTS_TRY_LATER : Access to this account has been temporarily disabled.' } } };
-      if (req.body?.email !== reviewer.email || req.body?.password !== reviewer.password)
+      // Firebase reads an address in any case.
+      if (req.body?.email?.toLowerCase() !== reviewer.email || req.body?.password !== reviewer.password)
         return { status: 400, body: { error: { message: 'INVALID_LOGIN_CREDENTIALS' } } };
       // Without returnSecureToken, Firebase answers with no refresh token.
       const { idToken, refreshToken, expiresIn } = issue(1);

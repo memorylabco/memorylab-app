@@ -60,11 +60,13 @@ test('any other address is sent a link and never asked for a password', async ()
 
 test("changing a reviewer's address to another takes the password field away", async () => {
   await typeAddress(reviewer.email);
-  expect(await screen.findByLabelText('Password')).toBeVisible();
+  await signIn('wrong');
+  await screen.findByRole('alert');
 
   await fireEvent.changeText(screen.getByLabelText('Email address'), `${reviewer.email}.au`);
 
   await waitFor(() => expect(screen.queryByLabelText('Password')).toBeNull());
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('button', { name: 'Send sign-in link' })).toBeEnabled();
 });
 

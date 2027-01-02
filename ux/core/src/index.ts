@@ -31,6 +31,7 @@ export { removedTag, removedTagType, type RemovedTag } from './removedTags';
 export * from './progress';
 export { noSessionLimit, sessionLimitOf, sessionSize } from './sessionLimit';
 export type { ReviewRating } from './reviewRating';
+export * from './storeReviewers';
 export { laterWrite, sameRevision, type PushRow } from './syncConflicts';
 export { topicPaths, type TopicLike } from './topicPaths';
 export { pageTrail, pageTree, type PageNode } from './pageTree';
