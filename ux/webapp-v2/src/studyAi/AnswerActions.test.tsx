@@ -334,7 +334,7 @@ describe('making a flashcard of an answer', () => {
 
     await user.click(within(answer).getByRole('button', { name: 'Make a flashcard' }));
     const draft = await within(panel()).findByRole('group', { name: 'New flashcard' });
-    expect(draft).toHaveTextContent('In Cell Biology');
+    await waitFor(() => expect(draft).toHaveTextContent('In Cell Biology'));
     expect(sentWith('capture-suggest').at(-1)!.body.capture).toMatchObject({
       kind: 'flashcard',
       title: 'Cristae and ATP output',
@@ -344,6 +344,7 @@ describe('making a flashcard of an answer', () => {
     const back = within(draft).getByRole('textbox', { name: 'Back' });
     expect(back).toHaveValue('More membrane.');
     await user.type(back, ' More chains.');
+    await waitFor(() => expect(within(draft).getByRole('button', { name: 'Save flashcard' })).toBeEnabled());
     await user.click(within(draft).getByRole('button', { name: 'Save flashcard' }));
 
     expect(await within(panel()).findByRole('group', { name: '1 change applied' })).toHaveTextContent(
@@ -405,7 +406,7 @@ describe('making a flashcard of an answer', () => {
     ai.reply(COMPLETION, flashcardReply('Why do cristae matter?', 'More membrane.', null));
     await user.click(within(panel()).getByRole('button', { name: 'Try again' }));
     const draft = await within(panel()).findByRole('group', { name: 'New flashcard' });
-    expect(within(draft).getByRole('textbox', { name: 'Front' })).toHaveValue('Why do cristae matter?');
+    await waitFor(() => expect(within(draft).getByRole('textbox', { name: 'Front' })).toHaveValue('Why do cristae matter?'));
     expect(draft).toHaveTextContent('In Ungrouped');
   });
 });
@@ -442,6 +443,7 @@ describe('an explanation', () => {
       { title: 'Chemiosmosis', content: 'Making ATP from the flow of protons.' },
     ]);
     const terms = await within(explanation).findByRole('group', { name: 'Key terms' });
+    await within(terms).findByRole('button', { name: '+ Proton gradient' });
     expect(within(terms).getAllByRole('button').map((term) => term.textContent)).toEqual(['+ Proton gradient', '+ Chemiosmosis']);
     expect(sentWith('insight-extraction').at(-1)!.body.messages.at(-1)!.content).toBe(EXPLANATION);
     ai.reply(COMPLETION, flashcardReply('What builds up across the inner membrane?', 'A proton gradient.', 'bio'));
@@ -449,6 +451,7 @@ describe('an explanation', () => {
     await user.click(within(terms).getByRole('button', { name: '+ Proton gradient' }));
     const draft = await within(panel()).findByRole('group', { name: 'New flashcard' });
     expect(within(draft).getByRole('textbox', { name: 'Title' })).toHaveValue('Proton gradient');
+    await waitFor(() => expect(within(draft).getByRole('button', { name: 'Save flashcard' })).toBeEnabled());
     await user.click(within(draft).getByRole('button', { name: 'Save flashcard' }));
 
     await within(panel()).findByRole('group', { name: '1 change applied' });
