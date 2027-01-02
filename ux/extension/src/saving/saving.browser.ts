@@ -51,3 +51,28 @@ test('the shortcut has a key, which Chrome lets the person change', async ({ ope
 
   expect(commands).toContainEqual(expect.objectContaining({ name: 'save-selection', shortcut: expect.stringMatching(/Alt\+Shift\+S|⌥⇧S/) }));
 });
+
+// Chrome keeps what was selected in each frame.
+for (const [what, child, saved] of [
+  ['saves what was selected last, in a frame', 'https://site.example/child', 'ChildFrame'],
+  ['saves nothing when that is in a frame it can\'t read', 'https://other.example/child', undefined],
+] as const) {
+  test(`the shortcut ${what}`, async ({ openChrome, sent }) => {
+    const browser = await openChrome();
+    await signIn(browser);
+    await browser.context.route(child, (route) => route.fulfill({ contentType: 'text/html', body: '<p><span>ChildFrame</span></p>' }));
+    const { page, panel } = await readArticle(browser, article, `<p><span>MainDocument</span></p><iframe src="${child}"></iframe>`);
+    await page.bringToFront();
+    await page.getByText('MainDocument').dblclick();
+    await page.frameLocator('iframe').getByText('ChildFrame').dblclick();
+
+    await browser.worker.evaluate(async (url) => {
+      const [tab] = await chrome.tabs.query({ url });
+      (chrome.commands.onCommand as any).dispatch('save-selection', tab);
+    }, article);
+
+    if (saved) await expect(panel.getByRole('article', { name: 'Saved note' }).getByText(saved)).toBeVisible();
+    else await expect(panel.getByText(/found no selected text/)).toBeVisible();
+    expect(sent.filter(({ path }) => path === '/api/ai/selection-note').map(({ body }) => body.selection)).toEqual(saved ? [saved] : []);
+  });
+}
