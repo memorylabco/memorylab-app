@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { SignOutFailed, SignOutWarning, useSignOut } from '@/account/SignOut';
 import { useAccount } from '@/account/useAccount';
 import { languageName, useDictationLanguage } from '@/capture/dictationLanguage';
-import { ChevronIcon, ProfileIcon } from '@/components/icons';
+import { ChevronIcon, OpensBrowserIcon, ProfileIcon } from '@/components/icons';
 import { stacked, useLargeText } from '@/components/largeText';
 import { Text } from '@/components/Text';
 import { deviceName } from '@/deviceName';
@@ -27,9 +27,12 @@ import { SyncCard } from '@/sync/SyncCard';
 import { fonts, useColors, useIsTablet } from '@/theme';
 import { themeNames, useThemeChoice } from '@/themeChoice';
 
+const connectorHelpUrl = 'https://www.memorylab.co/connectors';
+
 export default function ProfileScreen() {
   const colors = useColors();
   const isTablet = useIsTablet();
+  const large = useLargeText();
   const router = useRouter();
   const { user } = useAccount();
   const signOut = useSignOut();
@@ -87,6 +90,25 @@ export default function ProfileScreen() {
         </Text>
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <ValueRow label="AI for new notes" value={aiModeNames[mode]} onPress={() => router.push('/ai-mode')} first />
+        </View>
+
+        <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
+          Capture from elsewhere
+        </Text>
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Claude and ChatGPT, save and find notes from a chat"
+            accessibilityHint="Opens in your browser"
+            onPress={() => void Linking.openURL(connectorHelpUrl)}
+            style={[styles.row, styles.valueRow]}
+          >
+            <View style={styles.grow}>
+              <Text style={[styles.rowLabel, { color: colors.ink }]}>Claude and ChatGPT</Text>
+              <Text style={[styles.meta, { color: colors.secondary }]}>Save and find notes from a chat</Text>
+            </View>
+            {!large && <OpensBrowserIcon color={colors.secondary} />}
+          </Pressable>
         </View>
 
         <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>
