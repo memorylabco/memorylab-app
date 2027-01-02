@@ -24,7 +24,8 @@ export type Left<T> = { note: NoteText; reply?: Promise<T> };
 
 /**
  * Asks once typing pauses, and again only when the note changes substantially. A failed ask answers nothing, and nor
- * does one about text `read` shows has since changed substantially. As the screen goes, an ask still to be made, or its
+ * does one about text `read` shows has since changed substantially. `least` is how many words a note is asked about with,
+ * and how many must change. As the screen goes, an ask still to be made, or its
  * reply, whether or not it has come, is handed to `onLeave`, though asking wasn't `allowed` yet, or dropped without it.
  */
 export function useAskOnPause<T>(
@@ -33,7 +34,10 @@ export function useAskOnPause<T>(
   read: () => NoteText,
   ask: Ask<T>,
   onLeave?: (left: Left<T>) => void,
+  least = { fewest: MIN_WORDS, change: MIN_WORDS },
 ): T | undefined {
+  const { fewest, change } = least;
+  const changed = (before: string[], after: string[]) => changedSubstantially(before, after, change);
   const [answer, setAnswer] = useState<T>();
   const words = useMemo(() => noteWords({ title, content }), [title, content]);
   const asked = useRef<Asked<T> | null>(null);
@@ -51,12 +55,12 @@ export function useAskOnPause<T>(
         const note = read();
         const words = noteWords(note);
         // An ask dropped for a change since undone never answered for this text.
-        if (last && !last.controller.signal.aborted && !changedSubstantially(last.words, words)) {
+        if (last && !last.controller.signal.aborted && !changed(last.words, words)) {
           // An answer can come too late for the screen to have used it, so `onLeave` gets one that has come too.
           if (last.failed) return;
           last.left = true;
           return onLeave({ note: last.note, reply: last.reply });
-        } else if (words.length >= MIN_WORDS) onLeave({ note });
+        } else if (words.length >= fewest) onLeave({ note });
       }
       last?.controller.abort();
     },
@@ -66,12 +70,12 @@ export function useAskOnPause<T>(
   // A reply about text since rewritten, or sent before the connection went, speaks for nothing on screen.
   useEffect(() => {
     const last = asked.current;
-    if (last && !last.answered && (!allowed || changedSubstantially(last.words, words))) last.controller.abort();
+    if (last && !last.answered && (!allowed || changed(last.words, words))) last.controller.abort();
   }, [allowed, words]);
 
   useEffect(() => {
-    if (!allowed || words.length < MIN_WORDS) return;
-    if (asked.current && !changedSubstantially(asked.current.words, words)) return;
+    if (!allowed || words.length < fewest) return;
+    if (asked.current && !changed(asked.current.words, words)) return;
     const timer = setTimeout(() => {
       asked.current?.controller.abort();
       const controller = new AbortController();
@@ -85,7 +89,7 @@ export function useAskOnPause<T>(
           if (controller.signal.aborted || current.left) return;
           // The editor can hold text the screen hasn't drawn yet.
           const now = latest.current.read();
-          if (!changedSubstantially(words, noteWords(now))) setAnswer(found);
+          if (!changed(words, noteWords(now))) setAnswer(found);
         },
         () => {
           current.answered = true;

@@ -181,6 +181,100 @@
   gap: var(--space-10);
 }
 
+.note-draft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.note-draft-line {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-6);
+  background: none;
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+  text-align: left;
+  cursor: pointer;
+}
+
+.note-draft-line:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.note-draft-icon {
+  flex: none;
+  color: var(--color-secondary);
+}
+
+.note-draft-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-secondary);
+}
+
+.note-draft-name strong {
+  color: var(--color-ink);
+}
+
+.note-draft-see {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-link);
+  font-weight: var(--weight-semibold);
+}
+
+.note-draft-up {
+  transform: rotate(180deg);
+}
+
+.note-draft-hint {
+  display: flex;
+  gap: var(--space-6);
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+  color: var(--color-secondary);
+}
+
+.note-draft-hint > span {
+  font-weight: var(--weight-semibold);
+}
+
+.note-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 calc(-1 * var(--space-8));
+}
+
+.note-draft-actions .ml-button {
+  padding: 0 var(--space-8);
+  color: var(--color-link);
+}
+
+.note-draft-actions .note-draft-remove {
+  color: var(--color-secondary);
+}
+
+.note-draft-status {
+  font-size: var(--text-13);
+  color: var(--color-secondary);
+}
+
+.note-draft-status:empty {
+  display: none;
+}
+
 .note-card-top {
   display: flex;
   align-items: center;

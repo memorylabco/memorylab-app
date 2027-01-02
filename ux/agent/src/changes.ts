@@ -1,4 +1,4 @@
-import type { ContentDocument } from '@memorylab/core';
+import { withoutDraft, type ContentDocument } from '@memorylab/core';
 import {
   agentCheckpoint,
   archiveNote,
@@ -124,7 +124,9 @@ export function undoStudyAiChanges(db: Database, userId: string, changes: Applie
     const made = after as Record<string, unknown>;
     if (before === null) {
       if (current._deleted === true) continue;
-      if (fieldsOf(made, current).every((field) => same(current[field], made[field]))) deleteDocument(db, userId, id);
+      // A card the AI drafted for it since is no one's edit.
+      const edited = withoutDraft(current);
+      if (fieldsOf(made, edited).every((field) => same(edited[field], made[field]))) deleteDocument(db, userId, id);
       else kept++;
       continue;
     }

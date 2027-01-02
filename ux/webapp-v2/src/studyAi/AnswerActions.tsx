@@ -11,7 +11,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
 import { Button } from '../components/Button';
-import { ChevronDownIcon } from '../components/icons';
+import { CardsIcon, ChevronDownIcon } from '../components/icons';
 import { Menu, MenuItem } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { draftMarkdown } from '../pages/extract/draftMarkdown';
@@ -48,15 +48,6 @@ const DOUBLE_CLICK_MS = 500;
 type Made = { batch: string; draft: NoteDraft; term?: string };
 
 const titleOf = (doc: ContentDocument | undefined) => (typeof doc?.title === 'string' && doc.title.trim() ? doc.title : 'Untitled');
-
-function CardsIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="4" y="7" width="12" height="14" rx="2" />
-      <path d="M8 3h10a2 2 0 0 1 2 2v12" />
-    </svg>
-  );
-}
 
 function NewNoteIcon() {
   return (

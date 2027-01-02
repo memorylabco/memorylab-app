@@ -295,6 +295,25 @@ describe('saving an answer as a note', () => {
     expect(notesTitled(db, userId, 'Cristae and ATP output')).toEqual([]);
   });
 
+  it('drafts a card for the note it saved, which Undo still takes away', async () => {
+    const { db, userId } = openApp('/', cellBiology);
+    const user = userEvent.setup();
+    await openStudyAi(user);
+    const answer = await askAndWait(user, 'Why do cristae matter?', ANSWER);
+    const flashcard = { front: 'What does more inner membrane hold?', back: 'More electron transport chains', hint: '' };
+    ai.drafts({ flashcard });
+
+    await user.click(within(answer).getByRole('button', { name: 'Save as note' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Save note' }, { timeout: 2000 }));
+    const saved = await within(panel()).findByRole('group', { name: '1 change applied' });
+
+    await waitFor(() => expect(notesTitled(db, userId, 'Cristae and ATP output')[0]?.flashcard).toEqual(flashcard));
+    expect(ai.askedToDraft).toEqual([expect.objectContaining({ title: 'Cristae and ATP output', content: ANSWER, decks: [], tags: [] })]);
+    await user.click(within(saved).getByRole('button', { name: 'Undo' }));
+    expect(await within(panel()).findByRole('group', { name: 'Changes undone' })).toBeInTheDocument();
+    expect(notesTitled(db, userId, 'Cristae and ATP output')).toEqual([]);
+  });
+
   it('writes its formulas between dollar signs, which a note never uses to escape typed text', async () => {
     openApp('/', cellBiology);
     const user = userEvent.setup();

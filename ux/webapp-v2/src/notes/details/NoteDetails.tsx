@@ -5,6 +5,7 @@ import {
   nothingSettled,
   sameTag,
   tagsOf,
+  untouchedDraft,
   withTag,
   type ContentDocument,
   type NewNoteFiling,
@@ -24,6 +25,7 @@ import { forgetForm, keepForm, takeForm } from '../unsavedForms';
 import { CardForm } from './CardForm';
 import { archivedChoice, DeckChoices, deckChoices, Swatch, TagChoices, ungrouped, type DeckChoice } from './choices';
 import { CardText } from './CardText';
+import { DraftedCard } from './DraftedCard';
 import { clozeOf, flashcardOf, storedCard, type CardKind, type Cloze, type Flashcard } from './fields';
 import type { PanelSuggestions } from './suggestions';
 import { NoteConnections } from './NoteConnections';
@@ -153,6 +155,7 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
             review={note && nextReview(note, today, archivedDecks?.some((deck) => deck.id === note.topicId) ?? false)}
             disabled={disabled}
             change={change}
+            drafting={suggestions?.cards}
           />
           {(failed || connectionFailed) && (
             <p className="note-panel-failed" role="alert">
@@ -387,6 +390,7 @@ function Cards({
   review,
   disabled,
   change,
+  drafting,
 }: {
   userId: string;
   id: string;
@@ -394,9 +398,14 @@ function Cards({
   review: string | undefined;
   disabled: boolean;
   change: Change;
+  drafting: PanelSuggestions['cards'];
 }) {
   const [editing, setEditing] = useState<Editing>(null);
+  const setWriting = drafting?.setWriting;
+  const writing = editing !== null;
+  useEffect(() => setWriting?.(writing), [setWriting, writing]);
   const cards = { flashcard: flashcardOf(note), cloze: clozeOf(note) };
+  const drafted = note && untouchedDraft(note);
   const stored = useRef(cards);
   stored.current = cards;
   useEffect(() => {
@@ -447,7 +456,7 @@ function Cards({
   const shown = (kind: CardKind) => {
     const card = cards[kind];
     if (editing?.kind === kind) return form(kind);
-    if (!card) return null;
+    if (!card || drafted === kind) return null;
     return (
       <div className="note-card">
         <div className="note-card-top">
@@ -479,6 +488,17 @@ function Cards({
       </div>
       {shown('flashcard')}
       {shown('cloze')}
+      {note && drafted && editing?.kind !== drafted && (
+        <DraftedCard
+          userId={userId}
+          note={note}
+          kind={drafted}
+          disabled={busy}
+          onEdit={() => setEditing({ kind: drafted, adding: false })}
+          onRemove={() => void change({ [drafted]: undefined })}
+          onChoose={drafting?.choose}
+        />
+      )}
       {addable.length > 0 && (
         <div className="note-card-add">
           {addable.map((kind) => (

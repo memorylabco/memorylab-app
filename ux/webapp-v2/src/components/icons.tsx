@@ -41,6 +41,15 @@ export function ChevronDownIcon(props: SVGProps<SVGSVGElement> & { size?: number
   );
 }
 
+export function CardsIcon(props: SVGProps<SVGSVGElement> & { size?: number }) {
+  return (
+    <Icon size={14} strokeWidth="2" {...props}>
+      <rect x="4" y="7" width="12" height="14" rx="2" />
+      <path d="M8 3h10a2 2 0 0 1 2 2v12" />
+    </Icon>
+  );
+}
+
 export function SearchIcon(props: SVGProps<SVGSVGElement> & { size?: number }) {
   return (
     <Icon size={16} strokeWidth="2" {...props}>

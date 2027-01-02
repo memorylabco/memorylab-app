@@ -4,6 +4,7 @@ export { clearRemoved } from './clearing';
 export * from './connections';
 export * from './content';
 export * from './deckSuggestions';
+export { keepDraft, rewriteDraft } from './draftedCards';
 export * from './exercises';
 export { fileLeftNote, type Decided } from './fileLeftNote';
 export * from './graph';

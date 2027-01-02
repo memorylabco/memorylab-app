@@ -1,4 +1,4 @@
-import { linkedNotes, noteTitle, nothingSettled, type NoteRef, type NoteText } from '@memorylab/core';
+import { linkedNotes, noteTitle, nothingSettled, type ContentDocument, type NoteRef, type NoteText } from '@memorylab/core';
 import type { Decided, RelatedNote } from '@memorylab/storage';
 import { useMemo, useRef, useState } from 'react';
 
@@ -11,6 +11,7 @@ import { useQuery, useStorage } from '../storage/StorageProvider';
 import { useAiAllowed, useAskOnPause, type Left } from './askOnPause';
 import { suggestForCapture, type CaptureSuggestion } from './captureSuggest';
 import { nearestNotes } from './relatedNotes';
+import { useCardDraft } from './useCardDraft';
 
 const mostRelated = 3;
 
@@ -20,19 +21,25 @@ const decksToSend = (...stored: Parameters<typeof deckChoices>) =>
 /**
  * What the AI suggests for the note being written, as on the phone. A new note, one created in this editor, gets a
  * deck, tags and related notes to link once typing pauses. Nothing is sent once the browser has been offline since
- * the note opened. Under Autopilot, a note left before its deck and tags came is still filed. `changed` reads the
- * note again after each edit.
+ * the note opened. Under Autopilot, a note left before its deck and tags came is still filed. Such a note, and one whose
+ * text is begun here, is also given a card when it has none. `changed` reads the note again after each edit.
  */
 export function useNoteSuggestions({
   userId,
   id,
   isNew,
+  isBegun,
+  note,
   read,
   onLink,
 }: {
   userId: string;
   id: string;
   isNew: boolean;
+  /** Whether the note, though created before with only a title, is first written here. */
+  isBegun: boolean;
+  /** The note as stored, once it is. */
+  note: ContentDocument | undefined;
   read: () => NoteText;
   onLink: (note: NoteRef) => void;
 }) {
@@ -80,6 +87,7 @@ export function useNoteSuggestions({
     nearestNotes(authorisedFetch(contentApiUrl, signedIn!.idToken), id, note, signal).catch((): RelatedNote[] => []),
   );
   const { data: found } = useQuery('notesWithIds', userId, nearest?.map((note) => note.id) ?? []);
+  const cards = useCardDraft({ userId, id, allowed: (isNew || isBegun) && allowed, note, text, read });
   const byId = useMemo(() => new Map(found?.map((note) => [note.id, note])), [found]);
 
   const linked = linkedNotes(text.content);
@@ -99,8 +107,9 @@ export function useNoteSuggestions({
           related: related.slice(0, mostRelated),
           onLink,
         },
+        cards,
       }
-    : {};
+    : { cards };
 
   return { panel, changed: () => setText(read()) };
 }

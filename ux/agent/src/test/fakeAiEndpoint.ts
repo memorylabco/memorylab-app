@@ -4,7 +4,7 @@ type Message = { role: string; content?: string; toolCallId?: string; toolCalls?
 
 type Tool = { name: string; description: string; parameters: string };
 
-type Capture = { kind: 'flashcard' | 'cloze' | null; title: string; content: string; decks: { id: string; title: string }[]; tags: string[] };
+type Capture = { kind: 'flashcard' | 'cloze' | 'pick' | null; noteId?: string; title: string; content: string; decks: { id: string; title: string }[]; tags: string[] };
 
 export type AiRequest = {
   path: string;
@@ -37,7 +37,7 @@ const isMessage = (m: any) =>
 const isTool = (t: any) => [t?.name, t?.description, t?.parameters].every(isString) && isObjectSchema(t.parameters);
 
 const isCapture = (capture: any): capture is Capture =>
-  [null, 'flashcard', 'cloze'].includes(capture?.kind) &&
+  [null, 'flashcard', 'cloze', 'pick'].includes(capture?.kind) &&
   isString(capture.title) &&
   isString(capture.content) &&
   Array.isArray(capture.decks) &&
@@ -128,12 +128,15 @@ export function completionReply(text: string): AiReply {
 
 /**
  * The content API's completion endpoints, as a `fetch` that answers only a request the API would accept, with the
- * replies queued for it.
+ * replies queued for it. A card of a kind it picks is drafted for every note alike, as `drafts` last said, and until
+ * then refused, as by an API that can't pick a kind. Those requests are kept apart, in `askedToDraft`.
  */
 export function fakeAiEndpoint(baseUrl: string, token: string | ((token: string) => boolean)) {
   const accepts = typeof token === 'string' ? (sent: string) => sent === token : token;
   const queued: Record<string, AiReply[]> = {};
   const sent: AiRequest[] = [];
+  const askedToDraft: Capture[] = [];
+  let drafted: object | undefined;
 
   async function fetch(url: string, init: RequestInit = {}): Promise<Response> {
     // fetch sends nothing on a signal already aborted.
@@ -146,6 +149,11 @@ export function fakeAiEndpoint(baseUrl: string, token: string | ((token: string)
     }
     const body = JSON.parse(String(init.body ?? 'null'));
     if (init.method !== 'POST' || !isAcceptedBody(body)) return new Response('Bad request', { status: 400 });
+    if (body.capture?.kind === 'pick') {
+      askedToDraft.push(body.capture);
+      const nothing = { flashcard: null, cloze: null, deckId: null, tags: [] };
+      return drafted ? Response.json({ text: JSON.stringify({ ...nothing, ...drafted }) }) : new Response('Bad request', { status: 400 });
+    }
     sent.push({ path, body, ...(init.signal ? { signal: init.signal } : {}) });
 
     const next = queued[path]?.shift();
@@ -159,6 +167,10 @@ export function fakeAiEndpoint(baseUrl: string, token: string | ((token: string)
   return {
     fetch,
     sent,
+    askedToDraft,
+    drafts(card: object) {
+      drafted = card;
+    },
     reply(path: string, reply: AiReply) {
       (queued[path] ??= []).push(reply);
     },

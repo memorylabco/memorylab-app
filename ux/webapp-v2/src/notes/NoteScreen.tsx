@@ -188,6 +188,7 @@ function NoteForm({
   const navigate = useNavigate();
   const online = useOnline();
   const toast = useToast();
+  const [isBegun] = useState(() => !isNew && initial.content.trim() === '');
   const [title, setTitle] = useState(initial.title);
   const [revisionFailed, setRevisionFailed] = useState(false);
   const [restoreFailed, setRestoreFailed] = useState(false);
@@ -204,6 +205,8 @@ function NoteForm({
     userId,
     id,
     isNew,
+    isBegun,
+    note,
     read,
     onLink: (linked) => editorRef.current && insertNoteLink(editorRef.current, linked),
   });
