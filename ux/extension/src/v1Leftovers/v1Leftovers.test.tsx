@@ -326,6 +326,30 @@ describe('a guest who signs up or in, and adds their notes', () => {
     expect(api.requests.filter((url) => url.endsWith('/sync/push'))).toHaveLength(1);
   });
 
+  it.each<[string, number, number, string]>([
+    ['and isn’t asked about them in a window opened as they are saved', 0, Infinity, moved],
+    ['and has a window opened meanwhile go on with a save that stopped', 60, 1, 'Your 62 notes and 1 page aren’t all in your account yet'],
+  ])('%s', async (_, more, pushesLeft, ends) => {
+    const v1 = await leftBy1213(browser);
+    for (let n = 0; n < more; n++) await v1.write({ id: `more-${n}`, userId: guest, contentType: 'note', title: `More ${n}` });
+    api.pushesLeft = pushesLeft;
+    const one = render(<Home />);
+    await signIn();
+    const release = api.hold();
+    await add();
+    await screen.findByText(/^Saving/);
+    const two = render(<Home />);
+    await settled();
+
+    release();
+
+    await within(one.container).findByRole('heading', { name: ends });
+    if (more > 0) await within(two.container).findByRole('heading', { name: ends });
+    await settled();
+    expect(within(two.container).queryByRole('button', { name: /^Add \d/ })).toBeNull();
+    expect(within(two.container).queryByText(/only on this computer/)).toBeNull();
+  });
+
   it('has the rest saved only to the account a stopped save had begun with, which the panel names', async () => {
     const v1 = await leftBy1213(browser);
     const bob = 'user-bob@example.com';
