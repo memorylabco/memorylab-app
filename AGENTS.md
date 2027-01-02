@@ -1,9 +1,9 @@
 # Working in this repository
 
-This repository holds Memory Lab's web app v2 (`ux/webapp-v2`), the phone app
-(`ux/mobileapp`), the storage and the Study AI agent both use (`ux/storage`,
-`ux/agent`), `ux/core` and the website (`ux/website`). The content API is in
-`memorylabco/memorylab-api`.
+This repository holds Memory Lab's web app v2 (`ux/webapp-v2`), the Chrome
+extension (`ux/extension`), the phone app (`ux/mobileapp`), the storage and the
+Study AI agent the web and phone apps use (`ux/storage`, `ux/agent`), `ux/core`
+and the website (`ux/website`). The content API is in `memorylabco/memorylab-api`.
 
 ## Rules
 
@@ -56,6 +56,11 @@ npm test --workspace=ux/webapp-v2
 npx playwright install --with-deps chromium firefox webkit
 npm run test:browser --workspace=ux/webapp-v2
 npm run build --workspace=ux/webapp-v2
+
+# Chrome extension: test:browser builds it, and dist/ loads unpacked in Chrome
+npm run typecheck --workspace=ux/extension
+npm test --workspace=ux/extension
+npm run test:browser --workspace=ux/extension
 
 # Mobile app
 npm run typecheck --workspace=ux/storage

@@ -7,10 +7,11 @@
     "ux/storage",
     "ux/agent",
     "ux/webapp-v2",
+    "ux/extension",
     "ux/website",
     "ux/mobileapp"
   ],
-  "description": "Memory Lab's web app v2, phone app and website",
+  "description": "Memory Lab's web app v2, Chrome extension, phone app and website",
   "author": "Jacy Gao",
   "license": "MIT"
 }
