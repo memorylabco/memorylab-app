@@ -181,12 +181,13 @@ const asked = `/auth?extensionAuth=true&state=${state}`;
 type ToExtension = { type: string; state: string; token: string };
 
 // The page's line to extension v2, which Chrome gives a page that an installed extension lists.
-function installExtension(accepts = true) {
+function installExtension({ waiting = true, accepts = true, id: installedId = extensionId } = {}) {
   const received: ToExtension[] = [];
   vi.stubGlobal('chrome', {
     runtime: {
       sendMessage: async (id: string, message: ToExtension) => {
-        if (id !== extensionId) throw new Error('Could not establish connection. Receiving end does not exist.');
+        if (id !== installedId) throw new Error('Could not establish connection. Receiving end does not exist.');
+        if (message.type === 'IS_WAITING') return { waiting: waiting && message.state === state };
         received.push(message);
         return { signedIn: accepts };
       },
@@ -274,20 +275,25 @@ describe('/auth signs extension v2 in', () => {
   it('says it couldn’t sign in when the extension refuses', async () => {
     const firebase = new FakeFirebase({ signedInAs: 'ada@example.com' });
     fakeContentApi(firebase);
-    installExtension(false);
+    installExtension({ accepts: false });
     const app = openApp(asked, firebase);
 
     expect(await screen.findByRole('heading', { name: 'We couldn’t sign you in' })).toBeInTheDocument();
     expect(app.browser.closed).toBe(false);
   });
 
-  it('leaves an email link unused in a browser without the extension', async () => {
+  it.each([
+    ['without an extension', () => {}],
+    ['with only someone else’s extension', () => installExtension({ id: 'ponmlkjihgfedcbaponmlkjihgfedcba' })],
+    ['whose extension didn’t ask for it', () => installExtension({ waiting: false })],
+  ])('leaves an email link unused in a browser %s', async (_where, install) => {
     const firebase = new FakeFirebase();
     const api = fakeContentApi(firebase);
+    install();
     const link = firebase.issueEmailLink('ada@example.com', `${window.location.origin}${asked}&email=ada%40example.com`);
     openApp(link, firebase);
 
-    expect(await screen.findByRole('heading', { name: 'The extension isn’t in this browser' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'The extension isn’t waiting for this sign-in' })).toBeInTheDocument();
     expect(api.users).toEqual(new Set());
     await expect(firebase.separate().signInWithEmailLink('ada@example.com', link)).resolves.toBeDefined();
   });

@@ -4,6 +4,7 @@ import { Home } from '../home/Home';
 import { installChrome } from '../test/fakeChrome';
 import { fakeContentApi } from '../test/fakeContentApi';
 import { idToken } from './session';
+import { askToSignIn as ask } from './signIn';
 
 const webApp = 'https://app.example';
 const contentApi = 'https://api.example/api';
@@ -89,6 +90,35 @@ describe('signing in', () => {
     await askToSignIn();
 
     expect(await answer(first.url, { state: first.state, token: api.webTokenFor('ada@example.com') })).toEqual({ signedIn: true });
+  });
+
+  it('tells the page whether it waits for a sign-in, which doesn’t use the request up', async () => {
+    render(<Home />);
+    const { url, state } = await askToSignIn();
+    const isWaiting = (asked: string) => browser.sendFrom({ url }, { type: 'IS_WAITING', state: asked });
+
+    expect(await isWaiting(crypto.randomUUID())).toEqual({ waiting: false });
+    expect(await isWaiting(state)).toEqual({ waiting: true });
+
+    expect(await answer(url, { state, token: api.webTokenFor('ada@example.com') })).toEqual({ signedIn: true });
+    expect(await isWaiting(state)).toEqual({ waiting: false });
+  });
+
+  it('goes by the last request when Sign up is pressed again while an answer is checked', async () => {
+    render(<Home />);
+    const first = await askToSignIn();
+    const release = api.hold();
+    const firstAnswer = answer(first.url, { state: first.state, token: api.webTokenFor('ada@example.com') });
+    await waitFor(() => expect(api.requests).toHaveLength(1));
+    fireEvent.click(await signUp());
+    await waitFor(() => expect(browser.openedTabs).toHaveLength(2));
+    const second = browser.openedTabs[1]!;
+    const secondAnswer = answer(second, { state: new URL(second).searchParams.get('state'), token: api.webTokenFor('grace@example.com') });
+    release();
+
+    expect(await firstAnswer).toEqual({ signedIn: false });
+    expect(await secondAnswer).toEqual({ signedIn: true });
+    expect(await screen.findByText('grace@example.com')).toBeInTheDocument();
   });
 
   it('tells the page it isn’t signed in when the content API can’t be reached', async () => {
@@ -247,6 +277,28 @@ describe('signing out', () => {
     expect([...browser.stored]).toEqual([]);
     expect(api.requests).toEqual(requests);
     await expect(idToken()).rejects.toThrow();
+  });
+
+  it.each([
+    ['after', false],
+    ['during', true],
+  ])('ends a request still open, whose answer comes %s signing out', async (_when, answered) => {
+    render(<Home />);
+    await signIn();
+    await ask();
+    const url = browser.openedTabs.at(-1)!;
+    const message = { state: new URL(url).searchParams.get('state'), token: api.webTokenFor('ada@example.com') };
+    const requests = api.requests.length;
+    const release = api.hold();
+    const early = answered && answer(url, message);
+    if (answered) await waitFor(() => expect(api.requests).toHaveLength(requests + 1));
+
+    signOut();
+    await signUp();
+    release();
+
+    expect(await (early || answer(url, message))).toEqual({ signedIn: false });
+    expect([...browser.stored]).toEqual([]);
   });
 
   it('stays signed out when a new token arrives afterwards', async () => {
