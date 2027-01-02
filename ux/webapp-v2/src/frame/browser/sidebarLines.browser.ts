@@ -77,11 +77,11 @@ test('each level of pages steps in by the same small amount', async ({ tabs }) =
   expect([second!.name - first!.name, third!.name - second!.name]).toEqual([step, step]);
 });
 
-test('the arrows are in line with the + buttons at the right, clear of a long name, and a press on one opens its page', async ({ tabs }) => {
+test('the arrows of pages are in line with the + buttons at the right, clear of a long name, and a press on one opens its page', async ({ tabs }) => {
   const { page, sidebar } = await openSidebar(tabs);
   const plus = await middle(sidebar.getByRole('button', { name: 'New deck' }));
   const button = (name: string) => sidebar.getByRole('button', { name });
-  const arrows = [button('Biology').locator('svg'), button('Collapse Thesis'), button('Collapse Chapter one'), button(`Expand ${long}`), button('New page')];
+  const arrows = [button('Collapse Thesis'), button('Collapse Chapter one'), button(`Expand ${long}`), button('New page')];
   for (const arrow of arrows) expect(await middle(arrow)).toBe(plus);
 
   const longPage = sidebar.getByRole('region', { name: 'Pages' }).getByRole('link', { name: long });
@@ -93,17 +93,21 @@ test('the arrows are in line with the + buttons at the right, clear of a long na
   expect(await page.evaluate(() => window.app.path())).toBe('/');
 });
 
-test('the counts end on one line, and so does the row of a page with pages inside', async ({ tabs }) => {
+test('the counts end on one line, also of a closed topic, and so does the row of a page with pages inside', async ({ tabs }) => {
   const { sidebar } = await openSidebar(tabs);
   const due = (name: string) => sidebar.getByRole('link', { name }).getByText(/^1\s+due$/);
   const edge = await rightOf(due('Revise'));
   expect(await rightOf(due('Not in a deck'))).toBe(edge);
-  const notes = await sidebar.getByRole('link', { name: 'All notes' }).getByText('1', { exact: true }).evaluate((count) => {
-    const digits = document.createRange();
-    digits.selectNodeContents(count);
-    return digits.getBoundingClientRect().right;
-  });
-  expect(notes).toBeCloseTo(edge, 0);
+  const topic = sidebar.getByRole('button', { name: 'Biology' });
+  await topic.click();
+  for (const row of [sidebar.getByRole('link', { name: 'All notes' }), topic]) {
+    const digits = await row.getByText('1', { exact: true }).evaluate((count) => {
+      const digits = document.createRange();
+      digits.selectNodeContents(count);
+      return digits.getBoundingClientRect().right;
+    });
+    expect(digits).toBeCloseTo(edge, 0);
+  }
   expect(await rightOf(sidebar.getByRole('button', { name: 'New deck' }).locator('svg'))).toBe(edge);
 
   expect(await rightOf(sidebar.getByRole('link', { name: 'Thesis' }))).toBe(await rightOf(sidebar.getByRole('link', { name: 'Home' })));
