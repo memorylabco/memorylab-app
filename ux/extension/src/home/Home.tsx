@@ -1,5 +1,8 @@
 import { Button } from 'webapp-v2/src/components/Button';
 import { LogoIcon } from 'webapp-v2/src/components/icons';
+import { forgetSaves } from '../saving/pending';
+import { Saves } from '../saving/Saves';
+import { useSaves } from '../saving/useSaves';
 import { signOut } from '../session/session';
 import { askToSignIn } from '../session/signIn';
 import { useAccount } from '../session/useAccount';
@@ -7,6 +10,8 @@ import './Home.css';
 
 export function Home() {
   const account = useAccount();
+  const saves = useSaves(!!account);
+  const showsSaves = saves.saving.length > 0 || saves.saved || saves.stopped.length > 0;
   return (
     <>
       <header className="home-header">
@@ -31,10 +36,11 @@ export function Home() {
             </button>
           </section>
         )}
+        {account && (showsSaves ? <Saves {...saves} /> : <p className="home-hint">Select text on any page, then right-click it and choose Save to Memory Lab.</p>)}
         {account && (
           <footer className="home-account">
             <span className="home-email">{account.email || 'Signed in'}</span>
-            <button className="home-link" onClick={() => void signOut()}>
+            <button className="home-link" onClick={() => void Promise.all([signOut(), forgetSaves()])}>
               Sign out
             </button>
           </footer>

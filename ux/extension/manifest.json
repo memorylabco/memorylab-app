@@ -5,7 +5,7 @@
   "description": "Take notes while you browse. Connect it to what you know, Retain what you're about to forget.",
   "author": "memorylab.co",
   "minimum_chrome_version": "116",
-  "permissions": ["sidePanel", "activeTab", "storage"],
+  "permissions": ["sidePanel", "activeTab", "storage", "contextMenus", "scripting"],
   "action": {
     "default_icon": {
       "16": "icon16.png",
@@ -18,6 +18,12 @@
   "background": {
     "service_worker": "background.js",
     "type": "module"
+  },
+  "commands": {
+    "save-selection": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "Save the selected text to Memory Lab"
+    }
   },
   "side_panel": {
     "default_path": "index.html"

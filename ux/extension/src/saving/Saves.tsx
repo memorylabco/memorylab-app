@@ -1,0 +1,107 @@
+import { clozeOf, flashcardOf } from '@memorylab/core';
+import { Button } from 'webapp-v2/src/components/Button';
+import { CheckIcon } from 'webapp-v2/src/components/icons';
+import { changeNote, listDecks, redraft } from './contentApi';
+import type { Draft } from './draft';
+import { endSave, updateSave, type PendingSave } from './pending';
+import { Quote } from './Quote';
+import { SavedNote } from './SavedNote';
+import { problemWith, type useSaves } from './useSaves';
+import './saving.css';
+
+/** The selections being saved, the note last saved, and the selections that couldn't be. */
+export function Saves({ saving, saved, setSaved, stopped }: ReturnType<typeof useSaves>) {
+  return (
+    <>
+      {saving.toReversed().map((save) => (
+        <section key={save.id} className="saved-note" aria-label="Saving">
+          <Quote text={save.page.selection} />
+          <p className="saved-hint" role="status">
+            Writing the note…
+          </p>
+        </section>
+      ))}
+      {saved && saving.length === 0 && <Saved key={saved.id} note={saved} onChanged={setSaved} onClose={() => setSaved(null)} />}
+      {stopped.toReversed().map((save) => (
+        <Stopped key={save.id} save={save} />
+      ))}
+    </>
+  );
+}
+
+function Saved({ note, onChanged, onClose }: { note: Draft; onChanged: (note: Draft) => void; onClose: () => void }) {
+  const host = note.page?.url && new URL(note.page.url).host;
+  const hasExercise = !!(flashcardOf(note) ?? clozeOf(note));
+  return (
+    <>
+      <div className="saved-status">
+        <span className="saved-check">
+          <CheckIcon size={14} />
+        </span>
+        <div className="saved-where" role="status">
+          <strong>{note.deck ? `Saved to ${note.deck.title}` : 'Saved'}</strong>
+          {host && <span>From {host}</span>}
+        </div>
+        <a className="saved-open" href={`${import.meta.env.VITE_WEB_APP_URL}/notes/${note.id}`} target="_blank" rel="noreferrer">
+          Open
+        </a>
+      </div>
+      <SavedNote
+        note={note}
+        decks={listDecks}
+        rewrite={(kind, signal) => redraft(note, kind, signal)}
+        onChange={(fields) =>
+          changeNote(note, fields).then(
+            () => {
+              onChanged({ ...note, ...fields });
+              return true;
+            },
+            () => false,
+          )
+        }
+      />
+      <p className="saved-hint">
+        {note.explanation
+          ? 'Memory Lab wrote the note from your selection and the paragraph around it.'
+          : 'The page didn’t say enough about this for Memory Lab to explain it.'}{' '}
+        {hasExercise ? 'The exercise is kept unless you change it.' : 'With no exercise, you revise it by recalling the note.'}
+      </p>
+      <button className="home-link saved-close" onClick={onClose}>
+        Done
+      </button>
+    </>
+  );
+}
+
+const problems = {
+  nothing: 'Memory Lab found no selected text here. Select some text, then right-click it and choose Save to Memory Lab.',
+  'too long': 'That’s too long for one note. Select up to 8,000 characters and save again.',
+};
+
+function Stopped({ save }: { save: PendingSave }) {
+  const problem = problemWith(save.page);
+  return (
+    <section className="saved-note" aria-label="Not saved">
+      {problem ? (
+        <p className="saved-explanation" role="alert">
+          {problems[problem]}
+        </p>
+      ) : (
+        <>
+          <p className="saved-failed" role="alert">
+            Memory Lab couldn’t save this. Check your connection, then try again.
+          </p>
+          <Quote text={save.page.selection} />
+        </>
+      )}
+      <div className="saved-actions">
+        {!problem && (
+          <Button variant="primary" onClick={() => void updateSave(save.id, { failed: false })}>
+            Retry
+          </Button>
+        )}
+        <Button onClick={() => void endSave(save.id)}>Dismiss</Button>
+      </div>
+    </section>
+  );
+}

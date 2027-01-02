@@ -60,6 +60,8 @@ export function fakeContentApi(baseUrl: string) {
 
   const api = {
     offline: false,
+    // Whether requests get no answer, as those of a panel closed since.
+    silent: false,
     // Whether the AI's replies can't be used.
     failing: false,
     // How many pushes are saved but never answered.
@@ -95,6 +97,7 @@ export function fakeContentApi(baseUrl: string) {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     api.requests.push(url);
     await held;
+    if (api.silent) return new Promise(() => {});
     if (api.offline) throw new TypeError('Failed to fetch');
     const isJson = new Headers(init.headers).get('Content-Type') === 'application/json';
     const body = init.method === 'POST' && isJson ? JSON.parse(String(init.body)) : {};

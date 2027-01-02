@@ -225,7 +225,8 @@ describe('the exercise', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Back' }), { target: { value: 'What I gave up' } });
     press('Save card');
 
-    expect(await screen.findByText('What I gave up')).toBeVisible();
+    await screen.findByRole('button', { name: 'Edit flashcard' });
+    expect(screen.getByText('What I gave up')).toBeVisible();
     expect(screen.queryByText(/drafted for revision/)).toBeNull();
     expect(note()).toMatchObject({ flashcard: { ...flashcard, back: 'What I gave up' }, topicId: 'econ' });
   });
@@ -363,13 +364,13 @@ describe('a save that fails', () => {
 
 describe('where it is saved from', () => {
   it('finishes a save whose panel was closed', async () => {
-    const answerAll = api.hold();
+    api.silent = true;
     selectWords();
     rightClick();
     render(<Home />);
     await screen.findByText(/Writing the note/);
     cleanup();
-    answerAll();
+    api.silent = false;
     vi.resetModules();
     const reopened = await import('../home/Home');
 
