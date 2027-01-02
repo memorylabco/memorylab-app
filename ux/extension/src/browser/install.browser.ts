@@ -25,13 +25,13 @@ test("the icon still gives access to the tab where Chrome kept v1's setting", as
   expect(await readableTabs(after)).toEqual([article]);
 });
 
-test('the panel shows Home', async ({ openChrome }) => {
+test('the panel opens signed out', async ({ openChrome }) => {
   const browser = await openChrome();
   const panel = await browser.context.newPage();
   await panel.goto(homeOf(browser));
 
   await expect(panel.getByRole('banner')).toContainText('Memory Lab');
-  await expect(panel.getByRole('link', { name: 'Revise' })).toHaveAttribute('href', 'https://memorylab.co/revision');
+  await expect(panel.getByRole('button', { name: 'Sign up', exact: true })).toBeVisible();
 });
 
 test('installing it shows no permission warning', async ({ openChrome }) => {

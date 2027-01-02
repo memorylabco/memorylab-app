@@ -177,10 +177,13 @@ describe('signing in with an email link', () => {
     expect(api.emailLinks).toHaveLength(2);
   });
 
-  it('carries a link the extension sent, opened at /login, on to /auth', async () => {
+  it.each([
+    ['1.2.13', null],
+    ['v2', 's1'],
+  ])('carries a link extension %s sent, opened at /login, on to /auth', async (_version, state) => {
     const firebase = new FakeFirebase();
     fakeContentApi(firebase);
-    const extensionContinue = `${window.location.origin}/auth?extensionAuth=true&email=${encodeURIComponent('ada@example.com')}`;
+    const extensionContinue = `${window.location.origin}/auth?extensionAuth=true${state ? `&state=${state}` : ''}&email=${encodeURIComponent('ada@example.com')}`;
     // A link through a custom action handler names the continue URL instead of landing on it.
     const link = new URL(firebase.issueEmailLink('ada@example.com', loginUrl()));
     link.searchParams.set('continueUrl', extensionContinue);
@@ -190,6 +193,7 @@ describe('signing in with an email link', () => {
     const target = new URL(app.browser.left[0]!);
     expect(target.origin + target.pathname).toBe(`${window.location.origin}/auth`);
     expect(target.searchParams.get('extensionAuth')).toBe('true');
+    expect(target.searchParams.get('state')).toBe(state);
     expect(target.searchParams.get('email')).toBe('ada@example.com');
     expect(firebase.isEmailLink(target.toString())).toBe(true);
     expect(firebase.signedIn).toBeNull();

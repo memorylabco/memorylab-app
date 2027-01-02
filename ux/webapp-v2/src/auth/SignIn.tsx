@@ -25,6 +25,8 @@ function extensionLinkTarget() {
     target.searchParams.set('extensionAuth', 'true');
     const email = continueUrl.searchParams.get('email');
     if (email) target.searchParams.set('email', email);
+    const state = continueUrl.searchParams.get('state');
+    if (state) target.searchParams.set('state', state);
     return target.toString();
   } catch {
     return null;
