@@ -20,13 +20,15 @@ import {
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 
+import { useAiFetch } from '@/ai/useAi';
 import { useAuth } from '@/auth/AuthProvider';
 import { runEnd } from '@/studyAi/runs';
 
 /** A quiz on the material: its questions asked for once it opens, its answers, and its result saved when it ends, in `threadId` if given. */
 export function useQuiz(scope: QuizScope, material: QuizMaterial, threadId: string | undefined) {
-  const { user, authorizedFetch } = useAuth();
-  const send = useRef(authorizedFetch);
+  const { user } = useAuth();
+  const aiFetch = useAiFetch();
+  const send = useRef(aiFetch);
   const [ai] = useState(() => aiClient((path, init) => send.current(path, init)));
   const [asks, setAsks] = useState(0);
   const [questions, setQuestions] = useState<QuizQuestion[] | null>(null);
@@ -42,7 +44,7 @@ export function useQuiz(scope: QuizScope, material: QuizMaterial, threadId: stri
   const [closing] = useState(() => new AbortController());
 
   useEffect(() => {
-    send.current = authorizedFetch;
+    send.current = aiFetch;
   });
 
   useEffect(() => () => closing.abort(), []);

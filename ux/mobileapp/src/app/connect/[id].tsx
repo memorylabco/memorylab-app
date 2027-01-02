@@ -13,8 +13,8 @@ import {
   type ConnectionCandidate,
   type Database,
 } from '@memorylab/storage';
-import { useAuth } from '@/auth/AuthProvider';
-import { useConnectivity } from '@/capture/useConnectivity';
+import { AiOff } from '@/ai/AiOff';
+import { useAiConnectivity, useAiFetch } from '@/ai/useAi';
 import { readingColumn } from '@/components/column';
 import { goBack } from '@/components/goBack';
 import { CloseIcon, SearchIcon } from '@/components/icons';
@@ -34,11 +34,11 @@ const isLiveNote = (db: Database, userId: string, id: string) => notesWithIds(db
 export default function ConnectScreen() {
   const colors = useColors();
   const router = useRouter();
-  const auth = useAuth();
+  const aiFetch = useAiFetch();
   const userId = useUserId();
   const write = useWrite();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const online = useConnectivity();
+  const online = useAiConnectivity();
   const [text, setText] = useState('');
   const query = text.trim();
   const [relatedIds, setRelatedIds] = useState<string[]>([]);
@@ -51,7 +51,7 @@ export default function ConnectScreen() {
     setRelatedIds([]);
     const asking = new AbortController();
     const exclude = listedConnections(appDatabase(), userId, id).map((connection) => connection.noteId);
-    findRelatedNotes(auth.authorizedFetch, { noteId: id, exclude }, asking.signal).then(
+    findRelatedNotes(aiFetch, { noteId: id, exclude }, asking.signal).then(
       (notes) => {
         if (current) setRelatedIds(notes.map((note) => note.id));
       },
@@ -130,6 +130,8 @@ export default function ConnectScreen() {
               ) : (
                 <Text style={[styles.message, { color: colors.secondary }]}>No notes to connect match “{query}”.</Text>
               )
+            ) : online === 'off' ? (
+              <AiOff style={styles.off}>AI is off, so related notes don’t show. You can still search.</AiOff>
             ) : online === 'offline' ? (
               <Text style={[styles.message, { color: colors.secondary }]}>Related by meaning shows when you’re online.</Text>
             ) : related.length > 0 ? (
@@ -270,6 +272,9 @@ const styles = StyleSheet.create({
   message: {
     fontFamily: fonts.body,
     fontSize: 15,
+    paddingHorizontal: 4,
+  },
+  off: {
     paddingHorizontal: 4,
   },
   missing: {

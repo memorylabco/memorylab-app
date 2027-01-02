@@ -2,9 +2,8 @@ import { askQueue, textHash, ungroupedNotes, type Database, type UngroupedNote }
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { useAuth } from '@/auth/AuthProvider';
+import { useAiConnectivity, useAiFetch } from '@/ai/useAi';
 import { suggestForCapture } from '@/capture/captureSuggest';
-import { useConnectivity } from '@/capture/useConnectivity';
 import { deckChoices, type DeckChoice } from '@/decks/library';
 import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId } from '@/storage/useContent';
@@ -17,18 +16,19 @@ export type DeckSuggestions = {
   /** The deck to offer for an ungrouped note, if the AI suggested one that is still there. */
   suggestionFor(noteId: string): DeckChoice | undefined;
   offline: boolean;
+  off: boolean;
   hasDecks: boolean;
 };
 
 /**
  * While the ungrouped notes are `shown`, asks the AI once for a deck for each, keeping each answer on the phone against
- * the note's text. Nothing is asked while offline, or while another screen covers the list.
+ * the note's text. Nothing is asked while offline or with AI off, or while another screen covers the list.
  */
 export function useDeckSuggestions(shown: boolean): DeckSuggestions {
-  const { authorizedFetch } = useAuth();
+  const aiFetch = useAiFetch();
   const userId = useUserId();
   const focused = useIsFocused();
-  const connectivity = useConnectivity();
+  const connectivity = useAiConnectivity();
   const notes = useContent(useCallback((db: Database, userId: string) => (shown ? ungroupedNotes(db, userId) : none), [shown]));
   const choices = useContent(deckChoices);
   const [kept, setKept] = useState(() => keptSuggestions(appDatabase(), userId));
@@ -37,10 +37,10 @@ export function useDeckSuggestions(shown: boolean): DeckSuggestions {
   const hashes = useMemo(() => new Map(notes.map((note) => [note.id, textHash(note)])), [notes]);
   const hasDecks = choices.length > 0;
   const asking = shown && focused && connectivity === 'online' && hasDecks;
-  const latest = useRef({ authorizedFetch, asking, choices, hashes });
+  const latest = useRef({ aiFetch, asking, choices, hashes });
 
   useEffect(() => {
-    latest.current = { authorizedFetch, asking, choices, hashes };
+    latest.current = { aiFetch, asking, choices, hashes };
   });
 
   useEffect(() => {
@@ -60,12 +60,12 @@ export function useDeckSuggestions(shown: boolean): DeckSuggestions {
     }
 
     async function ask(note: UngroupedNote, hash: string, key: string, signal: AbortSignal) {
-      const { authorizedFetch, asking, choices, hashes } = latest.current;
+      const { aiFetch, asking, choices, hashes } = latest.current;
       // While a note waits its turn, it can leave Ungrouped or change.
       if (!asking || hashes.get(note.id) !== hash) return started.forget(key);
       try {
         const { id: noteId, title, content } = note;
-        const { deckId } = await suggestForCapture(authorizedFetch, { noteId, title, content, decks: choices, tags: [] }, signal);
+        const { deckId } = await suggestForCapture(aiFetch, { noteId, title, content, decks: choices, tags: [] }, signal);
         // Only a failed request stays asked, as an answer is kept and the note's text can come back to this one.
         started.forget(key);
         if (signal.aborted || !keepSuggestion(appDatabase(), userId, noteId, { hash, deckId })) return;
@@ -78,11 +78,13 @@ export function useDeckSuggestions(shown: boolean): DeckSuggestions {
 
   return {
     suggestionFor(noteId) {
+      if (connectivity === 'off') return undefined;
       const suggestion = kept.get(noteId);
       if (!suggestion?.deckId || suggestion.hash !== hashes.get(noteId)) return undefined;
       return choices.find((choice) => choice.id === suggestion.deckId);
     },
     offline: connectivity === 'offline',
+    off: connectivity === 'off',
     hasDecks,
   };
 }

@@ -4,7 +4,8 @@ import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useAuth } from '@/auth/AuthProvider';
+import { AiOff } from '@/ai/AiOff';
+import { useAiConnectivity, useAiFetch } from '@/ai/useAi';
 import { readingColumn } from '@/components/column';
 import { CloseIcon, PlusIcon } from '@/components/icons';
 import { barText } from '@/components/largeText';
@@ -16,7 +17,6 @@ import { appDatabase } from '@/storage/appDatabase';
 import { useContent, useUserId, useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { suggestLinks, type LinkedNote } from './linkSuggestions';
-import { useConnectivity } from './useConnectivity';
 
 const TITLE_MATCHES = 5;
 const RELATED = 3;
@@ -59,10 +59,10 @@ export function LinkPicker({ link, ...props }: Props) {
   return link.query === null ? null : <Picker {...props} query={link.query} onClose={link.keepAsText} asked={asked.current} />;
 }
 
-function useRelated(note: NoteText & { id?: string }, allowed: boolean, asked: Asked): 'offline' | 'asking' | LinkedNote[] {
-  const auth = useAuth();
+function useRelated(note: NoteText & { id?: string }, allowed: boolean, asked: Asked): 'off' | 'offline' | 'asking' | LinkedNote[] {
+  const aiFetch = useAiFetch();
   const userId = useUserId();
-  const connectivity = useConnectivity();
+  const connectivity = useAiConnectivity();
   // The note as it was when the picker opened.
   const [about] = useState(note);
   const [found, setFound] = useState<LinkedNote[]>();
@@ -74,7 +74,7 @@ function useRelated(note: NoteText & { id?: string }, allowed: boolean, asked: A
     const key = `${about.title}\n${about.content}`;
     let asking = asked.get(key);
     if (!asking) {
-      asking = suggestLinks(appDatabase(), userId, about, auth.authorizedFetch, undefined, Infinity);
+      asking = suggestLinks(appDatabase(), userId, about, aiFetch, undefined, Infinity);
       asked.set(key, asking);
       asking.catch(() => asked.delete(key));
     }
@@ -87,6 +87,7 @@ function useRelated(note: NoteText & { id?: string }, allowed: boolean, asked: A
     };
   }, [asks, about, asked]);
 
+  if (connectivity === 'off') return 'off';
   if (!allowed) return [];
   if (connectivity === 'offline') return 'offline';
   return asks ? (found ?? 'asking') : [];
@@ -178,8 +179,9 @@ function Picker({ editor, noteId, note, related: mayAsk = true, query, onClose, 
             <Text style={[styles.title, styles.rowText, { color: colors.link }]}>{`Create note “${typed}”`}</Text>
           </Pressable>
         )}
-        {(byMeaning.length > 0 || relatedNote) && <Text style={[styles.label, { color: colors.secondary }]}>Related by meaning</Text>}
+        {(byMeaning.length > 0 || relatedNote || related === 'off') && <Text style={[styles.label, { color: colors.secondary }]}>Related by meaning</Text>}
         {byMeaning.map(row)}
+        {related === 'off' && <AiOff style={styles.off}>AI is off, so related notes are too.</AiOff>}
         {relatedNote && <Text style={[styles.note, { color: colors.secondary }]}>{relatedNote}</Text>}
       </ScrollView>
     </View>
@@ -242,6 +244,9 @@ const styles = StyleSheet.create({
   meta: {
     fontFamily: fonts.body,
     fontSize: 12,
+  },
+  off: {
+    paddingHorizontal: 20,
   },
   note: {
     fontFamily: fonts.body,

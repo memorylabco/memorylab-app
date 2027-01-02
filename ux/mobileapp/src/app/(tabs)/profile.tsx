@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SignOutFailed, SignOutWarning, useSignOut } from '@/account/SignOut';
 import { useAccount } from '@/account/useAccount';
+import { useAiAllowed } from '@/ai/useAi';
 import { languageName, useDictationLanguage } from '@/capture/dictationLanguage';
 import { ChevronIcon, OpensBrowserIcon, ProfileIcon } from '@/components/icons';
 import { stacked, useLargeText } from '@/components/largeText';
@@ -21,7 +22,7 @@ import {
 } from '@/reminders/dailyReminder';
 import { longestGapName, percent, revisionSettings, sessionLimitName } from '@/revise/revision';
 import { aiModeNames } from '@/settings/aiModes';
-import { aiMode, changeSettings } from '@memorylab/storage';
+import { aiMode, answerAi, changeSettings } from '@memorylab/storage';
 import { useContent, useWrite } from '@/storage/useContent';
 import { SyncCard } from '@/sync/SyncCard';
 import { fonts, useColors, useIsTablet } from '@/theme';
@@ -37,6 +38,7 @@ export default function ProfileScreen() {
   const { user } = useAccount();
   const signOut = useSignOut();
   const { sessionLimit, targetRecall, longestGapDays, forgotButton } = useContent(revisionSettings);
+  const ai = useAiAllowed();
   const mode = useContent(aiMode);
   const write = useWrite();
   const dictationLanguage = useDictationLanguage();
@@ -89,7 +91,16 @@ export default function ProfileScreen() {
           AI
         </Text>
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <ValueRow label="AI for new notes" value={aiModeNames[mode]} onPress={() => router.push('/ai-mode')} first />
+          <View style={[styles.row, styles.valueRow]}>
+            <View style={styles.grow}>
+              <Text style={[styles.rowLabel, { color: colors.ink }]}>Use AI</Text>
+              <Text style={[styles.meta, { color: colors.secondary }]}>
+                {ai ? 'AI on Microsoft Azure reads your notes to help you learn' : 'Your notes aren’t sent to AI'}
+              </Text>
+            </View>
+            <Switch label="Use AI" on={ai} onPress={() => write((db, userId) => answerAi(db, userId, !ai))} />
+          </View>
+          {ai && <ValueRow label="AI for new notes" value={aiModeNames[mode]} onPress={() => router.push('/ai-mode')} />}
         </View>
 
         <Text accessibilityRole="header" style={[styles.section, { color: colors.secondary }]}>

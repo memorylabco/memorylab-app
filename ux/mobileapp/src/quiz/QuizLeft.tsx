@@ -2,8 +2,8 @@ import type { StartedQuiz } from '@memorylab/agent/quiz';
 import { useRouter } from 'expo-router';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
+import { useAiConnectivity } from '@/ai/useAi';
 import { PillButton } from '@/capture/parts';
-import { useConnectivity } from '@/capture/useConnectivity';
 import { Text } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { quizOn } from './quizOn';
@@ -12,7 +12,8 @@ import { quizOn } from './quizOn';
 export function QuizLeft({ quiz, threadId }: { quiz: StartedQuiz; threadId: string }) {
   const colors = useColors();
   const router = useRouter();
-  const offline = useConnectivity() === 'offline';
+  const ai = useAiConnectivity();
+  const offline = ai === 'offline';
   return (
     <View
       accessibilityLabel={`Quiz on ${quiz.title}, not finished`}
@@ -23,7 +24,7 @@ export function QuizLeft({ quiz, threadId }: { quiz: StartedQuiz; threadId: stri
       <PillButton
         label="Open quiz"
         variant="outline"
-        disabled={offline}
+        disabled={offline || ai === 'off'}
         onPress={() => {
           Keyboard.dismiss();
           router.push(quizOn(quiz.scope, threadId));

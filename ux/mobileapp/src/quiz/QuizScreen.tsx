@@ -4,7 +4,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useConnectivity } from '@/capture/useConnectivity';
+import { AiOff } from '@/ai/AiOff';
+import { useAiConnectivity } from '@/ai/useAi';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { goBack } from '@/components/goBack';
 import { CloseIcon } from '@/components/icons';
@@ -123,7 +124,8 @@ function Quiz({ scope, material, threadId, onAgain }: QuizProps) {
   const colors = useColors();
   const close = useClose();
   const aboveKeyboard = useKeyboardLift();
-  const offline = useConnectivity() === 'offline';
+  const ai = useAiConnectivity();
+  const offline = ai === 'offline' || ai === 'off';
   const quiz = useQuiz(scope, material, threadId);
   const onPage = scope.kind === 'page';
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
@@ -137,7 +139,14 @@ function Quiz({ scope, material, threadId, onAgain }: QuizProps) {
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} onLayout={aboveKeyboard.onContainerLayout}>
       <View style={[styles.screen, { paddingBottom: aboveKeyboard.lift }]} onLayout={aboveKeyboard.onLayout}>
         <Header title={`${material.title} · ${material.from}`} onClose={() => askThen(close)} />
-        {offline && (
+        {ai === 'off' && (
+          <Notices>
+            <View style={[styles.off, { backgroundColor: colors.chip }]}>
+              <AiOff inBar>AI is off, so there are no quizzes.</AiOff>
+            </View>
+          </Notices>
+        )}
+        {ai === 'offline' && (
           <Notice>The quiz needs a connection. It carries on when you’re back online.</Notice>
         )}
         {quiz.failed ? (
@@ -287,6 +296,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     paddingVertical: 10,
+    paddingHorizontal: 20,
+  },
+  off: {
     paddingHorizontal: 20,
   },
   nothing: {

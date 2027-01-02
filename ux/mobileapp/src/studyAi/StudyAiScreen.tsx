@@ -10,9 +10,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AiOff } from '@/ai/AiOff';
+import { useAiConnectivity } from '@/ai/useAi';
 import { appendWords } from '@/capture/draft';
 import { DictateButton, DictationBar, onAccent, PillButton } from '@/capture/parts';
-import { useConnectivity } from '@/capture/useConnectivity';
 import { useDictation } from '@/capture/useDictation';
 import { readingColumn } from '@/components/column';
 import { goBack } from '@/components/goBack';
@@ -85,7 +86,9 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
   });
   const reading = useOpenDocument(over);
   const unfinishedNote = useContent(noteLeft);
-  const offline = useConnectivity() === 'offline';
+  const connectivity = useAiConnectivity();
+  const offline = connectivity === 'offline';
+  const off = connectivity === 'off';
   const aboveKeyboard = useKeyboardLift();
   const scroll = useRef<ScrollViewInstance>(null);
   const [listing, setListing] = useState(false);
@@ -119,7 +122,7 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
   useEffect(() => {
     shownMessages.current = '';
   }, [listing]);
-  const canSend = ai.ready && !offline && !ai.busy && !dictation.listening;
+  const canSend = ai.ready && !offline && !off && !ai.busy && !dictation.listening;
   const canList = ai.ready && !ai.busy;
 
   const focused = useRef(false);
@@ -164,11 +167,11 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
 
   // Study AI takes a message only once it has loaded.
   useEffect(() => {
-    if (!toAsk || !ai.ready) return;
+    if (!toAsk || !ai.ready || off) return;
     ai.send(toAsk);
     questionSent(asked!);
     setToAsk(undefined);
-  }, [toAsk, ai.ready]);
+  }, [toAsk, ai.ready, off]);
 
   const openSource = ({ id, page }: ReadSource) => {
     dictation.stop();
@@ -201,6 +204,15 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
           />
           <View style={styles.close} />
         </View>
+        {off && (
+          <Notices>
+            <View style={{ backgroundColor: colors.chip }}>
+              <AiOff inBar style={styles.off}>
+                AI is off, so Study AI can’t answer.
+              </AiOff>
+            </View>
+          </Notices>
+        )}
         {offline && (
           <Notices>
             <View style={{ backgroundColor: colors.chip }}>
@@ -212,7 +224,7 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
           </Notices>
         )}
 
-        {reading && !offline && !listing && (
+        {reading && !offline && !off && !listing && (
           <View style={[styles.readingBar, { borderColor: colors.border }]}>
             <Text {...barText} numberOfLines={2} style={[styles.reading, { color: colors.secondary }]}>
               Reading <Text style={[styles.bold, { color: colors.ink }]}>{reading.title}</Text>
@@ -592,6 +604,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     paddingVertical: 10,
+    paddingHorizontal: 20,
+  },
+  off: {
+    ...readingColumn,
     paddingHorizontal: 20,
   },
   bold: {

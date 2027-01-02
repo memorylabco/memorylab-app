@@ -57,6 +57,15 @@ async function off(url: string) {
   await open(url);
 }
 
+// The editor's page loads on the faked timers.
+async function offInEditor() {
+  await signedIn({ useAi: false });
+  twoNotes();
+  await renderRouter('./src/app', { initialUrl: '/note/mito' });
+  await editorPage();
+  await tapEditor();
+}
+
 describe('asking', () => {
   test('someone with an account is asked before Home, and told what is sent, to whom and what for', async () => {
     await signedIn({ useAi: undefined });
@@ -125,7 +134,7 @@ describe('asking', () => {
     await open('/note/mito');
     await button('Study AI');
 
-    server.save({ id: settingsId, contentType: 'settings', onboardingCompleted: true, updatedAt: Date.now() + 1000 });
+    server.save({ id: settingsId, contentType: 'settings', onboardingCompleted: true, useAi: undefined, updatedAt: Date.now() + 1000 });
     await act(async () => setOffline(false));
     await waitFor(() => expect(answer()).toBeUndefined());
 
@@ -224,9 +233,7 @@ describe('with AI off', () => {
   });
 
   test('Ask AI says why it can’t rewrite the text selected', async () => {
-    await off('/note/mito');
-    await editorPage();
-    await tapEditor();
+    await offInEditor();
     await selectInEditor('The matrix');
     await waitFor(async () => expect(await button('Ask AI')).toBeEnabled());
     await press('Ask AI');
@@ -240,9 +247,7 @@ describe('with AI off', () => {
   });
 
   test('linking a note offers matches by title, and says why there are none by meaning', async () => {
-    await off('/note/mito');
-    await editorPage();
-    await tapEditor();
+    await offInEditor();
     await typeAtCursor('[[Krebs');
 
     const picker = within(await screen.findByTestId('link-picker'));

@@ -12,6 +12,7 @@ import { randomUUID } from 'expo-crypto';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
+import { useAiAllowed } from '@/ai/useAi';
 import { Text } from '@/components/Text';
 import { deviceName } from '@/deviceName';
 import { ModeChoices } from '@/onboarding/ModeChoices';
@@ -57,6 +58,16 @@ const whatsNewFeatures: Feature[] = [
   capture,
 ];
 
+const featuresWithoutAi: Feature[] = [
+  { icon: 'capture', title: 'Capture from +', text: 'Write down what you want to remember, by typing or speaking.' },
+  {
+    icon: 'connect',
+    title: 'Link your notes',
+    text: 'Type [[ in a note to link it to another, so what you know grows into a graph.',
+  },
+  welcomeFeatures[2],
+];
+
 const counted = (count: number, one: string, many: string) => `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
 
 function heldLine(notes: number, decks: number) {
@@ -71,12 +82,14 @@ export default function OnboardingScreen() {
   const colors = useColors();
   const userId = useUserId();
   const write = useWrite();
+  const ai = useAiAllowed();
   const offered = useReminderOffered();
   const markOffered = useMarkReminderOffered();
   // Read once, as making decks changes which steps apply.
   const [{ steps, notes, decks }] = useState(() => {
     const read = onboardingSteps(appDatabase(), userId);
-    return { ...read, steps: offered ? read.steps : [...read.steps, 'reminder' as const] };
+    const steps = ai ? read.steps : read.steps.filter((step) => step !== 'mode');
+    return { ...read, steps: offered ? steps : [...steps, 'reminder' as const] };
   });
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState<AiMode>(() => onboardingMode(appDatabase(), userId));
@@ -155,11 +168,11 @@ export default function OnboardingScreen() {
           title={welcome ? 'Welcome to Memory Lab' : 'Welcome to the new Memory Lab'}
           text={
             welcome
-              ? 'Write down what you learn. Memory Lab connects it to what you know, and brings it back before you forget it.'
+              ? `Write down what you learn. Memory Lab ${ai ? 'connects it to what you know, and ' : ''}brings it back before you forget it.`
               : heldLine(notes, decks)
           }
         />
-        <Features items={welcome ? welcomeFeatures : whatsNewFeatures} />
+        <Features items={!ai ? featuresWithoutAi : welcome ? welcomeFeatures : whatsNewFeatures} />
       </Step>
     );
   }

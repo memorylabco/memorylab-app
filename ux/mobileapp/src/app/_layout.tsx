@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Platform, useColorScheme, View } from 'react-native';
 
+import { useAiAnswered } from '@/ai/useAi';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { AuthButton, AuthScreen, ErrorMessage, styles } from '@/auth/ui';
 import { Text } from '@/components/Text';
@@ -68,10 +69,21 @@ function Routes() {
   const ready =
     (fontsLoaded || fontError != null) && database !== 'opening' && status !== 'loading' && theme !== undefined && reminderOffered !== undefined;
   const firstSynced = useFirstSyncFinished(database === 'ready' ? user?.id : undefined);
+  const aiAnswered = useAiAnswered(database === 'ready' && firstSynced ? user?.id : undefined);
   const onboarded = useOnboardingCompleted(database === 'ready' && firstSynced ? user?.id : undefined);
   // Each stage after signing in opens only once the one before it has finished.
   const stage =
-    status !== 'signedIn' ? 'signedOut' : !firstSynced ? 'firstSync' : !onboarded ? 'onboarding' : !reminderOffered ? 'reminder' : 'app';
+    status !== 'signedIn'
+      ? 'signedOut'
+      : !firstSynced
+        ? 'firstSync'
+        : !aiAnswered
+          ? 'useAi'
+          : !onboarded
+            ? 'onboarding'
+            : !reminderOffered
+              ? 'reminder'
+              : 'app';
 
   useEffect(() => {
     openAppDatabase().then(
@@ -128,6 +140,9 @@ function Routes() {
             <Stack.Screen name="page/[id]" />
             <Stack.Screen name="note/[id]" dangerouslySingular />
             <Stack.Screen name="connect/[id]" options={{ presentation: 'modal' }} />
+          </Stack.Protected>
+          <Stack.Protected guard={stage === 'useAi'}>
+            <Stack.Screen name="use-ai" />
           </Stack.Protected>
           <Stack.Protected guard={stage === 'onboarding'}>
             <Stack.Screen name="onboarding" />
