@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
 type Listener<Args extends unknown[]> = (...args: Args) => unknown;
-type Sender = { id?: string; url?: string; origin?: string };
+type Sender = { id?: string; url?: string; origin?: string; tab?: { id: number } };
 
 function event<Args extends unknown[]>() {
   const listeners = new Set<Listener<Args>>();
@@ -20,6 +20,7 @@ export function installChrome() {
   const storageChanged = event<[Changes, string]>();
   const messaged = event<[unknown, Sender, (reply: unknown) => void]>();
   const openedTabs: string[] = [];
+  const closedTabs: number[] = [];
 
   const change = (key: string, newValue: unknown) => {
     const oldValue = stored.get(key);
@@ -38,6 +39,7 @@ export function installChrome() {
         openedTabs.push(url);
         return {};
       },
+      remove: async (id: number) => void closedTabs.push(id),
     },
     runtime: { onMessageExternal: messaged },
     storage: {
@@ -54,6 +56,7 @@ export function installChrome() {
 
   return {
     openedTabs,
+    closedTabs,
     stored,
     stopWorker: () => messaged.listeners.clear(),
     // What a page gets back, or undefined where no listener answers it.

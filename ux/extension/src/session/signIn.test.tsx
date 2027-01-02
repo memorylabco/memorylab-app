@@ -121,6 +121,22 @@ describe('signing in', () => {
     expect(await screen.findByText('grace@example.com')).toBeInTheDocument();
   });
 
+  it('closes the tab once it has said that the person is signed in', async () => {
+    render(<Home />);
+    const { url, state } = await askToSignIn();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const tab = { id: 7 };
+
+    await browser.sendFrom({ url, tab }, { type: 'SIGN_IN', state: 'another', token: 'web-0' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(browser.closedTabs).toEqual([]);
+
+    await browser.sendFrom({ url, tab }, { type: 'SIGN_IN', state, token: api.webTokenFor('ada@example.com') });
+    expect(browser.closedTabs).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(browser.closedTabs).toEqual([7]);
+  });
+
   it('tells the page it isn’t signed in when the content API can’t be reached', async () => {
     render(<Home />);
     const { url, state } = await askToSignIn();

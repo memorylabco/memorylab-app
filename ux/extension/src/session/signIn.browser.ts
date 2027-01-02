@@ -56,6 +56,7 @@ test('signing up through Google signs the extension in, and survives restarting 
 
   await expect(tab.getByRole('heading', { name: /signed in to the extension/ })).toBeVisible();
   await isSignedIn(panel, 'ada@example.com');
+  await expect.poll(() => tab.isClosed()).toBe(true);
   await browser.context.close();
 
   const reopened = await openChrome();
