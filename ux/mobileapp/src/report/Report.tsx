@@ -58,6 +58,13 @@ const KINDS = {
     message: undefined,
     rest: 'No part of your note is sent.',
   },
+  card: {
+    this: 'this card',
+    about: 'a card that is',
+    label: 'The card',
+    message: undefined,
+    rest: 'The card can repeat some of your note. No other part of it is sent.',
+  },
   connectionReason: {
     this: 'this reason',
     about: 'a reason that is',
