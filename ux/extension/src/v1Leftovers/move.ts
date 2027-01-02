@@ -80,25 +80,28 @@ async function save(account: Account, documents: ContentDocument[]): Promise<Con
 }
 
 /**
- * Saves what 1.2.13 left for `account` to it, and its guest's too with `addGuests`, and only then deletes what it saved.
- * The old session goes once none of the guest's notes are left. Returns the account's own notes and pages that it saved,
- * and whether the guest's were another account's to finish. Stopped at any point, it can be run again.
+ * Saves what 1.2.13 left for `account` to it, and only then deletes that. Its guest's goes the same way with `addGuests`,
+ * or where the person had added it and that stopped half-way. The old session goes once none of the guest's notes are left.
+ * Returns the notes and pages that it moved, and the guest's that wait for the person's answer. Stopped at any point, it
+ * can be run again.
  */
-export const moveV1Notes = (account: Account, addGuests: boolean): Promise<{ own: LeftNote[]; anothers: boolean }> =>
+export const moveV1Notes = (account: Account, addGuests: boolean): Promise<{ moved: LeftNote[]; waiting: LeftNote[] }> =>
   // Each window's panel starts this.
   navigator.locks.request('v1-notes', async () => {
     const { session, own, guests, begunWith } = await leftFor(account.id);
-    const anothers = isAnothers(begunWith, account.id);
-    const waiting = !addGuests && notesIn(guests).length > 0;
-    const documents = addGuests ? [...own, ...guests] : own;
+    const adds = addGuests || begunWith?.id === account.id;
+    const waiting = adds ? [] : notesIn(guests);
+    const keepsGuests = waiting.length > 0;
+    const documents = adds ? [...own, ...guests] : own;
     const saved = documents.length > 0 ? await save(account, documents) : [];
-    if (!waiting || own.length > 0) {
+    if (!keepsGuests || own.length > 0) {
       // Without the session, the guest's are someone else's, and stay. What can't be deleted now is tried again the next time the panel opens.
-      await eraseV1Content(account.id, waiting ? own : [...own, ...guests], waiting ? {} : session).then(
+      await eraseV1Content(account.id, keepsGuests ? own : [...own, ...guests], keepsGuests ? {} : session).then(
         // It names the guest whose notes wait here, or that another account still has to finish with.
-        () => (waiting || anothers ? undefined : forgetOldSession()),
+        () => (keepsGuests || isAnothers(begunWith, account.id) ? undefined : forgetOldSession()),
         () => {},
       );
     }
-    return { own: notesIn(saved.filter(({ userId }) => userId === account.id)), anothers };
+    const ownSaved = notesIn(saved.filter(({ userId }) => userId === account.id));
+    return { moved: [...(adds ? notesIn(guests) : []), ...ownSaved], waiting };
   });

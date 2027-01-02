@@ -94,24 +94,28 @@ export function V1Notes({ account, putOffBy, onSignInElsewhere }: Props) {
   const wasPutOff = useRef(false);
   if (putOffBy === account.id) wasPutOff.current = true;
 
+  const guestsNotes = async () => {
+    const { guests, begunWith } = await leftFor(account.id);
+    return { notes: notesIn(guests), isBegun: begunWith?.id === account.id };
+  };
+
   const start = async (added: boolean, show = setMove, offer = setOffered) => {
-    let notes: LeftNote[] = [];
-    let waiting: LeftNote[] = [];
-    let addsGuests = added;
+    let left: Awaited<ReturnType<typeof guestsNotes>> = { notes: [], isBegun: false };
     try {
-      const { guests, begunWith } = await leftFor(account.id);
-      // The person had added them, and it stopped half-way.
-      if (begunWith?.id === account.id) addsGuests = true;
+      left = await guestsNotes();
+      const addsGuests = added || left.isBegun;
       // Which of the account's own hadn't synced isn't known yet.
-      if (addsGuests) notes = notesIn(guests);
-      else waiting = notesIn(guests);
-      show({ step: 'moving', notes, addsGuests });
-      const { own, anothers } = await moveV1Notes(account, addsGuests);
-      show({ step: 'moved', notes: anothers ? own : [...notes, ...own], addsGuests });
+      show({ step: 'moving', notes: addsGuests ? left.notes : [], addsGuests });
+      const { moved, waiting } = await moveV1Notes(account, added);
+      show({ step: 'moved', notes: moved, addsGuests });
+      offer(waiting);
     } catch {
-      show({ step: 'failed', notes, addsGuests });
+      // Another window can have begun to add them, or finished, while this one waited for it.
+      const { notes, isBegun } = await guestsNotes().catch(() => left);
+      const addsGuests = added || isBegun;
+      show({ step: 'failed', notes: addsGuests ? notes : [], addsGuests });
+      offer(addsGuests ? [] : notes);
     }
-    offer(waiting);
   };
 
   useEffect(() => {
