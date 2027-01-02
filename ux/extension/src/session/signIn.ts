@@ -19,7 +19,11 @@ export async function askToSignIn() {
       answered: false,
     },
   }));
-  await chrome.tabs.create({ url: `${page()}?extensionAuth=true&state=${signInRequest!.state}` });
+  // Chrome goes back to the opener when the sign-in's tab closes.
+  const [reading] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const url = `${page()}?extensionAuth=true&state=${signInRequest!.state}`;
+  const { id: signInTab } = await chrome.tabs.create({ url, openerTabId: reading?.id });
+  await chrome.storage.session.set({ signInTab });
 }
 
 async function isWaiting(state: unknown) {
@@ -54,6 +58,13 @@ async function answer(message: unknown) {
   return { signedIn: type === 'SIGN_IN' && (await accept(state, token)) };
 }
 
+// Chrome lets no page close a tab that has been elsewhere, as to Google and back. An emailed link's tab can be the mail's.
+async function closeSignInTab(tab: number | undefined) {
+  const { signInTab } = await chrome.storage.session.get<{ signInTab?: number }>('signInTab');
+  if (tab === undefined || tab !== signInTab) return;
+  setTimeout(() => void chrome.tabs.remove(tab).catch(() => {}), closeAfterMs);
+}
+
 const isSignInPage = ({ url }: chrome.runtime.MessageSender) => {
   if (!url) return false;
   const { origin, pathname } = new URL(url);
@@ -66,9 +77,7 @@ export function answerSignInPage() {
     if (!isSignInPage(sender)) return;
     void answer(message).then((reply) => {
       respond(reply);
-      const tab = sender.tab?.id;
-      // Chrome lets no page close a tab that has been elsewhere, as to Google and back.
-      if (reply.signedIn && tab !== undefined) setTimeout(() => void chrome.tabs.remove(tab).catch(() => {}), closeAfterMs);
+      if (reply.signedIn) void closeSignInTab(sender.tab?.id);
     });
     return true;
   });
