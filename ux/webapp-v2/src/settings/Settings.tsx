@@ -1,4 +1,4 @@
-import { aiModeOf, type AiMode, type ContentDocument } from '@memorylab/core';
+import { aiModeOf, mayUseAi, type AiMode, type ContentDocument } from '@memorylab/core';
 import { useEffect, useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 
@@ -175,14 +175,27 @@ function Settings({ onClose }: { onClose: () => void }) {
   const ai = (
     <div className="settings-tab settings-section">
       {unread}
-      <RadioGroup
-        label="AI for new notes"
-        options={aiModes}
-        value={aiModeOf(doc)}
+      <Switch
+        label="Use AI"
+        description={mayUseAi(doc) ? 'AI on Microsoft Azure reads your notes to help you learn.' : 'Your notes aren’t sent to AI.'}
         disabled={!ready}
-        onValueChange={changeAiMode}
+        checked={mayUseAi(doc)}
+        onCheckedChange={(on) => storage.write('answerAi', userId, on).catch(failed)}
       />
-      <p className="settings-note settings-paragraph">Only notes you make from now on follow this. Notes you already have stay as they are.</p>
+      {mayUseAi(doc) && (
+        <>
+          <RadioGroup
+            label="AI for new notes"
+            options={aiModes}
+            value={aiModeOf(doc)}
+            disabled={!ready}
+            onValueChange={changeAiMode}
+          />
+          <p className="settings-note settings-paragraph">
+            Only notes you make from now on follow this. Notes you already have stay as they are.
+          </p>
+        </>
+      )}
     </div>
   );
 

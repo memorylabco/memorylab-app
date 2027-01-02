@@ -3,13 +3,12 @@ import { findRelatedNotes, type ConnectionCandidate, type ListedConnection } fro
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
+import { aiFetch, useAi } from '../../ai/useAi';
 import { useAuth } from '../../auth/AuthProvider';
-import { authorisedFetch } from '../../auth/authorisedFetch';
 import { contentApiUrl } from '../../auth/config';
 import { Combobox } from '../../components/Combobox';
 import { Popover } from '../../components/Popover';
 import { useToast } from '../../components/Toast';
-import { useOnline } from '../../frame/frameData';
 import { useQuery, useStorage } from '../../storage/StorageProvider';
 import { NoteLinkIcon } from '../toolbarIcons';
 
@@ -134,7 +133,8 @@ export function ConnectionCard({
 /** The note's nearest notes in meaning on the content API but those excluded, while online, or none where it finds none. */
 function useRelated(userId: string, id: string, exclude: string[] | undefined): string[] {
   const { user } = useAuth();
-  const online = useOnline();
+  const storage = useStorage();
+  const online = useAi() === 'on';
   const [found, setFound] = useState<string[]>([]);
   const asker = online && user?.id === userId ? user : undefined;
   // Asked once each time the picker opens, once the notes to exclude are known.
@@ -144,12 +144,12 @@ function useRelated(userId: string, id: string, exclude: string[] | undefined): 
   useEffect(() => {
     if (!asker || !excluded) return;
     const controller = new AbortController();
-    findRelatedNotes(authorisedFetch(contentApiUrl, asker.idToken), { noteId: id, exclude: excluded }, controller.signal).then(
+    findRelatedNotes(aiFetch(storage, asker), { noteId: id, exclude: excluded }, controller.signal).then(
       (notes) => setFound(notes.map((note) => note.id)),
       () => setFound([]),
     );
     return () => controller.abort();
-  }, [asker, id, excluded]);
+  }, [asker, id, excluded, storage]);
 
   return asker ? found : [];
 }

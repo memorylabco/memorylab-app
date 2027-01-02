@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { schedulingSettings } from '@memorylab/core';
-import { deleteDocument, editNote, keepDraft, noteConnections, saveConnection, saveRating, syncContent, updateDocument, type Database } from '@memorylab/storage';
+import { deleteDocument, editNote, keepDraft, noteConnections, rewriteDraft, saveConnection, saveRating, syncContent, updateDocument, type Database } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest, type ContentServer } from '@memorylab/storage/test/contentServer';
 import { and, eq, sql } from 'drizzle-orm';
@@ -157,7 +157,7 @@ describe('a turn of changes', () => {
     await sync(server);
 
     expect(server.get(a)).toMatchObject({ tags: ['sleep'], topicId: deck });
-    expect(server.get(notesTitled('Spindles')[0]!.id)).toMatchObject({ content: 'Bursts in N2.', _deleted: false });
+    expect(server.get(notesTitled('Spindles')[0]!.id)).toMatchObject({ content: 'Bursts in N2.', captureMethod: 'studyAi', _deleted: false });
   });
 
   it('answers only the review it is given for, and asks again the one the thread waits on now', async () => {
@@ -312,6 +312,19 @@ describe('Undo', () => {
 
     expect(stored(drafted)).toMatchObject({ _deleted: true });
     expect(stored(edited)).toMatchObject({ _deleted: false });
+  });
+
+  it('deletes a note it created whose drafted card was only rewritten by the AI', async () => {
+    const threadId = await startThread();
+    const review = await propose(threadId, ['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null, deckTitle: null }]);
+    const batch = await apply(threadId, review);
+    const { id } = notesTitled('Spindles')[0]!;
+    keepDraft(db, userId!, id, { title: 'Spindles', content: 'Bursts in N2.' }, { flashcard: { front: 'When do spindles come?', back: 'In N2', hint: '' } });
+    rewriteDraft(db, userId!, id, { flashcard: { front: 'Which stage has spindles?', back: 'N2', hint: '' } });
+
+    expect(await undo(batch!)).toEqual({ kept: 0 });
+
+    expect(stored(id)).toMatchObject({ _deleted: true });
   });
 
   it('deletes a note it created that was only saved again as it was, or archived and restored', async () => {

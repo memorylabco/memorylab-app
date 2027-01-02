@@ -23,11 +23,11 @@ import {
 } from '@memorylab/agent/quiz';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 
-import { contentApiUrl } from '../auth/config';
+import { TurnOnAi } from '../ai/AiOff';
+import { aiFetch, useAi } from '../ai/useAi';
 import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
 import { CloseIcon } from '../components/icons';
-import { useOnline } from '../frame/frameData';
 import { shortcutKeyLabel } from '../frame/shortcuts';
 import { useStorage } from '../storage/StorageProvider';
 import { useUnsavedText } from '../update/typedText';
@@ -169,7 +169,8 @@ type Props = {
 /** A quiz in a focused card over the page. Its result is kept only in a Study AI thread. */
 export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onAskWhy }: Props) {
   const storage = useStorage();
-  const online = useOnline();
+  const ai = useAi();
+  const online = ai === 'on';
   const [questions, setQuestions] = useState<QuizQuestion[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [index, setIndex] = useState(0);
@@ -181,7 +182,7 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
   useUnsavedText(!kept && answers.some((answer) => answer.outcome !== undefined || answer.typed.trim() !== ''));
   const [thread] = useState(() =>
     quizThread({
-      agent: async () => (await import('../studyAi/session')).startSession({ storage, userId, baseUrl: contentApiUrl, idToken }).agent,
+      agent: async () => (await import('../studyAi/session')).startSession({ storage, userId, api: aiFetch(storage, { id: userId, idToken }) }).agent,
       ...(quiz.threadId ? { threadId: quiz.threadId } : {}),
       ...(quiz.after ? { after: quiz.after } : {}),
     }),
@@ -334,7 +335,13 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
               </Dialog.Close>
             </div>
 
-            {off && (
+            {ai === 'off' && (
+              <div className="quiz-offline quiz-ai-off">
+                <p role="alert">AI is off, so the quiz has stopped.</p>
+                <TurnOnAi />
+              </div>
+            )}
+            {ai === 'offline' && (
               <p role="alert" className="quiz-offline">
                 The quiz needs a connection. It carries on when you’re back online.
               </p>

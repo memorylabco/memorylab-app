@@ -76,7 +76,7 @@ describe('saving notes extracted from a page', () => {
     await app.storage.write('saveExtractedNotes', userId, 'week-3', drafts);
 
     const saved = getDocument(app.db, userId, 'n1')!;
-    expect(saved).toMatchObject({ contentType: 'note', title: drafts[0]!.title, content: drafts[0]!.content });
+    expect(saved).toMatchObject({ contentType: 'note', title: drafts[0]!.title, content: drafts[0]!.content, captureMethod: 'ownPage' });
     expect(saved.referenceId).toBe(v1Note('v1').referenceId);
     expect(saved.reviewData).toMatchObject({ repetitions: 0, nextReviewDate: expect.any(String) });
     expect(getDocument(app.db, userId, 'n2')?.referenceId).toBe('week-3');

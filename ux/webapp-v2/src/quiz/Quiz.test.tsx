@@ -111,7 +111,7 @@ function openApp(path: string, seed: (db: Database, userId: string) => void = ce
       </StorageProvider>
     </StrictMode>,
   );
-  return { db, userId, router, refuseNext, refuseNextRead };
+  return { db, storage, userId, router, refuseNext, refuseNextRead };
 }
 
 const option = (text: string, correct: boolean, noteId: string, why = '') => ({ text, correct, noteId, why });
@@ -203,6 +203,21 @@ function goOffline() {
     window.dispatchEvent(new Event('offline'));
   });
 }
+
+it('a quiz stops when AI is turned off in another tab, and carries on once it is turned on there', async () => {
+  const { storage, userId } = openApp('/decks/cells');
+  const user = userEvent.setup();
+  await startDeckQuiz(user, KREBS);
+  await within(quiz()).findByText(KREBS.question);
+
+  await act(() => storage.write('answerAi', userId, false));
+
+  expect(await within(quiz()).findByText('AI is off, so the quiz has stopped.')).toBeInTheDocument();
+  expect(choice(/matrix/i)).toBeDisabled();
+  await user.click(within(quiz()).getByRole('button', { name: 'Turn on AI' }));
+  await waitFor(() => expect(choice(/matrix/i)).toBeEnabled());
+  expect(within(quiz()).getByText(KREBS.question)).toBeInTheDocument();
+});
 
 describe('starting a quiz', () => {
   it("quizzes a deck on its notes, with wrong options drawn from the user's notes", async () => {

@@ -1,12 +1,10 @@
 import { clozeOf, draftCard, flashcardOf, type ContentDocument } from '@memorylab/core';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { aiFetch, useAi } from '../../ai/useAi';
 import { useAuth } from '../../auth/AuthProvider';
-import { authorisedFetch } from '../../auth/authorisedFetch';
-import { contentApiUrl } from '../../auth/config';
 import { Button } from '../../components/Button';
 import { CardsIcon, ChevronDownIcon, ChevronRightIcon } from '../../components/icons';
-import { useOnline } from '../../frame/frameData';
 import { Formatted } from '../../revision/Formatted';
 import { useStorage } from '../../storage/StorageProvider';
 import { CardText } from './CardText';
@@ -35,7 +33,7 @@ export function DraftedCard({
 }) {
   const { user } = useAuth();
   const storage = useStorage();
-  const online = useOnline();
+  const online = useAi() === 'on';
   const body = useId();
   const [open, setOpen] = useState(false);
   const [rewriting, setRewriting] = useState<'asking' | 'failed' | null>(null);
@@ -55,7 +53,7 @@ export function DraftedCard({
     const controller = (asking.current = new AbortController());
     setRewriting('asking');
     const text = { noteId: note.id, title: String(note.title ?? ''), content: String(note.content ?? '') };
-    const written = await draftCard(authorisedFetch(contentApiUrl, user.idToken), text, as, controller.signal)
+    const written = await draftCard(aiFetch(storage, user), text, as, controller.signal)
       .then((drafted) => !!drafted && storage.write('rewriteDraft', userId, note.id, drafted))
       .catch(() => false);
     if (!controller.signal.aborted) setRewriting(written ? null : 'failed');

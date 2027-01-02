@@ -1,16 +1,18 @@
 import type { QuizScope } from '@memorylab/agent/quiz';
 import { useId } from 'react';
 
-import { useOnline } from '../../frame/frameData';
+import { useAi } from '../../ai/useAi';
 import { useQuiz } from '../../quiz/QuizProvider';
 
 const offlineReason = 'Quiz me needs a connection.';
 
-/** Quiz me on the scope, off without one, and saying so while offline. */
+/** Quiz me on the scope, off without one, saying so while offline, and not there with AI off. */
 export function QuizMe({ scope, className = 'note-quiz' }: { scope?: QuizScope; className?: string }) {
-  const online = useOnline();
+  const ai = useAi();
+  const online = ai === 'on';
   const quiz = useQuiz();
   const reason = useId();
+  if (ai === 'off') return null;
   return (
     <>
       <button

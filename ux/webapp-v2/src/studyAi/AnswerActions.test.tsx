@@ -374,6 +374,7 @@ describe('making a flashcard of an answer', () => {
         content: ANSWER,
         topicId: 'bio',
         flashcard: { front: 'Why do more cristae make more ATP?', back: 'More membrane. More chains.', hint: '' },
+        studyAiCard: { flashcard: { front: 'Why do more cristae make more ATP?', back: 'More membrane.', hint: '' } },
       }),
     ]);
     expect(getDocument(db, userId, 'mito')?.flashcard).toBeUndefined();

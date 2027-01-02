@@ -342,6 +342,12 @@ describe('with AI off', () => {
     expect(await screen.findByText('Heard: osmosis')).toBeVisible();
   });
 
+  test('Home promises no AI for ungrouped notes', async () => {
+    await off('/');
+
+    expect(await screen.findByRole('link', { name: '1 note isn’t in a deck yet. Pick a deck for each one.' })).toBeVisible();
+  });
+
   test.each(['/note/mito', '/deck/cells'])('%s says why there is no quiz', async (url) => {
     await off(url);
 
