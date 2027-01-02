@@ -62,9 +62,9 @@ export function DraftedCard({
   };
 
   return (
-    <div className="note-draft" data-open={open || undefined}>
+    <div className="note-draft">
       <button type="button" className="note-draft-line" aria-expanded={open} aria-controls={open ? body : undefined} onClick={() => setOpen(!open)}>
-        <CardsIcon size={18} className="note-draft-icon" />
+        <CardsIcon size={16} className="note-draft-icon" />
         <span className="note-draft-name">
           <strong>{names[kind]}</strong> drafted for revision
         </span>
@@ -74,7 +74,7 @@ export function DraftedCard({
         </span>
       </button>
       {open && (
-        <div id={body} className="note-draft-body">
+        <div id={body} className="note-card">
           <CardText kind={kind} card={card} />
           {hint?.trim() && (
             <div className="note-draft-hint">

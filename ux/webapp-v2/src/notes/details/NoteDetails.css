@@ -182,29 +182,26 @@
 }
 
 .note-draft {
-  border-radius: var(--radius-14);
-  border: 1px solid var(--color-border);
-}
-
-.note-draft[data-open] {
-  background: var(--color-raised);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
 }
 
 .note-draft-line {
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--control-lg);
+  min-height: var(--control-sm);
   display: flex;
   align-items: center;
-  gap: var(--space-10);
-  padding: var(--space-8) var(--space-14);
+  gap: var(--space-8);
+  padding: 0;
   border: 0;
-  border-radius: inherit;
+  border-radius: var(--radius-6);
   background: none;
   color: var(--color-ink);
   font-family: inherit;
-  font-size: var(--text-14);
-  line-height: 20px;
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
   text-align: left;
   cursor: pointer;
 }
@@ -235,19 +232,11 @@
   align-items: center;
   gap: var(--space-4);
   color: var(--color-link);
-  font-size: var(--text-13);
   font-weight: var(--weight-semibold);
 }
 
 .note-draft-up {
   transform: rotate(180deg);
-}
-
-.note-draft-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  padding: 0 var(--space-14) var(--space-12);
 }
 
 .note-draft-hint {
@@ -265,10 +254,11 @@
 .note-draft-actions {
   display: flex;
   flex-wrap: wrap;
-  margin: var(--space-4) calc(-1 * var(--space-10)) 0;
+  margin: 0 calc(-1 * var(--space-8));
 }
 
 .note-draft-actions .ml-button {
+  padding: 0 var(--space-8);
   color: var(--color-link);
 }
 
