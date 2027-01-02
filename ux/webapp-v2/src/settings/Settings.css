@@ -9,7 +9,7 @@
   padding-top: var(--space-8);
 }
 
-.settings a.ml-button {
+.settings-row a.ml-button {
   text-decoration: none;
 }
 
@@ -77,6 +77,8 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+  padding: 5px 0;
+  overflow-wrap: anywhere;
 }
 
 .settings-label {

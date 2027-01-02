@@ -2,7 +2,7 @@ import { useLocation, useNavigate } from 'react-router';
 
 import { settingsPath } from '../frame/screenLocation';
 
-export const settingsTabs = ['profile', 'revision', 'ai'] as const;
+export const settingsTabs = ['profile', 'revision', 'ai', 'capture'] as const;
 export type SettingsTab = (typeof settingsTabs)[number];
 
 /** Settings' address at a tab, and at Profile, which it opens on, without one. */

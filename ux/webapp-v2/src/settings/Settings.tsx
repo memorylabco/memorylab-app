@@ -1,9 +1,10 @@
 import { aiModeOf, type AiMode, type ContentDocument } from '@memorylab/core';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 
 import { useAccount } from '../account/useAccount';
 import { useAuth } from '../auth/AuthProvider';
+import { connectorUrl } from '../auth/config';
 import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
@@ -36,6 +37,7 @@ const aiModes = [
 ] as const;
 
 const extensionUrl = 'https://chromewebstore.google.com/detail/memorylabco/ghocgpchgoimajkinghlhhjcmbbdoiom';
+const connectorHelpUrl = 'https://www.memorylab.co/connectors';
 
 /** The settings document, `read` false until it has been read: an account with none reads as undefined. */
 function useSettingsDocument(userId: string) {
@@ -195,6 +197,7 @@ function Settings({ onClose }: { onClose: () => void }) {
           { value: 'profile', label: 'Profile', panel: <ProfileSettings email={user?.email} /> },
           { value: 'revision', label: 'Revision', panel: revision },
           { value: 'ai', label: 'AI', panel: ai },
+          { value: 'capture', label: 'Capture', panel: <CaptureSettings /> },
         ]}
       />
     </Dialog>
@@ -219,16 +222,6 @@ function ProfileSettings({ email }: { email?: string | null }) {
         </div>
       </Section>
 
-      <Section title="Capture anywhere">
-        <Row label="Chrome extension" description="Save a note from any web page.">
-          {(describedBy) => (
-            <Button render={<a href={extensionUrl} target="_blank" rel="noreferrer" />} nativeButton={false} aria-describedby={describedBy}>
-              Get the extension
-            </Button>
-          )}
-        </Row>
-      </Section>
-
       <Section title="Account">
         <Row label="Delete account" description="Deletes your notes, decks and pages on every device. This can’t be undone.">
           {(describedBy) => <DeleteAccount describedBy={describedBy} />}
@@ -236,6 +229,49 @@ function ProfileSettings({ email }: { email?: string | null }) {
       </Section>
     </div>
   );
+}
+
+function CaptureSettings() {
+  const toast = useToast();
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(connectorUrl);
+      toast.show({ title: 'Address copied' });
+    } catch {
+      toast.show({ title: 'Couldn’t copy the address. Select it and copy it yourself.' });
+    }
+  };
+  return (
+    <div className="settings-tab">
+      <Section title="Capture from elsewhere">
+        <Row label="Chrome extension" description="Save a note from any web page.">
+          {(describedBy) => (
+            <ButtonLink href={extensionUrl} aria-describedby={describedBy}>
+              Get the extension
+            </ButtonLink>
+          )}
+        </Row>
+        <Row label="Claude and ChatGPT" description="Say “add this to Memory Lab” and it becomes a note. Ask either one to find your notes.">
+          {(describedBy) => (
+            <ButtonLink href={connectorHelpUrl} aria-label="Set it up in Claude and ChatGPT, opens in a new tab" aria-describedby={describedBy}>
+              Set it up
+            </ButtonLink>
+          )}
+        </Row>
+        <Row label="Address for Claude and ChatGPT" description={connectorUrl}>
+          {(describedBy) => (
+            <Button aria-label="Copy the connector’s address" aria-describedby={describedBy} onClick={() => void copyAddress()}>
+              Copy
+            </Button>
+          )}
+        </Row>
+      </Section>
+    </div>
+  );
+}
+
+function ButtonLink(props: ComponentProps<'a'>) {
+  return <a {...props} target="_blank" rel="noreferrer" className="ml-button" data-variant="secondary" data-size="md" />;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
