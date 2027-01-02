@@ -142,7 +142,10 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
   // Counts the messages a prompt has started, each of which puts the cursor after its words once the field holds them.
   const [begun, setBegun] = useState(0);
   useEffect(() => {
-    if (begun) input.current?.focus();
+    if (!begun) return;
+    input.current?.focus();
+    // A field that has the focus already keeps its cursor where the user left it.
+    input.current?.setSelection(field.current.length, field.current.length);
   }, [begun]);
 
   const choose = (prompt: Prompt) => {

@@ -1,7 +1,7 @@
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AskIcon, IdeaIcon, PlusIcon, QuizIcon } from '@/components/icons';
-import { useLargeText } from '@/components/largeText';
+import { stacked, useLargeText } from '@/components/largeText';
 import { Text, useTextScale } from '@/components/Text';
 import { fonts, useColors } from '@/theme';
 import { promptText, type Prompt } from './promptsFor';
@@ -42,23 +42,20 @@ export function Prompts({ prompts, disabled, onChoose }: { prompts: Prompt[]; di
           >
             <View style={[styles.content, disabled && styles.disabled]}>
               <Icon color={colors.secondary} size={18} />
-              {large || prompt.name === undefined ? (
-                <Text
-                  maxFontSizeMultiplier={largest}
-                  numberOfLines={large ? 2 : 1}
-                  // Android can cut only the end of text on two lines.
-                  ellipsizeMode={Platform.OS === 'ios' ? 'middle' : 'tail'}
-                  style={[text, styles.whole]}
-                >
+              {prompt.name === undefined ? (
+                <Text maxFontSizeMultiplier={largest} numberOfLines={large ? 2 : 1} style={[text, styles.whole]}>
                   {label}
                 </Text>
               ) : (
-                <View style={styles.parts}>
-                  <Text style={text}>{joined(prompt.before)}</Text>
-                  <Text numberOfLines={1} ellipsizeMode="middle" style={[text, styles.name]}>
-                    {prompt.name}
-                  </Text>
-                  {prompt.after !== undefined && <Text style={text}>{joined(prompt.after)}</Text>}
+                // Android can't cut the middle of a text on two lines, so at large text the name has the second to itself.
+                <View style={[styles.parts, large && stacked]}>
+                  <Text maxFontSizeMultiplier={largest} style={text}>{joined(prompt.before)}</Text>
+                  <View style={styles.named}>
+                    <Text maxFontSizeMultiplier={largest} numberOfLines={1} ellipsizeMode="middle" style={[text, styles.name]}>
+                      {prompt.name}
+                    </Text>
+                    {prompt.after !== undefined && <Text maxFontSizeMultiplier={largest} style={text}>{joined(prompt.after)}</Text>}
+                  </View>
                 </View>
               )}
             </View>
@@ -94,6 +91,11 @@ const styles = StyleSheet.create({
   },
   parts: {
     flex: 1,
+    flexDirection: 'row',
+  },
+  named: {
+    flexShrink: 1,
+    maxWidth: '100%',
     flexDirection: 'row',
   },
   whole: {
