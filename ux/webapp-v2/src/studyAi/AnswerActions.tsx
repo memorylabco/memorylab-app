@@ -33,6 +33,8 @@ type NoteDraft = {
   content: string;
   deckId: string | null;
   flashcard?: { front: string; back: string; hint: string };
+  /** The flashcard as Study AI wrote it. */
+  written?: { front: string; back: string; hint: string };
 };
 
 /** The note being made from the answer; `term` names the key term its flashcard is drafted from. */
@@ -255,7 +257,8 @@ function useMaking(ai: StudyAi, online: boolean, onAdded: () => void) {
     suggestForCapture(authorisedFetch(contentApiUrl, user.idToken), sent, controller.signal).then(
       ({ flashcard, deckId }) => {
         if (controller.signal.aborted) return;
-        setMaking(flashcard ? { step: 'checking', draft: { title, content, deckId, flashcard: cardForNote(flashcard) }, term } : { step: 'failed', title, content, term });
+        const written = flashcard && cardForNote(flashcard);
+        setMaking(written ? { step: 'checking', draft: { title, content, deckId, flashcard: written, written }, term } : { step: 'failed', title, content, term });
       },
       () => {
         if (!controller.signal.aborted) setMaking({ step: 'failed', title, content, term });
@@ -268,8 +271,8 @@ function useMaking(ai: StudyAi, online: boolean, onAdded: () => void) {
     saving.current = true;
     setMaking({ step: 'saving', draft, term });
     try {
-      const { title, content, deckId, flashcard } = draft;
-      const batch = await ai.saveNote({ title, content, tags: [], topicId: deckId, isArchived: false, ...(flashcard ? { flashcard } : {}) });
+      const { title, content, deckId, flashcard, written } = draft;
+      const batch = await ai.saveNote({ title, content, tags: [], topicId: deckId, isArchived: false, ...(flashcard ? { flashcard } : {}), ...(written ? { studyAiCard: { flashcard: written } } : {}) });
       setMade((before) => [...before, { batch, draft, term }]);
       setMaking(null);
     } catch {

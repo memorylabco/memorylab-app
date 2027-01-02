@@ -18,6 +18,7 @@ import {
   reviewDocument,
   reviewType,
   type CaptureMethod,
+  type Card,
   type Checkpoint,
   type ContentDocument,
   type Exercise,
@@ -596,7 +597,13 @@ export function tags(db: Database, userId: string): string[] {
     .sort();
 }
 
-export type NoteFields = { title: string; content: string; captureMethod?: CaptureMethod } & Record<string, unknown>;
+export type NoteFields = {
+  title: string;
+  content: string;
+  captureMethod?: CaptureMethod;
+  /** The card Study AI wrote with the note, before the person changed it. Unlike `draftedCard`, no later draft replaces it. */
+  studyAiCard?: Card;
+} & Record<string, unknown>;
 
 /** Creates a note, written by hand unless `captureMethod` says otherwise. */
 export function createNote(db: Database, userId: string, id: string, fields: NoteFields): ContentDocument {
