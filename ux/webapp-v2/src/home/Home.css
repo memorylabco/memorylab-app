@@ -704,7 +704,9 @@
   gap: var(--space-8);
 }
 
-.home-hard-top > span {
+/* On a second line, either would put the rows below those of Recently captured. */
+.home-hard-top > h2 {
+  flex-shrink: 0;
   white-space: nowrap;
 }
 

@@ -416,7 +416,7 @@ function FoundHard({ hard }: { hard: HomeData['hard'] }) {
     <section aria-labelledby="home-hard" className="home-hard">
       <div className="home-hard-top">
         <h2 id="home-hard">Notes you found hard</h2>
-        <span className="home-muted">Last {hardSessions} sessions</span>
+        <span className="home-muted home-ellipsis">Last {hardSessions} sessions</span>
       </div>
       <div className="home-list">
         {hard.length > 0 ? (
