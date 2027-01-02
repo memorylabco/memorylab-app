@@ -316,6 +316,21 @@ describe('the exercise', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('is one exercise still, rewritten after a change of kind whose answer was lost', async () => {
+    await save();
+    fireEvent.click(await line());
+    api.rewrites = (kind) => (kind === 'cloze' ? { cloze } : { flashcard: { ...flashcard, front: 'What does choosing cost?' } });
+    api.lostWrites = 1;
+    press('Make it a cloze');
+    await screen.findByText(/couldn’t rewrite it/);
+    expect(note().cloze).toBeDefined();
+
+    press('Rewrite');
+
+    expect(await screen.findByText('What does choosing cost?')).toBeVisible();
+    expect(note().cloze).toBeUndefined();
+  });
+
   it('shows a change whose answer was lost once another is saved', async () => {
     await save();
     fireEvent.click(await line());

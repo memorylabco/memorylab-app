@@ -10,6 +10,14 @@ import type { Deck, Draft } from './draft';
 import { Quote } from './Quote';
 import './saving.css';
 
+const problems = {
+  failed: 'Memory Lab couldn’t save that change. Try again.',
+  changed: 'Its card was changed in another app, and is now as it is there. Make your change again if you still want it.',
+  deleted: 'This note was deleted in another app.',
+};
+
+export type Outcome = 'saved' | keyof typeof problems;
+
 const kinds = ['flashcard', 'cloze'] as const;
 
 /** A note the AI wrote, with what the person can change on it. Nothing can be changed without `onChange`. */
@@ -20,8 +28,8 @@ export function SavedNote({
   decks,
 }: {
   note: Draft;
-  /** Saves these fields of the note, and resolves to whether it did. */
-  onChange?: (fields: Partial<Draft>) => Promise<boolean>;
+  /** Saves these fields of the note, and resolves to whether it did, or why not. */
+  onChange?: (fields: Partial<Draft>) => Promise<Outcome>;
   /** Has the AI draft another exercise, which isn't offered without this. */
   rewrite?: (kind: CardKind, signal: AbortSignal) => Promise<Card | null>;
   /** Lists the decks it can move to, which isn't offered without this. */
@@ -30,21 +38,20 @@ export function SavedNote({
   const online = useOnline();
   const [editing, setEditing] = useState<CardKind | null>(null);
   const [changing, setChanging] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<keyof typeof problems | null>(null);
   const drafted = untouchedDraft(note);
 
   const change = async (fields: Partial<Draft>) => {
-    setFailed(false);
+    setProblem(null);
     setChanging(true);
-    const changed = await onChange!(fields);
+    const outcome = await onChange!(fields);
     setChanging(false);
-    setFailed(!changed);
-    return changed;
+    setProblem(outcome === 'saved' ? null : outcome);
+    return outcome === 'saved';
   };
 
   const exercise = (kind: CardKind): ReactNode => {
     const card = kind === 'flashcard' ? flashcardOf(note) : clozeOf(note);
-    if (!card) return null;
     if (editing === kind) {
       return (
         <CardForm
@@ -63,6 +70,7 @@ export function SavedNote({
         />
       );
     }
+    if (!card) return null;
     const edit = () => setEditing(kind);
     if (drafted !== kind) return <OwnCard key={kind} kind={kind} card={card} disabled={!onChange || changing} onEdit={edit} />;
     return (
@@ -78,7 +86,12 @@ export function SavedNote({
           rewrite &&
           (async (as, signal) => {
             const card = await rewrite(as, signal);
-            return !!card && onChange!(draftFields(note, card));
+            if (!card) return false;
+            setProblem(null);
+            const outcome = await onChange!(draftFields(note, card));
+            // The line itself says when it only failed.
+            if (outcome === 'changed' || outcome === 'deleted') setProblem(outcome);
+            return outcome === 'saved';
           })
         }
       />
@@ -93,9 +106,9 @@ export function SavedNote({
       {note.explanation && <p className="saved-explanation">{note.explanation}</p>}
       {decks && <DeckPicker deck={note.deck} list={decks} disabled={changing} onChoose={(deck) => void change({ deck })} />}
       {exercises.length > 0 && <div className="saved-exercise">{exercises}</div>}
-      {failed && (
+      {problem && (
         <p className="saved-failed" role="alert">
-          Memory Lab couldn’t save that change. Try again.
+          {problems[problem]}
         </p>
       )}
     </article>

@@ -155,29 +155,52 @@ export async function draftExercise(account: string, draft: Draft): Promise<Part
   return fields;
 }
 
+const cardFields = ({ flashcard, cloze, draftedCard }: Record<string, any>): Partial<Draft> => ({ flashcard, cloze, draftedCard });
+
 const cardsOf = (note: Record<string, unknown>) => JSON.stringify([flashcardOf(note), clozeOf(note)]);
 
+/** A note's cards were changed in another app, and are `now` these, or the note was deleted there. */
+export class ChangedElsewhere extends Error {
+  constructor(readonly now?: Partial<Draft>) {
+    super('The note was changed or deleted in another app');
+  }
+}
+
+// The cards of each change whose answer hasn't come, by note: the server can hold them though the panel doesn't know.
+const unanswered = new Map<string, string[]>();
+
 /**
- * Changes a saved note's deck or cards, keeping what was changed in other apps since. It throws if its cards were. A
- * change that isn't the person's edit is a draft, which any edit made elsewhere wins over.
+ * Changes a saved note's deck or cards, keeping what was changed in other apps since, and resolves to the cards it then
+ * has. It throws ChangedElsewhere where a change to its cards would undo one made there. A change that isn't the person's
+ * edit is a draft, which any edit made elsewhere wins over.
  */
 export async function changeNote(
   account: string,
   draft: Draft,
   { deck, ...cards }: Partial<Draft>,
   { isEdit = true }: { isEdit?: boolean } = {},
-): Promise<void> {
-  const fields = { ...cards, ...(deck === undefined ? {} : { topicId: deck?.id ?? null }) };
+): Promise<Partial<Draft>> {
+  const { id } = draft;
+  const changesCards = Object.keys(cards).length > 0;
+  const filing = deck === undefined ? {} : { topicId: deck?.id ?? null };
   // A push that names no earlier copy writes nothing over a saved note, and is answered with it.
   let [stored] = await push(account, [{ newDocumentState: documentOf(draft) }]);
-  for (let tries = 0; stored && !stored._deleted && tries < 3; tries++) {
+  for (let tries = 0; stored && tries < 3; tries++) {
+    if (stored._deleted) throw new ChangedElsewhere();
     if (!isEdit && !suitsDraft(stored, draft)) break;
-    if (Object.keys(cards).length > 0 && cardsOf(stored) !== cardsOf(draft)) break;
+    const isAsShown = cardsOf(stored) === cardsOf(draft);
+    const isOurs = unanswered.get(id)?.includes(cardsOf(stored));
+    if (changesCards && !isAsShown && !isOurs) throw new ChangedElsewhere(cardFields(stored));
+    const fields = { ...(changesCards && !isAsShown ? cardFields(draft) : {}), ...cards, ...filing };
     const updatedAt = isEdit ? Math.max(Date.now(), stored.updatedAt + 1) : stored.updatedAt + 1;
-    const changed = { ...stored, ...fields, lastEdit: lastEditAfter(stored, fields, updatedAt), updatedAt };
+    const changed: ContentDocument = { ...stored, ...fields, lastEdit: lastEditAfter(stored, fields, updatedAt), updatedAt };
+    unanswered.set(id, [...(unanswered.get(id) ?? []), cardsOf(changed)]);
     const [conflict] = await push(account, [{ newDocumentState: changed, assumedMasterState: stored }]);
-    if (!conflict) return;
+    if (!conflict) {
+      unanswered.delete(id);
+      return cardFields(changed);
+    }
     stored = conflict;
   }
-  throw new Error('The note was changed or deleted in another app');
+  throw new Error('The note couldn’t be changed');
 }

@@ -1,6 +1,6 @@
 import { clozeOf, flashcardOf, untouchedDraft } from '@memorylab/core';
 import { Button } from 'webapp-v2/src/components/Button';
-import { changeNote, listDecks, redraft } from './contentApi';
+import { ChangedElsewhere, changeNote, listDecks, redraft } from './contentApi';
 import type { Draft } from './draft';
 import { endSave, updateSave, type PendingSave } from './pending';
 import { Quote } from './Quote';
@@ -72,15 +72,17 @@ function Saved({
         note={note}
         decks={() => listDecks(account)}
         rewrite={(kind, signal) => redraft(account, note, kind, signal)}
-        onChange={(fields) =>
-          changeNote(account, note, fields).then(
-            () => {
-              onChanged(note, fields);
-              return true;
-            },
-            () => false,
-          )
-        }
+        onChange={async (fields) => {
+          try {
+            onChanged(note, { ...fields, ...(await changeNote(account, note, fields)) });
+            return 'saved';
+          } catch (error) {
+            if (!(error instanceof ChangedElsewhere)) return 'failed';
+            if (!error.now) return 'deleted';
+            onChanged(note, error.now);
+            return 'changed';
+          }
+        }}
       />
       <p className="saved-hint">
         {aboutNote(note, drafting ? 'drafting' : !hasExercise ? 'none' : untouchedDraft(note) ? 'drafted' : 'own')}
