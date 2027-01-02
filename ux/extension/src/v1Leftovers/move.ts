@@ -1,5 +1,5 @@
 import type { Checkpoint, ContentDocument, PullResponse } from '@memorylab/core';
-import { keeping, laterThanHeld, type Held } from 'webapp-v2/src/v1Leftovers/keeping';
+import { keeping, laterThanHeld, place, type Held } from 'webapp-v2/src/v1Leftovers/keeping';
 import { eraseV1Content } from 'webapp-v2/src/v1Leftovers/v1Database';
 import { isOffered } from 'webapp-v2/src/v1Leftovers/words';
 import { ask, push } from '../saving/contentApi';
@@ -33,6 +33,14 @@ function unsaved(account: string, documents: ContentDocument[], held: Held): Con
   const unsaved = new Map<string, ContentDocument>();
   for (const doc of later) {
     if (doc.userId === account && (doc._deleted || !isOffered(doc))) unsaved.set(doc.id, doc);
+  }
+  // The account can have a note as late as 1.2.13's, and yet lack what that note is in.
+  for (const doc of present) {
+    const current = held(doc.id);
+    if (!current || current._deleted || laterThanHeld(held, doc)) continue;
+    if (isOffered(current)) for (const around of keeping(held, present, current).slice(0, -1)) unsaved.set(around.id, around);
+    const topic = current.contentType === 'deck' && place(held, present, current.topicId, 'topic');
+    if (topic && topic.write) unsaved.set(topic.doc.id, topic.doc);
   }
   for (const note of later) {
     if (isOffered(note) && !note._deleted) for (const doc of keeping(held, present, note)) unsaved.set(doc.id, doc);

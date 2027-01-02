@@ -308,15 +308,20 @@ describe('a guest who signs up or in', () => {
     expect(saved()).toContain('Studies');
   });
 
-  it('has no deck saved that the account took its note out of', async () => {
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    ['the account', { topicId: null, updatedAt: Date.now() }, {}],
+    ['1.2.13', { updatedAt: 1 }, { topicId: null }],
+  ])('has no deck saved that %s last took its note out of', async (_, account, left) => {
     const v1 = await leftBy1213(browser);
-    await inAccount(v1, 'Opportunity cost', { topicId: null, updatedAt: Date.now() });
+    await inAccount(v1, 'Opportunity cost', account);
+    await v1.change('Opportunity cost', left);
     render(<Home />);
 
     await signIn();
 
     await heading(moved);
     expect(saved()).toEqual(['Opportunity cost', 'Sunk cost', 'Week 1 reading']);
+    expect(savedNote('Opportunity cost').topicId).toBeNull();
   });
 
   it('has a note in a deck that is gone saved in none', async () => {
