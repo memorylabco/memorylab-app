@@ -5,6 +5,10 @@ export type PendingSave = {
   id: string;
   windowId: number;
   createdAt: number;
+  /** When it was last asked for, by the person's press or by Retry. */
+  askedAt: number;
+  /** Who it is saved for. Without one, it is for whoever signs in next. */
+  account?: string;
   page: PageSelection;
   draft?: Draft;
   failed?: boolean;

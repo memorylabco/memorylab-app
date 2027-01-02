@@ -17,14 +17,12 @@ import type { Deck, Draft, PageSelection } from './draft';
 
 const answerWithinMs = 60_000;
 
-const send = (path: string, init: RequestInit) =>
-  authorisedFetch(
-    import.meta.env.VITE_CONTENT_API_URL,
-    idToken,
-  )(path, { ...init, signal: AbortSignal.any([AbortSignal.timeout(answerWithinMs), ...(init.signal ? [init.signal] : [])]) });
+// As that account only: someone else can sign in while a request is on its way.
+const sendAs = (account: string) => (path: string, init: RequestInit) =>
+  authorisedFetch(import.meta.env.VITE_CONTENT_API_URL, (forceRefresh) => idToken(forceRefresh, account))(path, { ...init, signal: AbortSignal.any([AbortSignal.timeout(answerWithinMs), ...(init.signal ? [init.signal] : [])]) });
 
-async function ask<Reply>(path: string, body?: object): Promise<Reply> {
-  const response = await send(
+async function ask<Reply>(account: string, path: string, body?: object): Promise<Reply> {
+  const response = await sendAs(account)(
     path,
     body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method: 'GET' },
   );
@@ -50,13 +48,13 @@ export function draftOf({ id, createdAt, page }: { id: string; createdAt: number
 }
 
 /** Has the AI write a note from a selection. It saves nothing. */
-export const noteFromSelection = (page: PageSelection) => ask<SelectionNote>('/ai/selection-note', page);
+export const noteFromSelection = (account: string, page: PageSelection) => ask<SelectionNote>(account, '/ai/selection-note', page);
 
-export const listDecks = async () => (await ask<{ decks: Deck[] }>('/decks')).decks;
+export const listDecks = async (account: string) => (await ask<{ decks: Deck[] }>(account, '/decks')).decks;
 
 /** Has the AI draft another card of the kind given. */
-export const redraft = ({ id, title, content }: Draft, kind: CardKind, signal: AbortSignal): Promise<Card | null> =>
-  draftCard<AbortSignal>(send, { noteId: id, title, content }, kind, signal);
+export const redraft = (account: string, { id, title, content }: Draft, kind: CardKind, signal: AbortSignal): Promise<Card | null> =>
+  draftCard<AbortSignal>(sendAs(account), { noteId: id, title, content }, kind, signal);
 
 function documentOf({ id, createdAt, title, content, deck, draftedCard, ...cards }: Draft): ContentDocument {
   const [flashcard, cloze] = [flashcardOf(cards), clozeOf(cards)];
@@ -82,25 +80,25 @@ function documentOf({ id, createdAt, title, content, deck, draftedCard, ...cards
 type PushRow = { newDocumentState: ContentDocument; assumedMasterState?: ContentDocument };
 
 /** Resolves to the server's copy of each document that it holds another version of, and so didn't write. */
-const push = (rows: PushRow[]) => ask<ContentDocument[]>('/sync/push', rows);
+const push = (account: string, rows: PushRow[]) => ask<ContentDocument[]>(account, '/sync/push', rows);
 
 /** Saves new notes, first due the day after. One already saved, whose answer was lost, stays as it is. */
-export async function saveNotes(drafts: Draft[]): Promise<void> {
-  await push(drafts.map((draft) => ({ newDocumentState: documentOf(draft) })));
+export async function saveNotes(account: string, drafts: Draft[]): Promise<void> {
+  await push(account, drafts.map((draft) => ({ newDocumentState: documentOf(draft) })));
 }
 
 const cardsOf = (note: Record<string, unknown>) => JSON.stringify([flashcardOf(note), clozeOf(note)]);
 
 /** Changes a saved note's deck or cards, keeping what was changed in other apps since. It throws if its cards were. */
-export async function changeNote(draft: Draft, { deck, ...cards }: Partial<Draft>): Promise<void> {
+export async function changeNote(account: string, draft: Draft, { deck, ...cards }: Partial<Draft>): Promise<void> {
   const fields = { ...cards, ...(deck === undefined ? {} : { topicId: deck?.id ?? null }) };
   // A push that names no earlier copy writes nothing over a saved note, and is answered with it.
-  let [stored] = await push([{ newDocumentState: documentOf(draft) }]);
+  let [stored] = await push(account, [{ newDocumentState: documentOf(draft) }]);
   for (let tries = 0; stored && !stored._deleted && tries < 3; tries++) {
     if (Object.keys(cards).length > 0 && cardsOf(stored) !== cardsOf(draft)) break;
     const updatedAt = Math.max(Date.now(), stored.updatedAt + 1);
     const changed = { ...stored, ...fields, lastEdit: lastEditAfter(stored, fields, updatedAt), updatedAt };
-    const [conflict] = await push([{ newDocumentState: changed, assumedMasterState: stored }]);
+    const [conflict] = await push(account, [{ newDocumentState: changed, assumedMasterState: stored }]);
     if (!conflict) return;
     stored = conflict;
   }

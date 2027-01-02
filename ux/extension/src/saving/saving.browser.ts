@@ -65,11 +65,11 @@ test('a selection is read from a real page with the text around it, and its note
     route.fulfill({
       contentType: 'text/html',
       body: `<title>Opportunity cost explained</title>
-        <style>.gone { display: none } .unseen { visibility: hidden }</style>
+        <style>.gone { display: none } .unseen { visibility: hidden } .faded { opacity: 0 }</style>
         <nav>Menu</nav>
         <p>${'Economics is about choices. '.repeat(10)}</p>
         <p>Every choice has a cost.<br>It is <span id="chosen">the next <b>best</b> alternative</span> you give up.</p>
-        <p class="gone">Hidden</p><p class="unseen">Hidden too</p><script>const notText = 1;</script>
+        <p class="gone">Hidden</p><p class="unseen">Hidden too</p><p class="faded">And this</p><script>const notText = 1;</script>
         <ul><li>${'One more line. '.repeat(20)}</li><li>Too far</li></ul>`,
     }),
   );

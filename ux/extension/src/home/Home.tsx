@@ -10,7 +10,7 @@ import './Home.css';
 
 export function Home() {
   const account = useAccount();
-  const saves = useSaves(!!account);
+  const saves = useSaves(account?.key);
   const showsSaves = saves.saving.length > 0 || saves.saved || saves.stopped.length > 0;
   return (
     <>
@@ -36,7 +36,7 @@ export function Home() {
             </button>
           </section>
         )}
-        {account && (showsSaves ? <Saves {...saves} /> : <p className="home-hint">Select text on any page, then right-click it and choose Save to Memory Lab.</p>)}
+        {account && (showsSaves ? <Saves account={account.key} saves={saves} /> : <p className="home-hint">Select text on any page, then right-click it and choose Save to Memory Lab.</p>)}
         {account && (
           <footer className="home-account">
             <span className="home-email">{account.email || 'Signed in'}</span>

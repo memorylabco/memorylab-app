@@ -1,3 +1,4 @@
+import { currentAccount } from '../session/session';
 import type { PageSelection } from './draft';
 import { addSave } from './pending';
 import { readSelection, withinCap } from './readSelection';
@@ -26,8 +27,9 @@ async function save({ id: tabId, windowId }: chrome.tabs.Tab, frames: Frames, se
   if (tabId === undefined || tabId < 0) return;
   // Chrome opens it only straight from the press, before anything is waited for.
   chrome.sidePanel.open({ windowId }).catch(() => {});
-  const page = await readPage(tabId, frames, selectedText);
-  await addSave({ id: crypto.randomUUID(), windowId, createdAt: Date.now(), page });
+  const [page, account] = await Promise.all([readPage(tabId, frames, selectedText), currentAccount()]);
+  const now = Date.now();
+  await addSave({ id: crypto.randomUUID(), windowId, createdAt: now, askedAt: now, ...(account ? { account } : {}), page });
 }
 
 /** Saves what is selected on a page from the right-click menu and the keyboard shortcut. */
