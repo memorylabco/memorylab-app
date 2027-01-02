@@ -481,7 +481,6 @@ function CardView({
     setMenuOpen(false);
     onEdit(exercise);
   };
-  const editLabel = `Edit ${exerciseNames[exercise]}`;
   const rate = (rating: ReviewRating) => {
     try {
       onAnswer(rating, exercise === 'relate' ? { kind: 'relate', connectionId: relate!.connection.id } : { kind: exercise });
@@ -510,18 +509,19 @@ function CardView({
               {deck && <Text style={[styles.deck, { color: colors.secondary }]}>{deck}</Text>}
             </View>
             <View style={styles.topActions}>
-              {revealed && (
-                <>
-                  <Pressable accessibilityRole="button" accessibilityLabel={editLabel} onPress={edit} style={styles.topAction}>
-                    <PencilIcon color={colors.secondary} />
-                  </Pressable>
-                  {exercise !== 'flashcard' && (
-                    <Pressable accessibilityRole="button" onPress={() => setRevealed(false)} style={styles.topAction}>
-                      <Text {...barText} style={[styles.topActionText, { color: colors.secondary }]}>Hide</Text>
-                    </Pressable>
-                  )}
-                </>
+              {revealed && exercise !== 'flashcard' && (
+                <Pressable accessibilityRole="button" onPress={() => setRevealed(false)} style={styles.topAction}>
+                  <Text {...barText} style={[styles.topActionText, { color: colors.secondary }]}>Hide</Text>
+                </Pressable>
               )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Edit ${exerciseNames[exercise]}`}
+                onPress={edit}
+                style={styles.topAction}
+              >
+                <PencilIcon color={colors.secondary} />
+              </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="More options"
@@ -600,28 +600,18 @@ function CardView({
         {revealed ? (
           <Feedback note={note} settings={settings} colors={colors} onAnswer={rate} />
         ) : (
-          <View style={styles.revealRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={editLabel}
-              onPress={edit}
-              style={[styles.edit, { backgroundColor: colors.card, borderColor: colors.border }]}
-            >
-              <PencilIcon color={colors.ink} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setRevealed(true);
-                setMenuOpen(false);
-              }}
-              style={[styles.reveal, styles.grow, { backgroundColor: colors.ink }]}
-            >
-              <Text {...barText} style={[styles.buttonText, { color: colors.background }]}>
-                {revealLabels[exercise]}
-              </Text>
-            </Pressable>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setRevealed(true);
+              setMenuOpen(false);
+            }}
+            style={[styles.reveal, { backgroundColor: colors.ink }]}
+          >
+            <Text {...barText} style={[styles.buttonText, { color: colors.background }]}>
+              {revealLabels[exercise]}
+            </Text>
+          </Pressable>
         )}
       </View>
     </>
@@ -1189,18 +1179,6 @@ const styles = StyleSheet.create({
   footer: {
     fontFamily: fonts.body,
     fontSize: 13,
-  },
-  revealRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  edit: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   reveal: {
     minHeight: 56,
