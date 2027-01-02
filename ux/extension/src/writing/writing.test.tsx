@@ -270,7 +270,7 @@ describe('saving a note', () => {
 
     answer({ flashcard });
     expect(await screen.findByRole('button', { name: /^Flashcard drafted for revision/ })).toBeVisible();
-    expect(api.notes()).toEqual([expect.objectContaining({ flashcard, draftedCard: { flashcard }, topicId: 'econ' })]);
+    expect(api.notes()).toEqual([expect.objectContaining({ flashcard, draftedCard: { flashcard }, topicId: 'econ', captureMethod: 'written' })]);
   });
 
   it('saves a note typed with nothing selected, titled by how it starts', async () => {

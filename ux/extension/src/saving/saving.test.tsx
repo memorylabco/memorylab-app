@@ -173,6 +173,7 @@ describe('the saved note', () => {
     expect(api.notes()).toEqual([
       expect.objectContaining({
         contentType: 'note',
+        captureMethod: 'selection',
         userId: 'ada@example.com',
         title: 'Opportunity cost',
         content: '> the next best alternative\n\nWhat you give up by choosing.\n\nSource: [www.example.com](https://www.example.com/cost?page=2)',
@@ -247,6 +248,39 @@ describe('the exercise', () => {
     expect(await screen.findByText('What does choosing cost?')).toBeVisible();
     await line();
     expect(note().flashcard.front).toBe('What does choosing cost?');
+  });
+
+  it('counts each Rewrite and change of kind on its note, with any made in another app', async () => {
+    await save();
+    fireEvent.click(await line());
+    expect(note().exerciseRewrites).toBeUndefined();
+    api.rewrites = (kind) => (kind === 'flashcard' ? { flashcard: { ...flashcard, front: 'What does choosing cost?' } } : { cloze });
+
+    press('Rewrite');
+    await screen.findByText('What does choosing cost?');
+    expect(note().exerciseRewrites).toBe(1);
+
+    const theirs = { ...flashcard, front: 'What did you give up?' };
+    api.editElsewhere(note().id, { flashcard: theirs, draftedCard: { flashcard: theirs }, exerciseRewrites: 2 });
+    press('Make it a cloze');
+    await screen.findByText('What did you give up?');
+    expect(note().exerciseRewrites).toBe(2);
+
+    press('Make it a cloze');
+    await line('Cloze');
+    expect(note().exerciseRewrites).toBe(3);
+  });
+
+  it('counts no rewrite when the person edits it', async () => {
+    await save();
+    fireEvent.click(await line());
+    press('Edit');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Back' }), { target: { value: 'What I gave up' } });
+    press('Save card');
+
+    await screen.findByRole('button', { name: 'Edit flashcard' });
+    expect(note()).toMatchObject({ captureMethod: 'selection', draftedCard: { flashcard } });
+    expect(note().exerciseRewrites).toBeUndefined();
   });
 
   it('changes kind', async () => {

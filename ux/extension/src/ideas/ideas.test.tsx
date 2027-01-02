@@ -174,6 +174,7 @@ describe('saving ideas', () => {
         topicId: 'mem',
         flashcard,
         draftedCard: { flashcard },
+        captureMethod: 'keyIdeas',
       }),
       expect.objectContaining({ title: 'All-nighters cost learning', topicId: 'mem', cloze: expect.objectContaining({ text: cloze.text }) }),
     ]);
