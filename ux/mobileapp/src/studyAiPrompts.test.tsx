@@ -1,7 +1,7 @@
 import type { ReviewRating } from '@memorylab/core';
 import { createDocument, saveConnection, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
-import { TextInput } from 'react-native';
+import { Dimensions, Platform, TextInput } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { studyAiThreads } from './studyAi/threads';
@@ -214,9 +214,45 @@ test('the note edited last is named however long its title, and one without a ti
   expect(prompts()).toEqual([`Sum up my notes on ${title}`, 'Add a note about…']);
 });
 
+test.each(['ios', 'android'] as const)('on %s at large text, only the middle of a long name can be cut, not the words around it', async (os) => {
+  jest.replaceProperty(Platform, 'OS', os);
+  const { get } = Dimensions;
+  jest.spyOn(Dimensions, 'get').mockImplementation((dim) => (dim === 'window' ? { ...get(dim), width: 390, fontScale: 1.5 } : get(dim)));
+  const title = 'Why the electron transport chain needs oxygen II';
+  note('n-long', title, { due: -1 });
+
+  await open();
+
+  const row = within(screen.getByRole('button', { name: `Explain ${title} simply` }));
+  expect(row.getByText(title).props).toMatchObject({ numberOfLines: 1, ellipsizeMode: 'middle' });
+  expect(row.getByText('Explain').props.numberOfLines).toBeUndefined();
+  expect(row.getByText('simply').props.numberOfLines).toBeUndefined();
+});
+
 describe('Add a note about…', () => {
+  // What the phone's field has selected, which focusing a field that has the focus doesn't change.
+  let selected: [start: number, end: number];
+
   beforeEach(() => {
+    selected = [0, 0];
     jest.spyOn(TextInput.prototype as unknown as { focus(): void }, 'focus').mockImplementation(() => showKeyboard('field'));
+    // React Native's stand-in for the field has no setSelection.
+    Object.assign(TextInput.prototype, { setSelection: (start: number, end: number) => (selected = [start, end]) });
+  });
+
+  test('puts the cursor after its words each time, wherever the user had moved it', async () => {
+    await open();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add a note about…' })).toBeEnabled());
+    await press('Add a note about…');
+    const after = 'Add a note about '.length;
+    await waitFor(() => expect(selected).toEqual([after, after]));
+    selected = [0, 5];
+
+    await press('Add a note about…');
+
+    await waitFor(() => expect(selected).toEqual([after, after]));
+    expect(field()).toHaveDisplayValue('Add a note about ');
+    expect(field().props.selection).toBeUndefined();
   });
 
   test('starts the message and puts the keyboard up, sending nothing', async () => {
