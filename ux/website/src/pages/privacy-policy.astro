@@ -39,7 +39,7 @@ import DocsLayout from '../layouts/DocsLayout.astro';
       <li><strong>When you save a selection:</strong> the text you select, about a paragraph on either side of it, and the page’s title and address.</li>
       <li><strong>When you ask for a page’s key ideas:</strong> the page’s text, title and address.</li>
       <li><strong>When you save a note you wrote in it:</strong> the note, with any text you selected for it and that page’s address.</li>
-      <li><strong>When you sign in after updating from an older version:</strong> any notes and pages that version kept only in your browser, with their decks. We save them to your account, and the extension then deletes them from the browser.</li>
+      <li><strong>When you sign in after updating from an older version:</strong> what that version hadn’t yet sent us of your account’s own notes. Notes and pages it kept without an account, with their decks, are sent only if you say that they should go into yours. Once what it kept is in your account, the extension deletes it from the browser.</li>
     </ul>
     <p>We keep the notes you save, with what you selected and the page’s address, and don’t store the rest of the page’s text.</p>
     <p>While the extension’s panel is open, it also sees what you select on the tab where you last used it, so that you can start a note from it. If you turn on “Follow every tab”, which Chrome asks you to allow, it does so on whichever tab is in front. What you select stays in your browser until you save.</p>
@@ -68,7 +68,7 @@ import DocsLayout from '../layouts/DocsLayout.astro';
       <li><strong>Signing in with Google or Apple.</strong> Their own pages set their own cookies.</li>
       <li><strong>Earlier versions of our website and web app.</strong> These use Google Analytics to count visits. It sets two cookies, <code>_ga</code> and <code>_ga_KXPHE8ZDQY</code>, which can stay in your browser for up to 400 days. You can delete them in your browser’s settings.</li>
     </ul>
-    <p>To work, the web app keeps your sign-in, settings and a copy of your notes in your browser’s own storage. From version 2.0.0, the Chrome extension keeps your sign-in, your agreement and the titles of the last few notes you saved with it in your browser, until you sign out. Notes that an older version kept there stay until they are saved to your account.</p>
+    <p>To work, the web app keeps your sign-in, settings and a copy of your notes in your browser’s own storage. From version 2.0.0, the Chrome extension keeps your sign-in, your agreement and the titles of the last few notes you saved with it in your browser, until you sign out. Notes that an older version kept there stay until they are saved to an account. If the extension asks about them and you choose “Not now”, they stay where they are.</p>
     <p>Our website loads its fonts from Google, which then receives your IP address.</p>
 
     <hr />
