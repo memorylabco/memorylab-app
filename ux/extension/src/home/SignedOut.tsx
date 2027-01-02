@@ -2,7 +2,7 @@ import { Button } from 'webapp-v2/src/components/Button';
 import { Consent } from '../consent/Consent';
 import { endSave } from '../saving/pending';
 import { Quote } from '../saving/Quote';
-import { Stopped } from '../saving/Saves';
+import { StoppedSaves } from '../saving/Saves';
 import type { useSaves } from '../saving/useSaves';
 
 /** Asks someone to sign in, and shows what they saved meanwhile, which waits until they have. */
@@ -18,9 +18,7 @@ export function SignedOut({ saves: { saving, stopped } }: { saves: ReturnType<ty
           </Button>
         </section>
       ))}
-      {stopped.toReversed().map((save) => (
-        <Stopped key={save.id} save={save} />
-      ))}
+      <StoppedSaves stopped={stopped} />
       <section className="home-card">
         <h1>{saving.length > 0 ? 'Sign up or sign in to save this' : 'Sign up to remember what you save'}</h1>
         <p>Your notes go into your free account. Memory Lab asks you each one again, just before you’d forget it.</p>

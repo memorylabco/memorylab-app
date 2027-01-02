@@ -99,7 +99,7 @@ const problems = {
   'too long': 'That’s too long for one note. Select up to 8,000 characters and save again.',
 };
 
-export function Stopped({ save }: { save: PendingSave }) {
+function Stopped({ save }: { save: PendingSave }) {
   const problem = problemWith(save.page);
   return (
     <section className="saved-note" aria-label="Not saved">

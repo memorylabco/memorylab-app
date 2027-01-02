@@ -524,7 +524,7 @@ describe('a save that fails', () => {
 });
 
 describe('whose account it is saved to', () => {
-  const signInAs = (account: string, email?: string | null) => act(() => chrome.storage.local.set({ session: api.signIn(account, email) }));
+  const signInAs = (account: string, email?: string | null) => act(() => chrome.storage.local.set({ agreed: true, session: api.signIn(account, email) }));
 
   it('saves nothing to the next person’s account when the AI answers after the first has signed out', async () => {
     const answer = api.hold();
@@ -671,7 +671,7 @@ describe('where it is saved from', () => {
     expect(screen.getByRole('button', { name: 'Agree and sign up to start saving' })).toBeVisible();
     expect(api.requests).toEqual([]);
 
-    await act(() => chrome.storage.local.set({ session: api.signIn('ada@example.com') }));
+    await act(() => chrome.storage.local.set({ agreed: true, session: api.signIn('ada@example.com') }));
 
     await screen.findByRole('article', { name: 'Saved note' });
     expect(api.notes()).toHaveLength(1);
@@ -687,7 +687,7 @@ describe('where it is saved from', () => {
     press('Dismiss');
 
     expect(await screen.findByRole('heading', { name: 'Sign up to remember what you save' })).toBeVisible();
-    await act(() => chrome.storage.local.set({ session: api.signIn('ada@example.com') }));
+    await act(() => chrome.storage.local.set({ agreed: true, session: api.signIn('ada@example.com') }));
     await screen.findByText('ada@example.com');
     expect(api.requests).toEqual([]);
   });
@@ -711,7 +711,7 @@ describe('where it is saved from', () => {
 
     press('Sign out');
     await screen.findByRole('button', { name: 'Agree and sign up to start saving' });
-    await act(() => chrome.storage.local.set({ session: api.signIn('grace@example.com') }));
+    await act(() => chrome.storage.local.set({ agreed: true, session: api.signIn('grace@example.com') }));
 
     await screen.findByText('grace@example.com');
     expect(screen.queryByText('the next best alternative')).toBeNull();
