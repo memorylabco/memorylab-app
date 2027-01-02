@@ -1,28 +1,36 @@
 import { useEffect, useState } from 'react';
 import { Button } from 'webapp-v2/src/components/Button';
 import { counted } from 'webapp-v2/src/v1Leftovers/words';
+import type { Account } from '../session/session';
 import { leftFor, notesIn, type Kind } from './left';
 import { moveV1Notes } from './move';
 import './V1Notes.css';
 
 /** Tells someone signed out how many notes a guest left in 1.2.13, if any. */
 export function KeepV1Notes() {
-  const [notes, setNotes] = useState<Kind[]>([]);
+  const [{ notes, begunWith }, setLeft] = useState<{ notes: Kind[]; begunWith?: Account }>({ notes: [] });
   useEffect(() => {
     leftFor().then(
-      ({ documents }) => setNotes(notesIn(documents)),
+      ({ documents, begunWith }) => setLeft({ notes: notesIn(documents), begunWith }),
       () => {},
     );
   }, []);
   if (notes.length === 0) return null;
+  const [it, its] = notes.length === 1 ? ['it', 'it’s'] : ['them', 'they’re'];
   return (
     <section className="home-card v1-notes">
       <h1>Sign in to keep your {counted(notes)}</h1>
-      <p>
-        You wrote {notes.length === 1 ? 'it' : 'them'} in the old version of this extension, without an account, so{' '}
-        {notes.length === 1 ? 'it’s' : 'they’re'} only on this computer. Once you sign up or in, {notes.length === 1 ? 'it’s' : 'they’re'} saved to
-        your account.
-      </p>
+      {begunWith ? (
+        <p>
+          You wrote {it} in the old version of this extension, without an account. Memory Lab started saving {it} to{' '}
+          {begunWith.email ?? 'the account you signed in with'}. Sign in with that account to finish.
+        </p>
+      ) : (
+        <p>
+          You wrote {it} in the old version of this extension, without an account, so {its} only on this computer. Once you sign up or in, {its}{' '}
+          saved to your account.
+        </p>
+      )}
     </section>
   );
 }
@@ -30,17 +38,18 @@ export function KeepV1Notes() {
 type Move = { step: 'moving' | 'failed' | 'moved'; notes: Kind[] };
 
 /** Moves what 1.2.13 left into `account` as it opens, and says how that went. */
-export function V1Notes({ account }: { account: string }) {
+export function V1Notes({ account }: { account: Account }) {
   const [move, setMove] = useState<Move>({ step: 'moving', notes: [] });
 
   const start = async (show: (move: Move) => void) => {
     let notes: Kind[] = [];
     try {
-      const { documents } = await leftFor(account);
+      const { documents } = await leftFor(account.id);
       // Which of the account's own hadn't synced isn't known yet.
-      notes = notesIn(documents.filter(({ userId }) => userId !== account));
+      notes = notesIn(documents.filter(({ userId }) => userId !== account.id));
       show({ step: 'moving', notes });
-      show({ step: 'moved', notes: [...notes, ...(await moveV1Notes(account))] });
+      const { own, anothers } = await moveV1Notes(account);
+      show({ step: 'moved', notes: anothers ? own : [...notes, ...own] });
     } catch {
       show({ step: 'failed', notes });
     }
@@ -52,7 +61,7 @@ export function V1Notes({ account }: { account: string }) {
     return () => {
       closed = true;
     };
-  }, [account]);
+  }, [account.id]);
 
   const { step, notes } = move;
   if (step === 'failed') {

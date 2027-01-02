@@ -236,14 +236,32 @@ describe('a guest who signs up or in', () => {
     await waitFor(async () => expect(await indexedDB.databases()).toEqual([]));
   });
 
-  it('can have them saved to another account where none were sent to the first', async () => {
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      'it couldn’t be reached',
+      async () => {
+        api.offline = true;
+        await signIn();
+        await heading(/yet$/);
+        await signOut();
+        api.offline = false;
+      },
+    ],
+    [
+      'they signed out as the move began',
+      async () => {
+        const release = api.hold();
+        await signIn();
+        await screen.findByText(/^Saving/);
+        await signOut();
+        release();
+        await settled();
+      },
+    ],
+  ])('can have them saved to another account where none were sent to the first, as %s', async (_, stop) => {
     await leftBy1213(browser);
-    api.offline = true;
     render(<Home />);
-    await signIn();
-    await heading(/yet$/);
-    await signOut();
-    api.offline = false;
+    await stop();
 
     await signIn('bob@example.com');
 

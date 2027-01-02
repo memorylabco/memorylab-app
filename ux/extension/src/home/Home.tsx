@@ -53,7 +53,7 @@ export function Home() {
         )}
         {account && agreed && (
           <>
-            <V1Notes key={account.id} account={account.id} />
+            <V1Notes key={account.id} account={account} />
             {showsSave && <Saves account={account.id} saves={saves} />}
             <StoppedSaves stopped={saves.stopped} />
             {/* What is being written or picked stays while a save is shown. */}
