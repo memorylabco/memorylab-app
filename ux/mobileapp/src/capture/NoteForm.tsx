@@ -383,7 +383,7 @@ export function NoteForm({
         // Nobody is there to tell when it fails, and the note stays as saved.
         if (toFile && noteId) void fileSaved(noteId, toFile).catch(() => {});
         if (noteId && drafting.allowed) {
-          void draftForNote(auth.authorizedFetch, write, userId, noteId, { title: ready.title, content: ready.content.trim() });
+          void draftForNote(aiFetch, write, userId, noteId, { title: ready.title, content: ready.content.trim() });
         }
         return;
       }

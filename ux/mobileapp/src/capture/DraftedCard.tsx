@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { useAuth } from '@/auth/AuthProvider';
+import { AiOff } from '@/ai/AiOff';
+import { useAiConnectivity, useAiFetch } from '@/ai/useAi';
 import { ReviseIcon } from '@/components/icons';
 import { Text } from '@/components/Text';
 import { Cloze, Markdown } from '@/markdown/Markdown';
@@ -12,7 +13,6 @@ import { ReportButton } from '@/report/Report';
 import { useWrite } from '@/storage/useContent';
 import { fonts, useColors } from '@/theme';
 import { PillButton } from './parts';
-import { useConnectivity } from './useConnectivity';
 
 const names = { flashcard: 'Flashcard', cloze: 'Cloze' };
 
@@ -40,9 +40,10 @@ export function DraftedCard({
   onReport(text: string): void;
 }) {
   const colors = useColors();
-  const { authorizedFetch } = useAuth();
+  const aiFetch = useAiFetch();
   const write = useWrite();
-  const online = useConnectivity() === 'online';
+  const connectivity = useAiConnectivity();
+  const online = connectivity === 'online';
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<keyof typeof failures | null>(null);
@@ -58,7 +59,7 @@ export function DraftedCard({
     const { signal } = (asking.current = new AbortController());
     setBusy(true);
     setFailed(null);
-    const written = await draftCard(authorizedFetch, { noteId, title: note.title, content: note.content }, as, signal)
+    const written = await draftCard(aiFetch, { noteId, title: note.title, content: note.content }, as, signal)
       .then((drafted) => !signal.aborted && !!drafted && write((db, userId) => rewriteDraft(db, userId, noteId, drafted)))
       .catch(() => false);
     if (signal.aborted) return;
@@ -121,6 +122,7 @@ export function DraftedCard({
             <PillButton label="Remove" variant="plain" disabled={busy} onPress={remove} style={styles.action} />
             <ReportButton quiet name="Report card" onPress={() => onReport(parts.filter((part) => part.trim()).join('\n\n'))} style={styles.action} />
           </View>
+          {connectivity === 'off' && <AiOff>AI is off, so it can’t rewrite this.</AiOff>}
           {(busy || failed) && (
             <Text accessibilityLiveRegion="polite" style={[styles.said, styles.status, { color: colors.secondary }]}>
               {busy ? 'Rewriting…' : failures[failed!]}
