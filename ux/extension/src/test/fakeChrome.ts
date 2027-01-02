@@ -6,7 +6,7 @@ type Listener<Args extends unknown[]> = (...args: Args) => unknown;
 type Sender = { id?: string; url?: string; origin?: string };
 type Tab = { id: number; windowId: number; title: string; url: string };
 type MenuItem = { id: string; title: string; contexts: string[] };
-type Port = { name: string; postMessage: (message: unknown) => void; disconnect: () => void; onMessage: unknown; onDisconnect: unknown };
+type Port = { name: string; postMessage: (message: unknown) => void; disconnect: () => void; onMessage: unknown; onDisconnect: ReturnType<typeof event<[]>> };
 type Injection = { target: { tabId: number; frameIds?: number[]; allFrames?: boolean }; func: (...args: unknown[]) => unknown; args?: unknown[] };
 
 function event<Args extends unknown[]>() {
@@ -49,6 +49,7 @@ export function installChrome() {
   const updated = event<[number, { status?: string }]>();
   const allowed = event<[]>();
   const disallowed = event<[]>();
+  const connectedPages = new Set<Port>();
   const tab: Tab = { id: 7, windowId: 1, title: 'A page', url: 'https://site.example/page' };
   const tabs = [tab];
   // The tabs the person gave the extension access to, by using it there.
@@ -119,6 +120,7 @@ export function installChrome() {
       connect: (_: number, { name }: { name: string }) => {
         const [panel, page] = portsNamed(name) as [Port, Port];
         connected.listeners.forEach((listener) => listener(page));
+        connectedPages.add(page);
         return panel;
       },
       create: async ({ url }: { url: string }) => {
@@ -163,6 +165,17 @@ export function installChrome() {
     activate(id: number) {
       fake.activeTab = id;
       activated.listeners.forEach((listener) => listener({ tabId: id, windowId: tab.windowId }));
+    },
+    // The page goes, with what ran in it. Another comes in its place, unless the tab closed.
+    leavePage({ closed = false } = {}) {
+      for (const page of connectedPages) {
+        page.disconnect();
+        page.onDisconnect.listeners.forEach((listener) => listener());
+      }
+      connectedPages.clear();
+      connected.listeners.clear();
+      delete (globalThis as { memoryLabFollows?: boolean }).memoryLabFollows;
+      if (!closed) updated.listeners.forEach((listener) => listener(tab.id, { status: 'complete' }));
     },
     pressIcon(on: Tab = tab) {
       use(on);

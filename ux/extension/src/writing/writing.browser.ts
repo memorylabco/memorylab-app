@@ -18,6 +18,8 @@ test('the note follows what is selected on the page, past a reload, and sends no
   await page.evaluate(() => getSelection()!.removeAllRanges());
   await expect(quote).toBeHidden();
 
+  await select(page, '#second');
+  await expect(quote).toHaveText('The second words');
   await page.reload();
   await expect(panel.getByText('Select text on site.example to start from it.')).toBeVisible();
   await select(page, '#first');

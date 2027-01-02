@@ -6,7 +6,7 @@ import { ToggleGroup } from 'webapp-v2/src/components/ToggleGroup';
 import { CardFields } from 'webapp-v2/src/notes/details/CardFields';
 import { canSaveCard, emptyCard, type CardKind, type Cloze, type Flashcard } from 'webapp-v2/src/notes/details/fields';
 import { useFollowing } from '../following/useFollowing';
-import { listDecks, saveWritten } from '../saving/contentApi';
+import { listDecks, newTries, saveWritten } from '../saving/contentApi';
 import { DeckPicker } from '../saving/DeckPicker';
 import type { Deck, Draft, PageSelection } from '../saving/draft';
 import { Quote } from '../saving/Quote';
@@ -30,7 +30,7 @@ export function WriteNote({ account, onSaved }: { account: string; onSaved: (not
   const [kind, setKind] = useState<CardKind | null>(null);
   const [cards, setCards] = useState(noCards);
   const [state, setState] = useState<'writing' | 'saving' | 'failed'>('writing');
-  const id = useRef<string>(crypto.randomUUID());
+  const tries = useRef(newTries());
 
   const hasWritten = words.trim() !== '' || kind !== null;
   const latest = useRef({ hasWritten, state });
@@ -46,8 +46,7 @@ export function WriteNote({ account, onSaved }: { account: string; onSaved: (not
 
   const save = async () => {
     const card = kind ? { [kind]: cards[kind] } : {};
-    const draft: Draft = {
-      id: id.current,
+    const note: Omit<Draft, 'id'> = {
       createdAt: Date.now(),
       written: true,
       ...(page ? { page } : {}),
@@ -59,18 +58,19 @@ export function WriteNote({ account, onSaved }: { account: string; onSaved: (not
       cloze: clozeOf(card),
     };
     setState('saving');
+    let saved: Draft;
     try {
-      await saveWritten(account, draft);
+      saved = await saveWritten(account, note, tries.current);
     } catch {
       return setState('failed');
     }
-    id.current = crypto.randomUUID();
+    tries.current = newTries();
     setPage(null);
     setWords('');
     setKind(null);
     setCards(noCards());
     setState('writing');
-    onSaved(draft);
+    onSaved(saved);
   };
 
   return (

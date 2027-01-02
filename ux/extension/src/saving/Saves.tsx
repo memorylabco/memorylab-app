@@ -1,7 +1,6 @@
 import { clozeOf, flashcardOf, untouchedDraft } from '@memorylab/core';
-import { useEffect, useState } from 'react';
 import { Button } from 'webapp-v2/src/components/Button';
-import { changeNote, draftExercise, listDecks, redraft } from './contentApi';
+import { changeNote, listDecks, redraft } from './contentApi';
 import type { Draft } from './draft';
 import { endSave, updateSave, type PendingSave } from './pending';
 import { Quote } from './Quote';
@@ -13,7 +12,7 @@ import './saving.css';
 type Saving = ReturnType<typeof useSaves>;
 
 /** The selections being saved, and the note last saved. */
-export function Saves({ account, saves: { saving, saved, changed, close } }: { account: string; saves: Saving }) {
+export function Saves({ account, saves: { saving, saved, drafting, changed, close } }: { account: string; saves: Saving }) {
   return (
     <>
       {saving.toReversed().map((save) => (
@@ -24,26 +23,13 @@ export function Saves({ account, saves: { saving, saved, changed, close } }: { a
           </p>
         </section>
       ))}
-      {saved && saving.length === 0 && <Saved key={saved.id} account={account} note={saved} onChanged={changed} onClose={close} />}
+      {saved && saving.length === 0 && <Saved key={saved.id} account={account} note={saved} drafting={drafting} onChanged={changed} onClose={close} />}
     </>
   );
 }
 
 /** The selections that couldn't be saved. */
 export const StoppedSaves = ({ stopped }: Pick<Saving, 'stopped'>) => stopped.toReversed().map((save) => <Stopped key={save.id} save={save} />);
-
-/** Whether the AI is still drafting the exercise of a note the person wrote without one. Nobody is told when it can't. */
-function useExerciseDraft(account: string, note: Draft, onDrafted: (id: string, fields: Partial<Draft>) => void) {
-  const [drafting, setDrafting] = useState(note.written === true && !flashcardOf(note) && !clozeOf(note));
-  useEffect(() => {
-    if (!drafting) return;
-    draftExercise(account, note)
-      .then((fields) => fields && onDrafted(note.id, fields))
-      .catch(() => {})
-      .finally(() => setDrafting(false));
-  }, []);
-  return drafting;
-}
 
 function aboutNote({ written, explanation }: Draft, exercise: 'drafting' | 'drafted' | 'own' | 'none') {
   const note = written
@@ -63,16 +49,17 @@ function aboutNote({ written, explanation }: Draft, exercise: 'drafting' | 'draf
 function Saved({
   account,
   note,
+  drafting,
   onChanged,
   onClose,
 }: {
   account: string;
   note: Draft;
-  onChanged: (id: string, fields: Partial<Draft>) => void;
+  drafting: boolean;
+  onChanged: (note: Draft, fields: Partial<Draft>) => void;
   onClose: () => void;
 }) {
   const host = note.page?.url && new URL(note.page.url).host;
-  const drafting = useExerciseDraft(account, note, onChanged);
   const hasExercise = !!(flashcardOf(note) ?? clozeOf(note));
   return (
     <>
@@ -88,7 +75,7 @@ function Saved({
         onChange={(fields) =>
           changeNote(account, note, fields).then(
             () => {
-              onChanged(note.id, fields);
+              onChanged(note, fields);
               return true;
             },
             () => false,

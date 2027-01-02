@@ -9,6 +9,7 @@ export {
   clozeOf,
   flashcardOf,
   storedCard,
+  suitsDraft,
   takesDraft,
   untouchedDraft,
   draftFields,

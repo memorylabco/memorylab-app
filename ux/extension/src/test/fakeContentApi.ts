@@ -48,11 +48,12 @@ export function fakeContentApi(baseUrl: string) {
       return [];
     });
 
-  const selectionNote = (page: Page) => {
+  const selectionNote = async (page: Page) => {
     const webAddress = page.url === undefined || /^https?:/.test(page.url);
     if (!page.selection?.trim() || page.selection.length > 8000 || !webAddress) return json(400, { error: 'Invalid page' });
     api.selections.push(page);
     if (api.failing) return json(502, { error: 'The AI reply could not be used.' });
+    await api.slow(page);
     const { title, explanation, flashcard = null, cloze = null, deckId } = api.drafts(page);
     const source = page.url ? [`Source: [${new URL(page.url).host}](${page.url})`] : [];
     const content = [`> ${page.selection}`, ...(explanation ? [explanation] : []), ...source].join('\n\n');
@@ -100,6 +101,8 @@ export function fakeContentApi(baseUrl: string) {
     pages: [] as PageText[],
     // How the API refuses a page, or someone who said no to AI.
     refusal: undefined as { status: number; code: string } | undefined,
+    // What the reply to a selection waits for.
+    slow: (_: Page): Promise<void> | undefined => undefined,
     selections: [] as Page[],
     notes: () => [...notes.values()],
     // As an app on another device saves it.

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Draft } from '../saving/draft';
 import { listed, type ListedNote } from './NoteList';
+import { currentAccount } from '../session/session';
 
 type Recent = { account: string; notes: ListedNote[] };
 
@@ -8,16 +9,21 @@ const most = 3;
 
 const read = async () => (await chrome.storage.local.get<{ recent?: Recent }>(['recent'])).recent;
 
-/** Puts notes first in the account's list, or changes those it has where they are. */
-export const remember = (account: string, saved: Draft[]) =>
+const change = (account: string, next: (notes: ListedNote[]) => ListedNote[]) =>
   navigator.locks.request('recent', async () => {
+    // They can have signed out while a save was on its way.
+    if ((await currentAccount()) !== account) return;
     const held = await read();
-    const notes = held?.account === account ? held.notes : [];
-    const entries = new Map(saved.map((note) => [note.id, listed(note)]));
-    const added = [...entries.values()].filter(({ id }) => !notes.some((each) => each.id === id));
-    const next = [...added, ...notes.map((each) => entries.get(each.id) ?? each)];
-    await chrome.storage.local.set({ recent: { account, notes: next.slice(0, most) } });
+    await chrome.storage.local.set({ recent: { account, notes: next(held?.account === account ? held.notes : []).slice(0, most) } });
   });
+
+/** Puts notes just saved first in the account's list. */
+export const remember = (account: string, ...saved: Draft[]) =>
+  change(account, (notes) => [...saved.map(listed), ...notes.filter(({ id }) => !saved.some((note) => note.id === id))]);
+
+/** Shows a note's change in the list, if it is there. */
+export const updateRecent = (account: string, note: Draft) =>
+  change(account, (notes) => notes.map((each) => (each.id === note.id ? listed(note) : each)));
 
 export const forgetRecent = () => navigator.locks.request('recent', () => chrome.storage.local.remove(['recent']));
 

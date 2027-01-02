@@ -8,7 +8,9 @@ import {
   initializeReviewData,
   lastEditAfter,
   noteWords,
+  sameWriting,
   storedCard,
+  suitsDraft,
   type Card,
   type CardKind,
   type ContentDocument,
@@ -116,16 +118,33 @@ export async function saveNotes(account: string, drafts: Draft[]): Promise<void>
   await push(account, drafts.map((draft) => ({ newDocumentState: documentOf(draft) })));
 }
 
-/** Saves a note the person wrote. Trying again saves it as they have changed it since, and still makes one note. */
-export async function saveWritten(account: string, draft: Draft): Promise<void> {
+/** The tries at saving a note the person wrote, any of which can have been saved with only its answer lost. */
+export type Tries = { id: string; sent: ContentDocument[] };
+
+export const newTries = (): Tries => ({ id: crypto.randomUUID(), sent: [] });
+
+const filed = ({ topicId }: ContentDocument) => topicId ?? null;
+
+/**
+ * Saves a note the person wrote, as it is on this try, and resolves to it with its id. One note comes of all the tries,
+ * unless it was changed or deleted in another app between them: that stays, and what was written here since is a new note.
+ */
+export async function saveWritten(account: string, written: Omit<Draft, 'id'>, tries: Tries): Promise<Draft> {
+  const draft = { ...written, id: tries.id };
   const note = documentOf(draft);
+  const before = [...tries.sent];
+  tries.sent.push(note);
   const [stored] = await push(account, [{ newDocumentState: note }]);
-  if (!stored) return;
-  const conflicts = await push(account, [{ newDocumentState: note, assumedMasterState: stored }]);
-  if (conflicts.length > 0) throw new Error('The note was changed in another app');
+  if (!stored) return draft;
+  // Any change made elsewhere moves it.
+  const isOurs = before.some(({ updatedAt }) => updatedAt === stored.updatedAt);
+  if (isOurs && (await push(account, [{ newDocumentState: note, assumedMasterState: stored }])).length === 0) return draft;
+  if (!stored._deleted && before.every((sent) => sameWriting(sent, note) && filed(sent) === filed(note))) return draft;
+  Object.assign(tries, newTries());
+  return saveWritten(account, written, tries);
 }
 
-/** Gives a saved note the exercise the AI drafts for it, and resolves to the fields that hold it, or undefined for none. */
+/** Gives a saved note the exercise the AI drafts for it, if it still suits it, and resolves to the fields that hold it, or undefined for none. */
 export async function draftExercise(account: string, draft: Draft): Promise<Partial<Draft> | undefined> {
   const { id, title, content } = draft;
   if (noteWords(draft).length < CARD_WORDS.fewest || !content) return undefined;
@@ -139,8 +158,8 @@ export async function draftExercise(account: string, draft: Draft): Promise<Part
 const cardsOf = (note: Record<string, unknown>) => JSON.stringify([flashcardOf(note), clozeOf(note)]);
 
 /**
- * Changes a saved note's deck or cards, keeping what was changed in other apps since. It throws if its cards were. Any
- * edit made elsewhere wins over a change that isn't the person's edit.
+ * Changes a saved note's deck or cards, keeping what was changed in other apps since. It throws if its cards were. A
+ * change that isn't the person's edit is a draft, which any edit made elsewhere wins over.
  */
 export async function changeNote(
   account: string,
@@ -152,6 +171,7 @@ export async function changeNote(
   // A push that names no earlier copy writes nothing over a saved note, and is answered with it.
   let [stored] = await push(account, [{ newDocumentState: documentOf(draft) }]);
   for (let tries = 0; stored && !stored._deleted && tries < 3; tries++) {
+    if (!isEdit && !suitsDraft(stored, draft)) break;
     if (Object.keys(cards).length > 0 && cardsOf(stored) !== cardsOf(draft)) break;
     const updatedAt = isEdit ? Math.max(Date.now(), stored.updatedAt + 1) : stored.updatedAt + 1;
     const changed = { ...stored, ...fields, lastEdit: lastEditAfter(stored, fields, updatedAt), updatedAt };

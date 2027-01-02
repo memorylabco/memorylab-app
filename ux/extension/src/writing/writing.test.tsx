@@ -94,6 +94,41 @@ describe('following the selection', () => {
     expect(await screen.findByText(/on other\.example/)).toBeVisible();
   });
 
+  it.each([
+    ['another page comes in the tab', () => browser.leavePage(), /^Select text on www\.example\.com/],
+    ['the tab closes', () => browser.leavePage({ closed: true }), /^Press the Memory Lab icon/],
+  ])('lets go of a quote nothing was written about when %s', async (_, leave, message) => {
+    await openOnPage();
+    await select('the next best alternative');
+    await quote('the next best alternative');
+
+    await act(async () => {
+      getSelection()!.removeAllRanges();
+      leave();
+    });
+
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(document.querySelector('mark')).toBeNull();
+  });
+
+  it('keeps the quote and its own page’s link when they have written about it and the page goes', async () => {
+    await openOnPage();
+    await select('the next best alternative');
+    await quote('the next best alternative');
+    type('Your own words (optional)', 'Mine');
+
+    await act(async () => {
+      getSelection()!.removeAllRanges();
+      browser.tab.url = 'https://www.example.com/next';
+      browser.leavePage();
+    });
+    await screen.findByText(/Following what you select on/);
+    press('Save');
+    await saved();
+
+    expect(api.notes()[0]!.content).toContain('(https://www.example.com/cost_%28economics%29)');
+  });
+
   it('says how to start where it can read no page', async () => {
     browser.unreadable = true;
     browser.pressIcon();
@@ -181,6 +216,63 @@ describe('saving a note', () => {
     expect(api.notes()[0]!.content).not.toContain('Source:');
   });
 
+  describe('while its exercise is being drafted', () => {
+    async function saveSlowly() {
+      let answer = () => {};
+      const draft = new Promise<void>((resolve) => (answer = resolve));
+      api.rewrites = async () => (await draft, { flashcard });
+      await openOnPage();
+      type('Note', 'The spacing effect');
+      press('Save');
+      await saved();
+      await waitFor(() => expect(api.captures).toHaveLength(1));
+      return () => act(async () => (answer(), void (await new Promise((resolve) => setTimeout(resolve, 50)))));
+    }
+
+    it.each([
+      ['rewritten', { content: 'Something else entirely, about snakes' }],
+      ['archived', { isArchived: true }],
+    ])('is left without it when it has been %s in another app', async (_, change) => {
+      const answer = await saveSlowly();
+      api.editElsewhere(api.notes()[0]!.id, change);
+
+      await answer();
+
+      expect(api.notes()[0]!.flashcard).toBeUndefined();
+      expect(screen.queryByText(/drafted for revision/)).toBeNull();
+    });
+
+    it('takes it though another save is shown meanwhile, and drafts it once', async () => {
+      const answer = await saveSlowly();
+      await act(async () => browser.rightClick('Save to Memory Lab', 'Osmosis'));
+      await screen.findByText('Osmosis', { selector: 'mark' });
+
+      await answer();
+
+      await waitFor(() => expect(api.notes()[0]!.flashcard).toEqual(flashcard));
+      expect(api.captures).toHaveLength(1);
+      press('Write a note');
+      expect(await screen.findByRole('link', { name: /The spacing effect/ })).toHaveTextContent('The spacing effectFlashcard');
+    });
+  });
+
+  it('isn’t given another exercise once the person has removed it', async () => {
+    await openOnPage();
+    type('Note', 'The spacing effect');
+    press('Save');
+    fireEvent.click(await screen.findByRole('button', { name: /^Flashcard drafted for revision/ }));
+    press('Remove');
+    await waitFor(() => expect(screen.queryByText(/drafted for revision/)).toBeNull());
+
+    api.failing = true;
+    await act(async () => browser.rightClick('Save to Memory Lab', 'Osmosis'));
+    await screen.findByRole('button', { name: 'Retry' });
+    await saved();
+
+    expect(api.captures).toHaveLength(1);
+    expect(api.notes()[0]!.flashcard).toBeUndefined();
+  });
+
   it('keeps the note, and says nothing of it, when the exercise can’t be drafted', async () => {
     api.rewrites = () => Promise.reject(new TypeError('Failed to fetch'));
     await openOnPage();
@@ -206,6 +298,42 @@ describe('saving a note', () => {
     await saved();
 
     expect(api.notes()).toEqual([expect.objectContaining({ content: 'The spacing effect works' })]);
+  });
+
+  describe('when only the answer was lost, and the note has been changed in another app since', () => {
+    async function saveAgain(change: () => void, words = 'The spacing effect') {
+      api.lostReplies = 1;
+      await openOnPage();
+      type('Note', 'The spacing effect');
+      press('Save');
+      await screen.findByRole('alert');
+      change();
+      type('Note', words);
+      press('Save');
+      await saved();
+    }
+    const first = () => api.notes()[0]!;
+
+    it('leaves it as it was changed there', async () => {
+      await saveAgain(() => api.editElsewhere(first().id, { title: 'My title', tags: ['memory'] }));
+
+      expect(api.notes()).toEqual([expect.objectContaining({ title: 'My title', tags: ['memory'] })]);
+    });
+
+    it('saves what they have written since as a note of its own', async () => {
+      await saveAgain(() => api.editElsewhere(first().id, { title: 'My title' }), 'The spacing effect works');
+
+      expect(api.notes()).toEqual([
+        expect.objectContaining({ title: 'My title', content: 'The spacing effect' }),
+        expect.objectContaining({ content: 'The spacing effect works' }),
+      ]);
+    });
+
+    it('saves it as a new note when it was deleted there', async () => {
+      await saveAgain(() => api.editElsewhere(first().id, { _deleted: true }));
+
+      expect(api.notes()).toEqual([expect.objectContaining({ _deleted: true }), expect.objectContaining({ content: 'The spacing effect', _deleted: false })]);
+    });
   });
 
   it('starts the next note empty, in the same deck, until something else is selected', async () => {
@@ -308,6 +436,38 @@ describe('recently saved', () => {
 
     await waitFor(() => expect(recent().getAllByRole('link').map((link) => link.textContent)).toEqual(['Fourth noteFlashcard', 'Third noteFlashcard', 'Second noteFlashcard']));
     expect(recent().getAllByRole('link')[0]).toHaveAttribute('href', `https://app.example/notes/${api.notes().at(-1)!.id}`);
+  });
+
+  it('lists each selection saved, whichever finishes first', async () => {
+    await openOnPage();
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    api.drafts = (page) => ({ title: `About ${page.selection}`, explanation: '' });
+    api.slow = (page) => (page.selection === 'the first' ? slow : undefined);
+    await act(async () => browser.rightClick('Save to Memory Lab', 'the first'));
+    await act(async () => browser.rightClick('Save to Memory Lab', 'the second'));
+    await waitFor(() => expect(api.notes()).toHaveLength(1));
+
+    await act(async () => answer());
+    await saved();
+    press('Write a note');
+
+    await waitFor(() => expect(recent().getAllByRole('link').map((link) => link.textContent).toSorted()).toEqual(['About the first', 'About the second']));
+  });
+
+  it('is forgotten with the note shown, on signing out', async () => {
+    await openOnPage();
+    type('Note', 'The spacing effect');
+    press('Save');
+    await screen.findByRole('button', { name: /^Flashcard drafted for revision/ });
+
+    press('Sign out');
+    await screen.findByRole('button', { name: 'Sign up' });
+    await act(() => chrome.storage.local.set({ session: api.signIn('ada@example.com') }));
+
+    await write();
+    expect(screen.queryByText(/The spacing effect/)).toBeNull();
+    expect(browser.stored.has('recent')).toBe(false);
   });
 
   it('shows one account nothing of another’s', async () => {

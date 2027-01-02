@@ -1,6 +1,8 @@
+import { clozeOf, flashcardOf } from '@memorylab/core';
 import { useEffect, useState } from 'react';
+import { remember, updateRecent } from '../home/recent';
 import { SignedOut } from '../session/session';
-import { draftOf, noteFromSelection, saveNotes } from './contentApi';
+import { draftExercise, draftOf, noteFromSelection, saveNotes } from './contentApi';
 import type { Draft, PageSelection } from './draft';
 import { endSave, updateSave, watchSaves, type PendingSave } from './pending';
 
@@ -50,7 +52,7 @@ async function finish(save: PendingSave, account: string): Promise<Draft | undef
   }
 }
 
-type Saved = { account: string; askedAt: number; note: Draft };
+type Saved = { account: string; askedAt: number; note: Draft; drafting?: boolean };
 
 /** Saves this window's selections for the account signed in, and holds the note last saved until it is closed. */
 export function useSaves(account: string | undefined) {
@@ -66,6 +68,7 @@ export function useSaves(account: string | undefined) {
       if (running.has(save.id)) continue;
       void finish(save, account).then(async (note) => {
         if (!note) return;
+        void remember(account, note);
         const { askedAt } = save;
         setLast((shown) => (shown?.account === account && shown.askedAt > askedAt ? shown : { account, askedAt, note }));
         await endSave(save.id);
@@ -73,15 +76,26 @@ export function useSaves(account: string | undefined) {
     }
   }, [account, waiting]);
 
-  return {
-    saving,
-    saved: last?.account === account ? last?.note : undefined,
-    /** Shows a note saved elsewhere in the panel. */
-    show: (note: Draft) => account !== undefined && setLast({ account, askedAt: Date.now(), note }),
-    /** Shows a change to a saved note, if that note is still shown. */
-    changed: (id: string, fields: Partial<Draft>) =>
-      setLast((shown) => (shown?.note.id === id ? { ...shown, note: { ...shown.note, ...fields } } : shown)),
-    close: () => setLast(null),
-    stopped: pending.filter(isStopped),
+  /** Shows a change to a saved note, if that note is still shown. */
+  const changed = (note: Draft, fields: Partial<Draft>) => {
+    if (account === undefined) return;
+    void updateRecent(account, { ...note, ...fields });
+    setLast((shown) => (shown?.note.id === note.id ? { ...shown, note: { ...shown.note, ...fields } } : shown));
   };
+
+  /** Shows a note the person just wrote, and gives it an exercise if they wrote none. Nobody is told when that fails. */
+  const show = (note: Draft) => {
+    if (account === undefined) return;
+    void remember(account, note);
+    const drafting = !flashcardOf(note) && !clozeOf(note);
+    setLast({ account, askedAt: Date.now(), note, drafting });
+    if (!drafting) return;
+    draftExercise(account, note)
+      .then((fields) => fields && changed(note, fields))
+      .catch(() => {})
+      .finally(() => setLast((shown) => (shown?.note.id === note.id ? { ...shown, drafting: false } : shown)));
+  };
+
+  const shown = last?.account === account ? last : undefined;
+  return { saving, saved: shown?.note, drafting: shown?.drafting === true, show, changed, close: () => setLast(null), stopped: pending.filter(isStopped) };
 }

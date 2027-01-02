@@ -20,9 +20,6 @@ export function Home() {
   const showsSave = saves.saving.length > 0 || saves.saved !== undefined;
   const [findingIdeas, setFindingIdeas] = useState(false);
   useEffect(() => setFindingIdeas(false), [account?.id]);
-  useEffect(() => {
-    if (account && saves.saved) void remember(account.id, [saves.saved]);
-  }, [account?.id, saves.saved]);
   return (
     <>
       <header className="home-header">
@@ -66,7 +63,7 @@ export function Home() {
             </div>
             {findingIdeas && (
               <div className="home-write" hidden={showsSave}>
-                <KeyIdeas account={account.id} onSaved={(notes) => void remember(account.id, notes)} onClose={() => setFindingIdeas(false)} />
+                <KeyIdeas account={account.id} onSaved={(notes) => void remember(account.id, ...notes)} onClose={() => setFindingIdeas(false)} />
               </div>
             )}
           </>
@@ -74,7 +71,13 @@ export function Home() {
         {account && (
           <footer className="home-account">
             <span className="home-email">{account.email || 'Signed in'}</span>
-            <button className="home-link" onClick={() => void Promise.all([signOut(), forgetSaves(), forgetRecent()])}>
+            <button
+              className="home-link"
+              onClick={() => {
+                saves.close();
+                void Promise.all([signOut(), forgetSaves(), forgetRecent()]);
+              }}
+            >
               Sign out
             </button>
           </footer>
