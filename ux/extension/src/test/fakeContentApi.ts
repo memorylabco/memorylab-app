@@ -92,6 +92,8 @@ export function fakeContentApi(baseUrl: string) {
     failing: false,
     // How many pushes are saved but never answered.
     lostReplies: 0,
+    // The same, counting only pushes that wrote something.
+    lostWrites: 0,
     aiMode: 'autopilot',
     decks: [] as { id: string; title: string }[],
     drafts: (_: Page): Drafted => ({ title: 'A note', explanation: '' }),
@@ -150,6 +152,7 @@ export function fakeContentApi(baseUrl: string) {
     if (url === `${baseUrl}/ai/completion` && body.preset === 'capture-suggest') return rewritten(body.capture);
     if (url === `${baseUrl}/sync/push` && Array.isArray(body)) {
       const conflicts = push(body, account!);
+      if (conflicts.length === 0 && api.lostWrites-- > 0) throw new TypeError('Failed to fetch');
       if (api.lostReplies-- > 0) throw new TypeError('Failed to fetch');
       return json(200, conflicts);
     }

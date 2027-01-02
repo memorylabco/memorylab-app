@@ -278,8 +278,86 @@ describe('the exercise', () => {
 
     press('Rewrite');
 
-    expect(await screen.findByText(/couldn’t rewrite it/)).toBeVisible();
+    expect(await screen.findByRole('alert')).toHaveTextContent('changed in another app');
+    expect(screen.getByText('Mine')).toBeVisible();
     expect(note().flashcard).toEqual(theirs);
+  });
+
+  it('is saved by trying again, as last written, when only the answer was lost', async () => {
+    await save();
+    fireEvent.click(await line());
+    press('Edit');
+    const back = () => screen.getByRole('textbox', { name: 'Back' });
+    fireEvent.change(back(), { target: { value: 'What I gave up' } });
+    api.lostWrites = 1;
+    press('Save card');
+    expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t save that change');
+    expect(note().flashcard.back).toBe('What I gave up');
+
+    fireEvent.change(back(), { target: { value: 'What I passed up' } });
+    press('Save card');
+
+    await screen.findByRole('button', { name: 'Edit flashcard' });
+    expect(screen.getByText('What I passed up')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(note().flashcard.back).toBe('What I passed up');
+  });
+
+  it('is removed by trying again when only the answer was lost', async () => {
+    await save();
+    fireEvent.click(await line());
+    api.lostWrites = 1;
+    press('Remove');
+    await screen.findByRole('alert');
+
+    press('Remove');
+
+    await waitFor(() => expect(screen.queryByText(/drafted for revision/)).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows a change whose answer was lost once another is saved', async () => {
+    await save();
+    fireEvent.click(await line());
+    press('Edit');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Back' }), { target: { value: 'What I gave up' } });
+    api.lostWrites = 1;
+    press('Save card');
+    await screen.findByRole('alert');
+    press('Cancel');
+
+    press('Deck: Economics');
+    fireEvent.click(await screen.findByRole('option', { name: 'Cell biology' }));
+
+    expect(await screen.findByText('What I gave up')).toBeVisible();
+    expect(note()).toMatchObject({ topicId: 'cells', flashcard: { back: 'What I gave up' } });
+  });
+
+  it('is changed over another app’s change only once that has been shown', async () => {
+    await save();
+    fireEvent.click(await line());
+    press('Edit');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Back' }), { target: { value: 'What I gave up' } });
+    api.editElsewhere(note().id, { flashcard: { ...flashcard, back: 'Theirs' } });
+
+    press('Save card');
+    expect(await screen.findByRole('alert')).toHaveTextContent('changed in another app');
+    expect(note().flashcard.back).toBe('Theirs');
+
+    press('Save card');
+    await screen.findByRole('button', { name: 'Edit flashcard' });
+    expect(note().flashcard.back).toBe('What I gave up');
+  });
+
+  it('says so when the note was deleted in another app', async () => {
+    await save();
+    fireEvent.click(await line());
+    api.editElsewhere(note().id, { _deleted: true });
+
+    press('Remove');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('deleted in another app');
+    expect(note()).toMatchObject({ _deleted: true, flashcard });
   });
 
   it('can be removed without undoing an edit made to the note in another app', async () => {
