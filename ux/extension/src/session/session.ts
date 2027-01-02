@@ -46,10 +46,16 @@ export async function signOut() {
   await change(() => ({}));
 }
 
-/** The account's ID token, for the content API. Throws SignedOut when nobody is signed in, or the session has ended. */
-export async function idToken(forceRefresh = false): Promise<string> {
+/** Names the account a session is for, the same after signing in again. */
+const keyOf = ({ id, email }: Session) => email ?? id;
+
+/**
+ * The account's ID token, for the content API. Throws SignedOut when nobody is signed in, or the session has ended, or
+ * someone other than `account` is signed in now.
+ */
+export async function idToken(forceRefresh = false, account?: string): Promise<string> {
   const { session } = await read();
-  if (!session) throw new SignedOut();
+  if (!session || (account !== undefined && keyOf(session) !== account)) throw new SignedOut();
   if (!forceRefresh && Date.now() < session.expiresAt - refreshBeforeEndMs) return session.token;
 
   const response = await post('/authenticate/refresh', { refreshToken: session.refreshToken });
@@ -64,11 +70,17 @@ export async function idToken(forceRefresh = false): Promise<string> {
   return kept.token;
 }
 
-export type Account = { email: string | null };
+export type Account = { key: string; email: string | null };
+
+/** The key of the account signed in now, if any. */
+export async function currentAccount(): Promise<string | undefined> {
+  const { session } = await read();
+  return session && keyOf(session);
+}
 
 /** Calls `listener` with who is signed in, or null, now and on every change. Returns how to stop. */
 export function watchAccount(listener: (account: Account | null) => void) {
-  const tell = (session: Session | undefined) => listener(session ? { email: session.email } : null);
+  const tell = (session: Session | undefined) => listener(session ? { key: keyOf(session), email: session.email } : null);
   const changed = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
     if (area === 'local' && changes.session) tell(changes.session.newValue as Session | undefined);
   };

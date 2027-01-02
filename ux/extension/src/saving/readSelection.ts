@@ -17,7 +17,7 @@ export function readSelection(): Selected | null {
     return element;
   };
   const isShown = ({ parentElement: parent }: Node) =>
-    !!parent && !parent.closest('script, style, noscript, textarea, select') && parent.checkVisibility({ visibilityProperty: true });
+    !!parent && !parent.closest('script, style, noscript, textarea, select') && parent.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
 
   const before: [Node, string][] = [];
   const after: [Node, string][] = [];

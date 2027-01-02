@@ -10,7 +10,7 @@ import { problemWith, type useSaves } from './useSaves';
 import './saving.css';
 
 /** The selections being saved, the note last saved, and the selections that couldn't be. */
-export function Saves({ saving, saved, setSaved, stopped }: ReturnType<typeof useSaves>) {
+export function Saves({ account, saves: { saving, saved, changed, close, stopped } }: { account: string; saves: ReturnType<typeof useSaves> }) {
   return (
     <>
       {saving.toReversed().map((save) => (
@@ -21,7 +21,7 @@ export function Saves({ saving, saved, setSaved, stopped }: ReturnType<typeof us
           </p>
         </section>
       ))}
-      {saved && saving.length === 0 && <Saved key={saved.id} note={saved} onChanged={setSaved} onClose={() => setSaved(null)} />}
+      {saved && saving.length === 0 && <Saved key={saved.id} account={account} note={saved} onChanged={changed} onClose={close} />}
       {stopped.toReversed().map((save) => (
         <Stopped key={save.id} save={save} />
       ))}
@@ -29,7 +29,17 @@ export function Saves({ saving, saved, setSaved, stopped }: ReturnType<typeof us
   );
 }
 
-function Saved({ note, onChanged, onClose }: { note: Draft; onChanged: (note: Draft) => void; onClose: () => void }) {
+function Saved({
+  account,
+  note,
+  onChanged,
+  onClose,
+}: {
+  account: string;
+  note: Draft;
+  onChanged: (id: string, fields: Partial<Draft>) => void;
+  onClose: () => void;
+}) {
   const host = note.page?.url && new URL(note.page.url).host;
   const hasExercise = !!(flashcardOf(note) ?? clozeOf(note));
   return (
@@ -48,12 +58,12 @@ function Saved({ note, onChanged, onClose }: { note: Draft; onChanged: (note: Dr
       </div>
       <SavedNote
         note={note}
-        decks={listDecks}
-        rewrite={(kind, signal) => redraft(note, kind, signal)}
+        decks={() => listDecks(account)}
+        rewrite={(kind, signal) => redraft(account, note, kind, signal)}
         onChange={(fields) =>
-          changeNote(note, fields).then(
+          changeNote(account, note, fields).then(
             () => {
-              onChanged({ ...note, ...fields });
+              onChanged(note.id, fields);
               return true;
             },
             () => false,
@@ -96,7 +106,7 @@ function Stopped({ save }: { save: PendingSave }) {
       )}
       <div className="saved-actions">
         {!problem && (
-          <Button variant="primary" onClick={() => void updateSave(save.id, { failed: false })}>
+          <Button variant="primary" onClick={() => void updateSave(save.id, { failed: false, askedAt: Date.now() })}>
             Retry
           </Button>
         )}
