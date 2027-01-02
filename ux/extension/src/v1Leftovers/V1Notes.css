@@ -7,6 +7,47 @@
   line-height: 30px;
 }
 
+.v1-notes:focus {
+  outline: none;
+}
+
+.v1-notes strong {
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.v1-notes-titles {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-12);
+}
+
+.v1-notes-titles li {
+  overflow: hidden;
+  padding: var(--space-8) var(--space-12);
+  font-size: var(--text-14);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v1-notes-titles li + li {
+  border-top: 1px solid var(--color-divider);
+}
+
+.v1-notes-titles .v1-notes-more {
+  color: var(--color-secondary);
+  font-size: var(--text-13);
+}
+
+.v1-notes-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
 .v1-notes-moving {
   margin: 0;
   color: var(--color-secondary);

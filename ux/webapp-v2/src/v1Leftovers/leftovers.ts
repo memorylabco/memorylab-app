@@ -4,7 +4,7 @@ import { content } from '@memorylab/storage/schema';
 import { and, eq, sql } from 'drizzle-orm';
 
 import { keeping, laterThanHeld, place, type Held } from './keeping';
-import { isOffered } from './words';
+import { isOffered, titled } from './words';
 
 /** A note or a page v1 left in this browser, as the offer lists it. */
 export type Leftover = { id: string; kind: 'note' | 'page'; title: string; deck: string | null };
@@ -21,8 +21,6 @@ const heldBy =
 function notHeld(db: Database, userId: string, leftovers: ContentDocument[]) {
   return leftovers.filter((doc) => isOffered(doc) && !isChosen(db, doc) && laterThanHeld(heldBy(db, userId), doc));
 }
-
-const titled = (title: unknown, untitled: string) => (typeof title === 'string' && title.trim() ? title : untitled);
 
 /**
  * The notes and pages v1 left that the account lacks, or holds an earlier copy of, each with the deck it would be kept in. It

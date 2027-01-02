@@ -39,6 +39,8 @@ const askedProvider = (): Provider | null => {
 // Extension v2 names each sign-in it asks for, and is answered directly. Version 1.2.13 doesn't, and has the bridge.
 const askedState = () => pageParams().get('state');
 
+const asksAnotherAccount = () => pageParams().get('account') === 'another';
+
 export function ExtensionSignIn() {
   useScreenTitle('Sign in to the extension');
   const { status, user, services } = useAuth();
@@ -93,7 +95,7 @@ export function ExtensionSignIn() {
           await handOver(await signInWithEmailLink(services.extensionFirebase(), email, window.location.href));
           return;
         }
-        if (user) {
+        if (user && !asksAnotherAccount()) {
           await handOver(user);
           return;
         }

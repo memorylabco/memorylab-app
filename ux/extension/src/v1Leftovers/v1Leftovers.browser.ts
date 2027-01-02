@@ -12,20 +12,24 @@ async function openPanel(browser: Chrome) {
   return panel;
 }
 
-test('what a guest left in 1.2.13 outlasts a failed move and a restart of Chrome, then is saved and deleted here', async ({ openChrome, sent }) => {
+test('what a guest left in 1.2.13 outlasts Not now, a failed move and a restart of Chrome, then is added and deleted here', async ({ openChrome, sent }) => {
   const before = await openChrome();
   await before.worker.evaluate(makeDatabases, left.databases);
   await before.worker.evaluate((local) => chrome.storage.local.set(local), left.local);
   const signedOut = await openPanel(before);
   await expect(signedOut.getByRole('heading', { name: 'Sign in to keep your 2 notes and 1 page' })).toBeVisible();
-  await before.context.setOffline(true);
   await signIn(before);
+  await signedOut.getByRole('button', { name: 'Not now' }).click();
+  await signedOut.getByRole('button', { name: 'Notes from the old Memory Lab' }).click();
+  await before.context.setOffline(true);
+  await signedOut.getByRole('button', { name: 'Add 2 notes and 1 page' }).click();
   await expect(signedOut.getByRole('heading', { name: /in your account yet$/ })).toBeVisible();
   expect(sent).toEqual([]);
   await before.context.close();
 
   const after = await openChrome();
   const panel = await openPanel(after);
+  await panel.getByRole('button', { name: 'Add 2 notes and 1 page' }).click();
 
   await expect(panel.getByRole('heading', { name: 'Your 2 notes and 1 page are saved' })).toBeVisible();
   const pushed = sent.filter(({ path }) => path === '/api/sync/push').flatMap(({ body }) => body);

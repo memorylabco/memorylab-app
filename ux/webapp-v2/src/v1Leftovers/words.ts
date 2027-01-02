@@ -3,6 +3,8 @@ import type { ContentDocument } from '@memorylab/core';
 /** Whether a document v1 left is of a kind the person is offered. */
 export const isOffered = ({ contentType }: ContentDocument) => contentType === 'note' || contentType === 'page';
 
+export const titled = (title: unknown, untitled: string) => (typeof title === 'string' && title.trim() ? title : untitled);
+
 type Kind = { kind: 'note' | 'page' };
 
 const count = (many: number, one: string) => `${many} ${many === 1 ? one : `${one}s`}`;
