@@ -1,5 +1,6 @@
 import { openedOn } from '../following/opened';
 import { currentAccount } from '../session/session';
+import { practised } from '../welcome/practice';
 import type { PageSelection } from './draft';
 import { addSave } from './pending';
 import { readSelection, withinCap } from './readSelection';
@@ -27,12 +28,13 @@ async function readPage(tabId: number, frames: Frames, selectedText: string): Pr
 }
 
 async function save(tab: chrome.tabs.Tab, frames: Frames, selectedText = '') {
-  const { id: tabId, windowId } = tab;
+  const { id: tabId, windowId, url } = tab;
   // A selection in the panel itself has no tab.
   if (tabId === undefined || tabId < 0) return;
   // Chrome opens it only straight from the press, before anything is waited for.
   chrome.sidePanel.open({ windowId }).catch(() => {});
   void openedOn(tab);
+  if (practised(url)) return;
   const [page, account] = await Promise.all([readPage(tabId, frames, selectedText), currentAccount()]);
   const now = Date.now();
   await addSave({ id: crypto.randomUUID(), windowId, createdAt: now, askedAt: now, ...(account ? { account } : {}), page });

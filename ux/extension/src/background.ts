@@ -1,6 +1,7 @@
 import { openedOn } from './following/opened';
 import { saveFromPages } from './saving/worker';
 import { answerSignInPage } from './session/signIn';
+import { welcomeOnInstall } from './welcome/practice';
 
 // Chrome gives no access to the tab when it opens the panel itself, a setting of v1's that it keeps after the update.
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
@@ -15,3 +16,4 @@ chrome.action.onClicked.addListener((tab) => {
 
 answerSignInPage();
 saveFromPages();
+welcomeOnInstall();

@@ -33,7 +33,7 @@ export default defineConfig({
   resolve: { dedupe: ['react', 'react-dom'] },
   build: {
     rolldownOptions: {
-      input: { index: 'index.html', background: 'src/background.ts' },
+      input: { index: 'index.html', welcome: 'welcome.html', background: 'src/background.ts' },
       // The manifest names the service worker's file.
       output: { entryFileNames: ({ name }) => (name === 'background' ? 'background.js' : 'assets/[name]-[hash].js') },
     },
