@@ -4,11 +4,10 @@ import { turnsOf } from '@memorylab/agent/changeParts';
 import { EXPLAIN_AGAIN, explainedIn } from '@memorylab/agent/explain';
 import { linkedToo, type OpenDocument } from '@memorylab/agent/screenContext';
 import type { Working } from '@memorylab/agent/steps';
-import { editedAtOf } from '@memorylab/core';
-import { allNotes, getDocument, type Database } from '@memorylab/storage';
+import { getDocument, type Database } from '@memorylab/storage';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { appendWords } from '@/capture/draft';
@@ -40,25 +39,13 @@ import { Drafts } from './Drafts';
 import { Explained } from './Explained';
 import { replacedDrafts } from './draftNotes';
 import { messagePlaceOver, useOpenDocument } from './openDocument';
+import { Prompts } from './Prompts';
+import { promptsFor, promptText, type Prompt } from './promptsFor';
 import { Question } from './Question';
 import { messageBefore, reportedAnswer } from './reported';
 import { Sources } from './Sources';
 import { ThreadList } from './ThreadList';
 import { stopKey, useStudyAi, type StudyAi } from './useStudyAi';
-
-const EXAMPLES = ['How do vaccines train the immune system?', 'Add the word ubiquitous', 'Add these: ephemeral, laconic, sanguine'];
-
-// A longer title makes a button too long to read at a glance.
-const LONGEST_TITLE = 32;
-
-/** A question about the note edited last, whose answer is the user's own, or none until they have one to ask about. */
-function ownExample(db: Database, userId: string): string[] {
-  const titles = allNotes(db, userId)
-    .sort((a, b) => editedAtOf(b) - editedAtOf(a))
-    .map((note) => String(note.title ?? '').trim());
-  const title = titles.find((title) => title && title.length <= LONGEST_TITLE);
-  return title ? [`What do my notes say about ${title}?`] : [];
-}
 
 type MessageWriting = { threadId: string | null; text: string };
 
@@ -150,6 +137,27 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
     if (sending) Keyboard.dismiss();
     else leaving.current = false;
   }, [sending]);
+
+  const input = useRef<TextInputInstance>(null);
+  // Counts the messages a prompt has started, each of which puts the cursor after its words once the field holds them.
+  const [begun, setBegun] = useState(0);
+  useEffect(() => {
+    if (begun) input.current?.focus();
+  }, [begun]);
+
+  const choose = (prompt: Prompt) => {
+    if (!canSend) return;
+    if (prompt.quiz) {
+      Keyboard.dismiss();
+      router.push(quizOn(prompt.quiz));
+    } else if (prompt.starts) {
+      const { starts } = prompt;
+      setText((current) => (current.startsWith(starts) ? current : starts + current));
+      setBegun((count) => count + 1);
+    } else {
+      ai.send(promptText(prompt), prompt.about);
+    }
+  };
 
   // Study AI takes a message only once it has loaded.
   useEffect(() => {
@@ -267,7 +275,7 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
               )}
             </>
           ) : toAsk ? null : (
-            <Welcome over={over} disabled={!canSend} onChoose={(example) => canSend && ai.send(example)} />
+            <Welcome over={over} disabled={!canSend} onChoose={choose} />
           )}
         </ScrollView>
 
@@ -285,6 +293,7 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
             <DictationBar dictation={dictation} />
             <View style={[styles.composer, { borderColor: colors.border }]}>
               <GrowingField
+                ref={input}
                 accessibilityLabel="Message"
                 placeholder="Ask, or say what to remember"
                 placeholderTextColor={colors.secondary}
@@ -342,30 +351,27 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
   );
 }
 
-// What the welcome says over what is open, and offers to ask.
+// What the welcome says over what is open.
 const OVER = {
   note: {
     question: 'What do you want to know about this note?',
     lead: 'I read it with each message, with the changes you haven’t saved and the notes it links to.',
-    examples: ['Explain this note', 'Which of my notes relate to this one?'],
   },
   deck: {
     question: 'What do you want to know about this deck?',
     lead: 'I know which deck you’re in, and read its notes when your question needs them.',
-    examples: ['What are the main ideas in this deck?', 'What is this deck missing?'],
   },
   page: {
     question: 'What do you want to know about this page?',
     lead: 'I read it with each message.',
-    examples: ['Explain this page', 'Which of my notes relate to this page?'],
   },
 };
 
-function Welcome({ over, disabled, onChoose }: { over: OpenDocument | null; disabled: boolean; onChoose: (example: string) => void }) {
+function Welcome({ over, disabled, onChoose }: { over: OpenDocument | null; disabled: boolean; onChoose: (prompt: Prompt) => void }) {
   const colors = useColors();
   const userId = useUserId();
-  // Read once, as finding it reads every note.
-  const [own] = useState(() => (over ? [] : ownExample(appDatabase(), userId)));
+  // Chosen once, as that reads every note, and so that a sync can't move one as it is pressed.
+  const [prompts] = useState(() => promptsFor(appDatabase(), userId, over));
   const about = over ? OVER[over.contentType] : undefined;
   return (
     <View style={styles.welcome}>
@@ -375,17 +381,8 @@ function Welcome({ over, disabled, onChoose }: { over: OpenDocument | null; disa
           'Ask about your notes, or anything you’re studying. Or tell me a word, a fact or an idea to remember: I’ll draft ' +
             'the note and its card, and nothing is added to your notes until you save it.'}
       </Text>
-      <View style={styles.examples}>
-        {(about?.examples ?? [...own, ...EXAMPLES]).map((example) => (
-          <PillButton
-            key={example}
-            label={example}
-            variant="outline"
-            disabled={disabled}
-            onPress={() => onChoose(example)}
-            style={styles.example}
-          />
-        ))}
+      <View style={styles.prompts}>
+        <Prompts prompts={prompts} disabled={disabled} onChoose={onChoose} />
       </View>
     </View>
   );
@@ -617,13 +614,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
   },
-  examples: {
-    alignItems: 'flex-start',
-    gap: 8,
+  prompts: {
     marginTop: 8,
-  },
-  example: {
-    paddingVertical: 8,
   },
   conversation: {
     gap: 14,
