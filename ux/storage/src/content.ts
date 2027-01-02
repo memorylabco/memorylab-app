@@ -17,6 +17,7 @@ import {
   reviewDayType,
   reviewDocument,
   reviewType,
+  type CaptureMethod,
   type Checkpoint,
   type ContentDocument,
   type Exercise,
@@ -595,10 +596,11 @@ export function tags(db: Database, userId: string): string[] {
     .sort();
 }
 
-export type NoteFields = { title: string; content: string } & Record<string, unknown>;
+export type NoteFields = { title: string; content: string; captureMethod?: CaptureMethod } & Record<string, unknown>;
 
+/** Creates a note, written by hand unless `captureMethod` says otherwise. */
 export function createNote(db: Database, userId: string, id: string, fields: NoteFields): ContentDocument {
-  return createDocument(db, { ...fields, id, userId, contentType: 'note', reviewData: initializeReviewData() });
+  return createDocument(db, { captureMethod: 'written', ...fields, id, userId, contentType: 'note', reviewData: initializeReviewData() });
 }
 
 // A card the form no longer has must leave the stored note too.

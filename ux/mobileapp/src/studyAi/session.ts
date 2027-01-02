@@ -83,7 +83,7 @@ export function startStudyAi(userId: string, send: ApiFetch) {
       const edited = !writes(noteDraftOf(draft));
       const notes = notesFromDrafts(db, userId, [draft.id]).flatMap(({ id }) => getDocument(db, userId, id) ?? []);
       const saved = notes.find((note) => !edited || writes(draftOf(note)));
-      const note = saved ?? createNote(db, userId, randomUUID(), { ...fields, draftId: draft.id });
+      const note = saved ?? createNote(db, userId, randomUUID(), { ...fields, draftId: draft.id, captureMethod: 'studyAi' });
       contentWritten();
       const mark: DraftMark = { status: 'saved', noteId: note.id };
       const deck = typeof note.topicId === 'string' ? getDocument(db, userId, note.topicId) : undefined;

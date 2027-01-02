@@ -187,7 +187,7 @@ test('a note with a flashcard and a cloze is stored field for field as the web s
   await waitFor(() => expect(savedNotes()).toHaveLength(2));
   const saved = savedNotes().find((note) => note.id !== 'tagged')!;
   const { _deleted, ...fields } = saved;
-  expect({ ...fields, id: '<id>', userId: '<userId>' }).toEqual(webStored);
+  expect({ ...fields, id: '<id>', userId: '<userId>' }).toEqual({ ...webStored, captureMethod: 'written' });
 });
 
 test('the deck picker offers only the signed-in user\'s decks, and a note saved with none is ungrouped', async () => {

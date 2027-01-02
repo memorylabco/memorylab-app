@@ -61,6 +61,11 @@ export function draftFields(note: Cards, card: Card | null): Partial<ContentDocu
   };
 }
 
+/** The fields that put another draft the person asked for in place of its untouched one, and count it in `exerciseRewrites`. */
+export function rewriteFields(note: Cards, card: Card): Partial<ContentDocument> {
+  return { ...draftFields(note, card), exerciseRewrites: (note.exerciseRewrites ?? 0) + 1 };
+}
+
 /** The note as the person left it, without the AI's draft while that is untouched. */
 export function withoutDraft<T extends Cards>(note: T): T {
   const kind = untouchedDraft(note);
