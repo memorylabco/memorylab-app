@@ -386,6 +386,21 @@ describe('the exercise', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
+    it('is still shown before the edit replaces it when the answer to moving the note was lost', async () => {
+      await editWhileChanged({ flashcard: { ...flashcard, back: 'Theirs' }, cloze });
+      press('Deck: Economics');
+      const choice = await screen.findByRole('option', { name: 'Cell biology' });
+      api.lostWrites = 1;
+      fireEvent.click(choice);
+      expect(await screen.findByText(/couldn’t save that change/)).toBeVisible();
+
+      press('Save card');
+
+      const alert = await screen.findByText(/has changed since you opened it/);
+      expect(within(alert.parentElement!).getByText('Theirs')).toBeVisible();
+      expect(note()).toMatchObject({ flashcard: { back: 'Theirs' }, cloze: { text: cloze.text } });
+    });
+
     it('shows theirs in its place once the edit is cancelled', async () => {
       await editWhileChanged({ flashcard: { ...flashcard, back: 'Theirs' } });
       press('Save card');
