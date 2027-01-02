@@ -5,7 +5,7 @@
   "description": "Take notes while you browse. Connect it to what you know, Retain what you're about to forget.",
   "author": "memorylab.co",
   "minimum_chrome_version": "116",
-  "permissions": ["sidePanel", "activeTab"],
+  "permissions": ["sidePanel", "activeTab", "storage"],
   "action": {
     "default_icon": {
       "16": "icon16.png",

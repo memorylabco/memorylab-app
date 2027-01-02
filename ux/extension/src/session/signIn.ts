@@ -1,0 +1,69 @@
+import { startSession } from './session';
+import { change, read, type SignInRequest } from './store';
+
+const answerWithinMs = 60 * 60_000;
+const page = () => `${import.meta.env.VITE_WEB_APP_URL}/auth`;
+
+const isOpen = (request: SignInRequest | undefined) => !!request && !request.answered && Date.now() < request.until;
+
+/** Opens the web app's sign-in page in a new tab. */
+export async function askToSignIn() {
+  // On disk, as an emailed link can be opened after Chrome restarts.
+  const { signInRequest } = await change((stored) => ({
+    ...stored,
+    signInRequest: {
+      // A tab opened earlier can still answer.
+      state: isOpen(stored.signInRequest) ? stored.signInRequest!.state : crypto.randomUUID(),
+      until: Date.now() + answerWithinMs,
+      answered: false,
+    },
+  }));
+  await chrome.tabs.create({ url: `${page()}?extensionAuth=true&state=${signInRequest!.state}` });
+}
+
+async function isWaiting(state: unknown) {
+  const { signInRequest } = await read();
+  return isOpen(signInRequest) && signInRequest!.state === state;
+}
+
+// Each request takes one answer.
+async function take(state: unknown) {
+  let taken = false;
+  await change((stored) => {
+    taken = isOpen(stored.signInRequest) && stored.signInRequest!.state === state;
+    return taken ? { ...stored, signInRequest: { ...stored.signInRequest!, answered: true } } : stored;
+  });
+  return taken;
+}
+
+// Without the state, a link to a sign-in of someone else's would put this person's notes in their account.
+async function accept(state: unknown, token: unknown): Promise<boolean> {
+  if (typeof state !== 'string' || typeof token !== 'string' || !(await take(state))) return false;
+  try {
+    return await startSession(state, token);
+  } catch {
+    return false;
+  }
+}
+
+async function answer(message: unknown) {
+  const { type, state, token } = (message ?? {}) as Record<string, unknown>;
+  // An emailed link works once, so the page asks before it uses one.
+  if (type === 'IS_WAITING') return { waiting: await isWaiting(state) };
+  return { signedIn: type === 'SIGN_IN' && (await accept(state, token)) };
+}
+
+const isSignInPage = ({ url }: chrome.runtime.MessageSender) => {
+  if (!url) return false;
+  const { origin, pathname } = new URL(url);
+  return origin + pathname === page();
+};
+
+/** Tells the sign-in page whether its sign-in is waited for, then signs in with what it sends. */
+export function answerSignInPage() {
+  chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
+    if (!isSignInPage(sender)) return;
+    void answer(message).then(respond);
+    return true;
+  });
+}
