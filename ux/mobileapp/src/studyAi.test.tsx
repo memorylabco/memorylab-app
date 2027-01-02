@@ -64,7 +64,7 @@ test('+ opens Study AI, asking what to remember, with the microphone and example
   expect(screen.getByText(QUESTION)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Dictate' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Add the word ubiquitous' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Add these: ephemeral, laconic, sanguine' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'How do I remember what I read?' })).toBeVisible();
 });
 
 test('a typed message starts a thread, which syncs, and the reply streams into the conversation', async () => {
@@ -206,18 +206,11 @@ test('asked which notes relate to one, it finds them by meaning and says so whil
   expect(await screen.findByText('Diffusion is close in meaning.')).toBeVisible();
 });
 
-test('the welcome says it answers questions as well as drafts notes, and gives an example of each', async () => {
-  createDocument(db, { id: 'n-osmosis', userId: user.id, contentType: 'note', title: 'Osmosis', content: 'Water crosses a membrane.', tags: [] });
-  model((message) => ({ tokens: [`Heard: ${message}`] }));
-
+test('the welcome says it answers questions as well as drafts notes', async () => {
   await openStudyAi();
 
   expect(screen.getByText(/Ask about your notes, or anything you’re studying\./)).toBeVisible();
   expect(screen.getByText(/nothing is added to your notes until you save it/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Add the word ubiquitous' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'How do vaccines train the immune system?' })).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: 'What do my notes say about Osmosis?' }));
-  expect(await screen.findByText('Heard: What do my notes say about Osmosis?')).toBeVisible();
 });
 
 test('a later message continues the same thread', async () => {
@@ -254,9 +247,9 @@ test('an example request is sent when tapped', async () => {
   model((message) => ({ tokens: [`Heard: ${message}`] }));
   await openStudyAi();
 
-  await fireEvent.press(screen.getByRole('button', { name: 'Add these: ephemeral, laconic, sanguine' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Add the word ubiquitous' }));
 
-  expect(await screen.findByText('Heard: Add these: ephemeral, laconic, sanguine')).toBeVisible();
+  expect(await screen.findByText('Heard: Add the word ubiquitous')).toBeVisible();
 });
 
 const field = () => screen.getByLabelText('Message').props.value as string;
