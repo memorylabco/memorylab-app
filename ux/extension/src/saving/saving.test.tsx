@@ -344,7 +344,7 @@ describe('a save that fails', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
   });
 
-  it('stays below the next one that is saved', async () => {
+  it('stays below the next one that is saved, and takes its place once it is saved by Retry', async () => {
     api.offline = true;
     selectWords('the first words');
     rightClick();
@@ -358,7 +358,99 @@ describe('a save that fails', () => {
     const saved = await screen.findByRole('article', { name: 'Saved note' });
     expect(within(saved).getByText('the second words')).toBeVisible();
     expect(screen.getByText('the first words')).toBeVisible();
-    await failed();
+
+    fireEvent.click(await failed());
+
+    await waitFor(() => expect(within(screen.getByRole('article', { name: 'Saved note' })).getByText('the first words')).toBeVisible());
+  });
+});
+
+describe('whose account it is saved to', () => {
+  const signInAs = (email: string) => act(() => chrome.storage.local.set({ session: api.signIn(email) }));
+
+  it('saves nothing to the next person’s account when the AI answers after the first has signed out', async () => {
+    const answer = api.hold();
+    selectWords();
+    rightClick();
+    render(<Home />);
+    await screen.findByText(/Writing the note/);
+    press('Sign out');
+    await screen.findByRole('button', { name: 'Sign up' });
+    await signInAs('grace@example.com');
+
+    await act(async () => answer());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(screen.queryByText('Opportunity cost')).toBeNull();
+    expect(api.notes()).toEqual([]);
+  });
+
+  it('keeps one whose session ended for that person, and shows it to no one else', async () => {
+    api.offline = true;
+    selectWords();
+    rightClick();
+    render(<Home />);
+    await screen.findByRole('button', { name: 'Retry' });
+    api.offline = false;
+    await act(() => chrome.storage.local.remove(['session']));
+
+    await signInAs('grace@example.com');
+    await screen.findByText('grace@example.com');
+    expect(screen.queryByText('the next best alternative')).toBeNull();
+
+    await signInAs('ada@example.com');
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await screen.findByRole('article', { name: 'Saved note' });
+    expect(api.notes()).toEqual([expect.objectContaining({ userId: 'ada@example.com' })]);
+  });
+
+  it('shows the next person no saved note of the last one’s', async () => {
+    await save();
+
+    await signInAs('grace@example.com');
+
+    await screen.findByText('grace@example.com');
+    expect(screen.queryByText('Opportunity cost')).toBeNull();
+  });
+});
+
+describe('a slow change', () => {
+  async function rewriteSlowly() {
+    await save();
+    fireEvent.click(await line());
+    let answer = () => {};
+    const draft = new Promise<void>((resolve) => (answer = resolve));
+    api.rewrites = async () => (await draft, { flashcard: { ...flashcard, front: 'What does choosing cost?' } });
+    press('Rewrite');
+    await screen.findByText('Rewriting…');
+    return () => act(async () => (answer(), void (await new Promise((resolve) => setTimeout(resolve, 50)))));
+  }
+
+  it('leaves a move made meanwhile', async () => {
+    const answer = await rewriteSlowly();
+    press('Deck: Economics');
+    fireEvent.click(await screen.findByRole('option', { name: 'Cell biology' }));
+    await screen.findByRole('button', { name: 'Deck: Cell biology' });
+
+    await answer();
+
+    expect(await screen.findByText('What does choosing cost?')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Deck: Cell biology' })).toBeVisible();
+    expect(note()).toMatchObject({ topicId: 'cells', flashcard: { front: 'What does choosing cost?' } });
+  });
+
+  it('doesn’t bring back a note the person is done with', async () => {
+    await save();
+    press('Deck: Economics');
+    const choice = await screen.findByRole('option', { name: 'Cell biology' });
+    const answer = api.hold();
+    fireEvent.click(choice);
+    press('Done');
+
+    await act(async () => (answer(), void (await new Promise((resolve) => setTimeout(resolve, 50)))));
+
+    expect(note().topicId).toBe('cells');
+    expect(screen.queryByRole('article', { name: 'Saved note' })).toBeNull();
   });
 });
 

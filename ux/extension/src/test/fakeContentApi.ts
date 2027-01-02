@@ -10,6 +10,8 @@ type Drafted = {
   deckId?: string;
 };
 
+type Rewritten = Pick<Drafted, 'flashcard' | 'cloze'>;
+
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
 // The content API's endpoints for the extension's session, answering only the requests the real ones accept.
@@ -52,9 +54,9 @@ export function fakeContentApi(baseUrl: string) {
     return json(200, { title, explanation, content, flashcard, cloze, deck, aiMode: api.aiMode });
   };
 
-  const rewritten = (capture: { kind: string; title: string; content: string }) => {
+  const rewritten = async (capture: { kind: string; title: string; content: string }) => {
     if (!capture.title || !capture.content) return json(400, { error: 'Capture is required' });
-    const { flashcard = null, cloze = null } = api.rewrites(capture.kind);
+    const { flashcard = null, cloze = null } = await api.rewrites(capture.kind);
     return json(200, { text: JSON.stringify({ flashcard, cloze, deckId: null, tags: [] }) });
   };
 
@@ -69,7 +71,7 @@ export function fakeContentApi(baseUrl: string) {
     aiMode: 'autopilot',
     decks: [] as { id: string; title: string }[],
     drafts: (_: Page): Drafted => ({ title: 'A note', explanation: '' }),
-    rewrites: (_kind: string): Pick<Drafted, 'flashcard' | 'cloze'> => ({}),
+    rewrites: (_kind: string): Rewritten | Promise<Rewritten> => ({}),
     selections: [] as Page[],
     notes: () => [...notes.values()],
     // As an app on another device saves it.
