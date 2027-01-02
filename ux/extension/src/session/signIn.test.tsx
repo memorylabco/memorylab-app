@@ -121,20 +121,23 @@ describe('signing in', () => {
     expect(await screen.findByText('grace@example.com')).toBeInTheDocument();
   });
 
-  it('closes the tab once it has said that the person is signed in', async () => {
+  it.each([
+    ['closes the tab it opened', 101, [101]],
+    ['leaves open a tab it didn’t open, as where someone reads their mail', 7, []],
+  ])('%s, once the page has said that the person is signed in', async (_what, tab, closed) => {
     render(<Home />);
     const { url, state } = await askToSignIn();
+    const from = { url, tab: { id: tab } };
     vi.useFakeTimers({ toFake: ['setTimeout'] });
-    const tab = { id: 7 };
 
-    await browser.sendFrom({ url, tab }, { type: 'SIGN_IN', state: 'another', token: 'web-0' });
+    await browser.sendFrom(from, { type: 'SIGN_IN', state: 'another', token: 'web-0' });
     await vi.advanceTimersByTimeAsync(10_000);
     expect(browser.closedTabs).toEqual([]);
 
-    await browser.sendFrom({ url, tab }, { type: 'SIGN_IN', state, token: api.webTokenFor('ada@example.com') });
+    await browser.sendFrom(from, { type: 'SIGN_IN', state, token: api.webTokenFor('ada@example.com') });
     expect(browser.closedTabs).toEqual([]);
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(browser.closedTabs).toEqual([7]);
+    expect(browser.closedTabs).toEqual(closed);
   });
 
   it('tells the page it isn’t signed in when the content API can’t be reached', async () => {

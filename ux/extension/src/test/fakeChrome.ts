@@ -21,6 +21,7 @@ export function installChrome() {
   const messaged = event<[unknown, Sender, (reply: unknown) => void]>();
   const openedTabs: string[] = [];
   const closedTabs: number[] = [];
+  const inMemory: Record<string, unknown> = {};
 
   const change = (key: string, newValue: unknown) => {
     const oldValue = stored.get(key);
@@ -37,13 +38,18 @@ export function installChrome() {
     tabs: {
       create: async ({ url }: { url: string }) => {
         openedTabs.push(url);
-        return {};
+        return { id: 100 + openedTabs.length };
       },
+      query: async () => [{ id: 1 }],
       remove: async (id: number) => void closedTabs.push(id),
     },
     runtime: { onMessageExternal: messaged },
     storage: {
       onChanged: storageChanged,
+      session: {
+        get: async (key: string) => ({ [key]: inMemory[key] }),
+        set: async (items: Record<string, unknown>) => void Object.assign(inMemory, items),
+      },
       local: {
         setAccessLevel: async () => {},
         get: async (keys: string[]) =>

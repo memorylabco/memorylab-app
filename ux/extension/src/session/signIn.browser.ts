@@ -50,6 +50,10 @@ const isSignedIn = (panel: Page, email: string) => expect(panel.getByText(email)
 test('signing up through Google signs the extension in, and survives restarting Chrome', async ({ openChrome, servers }) => {
   const browser = await openChrome();
   const panel = await openPanel(browser);
+  // Chrome would otherwise show the last tab once the sign-in's closes.
+  const last = browser.context.waitForEvent('page');
+  await browser.worker.evaluate(() => chrome.tabs.create({ url: 'about:blank', active: false }));
+  await last;
 
   const tab = await pressSignUp(browser, panel);
   await tab.getByRole('button', { name: 'Continue with Google' }).click();
@@ -57,6 +61,8 @@ test('signing up through Google signs the extension in, and survives restarting 
   await expect(tab.getByRole('heading', { name: /signed in to the extension/ })).toBeVisible();
   await isSignedIn(panel, 'ada@example.com');
   await expect.poll(() => tab.isClosed()).toBe(true);
+  const isShown = () => panel.evaluate(async () => (await chrome.tabs.getCurrent())?.active);
+  await expect.poll(isShown).toBe(true);
   await browser.context.close();
 
   const reopened = await openChrome();
