@@ -279,6 +279,8 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
 </BaseLayout>
 
 <script>
+  import { setUpVideo } from '../components/landing/video';
+
   // Login CTA buttons: static HTML for instant paint; the MUI modal lives in
   // LoginModalIsland and opens on this event.
   document.querySelectorAll('.js-open-login').forEach((btn) => {
@@ -287,54 +289,7 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
     });
   });
 
-  // Video: static facade painted with the page; YouTube player initialises
-  // behind it (same lifecycle as the previous React YouTubePlayer component).
-  const frame = document.getElementById('video-frame');
-  const overlay = document.getElementById('video-overlay');
-  const target = document.getElementById('video-player');
-  let player: any = null;
-
-  function initPlayer() {
-    const YT = (window as any).YT;
-    player = new YT.Player(target, {
-      videoId: frame?.dataset.videoId,
-      playerVars: { controls: 1, rel: 0, modestbranding: 1, fs: 1 },
-      events: {
-        onStateChange: (event: any) => {
-          if (event.data === YT.PlayerState.ENDED && overlay) {
-            player.seekTo(0);
-            player.pauseVideo();
-            overlay.style.display = 'flex';
-          }
-        },
-      },
-    });
-  }
-
-  if (frame && overlay && target) {
-    if ((window as any).YT && (window as any).YT.Player) {
-      initPlayer();
-    } else {
-      if (!document.getElementById('yt-iframe-api')) {
-        const script = document.createElement('script');
-        script.id = 'yt-iframe-api';
-        script.src = 'https://www.youtube.com/iframe_api';
-        document.head.appendChild(script);
-      }
-      (window as any).onYouTubeIframeAPIReady = initPlayer;
-    }
-
-    overlay.addEventListener('click', () => {
-      overlay.style.display = 'none';
-      player?.playVideo();
-
-      if (window.matchMedia('(max-width: 768px)').matches) {
-        const iframe = player?.getIframe();
-        const requestFs = iframe?.requestFullscreen || iframe?.webkitRequestFullscreen;
-        requestFs?.call(iframe);
-      }
-    });
-  }
+  setUpVideo(document);
 </script>
 
 <style>
