@@ -30,6 +30,8 @@ export type ToWorker =
   | { kind: 'account'; userId: string | null }
   | ({ kind: 'token'; id: string } & ({ token: string } | { error: string }))
   | { kind: 'sync' }
+  // The browser may be about to leave the page.
+  | { kind: 'leaving' }
   // The browser went offline or came back.
   | { kind: 'connection' }
   | { kind: 'test'; id: string; action: TestAction };

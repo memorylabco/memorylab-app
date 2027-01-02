@@ -51,6 +51,7 @@ beforeEach(() => {
       hold: () => held,
       open: async () => db,
       token: async () => (signIn === 'silent' ? new Promise<string>(() => {}) : 'token'),
+      stays: async () => {},
       stored: () => told++,
       busy: () => {},
       whenAwake: (task) => task(),

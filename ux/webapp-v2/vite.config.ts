@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { pageAnswerMs } from './src/test/pageAnswer';
+
 // v2 isn't cross-origin isolated: its database doesn't need it, and a popup keeps its opener.
 const headers = { 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' };
 
@@ -23,6 +25,15 @@ function headersOutsideHarnessPages(): Plugin {
 }
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url));
+// A page's worker hears that the page is being left before a real server's answer replaces it, but not before one that comes at once.
+function pagesTakeTime(): Plugin {
+  return {
+    name: 'pages-take-time',
+    configurePreviewServer: (server) =>
+      void server.middlewares.use((req, _res, next) => void (req.headers['sec-fetch-dest'] === 'document' ? setTimeout(next, pageAnswerMs) : next())),
+  };
+}
+
 const apiOrigin = (mode: string) => new URL(loadEnv(mode, appRoot).VITE_CONTENT_API_URL).origin;
 
 // staticwebapp.config.json is production's. A build for another mode ships it naming that mode's content API instead.
@@ -85,7 +96,7 @@ function serviceWorker(): Plugin {
 if (process.env.VITEST) process.env.TZ = 'Australia/Sydney';
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), ...(mode === 'harness' ? [headersOutsideHarnessPages()] : [staticWebAppConfig(mode), serviceWorker()])],
+  plugins: [react(), ...(mode === 'harness' ? [pagesTakeTime(), headersOutsideHarnessPages()] : [staticWebAppConfig(mode), serviceWorker()])],
   resolve: {
     // npm hoists Base UI to the repository root, where `react` is React 18. ux/storage installs its own
     // drizzle-orm, and the worker's driver and the schema must share one copy.

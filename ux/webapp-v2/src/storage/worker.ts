@@ -26,6 +26,9 @@ const tab = crypto.randomUUID();
 const file = '/storage.db';
 // A browser freezes a tab only after minutes out of view, by when its worker has let the file go.
 const idleMs = 1000;
+// Most pages are gone well within this, and one that stays, as for a download, needs its reads again.
+const leavingMs = 3000;
+const turnEveryMs = 5;
 
 let name = '';
 let lockName = '';
@@ -51,6 +54,8 @@ let releaseLock = () => {};
 const pending = new Map<string, Call>();
 
 let work: Promise<unknown> = Promise.resolve();
+// Firefox crashes the tab when its page goes while the worker is using a file, so only what would be lost runs until this settles.
+let leaving: Promise<void> | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 let sync: WorkerSync | undefined;
@@ -70,11 +75,63 @@ const whenAwake = (task: () => void) => (backlog ? backlog.push(task) : task());
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** Runs holder work one call at a time, so letting go of the file never lands inside a call. */
-function run<T>(task: () => Promise<T>): Promise<T> {
-  const next = work.then(task);
+const turns = new MessageChannel();
+const turnsWaiting: (() => void)[] = [];
+let turnedAt = -Infinity;
+turns.port1.onmessage = () => {
+  turnedAt = performance.now();
+  turnsWaiting.shift()?.();
+};
+/** Settles once the worker has taken in what its page had sent it by now, which work run back to back would keep waiting. */
+const turn = () =>
+  new Promise<void>((resolve) => {
+    turnsWaiting.push(resolve);
+    turns.port2.postMessage(null);
+  });
+
+// Work waiting its turn that runs even as the page is left.
+let urgent = 0;
+let urgentCame = () => {};
+
+/** What work returns to wait until the page isn't being left, and then run again. */
+const later = Symbol();
+
+/**
+ * Runs holder work one call at a time, so letting go of the file never lands inside a call. While the page is being
+ * left, work waits to see whether it stays, unless it runs `evenLeaving`.
+ */
+function run<T>(task: () => Promise<T | typeof later>, { evenLeaving = false } = {}): Promise<T> {
+  const next = work.then(async () => {
+    // Quick reads run together, as the page draws once for answers that come together.
+    if (!evenLeaving && performance.now() - turnedAt > turnEveryMs) await turn();
+    return leaving && !evenLeaving ? later : task();
+  });
   work = next.catch(() => undefined);
-  return next;
+  if (evenLeaving) {
+    urgent++;
+    urgentCame();
+    void work.then(() => urgent--);
+  }
+  return next.then((result) => (result === later ? stays().then(() => run(task)) : result));
+}
+
+/** Settles once the page isn't being left. */
+async function stays() {
+  await turn();
+  while (leaving) await leaving;
+}
+
+/** Settles once the page isn't being left, or a write waits for the database to open. */
+async function mayOpen() {
+  await turn();
+  while (leaving && urgent === 0) await Promise.race([leaving, new Promise<void>((came) => (urgentCame = came))]);
+}
+
+function leave() {
+  const until = delay(leavingMs).then(() => {
+    if (leaving === until) leaving = undefined;
+  });
+  leaving = until;
 }
 
 function broadcast(message: Broadcast) {
@@ -158,8 +215,14 @@ function take() {
   void enter(hold);
 }
 
+// Every page makes these as it opens, so the next page makes again one lost with this page.
+const madeByEveryPage = new Set(['signInAccount', 'finishFirstSync']);
+/** Whether a call changes something, which would be lost if its page went before it ran. */
+const outlivesPage = (call: Call) => !Object.hasOwn(reads, call.name) && !madeByEveryPage.has(call.name);
+
 async function enter(held: Hold) {
-  await run(() => openFor(held)).catch(() => undefined);
+  const options = { evenLeaving: [...pending.values()].some(outlivesPage) };
+  await run(() => openFor(held, options), options).catch(() => undefined);
   if (held.lost) return;
   broadcast({ type: 'ready' });
   // A tab in view takes over from one out of view that was next in line.
@@ -178,7 +241,7 @@ function lose() {
   hold = undefined;
   setState();
   sync?.released();
-  void run(async () => letGo());
+  void run(async () => letGo(), { evenLeaving: true });
   requestLock(false);
 }
 
@@ -198,13 +261,14 @@ function leaveToLaterRelease(held: Hold) {
 // Kept across holds, as another tab can take the database before this one's next try.
 let unfetched = false;
 
-async function openFor(held: Hold): Promise<WasmDriver | undefined> {
+async function openFor(held: Hold, { evenLeaving = false } = {}): Promise<WasmDriver | undefined> {
   clearIdle();
   if (db) return db;
+  const ready = async () => (evenLeaving ? undefined : mayOpen());
   for (let attempt = 0; !held.lost; attempt++) {
     try {
       // Kept once installed, even when it can't be filled, so letting go of the file releases it.
-      if (!pool) pool = await installPool(name);
+      if (!pool) pool = await installPool(name, ready);
       else await pool.unpauseVfs();
       await fillPool(pool);
       if (unfetched) post({ kind: 'databaseCode', fetched: true });
@@ -218,6 +282,7 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
       } else await delay(Math.min(25 * 2 ** attempt, 500));
     }
   }
+  await ready();
   if (held.lost || !pool) {
     letGo();
     return undefined;
@@ -276,7 +341,7 @@ function scheduleIdle() {
   idleTimer = setTimeout(
     () =>
       whenAwake(() => {
-        if (!visible) void run(async () => letGo());
+        if (!visible) void run(async () => letGo(), { evenLeaving: true });
       }),
     idleMs,
   );
@@ -320,9 +385,11 @@ function execute(database: WasmDriver, call: Call): unknown {
 }
 
 /** Answers a call as the holder, or returns nothing if this tab no longer holds the database. */
-async function answer(held: Hold, call: Call): Promise<Reply | undefined> {
+async function answer(held: Hold, call: Call, options: { evenLeaving: boolean }): Promise<Reply | undefined | typeof later> {
   try {
-    const database = await openFor(held);
+    const database = await openFor(held, options);
+    // A write can have had the database opened though the page is being left.
+    if (leaving && !options.evenLeaving) return later;
     if (!database || held.lost) return undefined;
     const result = execute(database, call);
     if (removes(call, result)) {
@@ -352,7 +419,8 @@ async function respond(held: Hold, call: Call): Promise<Reply | undefined> {
   const wait = !(call.name === 'removeAccount' && (call.args[1] as { ifSent?: boolean } | undefined)?.ifSent);
   const release = waitsForSync.has(call.name) ? await sync?.halt(call.args[0] as string, wait) : undefined;
   try {
-    return await run(() => answer(held, call));
+    const options = { evenLeaving: outlivesPage(call) };
+    return await run(() => answer(held, call, options), options);
   } finally {
     release?.();
   }
@@ -367,7 +435,11 @@ function startSync(settings: SyncSettings) {
   sync = workerSync(
     {
       hold: () => hold,
-      open: (held) => run(() => openFor(held)),
+      open: (held) =>
+        run(async () => {
+          const database = await openFor(held);
+          return leaving ? later : database;
+        }),
       token: (refresh, signal) =>
         new Promise((resolve, reject) => {
           const id = crypto.randomUUID();
@@ -375,6 +447,7 @@ function startSync(settings: SyncSettings) {
           signal.addEventListener('abort', () => tokens.delete(id), { once: true });
           post({ kind: 'token', id, refresh });
         }),
+      stays,
       stored: changed,
       busy(busy) {
         syncing = busy;
@@ -606,6 +679,8 @@ scope.onmessage = ({ data }) => {
         return void sync?.connectionChanged().finally(scheduleIdle);
       case 'sync':
         return syncSoon();
+      case 'leaving':
+        return leave();
       case 'call':
         return fromPage(data.call);
       case 'visibility':
