@@ -1,0 +1,736 @@
+{
+ "local": {
+  "currentPageId": null,
+  "currentView": "revision.html",
+  "isAnonymous": true,
+  "refreshToken": "guest-refresh",
+  "sidebarOpen": false,
+  "token": "guest-token",
+  "user": {
+   "aiCredit": 10,
+   "email": "",
+   "id": "guest-of-1-2-13",
+   "name": "",
+   "picture": ""
+  }
+ },
+ "databases": [
+  {
+   "name": "rxdb-dexie-memorylab--0--_rxdb_internal",
+   "version": 10,
+   "stores": [
+    {
+     "name": "attachments",
+     "keyPath": "id",
+     "autoIncrement": false,
+     "indexes": [],
+     "rows": []
+    },
+    {
+     "name": "changes",
+     "keyPath": "sequence",
+     "autoIncrement": true,
+     "indexes": [
+      {
+       "name": "id",
+       "keyPath": "id",
+       "unique": false,
+       "multiEntry": false
+      }
+     ],
+     "rows": []
+    },
+    {
+     "name": "docs",
+     "keyPath": "id",
+     "autoIncrement": false,
+     "indexes": [
+      {
+       "name": "[_deleted+id]",
+       "keyPath": [
+        "_deleted",
+        "id"
+       ],
+       "unique": false,
+       "multiEntry": false
+      },
+      {
+       "name": "[_meta.lwt+id]",
+       "keyPath": [
+        "_meta.lwt",
+        "id"
+       ],
+       "unique": false,
+       "multiEntry": false
+      },
+      {
+       "name": "_meta.lwt",
+       "keyPath": "_meta.lwt",
+       "unique": false,
+       "multiEntry": false
+      }
+     ],
+     "rows": [
+      {
+       "id": "collection|checkpoint_store-0",
+       "key": "checkpoint_store-0",
+       "context": "collection",
+       "data": {
+        "name": "checkpoint_store",
+        "schemaHash": "370e1197abad2d0b5d2f46459b8b434626666f995ceb164959cf9616c4952103",
+        "schema": {
+         "additionalProperties": false,
+         "encrypted": [],
+         "indexes": [
+          [
+           "_deleted",
+           "threadId",
+           "id"
+          ],
+          [
+           "_meta.lwt",
+           "id"
+          ]
+         ],
+         "keyCompression": false,
+         "primaryKey": "id",
+         "properties": {
+          "_attachments": {
+           "type": "object"
+          },
+          "_deleted": {
+           "type": "boolean"
+          },
+          "_meta": {
+           "additionalProperties": true,
+           "properties": {
+            "lwt": {
+             "maximum": 1000000000000000,
+             "minimum": 1,
+             "multipleOf": 0.01,
+             "type": "number"
+            }
+           },
+           "required": [
+            "lwt"
+           ],
+           "type": "object"
+          },
+          "_rev": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "checkpoint": {
+           "type": "string"
+          },
+          "checkpointId": {
+           "maxLength": 100,
+           "type": "string"
+          },
+          "checkpointMetadata": {
+           "type": "string"
+          },
+          "checkpointNs": {
+           "maxLength": 200,
+           "type": "string"
+          },
+          "id": {
+           "maxLength": 350,
+           "type": "string"
+          },
+          "threadId": {
+           "maxLength": 100,
+           "type": "string"
+          }
+         },
+         "required": [
+          "id",
+          "threadId",
+          "checkpointNs",
+          "checkpointId",
+          "checkpoint",
+          "checkpointMetadata",
+          "_deleted",
+          "_rev",
+          "_meta",
+          "_attachments"
+         ],
+         "type": "object",
+         "version": 0
+        },
+        "version": 0,
+        "connectedStorages": []
+       },
+       "_deleted": "0",
+       "_meta": {
+        "lwt": 1798888558248.02
+       },
+       "_rev": "1-yhuxfwccsa",
+       "_attachments": {}
+      },
+      {
+       "id": "collection|checkpoint_writes-0",
+       "key": "checkpoint_writes-0",
+       "context": "collection",
+       "data": {
+        "name": "checkpoint_writes",
+        "schemaHash": "b04a47d01e9d5c53256289240a563430d42ed581b77dbce0ebc671ebee7dfeb0",
+        "schema": {
+         "additionalProperties": false,
+         "encrypted": [],
+         "indexes": [
+          [
+           "_deleted",
+           "threadId",
+           "checkpointId",
+           "id"
+          ],
+          [
+           "_meta.lwt",
+           "id"
+          ]
+         ],
+         "keyCompression": false,
+         "primaryKey": "id",
+         "properties": {
+          "_attachments": {
+           "type": "object"
+          },
+          "_deleted": {
+           "type": "boolean"
+          },
+          "_meta": {
+           "additionalProperties": true,
+           "properties": {
+            "lwt": {
+             "maximum": 1000000000000000,
+             "minimum": 1,
+             "multipleOf": 0.01,
+             "type": "number"
+            }
+           },
+           "required": [
+            "lwt"
+           ],
+           "type": "object"
+          },
+          "_rev": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "channel": {
+           "maxLength": 100,
+           "type": "string"
+          },
+          "checkpointId": {
+           "maxLength": 100,
+           "type": "string"
+          },
+          "id": {
+           "maxLength": 300,
+           "type": "string"
+          },
+          "idx": {
+           "minimum": 0,
+           "type": "integer"
+          },
+          "taskId": {
+           "maxLength": 100,
+           "type": "string"
+          },
+          "threadId": {
+           "maxLength": 100,
+           "type": "string"
+          },
+          "type": {
+           "maxLength": 50,
+           "type": "string"
+          },
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "id",
+          "threadId",
+          "checkpointId",
+          "taskId",
+          "idx",
+          "channel",
+          "type",
+          "value",
+          "_deleted",
+          "_rev",
+          "_meta",
+          "_attachments"
+         ],
+         "type": "object",
+         "version": 0
+        },
+        "version": 0,
+        "connectedStorages": []
+       },
+       "_deleted": "0",
+       "_meta": {
+        "lwt": 1798888558248.02
+       },
+       "_rev": "1-yhuxfwccsa",
+       "_attachments": {}
+      },
+      {
+       "id": "collection|content-0",
+       "key": "content-0",
+       "context": "collection",
+       "data": {
+        "name": "content",
+        "schemaHash": "13c0c58b20ce7c677003aa0251dcaa2d31f3a3090c7e3fa53fd33c58c144a648",
+        "schema": {
+         "additionalProperties": false,
+         "encrypted": [],
+         "indexes": [
+          [
+           "_deleted",
+           "id"
+          ],
+          [
+           "_meta.lwt",
+           "id"
+          ]
+         ],
+         "keyCompression": false,
+         "primaryKey": "id",
+         "properties": {
+          "_attachments": {
+           "type": "object"
+          },
+          "_deleted": {
+           "type": "boolean"
+          },
+          "_meta": {
+           "additionalProperties": true,
+           "properties": {
+            "lwt": {
+             "maximum": 1000000000000000,
+             "minimum": 1,
+             "multipleOf": 0.01,
+             "type": "number"
+            }
+           },
+           "required": [
+            "lwt"
+           ],
+           "type": "object"
+          },
+          "_rev": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "contentType": {
+           "maxLength": 50,
+           "type": "string"
+          },
+          "createdAt": {
+           "minimum": 0,
+           "type": "number"
+          },
+          "id": {
+           "maxLength": 100,
+           "type": "string"
+          },
+          "updatedAt": {
+           "minimum": 0,
+           "type": "number"
+          },
+          "userId": {
+           "maxLength": 100,
+           "type": "string"
+          }
+         },
+         "required": [
+          "id",
+          "contentType",
+          "updatedAt",
+          "_deleted",
+          "_rev",
+          "_meta",
+          "_attachments"
+         ],
+         "type": "object",
+         "version": 0
+        },
+        "version": 0,
+        "connectedStorages": []
+       },
+       "_deleted": "0",
+       "_meta": {
+        "lwt": 1798888558248.02
+       },
+       "_rev": "1-yhuxfwccsa",
+       "_attachments": {}
+      },
+      {
+       "id": "storage-token|storageToken",
+       "context": "storage-token",
+       "key": "storageToken",
+       "data": {
+        "rxdbVersion": "16.21.1",
+        "token": "zikpzywjnr",
+        "instanceToken": "yhuxfwccsa"
+       },
+       "_deleted": "0",
+       "_meta": {
+        "lwt": 1798888558248.01
+       },
+       "_rev": "1-yhuxfwccsa",
+       "_attachments": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "rxdb-dexie-memorylab--0--checkpoint_store",
+   "version": 10,
+   "stores": [
+    {
+     "name": "attachments",
+     "keyPath": "id",
+     "autoIncrement": false,
+     "indexes": [],
+     "rows": []
+    },
+    {
+     "name": "changes",
+     "keyPath": "sequence",
+     "autoIncrement": true,
+     "indexes": [
+      {
+       "name": "id",
+       "keyPath": "id",
+       "unique": false,
+       "multiEntry": false
+      }
+     ],
+     "rows": []
+    },
+    {
+     "name": "docs",
+     "keyPath": "id",
+     "autoIncrement": false,
+     "indexes": [
+      {
+       "name": "[_deleted+id]",
+       "keyPath": [
+        "_deleted",
+        "id"
+       ],
+       "unique": false,
+       "multiEntry": false
+      },
+      {
+       "name": "[_deleted+threadId+id]",
+       "keyPath": [
+        "_deleted",
+        "threadId",
+        "id"
+       ],
+       "unique": false,
+       "multiEntry": false
+      },
+      {
+       "name": "[_meta.lwt+id]",
+       "keyPath": [
+        "_meta.lwt",
+        "id"
+       ],
+       "unique": false,
+       "multiEntry": false
+      },
+      {
+       "name": "_meta.lwt",
+       "keyPath": "_meta.lwt",
+       "unique": false,
+       "multiEntry": false
+      }
+     ],
+     "rows": []
+    }
+   ]
+  },
+  {
+   "name": "rxdb-dexie-memorylab--0--checkpoint_writes",
+   "version": 10,
+   "stores": [
+    {
+     "name": "attachments",
+     "keyPath": "id",
+     "autoIncrement": false,
+     "indexes": [],
+     "rows": []
+    },
+    {
+     "name": "changes",
+     "keyPath": "sequence",
+     "autoIncrement": true,
+     "indexes": [
+      {
+       "name": "id",
+       "keyPath": "id",
+       "unique": false,
+       "multiEntry": false
+      }
+     ],
+     "rows": []
+    },
+    {
+     "name": "docs",
+     "keyPath": "id",
+     "autoIncrement": false,
+     "indexes": [
+      {
+       "name": "[_deleted+id]",
+       "keyPath": [
+        "_deleted",
+        "id"
+       ],
+       "unique": false,
+       "multiEntry": false
+      },
+      {
+       "name": "[_deleted+threadId+checkpointId+id]",
+       "keyPath": [
+        "_deleted",
+        "threadId",
+        "checkpointId",
+        "id"
+       ],
+       "unique": false,
+       "multiEntry": false
+      },
+      {
+       "name": "[_meta.lwt+id]",
+       "keyPath": [
+        "_meta.lwt",
+        "id"
+       ],
+       "unique": false,
+       "multiEntry": false
+      },
+      {
+       "name": "_meta.lwt",
+       "keyPath": "_meta.lwt",
+       "unique": false,
+       "multiEntry": false
+      }
+     ],
+     "rows": []
+    }
+   ]
+  },
+  {
+   "name": "rxdb-dexie-memorylab--0--content",
+   "version": 10,
+   "stores": [
+    {
+     "name": "attachments",
+     "keyPath": "id",
+     "autoIncrement": false,
+     "indexes": [],
+     "rows": []
+    },
+    {
+     "name": "changes",
+     "keyPath": "sequence",
+     "autoIncrement": true,
+     "indexes": [
+      {
+       "name": "id",
+       "keyPath": "id",
+       "unique": false,
+       "multiEntry": false
+      }
+     ],
+     "rows": []
+    },
+    {
+     "name": "docs",
+     "keyPath": "id",
+     "autoIncrement": false,
+     "indexes": [
+      {
+       "name": "[_deleted+id]",
+       "keyPath": [
+        "_deleted",
+        "id"
+       ],
+       "unique": false,
+       "multiEntry": false
+      },
+      {
+       "name": "[_meta.lwt+id]",
+       "keyPath": [
+        "_meta.lwt",
+        "id"
+       ],
+       "unique": false,
+       "multiEntry": false
+      },
+      {
+       "name": "_meta.lwt",
+       "keyPath": "_meta.lwt",
+       "unique": false,
+       "multiEntry": false
+      }
+     ],
+     "rows": [
+      {
+       "id": "8947038b-b0ad-4ab7-ac9c-df02e8a13888",
+       "userId": "guest-of-1-2-13",
+       "contentType": "page",
+       "createdAt": 1797757226421,
+       "updatedAt": 1797757232065,
+       "title": "Week 1 reading",
+       "_meta": {
+        "lwt": 1797757232065.04
+       },
+       "_deleted": "0",
+       "_attachments": {},
+       "_rev": "3-ogxsnliqho",
+       "content": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "Chapter 2 covers scarcity."
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "id": "b5b6925c-a20c-4e25-ba0e-b9ee8c730e65",
+       "userId": "guest-of-1-2-13",
+       "contentType": "note",
+       "createdAt": 1797757221714,
+       "updatedAt": 1797757224661,
+       "reviewData": {
+        "easeFactor": 2.5,
+        "interval": 1,
+        "repetitions": 0,
+        "nextReviewDate": "2026-12-21T09:00:21.714Z",
+        "createdAt": "2026-12-20T09:00:21.714Z",
+        "updatedAt": "2026-12-20T09:00:21.714Z"
+       },
+       "title": "Deleted before the update",
+       "content": "Gone",
+       "tags": [],
+       "_meta": {
+        "lwt": 1797757224661.03
+       },
+       "_deleted": "1",
+       "_attachments": {},
+       "_rev": "2-wdcdnsamqm"
+      },
+      {
+       "id": "bee402d0-7a83-4711-b6ce-cb6e0490c622",
+       "userId": "guest-of-1-2-13",
+       "contentType": "note",
+       "createdAt": 1797757220641,
+       "updatedAt": 1797757220641,
+       "reviewData": {
+        "easeFactor": 2.5,
+        "interval": 1,
+        "repetitions": 0,
+        "nextReviewDate": "2026-12-21T09:00:20.641Z",
+        "createdAt": "2026-12-20T09:00:20.641Z",
+        "updatedAt": "2026-12-20T09:00:20.641Z"
+       },
+       "title": "Sunk cost",
+       "content": "Money already spent. It shouldn’t change what you choose next.",
+       "tags": [],
+       "_meta": {
+        "lwt": 1797757220646.01
+       },
+       "_deleted": "0",
+       "_attachments": {},
+       "_rev": "1-wdcdnsamqm"
+      },
+      {
+       "id": "d5918361-3127-4c7e-928a-b83a8b8297ae",
+       "userId": "guest-of-1-2-13",
+       "contentType": "note",
+       "createdAt": 1797757211201,
+       "updatedAt": 1797930006598,
+       "reviewData": {
+        "easeFactor": 2.5,
+        "interval": 3,
+        "repetitions": 1,
+        "nextReviewDate": "2026-12-25T09:00:06.598Z",
+        "lastReviewDate": "2026-12-22T09:00:06.598Z",
+        "createdAt": "2026-12-20T09:00:11.201Z",
+        "updatedAt": "2026-12-22T09:00:06.598Z"
+       },
+       "title": "Opportunity cost",
+       "content": "What you give up by choosing one thing over the next best alternative.",
+       "tags": [
+        "costs",
+        "choices"
+       ],
+       "topicId": "fb9aab7d-e96b-4ad6-a49f-956aed1f937c",
+       "_meta": {
+        "lwt": 1797930006598.03
+       },
+       "_deleted": "0",
+       "_attachments": {},
+       "_rev": "3-tjvrnzgggv",
+       "flashcard": {
+        "front": "What is opportunity cost?",
+        "back": "The next best alternative you give up",
+        "hint": ""
+       },
+       "cloze": {
+        "title": "Opportunity cost",
+        "text": "Every choice costs the {{next best}} alternative.",
+        "answers": [
+         "next best"
+        ]
+       }
+      },
+      {
+       "id": "fb9aab7d-e96b-4ad6-a49f-956aed1f937c",
+       "userId": "guest-of-1-2-13",
+       "contentType": "deck",
+       "createdAt": 1797757203308,
+       "updatedAt": 1797757207929,
+       "title": "Economics",
+       "_meta": {
+        "lwt": 1797757207929.03
+       },
+       "_deleted": "0",
+       "_attachments": {},
+       "_rev": "2-gdpvwktxsu"
+      },
+      {
+       "id": "reviewDay-guest-of-1-2-13-2026-12-22",
+       "userId": "guest-of-1-2-13",
+       "contentType": "reviewDay",
+       "date": "2026-12-22",
+       "createdAt": 1797930006656,
+       "updatedAt": 1797930006656,
+       "_meta": {
+        "lwt": 1797930006656.02
+       },
+       "_deleted": "0",
+       "_attachments": {},
+       "_rev": "1-tjvrnzgggv"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
