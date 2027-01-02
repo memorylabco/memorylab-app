@@ -6,6 +6,7 @@ type Listener<Args extends unknown[]> = (...args: Args) => unknown;
 type Sender = { id?: string; url?: string; origin?: string };
 type Tab = { id: number; windowId: number; title: string; url: string };
 type MenuItem = { id: string; title: string; contexts: string[] };
+type Port = { name: string; postMessage: (message: unknown) => void; disconnect: () => void; onMessage: unknown; onDisconnect: unknown };
 type Injection = { target: { tabId: number; frameIds?: number[]; allFrames?: boolean }; func: () => unknown };
 
 function event<Args extends unknown[]>() {
@@ -17,6 +18,20 @@ function event<Args extends unknown[]>() {
   };
 }
 
+function portsNamed(name: string) {
+  const ends = [0, 1].map(() => ({ messaged: event<[unknown]>(), closed: event<[]>() }));
+  return ends.map(({ messaged, closed }, end): Port => {
+    const other = ends[1 - end]!;
+    return {
+      name,
+      onMessage: messaged,
+      onDisconnect: closed,
+      postMessage: (message) => queueMicrotask(() => other.messaged.listeners.forEach((listener) => listener(message))),
+      disconnect: () => other.closed.listeners.forEach((listener) => listener()),
+    };
+  });
+}
+
 // Chrome's extension APIs, as the panel and the worker of one installed extension share them.
 export function installChrome() {
   const stored = new Map<string, unknown>();
@@ -26,7 +41,25 @@ export function installChrome() {
   const menuPressed = event<[{ menuItemId: string; selectionText?: string; frameId: number }, Tab]>();
   const commanded = event<[string, Tab]>();
   const openedPanels: number[] = [];
+  const iconPressed = event<[Tab]>();
+  const connected = event<[Port]>();
+  const activated = event<[{ tabId: number; windowId: number }]>();
+  const updated = event<[number, { status?: string }]>();
+  const allowed = event<[]>();
+  const disallowed = event<[]>();
   const tab: Tab = { id: 7, windowId: 1, title: 'A page', url: 'https://site.example/page' };
+  const tabs = [tab];
+  // The tabs the person gave the extension access to, by using it there.
+  const given = new Set<number>();
+  let everySite = false;
+  const canRead = (id: number) => !fake.unreadable && (everySite || given.has(id));
+  const use = ({ id }: Tab) => void given.add(id);
+  const tabWith = (id: number) => {
+    const found = tabs.find((each) => each.id === id);
+    if (!found) throw new Error(`No tab with id: ${id}`);
+    const { title, url, ...rest } = found;
+    return canRead(id) || fake.unreadable ? { ...found } : rest;
+  };
   const storageChanged = event<[Changes, string]>();
   const messaged = event<[unknown, Sender, (reply: unknown) => void]>();
   const openedTabs: string[] = [];
@@ -50,7 +83,7 @@ export function installChrome() {
   // jsdom has no Web Locks.
   Object.defineProperty(navigator, 'locks', { value: locks, configurable: true });
   vi.stubGlobal('chrome', {
-    action: { onClicked: event() },
+    action: { onClicked: iconPressed },
     commands: { onCommand: commanded },
     contextMenus: {
       onClicked: menuPressed,
@@ -67,14 +100,20 @@ export function installChrome() {
     // The page read is the test's own document.
     scripting: {
       executeScript: async ({ target, func }: Injection) => {
-        if (target.tabId !== tab.id || fake.unreadable) throw new Error('Cannot access contents of the page');
+        if (!canRead(target.tabId)) throw new Error('Cannot access contents of the page');
         return [{ frameId: target.frameIds?.[0] ?? 0, result: structuredClone(func()) }];
       },
     },
     tabs: {
-      get: async (id: number) => {
-        if (id !== tab.id) throw new Error(`No tab with id: ${id}`);
-        return { ...tab };
+      onActivated: activated,
+      onUpdated: updated,
+      get: async (id: number) => tabWith(id),
+      query: async ({ windowId }: { active: true; windowId: number }) => (windowId === tab.windowId ? [tabWith(fake.activeTab)] : []),
+      // Every tab shows the test's own document.
+      connect: (_: number, { name }: { name: string }) => {
+        const [panel, page] = portsNamed(name) as [Port, Port];
+        connected.listeners.forEach((listener) => listener(page));
+        return panel;
       },
       create: async ({ url }: { url: string }) => {
         openedTabs.push(url);
@@ -82,7 +121,24 @@ export function installChrome() {
       },
     },
     windows: { getCurrent: async () => ({ id: fake.window }) },
-    runtime: { onMessageExternal: messaged, onInstalled: installed },
+    permissions: {
+      onAdded: allowed,
+      onRemoved: disallowed,
+      contains: async () => everySite,
+      request: async ({ origins }: { origins: string[] }) => {
+        fake.asked.push(origins);
+        if (!fake.allows) return false;
+        everySite = true;
+        allowed.listeners.forEach((listener) => listener());
+        return true;
+      },
+      remove: async () => {
+        everySite = false;
+        disallowed.listeners.forEach((listener) => listener());
+        return true;
+      },
+    },
+    runtime: { onMessageExternal: messaged, onInstalled: installed, onConnect: connected },
     storage: { onChanged: storageChanged, local: area('local', stored), session: area('session', session) },
   });
 
@@ -91,6 +147,19 @@ export function installChrome() {
     openedPanels,
     stored,
     tab,
+    // The sites it asked Chrome for access to, and whether the person allows it.
+    asked: [] as string[][],
+    allows: false,
+    activeTab: tab.id,
+    openTab: (other: Tab) => void tabs.push(other),
+    activate(id: number) {
+      fake.activeTab = id;
+      activated.listeners.forEach((listener) => listener({ tabId: id, windowId: tab.windowId }));
+    },
+    pressIcon(on: Tab = tab) {
+      use(on);
+      iconPressed.listeners.forEach((listener) => listener({ ...on }));
+    },
     // The window the panel is in.
     window: 1,
     // As Chrome's own pages and its PDF viewer are.
@@ -100,9 +169,13 @@ export function installChrome() {
     rightClick(title: string, selectionText?: string) {
       const item = menuItems.find((each) => each.title === title && (each.contexts.includes('all') || (selectionText && each.contexts.includes('selection'))));
       if (!item) throw new Error(`The menu has no "${title}"`);
+      use(tab);
       for (const listener of menuPressed.listeners) listener({ menuItemId: item.id, selectionText, frameId: 0 }, { ...tab });
     },
-    press: (command: string) => commanded.listeners.forEach((listener) => listener(command, { ...tab })),
+    press(command: string) {
+      use(tab);
+      commanded.listeners.forEach((listener) => listener(command, { ...tab }));
+    },
     stopWorker: () => messaged.listeners.clear(),
     // What a page gets back, or undefined where no listener answers it.
     sendFrom: (sender: Sender, message: unknown) =>

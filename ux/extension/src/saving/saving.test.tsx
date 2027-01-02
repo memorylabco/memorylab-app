@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Home } from '../home/Home';
 import { installChrome } from '../test/fakeChrome';
 import { fakeContentApi } from '../test/fakeContentApi';
+import { read } from '../test/page';
 
 const contentApi = 'https://api.example/api';
 const saveItem = 'Save to Memory Lab';
@@ -17,10 +18,6 @@ beforeEach(async () => {
   vi.stubEnv('VITE_WEB_APP_URL', 'https://app.example');
   vi.stubEnv('VITE_CONTENT_API_URL', contentApi);
   document.body.innerHTML = '';
-  // jsdom has no layout, so nothing in it is hidden but by display.
-  Element.prototype.checkVisibility = function () {
-    return !this.closest('[hidden]');
-  };
   browser = installChrome();
   Object.assign(browser.tab, { title: 'Opportunity cost explained', url: 'https://www.example.com/cost?page=2' });
   api = fakeContentApi(contentApi);
@@ -36,19 +33,6 @@ beforeEach(async () => {
 });
 
 const signIn = () => browser.stored.set('session', api.signIn('ada@example.com'));
-
-/** Shows a page, and selects the text in it that `[ ]` is around. */
-function read(html: string) {
-  const page = document.createElement('main');
-  page.innerHTML = html.replace('[', '<i id="start"></i>').replace(']', '<i id="end"></i>');
-  document.body.prepend(page);
-  const range = document.createRange();
-  range.setStartAfter(page.querySelector('#start')!);
-  range.setEndBefore(page.querySelector('#end')!);
-  getSelection()!.removeAllRanges();
-  getSelection()!.addRange(range);
-  return String(getSelection());
-}
 
 const selectWords = (words = 'the next best alternative') => read(`<p>It is [${words}] you give up.</p>`);
 
