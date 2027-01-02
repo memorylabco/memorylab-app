@@ -91,6 +91,16 @@ test('a note written as its tab is being left is saved without waiting, though t
   expect(await readDone(tab)).toBe(false);
 });
 
+test('a tab left as it signs in opens the database only once it turns out to stay, as the next page signs in again', async ({ api, context, tabs }) => {
+  api.accept('token-a');
+  const { tab, fetched } = await leaveAsItOpens(context, () => tabs.open({ token: 'token-a' }));
+  fetched();
+  await tab.page.waitForTimeout(1000);
+
+  expect((await tab.test('status')).open).toBe(false);
+  await expect.poll(async () => (await tab.test('status')).open, { timeout: 15_000 }).toBe(true);
+});
+
 test('a write that opens the database as its tab is being left starts no sync until the tab turns out to stay', async ({ api, context, tabs }) => {
   api.accept('token-a');
   const { tab, fetched } = await leaveAsItOpens(context, () => tabs.open({ token: 'token-a', syncEveryMs: 10 * 60_000 }));
