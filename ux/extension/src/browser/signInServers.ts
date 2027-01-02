@@ -51,6 +51,16 @@ function selfSigned(folder: string) {
   return { key: readFileSync(key), cert: readFileSync(cert) };
 }
 
+const note = {
+  title: 'Opportunity cost',
+  explanation: 'What you give up by choosing.',
+  content: '> the next best alternative\n\nWhat you give up by choosing.',
+  flashcard: { front: 'What is opportunity cost?', back: 'The next best alternative', hint: '' },
+  cloze: null,
+  deck: null,
+  aiMode: 'autopilot',
+};
+
 /** Firebase and the content API, for the web app and the extension. Google signs everyone in as `email`. */
 export async function startSignInServers(folder: string, extensionOrigin: string, email: string) {
   const refreshTokens = new Map<string, string>();
@@ -78,6 +88,9 @@ export async function startSignInServers(folder: string, extensionOrigin: string
       const account = refreshTokens.get(JSON.parse(body).refreshToken);
       return account ? json(response, 200, session(account)) : json(response, 401, { error: 'Invalid or expired refresh token' });
     }
+    const signedIn = request.headers['x-user-auth'] && emailIn(String(request.headers['x-user-auth'])) === email;
+    if (path === 'POST /api/ai/selection-note') return json(response, signedIn ? 200 : 401, signedIn ? note : {});
+    if (path === 'POST /api/sync/push' && request.headers.origin === extensionOrigin) return json(response, signedIn ? 200 : 401, signedIn ? [] : {});
     json(response, 503, {});
   };
 

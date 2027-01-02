@@ -24,11 +24,13 @@ const kinds = ['flashcard', 'cloze'] as const;
 /** A note the AI wrote, with what the person can change on it. Nothing can be changed without `onChange`. */
 export function SavedNote({
   note,
+  label = 'Saved note',
   onChange,
   rewrite,
   decks,
 }: {
   note: Draft;
+  label?: string;
   /** Saves these fields of the note, and resolves to whether it did, or why not. */
   onChange?: (fields: Partial<Draft>) => Promise<Outcome>;
   /** Has the AI draft another exercise, which isn't offered without this. */
@@ -104,7 +106,7 @@ export function SavedNote({
   const exercises = kinds.map(exercise).filter(Boolean);
 
   return (
-    <article className="saved-note" aria-label="Saved note">
+    <article className="saved-note" aria-label={label}>
       <h1 className="saved-title">{note.title}</h1>
       {note.page?.selection && <Quote text={note.page.selection} />}
       {note.explanation && <p className="saved-explanation">{note.explanation}</p>}

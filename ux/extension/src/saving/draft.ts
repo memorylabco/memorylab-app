@@ -1,4 +1,4 @@
-import { type Card, type Cloze, type Flashcard } from '@memorylab/core';
+import { type CaptureMethod, type Card, type Cloze, type Flashcard } from '@memorylab/core';
 
 /** What was selected on a page, and what the AI is sent to understand it. `url` is missing for a page that isn't on the web. */
 export type PageSelection = { selection: string; before: string; after: string; pageTitle: string; url?: string };
@@ -10,8 +10,7 @@ export type Draft = {
   id: string;
   createdAt: number;
   page?: PageSelection;
-  /** Whether the person wrote it, in the panel. */
-  written?: boolean;
+  captureMethod: CaptureMethod;
   title: string;
   /** What the note says of the selection, as plain text. */
   explanation: string;

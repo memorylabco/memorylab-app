@@ -23,6 +23,7 @@ export const test = base.extend<{ sent: Sent[] }>({
         deck: { id: 'econ', title: 'Economics' },
         aiMode: 'autopilot',
       },
+      '/api/sync/pull': { documents: [], checkpoint: { token: '0' } },
       '/api/sync/push': [],
     };
     const server = createServer(async (request, response) => {
@@ -42,6 +43,7 @@ export const test = base.extend<{ sent: Sent[] }>({
 export const signIn = ({ worker }: Chrome) =>
   worker.evaluate(() =>
     chrome.storage.local.set({
+      agreed: true,
       session: { id: 's', userId: 'u1', email: 'ada@example.com', token: 't', refreshToken: 'r', expiresAt: Date.now() + 3_600_000 },
     }),
   );

@@ -31,7 +31,8 @@ export function Saves({ account, saves: { saving, saved, drafting, changed, clos
 /** The selections that couldn't be saved. */
 export const StoppedSaves = ({ stopped }: Pick<Saving, 'stopped'>) => stopped.toReversed().map((save) => <Stopped key={save.id} save={save} />);
 
-function aboutNote({ written, explanation }: Draft, exercise: 'drafting' | 'drafted' | 'own' | 'none') {
+function aboutNote({ captureMethod, explanation }: Draft, exercise: 'drafting' | 'drafted' | 'own' | 'none') {
+  const written = captureMethod === 'written';
   const note = written
     ? ''
     : explanation

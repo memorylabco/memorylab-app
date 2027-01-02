@@ -37,16 +37,28 @@ export function fakeContentApi(baseUrl: string) {
   const notes = new Map<string, Note>();
   let etags = 0;
 
-  const store = (note: Note) => void notes.set(note.id, { ...note, serverEtag: `etag-${++etags}` });
+  // Each account has its own copy of an id.
+  const store = (note: Note) => void notes.set(`${note.userId}/${note.id}`, { ...note, serverEtag: `etag-${++etags}` });
 
   // As the real one, it answers each conflict with its own copy, and says nothing of what it wrote.
   const push = (rows: { newDocumentState: Note; assumedMasterState?: Note | null }[], email: string) =>
     rows.flatMap(({ newDocumentState, assumedMasterState }) => {
-      const held = notes.get(newDocumentState.id);
+      const held = notes.get(`${email}/${newDocumentState.id}`);
       if (held && held.serverEtag !== assumedMasterState?.serverEtag) return [held];
       store({ ...newDocumentState, userId: email });
       return [];
     });
+
+  // As the real one, it gives what was written since the checkpoint, oldest first, at most 500 at a time.
+  const pull = ({ token }: { token: string | null }, batchSize: number, email: string) => {
+    const writtenAt = (note: Note) => Number(note.serverEtag.slice('etag-'.length));
+    const documents = [...notes.values()]
+      .filter((note) => note.userId === email && writtenAt(note) > Number(token ?? 0))
+      .sort((a, b) => writtenAt(a) - writtenAt(b))
+      .slice(0, Math.min(batchSize, 500));
+    const last = documents.at(-1);
+    return { documents, checkpoint: { token: last ? String(writtenAt(last)) : (token ?? '0') } };
+  };
 
   const selectionNote = async (page: Page) => {
     const webAddress = page.url === undefined || /^https?:/.test(page.url);
@@ -94,6 +106,8 @@ export function fakeContentApi(baseUrl: string) {
     lostReplies: 0,
     // The same, counting only pushes that wrote something.
     lostWrites: 0,
+    // How many pushes are answered before the connection goes.
+    pushesLeft: Infinity,
     aiMode: 'autopilot',
     decks: [] as { id: string; title: string }[],
     drafts: (_: Page): Drafted => ({ title: 'A note', explanation: '' }),
@@ -107,8 +121,10 @@ export function fakeContentApi(baseUrl: string) {
     slow: (_: Page): Promise<void> | undefined => undefined,
     selections: [] as Page[],
     notes: () => [...notes.values()],
+    // As another app saved it, at the time the note says.
+    savedElsewhere: (note: Note) => store(note),
     // As an app on another device saves it.
-    editElsewhere: (id: string, fields: Partial<Note>) => store({ ...notes.get(id)!, ...fields, updatedAt: Date.now() }),
+    editElsewhere: (id: string, fields: Partial<Note>) => store({ ...[...notes.values()].find((note) => note.id === id)!, ...fields, updatedAt: Date.now() }),
     requests: [] as string[],
     // The ID token the web app holds for an account.
     webTokenFor(email: string) {
@@ -150,7 +166,9 @@ export function fakeContentApi(baseUrl: string) {
     if (url === `${baseUrl}/ai/selection-note`) return selectionNote(body);
     if (url === `${baseUrl}/ai/key-ideas`) return keyIdeas(body);
     if (url === `${baseUrl}/ai/completion` && body.preset === 'capture-suggest') return rewritten(body.capture);
+    if (url === `${baseUrl}/sync/pull` && body.checkpoint && body.batchSize > 0) return json(200, pull(body.checkpoint, body.batchSize, account!));
     if (url === `${baseUrl}/sync/push` && Array.isArray(body)) {
+      if (api.pushesLeft-- <= 0) throw new TypeError('Failed to fetch');
       const conflicts = push(body, account!);
       if (conflicts.length === 0 && api.lostWrites-- > 0) throw new TypeError('Failed to fetch');
       if (api.lostReplies-- > 0) throw new TypeError('Failed to fetch');

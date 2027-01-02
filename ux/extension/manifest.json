@@ -17,7 +17,7 @@
     "default_title": "memorylab.co"
   },
   "background": {
-    "service_worker": "background.js",
+    "service_worker": "worker.js",
     "type": "module"
   },
   "commands": {

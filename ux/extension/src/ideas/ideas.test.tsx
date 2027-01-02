@@ -25,6 +25,7 @@ beforeEach(async () => {
   api.decks = [{ id: 'mem', title: 'Memory and learning' }];
   api.ideas = () => ({ ideas: [replays, allNighters, naps], deckId: 'mem' });
   browser.stored.set('session', api.signIn('ada@example.com'));
+  browser.stored.set('agreed', true);
   vi.resetModules();
   await import('../background');
   browser.install();
@@ -145,9 +146,9 @@ it('reads no page when the same person signs in again, until they ask', async ()
   await askForIdeas();
   await screen.findByRole('group', { name: 'Ideas to save' });
   await act(() => chrome.storage.local.remove(['session']));
-  await screen.findByRole('button', { name: 'Sign up' });
+  await screen.findByRole('button', { name: 'Agree and sign up to start saving' });
 
-  await act(() => chrome.storage.local.set({ session: api.signIn('ada@example.com') }));
+  await act(() => chrome.storage.local.set({ agreed: true, session: api.signIn('ada@example.com') }));
 
   await screen.findByRole('region', { name: 'Write a note' });
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -173,6 +174,7 @@ describe('saving ideas', () => {
         topicId: 'mem',
         flashcard,
         draftedCard: { flashcard },
+        captureMethod: 'keyIdeas',
       }),
       expect.objectContaining({ title: 'All-nighters cost learning', topicId: 'mem', cloze: expect.objectContaining({ text: cloze.text }) }),
     ]);
@@ -217,7 +219,7 @@ describe('saving ideas', () => {
     const answer = api.hold();
     press('Save 1 note');
     press('Sign out');
-    await screen.findByRole('button', { name: 'Sign up' });
+    await screen.findByRole('button', { name: 'Agree and sign up to start saving' });
 
     await act(async () => (answer(), void (await new Promise((resolve) => setTimeout(resolve, 50)))));
 

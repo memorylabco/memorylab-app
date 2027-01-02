@@ -32,7 +32,10 @@ beforeEach(async () => {
   browser.install();
 });
 
-const signIn = () => browser.stored.set('session', api.signIn('ada@example.com'));
+function signIn() {
+  browser.stored.set('session', api.signIn('ada@example.com'));
+  browser.stored.set('agreed', true);
+}
 
 const selectWords = (words = 'the next best alternative') => read(`<p>It is [${words}] you give up.</p>`);
 
@@ -170,6 +173,7 @@ describe('the saved note', () => {
     expect(api.notes()).toEqual([
       expect.objectContaining({
         contentType: 'note',
+        captureMethod: 'selection',
         userId: 'ada@example.com',
         title: 'Opportunity cost',
         content: '> the next best alternative\n\nWhat you give up by choosing.\n\nSource: [www.example.com](https://www.example.com/cost?page=2)',
@@ -244,6 +248,51 @@ describe('the exercise', () => {
     expect(await screen.findByText('What does choosing cost?')).toBeVisible();
     await line();
     expect(note().flashcard.front).toBe('What does choosing cost?');
+  });
+
+  it('counts each Rewrite and change of kind on its note, with any made in another app', async () => {
+    await save();
+    fireEvent.click(await line());
+    expect(note().exerciseRewrites).toBeUndefined();
+    api.rewrites = (kind) => (kind === 'flashcard' ? { flashcard: { ...flashcard, front: 'What does choosing cost?' } } : { cloze });
+
+    press('Rewrite');
+    await screen.findByText('What does choosing cost?');
+    expect(note().exerciseRewrites).toBe(1);
+
+    const theirs = { ...flashcard, front: 'What did you give up?' };
+    api.editElsewhere(note().id, { flashcard: theirs, draftedCard: { flashcard: theirs }, exerciseRewrites: 2 });
+    press('Make it a cloze');
+    await screen.findByText('What did you give up?');
+    expect(note().exerciseRewrites).toBe(2);
+
+    press('Make it a cloze');
+    await line('Cloze');
+    expect(note().exerciseRewrites).toBe(3);
+  });
+
+  it('counts on from the note’s own count when another app’s rewrites left the same card', async () => {
+    await save();
+    fireEvent.click(await line());
+    api.editElsewhere(note().id, { exerciseRewrites: 2 });
+    api.rewrites = () => ({ flashcard: { ...flashcard, front: 'What does choosing cost?' } });
+
+    press('Rewrite');
+
+    await screen.findByText('What does choosing cost?');
+    expect(note().exerciseRewrites).toBe(3);
+  });
+
+  it('counts no rewrite when the person edits it', async () => {
+    await save();
+    fireEvent.click(await line());
+    press('Edit');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Back' }), { target: { value: 'What I gave up' } });
+    press('Save card');
+
+    await screen.findByRole('button', { name: 'Edit flashcard' });
+    expect(note()).toMatchObject({ captureMethod: 'selection', draftedCard: { flashcard } });
+    expect(note().exerciseRewrites).toBeUndefined();
   });
 
   it('changes kind', async () => {
@@ -521,7 +570,7 @@ describe('a save that fails', () => {
 });
 
 describe('whose account it is saved to', () => {
-  const signInAs = (account: string, email?: string | null) => act(() => chrome.storage.local.set({ session: api.signIn(account, email) }));
+  const signInAs = (account: string, email?: string | null) => act(() => chrome.storage.local.set({ agreed: true, session: api.signIn(account, email) }));
 
   it('saves nothing to the next person’s account when the AI answers after the first has signed out', async () => {
     const answer = api.hold();
@@ -530,7 +579,7 @@ describe('whose account it is saved to', () => {
     render(<Home />);
     await screen.findByText(/Writing the note/);
     press('Sign out');
-    await screen.findByRole('button', { name: 'Sign up' });
+    await screen.findByRole('button', { name: 'Agree and sign up to start saving' });
     await signInAs('grace@example.com');
 
     await act(async () => answer());
@@ -662,12 +711,40 @@ describe('where it is saved from', () => {
     selectWords();
     rightClick();
     render(<Home />);
-    await screen.findByRole('button', { name: 'Sign up' });
-    expect(api.selections).toEqual([]);
+    expect(await screen.findByRole('heading', { name: 'Sign up or sign in to save this' })).toBeVisible();
+    expect(screen.getByText(/^Keep this panel open while you sign in/)).toBeVisible();
+    expect(screen.getByText('the next best alternative')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Agree and sign up to start saving' })).toBeVisible();
+    expect(api.requests).toEqual([]);
 
-    await act(() => chrome.storage.local.set({ session: api.signIn('ada@example.com') }));
+    await act(() => chrome.storage.local.set({ agreed: true, session: api.signIn('ada@example.com') }));
 
     await screen.findByRole('article', { name: 'Saved note' });
+    expect(api.notes()).toHaveLength(1);
+  });
+
+  it('can be dismissed by someone signed out, and isn’t saved once they sign in', async () => {
+    browser.stored.delete('session');
+    selectWords();
+    rightClick();
+    render(<Home />);
+    await screen.findByText('the next best alternative');
+
+    press('Dismiss');
+
+    expect(await screen.findByRole('heading', { name: 'Sign up to remember what you save' })).toBeVisible();
+    await act(() => chrome.storage.local.set({ agreed: true, session: api.signIn('ada@example.com') }));
+    await screen.findByText('ada@example.com');
+    expect(api.requests).toEqual([]);
+  });
+
+  it('says to someone signed out too why a selection can’t be saved', async () => {
+    browser.stored.delete('session');
+    browser.press('save-selection');
+    render(<Home />);
+
+    expect(await screen.findByText(/found no selected text/)).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Sign up to remember what you save' })).toBeVisible();
   });
 
   it('is forgotten on signing out, so it isn’t saved to the next person’s account', async () => {
@@ -679,8 +756,8 @@ describe('where it is saved from', () => {
     api.offline = false;
 
     press('Sign out');
-    await screen.findByRole('button', { name: 'Sign up' });
-    await act(() => chrome.storage.local.set({ session: api.signIn('grace@example.com') }));
+    await screen.findByRole('button', { name: 'Agree and sign up to start saving' });
+    await act(() => chrome.storage.local.set({ agreed: true, session: api.signIn('grace@example.com') }));
 
     await screen.findByText('grace@example.com');
     expect(screen.queryByText('the next best alternative')).toBeNull();

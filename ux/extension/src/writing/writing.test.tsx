@@ -21,6 +21,7 @@ beforeEach(async () => {
   api.decks = [{ id: 'econ', title: 'Economics' }];
   api.rewrites = (kind) => (kind === 'pick' ? { flashcard } : {});
   browser.stored.set('session', api.signIn('ada@example.com'));
+  browser.stored.set('agreed', true);
   vi.resetModules();
   await import('../background');
   browser.install();
@@ -269,7 +270,7 @@ describe('saving a note', () => {
 
     answer({ flashcard });
     expect(await screen.findByRole('button', { name: /^Flashcard drafted for revision/ })).toBeVisible();
-    expect(api.notes()).toEqual([expect.objectContaining({ flashcard, draftedCard: { flashcard }, topicId: 'econ' })]);
+    expect(api.notes()).toEqual([expect.objectContaining({ flashcard, draftedCard: { flashcard }, topicId: 'econ', captureMethod: 'written' })]);
   });
 
   it('saves a note typed with nothing selected, titled by how it starts', async () => {
@@ -530,8 +531,8 @@ describe('recently saved', () => {
     await screen.findByRole('button', { name: /^Flashcard drafted for revision/ });
 
     press('Sign out');
-    await screen.findByRole('button', { name: 'Sign up' });
-    await act(() => chrome.storage.local.set({ session: api.signIn('ada@example.com') }));
+    await screen.findByRole('button', { name: 'Agree and sign up to start saving' });
+    await act(() => chrome.storage.local.set({ agreed: true, session: api.signIn('ada@example.com') }));
 
     await write();
     expect(screen.queryByText(/The spacing effect/)).toBeNull();
@@ -543,7 +544,7 @@ describe('recently saved', () => {
     await saveNotes('First note');
     await waitFor(() => recent());
 
-    await act(() => chrome.storage.local.set({ session: api.signIn('grace@example.com') }));
+    await act(() => chrome.storage.local.set({ agreed: true, session: api.signIn('grace@example.com') }));
 
     await screen.findByText('grace@example.com');
     expect(screen.queryByRole('region', { name: 'Recently saved' })).toBeNull();

@@ -60,7 +60,7 @@ export function WriteNote({ account, onSaved }: { account: string; onSaved: (not
     const card = kind ? { [kind]: cards[kind] } : {};
     const note: Omit<Draft, 'id'> = {
       createdAt: Date.now(),
-      written: true,
+      captureMethod: 'written',
       ...(page ? { page } : {}),
       title: titleOf(words, page?.selection, card),
       explanation: words.trim(),

@@ -31,7 +31,7 @@ async function openPanel(browser: Chrome) {
 
 async function pressSignUp({ context }: Chrome, panel: Page) {
   const opened = context.waitForEvent('page');
-  await panel.getByRole('button', { name: 'Sign up', exact: true }).click();
+  await panel.getByRole('button', { name: 'Agree and sign up to start saving' }).click();
   const tab = await opened;
   await tab.waitForURL(`${webAppUrl}/auth?**`);
   return tab;
@@ -82,7 +82,7 @@ test('someone signed in to the web app is signed in by pressing Sign up alone, a
 
   await isSignedIn(panel, 'ada@example.com');
   await panel.getByRole('button', { name: 'Sign out' }).click();
-  await expect(panel.getByRole('button', { name: 'Sign up', exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Agree and sign up to start saving' })).toBeVisible();
   expect(servers.fromExtension).toEqual(['POST /api/authenticate/exchange-token']);
 
   await pressSignUp(browser, panel);

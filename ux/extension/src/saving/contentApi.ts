@@ -36,7 +36,8 @@ export class Refused extends Error {
   }
 }
 
-async function ask<Reply>(account: string, path: string, body?: object, signal?: AbortSignal): Promise<Reply> {
+/** Asks the content API as `account`, and throws SignedOut where someone else is signed in by then. */
+export async function ask<Reply>(account: string, path: string, body?: object, signal?: AbortSignal): Promise<Reply> {
   const response = await sendAs(account)(
     path,
     body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : { method: 'GET', signal },
@@ -59,10 +60,13 @@ export type SelectionNote = {
 };
 
 /** The note a reply holds, under the id and the time the person saved the selection with. */
-export function draftOf({ id, createdAt, page }: { id: string; createdAt: number; page: PageSelection }, reply: SelectionNote): Draft {
+export function draftOf(
+  { id, createdAt, page, captureMethod }: Pick<Draft, 'id' | 'createdAt' | 'captureMethod'> & { page: PageSelection },
+  reply: SelectionNote,
+): Draft {
   const { title, explanation, content, deck } = reply;
   const card = cardInReply(reply as { flashcard?: unknown; cloze?: unknown });
-  return { id, createdAt, page, title, explanation, content, deck, ...(card ? draftFields({}, card) : {}) };
+  return { id, createdAt, page, captureMethod, title, explanation, content, deck, ...(card ? draftFields({}, card) : {}) };
 }
 
 /** Has the AI write a note from a selection. It saves nothing. */
@@ -76,7 +80,7 @@ export async function findKeyIdeas(account: string, { text, pageTitle, url }: { 
   const { ideas, deck, tooLittleText } = await ask<IdeasReply>(account, '/ai/key-ideas', { text, pageTitle, url }, signal);
   const page = { selection: '', before: '', after: '', pageTitle, ...(url ? { url } : {}) };
   const notes = ideas.map(({ line, ...idea }) =>
-    draftOf({ id: crypto.randomUUID(), createdAt: Date.now(), page }, { ...idea, explanation: line, deck }),
+    draftOf({ id: crypto.randomUUID(), createdAt: Date.now(), page, captureMethod: 'keyIdeas' }, { ...idea, explanation: line, deck }),
   );
   return { ideas: notes, tooLittleText };
 }
@@ -87,7 +91,7 @@ export const listDecks = async (account: string) => (await ask<{ decks: Deck[] }
 export const redraft = (account: string, { id, title, content }: Draft, kind: CardKind, signal: AbortSignal): Promise<Card | null> =>
   draftCard<AbortSignal>(sendAs(account), { noteId: id, title, content }, kind, signal);
 
-function documentOf({ id, createdAt, title, content, deck, draftedCard, ...cards }: Draft): ContentDocument {
+function documentOf({ id, createdAt, title, content, deck, captureMethod, draftedCard, ...cards }: Draft): ContentDocument {
   const [flashcard, cloze] = [flashcardOf(cards), clozeOf(cards)];
   return {
     id,
@@ -102,16 +106,17 @@ function documentOf({ id, createdAt, title, content, deck, draftedCard, ...cards
     ...(flashcard && storedCard({}, 'flashcard', flashcard)),
     ...(cloze && storedCard({}, 'cloze', cloze)),
     draftedCard,
+    captureMethod,
     createdAt,
     updatedAt: Date.now(),
     _deleted: false,
   };
 }
 
-type PushRow = { newDocumentState: ContentDocument; assumedMasterState?: ContentDocument };
+export type PushRow = { newDocumentState: ContentDocument; assumedMasterState?: ContentDocument };
 
 /** Resolves to the server's copy of each document that it holds another version of, and so didn't write. */
-const push = (account: string, rows: PushRow[]) => ask<ContentDocument[]>(account, '/sync/push', rows);
+export const push = (account: string, rows: PushRow[]) => ask<ContentDocument[]>(account, '/sync/push', rows);
 
 /** Saves new notes, first due the day after. One already saved, whose answer was lost, stays as it is. */
 export async function saveNotes(account: string, drafts: Draft[]): Promise<void> {
@@ -182,6 +187,7 @@ export async function changeNote(
 ): Promise<Partial<Draft>> {
   const { id } = draft;
   const changesCards = Object.keys(cards).length > 0;
+  const isRewrite = isEdit && cards.draftedCard !== undefined;
   const filing = deck === undefined ? {} : { topicId: deck?.id ?? null };
   // A push that names no earlier copy writes nothing over a saved note, and is answered with it.
   let [stored] = await push(account, [{ newDocumentState: documentOf(draft) }]);
@@ -191,7 +197,8 @@ export async function changeNote(
     const isAsShown = cardsOf(stored) === cardsOf(draft);
     const isOurs = unanswered.get(id)?.includes(cardsOf(stored));
     if (changesCards && !isAsShown && !isOurs) throw new ChangedElsewhere(cardFields(stored));
-    const fields = { ...(changesCards && !isAsShown ? cardFields(draft) : {}), ...cards, ...filing };
+    const count = isRewrite ? { exerciseRewrites: (stored.exerciseRewrites ?? 0) + 1 } : {};
+    const fields = { ...(changesCards && !isAsShown ? cardFields(draft) : {}), ...cards, ...count, ...filing };
     const updatedAt = isEdit ? Math.max(Date.now(), stored.updatedAt + 1) : stored.updatedAt + 1;
     const changed: ContentDocument = { ...stored, ...fields, lastEdit: lastEditAfter(stored, fields, updatedAt), updatedAt };
     const [conflict] = await push(account, [{ newDocumentState: changed, assumedMasterState: stored }]).catch((error: unknown) => {

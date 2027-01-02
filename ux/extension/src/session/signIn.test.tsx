@@ -31,7 +31,7 @@ async function startWorker() {
 
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
-const signUp = () => screen.findByRole('button', { name: 'Sign up' });
+const signUp = () => screen.findByRole('button', { name: 'Agree and sign up to start saving' });
 const revise = () => screen.findByRole('link', { name: 'Revise' });
 
 // Presses Sign up, and gives the page it opened.
@@ -52,7 +52,7 @@ async function signIn(email = 'ada@example.com') {
 }
 
 describe('signing in', () => {
-  it.each(['Sign up', 'I already have an account: sign in'])('opens the web app’s sign-in page from "%s"', async (name) => {
+  it.each(['Agree and sign up to start saving', 'I have an account: agree and sign in'])('opens the web app’s sign-in page from "%s"', async (name) => {
     render(<Home />);
 
     fireEvent.click(await screen.findByRole('button', { name }));
@@ -70,7 +70,7 @@ describe('signing in', () => {
     await signIn('ada@example.com');
 
     expect(screen.getByText('ada@example.com')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sign up' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Agree and sign up to start saving' })).not.toBeInTheDocument();
     expect(await idToken()).toMatch(/^token-/);
   });
 
