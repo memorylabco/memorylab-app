@@ -19,7 +19,8 @@
     "test:api": "vitest run --config vitest.api.config.ts",
     "db:generate": "node scripts/generate-migration.mjs",
     "db:bundle": "node scripts/bundle-migrations.mjs",
-    "db:check": "node scripts/bundle-migrations.mjs --check"
+    "db:check": "node scripts/bundle-migrations.mjs --check",
+    "store-reviewer": "tsx store-reviewer/fill.ts"
   },
   "dependencies": {
     "@memorylab/core": "*",
@@ -30,6 +31,7 @@
     "@types/node": "^25.0.1",
     "better-sqlite3": "^13.2.0",
     "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "vitest": "^1.6.1"
   },

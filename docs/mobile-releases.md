@@ -67,7 +67,7 @@ The first release is part of the switch to web app v2, so it follows that plan, 
   gh workflow run phone-app.yml --ref main
   ```
 
-- The `production` settings are right: the content API's address is `https://sync.memorylab.co/api`, and the sign-in values and `EXPO_PUBLIC_EMAIL_LINK_URL` are set.
+- The `production` settings are right: the content API's address is `https://sync.memorylab.co/api`, and the sign-in values, `EXPO_PUBLIC_EMAIL_LINK_URL` and `EXPO_PUBLIC_STORE_REVIEWERS` are set.
 
   ```
   npx eas-cli@latest env:list production
@@ -121,7 +121,7 @@ Try the build you will submit. If a fault is found, fix it on `main` and start a
 
 1. Add a version with the new number, and write **What's New in this Version**. The first release has its version page already, and no What's New.
 2. Choose the build.
-3. Check that the review account opens and has notes due. Update the notes for the reviewer with anything new.
+3. [Bring the review account up to date](store-review-accounts.md#fill-an-account-or-bring-it-up-to-date), and check that it opens and has notes due. Update the notes for the reviewer with anything new.
 4. Under App Store Version Release, choose **Manually release this version**.
 5. For an update, choose phased release, which sends it to phones with automatic updates over 7 days. Anyone can still download it by hand from the first day.
 6. Add for Review, then Submit for Review.

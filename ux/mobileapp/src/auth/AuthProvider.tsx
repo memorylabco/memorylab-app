@@ -13,6 +13,7 @@ type Auth = {
   readSessionAgain(): void;
   signInWithGoogle(): Promise<void>;
   signInWithApple(): Promise<void>;
+  signInWithPassword(email: string, password: string): Promise<void>;
   sendEmailLink(email: string): Promise<void>;
   completeEmailLink(oobCode: string, email?: string): Promise<'signedIn' | 'needsEmail'>;
   authorizedFetch(path: string, init?: RequestInit): Promise<Response>;
@@ -124,6 +125,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await start(
             await api.signInWithIdp('apple.com', credential.identityToken, credential.nonce, credential.authorizationCode),
           );
+      },
+      async signInWithPassword(email, password) {
+        await start(await api.signInWithPassword(email, password));
       },
       async sendEmailLink(email) {
         await api.sendEmailLink(email);

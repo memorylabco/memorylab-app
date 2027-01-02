@@ -84,6 +84,23 @@ export function EmailField(props: TextInputProps) {
   );
 }
 
+export function PasswordField(props: TextInputProps) {
+  return (
+    <TextField
+      accessibilityLabel="Password"
+      autoCapitalize="none"
+      autoComplete="current-password"
+      autoCorrect={false}
+      placeholder="Password"
+      placeholderTextColor={colors.faint}
+      secureTextEntry
+      textContentType="password"
+      style={styles.input}
+      {...props}
+    />
+  );
+}
+
 export function ErrorMessage({ children }: { children: ReactNode }) {
   return (
     <Text accessibilityRole="alert" style={styles.error}>

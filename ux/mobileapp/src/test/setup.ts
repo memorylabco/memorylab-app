@@ -1,10 +1,11 @@
-import { env, fakeFetch, network, resetFakes } from './fakes';
+import { env, fakeFetch, network, resetFakes, reviewer, sha256 } from './fakes';
 
 process.env.EXPO_PUBLIC_CONTENT_API_URL = env.contentApiUrl;
 process.env.EXPO_PUBLIC_FIREBASE_API_KEY = env.firebaseApiKey;
 process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = env.googleWebClientId;
 process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = env.googleIosClientId;
 process.env.EXPO_PUBLIC_EMAIL_LINK_URL = env.emailLinkUrl;
+process.env.EXPO_PUBLIC_STORE_REVIEWERS = [sha256('spare-reviewer@example.com'), sha256(reviewer.email)].join(',');
 
 // Libraries see what React Native gives them: no sign of Node, and a navigator without a userAgent.
 delete (process as { versions?: object }).versions;

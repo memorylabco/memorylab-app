@@ -16,9 +16,12 @@ export const env = {
   emailLinkUrl: 'https://links.test/sign-in',
 };
 
+// The account a store's reviewer signs in to, whose address the build knows only by its hash.
+export const reviewer = { email: 'reviewer@example.com', password: 'correct horse battery' };
+
 export const user = { id: 'uid-1', email: 'ada@example.com', name: 'Ada', picture: '', aiCredit: 10 };
 
-const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+export const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 // --- expo-secure-store -------------------------------------------------------
 
@@ -122,6 +125,9 @@ export const fakeClipboard = {
 
 // --- expo-crypto -------------------------------------------------------------
 
+// A test can hold every digest until it resolves this promise.
+export const digests = { held: undefined as Promise<void> | undefined };
+
 export const fakeCrypto = {
   CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
   CryptoEncoding: { HEX: 'hex' },
@@ -129,6 +135,7 @@ export const fakeCrypto = {
   randomUUID,
   digestStringAsync: async (algorithm: string, data: string) => {
     if (algorithm !== 'SHA-256') throw new Error(`unexpected digest ${algorithm}`);
+    await digests.held;
     return sha256(data);
   },
 };
@@ -646,6 +653,8 @@ export const network = {
   validRefreshToken: 'firebase-refresh-1',
   contentApiDown: false,
   pendingEmailLinks: new Map<string, string>(),
+  // Firebase refuses even the right password after too many wrong ones.
+  passwordsLocked: false,
   accountDeleteFails: false,
   // Rejects every ID token, even a fresh one.
   accountDeleteRejects: false,
@@ -886,6 +895,15 @@ function firebase(req: Request): Reply | undefined {
       network.pendingEmailLinks.delete(req.body.oobCode);
       return { status: 200, body: issue(1) };
     }
+    case 'POST /v1/accounts:signInWithPassword': {
+      if (network.passwordsLocked) return { status: 400, body: { error: { message: 'TOO_MANY_ATTEMPTS_TRY_LATER : Access to this account has been temporarily disabled.' } } };
+      // Firebase reads an address in any case.
+      if (req.body?.email?.toLowerCase() !== reviewer.email || req.body?.password !== reviewer.password)
+        return { status: 400, body: { error: { message: 'INVALID_LOGIN_CREDENTIALS' } } };
+      // Without returnSecureToken, Firebase answers with no refresh token.
+      const { idToken, refreshToken, expiresIn } = issue(1);
+      return { status: 200, body: req.body.returnSecureToken ? { idToken, refreshToken, expiresIn } : { idToken } };
+    }
   }
   return undefined;
 }
@@ -953,6 +971,8 @@ export function resetFakes() {
   network.validRefreshToken = 'firebase-refresh-1';
   network.contentApiDown = false;
   network.pendingEmailLinks.clear();
+  network.passwordsLocked = false;
+  digests.held = undefined;
   network.accountDeleteFails = false;
   network.accountDeleteRejects = false;
   network.held = undefined;

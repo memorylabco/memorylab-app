@@ -16,3 +16,21 @@ export function signInFailure(error: unknown): SignInFailure {
   console.warn(`Sign-in failed${code === undefined || error instanceof HttpError ? '' : ` (${code})`}: ${String(message ?? error)}`);
   return error instanceof ConnectionError || code === googleNetworkError ? 'connection' : 'refused';
 }
+
+export type PasswordFailure = SignInFailure | 'wrongPassword' | 'tooManyTries';
+
+export const passwordFailureMessages: Record<PasswordFailure, string> = {
+  ...failureMessages,
+  wrongPassword: "That password doesn't match this account. Check it and try again.",
+  tooManyTries: 'Too many tries. Wait a few minutes, then try again.',
+};
+
+const wrongPasswordCodes = ['INVALID_LOGIN_CREDENTIALS', 'INVALID_PASSWORD', 'EMAIL_NOT_FOUND'];
+
+export function passwordFailure(error: unknown): PasswordFailure {
+  const failed = signInFailure(error);
+  const code = error instanceof HttpError ? (error.code ?? '') : '';
+  if (wrongPasswordCodes.includes(code)) return 'wrongPassword';
+  // Firebase puts an explanation after this code.
+  return code.startsWith('TOO_MANY_ATTEMPTS_TRY_LATER') ? 'tooManyTries' : failed;
+}
