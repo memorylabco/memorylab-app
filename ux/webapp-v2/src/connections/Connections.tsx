@@ -2,6 +2,7 @@ import { connectionGraph, groupByDeck, type GraphNode, type Scope } from '@memor
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import { useAi } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
 import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
@@ -43,6 +44,7 @@ export function Connections() {
   const visit = useVisit();
   const { deckGroups, read } = useFrameData();
   const { data, error } = useQuery('graphContent', userId);
+  const ai = useAi();
   const [scope, setScope] = useVisitState('connections-scope', everything);
   const [search, setSearch] = useVisitState('connections-search', '');
   const [orphans, setOrphans] = useVisitState('connections-orphans', true);
@@ -61,7 +63,11 @@ export function Connections() {
   const typed = search.trim();
   let empty = 'No connections to display';
   if (typed) empty = `Nothing matches “${typed}”`;
-  if (data?.notes.length === 0) empty = 'Your notes and their connections show here. Write a note, and AI links it to related ones.';
+  if (data?.notes.length === 0) 
+    empty =
+      ai === 'off'
+        ? 'Your notes and the links between them show here.'
+        : 'Your notes and their connections show here. Write a note, and AI links it to related ones.';
   const open = (node: GraphNode) => (node.unwritten ? setWriting(node) : navigate(`/notes/${node.id}`));
 
   return (

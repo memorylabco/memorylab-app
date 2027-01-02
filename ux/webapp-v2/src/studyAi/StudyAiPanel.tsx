@@ -310,7 +310,7 @@ function Explaining({ ai, online }: { ai: StudyAi; online: boolean }) {
   );
 }
 
-function ThreadList({ threads, onOpen }: { threads: ThreadOutline[]; onOpen: (id: string) => void }) {
+function ThreadList({ threads, hint, onOpen }: { threads: ThreadOutline[]; hint: string; onOpen: (id: string) => void }) {
   if (!threads.length) return null;
   return (
     <section className="study-ai-offline-section study-ai-earlier">
@@ -321,7 +321,7 @@ function ThreadList({ threads, onOpen }: { threads: ThreadOutline[]; onOpen: (id
           <span className="study-ai-thread-day">{day(thread.updatedAt)}</span>
         </button>
       ))}
-      <span className="study-ai-hint">You can read past threads offline.</span>
+      <span className="study-ai-hint">{hint}</span>
     </section>
   );
 }
@@ -363,7 +363,7 @@ function Offline({ threads, onOpen }: { threads: ThreadOutline[]; onOpen: (id: s
           suggestions later; ask for them here once you’re online.
         </p>
       </section>
-      <ThreadList threads={threads} onOpen={onOpen} />
+      <ThreadList threads={threads} hint="You can read past threads offline." onOpen={onOpen} />
     </div>
   );
 }
@@ -501,9 +501,12 @@ export function StudyAiPanel({ place, online, thread, question, selection, box, 
       <div ref={body} className="study-ai-body" onScroll={onScroll}>
         {showOffline ? (
           aiOff ? (
-            <Off />
+            <div className="study-ai-offline">
+              <Off />
+              <ThreadList threads={threads} hint="You can still read past threads." onOpen={(id) => void ai.openThread(id)} />
+            </div>
           ) : (
-          <Offline threads={threads} onOpen={(id) => void ai.openThread(id)} />
+            <Offline threads={threads} onOpen={(id) => void ai.openThread(id)} />
           )
         ) : (
           <>

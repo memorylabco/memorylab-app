@@ -42,10 +42,8 @@ export function ExtractPanel({
   return (
     <aside className="note-details" aria-label="Notes from this page">
       {off && (
-        <div className="note-offline">
-          <span className="note-offline-text">
-            <strong>AI is off, so it can’t extract notes.</strong>
-          </span>
+        <div className="note-ai-off">
+          <span>AI is off, so it can’t extract notes.</span>
           <TurnOnAi />
         </div>
       )}

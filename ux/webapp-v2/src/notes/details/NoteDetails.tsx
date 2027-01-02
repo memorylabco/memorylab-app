@@ -69,10 +69,8 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
   return (
     <aside className="note-details" aria-label="Note details">
       {ai === 'off' && (
-        <div className="note-offline">
-          <span className="note-offline-text">
-            <strong>AI is off, so it suggests nothing for your notes.</strong>
-          </span>
+        <div className="note-ai-off">
+          <span>AI is off, so it suggests nothing for your notes.</span>
           <TurnOnAi />
         </div>
       )}
