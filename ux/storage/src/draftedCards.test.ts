@@ -184,6 +184,16 @@ describe('rewriting a draft', () => {
     expect(untouchedDraft(note()!)).toBe('cloze');
   });
 
+  test('works on an archived note too, as the person asked for it there', () => {
+    write();
+    keep({ flashcard });
+    archiveNote(db, alice, 'n1');
+
+    expect(rewriteDraft(db, alice, 'n1', { cloze })).toBe(true);
+
+    expect(untouchedDraft(note()!)).toBe('cloze');
+  });
+
   test('leaves a card the person has edited, or added beside the draft', () => {
     write();
     keep({ flashcard });
