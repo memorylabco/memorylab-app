@@ -95,8 +95,8 @@ describe('following the selection', () => {
   });
 
   it.each([
-    ['another page comes in the tab', () => browser.leavePage(), /^Select text on www\.example\.com/],
-    ['the tab closes', () => browser.leavePage({ closed: true }), /^Press the Memory Lab icon/],
+    ['another page comes in the tab', () => browser.endPage(), /^Select text on www\.example\.com/],
+    ['the tab closes', () => browser.endPage({ closed: true }), /^Press the Memory Lab icon/],
   ])('lets go of a quote nothing was written about when %s', async (_, leave, message) => {
     await openOnPage();
     await select('the next best alternative');
@@ -120,7 +120,7 @@ describe('following the selection', () => {
     await act(async () => {
       getSelection()!.removeAllRanges();
       browser.tab.url = 'https://www.example.com/next';
-      browser.leavePage();
+      browser.endPage();
     });
     await screen.findByText(/Following what you select on/);
     press('Save');

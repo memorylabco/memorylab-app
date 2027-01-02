@@ -50,12 +50,19 @@ const isSignedIn = (panel: Page, email: string) => expect(panel.getByText(email)
 test('signing up through Google signs the extension in, and survives restarting Chrome', async ({ openChrome, servers }) => {
   const browser = await openChrome();
   const panel = await openPanel(browser);
+  // Chrome would otherwise show the last tab once the sign-in's closes.
+  const last = browser.context.waitForEvent('page');
+  await browser.worker.evaluate(() => chrome.tabs.create({ url: 'about:blank', active: false }));
+  await last;
 
   const tab = await pressSignUp(browser, panel);
   await tab.getByRole('button', { name: 'Continue with Google' }).click();
 
   await expect(tab.getByRole('heading', { name: /signed in to the extension/ })).toBeVisible();
   await isSignedIn(panel, 'ada@example.com');
+  await expect.poll(() => tab.isClosed()).toBe(true);
+  const isShown = () => panel.evaluate(async () => (await chrome.tabs.getCurrent())?.active);
+  await expect.poll(isShown).toBe(true);
   await browser.context.close();
 
   const reopened = await openChrome();
@@ -80,6 +87,19 @@ test('someone signed in to the web app is signed in by pressing Sign up alone, a
 
   await pressSignUp(browser, panel);
   await isSignedIn(panel, 'ada@example.com');
+});
+
+test('the web app opened from the sign-in tab stays open', async ({ openChrome }) => {
+  const browser = await openChrome();
+  const tab = await pressSignUp(browser, await openPanel(browser));
+  await tab.getByRole('button', { name: 'Continue with Google' }).click();
+
+  await tab.getByRole('link', { name: 'Open Memory Lab on the web' }).click();
+  await tab.waitForURL((url) => url.pathname !== '/auth');
+  // Longer than the extension waits before it closes the tab.
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+
+  expect(tab.isClosed()).toBe(false);
 });
 
 test('only the sign-in page can reach the extension', async ({ openChrome }) => {

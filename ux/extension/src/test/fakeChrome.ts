@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
 type Listener<Args extends unknown[]> = (...args: Args) => unknown;
-type Sender = { id?: string; url?: string; origin?: string };
+type Sender = { id?: string; url?: string; origin?: string; tab?: { id: number } };
 type Tab = { id: number; windowId: number; title: string; url: string };
 type MenuItem = { id: string; title: string; contexts: string[] };
 type Port = { name: string; postMessage: (message: unknown) => void; disconnect: () => void; onMessage: unknown; onDisconnect: ReturnType<typeof event<[]>> };
@@ -66,6 +66,7 @@ export function installChrome() {
   const storageChanged = event<[Changes, string]>();
   const messaged = event<[unknown, Sender, (reply: unknown) => void]>();
   const openedTabs: string[] = [];
+  const closedTabs: number[] = [];
 
   const area = (name: string, items: Map<string, unknown>) => {
     const change = (key: string, newValue: unknown) => {
@@ -76,8 +77,8 @@ export function installChrome() {
     };
     return {
       setAccessLevel: async () => {},
-      get: async (keys: string[]) =>
-        Object.fromEntries(keys.filter((key) => items.has(key)).map((key) => [key, structuredClone(items.get(key))])),
+      get: async (keys: string | string[]) =>
+        Object.fromEntries([keys].flat().filter((key) => items.has(key)).map((key) => [key, structuredClone(items.get(key))])),
       set: async (values: Record<string, unknown>) => Object.entries(values).forEach(([key, value]) => change(key, value)),
       remove: async (keys: string[]) => keys.filter((key) => items.has(key)).forEach((key) => change(key, undefined)),
     };
@@ -119,7 +120,8 @@ export function installChrome() {
       onActivated: activated,
       onUpdated: updated,
       get: async (id: number) => tabWith(id),
-      query: async ({ windowId }: { active: true; windowId: number }) => (windowId === tab.windowId ? [tabWith(fake.activeTab)] : []),
+      query: async ({ windowId = tab.windowId }: { active: true; windowId?: number; currentWindow?: true }) =>
+        windowId === tab.windowId ? [tabWith(fake.activeTab)] : [],
       // Every tab shows the test's own document.
       connect: (_: number, { name }: { name: string }) => {
         const [panel, page] = portsNamed(name) as [Port, Port];
@@ -129,8 +131,9 @@ export function installChrome() {
       },
       create: async ({ url }: { url: string }) => {
         openedTabs.push(url);
-        return {};
+        return { id: 100 + openedTabs.length };
       },
+      remove: async (id: number) => void closedTabs.push(id),
     },
     windows: { getCurrent: async () => ({ id: fake.window }) },
     permissions: {
@@ -156,6 +159,7 @@ export function installChrome() {
 
   const fake = {
     openedTabs,
+    closedTabs,
     openedPanels,
     stored,
     tab,
@@ -172,8 +176,10 @@ export function installChrome() {
       fake.activeTab = id;
       activated.listeners.forEach((listener) => listener({ tabId: id, windowId: tab.windowId }));
     },
+    // Chrome tells an extension that a tab loads another page, though not which.
+    leavePage: (id: number) => updated.listeners.forEach((listener) => listener(id, { status: 'loading' })),
     // The page goes, with what ran in it. Another comes in its place, unless the tab closed.
-    leavePage({ closed = false } = {}) {
+    endPage({ closed = false } = {}) {
       for (const page of connectedPages) {
         page.disconnect();
         page.onDisconnect.listeners.forEach((listener) => listener());
