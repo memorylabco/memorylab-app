@@ -58,7 +58,6 @@ import { NoteToolbar } from './NoteToolbar';
 import { DictationBar, LinkPaths, PillButton } from './parts';
 import { useAiGate, useAskOnPause, type Left } from './useAskOnPause';
 import { TitleField } from './TitleField';
-import { useConnectivity } from './useConnectivity';
 import { useCardDictation } from './useDictation';
 import { useCaretInView } from './useCaretInView';
 import { useLinkSuggestions } from './useLinkSuggestions';
@@ -176,7 +175,9 @@ export function NoteForm({
   const [saved, setSaved] = useState(opened.saved);
   const given = useRef<NoteDraft | null>(null);
   const gate = useAiGate(suggestions, left?.wasOffline);
-  const connectivity = useConnectivity();
+  // A note made with only a title is given a card once its text is first saved.
+  const begun = discards === 'changes' && noteId !== undefined && !isNew && opened.saved.content.trim() === '';
+  const drafting = useAiGate(suggestions || begun, left?.wasOffline);
   const links = useLinkSuggestions(suggestions && gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
   const unlinked = (gate.off ? [] : links).filter((note) => !linked.some((link) => link.id === note.id));
@@ -234,7 +235,7 @@ export function NoteForm({
     card: cardWritten ? cardWriting : null,
     deckChosen,
     settled,
-    wasOffline: gate.wasOffline,
+    wasOffline: drafting.wasOffline,
     clashes: opened.clashes,
     cardClashes,
   };
@@ -381,8 +382,7 @@ export function NoteForm({
         await onSave(noteFields(ready));
         // Nobody is there to tell when it fails, and the note stays as saved.
         if (toFile && noteId) void fileSaved(noteId, toFile).catch(() => {});
-        const begun = editsNote && saved.content.trim() === '' && connectivity === 'online';
-        if (noteId && (begun || (suggestions && gate.allowed))) {
+        if (noteId && drafting.allowed) {
           void draftForNote(auth.authorizedFetch, write, userId, noteId, { title: ready.title, content: ready.content.trim() });
         }
         return;
