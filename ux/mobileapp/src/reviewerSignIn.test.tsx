@@ -1,5 +1,5 @@
 import { markReminderOffered } from './reminders/reminderOffered';
-import { network, reviewer, secureStoreHolds } from './test/fakes';
+import { digests, network, reviewer, secureStoreHolds } from './test/fakes';
 import { fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { onboardedServer } from './test/signedIn';
 
@@ -37,15 +37,19 @@ test.each([reviewer.email, ' Reviewer@Example.com '])(
   },
 );
 
-test("the keyboard's send key, pressed as soon as a reviewer's address is typed, sends no link", async () => {
-  await renderRouter('./src/app', { initialUrl: '/email-sign-in' });
-  const field = await screen.findByLabelText('Email address');
+test("the keyboard's send key, pressed before the app knows a reviewer's address, sends no link", async () => {
+  let release!: () => void;
+  digests.held = new Promise((resolve) => (release = resolve));
+  await typeAddress(reviewer.email);
 
-  await fireEvent.changeText(field, reviewer.email);
-  await fireEvent(field, 'submitEditing');
+  // fireEvent waits for the handler, which waits for the digest.
+  const submitted = fireEvent(screen.getByLabelText('Email address'), 'submitEditing');
+  expect(screen.queryByLabelText('Password')).toBeNull();
+  release();
+  await submitted;
 
-  expect(await screen.findByLabelText('Password')).toBeVisible();
   expect(network.pendingEmailLinks.size).toBe(0);
+  expect(await screen.findByLabelText('Password')).toBeVisible();
 });
 
 test('any other address is sent a link and never asked for a password', async () => {

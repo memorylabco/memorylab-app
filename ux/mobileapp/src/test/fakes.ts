@@ -125,6 +125,9 @@ export const fakeClipboard = {
 
 // --- expo-crypto -------------------------------------------------------------
 
+// A test can hold every digest until it resolves this promise.
+export const digests = { held: undefined as Promise<void> | undefined };
+
 export const fakeCrypto = {
   CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
   CryptoEncoding: { HEX: 'hex' },
@@ -132,6 +135,7 @@ export const fakeCrypto = {
   randomUUID,
   digestStringAsync: async (algorithm: string, data: string) => {
     if (algorithm !== 'SHA-256') throw new Error(`unexpected digest ${algorithm}`);
+    await digests.held;
     return sha256(data);
   },
 };
@@ -968,6 +972,7 @@ export function resetFakes() {
   network.contentApiDown = false;
   network.pendingEmailLinks.clear();
   network.passwordsLocked = false;
+  digests.held = undefined;
   network.accountDeleteFails = false;
   network.accountDeleteRejects = false;
   network.held = undefined;
