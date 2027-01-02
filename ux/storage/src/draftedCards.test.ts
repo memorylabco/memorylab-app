@@ -1,4 +1,4 @@
-import { untouchedDraft, type Card } from '@memorylab/core';
+import { editedAtOf, untouchedDraft, type Card } from '@memorylab/core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { archiveNote, createNote, deleteDocument, editNote, getDocument, updateDocument } from './content';
@@ -146,6 +146,40 @@ describe('a draft', () => {
 
     expect(note(other)?.flashcard).toEqual(flashcard);
     expect(untouchedDraft(note(other)!)).toBe('flashcard');
+  });
+
+  test.each(['/sync/push', '/sync/pull'])('stays when it comes while this device is sending the note, in its %s', async (during) => {
+    write();
+    const request = serverRequest(() => server);
+    await syncContent(db, alice, async (path, init) => {
+      const reply = await request(path, init);
+      if (path === during) keep({ flashcard });
+      return reply;
+    });
+    await sync(db);
+    const other = device();
+    await sync(other);
+
+    expect(note()?.flashcard).toEqual(flashcard);
+    expect(untouchedDraft(note(other)!)).toBe('flashcard');
+  });
+
+  test('leaves when the person last edited the note as it was', () => {
+    write();
+    const edited = editedAtOf(note()!);
+    vi.advanceTimersByTime(60_000);
+
+    keep({ flashcard });
+
+    expect(editedAtOf(note()!)).toBe(edited);
+  });
+
+  test('is dropped when a word of a short note changed since it was asked for', () => {
+    write({ title: 'chat', content: 'ca' });
+
+    expect(keep({ flashcard }, { title: 'chat', content: 'ca' })).toBe(true);
+    updateDocument(db, alice, 'n1', { content: 'cat' });
+    expect(keep({ cloze }, { title: 'chat', content: 'ca' })).toBe(false);
   });
 
   test.each([

@@ -2,7 +2,6 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { toWrite } from '../notes/newNote';
 import { revisionApp } from '../revision/test/revisionApp';
 import { putCaretAtEnd } from '../test/caret';
 import { fakeAi, type Model } from './test/fakeCaptureSuggest';
@@ -467,20 +466,81 @@ describe('a note opened later', () => {
     expect(ai.drafts).toEqual([]);
   }, 15_000);
 
-  it('is given a draft once you write the text of one begun from its title', async () => {
+  it('is given a draft once you write the text of a note you made by linking to it', async () => {
     const user = setup();
-    const { app, ai } = seed();
-    app.note({ id: 'n1', title: capital.title, content: '' });
-    const { router } = app.open('/');
-    await screen.findByRole('region', { name: 'Your notes' });
-    await act(() => router.navigate('/notes/n1', { state: toWrite }));
+    const { app, ai, newNote } = seed();
+    app.note({ title: 'Parliament' });
+    const { router } = newNote();
+    // user-event reads [[ as one [.
+    await typeInNote(user, '[[[[Capital of Australia');
+    await user.click(await screen.findByRole('option', { name: 'Create note “Capital of Australia”' }));
+    await user.click(await within(await details()).findByRole('link', { name: capital.title }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue(capital.title));
+    const id = router.state.location.pathname.split('/').pop()!;
+    ai.sent.length = 0;
     await pause();
-    expect(ai.drafts).toEqual([]);
+    expect(ai.drafts.filter(({ noteId }) => noteId === id)).toEqual([]);
 
     await typeInNote(user, capital.content);
     await pause();
 
     await findLine(await details(), 'Flashcard');
+    expect(app.stored(id)?.flashcard).toEqual(flashcard);
     expect(ai.sent).toEqual([]);
+  }, 15_000);
+
+  it('is given a draft once you write the text of a note begun in Connections, and keeps the kind you chose when opened again', async () => {
+    const user = setup();
+    const { app, ai } = seed();
+    app.note({ title: 'Parliament', content: 'It sits in the [[Capital of Australia]].' });
+    const { router } = app.open('/connections');
+    await user.click(await screen.findByRole('button', { name: 'Capital of Australia (not written yet)' }));
+    await user.click(await screen.findByRole('button', { name: 'Write it' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue(capital.title));
+    const id = router.state.location.pathname.split('/').pop()!;
+    await typeInNote(user, capital.content);
+    await pause();
+    const panel = await details();
+    await user.click(await findLine(panel, 'Flashcard'));
+    await user.click(action(panel, 'Make it a cloze'));
+    await findLine(panel, 'Cloze');
+    const asked = ai.drafts.length;
+
+    await leave(user);
+    await act(() => router.navigate(-1));
+    await typeInNote(user, more);
+    await pause();
+
+    expect(ai.drafts).toHaveLength(asked);
+    expect(app.stored(id)?.cloze).toEqual(cloze);
+  }, 15_000);
+});
+
+describe('a note of a word and what it means', () => {
+  it('is given a card though that is only two words, which are too few for a deck', async () => {
+    const user = setup();
+    const { app, ai, newNote } = seed();
+    const { id } = newNote();
+    await user.type(await screen.findByRole('textbox', { name: 'Title' }), 'chat');
+    await typeInNote(user, 'cat');
+    await pause();
+
+    await findLine(await details(), 'Flashcard');
+    expect(ai.sent).toEqual([]);
+    expect(app.stored(id())?.flashcard).toEqual(flashcard);
+  });
+
+  it('is given another once you finish a word the first was drafted without', async () => {
+    const user = setup();
+    const { ai, newNote } = seed();
+    newNote();
+    await user.type(await screen.findByRole('textbox', { name: 'Title' }), 'chat');
+    await typeInNote(user, 'ca');
+    await pause();
+    await waitFor(() => expect(ai.drafts).toHaveLength(1));
+    await typeInNote(user, 't');
+    await pause();
+
+    await waitFor(() => expect(ai.drafts.map(({ content }) => content)).toEqual(['ca', 'cat']));
   });
 });

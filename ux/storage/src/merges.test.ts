@@ -1,4 +1,4 @@
-import { connectionId, reviewDocument } from '@memorylab/core';
+import { connectionId, reviewDocument, untouchedDraft } from '@memorylab/core';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -13,6 +13,7 @@ import {
   updateDocument,
 } from './content';
 import type { Database } from './database';
+import { keepDraft } from './draftedCards';
 import { keepBothNotes, mergeNotes, mergeOffer, noteMergedInto } from './merges';
 import { contentServer, network, serverRequest, type ContentServer } from './test/contentServer';
 import { openDatabase } from './test/nodeDatabase';
@@ -540,6 +541,65 @@ describe('a merge on one device while another edits offline', () => {
 
     expect(note(phone, 'older')).toMatchObject({ content: mergedText });
     expect(note(laptop, 'older')).toMatchObject({ content: mergedText });
+  });
+
+  describe('with cards the AI drafted', () => {
+    const card = { front: 'What beats cramming?', back: 'Spreading reviews out', hint: '' };
+    const drafted = { flashcard: card, draftedCard: { flashcard: card } };
+
+    test('an edit to the older note made after the merge doesn’t get the newer note’s draft as text', async () => {
+      const { phone, laptop } = await bothHold();
+      server.save({ id: 'newer', ...drafted, cloze: undefined, updatedAt: 2000 });
+      await sync(phone);
+      await sync(laptop);
+      vi.setSystemTime(at(1));
+      mergeNotes(phone, alice, offerId);
+      vi.setSystemTime(at(2));
+      updateDocument(laptop, alice, 'older', { content: 'Reviews spread out.' });
+
+      await settle(phone, laptop, phone);
+
+      for (const device of [phone, laptop]) {
+        expect(note(device, 'older')).toMatchObject({
+          content: 'Reviews spread out.\n\nSpacing effect\n\nSpreading reviews out beats cramming.',
+          flashcard: older.flashcard,
+        });
+      }
+    });
+
+    test('a draft an older note with no card took is still a draft once the note is edited elsewhere', async () => {
+      const { phone, laptop } = await bothHold();
+      server.save({ id: 'older', flashcard: undefined, updatedAt: 2000 });
+      server.save({ id: 'newer', ...drafted, cloze: undefined, updatedAt: 2000 });
+      await sync(phone);
+      await sync(laptop);
+      vi.setSystemTime(at(1));
+      mergeNotes(phone, alice, offerId);
+      vi.setSystemTime(at(2));
+      updateDocument(laptop, alice, 'older', { content: 'Reviews spread out.' });
+
+      await settle(phone, laptop, phone);
+
+      for (const device of [phone, laptop]) expect(untouchedDraft(note(device, 'older')!)).toBe('flashcard');
+    });
+
+    test.each([
+      ['the merge reaches the server first', (phone: Database, laptop: Database) => [phone, laptop, phone]],
+      ['the draft reaches the server first', (phone: Database, laptop: Database) => [laptop, phone, laptop]],
+    ])('a draft the newer note got on another device doesn’t bring it back, when %s', async (_, order) => {
+      const { phone, laptop } = await bothHold();
+      server.save({ id: 'newer', cloze: undefined, updatedAt: 2000 });
+      await sync(phone);
+      await sync(laptop);
+      vi.setSystemTime(at(1));
+      mergeNotes(phone, alice, offerId);
+      vi.setSystemTime(at(2));
+      keepDraft(laptop, alice, 'newer', { title: newer.title, content: newer.content }, { flashcard: card });
+
+      await settle(...order(phone, laptop));
+
+      for (const device of [phone, laptop]) expect(note(device, 'newer')).toBeUndefined();
+    });
   });
 
   test('deleting the older note once the merge has reached the device deletes it', async () => {
