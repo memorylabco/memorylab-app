@@ -1,4 +1,5 @@
-type Session = { id: string; email: string | null; token: string; refreshToken: string; expiresAt: number };
+import { change, read, type Session } from './store';
+
 type Issued = { token: string; refreshToken: string; expiresIn: number };
 
 const refreshBeforeEndMs = 5 * 60_000;
@@ -9,16 +10,6 @@ export class SignedOut extends Error {
     super('Nobody is signed in to the extension');
   }
 }
-
-const read = async () => (await chrome.storage.local.get<{ session?: Session }>('session')).session;
-
-// The panel and the worker share the stored session, and a reply can arrive after the other changed it.
-const change = (next: (stored: Session | undefined) => Session | undefined) =>
-  navigator.locks.request('session', async () => {
-    const session = next(await read());
-    await (session ? chrome.storage.local.set({ session }) : chrome.storage.local.remove('session'));
-    return session;
-  });
 
 const post = (path: string, body: object) =>
   fetch(`${import.meta.env.VITE_CONTENT_API_URL}${path}`, {
@@ -34,33 +25,41 @@ const tokens = ({ token, refreshToken, expiresIn }: Issued) => ({
   expiresAt: Date.now() + expiresIn * 1000,
 });
 
-/** Starts a session of the extension's own from the ID token of the account the web app signed in. */
-export async function startSession(webToken: string) {
+/**
+ * Answers the request `state` with a session of the extension's own, from the ID token of the account the web app signed
+ * in. Resolves to whether it did: by then the person can have asked again, or signed out.
+ */
+export async function startSession(state: string, webToken: string) {
   const response = await post('/authenticate/exchange-token', { firebaseToken: webToken });
   if (!response.ok) throw new Error(`The content API answered ${response.status} to a sign-in`);
   const issued: Issued & { user: { email: string | null } } = await response.json();
-  await change(() => ({ id: crypto.randomUUID(), email: issued.user.email, ...tokens(issued) }));
+  const session = { id: crypto.randomUUID(), email: issued.user.email, ...tokens(issued) };
+  const after = await change((stored) => (stored.signInRequest?.state === state ? { session } : stored));
+  return after.session?.id === session.id;
 }
 
-/** Leaves the web app signed in: Firebase can end every session of an account, but not one of them. */
+/**
+ * Also ends a request for a sign-in that is still open. Leaves the web app signed in: Firebase can end every session of
+ * an account, but not one of them.
+ */
 export async function signOut() {
-  await change(() => undefined);
+  await change(() => ({}));
 }
 
 /** The account's ID token, for the content API. Throws SignedOut when nobody is signed in, or the session has ended. */
 export async function idToken(forceRefresh = false): Promise<string> {
-  const session = await read();
+  const { session } = await read();
   if (!session) throw new SignedOut();
   if (!forceRefresh && Date.now() < session.expiresAt - refreshBeforeEndMs) return session.token;
 
   const response = await post('/authenticate/refresh', { refreshToken: session.refreshToken });
   if (response.status === 401) {
-    await change((stored) => (stored?.refreshToken === session.refreshToken ? undefined : stored));
+    await change((stored) => (stored.session?.refreshToken === session.refreshToken ? { ...stored, session: undefined } : stored));
     throw new SignedOut();
   }
   if (!response.ok) throw new Error(`The content API answered ${response.status} to a refresh`);
   const refreshed = { ...session, ...tokens(await response.json()) };
-  const kept = await change((stored) => (stored?.id === session.id ? refreshed : stored));
+  const { session: kept } = await change((stored) => (stored.session?.id === session.id ? { ...stored, session: refreshed } : stored));
   if (kept?.id !== session.id) throw new SignedOut();
   return kept.token;
 }
@@ -74,6 +73,6 @@ export function watchAccount(listener: (account: Account | null) => void) {
     if (area === 'local' && changes.session) tell(changes.session.newValue as Session | undefined);
   };
   chrome.storage.onChanged.addListener(changed);
-  void read().then(tell);
+  void read().then(({ session }) => tell(session));
   return () => chrome.storage.onChanged.removeListener(changed);
 }

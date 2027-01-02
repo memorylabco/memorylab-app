@@ -42,8 +42,8 @@ async function askToSignIn() {
   return { url, state: new URL(url).searchParams.get('state')! };
 }
 
-const answer = (url: string, message: object) =>
-  act(() => browser.sendFrom({ url, origin: new URL(url).origin }, { type: 'SIGN_IN', ...message }));
+const send = (url: string, message: object) => browser.sendFrom({ url, origin: new URL(url).origin }, { type: 'SIGN_IN', ...message });
+const answer = (url: string, message: object) => act(() => send(url, message));
 
 async function signIn(email = 'ada@example.com') {
   const { url, state } = await askToSignIn();
@@ -108,12 +108,12 @@ describe('signing in', () => {
     render(<Home />);
     const first = await askToSignIn();
     const release = api.hold();
-    const firstAnswer = answer(first.url, { state: first.state, token: api.webTokenFor('ada@example.com') });
+    const firstAnswer = send(first.url, { state: first.state, token: api.webTokenFor('ada@example.com') });
     await waitFor(() => expect(api.requests).toHaveLength(1));
     fireEvent.click(await signUp());
     await waitFor(() => expect(browser.openedTabs).toHaveLength(2));
     const second = browser.openedTabs[1]!;
-    const secondAnswer = answer(second, { state: new URL(second).searchParams.get('state'), token: api.webTokenFor('grace@example.com') });
+    const secondAnswer = send(second, { state: new URL(second).searchParams.get('state'), token: api.webTokenFor('grace@example.com') });
     release();
 
     expect(await firstAnswer).toEqual({ signedIn: false });
@@ -191,6 +191,17 @@ describe('who may sign the extension in', () => {
     expect(await answer(url, { state, token: token() })).toEqual({ signedIn: false });
 
     await expectStillSignedOut();
+  });
+
+  it('gives an hour again when Sign up is pressed again', async () => {
+    render(<Home />);
+    const { url, state } = await askToSignIn();
+    later(59 * minutes);
+    fireEvent.click(await signUp());
+    await waitFor(() => expect(browser.openedTabs).toHaveLength(2));
+    later(59 * minutes);
+
+    expect(await answer(url, { state, token: token() })).toEqual({ signedIn: true });
   });
 
   it('takes one answer to each request', async () => {
@@ -290,14 +301,14 @@ describe('signing out', () => {
     const message = { state: new URL(url).searchParams.get('state'), token: api.webTokenFor('ada@example.com') };
     const requests = api.requests.length;
     const release = api.hold();
-    const early = answered && answer(url, message);
+    const early = answered && send(url, message);
     if (answered) await waitFor(() => expect(api.requests).toHaveLength(requests + 1));
 
     signOut();
     await signUp();
     release();
 
-    expect(await (early || answer(url, message))).toEqual({ signedIn: false });
+    expect(await (early || send(url, message))).toEqual({ signedIn: false });
     expect([...browser.stored]).toEqual([]);
   });
 

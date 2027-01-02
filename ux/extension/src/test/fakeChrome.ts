@@ -44,9 +44,10 @@ export function installChrome() {
       onChanged: storageChanged,
       local: {
         setAccessLevel: async () => {},
-        get: async (key: string) => (stored.has(key) ? { [key]: structuredClone(stored.get(key)) } : {}),
+        get: async (keys: string[]) =>
+          Object.fromEntries(keys.filter((key) => stored.has(key)).map((key) => [key, structuredClone(stored.get(key))])),
         set: async (items: Record<string, unknown>) => Object.entries(items).forEach(([key, value]) => change(key, value)),
-        remove: async (key: string) => change(key, undefined),
+        remove: async (keys: string[]) => keys.filter((key) => stored.has(key)).forEach((key) => change(key, undefined)),
       },
     },
   });

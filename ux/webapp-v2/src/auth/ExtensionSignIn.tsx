@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useScreenTitle } from '../frame/screenTitle';
 import { useAuth } from './AuthProvider';
 import { providerName, sendEmailLink, type Provider } from './contentApi';
-import { extensionIsHere, signInExtension } from './extensionV2';
+import { extensionIsWaiting, signInExtension } from './extensionV2';
 import { isUsedOrExpired, pageParams, providerReturn, signInWithEmailLink, startProvider } from './flows';
 import { errorCode, type SignedInUser } from './services';
 import {
@@ -24,7 +24,7 @@ type Step =
   | { name: 'options' }
   | { name: 'sent'; email: string }
   | { name: 'done' }
-  | { name: 'noExtension' }
+  | { name: 'notAsked' }
   | { name: 'error'; detail: string };
 
 // The extension's auth-bridge.js listens only on a page whose query says extensionAuth=true, so every return URL keeps it.
@@ -69,8 +69,9 @@ export function ExtensionSignIn() {
 
     void (async () => {
       try {
-        if (state && !extensionIsHere()) {
-          setStep({ name: 'noExtension' });
+        // An emailed link works once, and the browser that asked for it may be another.
+        if (state && !(await extensionIsWaiting(state))) {
+          setStep({ name: 'notAsked' });
           return;
         }
         const back = providerReturn();
@@ -179,9 +180,12 @@ export function ExtensionSignIn() {
         </Notice>
       )}
 
-      {step.name === 'noExtension' && (
-        <Notice tone="danger" icon={<WarningIcon />} title="The extension isn’t in this browser">
-          <p className="ml-signin-text">Open this link in the Chrome where you asked the extension to sign in.</p>
+      {step.name === 'notAsked' && (
+        <Notice tone="danger" icon={<WarningIcon />} title="The extension isn’t waiting for this sign-in">
+          <p className="ml-signin-text">
+            If you asked for it in another browser or Chrome profile, open this link there. If that was more than an hour
+            ago, sign in again from the extension.
+          </p>
         </Notice>
       )}
 
