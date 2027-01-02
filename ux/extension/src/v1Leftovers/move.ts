@@ -4,7 +4,7 @@ import { eraseV1Content } from 'webapp-v2/src/v1Leftovers/v1Database';
 import { isOffered } from 'webapp-v2/src/v1Leftovers/words';
 import { ask, push } from '../saving/contentApi';
 import { idToken, type Account } from '../session/session';
-import { beginWith, forgetOldSession, isAnothers, leftFor, notesIn, type Kind } from './left';
+import { beginWith, forgetOldSession, isAnothers, leftFor, notesIn, type LeftNote } from './left';
 
 const pullBatchSize = 500;
 const pushBatchSize = 50;
@@ -80,21 +80,28 @@ async function save(account: Account, documents: ContentDocument[]): Promise<Con
 }
 
 /**
- * Saves what 1.2.13 left for `account` and for its guest to the account, and only then deletes it, with the old session.
- * Returns the account's own notes and pages that it saved, and whether the guest's were another account's to finish.
- * Stopped at any point, it can be run again.
+ * Saves what 1.2.13 left for `account` to it, and only then deletes that. Its guest's goes the same way with `addGuests`,
+ * or where the person had added it and that stopped half-way. The old session goes once none of the guest's notes are left.
+ * Returns the notes and pages that it moved, and the guest's that wait for the person's answer. Stopped at any point, it
+ * can be run again.
  */
-export const moveV1Notes = (account: Account): Promise<{ own: Kind[]; anothers: boolean }> =>
+export const moveV1Notes = (account: Account, addGuests: boolean): Promise<{ moved: LeftNote[]; waiting: LeftNote[] }> =>
   // Each window's panel starts this.
   navigator.locks.request('v1-notes', async () => {
-    const { session, documents, begunWith } = await leftFor(account.id);
-    const anothers = isAnothers(begunWith, account.id);
+    const { session, own, guests, begunWith } = await leftFor(account.id);
+    const adds = addGuests || begunWith?.id === account.id;
+    const waiting = adds ? [] : notesIn(guests);
+    const keepsGuests = waiting.length > 0;
+    const documents = adds ? [...own, ...guests] : own;
     const saved = documents.length > 0 ? await save(account, documents) : [];
-    // What can't be deleted now is tried again the next time the panel opens.
-    await eraseV1Content(account.id, documents, session).then(
-      // It names the guest whose notes another account still has to finish with.
-      () => (anothers ? undefined : forgetOldSession()),
-      () => {},
-    );
-    return { own: notesIn(saved.filter(({ userId }) => userId === account.id)), anothers };
+    if (!keepsGuests || own.length > 0) {
+      // Without the session, the guest's are someone else's, and stay. What can't be deleted now is tried again the next time the panel opens.
+      await eraseV1Content(account.id, keepsGuests ? own : [...own, ...guests], keepsGuests ? {} : session).then(
+        // It names the guest whose notes wait here, or that another account still has to finish with.
+        () => (keepsGuests || isAnothers(begunWith, account.id) ? undefined : forgetOldSession()),
+        () => {},
+      );
+    }
+    const ownSaved = notesIn(saved.filter(({ userId }) => userId === account.id));
+    return { moved: [...(adds ? notesIn(guests) : []), ...ownSaved], waiting };
   });

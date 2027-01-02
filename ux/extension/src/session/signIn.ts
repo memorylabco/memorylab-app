@@ -7,8 +7,11 @@ const page = () => `${import.meta.env.VITE_WEB_APP_URL}/auth`;
 
 const isOpen = (request: SignInRequest | undefined) => !!request && !request.answered && Date.now() < request.until;
 
-/** Opens the web app's sign-in page in a new tab. */
-export async function askToSignIn() {
+/**
+ * Opens the web app's sign-in page in a new tab. Someone signed in to the web app is signed in as that account at once,
+ * unless they want `another`.
+ */
+export async function askToSignIn({ another = false } = {}) {
   // On disk, as an emailed link can be opened after Chrome restarts.
   const { signInRequest } = await change((stored) => ({
     ...stored,
@@ -21,7 +24,7 @@ export async function askToSignIn() {
   }));
   // Chrome goes back to the opener when the sign-in's tab closes.
   const [reading] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const url = `${page()}?extensionAuth=true&state=${signInRequest!.state}`;
+  const url = `${page()}?extensionAuth=true&state=${signInRequest!.state}${another ? '&account=another' : ''}`;
   const { id: signInTab } = await chrome.tabs.create({ url, openerTabId: reading?.id });
   await chrome.storage.session.set({ signInTab });
 }

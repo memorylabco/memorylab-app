@@ -8,7 +8,9 @@ import { forgetSaves } from '../saving/pending';
 import { Saves, StoppedSaves } from '../saving/Saves';
 import { useSaves } from '../saving/useSaves';
 import { signOut } from '../session/session';
+import { askToSignIn } from '../session/signIn';
 import { useAccount } from '../session/useAccount';
+import { askAgain, usePutOffBy } from '../v1Leftovers/putOff';
 import { V1Notes } from '../v1Leftovers/V1Notes';
 import { openWelcome, watchPractice } from '../welcome/practice';
 import { PracticeNote } from '../welcome/PracticeNote';
@@ -31,6 +33,11 @@ export function Home() {
   // Left open, they would read another page as the same person signs in again.
   if (ideasFor !== null && ideasFor !== account?.id) setIdeasFor(null);
   const findingIdeas = ideasFor !== null;
+  const putOffBy = usePutOffBy();
+  const leave = () => {
+    saves.close();
+    return Promise.all([signOut(), forgetSaves(), forgetRecent(), forgetAgreement(), askAgain()]);
+  };
   return (
     <>
       <header className="home-header">
@@ -53,7 +60,7 @@ export function Home() {
         )}
         {account && agreed && (
           <>
-            <V1Notes key={account.id} account={account} />
+            <V1Notes key={account.id} account={account} putOffBy={putOffBy} onSignInElsewhere={() => void leave().then(() => askToSignIn({ another: true }))} />
             {showsSave && <Saves account={account.id} saves={saves} />}
             <StoppedSaves stopped={saves.stopped} />
             {/* What is being written or picked stays while a save is shown. */}
@@ -76,19 +83,18 @@ export function Home() {
             )}
           </>
         )}
+        {account && agreed && putOffBy === account.id && (
+          <button className="home-link" onClick={() => void askAgain()}>
+            Notes from the old Memory Lab
+          </button>
+        )}
         <footer className="home-account">
           {account && <span className="home-email">{account.email || 'Signed in'}</span>}
           <button className="home-link" onClick={openWelcome}>
             How it works
           </button>
           {account && (
-            <button
-              className="home-link"
-              onClick={() => {
-                saves.close();
-                void Promise.all([signOut(), forgetSaves(), forgetRecent(), forgetAgreement()]);
-              }}
-            >
+            <button className="home-link" onClick={() => void leave()}>
               Sign out
             </button>
           )}

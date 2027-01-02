@@ -1,9 +1,10 @@
 import { expect, type Page } from '@playwright/test';
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { webAppUrl } from '../browser/addresses';
 import { homeOf, test as base, type Chrome } from '../browser/chrome';
 import { startSignInServers } from '../browser/signInServers';
+import { makeDatabases } from '../test/makeDatabases';
 
 const extension = resolve(import.meta.dirname, '../../dist-browser/extension');
 const bridge = resolve(import.meta.dirname, '../../../webapp-v2/src/auth/__fixtures__/auth-bridge.js');
@@ -87,6 +88,24 @@ test('someone signed in to the web app is signed in by pressing Sign up alone, a
 
   await pressSignUp(browser, panel);
   await isSignedIn(panel, 'ada@example.com');
+});
+
+test('someone offered an old guest\'s notes can sign in with another account than the web app\'s', async ({ openChrome, servers }) => {
+  const left = JSON.parse(readFileSync(resolve(import.meta.dirname, '../v1Leftovers/fixtures/1.2.13.json'), 'utf8'));
+  const browser = await openChrome();
+  await browser.worker.evaluate(makeDatabases, left.databases);
+  await browser.worker.evaluate((local) => chrome.storage.local.set(local), left.local);
+  await signInToWebApp(browser);
+  const panel = await openPanel(browser);
+  await pressSignUp(browser, panel);
+  await expect(panel.getByRole('region', { name: /from the old Memory Lab$/ })).toContainText('ada@example.com');
+
+  const opened = browser.context.waitForEvent('page');
+  await panel.getByRole('button', { name: 'Sign in with another account' }).click();
+
+  await expect((await opened).getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Agree and sign up to start saving' })).toBeVisible();
+  expect(servers.fromExtension).toEqual(['POST /api/authenticate/exchange-token']);
 });
 
 test('the web app opened from the sign-in tab stays open', async ({ openChrome }) => {

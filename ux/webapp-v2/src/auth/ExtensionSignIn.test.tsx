@@ -255,6 +255,23 @@ describe('/auth signs extension v2 in', () => {
     expect(firebase.signedIn).toBeNull();
   });
 
+  it('lets someone pick another account than the one the web app is signed in to, which stays signed in', async () => {
+    const firebase = new FakeFirebase({ signedInAs: 'ada@example.com' });
+    fakeContentApi(firebase);
+    const received = installExtension();
+    const first = openApp(`${asked}&account=another`, firebase);
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+    expect(received).toEqual([]);
+    const returnUrl = new URL(first.browser.left[0]!).searchParams.get('state')!;
+    first.close();
+
+    openApp(`${returnUrl}#customToken=${encodeURIComponent(firebase.issueCustomToken('bob@example.com'))}`, firebase);
+
+    expect(await screen.findByRole('heading', { name: signedInHeading })).toBeInTheDocument();
+    expectSentAs(received, firebase, 'bob@example.com');
+    expect(firebase.signedIn).toBe('ada@example.com');
+  });
+
   it('signs in from the email link it sends, for the same request', async () => {
     const firebase = new FakeFirebase();
     const api = fakeContentApi(firebase);
