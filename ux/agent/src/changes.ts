@@ -13,8 +13,10 @@ import {
 import { content } from '@memorylab/storage/schema';
 import { and, eq } from 'drizzle-orm';
 
+const createStudyAiNote: typeof createNote = (db, userId, id, fields) => createNote(db, userId, id, { ...fields, captureMethod: 'studyAi' });
+
 /** The storage writes the Study AI's tools make. */
-export const stageable = { archiveNote, createDocument, createNote, deleteDocument, updateDocument };
+export const stageable = { archiveNote, createDocument, createNote: createStudyAiNote, deleteDocument, updateDocument };
 
 export type StagedName = keyof typeof stageable;
 
@@ -95,8 +97,8 @@ export function applyStudyAiTurn(db: Database, userId: string, turn: Turn, write
   return applied;
 }
 
-// Every write sets updatedAt, one that isn't an edit sets lastEdit, and a sync can change only the ETag.
-const uncompared = ['updatedAt', 'lastEdit', 'serverEtag'];
+// Every write sets updatedAt, one that isn't an edit sets lastEdit, a sync can change only the ETag, and another draft of a card is no one's edit.
+const uncompared = ['updatedAt', 'lastEdit', 'serverEtag', 'exerciseRewrites'];
 const compared = (field: string) => !uncompared.includes(field) && (!field.startsWith('_') || field === '_deleted');
 
 function same(a: unknown, b: unknown): boolean {

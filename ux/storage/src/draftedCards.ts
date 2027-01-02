@@ -5,6 +5,7 @@ import {
   draftFields,
   flashcardOf,
   noteWords,
+  rewriteFields,
   takesDraft,
   untouchedDraft,
   type Card,
@@ -44,6 +45,6 @@ export function rewriteDraft(db: Database, userId: string, id: string, card: Car
   if (!kind) return false;
   const replacesOwn = card.cloze ? kind !== 'cloze' && clozeOf(note) : kind !== 'flashcard' && flashcardOf(note);
   if (replacesOwn) return false;
-  updateDocument(db, userId, id, draftFields(note, card));
+  updateDocument(db, userId, id, rewriteFields(note, card));
   return true;
 }

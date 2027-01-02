@@ -528,7 +528,7 @@ describe('a new note', () => {
     await title();
     await user.keyboard('Krebs cycle{Enter}Makes ATP');
 
-    await waitFor(() => expect(app.notes()).toMatchObject([{ title: 'Krebs cycle', content: 'Makes ATP' }]), saved);
+    await waitFor(() => expect(app.notes()).toMatchObject([{ title: 'Krebs cycle', content: 'Makes ATP', captureMethod: 'written' }]), saved);
   });
 
   it('is not created by opening it', async () => {
