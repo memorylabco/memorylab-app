@@ -39,7 +39,7 @@ export function installChrome() {
   const stored = new Map<string, unknown>();
   const session = new Map<string, unknown>();
   const menuItems: MenuItem[] = [];
-  const installed = event<[]>();
+  const installed = event<[{ reason: string }]>();
   const menuPressed = event<[{ menuItemId: string; selectionText?: string; frameId: number }, Tab]>();
   const commanded = event<[string, Tab]>();
   const openedPanels: number[] = [];
@@ -88,7 +88,7 @@ export function installChrome() {
   Object.defineProperty(navigator, 'locks', { value: locks, configurable: true });
   vi.stubGlobal('chrome', {
     action: { onClicked: iconPressed },
-    commands: { onCommand: commanded },
+    commands: { onCommand: commanded, getAll: async () => [{ name: 'save-selection', shortcut: fake.shortcut }] },
     contextMenus: {
       onClicked: menuPressed,
       create: (item: MenuItem) => {
@@ -153,7 +153,7 @@ export function installChrome() {
         return true;
       },
     },
-    runtime: { onMessageExternal: messaged, onInstalled: installed, onConnect: connected },
+    runtime: { onMessageExternal: messaged, onInstalled: installed, onConnect: connected, getURL: (path: string) => `chrome-extension://memorylab/${path}` },
     storage: { onChanged: storageChanged, local: area('local', stored), session: area('session', session) },
   });
 
@@ -195,9 +195,11 @@ export function installChrome() {
     },
     // The window the panel is in.
     window: 1,
+    // Empty where the person took it away.
+    shortcut: '⌥⇧S',
     // As Chrome's own pages and its PDF viewer are.
     unreadable: false,
-    install: () => installed.listeners.forEach((listener) => listener()),
+    install: (reason = 'install') => installed.listeners.forEach((listener) => listener({ reason })),
     // Chrome shows an item for a selection only where there is one.
     rightClick(title: string, selectionText?: string) {
       const item = menuItems.find((each) => each.title === title && (each.contexts.includes('all') || (selectionText && each.contexts.includes('selection'))));

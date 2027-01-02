@@ -32,7 +32,10 @@ beforeEach(async () => {
   browser.install();
 });
 
-const signIn = () => browser.stored.set('session', api.signIn('ada@example.com'));
+function signIn() {
+  browser.stored.set('session', api.signIn('ada@example.com'));
+  browser.stored.set('agreed', true);
+}
 
 const selectWords = (words = 'the next best alternative') => read(`<p>It is [${words}] you give up.</p>`);
 
@@ -530,7 +533,7 @@ describe('whose account it is saved to', () => {
     render(<Home />);
     await screen.findByText(/Writing the note/);
     press('Sign out');
-    await screen.findByRole('button', { name: 'Sign up' });
+    await screen.findByRole('button', { name: 'Agree and sign up to start saving' });
     await signInAs('grace@example.com');
 
     await act(async () => answer());
@@ -662,12 +665,39 @@ describe('where it is saved from', () => {
     selectWords();
     rightClick();
     render(<Home />);
-    await screen.findByRole('button', { name: 'Sign up' });
-    expect(api.selections).toEqual([]);
+    expect(await screen.findByRole('heading', { name: 'Sign up or sign in to save this' })).toBeVisible();
+    expect(screen.getByText('the next best alternative')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Agree and sign up to start saving' })).toBeVisible();
+    expect(api.requests).toEqual([]);
 
     await act(() => chrome.storage.local.set({ session: api.signIn('ada@example.com') }));
 
     await screen.findByRole('article', { name: 'Saved note' });
+    expect(api.notes()).toHaveLength(1);
+  });
+
+  it('can be dismissed by someone signed out, and isn’t saved once they sign in', async () => {
+    browser.stored.delete('session');
+    selectWords();
+    rightClick();
+    render(<Home />);
+    await screen.findByText('the next best alternative');
+
+    press('Dismiss');
+
+    expect(await screen.findByRole('heading', { name: 'Sign up to remember what you save' })).toBeVisible();
+    await act(() => chrome.storage.local.set({ session: api.signIn('ada@example.com') }));
+    await screen.findByText('ada@example.com');
+    expect(api.requests).toEqual([]);
+  });
+
+  it('says to someone signed out too why a selection can’t be saved', async () => {
+    browser.stored.delete('session');
+    browser.press('save-selection');
+    render(<Home />);
+
+    expect(await screen.findByText(/found no selected text/)).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Sign up to remember what you save' })).toBeVisible();
   });
 
   it('is forgotten on signing out, so it isn’t saved to the next person’s account', async () => {
@@ -679,7 +709,7 @@ describe('where it is saved from', () => {
     api.offline = false;
 
     press('Sign out');
-    await screen.findByRole('button', { name: 'Sign up' });
+    await screen.findByRole('button', { name: 'Agree and sign up to start saving' });
     await act(() => chrome.storage.local.set({ session: api.signIn('grace@example.com') }));
 
     await screen.findByText('grace@example.com');

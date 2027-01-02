@@ -1,10 +1,18 @@
-import { test as base, chromium, type BrowserContext, type Worker } from '@playwright/test';
+import { test as base, chromium, expect, type BrowserContext, type Page, type Worker } from '@playwright/test';
 import { resolve } from 'node:path';
 import { hostRules } from './addresses';
 
 const production = resolve(import.meta.dirname, '../../dist');
 
 export type Chrome = { context: BrowserContext; worker: Worker; id: string };
+
+export const welcomeOf = ({ id }: Pick<Chrome, 'id'>) => `chrome-extension://${id}/welcome.html`;
+
+export async function welcomeTab(browser: Chrome): Promise<Page> {
+  const find = () => browser.context.pages().find((page) => page.url() === welcomeOf(browser));
+  await expect.poll(() => !!find()).toBe(true);
+  return find()!;
+}
 
 async function open(profile: string, extension: string): Promise<BrowserContext> {
   const context = await chromium.launchPersistentContext(profile, {
@@ -23,15 +31,18 @@ async function open(profile: string, extension: string): Promise<BrowserContext>
 }
 
 // Opening Chrome again in the same test keeps its profile, as restarting it does.
-export const test = base.extend<{ extension: string; openChrome: () => Promise<Chrome> }>({
+export const test = base.extend<{ extension: string; openChrome: (start?: { updated: boolean }) => Promise<Chrome> }>({
   extension: [production, { option: true }],
   openChrome: async ({ extension }, use, testInfo) => {
     const opened: BrowserContext[] = [];
-    await use(async () => {
+    await use(async ({ updated } = { updated: false }) => {
       const context = await open(testInfo.outputPath('profile'), extension);
       opened.push(context);
       const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 10_000 }));
-      return { context, worker, id: new URL(worker.url()).host };
+      const browser = { context, worker, id: new URL(worker.url()).host };
+      // Chrome installs it again at each start here, but for an update. The tour's tab could otherwise open during a test, and be taken for another.
+      if (!updated && (await worker.evaluate(() => chrome.runtime.getManifest().version.startsWith('2.')))) await welcomeTab(browser);
+      return browser;
     });
     for (const context of opened) await context.close();
   },
@@ -57,6 +68,6 @@ export const openPanels = ({ worker }: Chrome) =>
 
 export const homeOf = ({ id }: Chrome) => `chrome-extension://${id}/index.html`;
 
-// Chrome hides a tab's address from an extension without access to it.
+// Chrome hides a tab's address from an extension without access to it. It always has access to its own pages.
 export const readableTabs = ({ worker }: Chrome) =>
-  worker.evaluate(async () => (await chrome.tabs.query({})).flatMap((tab) => tab.url ?? []));
+  worker.evaluate(async () => (await chrome.tabs.query({})).flatMap(({ url }) => (url && !url.startsWith(chrome.runtime.getURL('')) ? url : [])));

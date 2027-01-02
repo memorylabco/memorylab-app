@@ -31,7 +31,7 @@ test('the panel opens signed out', async ({ openChrome }) => {
   await panel.goto(homeOf(browser));
 
   await expect(panel.getByRole('banner')).toContainText('Memory Lab');
-  await expect(panel.getByRole('button', { name: 'Sign up', exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Agree and sign up to start saving' })).toBeVisible();
 });
 
 test('installing it shows no permission warning', async ({ openChrome }) => {
