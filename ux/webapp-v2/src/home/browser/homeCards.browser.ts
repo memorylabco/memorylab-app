@@ -103,21 +103,23 @@ test('Recently captured and Notes you found hard are each as tall as what they h
   await stacked('beside Study AI');
 });
 
-test('the rows of Recently captured and Notes you found hard keep their places when the fonts come late', async ({ context, tabs }) => {
-  let send = () => {};
-  const held = new Promise<void>((resolve) => (send = resolve));
-  await context.route(/\.woff2?$/, async (route) => {
-    await held;
-    await route.continue();
-  });
-  const tab = await openHome(tabs, { notes: 5, hard: 3 });
-  const places = async () => Object.values(await pairOf(tab)).map(({ height, rows, action }) => ({ height, rows, action }));
-  const before = await places();
+test('the rows of Recently captured and Notes you found hard are where they will be before the fonts come', async ({ context, tabs }) => {
+  const fonts = /\.woff2?$/;
+  const places = async (tab: AppTab) => Object.values(await pairOf(tab)).map(({ height, rows, action }) => ({ height, rows, action }));
+  const headingWidth = async ({ page }: AppTab) => (await page.getByRole('heading', { name: 'Notes you found hard' }).boundingBox())!.width;
 
-  send();
-  await expect.poll(() => tab.page.evaluate(() => document.fonts.check('14px "Open Sans"') && document.fonts.status)).toBe('loaded');
+  await context.route(fonts, (route) => route.abort());
+  const without = await openHome(tabs, { notes: 5, hard: 3 });
+  const before = await places(without);
 
-  expect(await places()).toEqual(before);
+  await context.unroute(fonts);
+  const withFonts = await tabs.openApp('/');
+  await expect(withFonts.page.getByRole('region', { name: 'Notes you found hard' })).toBeVisible({ timeout: 15_000 });
+  // The heading's width tells which font it is in.
+  await expect.poll(() => headingWidth(withFonts)).not.toBe(await headingWidth(without));
+  await withFonts.page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+  expect(await places(withFonts)).toEqual(before);
 });
 
 test("Home's other cards side by side are one height", async ({ tabs }) => {
