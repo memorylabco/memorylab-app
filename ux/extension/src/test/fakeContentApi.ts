@@ -1,5 +1,15 @@
 import { vi } from 'vitest';
 
+type Note = Record<string, any> & { id: string };
+type Page = { selection: string; before?: string; after?: string; pageTitle?: string; url?: string };
+type Drafted = {
+  title: string;
+  explanation: string;
+  flashcard?: { front: string; back: string; hint: string };
+  cloze?: { title: string; text: string; answers: string[] };
+  deckId?: string;
+};
+
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
 // The content API's endpoints for the extension's session, answering only the requests the real ones accept.
@@ -7,21 +17,71 @@ export function fakeContentApi(baseUrl: string) {
   let issued = 0;
   const webTokens = new Map<string, string>();
   const refreshTokens = new Map<string, string>();
+  const accounts = new Map<string, string>();
   const tokensFor = (email: string) => {
     const refreshToken = `refresh-${++issued}`;
     refreshTokens.set(refreshToken, email);
+    accounts.set(`token-${issued}`, email);
     return { token: `token-${issued}`, refreshToken, expiresIn: 3600 };
   };
   let held: Promise<void> | undefined;
 
+  const notes = new Map<string, Note>();
+  let etags = 0;
+
+  const store = (note: Note) => void notes.set(note.id, { ...note, serverEtag: `etag-${++etags}` });
+
+  // As the real one, it answers each conflict with its own copy, and says nothing of what it wrote.
+  const push = (rows: { newDocumentState: Note; assumedMasterState?: Note | null }[], email: string) =>
+    rows.flatMap(({ newDocumentState, assumedMasterState }) => {
+      const held = notes.get(newDocumentState.id);
+      if (held && held.serverEtag !== assumedMasterState?.serverEtag) return [held];
+      store({ ...newDocumentState, userId: email });
+      return [];
+    });
+
+  const selectionNote = (page: Page) => {
+    const webAddress = page.url === undefined || /^https?:/.test(page.url);
+    if (!page.selection?.trim() || page.selection.length > 8000 || !webAddress) return json(400, { error: 'Invalid page' });
+    api.selections.push(page);
+    if (api.failing) return json(502, { error: 'The AI reply could not be used.' });
+    const { title, explanation, flashcard = null, cloze = null, deckId } = api.drafts(page);
+    const source = page.url ? [`Source: [${new URL(page.url).host}](${page.url})`] : [];
+    const content = [`> ${page.selection}`, ...(explanation ? [explanation] : []), ...source].join('\n\n');
+    const deck = api.decks.find(({ id }) => id === deckId) ?? null;
+    return json(200, { title, explanation, content, flashcard, cloze, deck, aiMode: api.aiMode });
+  };
+
+  const rewritten = (capture: { kind: string; title: string; content: string }) => {
+    if (!capture.title || !capture.content) return json(400, { error: 'Capture is required' });
+    const { flashcard = null, cloze = null } = api.rewrites(capture.kind);
+    return json(200, { text: JSON.stringify({ flashcard, cloze, deckId: null, tags: [] }) });
+  };
+
   const api = {
     offline: false,
+    // Whether the AI's replies can't be used.
+    failing: false,
+    // How many pushes are saved but never answered.
+    lostReplies: 0,
+    aiMode: 'autopilot',
+    decks: [] as { id: string; title: string }[],
+    drafts: (_: Page): Drafted => ({ title: 'A note', explanation: '' }),
+    rewrites: (_kind: string): Pick<Drafted, 'flashcard' | 'cloze'> => ({}),
+    selections: [] as Page[],
+    notes: () => [...notes.values()],
+    // As an app on another device saves it.
+    editElsewhere: (id: string, fields: Partial<Note>) => store({ ...notes.get(id)!, ...fields, updatedAt: Date.now() }),
     requests: [] as string[],
     // The ID token the web app holds for an account.
     webTokenFor(email: string) {
       const token = `web-${++issued}`;
       webTokens.set(token, email);
       return token;
+    },
+    signIn(email: string) {
+      const { expiresIn, ...tokens } = tokensFor(email);
+      return { id: 'session', email, ...tokens, expiresAt: Date.now() + expiresIn * 1000 };
     },
     endSessions: () => refreshTokens.clear(),
     // Until the returned function is called, requests wait.
@@ -45,6 +105,16 @@ export function fakeContentApi(baseUrl: string) {
     if (url === `${baseUrl}/authenticate/refresh`) {
       const email = refreshTokens.get(body.refreshToken);
       return email ? json(200, tokensFor(email)) : json(401, { error: 'Invalid or expired refresh token' });
+    }
+    const account = accounts.get(new Headers(init.headers).get('X-USER-AUTH') ?? '');
+    if (url.startsWith(baseUrl) && !account) return json(401, { error: 'Unauthorized' });
+    if (url === `${baseUrl}/decks` && (init.method ?? 'GET') === 'GET') return json(200, { decks: api.decks });
+    if (url === `${baseUrl}/ai/selection-note`) return selectionNote(body);
+    if (url === `${baseUrl}/ai/completion` && body.preset === 'capture-suggest') return rewritten(body.capture);
+    if (url === `${baseUrl}/sync/push` && Array.isArray(body)) {
+      const conflicts = push(body, account!);
+      if (api.lostReplies-- > 0) throw new TypeError('Failed to fetch');
+      return json(200, conflicts);
     }
     throw new Error(`The fake content API has no ${url}`);
   });

@@ -1,0 +1,423 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Home } from '../home/Home';
+import { installChrome } from '../test/fakeChrome';
+import { fakeContentApi } from '../test/fakeContentApi';
+
+const contentApi = 'https://api.example/api';
+const saveItem = 'Save to Memory Lab';
+
+let browser: ReturnType<typeof installChrome>;
+let api: ReturnType<typeof fakeContentApi>;
+
+const flashcard = { front: 'What is opportunity cost?', back: 'The next best alternative you give up', hint: 'What you sacrifice' };
+const cloze = { title: '', text: 'Opportunity cost is the next best {{alternative}}', answers: ['alternative'] };
+
+beforeEach(async () => {
+  vi.stubEnv('VITE_WEB_APP_URL', 'https://app.example');
+  vi.stubEnv('VITE_CONTENT_API_URL', contentApi);
+  document.body.innerHTML = '';
+  // jsdom has no layout, so nothing in it is hidden but by display.
+  Element.prototype.checkVisibility = function () {
+    return !this.closest('[hidden]');
+  };
+  browser = installChrome();
+  Object.assign(browser.tab, { title: 'Opportunity cost explained', url: 'https://www.example.com/cost?page=2' });
+  api = fakeContentApi(contentApi);
+  api.decks = [
+    { id: 'econ', title: 'Economics' },
+    { id: 'cells', title: 'Cell biology' },
+  ];
+  api.drafts = () => ({ title: 'Opportunity cost', explanation: 'What you give up by choosing.', flashcard, deckId: 'econ' });
+  signIn();
+  vi.resetModules();
+  await import('../background');
+  browser.install();
+});
+
+const signIn = () => browser.stored.set('session', api.signIn('ada@example.com'));
+
+/** Shows a page, and selects the text in it that `[ ]` is around. */
+function read(html: string) {
+  const page = document.createElement('main');
+  page.innerHTML = html.replace('[', '<i id="start"></i>').replace(']', '<i id="end"></i>');
+  document.body.prepend(page);
+  const range = document.createRange();
+  range.setStartAfter(page.querySelector('#start')!);
+  range.setEndBefore(page.querySelector('#end')!);
+  getSelection()!.removeAllRanges();
+  getSelection()!.addRange(range);
+  return String(getSelection());
+}
+
+const selectWords = (words = 'the next best alternative') => read(`<p>It is [${words}] you give up.</p>`);
+
+const rightClick = () => browser.rightClick(saveItem, String(getSelection()) || undefined);
+
+async function save(words?: string) {
+  selectWords(words);
+  rightClick();
+  render(<Home />);
+  return screen.findByRole('article', { name: 'Saved note' });
+}
+
+const line = (kind = 'Flashcard') => screen.findByRole('button', { name: new RegExp(`^${kind} drafted for revision`) });
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const note = () => api.notes()[0]!;
+
+describe('what is sent', () => {
+  it.each([
+    ['the menu', rightClick],
+    ['the keyboard shortcut', () => browser.press('save-selection')],
+  ])('opens the panel and sends the selection, the paragraph around it, the title and the link, from %s', async (_, start) => {
+    read(`
+      <h1>Far above</h1>
+      <p>${'Long ago. '.repeat(30)}</p>
+      <p>Every choice has a cost. It is <b>[the next</b> best alternative] you give up.<script>track()</script></p>
+      <p hidden>Not shown</p>
+      <p>${'Another paragraph. '.repeat(20)}</p>
+      <p>Far below</p>
+    `);
+
+    start();
+    render(<Home />);
+    await screen.findByRole('article', { name: 'Saved note' });
+
+    expect(browser.openedPanels).toEqual([1]);
+    expect(api.selections).toEqual([
+      {
+        selection: 'the next best alternative',
+        before: `${'Long ago. '.repeat(30).trim()}\nEvery choice has a cost. It is`,
+        after: `you give up.\n${'Another paragraph. '.repeat(20).trim()}`,
+        pageTitle: 'Opportunity cost explained',
+        url: 'https://www.example.com/cost?page=2',
+      },
+    ]);
+  });
+
+  it.each([
+    ['both sides are long', 4000, 4000, 750, 750],
+    ['one side is short', 10, 4000, 10, 1490],
+  ])('caps the text around the selection at 1,500 characters, nearest first, where %s', async (_, before, after, sentBefore, sentAfter) => {
+    read(`<p>${'b'.repeat(before - 1)}B[chosen]A${'a'.repeat(after - 1)}</p>`);
+
+    rightClick();
+    render(<Home />);
+    await screen.findByRole('article', { name: 'Saved note' });
+
+    const [sent] = api.selections;
+    expect(sent!.before).toMatch(/B$/);
+    expect(sent!.before).toHaveLength(sentBefore);
+    expect(sent!.after).toMatch(/^A/);
+    expect(sent!.after).toHaveLength(sentAfter);
+  });
+
+  it('sends what Chrome says is selected on a page it can’t read, without the address of a file', async () => {
+    browser.unreadable = true;
+    Object.assign(browser.tab, { title: 'paper.pdf', url: 'file:///Users/ada/paper.pdf' });
+
+    browser.rightClick(saveItem, 'Osmosis');
+    render(<Home />);
+    await screen.findByRole('article', { name: 'Saved note' });
+
+    expect(api.selections).toEqual([{ selection: 'Osmosis', before: '', after: '', pageTitle: 'paper.pdf' }]);
+  });
+
+  it('asks for a shorter selection, and sends nothing, past 8,000 characters', async () => {
+    selectWords('x'.repeat(8001));
+    rightClick();
+    render(<Home />);
+
+    expect(await screen.findByText(/too long for one note/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(api.selections).toEqual([]);
+
+    press('Dismiss');
+    await waitFor(() => expect(screen.queryByText(/too long for one note/)).toBeNull());
+  });
+
+  it('asks for some text when the shortcut is pressed with none selected', async () => {
+    getSelection()!.removeAllRanges();
+    browser.press('save-selection');
+    render(<Home />);
+
+    expect(await screen.findByText(/found no selected text/)).toBeVisible();
+    expect(api.selections).toEqual([]);
+  });
+});
+
+describe('the saved note', () => {
+  it('shows the quote, title, explanation, where it is from, its deck and one line for the exercise', async () => {
+    const saved = await save();
+
+    expect(within(saved).getByText('the next best alternative')).toBeVisible();
+    expect(within(saved).getByRole('heading', { name: 'Opportunity cost' })).toBeVisible();
+    expect(within(saved).getByText('What you give up by choosing.')).toBeVisible();
+    expect(within(saved).getByRole('button', { name: 'Deck: Economics' })).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('Saved to EconomicsFrom www.example.com');
+    expect(within(saved).getByRole('button', { name: /drafted for revision/ })).toHaveTextContent('Flashcard drafted for revisionSee it');
+    expect(within(saved).queryByText(flashcard.front)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', `https://app.example/notes/${note().id}`);
+  });
+
+  it.each(['autopilot', 'copilot'])('keeps its link and its exercise for revision, untouched, on %s', async (mode) => {
+    api.aiMode = mode;
+    await save();
+
+    expect(api.notes()).toEqual([
+      expect.objectContaining({
+        contentType: 'note',
+        userId: 'ada@example.com',
+        title: 'Opportunity cost',
+        content: '> the next best alternative\n\nWhat you give up by choosing.\n\nSource: [www.example.com](https://www.example.com/cost?page=2)',
+        topicId: 'econ',
+        flashcard,
+        draftedCard: { flashcard },
+        reviewData: expect.objectContaining({ repetitions: 0, nextReviewDate: expect.any(String) }),
+        _deleted: false,
+      }),
+    ]);
+  });
+
+  it('is in no deck, with no exercise, when none fits', async () => {
+    api.drafts = () => ({ title: 'sprezzatura', explanation: '' });
+    const saved = await save('sprezzatura');
+
+    expect(screen.getByRole('status')).toHaveTextContent(/^SavedFrom/);
+    expect(within(saved).getByRole('button', { name: 'Deck: Ungrouped' })).toBeVisible();
+    expect(screen.queryByText(/drafted for revision/)).toBeNull();
+    expect(note()).toMatchObject({ topicId: null, title: 'sprezzatura' });
+    expect(note().flashcard ?? note().cloze).toBeUndefined();
+  });
+
+  it('moves to the deck the person picks', async () => {
+    await save();
+
+    press('Deck: Economics');
+    fireEvent.click(await screen.findByRole('option', { name: 'Cell biology' }));
+
+    expect(await screen.findByRole('button', { name: 'Deck: Cell biology' })).toBeVisible();
+    await waitFor(() => expect(note()).toMatchObject({ topicId: 'cells', flashcard }));
+    expect(screen.getByRole('status')).toHaveTextContent('Saved to Cell biology');
+  });
+
+  it('stays in its deck, and says so, when a move fails', async () => {
+    await save();
+    press('Deck: Economics');
+    const choice = await screen.findByRole('option', { name: 'Cell biology' });
+    api.offline = true;
+
+    fireEvent.click(choice);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t save that change');
+    expect(screen.getByRole('button', { name: 'Deck: Economics' })).toBeVisible();
+    expect(note().topicId).toBe('econ');
+  });
+});
+
+describe('the exercise', () => {
+  it('opens from its line, and can be edited', async () => {
+    await save();
+    fireEvent.click(await line());
+    expect(screen.getByText(flashcard.front)).toBeVisible();
+
+    press('Edit');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Back' }), { target: { value: 'What I gave up' } });
+    press('Save card');
+
+    expect(await screen.findByText('What I gave up')).toBeVisible();
+    expect(screen.queryByText(/drafted for revision/)).toBeNull();
+    expect(note()).toMatchObject({ flashcard: { ...flashcard, back: 'What I gave up' }, topicId: 'econ' });
+  });
+
+  it('is replaced by Rewrite', async () => {
+    await save();
+    fireEvent.click(await line());
+    api.rewrites = (kind) => (kind === 'flashcard' ? { flashcard: { ...flashcard, front: 'What does choosing cost?' } } : {});
+
+    press('Rewrite');
+
+    expect(await screen.findByText('What does choosing cost?')).toBeVisible();
+    await line();
+    expect(note().flashcard.front).toBe('What does choosing cost?');
+  });
+
+  it('changes kind', async () => {
+    await save();
+    fireEvent.click(await line());
+    api.rewrites = (kind) => (kind === 'cloze' ? { cloze } : {});
+
+    press('Make it a cloze');
+
+    await line('Cloze');
+    expect(note()).toMatchObject({ cloze: { text: cloze.text, answers: ['alternative'] } });
+    expect(note().flashcard).toBeUndefined();
+  });
+
+  it('can be removed, which leaves a plain note', async () => {
+    await save();
+    fireEvent.click(await line());
+
+    press('Remove');
+
+    await waitFor(() => expect(screen.queryByText(/drafted for revision/)).toBeNull());
+    expect(note().flashcard).toBeUndefined();
+    expect(note().title).toBe('Opportunity cost');
+  });
+
+  it('is never replaced once the person has changed it in another app', async () => {
+    await save();
+    fireEvent.click(await line());
+    const theirs = { ...flashcard, front: 'Mine' };
+    api.editElsewhere(note().id, { flashcard: theirs, title: 'My title' });
+    api.rewrites = () => ({ flashcard: { ...flashcard, front: 'Another draft' } });
+
+    press('Rewrite');
+
+    expect(await screen.findByText(/couldn’t rewrite it/)).toBeVisible();
+    expect(note().flashcard).toEqual(theirs);
+  });
+
+  it('can be removed without undoing an edit made to the note in another app', async () => {
+    await save();
+    fireEvent.click(await line());
+    api.editElsewhere(note().id, { title: 'My title' });
+
+    press('Remove');
+
+    await waitFor(() => expect(note().flashcard).toBeUndefined());
+    expect(note().title).toBe('My title');
+  });
+});
+
+describe('a save that fails', () => {
+  const failed = () => screen.findByRole('button', { name: 'Retry' });
+
+  it.each([
+    ['offline', () => (api.offline = true), () => (api.offline = false)],
+    ['when the AI’s reply can’t be used', () => (api.failing = true), () => (api.failing = false)],
+  ])('keeps the selection with Retry, %s', async (_, fail, recover) => {
+    fail();
+    selectWords();
+    rightClick();
+    render(<Home />);
+
+    await failed();
+    expect(screen.getByText('the next best alternative')).toBeVisible();
+    expect(api.notes()).toEqual([]);
+
+    recover();
+    press('Retry');
+    await screen.findByRole('article', { name: 'Saved note' });
+    expect(api.notes()).toHaveLength(1);
+  });
+
+  it('makes one note, drafted once, when only the answer to the save was lost', async () => {
+    api.lostReplies = 1;
+    selectWords();
+    rightClick();
+    render(<Home />);
+
+    await failed();
+    press('Retry');
+    await screen.findByRole('article', { name: 'Saved note' });
+
+    expect(api.notes()).toHaveLength(1);
+    expect(api.selections).toHaveLength(1);
+  });
+
+  it('is still there, and not tried again by itself, when the panel is opened again', async () => {
+    api.offline = true;
+    selectWords();
+    rightClick();
+    render(<Home />);
+    await failed();
+    cleanup();
+    api.offline = false;
+
+    render(<Home />);
+    await failed();
+
+    expect(api.selections).toEqual([]);
+    press('Dismiss');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+  });
+
+  it('stays below the next one that is saved', async () => {
+    api.offline = true;
+    selectWords('the first words');
+    rightClick();
+    render(<Home />);
+    await failed();
+    api.offline = false;
+
+    selectWords('the second words');
+    await act(async () => rightClick());
+
+    const saved = await screen.findByRole('article', { name: 'Saved note' });
+    expect(within(saved).getByText('the second words')).toBeVisible();
+    expect(screen.getByText('the first words')).toBeVisible();
+    await failed();
+  });
+});
+
+describe('where it is saved from', () => {
+  it('finishes a save whose panel was closed', async () => {
+    const answerAll = api.hold();
+    selectWords();
+    rightClick();
+    render(<Home />);
+    await screen.findByText(/Writing the note/);
+    cleanup();
+    answerAll();
+    vi.resetModules();
+    const reopened = await import('../home/Home');
+
+    render(<reopened.Home />);
+
+    await screen.findByRole('article', { name: 'Saved note' });
+    expect(api.notes()).toHaveLength(1);
+  });
+
+  it('shows in the panel of its own window only', async () => {
+    browser.window = 2;
+    selectWords();
+    rightClick();
+    render(<Home />);
+    await screen.findByText('ada@example.com');
+
+    await act(async () => {});
+
+    expect(screen.queryByText('the next best alternative')).toBeNull();
+    expect(api.selections).toEqual([]);
+  });
+
+  it('waits for someone signed out to sign in', async () => {
+    browser.stored.delete('session');
+    selectWords();
+    rightClick();
+    render(<Home />);
+    await screen.findByRole('button', { name: 'Sign up' });
+    expect(api.selections).toEqual([]);
+
+    await act(() => chrome.storage.local.set({ session: api.signIn('ada@example.com') }));
+
+    await screen.findByRole('article', { name: 'Saved note' });
+  });
+
+  it('is forgotten on signing out, so it isn’t saved to the next person’s account', async () => {
+    api.offline = true;
+    selectWords();
+    rightClick();
+    render(<Home />);
+    await screen.findByRole('button', { name: 'Retry' });
+    api.offline = false;
+
+    press('Sign out');
+    await screen.findByRole('button', { name: 'Sign up' });
+    await act(() => chrome.storage.local.set({ session: api.signIn('grace@example.com') }));
+
+    await screen.findByText('grace@example.com');
+    expect(screen.queryByText('the next best alternative')).toBeNull();
+  });
+});
