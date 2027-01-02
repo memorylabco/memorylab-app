@@ -21,12 +21,15 @@ export function readSelection(): Selected | null {
 
   const before: [Node, string][] = [];
   const after: [Node, string][] = [];
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-    if (node === range.startContainer) before.push([node, node.data.slice(0, range.startOffset)]);
-    else if (range.comparePoint(node, node.length) < 0) before.push([node, node.data]);
-    if (node === range.endContainer) after.push([node, node.data.slice(range.endOffset)]);
-    else if (range.comparePoint(node, 0) > 0) after.push([node, node.data]);
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    // Only a line break separates the text on either side of it.
+    if (node instanceof Element && node.tagName !== 'BR') continue;
+    const data = node instanceof Text ? node.data : ' ';
+    if (node === range.startContainer) before.push([node, data.slice(0, range.startOffset)]);
+    else if (range.comparePoint(node, node instanceof Text ? node.length : 0) < 0) before.push([node, data]);
+    if (node === range.endContainer) after.push([node, data.slice(range.endOffset)]);
+    else if (range.comparePoint(node, 0) > 0) after.push([node, data]);
   }
 
   // Goes outwards from the selection by whole blocks, until it has about a paragraph.

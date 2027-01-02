@@ -7,6 +7,8 @@ const webAppBuild = `${import.meta.dirname}/dist-browser/webapp`;
 export default defineConfig({
   testDir: './src',
   testMatch: '**/*.browser.ts',
+  // The tests' content APIs listen on one port.
+  workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
   // Both are development builds, in which the web app knows the extension's ID, at this run's own addresses.

@@ -63,7 +63,7 @@ function Saved({ note, onChanged, onClose }: { note: Draft; onChanged: (note: Dr
       <p className="saved-hint">
         {note.explanation
           ? 'Memory Lab wrote the note from your selection and the paragraph around it.'
-          : 'The page didn’t say enough about this for Memory Lab to explain it.'}{' '}
+          : 'Memory Lab saved this as you selected it, without an explanation.'}{' '}
         {hasExercise ? 'The exercise is kept unless you change it.' : 'With no exercise, you revise it by recalling the note.'}
       </p>
       <button className="home-link saved-close" onClick={onClose}>

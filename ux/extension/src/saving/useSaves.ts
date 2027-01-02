@@ -56,8 +56,10 @@ export function useSaves(signedIn: boolean) {
   const isStopped = (save: PendingSave) => save.failed || problemWith(save.page) !== undefined;
   const saving = pending.filter((save) => !isStopped(save));
 
+  // The next person to sign in mustn't see it.
+  useEffect(() => setSaved(null), [signedIn]);
   useEffect(() => {
-    if (!signedIn) return setSaved(null);
+    if (!signedIn) return;
     for (const save of saving) {
       if (running.has(save.id)) continue;
       void finish(save).then(async (draft) => {
