@@ -85,9 +85,9 @@ export function fakeContentApi(baseUrl: string) {
       webTokens.set(token, email);
       return token;
     },
-    signIn(email: string) {
-      const { expiresIn, ...tokens } = tokensFor(email);
-      return { id: 'session', email, ...tokens, expiresAt: Date.now() + expiresIn * 1000 };
+    signIn(account: string, email: string | null = account) {
+      const { expiresIn, ...tokens } = tokensFor(account);
+      return { id: crypto.randomUUID(), userId: `user-${account}`, email, ...tokens, expiresAt: Date.now() + expiresIn * 1000 };
     },
     endSessions: () => refreshTokens.clear(),
     // Until the returned function is called, requests wait.
@@ -107,7 +107,7 @@ export function fakeContentApi(baseUrl: string) {
     const body = init.method === 'POST' && isJson ? JSON.parse(String(init.body)) : {};
     if (url === `${baseUrl}/authenticate/exchange-token`) {
       const email = webTokens.get(body.firebaseToken);
-      return email ? json(200, { user: { id: 'u1', email }, ...tokensFor(email) }) : json(401, { error: 'Invalid Firebase token' });
+      return email ? json(200, { user: { id: `user-${email}`, email }, ...tokensFor(email) }) : json(401, { error: 'Invalid Firebase token' });
     }
     if (url === `${baseUrl}/authenticate/refresh`) {
       const email = refreshTokens.get(body.refreshToken);
