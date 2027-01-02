@@ -9,10 +9,9 @@ import DocsLayout from '../layouts/DocsLayout.astro';
   <article>
     <h1>Privacy Policy</h1>
     <p>Effective: November 14, 2025</p>
-    <p>Last updated: January 2, 2027</p>
+    <p>Last updated: January 3, 2027</p>
 
-    <p>This Privacy Policy describes how Memory Lab ("Memory Lab", "we", "us", or "our") collects, uses, and protects personal information when you use our website, browser extensions, applications, and related services ("Services"), including Sowie.</p>
-    <p>Sowie, our Chrome extension that explains text you highlight, works differently from the rest of Memory Lab: it needs no account. What it collects is described in <a href="#sowie">Section 8</a>. Where that section differs from the rest of this policy, Section 8 applies to Sowie.</p>
+    <p>This Privacy Policy describes how Memory Lab ("Memory Lab", "we", "us", or "our") collects, uses, and protects personal information when you use our website, browser extensions, applications, and related services ("Services").</p>
     <p>For the purposes of applicable privacy and data protection laws, the data controller is Jacy Gao, operating as a sole trader under the name Memory Lab, based in Australia.</p>
     <p>Memory Lab is designed as a learning and revision companion. This Privacy Policy applies to all users globally except where local privacy laws require a separate region-specific policy.</p>
 
@@ -26,15 +25,19 @@ import DocsLayout from '../layouts/DocsLayout.astro';
     <p>When you create an account, we collect:</p>
     <ul>
       <li>Email address (used for account login and revision reminders)</li>
-      <li>Display name (used solely for in-app personalisation)</li>
+      <li>Display name (used in the apps and in the emails we send you)</li>
+      <li>The web address of your profile picture, if you sign in with Google</li>
     </ul>
-    <p>We use Google Firebase Authentication for both social login and email/password accounts. We do not store or have access to your password.</p>
+    <p>We use Google Firebase Authentication to sign you in with Google, Apple or a link we email you. We do not store or have access to your password.</p>
 
     <h3>User Content</h3>
     <p>Content you add to the Service (notes, flashcards, cloze items, or other study materials) may include Personal Information if you choose to include it. This content is stored to provide the Service. This includes notes you save from Claude or ChatGPT (see Section 3.5).</p>
+    <p>Your conversations with Study AI, its replies included, are stored with your account like your notes, so you can open them on your other devices.</p>
+    <p>When you dictate a note in the phone app, your phone turns your speech into text. We never receive the recording.</p>
 
     <h3>Communication Information</h3>
     <p>If you contact us (support requests, feedback, bug reports), we may collect your email and the content of the message.</p>
+    <p>If you report something AI wrote, the report is emailed to us. It holds the AI’s text, your message or quiz answer that goes with it, if there is one, anything you add, your email address and your account’s user ID.</p>
 
     <h3>1.2. Information Collected Automatically</h3>
 
@@ -48,7 +51,15 @@ import DocsLayout from '../layouts/DocsLayout.astro';
     </ul>
 
     <h3>Cookies</h3>
-    <p>Memory Lab does not currently use cookies. If cookies are introduced in the future, this policy will be updated.</p>
+    <p>Our website and apps don’t use cookies to count visits, to advertise or to follow you. Cookies come into it only here:</p>
+    <ul>
+      <li><strong>Connecting Claude or ChatGPT.</strong> Our sign-in page for this needs one cookie, which lasts an hour at most.</li>
+      <li><strong>The video on our home page.</strong> When you press play, it loads from YouTube’s no-cookie address. YouTube then receives your IP address, and stores some data in your browser.</li>
+      <li><strong>Signing in with Google or Apple.</strong> Their own pages set their own cookies.</li>
+      <li><strong>Earlier versions of our website and web app.</strong> These use Google Analytics to count visits. It sets two cookies, <code>_ga</code> and <code>_ga_KXPHE8ZDQY</code>, which can stay in your browser for up to 400 days. You can delete them in your browser’s settings.</li>
+    </ul>
+    <p>To work, the web app keeps your sign-in, settings and a copy of your notes in your browser’s own storage.</p>
+    <p>Our website loads its fonts from Google, which then receives your IP address.</p>
 
     <hr />
 
@@ -57,7 +68,7 @@ import DocsLayout from '../layouts/DocsLayout.astro';
     <ul>
       <li>To provide, operate, and maintain the Services, including saving your content and delivering revision reminders</li>
       <li>To authenticate you and keep your account secure</li>
-      <li>To send revision emails and necessary service notifications</li>
+      <li>To send sign-in links and, if you turn them on, revision reminders. A reminder email includes the titles and first words of up to five notes that are due</li>
       <li>To improve the Service, including analytics on feature usage (non-identifying)</li>
       <li>To personalise your experience (e.g., using your display name)</li>
       <li>To ensure security, detect misuse, or prevent fraud</li>
@@ -74,9 +85,11 @@ import DocsLayout from '../layouts/DocsLayout.astro';
     <h3>3.1 Service Providers</h3>
     <p>We share personal information with trusted third-party vendors who assist us in operating the Service, including:</p>
     <ul>
-      <li>Google Firebase (authentication and secure user account management)</li>
-      <li>Microsoft Azure (cloud infrastructure and data hosting)</li>
-      <li>Email delivery providers (for sending revision reminders and account-related notifications)</li>
+      <li>Google: Firebase Authentication signs you in and emails your sign-in links. Our website also uses Google’s fonts and YouTube (see Section 1.2)</li>
+      <li>Apple: signs you in, if you choose Apple</li>
+      <li>Microsoft Azure: stores your account, notes and Study AI conversations, runs our service and its AI models, and sends revision reminders and your reports of AI text</li>
+      <li>Zoho: receives the emails you send us, and your reports of AI text</li>
+      <li>Expo: delivers updates to the phone app. It receives a random ID for the installation, the phone’s operating system and, if the app failed to start, the error</li>
     </ul>
     <p>These providers process your information only to perform services on our behalf and are bound by confidentiality, data protection, and security obligations.</p>
 
@@ -104,14 +117,26 @@ import DocsLayout from '../layouts/DocsLayout.astro';
     <p>What Claude or ChatGPT receives becomes part of your conversation there. Anthropic or OpenAI then handles it under its own privacy policy and your settings with it, which may include storing it outside Australia or using it to train AI models. We don’t control that.</p>
     <p>To stop sharing, remove Memory Lab from Claude or ChatGPT. That doesn’t delete what was already sent, which you manage in that service.</p>
 
+    <h3 id="ai">3.6 AI</h3>
+    <p>Memory Lab uses AI to help you learn. The AI models run on Microsoft Azure, in Memory Lab’s own account there. We send them:</p>
+    <ul>
+      <li>Every note you save, so that related notes can be connected. This happens by itself</li>
+      <li>A note as you write or save it, with the names of your decks and tags, to suggest where it belongs and to draft its card</li>
+      <li>What you ask Study AI, and the notes, decks and pages it reads to answer you</li>
+      <li>The notes a quiz is about, and your answers in it</li>
+      <li>Text you ask AI to rewrite, or to draft notes from</li>
+    </ul>
+    <p><strong>Your choice.</strong> The phone app asks you once whether AI may read your notes, before it sends anything to AI. If you choose “Not now”, the phone app sends nothing to AI, and our service doesn’t send your notes to AI to connect them. You can change your answer at any time in <strong>Profile</strong>, with the <strong>Use AI</strong> switch. Our web app and Chrome extension don’t follow this choice yet: a note you write in the web app, and anything you ask AI to do in either, is still sent. If you don’t use the phone app, you aren’t asked, and AI reads your notes as above.</p>
+    <p>The models may process this text in any country where Azure runs them. Microsoft doesn’t use it to train AI models, and doesn’t give it to OpenAI or other model makers. Microsoft checks for misuse automatically. If text is flagged, Microsoft may store it in Australia, and its staff may read it.</p>
+
     <hr />
 
     <h2>4. Data Storage and Security</h2>
-    <p>We store and process personal data using Microsoft Azure Cloud Services, in these locations:</p>
     <ul>
-      <li>Memory Lab's website, applications, and account data are hosted in the Australia Southeast region.</li>
-      <li>Sowie's service, including its usage limits and logs, is hosted in the Australia East region. The metadata for Sowie's welcome page is held in the East Asia region, and the page itself is served from Microsoft Azure's global network.</li>
-      <li>Sowie's AI model runs on a Microsoft Azure global deployment, so the text sent for an explanation may be processed in an Azure region outside Australia. It is not stored there.</li>
+      <li>Your account, notes and Study AI conversations are stored in Microsoft Azure’s Australia East region, where our service also runs.</li>
+      <li>Our website and web app are delivered from Azure’s global network.</li>
+      <li>Google’s Firebase Authentication handles your sign-in details in the United States.</li>
+      <li>AI models may process text outside Australia, as <a href="#ai">Section 3.6</a> says.</li>
     </ul>
 
     <h3>4.1 International Transfers &amp; GDPR Safeguards</h3>
@@ -152,12 +177,16 @@ import DocsLayout from '../layouts/DocsLayout.astro';
     <hr />
 
     <h2>6. Data Retention</h2>
-    <p>We retain personal data only as long as your account remains active. If you delete your account:</p>
+    <p>We keep your account, notes and Study AI conversations while your account is open.</p>
+    <p>When you delete a note, it disappears from your apps, but its text stays in our database until you delete your account. Study AI conversations stay there until then too.</p>
+    <p>When you delete your account, your account record, notes and Study AI conversations are deleted from our database. Some things are kept for longer:</p>
     <ul>
-      <li>Your personal information and notes will be permanently deleted from active systems within a reasonable timeframe</li>
-      <li>Residual data in encrypted backups will be removed according to Azure's automated backup lifecycle. Our database's backups go back 7 days, so your data is gone from them 7 days after it is deleted</li>
-      <li>We keep a record of your account's user ID, with no end date, so that a device still syncing can't add your notes back after they are deleted. The ID is random, and the record doesn't hold your name, email address or notes</li>
-      <li>Data may be retained longer only where required by law</li>
+      <li>Backups that still hold your data are gone within 7 days.</li>
+      <li>Our technical logs are deleted after 90 days. They can include your account’s user ID, and the city your requests came from.</li>
+      <li>Google removes your sign-in record from Firebase within 180 days.</li>
+      <li>Emails you sent us, and your reports of AI text, stay in our mailbox. Ask us, and we’ll delete them.</li>
+      <li>We keep your account’s user ID, with no end date, so that a device still syncing can’t add your notes back. The ID is random, and the record doesn’t hold your name, email address or notes.</li>
+      <li>We may keep data longer where the law requires it.</li>
     </ul>
     <p>For the steps, see <a href="/delete-account">how to delete your account</a>.</p>
 
@@ -169,47 +198,7 @@ import DocsLayout from '../layouts/DocsLayout.astro';
     <hr />
 
     <h2 id="sowie">8. Sowie</h2>
-    <p>Sowie is a Chrome extension that explains text you highlight on a web page, in your own language, with pronunciation. Sowie does not require an account and does not collect your name or email address.</p>
-
-    <h3>8.1 What Sowie Sends, and When</h3>
-    <p>Sowie sends nothing about the pages you read until you highlight text and open Sowie. You can turn Sowie off for any site, and it then sends nothing from that site. Apart from lookups, Sowie sends only the onboarding step counts described in 8.5 and, if you turn it on, the usage telemetry described in 8.6. When you look something up, Sowie sends our server:</p>
-    <ul>
-      <li>The text you highlighted (up to 400 characters, or 150 for Chinese)</li>
-      <li>The sentence around it, so the right meaning can be chosen. You can turn this off in Sowie's Privacy settings</li>
-      <li>The language of the text and the language you want it explained in</li>
-      <li>The explanation level you chose</li>
-      <li>The extension's version</li>
-      <li>Sowie's anonymous identifier (see 8.3)</li>
-    </ul>
-    <p>Sowie does <strong>not</strong> send the address (URL) of the page, the rest of the page, or your browsing history.</p>
-
-    <h3>8.2 How Your Lookup Is Processed</h3>
-    <p>Our server looks the text up in open dictionaries (Wiktionary and CC-CEDICT). An AI model hosted on Microsoft Azure (Azure AI Foundry) then rewrites the matching dictionary meaning in your language. Highlighted text is not used to train AI models, by us or by Microsoft.</p>
-    <p>We store generated explanations so the same word or phrase does not have to be explained again. These stored explanations are not linked to your identifier or to you. We do not keep a history of what you have looked up.</p>
-
-    <h3>8.3 Anonymous Identifier</h3>
-    <p>When Sowie is installed, it creates a random identifier and sends it with every lookup. We use it to apply daily usage limits. It is not linked to your name, your email address, or any other personal information. Sowie keeps it in Chrome's synced storage, so it stays the same across your signed-in Chrome browsers.</p>
-
-    <h3>8.4 Usage Limits and Abuse Protection</h3>
-    <p>We count lookups for each anonymous identifier in hourly records that are deleted automatically. We use your IP address to limit how many requests can come from one address, to protect the service from abuse.</p>
-
-    <h3>8.5 Onboarding Step Counts</h3>
-    <p>When you install Sowie, its welcome page reports which onboarding steps you reached, along with the extension's version. Nothing else is sent: no identifier, no text, and no URL. Apart from the lookups you make, these counts are the only information Sowie sends without your opt-in.</p>
-
-    <h3>8.6 Usage Telemetry</h3>
-    <p>Usage telemetry is opt-in and off by default. If you turn on "Help improve Sowie", Sowie shares anonymous counts of the kinds of lookups made, never the text you highlighted. Sowie does not use third-party analytics SDKs.</p>
-
-    <h3>8.7 Pronunciation</h3>
-    <p>Pronunciation uses your computer's own voices, so Sowie sends nothing when you press play. There is one exception: if no built-in voice speaks the language, or you choose a network voice, your browser sends the word to its own voice provider (for example, Google), not to Memory Lab. That provider's privacy policy applies.</p>
-
-    <h3>8.8 Logs and Retention</h3>
-    <p>Our operational logs record that a lookup happened, the anonymous identifier, the languages and level, and performance details. By default they do not record the text you highlighted or any URL. Operational logs are kept for 30 days and then deleted.</p>
-
-    <h3>8.9 Accounts</h3>
-    <p>Sowie does not offer accounts today. If we add sign-up to Sowie, it will use the account information described in Section 1.1, and we will update this section before it is released.</p>
-
-    <h3>8.10 Chrome Web Store Limited Use</h3>
-    <p>Sowie's use of information received from the extension follows the <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use" target="_blank" rel="noopener noreferrer">Chrome Web Store User Data Policy</a>, including its Limited Use requirements. Data from Sowie is used only to provide and improve Sowie's explanations. It is not sold, not used for advertising, not used to determine creditworthiness or for lending, and not transferred to anyone except as needed to provide the service, to comply with law, or with your consent.</p>
+    <p>Sowie, our Chrome extension that explains text you highlight, has <a href="https://sowie.app/privacy/" target="_blank" rel="noopener noreferrer">its own privacy policy</a>. This policy doesn’t cover it.</p>
 
     <hr />
 

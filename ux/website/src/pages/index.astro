@@ -77,14 +77,12 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
       <!-- Video -->
       <div id="demo" class="mx-auto box-border max-w-[1200px] px-12 max-md:px-6 max-sm:px-4 mt-[var(--space-section)] mb-[var(--space-feature-gap)]">
         <div class="video-frame" id="video-frame" data-video-id={VIDEO_ID}>
-          <div class="video-player-slot">
-            <div id="video-player"></div>
-          </div>
+          <div class="video-player-slot" id="video-player"></div>
           <button
             type="button"
             class="video-overlay"
             id="video-overlay"
-            style={`background-image: url('https://img.youtube.com/vi/${VIDEO_ID}/maxresdefault.jpg')`}
+            style="background-image: url('/img/how-it-works.jpg')"
             aria-label="Play video: See how it works"
           >
             <span class="video-play-btn">
@@ -240,7 +238,7 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
       <!-- Security -->
       <section class={`${CONTAINER} mt-[var(--space-section)]`}>
         <h2 class={SECTION_HEADING}>Your data, backed up and secure.</h2>
-        <p class={SECTION_SUBTITLE}>When you log in, your notes are automatically backed up to the cloud — keeping everything in sync across all your browsers and devices. Your data is encrypted in transit and securely stored at rest, so your knowledge stays private and accessible only to you.</p>
+        <p class={SECTION_SUBTITLE}>When you log in, your notes are automatically backed up to the cloud — keeping everything in sync across all your browsers and devices. Your data is encrypted in transit and at rest, and your notes are private to your account.</p>
         <div class="mt-8 flex justify-center gap-12 max-sm:gap-6" aria-hidden="true">
           <svg class="h-32 w-32 max-md:h-24 max-md:w-24 max-sm:h-16 max-sm:w-16 fill-primary" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
             <path opacity="0.3" d="M6 20h12V10H6zm6-7c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2"/>
@@ -279,6 +277,8 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
 </BaseLayout>
 
 <script>
+  import { setUpVideo } from '../components/landing/video';
+
   // Login CTA buttons: static HTML for instant paint; the MUI modal lives in
   // LoginModalIsland and opens on this event.
   document.querySelectorAll('.js-open-login').forEach((btn) => {
@@ -287,54 +287,7 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
     });
   });
 
-  // Video: static facade painted with the page; YouTube player initialises
-  // behind it (same lifecycle as the previous React YouTubePlayer component).
-  const frame = document.getElementById('video-frame');
-  const overlay = document.getElementById('video-overlay');
-  const target = document.getElementById('video-player');
-  let player: any = null;
-
-  function initPlayer() {
-    const YT = (window as any).YT;
-    player = new YT.Player(target, {
-      videoId: frame?.dataset.videoId,
-      playerVars: { controls: 1, rel: 0, modestbranding: 1, fs: 1 },
-      events: {
-        onStateChange: (event: any) => {
-          if (event.data === YT.PlayerState.ENDED && overlay) {
-            player.seekTo(0);
-            player.pauseVideo();
-            overlay.style.display = 'flex';
-          }
-        },
-      },
-    });
-  }
-
-  if (frame && overlay && target) {
-    if ((window as any).YT && (window as any).YT.Player) {
-      initPlayer();
-    } else {
-      if (!document.getElementById('yt-iframe-api')) {
-        const script = document.createElement('script');
-        script.id = 'yt-iframe-api';
-        script.src = 'https://www.youtube.com/iframe_api';
-        document.head.appendChild(script);
-      }
-      (window as any).onYouTubeIframeAPIReady = initPlayer;
-    }
-
-    overlay.addEventListener('click', () => {
-      overlay.style.display = 'none';
-      player?.playVideo();
-
-      if (window.matchMedia('(max-width: 768px)').matches) {
-        const iframe = player?.getIframe();
-        const requestFs = iframe?.requestFullscreen || iframe?.webkitRequestFullscreen;
-        requestFs?.call(iframe);
-      }
-    });
-  }
+  setUpVideo(document);
 </script>
 
 <style>
@@ -468,7 +421,7 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
     height: 100%;
   }
 
-  /* The YouTube API replaces #video-player with an iframe that has no scope attribute */
+  /* The player's iframe is added by script, so it has no scope attribute */
   .video-player-slot :global(iframe) {
     width: 100%;
     height: 100%;
