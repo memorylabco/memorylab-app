@@ -95,7 +95,11 @@ export function installChrome() {
         if (menuItems.some(({ id }) => id === item.id)) throw new Error(`Cannot create item with duplicate id ${item.id}`);
         menuItems.push(item);
       },
-      removeAll: async () => void menuItems.splice(0),
+      // It gives no promise before Chrome 123, and the extension runs from 116.
+      removeAll: (done: () => void) => {
+        menuItems.splice(0);
+        queueMicrotask(done);
+      },
     },
     sidePanel: {
       setPanelBehavior: async () => {},
