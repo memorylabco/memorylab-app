@@ -23,6 +23,7 @@ export const test = base.extend<{ sent: Sent[] }>({
         deck: { id: 'econ', title: 'Economics' },
         aiMode: 'autopilot',
       },
+      '/api/sync/pull': { documents: [], checkpoint: { token: '0' } },
       '/api/sync/push': [],
     };
     const server = createServer(async (request, response) => {

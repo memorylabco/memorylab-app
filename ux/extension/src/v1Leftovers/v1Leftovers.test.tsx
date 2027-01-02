@@ -188,8 +188,11 @@ describe('a guest who signs up or in', () => {
   it('has them saved once from two windows', async () => {
     await leftBy1213(browser);
     const [one, two] = [render(<Home />), render(<Home />)];
+    const release = api.hold();
 
     await signIn();
+    await settled();
+    release();
 
     for (const { container } of [one, two]) await within(container).findByRole('heading', { name: moved });
     expect(api.requests.filter((url) => url.endsWith('/sync/push'))).toHaveLength(1);
