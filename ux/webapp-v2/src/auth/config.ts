@@ -2,6 +2,8 @@ const local = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
 export const contentApiUrl = local ? 'http://localhost:7072/api' : import.meta.env.VITE_CONTENT_API_URL;
 
+export const connectorUrl = `${contentApiUrl}/mcp`;
+
 export const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
