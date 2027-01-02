@@ -59,10 +59,22 @@ async function answer(message: unknown) {
 }
 
 // Chrome lets no page close a tab that has been elsewhere, as to Google and back. An emailed link's tab can be the mail's.
-async function closeSignInTab(tab: number | undefined) {
+async function closeSignInTab(tab: number) {
   const { signInTab } = await chrome.storage.session.get<{ signInTab?: number }>('signInTab');
-  if (tab === undefined || tab !== signInTab) return;
-  setTimeout(() => void chrome.tabs.remove(tab).catch(() => {}), closeAfterMs);
+  if (tab === signInTab) await chrome.tabs.remove(tab).catch(() => {});
+}
+
+// Returns a check, made once, of whether the tab still shows the page it does now.
+function watchPage(tab: number) {
+  let left = false;
+  const updated = (id: number, { status }: { status?: string }) => {
+    if (id === tab && status === 'loading') left = true;
+  };
+  chrome.tabs.onUpdated.addListener(updated);
+  return () => {
+    chrome.tabs.onUpdated.removeListener(updated);
+    return !left;
+  };
 }
 
 const isSignInPage = ({ url }: chrome.runtime.MessageSender) => {
@@ -75,9 +87,13 @@ const isSignInPage = ({ url }: chrome.runtime.MessageSender) => {
 export function answerSignInPage() {
   chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
     if (!isSignInPage(sender)) return;
+    const tab = sender.tab?.id;
+    const stillThere = tab === undefined ? () => false : watchPage(tab);
     void answer(message).then((reply) => {
       respond(reply);
-      if (reply.signedIn) void closeSignInTab(sender.tab?.id);
+      setTimeout(() => {
+        if (stillThere() && reply.signedIn) void closeSignInTab(tab!);
+      }, closeAfterMs);
     });
     return true;
   });
