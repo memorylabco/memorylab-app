@@ -1,3 +1,4 @@
+import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type TextInputProps } from 'react-native';
@@ -27,6 +28,7 @@ export function AuthScreen({ children }: { children: ReactNode }) {
   return (
     <SafeAreaView style={styles.screen} onLayout={aboveKeyboard.onContainerLayout}>
       <StatusBar style="light" />
+      <NavigationBar style="light" />
       <View style={[styles.aboveKeyboard, { paddingBottom: aboveKeyboard.lift }]} onLayout={aboveKeyboard.onLayout}>
         <ScrollView
           contentContainerStyle={[styles.content, large && styles.largeContent, aboveKeyboard.lift > 0 && styles.raised]}

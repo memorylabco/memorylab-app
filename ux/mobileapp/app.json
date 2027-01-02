@@ -29,7 +29,12 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
@@ -48,11 +53,17 @@
           }
         }
       ],
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       "expo-apple-authentication",
       [
         "expo-notifications",
         {
+          "icon": "./assets/images/notification-icon.png",
           "enableRemoteNotifications": false
         }
       ],
@@ -60,7 +71,7 @@
         "expo-speech-recognition",
         {
           "microphonePermission": "Memory Lab uses the microphone when you dictate a note.",
-          "speechRecognitionPermission": "Memory Lab turns what you dictate into text on this phone."
+          "speechRecognitionPermission": "Memory Lab turns what you dictate into text on this device."
         }
       ]
     ],

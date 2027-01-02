@@ -1,6 +1,7 @@
 import '@/webGlobals';
 
 import { useFonts } from 'expo-font';
+import { NavigationBar } from 'expo-navigation-bar';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -103,8 +104,9 @@ function Routes() {
   return (
     <ReminderOfferProvider value={reminderOffer}>
       <ThemeProvider value={navigationTheme(scheme)}>
-        {/* Before the screens, as the status bar mounted last wins and sign-in has its own. */}
+        {/* Before the screens, as the bars mounted last win and sign-in has its own. */}
         <StatusBar style="auto" />
+        <NavigationBar style="auto" />
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Protected guard={stage === 'app'}>
             <Stack.Screen name="(tabs)" />
