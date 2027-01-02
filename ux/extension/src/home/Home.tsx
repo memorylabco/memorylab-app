@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from 'webapp-v2/src/components/Button';
 import { LogoIcon } from 'webapp-v2/src/components/icons';
+import { IdeaIcon } from '../ideas/IdeaIcon';
+import { KeyIdeas } from '../ideas/KeyIdeas';
 import { forgetSaves } from '../saving/pending';
 import { Saves, StoppedSaves } from '../saving/Saves';
 import { useSaves } from '../saving/useSaves';
@@ -16,8 +18,10 @@ export function Home() {
   const account = useAccount();
   const saves = useSaves(account?.id);
   const showsSave = saves.saving.length > 0 || saves.saved !== undefined;
+  const [findingIdeas, setFindingIdeas] = useState(false);
+  useEffect(() => setFindingIdeas(false), [account?.id]);
   useEffect(() => {
-    if (account && saves.saved) void remember(account.id, saves.saved);
+    if (account && saves.saved) void remember(account.id, [saves.saved]);
   }, [account?.id, saves.saved]);
   return (
     <>
@@ -47,12 +51,24 @@ export function Home() {
           <>
             {showsSave && <Saves account={account.id} saves={saves} />}
             <StoppedSaves stopped={saves.stopped} />
-            {/* What is being written stays while a save is shown. */}
-            <div className="home-write" hidden={showsSave}>
+            {/* What is being written or picked stays while a save is shown. */}
+            <div className="home-write" hidden={showsSave || findingIdeas}>
               <WriteNote key={account.id} account={account.id} onSaved={saves.show} />
+              <button className="home-ideas" onClick={() => setFindingIdeas(true)}>
+                <IdeaIcon />
+                <span>
+                  <strong>Key ideas from this page</strong>
+                  Up to 5, for you to pick from
+                </span>
+              </button>
               <RecentNotes account={account.id} />
               <p className="home-hint">Or select text on any page and right-click Save to Memory Lab.</p>
             </div>
+            {findingIdeas && (
+              <div className="home-write" hidden={showsSave}>
+                <KeyIdeas account={account.id} onSaved={(notes) => void remember(account.id, notes)} onClose={() => setFindingIdeas(false)} />
+              </div>
+            )}
           </>
         )}
         {account && (

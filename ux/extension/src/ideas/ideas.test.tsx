@@ -44,7 +44,7 @@ const idea = (title: string) => screen.getByRole('checkbox', { name: new RegExp(
 async function openPanel(html = sleepPage) {
   show(html);
   browser.pressIcon();
-  render(<Home />);
+  browser.panel = render(<Home />).container;
   await screen.findByRole('button', { name: /^Key ideas from this page/ });
 }
 
@@ -75,7 +75,7 @@ describe('proposing ideas', () => {
       'All-nighters cost learningSkipping a night cuts learning by 40%.with a cloze',
       'Short naps helpTwenty minutes is enough.with a flashcard',
     ]);
-    expect(screen.getAllByRole('checkbox', { checked: true, hidden: true })).toHaveLength(0);
+    expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
   });
 
   it('cuts a very long page to its first 30,000 characters', async () => {

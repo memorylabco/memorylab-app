@@ -23,12 +23,26 @@ const answerWithinMs = 60_000;
 const sendAs = (account: string) => (path: string, init: RequestInit) =>
   authorisedFetch(import.meta.env.VITE_CONTENT_API_URL, (forceRefresh) => idToken(forceRefresh, account))(path, { ...init, signal: AbortSignal.any([AbortSignal.timeout(answerWithinMs), ...(init.signal ? [init.signal] : [])]) });
 
-async function ask<Reply>(account: string, path: string, body?: object): Promise<Reply> {
+/** The content API's answer to a request it won't do, with the reason it names, if any. */
+export class Refused extends Error {
+  constructor(
+    path: string,
+    status: number,
+    readonly code: string | undefined,
+  ) {
+    super(`The content API answered ${status} to ${path}`);
+  }
+}
+
+async function ask<Reply>(account: string, path: string, body?: object, signal?: AbortSignal): Promise<Reply> {
   const response = await sendAs(account)(
     path,
-    body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method: 'GET' },
+    body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : { method: 'GET', signal },
   );
-  if (!response.ok) throw new Error(`The content API answered ${response.status} to ${path}`);
+  if (!response.ok) {
+    const { code } = await response.json().catch(() => ({}));
+    throw new Refused(path, response.status, code);
+  }
   return response.json();
 }
 
@@ -51,6 +65,19 @@ export function draftOf({ id, createdAt, page }: { id: string; createdAt: number
 
 /** Has the AI write a note from a selection. It saves nothing. */
 export const noteFromSelection = (account: string, page: PageSelection) => ask<SelectionNote>(account, '/ai/selection-note', page);
+
+type Idea = Pick<SelectionNote, 'title' | 'content' | 'flashcard' | 'cloze'> & { line: string };
+type IdeasReply = { ideas: Idea[]; deck: Deck | null; tooLittleText: boolean };
+
+/** Has the AI find a page's key ideas, each as a note it could be. It saves nothing. */
+export async function findKeyIdeas(account: string, { text, pageTitle, url }: { text: string; pageTitle: string; url?: string }, signal: AbortSignal) {
+  const { ideas, deck, tooLittleText } = await ask<IdeasReply>(account, '/ai/key-ideas', { text, pageTitle, url }, signal);
+  const page = { selection: '', before: '', after: '', pageTitle, ...(url ? { url } : {}) };
+  const notes = ideas.map(({ line, ...idea }) =>
+    draftOf({ id: crypto.randomUUID(), createdAt: Date.now(), page }, { ...idea, explanation: line, deck }),
+  );
+  return { ideas: notes, tooLittleText };
+}
 
 export const listDecks = async (account: string) => (await ask<{ decks: Deck[] }>(account, '/decks')).decks;
 

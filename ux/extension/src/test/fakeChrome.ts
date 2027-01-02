@@ -103,7 +103,11 @@ export function installChrome() {
     scripting: {
       executeScript: async ({ target, func, args = [] }: Injection) => {
         if (!canRead(target.tabId)) throw new Error('Cannot access contents of the page');
-        return [{ frameId: target.frameIds?.[0] ?? 0, result: structuredClone(func(...args)) }];
+        const beside = fake.panel?.parentElement;
+        fake.panel?.remove();
+        const result = structuredClone(func(...args));
+        beside?.append(fake.panel!);
+        return [{ frameId: target.frameIds?.[0] ?? 0, result }];
       },
     },
     tabs: {
@@ -149,6 +153,8 @@ export function installChrome() {
     openedPanels,
     stored,
     tab,
+    // The panel's own elements, where a page's text is read whole: the test's document holds both.
+    panel: undefined as Element | undefined,
     // The sites it asked Chrome for access to, and whether the person allows it.
     asked: [] as string[][],
     allows: false,

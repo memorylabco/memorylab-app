@@ -139,7 +139,7 @@
   font-weight: var(--weight-bold);
 }
 
-.home-recent ul {
+.note-list {
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -149,11 +149,11 @@
   list-style: none;
 }
 
-.home-recent li + li {
+.note-list li + li {
   border-top: 1px solid var(--color-divider);
 }
 
-.home-recent a {
+.note-list a {
   display: flex;
   align-items: center;
   gap: var(--space-10);
@@ -162,16 +162,16 @@
   text-decoration: none;
 }
 
-.home-recent a:hover {
+.note-list a:hover {
   background: var(--color-hover);
 }
 
-.home-recent a:focus-visible {
+.note-list a:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 
-.home-recent-title {
+.note-list-title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -180,7 +180,48 @@
   white-space: nowrap;
 }
 
-.home-recent-kind {
+.note-list-kind {
   color: var(--color-secondary);
   font-size: var(--text-12);
+}
+
+.home-ideas {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 56px;
+  padding: var(--space-10) var(--space-14);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-16);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-ideas:hover {
+  background: var(--color-hover);
+}
+
+.home-ideas:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.home-ideas svg {
+  flex: none;
+  color: var(--color-link);
+}
+
+.home-ideas span {
+  display: flex;
+  flex-direction: column;
+  color: var(--color-secondary);
+  font-size: var(--text-13);
+}
+
+.home-ideas strong {
+  color: var(--color-ink);
+  font-size: var(--text-15);
 }

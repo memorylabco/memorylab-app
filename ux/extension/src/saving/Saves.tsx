@@ -1,12 +1,12 @@
 import { clozeOf, flashcardOf, untouchedDraft } from '@memorylab/core';
 import { useEffect, useState } from 'react';
 import { Button } from 'webapp-v2/src/components/Button';
-import { CheckIcon } from 'webapp-v2/src/components/icons';
 import { changeNote, draftExercise, listDecks, redraft } from './contentApi';
 import type { Draft } from './draft';
 import { endSave, updateSave, type PendingSave } from './pending';
 import { Quote } from './Quote';
 import { SavedNote } from './SavedNote';
+import { SavedStatus } from './SavedStatus';
 import { problemWith, type useSaves } from './useSaves';
 import './saving.css';
 
@@ -76,18 +76,11 @@ function Saved({
   const hasExercise = !!(flashcardOf(note) ?? clozeOf(note));
   return (
     <>
-      <div className="saved-status">
-        <span className="saved-check">
-          <CheckIcon size={14} />
-        </span>
-        <div className="saved-where" role="status">
-          <strong>{note.deck ? `Saved to ${note.deck.title}` : 'Saved'}</strong>
-          {host && <span>From {host}</span>}
-        </div>
+      <SavedStatus title={note.deck ? `Saved to ${note.deck.title}` : 'Saved'} host={host}>
         <a className="saved-open" href={`${import.meta.env.VITE_WEB_APP_URL}/notes/${note.id}`} target="_blank" rel="noreferrer">
           Open
         </a>
-      </div>
+      </SavedStatus>
       <SavedNote
         note={note}
         decks={() => listDecks(account)}
