@@ -1,12 +1,10 @@
 import { askQueue, textHash, type UngroupedNote } from '@memorylab/storage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { aiFetch, useAi } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
-import { authorisedFetch } from '../auth/authorisedFetch';
-import { contentApiUrl } from '../auth/config';
-import { useOnline } from '../frame/frameData';
 import { deckChoices, type DeckChoice } from '../notes/details/choices';
-import { useQuery } from '../storage/StorageProvider';
+import { useQuery, useStorage } from '../storage/StorageProvider';
 import { readSuggestions, saveSuggestion } from './cache';
 import { suggestDeck } from './suggestDeck';
 
@@ -16,16 +14,19 @@ export type DeckSuggestions = {
   /** The decks a note can be moved to instead. */
   choices: DeckChoice[];
   online: boolean;
+  off: boolean;
   hasDecks: boolean;
 };
 
 /**
  * While `asking`, asks the AI once for a deck for each ungrouped note, keeping each answer in the browser against the
- * note's text, so a note is asked about again only once its text changes. Nothing is asked while offline.
+ * note's text, so a note is asked about again only once its text changes. Nothing is asked while offline or with AI off.
  */
 export function useDeckSuggestions(userId: string, asking: boolean): DeckSuggestions {
   const { user } = useAuth();
-  const online = useOnline();
+  const storage = useStorage();
+  const ai = useAi();
+  const online = ai === 'on';
   const { data: notes } = useQuery('ungroupedNotes', userId);
   const { data: decks } = useQuery('decks', userId);
   const { data: topics } = useQuery('topics', userId);
@@ -66,7 +67,7 @@ export function useDeckSuggestions(userId: string, asking: boolean): DeckSuggest
         return;
       }
       try {
-        const send = authorisedFetch(contentApiUrl, signedIn.idToken);
+        const send = aiFetch(storage, signedIn);
         const decksSent = now.map(({ id, title }) => ({ id: id!, title }));
         const deckId = await suggestDeck(send, note, decksSent, signal);
         // Only a failed request stays asked, as the cache holds an answer and the note's text can come back to this one.
@@ -79,16 +80,18 @@ export function useDeckSuggestions(userId: string, asking: boolean): DeckSuggest
         // A failed request shows nothing; the note is asked about again the next time All notes opens.
       }
     }
-  }, [asking, online, notes, hashes, choices, cache, userId]);
+  }, [asking, online, notes, hashes, choices, cache, userId, storage]);
 
   return {
     suggestionFor(noteId) {
+      if (ai === 'off') return undefined;
       const cached = cache[noteId];
       if (!cached?.deckId || cached.hash !== hashes.get(noteId)) return undefined;
       return choices.find((choice) => choice.id === cached.deckId);
     },
     choices,
     online,
+    off: ai === 'off',
     hasDecks: choices.length > 0,
   };
 }

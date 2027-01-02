@@ -37,6 +37,20 @@
   color: var(--color-on-hero);
 }
 
+.note-ai-off {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+  color: var(--color-secondary);
+}
+
+.note-ai-off > button {
+  flex-shrink: 0;
+}
+
 .note-panel {
   display: flex;
   flex-direction: column;

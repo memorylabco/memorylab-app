@@ -1,6 +1,7 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
+import { useAi } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
 import { NewDeck } from '../decks/NewDeck';
 import { newNotePath } from '../notes/newNote';
@@ -52,6 +53,7 @@ export function Frame({ data }: { data: FrameData }) {
   const place = usePlace();
   useKindTitle(kindOf(place));
   const navigate = useNavigate();
+  const ai = useAi();
   const storage = useStorage();
   const userId = useAuth().user?.id ?? '';
   const [hidden, setHidden] = useState(storedHidden);
@@ -221,7 +223,7 @@ export function Frame({ data }: { data: FrameData }) {
         <div className="frame-study-ai">
           <StudyAi
             place={place}
-            online={data.sync !== 'offline'}
+            online={ai === 'on' && data.sync !== 'offline'}
             thread={studyAiThread}
             question={studyAiQuestion}
             initial={studyAiText}
@@ -232,7 +234,7 @@ export function Frame({ data }: { data: FrameData }) {
         </div>
       )}
 
-      <SearchDialog open={dialog === 'search'} onOpenChange={closeDialog} studyAiOnline={data.sync !== 'offline'} onAskStudyAi={askStudyAi} />
+      <SearchDialog open={dialog === 'search'} onOpenChange={closeDialog} aiOff={ai === 'off'} studyAiOnline={data.sync !== 'offline'} onAskStudyAi={askStudyAi} />
       {dialog === 'new-deck' && <NewDeck onClose={() => setDialog(null)} />}
     </div>
   );

@@ -1,18 +1,19 @@
 import { changedSubstantially, MIN_WORDS, noteWords, type NoteText } from '@memorylab/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { useAi } from '../ai/useAi';
 import { useOnline } from '../frame/frameData';
 
 const pause = 2000;
 
-/** Whether the note may be sent to the AI: online, and never offline since it was opened, as on the phone. */
+/** Whether the note may be sent to the AI: with AI on, online, and never offline since it was opened, as on the phone. */
 export function useAiAllowed(): boolean {
   const online = useOnline();
   const [wasOffline, setWasOffline] = useState(!online);
   useEffect(() => {
     if (!online) setWasOffline(true);
   }, [online]);
-  return online && !wasOffline;
+  return useAi() === 'on' && !wasOffline;
 }
 
 export type Ask<T> = (note: NoteText, signal: AbortSignal) => Promise<T>;

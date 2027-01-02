@@ -76,7 +76,7 @@ function replying(fields: { deckId?: string | null; tags?: string[]; newTags?: s
 }
 
 const suggestCalls = () =>
-  network.requests.filter((r) => r.url.pathname.endsWith('/ai/completion') && r.body?.preset === 'capture-suggest');
+  network.requests.filter((r) => r.url.pathname.endsWith('/ai/completion') && r.body?.preset === 'capture-suggest' && r.body.capture.kind !== 'pick');
 
 const linkCalls = () => network.requests.filter((r) => r.url.pathname.endsWith('/notes/related'));
 

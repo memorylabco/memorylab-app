@@ -31,13 +31,17 @@ import { useWritingLeft } from '@/writing/useKeptWriting';
 import { useUnsavedWriting } from '@/writing/useUnsavedWriting';
 import { AskAiPanel, RewriteUndo, useAskAi } from './AskAiPanel';
 import { CardEditor } from './CardEditor';
+import { DraftedCard } from './DraftedCard';
+import { draftForNote } from './draftForNote';
 import { suggestForCapture, type CaptureSuggestion } from './captureSuggest';
 import {
   canSave,
   cardChanged,
+  cardsNow,
   changedFields,
   clozeAsShown,
   draftChanged,
+  draftedIn,
   hasWriting,
   cardWritingFor,
   kindsChanged,
@@ -171,6 +175,9 @@ export function NoteForm({
   const [saved, setSaved] = useState(opened.saved);
   const given = useRef<NoteDraft | null>(null);
   const gate = useAiGate(suggestions, left?.wasOffline);
+  // A note made with only a title is given a card once its text is first saved.
+  const begun = discards === 'changes' && noteId !== undefined && !isNew && opened.saved.content.trim() === '';
+  const drafting = useAiGate(suggestions || begun, left?.wasOffline);
   const links = useLinkSuggestions(suggestions && gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
   const unlinked = (gate.off ? [] : links).filter((note) => !linked.some((link) => link.id === note.id));
@@ -228,7 +235,7 @@ export function NoteForm({
     card: cardWritten ? cardWriting : null,
     deckChosen,
     settled,
-    wasOffline: gate.wasOffline,
+    wasOffline: drafting.wasOffline,
     clashes: opened.clashes,
     cardClashes,
   };
@@ -271,6 +278,14 @@ export function NoteForm({
   const focused = useIsFocused();
   useAndroidBack(inCard && focused ? backFromCard : undefined);
   const unsavedKinds = cardWriting ? kindsChanged(cardWriting, draft) : [];
+  const stored = JSON.stringify([initial.flashcard, initial.cloze, initial.drafted]);
+  useEffect(() => {
+    const cards = editsNote && cardsNow(draft, saved, initial, card !== null);
+    if (!cards) return;
+    setDraft((current) => ({ ...current, ...cards }));
+    const { flashcard, cloze, drafted } = initial;
+    setSaved((note) => ({ ...note, flashcard, cloze, drafted }));
+  }, [stored, card === null]);
   const question =
     unsaved.question ||
     (leavingCard && (
@@ -367,6 +382,9 @@ export function NoteForm({
         await onSave(noteFields(ready));
         // Nobody is there to tell when it fails, and the note stays as saved.
         if (toFile && noteId) void fileSaved(noteId, toFile).catch(() => {});
+        if (noteId && drafting.allowed) {
+          void draftForNote(aiFetch, write, userId, noteId, { title: ready.title, content: ready.content.trim() });
+        }
         return;
       }
     } catch {
@@ -404,6 +422,7 @@ export function NoteForm({
     router.push(studyAiAsking(explainPassage({ quote, source }), noteId ? { contentType: 'note', id: noteId } : undefined));
   };
 
+  const drafted = editsNote ? draftedIn(draft) : undefined;
   const missing = (['flashcard', 'cloze'] as const).filter((kind) => !draft[kind]);
   const cardKinds = (['flashcard', 'cloze'] as const).filter(
     (kind) =>
@@ -654,10 +673,25 @@ export function NoteForm({
               <Text style={[styles.label, { color: colors.secondary }]}>
                 Cards · {Number(!!draft.flashcard) + Number(!!draft.cloze)}
               </Text>
-              {draft.flashcard && (
+              {draft.flashcard && !drafted?.flashcard && (
                 <CardRow kind="Flashcard" text={draft.flashcard.front} onPress={() => setCard('flashcard')} />
               )}
-              {draft.cloze && <CardRow kind="Cloze" text={clozeAsShown(draft.cloze.text)} onPress={() => setCard('cloze')} />}
+              {draft.cloze && !drafted?.cloze && (
+                <CardRow kind="Cloze" text={clozeAsShown(draft.cloze.text)} onPress={() => setCard('cloze')} />
+              )}
+              {drafted && noteId && (
+                <DraftedCard
+                  noteId={noteId}
+                  note={draft}
+                  card={drafted}
+                  otherTaken={!!(drafted.flashcard ? draft.cloze : draft.flashcard)}
+                  onEdit={() => setCard(drafted.flashcard ? 'flashcard' : 'cloze')}
+                  onReport={(text) => {
+                    dictation.stop();
+                    setReporting({ kind: 'card', text });
+                  }}
+                />
+              )}
               <View style={styles.chips}>
                 {missing.map((kind) => (
                   <PillButton

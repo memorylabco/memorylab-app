@@ -66,7 +66,7 @@ describe('the tabs of Settings', () => {
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
 
     await user.click(tab('AI'));
-    expect(await controls('AI')).toEqual(['Autopilot', 'Copilot']);
+    expect(await controls('AI')).toEqual(['Use AI', 'Autopilot', 'Copilot']);
     expect(screen.queryByRole('combobox', { name: 'Target recall' })).not.toBeInTheDocument();
   });
 
