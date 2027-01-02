@@ -194,8 +194,11 @@ export async function changeNote(
     const fields = { ...(changesCards && !isAsShown ? cardFields(draft) : {}), ...cards, ...filing };
     const updatedAt = isEdit ? Math.max(Date.now(), stored.updatedAt + 1) : stored.updatedAt + 1;
     const changed: ContentDocument = { ...stored, ...fields, lastEdit: lastEditAfter(stored, fields, updatedAt), updatedAt };
-    unanswered.set(id, [...(unanswered.get(id) ?? []), cardsOf(changed)]);
-    const [conflict] = await push(account, [{ newDocumentState: changed, assumedMasterState: stored }]);
+    const [conflict] = await push(account, [{ newDocumentState: changed, assumedMasterState: stored }]).catch((error: unknown) => {
+      // A move carries the cards the server has, which can be another app's.
+      if (changesCards) unanswered.set(id, [...(unanswered.get(id) ?? []), cardsOf(changed)]);
+      throw error;
+    });
     if (!conflict) {
       unanswered.delete(id);
       return cardFields(changed);
