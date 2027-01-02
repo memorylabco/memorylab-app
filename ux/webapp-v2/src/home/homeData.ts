@@ -22,8 +22,8 @@ export const soonDays = 7;
 const upNextLimit = 6;
 /** The review dates "your last sessions" covers. */
 export const hardSessions = 3;
-const hardLimit = 5;
-const recentLimit = 5;
+/** Recently captured and Notes you found hard stand side by side, so they list as many. */
+const listedNotes = 5;
 const shownDueDecks = 3;
 
 const dayMs = 86_400_000;
@@ -288,7 +288,7 @@ export function readHome(sources: HomeSources): Home {
     noteCount: notes.length,
     recent: [...notes]
       .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0) || a.id.localeCompare(b.id))
-      .slice(0, recentLimit)
+      .slice(0, listedNotes)
       .map((note) => {
         const deck = typeof note.topicId === 'string' ? anyDeck.get(note.topicId) : undefined;
         return {
@@ -305,6 +305,6 @@ export function readHome(sources: HomeSources): Home {
         const note = noteById.get(id);
         return note && !archivedDeckIds.has(note.topicId) ? [{ id, title: noteTitle(note), deck: deckName(note), rating: latest.get(id)!.rating }] : [];
       })
-      .slice(0, hardLimit),
+      .slice(0, listedNotes),
   };
 }

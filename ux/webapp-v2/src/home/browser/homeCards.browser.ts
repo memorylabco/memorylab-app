@@ -59,7 +59,7 @@ for (const [what, counts, shown] of [
   test(`Recently captured and Notes you found hard are one height side by side, their rows level, with ${what}`, async ({ tabs }) => {
     const tab = await openHome(tabs, counts);
 
-    for (const [width, collapsed] of [[1440, false], [1280, false], [1440, true], [1280, true]] as const) {
+    for (const [width, collapsed] of [[1440, false], [1280, false], [1136, false], [1440, true], [1280, true]] as const) {
       await tab.page.setViewportSize({ width, height: 900 });
       if (collapsed) await sidebar(tab, /^Hide sidebar/);
       const { recent, hard } = await pairOf(tab);
