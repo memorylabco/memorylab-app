@@ -3,6 +3,13 @@ Element.prototype.checkVisibility = function () {
   return !this.closest('[hidden]');
 };
 
+Object.defineProperty(HTMLElement.prototype, 'innerText', {
+  configurable: true,
+  get(this: HTMLElement) {
+    return this.textContent;
+  },
+});
+
 /** Shows a page, and selects the text in it that `[ ]` is around. */
 export function read(html: string) {
   const page = document.createElement('main');

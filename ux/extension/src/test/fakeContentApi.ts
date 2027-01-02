@@ -2,6 +2,12 @@ import { vi } from 'vitest';
 
 type Note = Record<string, any> & { id: string };
 type Page = { selection: string; before?: string; after?: string; pageTitle?: string; url?: string };
+type PageText = { text: string; pageTitle?: string; url?: string };
+type Ideas = {
+  ideas: { title: string; line: string; flashcard?: Drafted['flashcard']; cloze?: Drafted['cloze'] }[];
+  deckId?: string;
+  tooLittleText?: boolean;
+};
 type Drafted = {
   title: string;
   explanation: string;
@@ -54,6 +60,22 @@ export function fakeContentApi(baseUrl: string) {
     return json(200, { title, explanation, content, flashcard, cloze, deck, aiMode: api.aiMode });
   };
 
+  const keyIdeas = (page: PageText) => {
+    const webAddress = page.url === undefined || /^https?:/.test(page.url);
+    if (!page.text?.trim() || page.text.length > 30_000 || !webAddress) return json(400, { error: 'Invalid page' });
+    api.pages.push(page);
+    if (api.failing) return json(502, { error: 'The AI reply could not be used.' });
+    if (api.refusal) return json(api.refusal.status, { error: 'Refused', code: api.refusal.code });
+    const { ideas, deckId, tooLittleText = false } = api.ideas(page);
+    const source = page.url ? `\n\nSource: [${new URL(page.url).host}](${page.url})` : '';
+    return json(200, {
+      ideas: ideas.map(({ title, line, flashcard = null, cloze = null }) => ({ title, line, content: `${line}${source}`, flashcard, cloze })),
+      deck: api.decks.find(({ id }) => id === deckId) ?? null,
+      tooLittleText,
+      aiMode: api.aiMode,
+    });
+  };
+
   const rewritten = async (capture: { kind: string; title: string; content: string }) => {
     if (!capture.title || !capture.content) return json(400, { error: 'Capture is required' });
     api.captures.push(capture);
@@ -74,6 +96,10 @@ export function fakeContentApi(baseUrl: string) {
     drafts: (_: Page): Drafted => ({ title: 'A note', explanation: '' }),
     rewrites: (_kind: string): Rewritten | Promise<Rewritten> => ({}),
     captures: [] as { kind: string; title: string; content: string }[],
+    ideas: (_: PageText): Ideas => ({ ideas: [] }),
+    pages: [] as PageText[],
+    // How the API refuses a page, or someone who said no to AI.
+    refusal: undefined as { status: number; code: string } | undefined,
     selections: [] as Page[],
     notes: () => [...notes.values()],
     // As an app on another device saves it.
@@ -117,6 +143,7 @@ export function fakeContentApi(baseUrl: string) {
     if (url.startsWith(baseUrl) && !account) return json(401, { error: 'Unauthorized' });
     if (url === `${baseUrl}/decks` && (init.method ?? 'GET') === 'GET') return json(200, { decks: api.decks });
     if (url === `${baseUrl}/ai/selection-note`) return selectionNote(body);
+    if (url === `${baseUrl}/ai/key-ideas`) return keyIdeas(body);
     if (url === `${baseUrl}/ai/completion` && body.preset === 'capture-suggest') return rewritten(body.capture);
     if (url === `${baseUrl}/sync/push` && Array.isArray(body)) {
       const conflicts = push(body, account!);
