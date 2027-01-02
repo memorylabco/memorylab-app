@@ -113,13 +113,13 @@ describe('following every tab', () => {
     expect(browser.asked).toEqual([]);
 
     press('Follow every tab');
-    await screen.findByRole('button', { name: 'Only this tab' });
+    await screen.findByRole('button', { name: 'Follow one tab' });
     expect(browser.asked).toEqual([['https://*/*', 'http://*/*']]);
 
     act(() => browser.activate(8));
     expect(await screen.findByText(/on other\.example/)).toBeVisible();
 
-    press('Only this tab');
+    press('Follow one tab');
     expect(await screen.findByText(/on www\.example\.com/)).toBeVisible();
   });
 

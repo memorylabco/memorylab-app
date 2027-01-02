@@ -135,7 +135,7 @@ export function WriteNote({ account, onSaved }: { account: string; onSaved: (not
       <div className="write-tabs">
         <span>{everyTab ? 'Following every tab.' : 'Only this tab. Chrome asks once if you turn on every tab.'}</span>
         <Button size="sm" onClick={everyTab ? followOneTab : followEveryTab}>
-          {everyTab ? 'Only this tab' : 'Follow every tab'}
+          {everyTab ? 'Follow one tab' : 'Follow every tab'}
         </Button>
       </div>
     </section>
