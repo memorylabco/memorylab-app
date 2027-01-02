@@ -36,7 +36,11 @@ const signIn = () => browser.stored.set('session', api.signIn('ada@example.com')
 
 const selectWords = (words = 'the next best alternative') => read(`<p>It is [${words}] you give up.</p>`);
 
-const rightClick = () => browser.rightClick(saveItem, String(getSelection()) || undefined);
+function rightClick() {
+  browser.rightClick(saveItem, String(getSelection()) || undefined);
+  // The panel would show what is still selected as the start of a note, too.
+  getSelection()!.removeAllRanges();
+}
 
 async function save(words?: string) {
   selectWords(words);
@@ -446,7 +450,7 @@ describe('a slow change', () => {
     const choice = await screen.findByRole('option', { name: 'Cell biology' });
     const answer = api.hold();
     fireEvent.click(choice);
-    press('Done');
+    press('Write a note');
 
     await act(async () => (answer(), void (await new Promise((resolve) => setTimeout(resolve, 50)))));
 

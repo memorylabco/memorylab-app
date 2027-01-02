@@ -6,6 +6,7 @@
   "author": "memorylab.co",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "activeTab", "storage", "contextMenus", "scripting"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "action": {
     "default_icon": {
       "16": "icon16.png",

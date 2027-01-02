@@ -44,6 +44,7 @@
   font-size: var(--text-15);
   line-height: var(--leading-15);
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .saved-note .note-deck {

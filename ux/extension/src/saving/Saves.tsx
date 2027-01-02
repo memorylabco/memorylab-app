@@ -1,7 +1,8 @@
-import { clozeOf, flashcardOf } from '@memorylab/core';
+import { clozeOf, flashcardOf, untouchedDraft } from '@memorylab/core';
+import { useEffect, useState } from 'react';
 import { Button } from 'webapp-v2/src/components/Button';
 import { CheckIcon } from 'webapp-v2/src/components/icons';
-import { changeNote, listDecks, redraft } from './contentApi';
+import { changeNote, draftExercise, listDecks, redraft } from './contentApi';
 import type { Draft } from './draft';
 import { endSave, updateSave, type PendingSave } from './pending';
 import { Quote } from './Quote';
@@ -9,8 +10,10 @@ import { SavedNote } from './SavedNote';
 import { problemWith, type useSaves } from './useSaves';
 import './saving.css';
 
-/** The selections being saved, the note last saved, and the selections that couldn't be. */
-export function Saves({ account, saves: { saving, saved, changed, close, stopped } }: { account: string; saves: ReturnType<typeof useSaves> }) {
+type Saving = ReturnType<typeof useSaves>;
+
+/** The selections being saved, and the note last saved. */
+export function Saves({ account, saves: { saving, saved, changed, close } }: { account: string; saves: Saving }) {
   return (
     <>
       {saving.toReversed().map((save) => (
@@ -22,11 +25,39 @@ export function Saves({ account, saves: { saving, saved, changed, close, stopped
         </section>
       ))}
       {saved && saving.length === 0 && <Saved key={saved.id} account={account} note={saved} onChanged={changed} onClose={close} />}
-      {stopped.toReversed().map((save) => (
-        <Stopped key={save.id} save={save} />
-      ))}
     </>
   );
+}
+
+/** The selections that couldn't be saved. */
+export const StoppedSaves = ({ stopped }: Pick<Saving, 'stopped'>) => stopped.toReversed().map((save) => <Stopped key={save.id} save={save} />);
+
+/** Whether the AI is still drafting the exercise of a note the person wrote without one. Nobody is told when it can't. */
+function useExerciseDraft(account: string, note: Draft, onDrafted: (id: string, fields: Partial<Draft>) => void) {
+  const [drafting, setDrafting] = useState(note.written === true && !flashcardOf(note) && !clozeOf(note));
+  useEffect(() => {
+    if (!drafting) return;
+    draftExercise(account, note)
+      .then((fields) => fields && onDrafted(note.id, fields))
+      .catch(() => {})
+      .finally(() => setDrafting(false));
+  }, []);
+  return drafting;
+}
+
+function aboutNote({ written, explanation }: Draft, exercise: 'drafting' | 'drafted' | 'own' | 'none') {
+  const note = written
+    ? ''
+    : explanation
+      ? 'Memory Lab wrote the note from your selection and the paragraph around it. '
+      : 'Memory Lab saved this as you selected it, without an explanation. ';
+  const exercises = {
+    drafting: 'Memory Lab is drafting an exercise for it.',
+    drafted: written ? 'You wrote the note; Memory Lab drafted the exercise. It is kept unless you change it.' : 'The exercise is kept unless you change it.',
+    own: 'Your card is kept exactly as you wrote it.',
+    none: 'With no exercise, you revise it by recalling the note.',
+  };
+  return note + exercises[exercise];
 }
 
 function Saved({
@@ -41,6 +72,7 @@ function Saved({
   onClose: () => void;
 }) {
   const host = note.page?.url && new URL(note.page.url).host;
+  const drafting = useExerciseDraft(account, note, onChanged);
   const hasExercise = !!(flashcardOf(note) ?? clozeOf(note));
   return (
     <>
@@ -71,13 +103,10 @@ function Saved({
         }
       />
       <p className="saved-hint">
-        {note.explanation
-          ? 'Memory Lab wrote the note from your selection and the paragraph around it.'
-          : 'Memory Lab saved this as you selected it, without an explanation.'}{' '}
-        {hasExercise ? 'The exercise is kept unless you change it.' : 'With no exercise, you revise it by recalling the note.'}
+        {aboutNote(note, drafting ? 'drafting' : !hasExercise ? 'none' : untouchedDraft(note) ? 'drafted' : 'own')}
       </p>
       <button className="home-link saved-close" onClick={onClose}>
-        Done
+        Write a note
       </button>
     </>
   );

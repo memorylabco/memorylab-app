@@ -1,3 +1,4 @@
+import { openedOn } from './following/opened';
 import { saveFromPages } from './saving/worker';
 import { answerSignInPage } from './session/signIn';
 
@@ -9,6 +10,7 @@ void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
 chrome.action.onClicked.addListener((tab) => {
   void chrome.sidePanel.open({ windowId: tab.windowId });
+  void openedOn(tab);
 });
 
 answerSignInPage();

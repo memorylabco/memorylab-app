@@ -1,17 +1,24 @@
+import { useEffect } from 'react';
 import { Button } from 'webapp-v2/src/components/Button';
 import { LogoIcon } from 'webapp-v2/src/components/icons';
 import { forgetSaves } from '../saving/pending';
-import { Saves } from '../saving/Saves';
+import { Saves, StoppedSaves } from '../saving/Saves';
 import { useSaves } from '../saving/useSaves';
 import { signOut } from '../session/session';
 import { askToSignIn } from '../session/signIn';
 import { useAccount } from '../session/useAccount';
+import { WriteNote } from '../writing/WriteNote';
+import { forgetRecent, remember } from './recent';
+import { RecentNotes } from './RecentNotes';
 import './Home.css';
 
 export function Home() {
   const account = useAccount();
   const saves = useSaves(account?.id);
-  const showsSaves = saves.saving.length > 0 || saves.saved || saves.stopped.length > 0;
+  const showsSave = saves.saving.length > 0 || saves.saved !== undefined;
+  useEffect(() => {
+    if (account && saves.saved) void remember(account.id, saves.saved);
+  }, [account?.id, saves.saved]);
   return (
     <>
       <header className="home-header">
@@ -36,11 +43,22 @@ export function Home() {
             </button>
           </section>
         )}
-        {account && (showsSaves ? <Saves account={account.id} saves={saves} /> : <p className="home-hint">Select text on any page, then right-click it and choose Save to Memory Lab.</p>)}
+        {account && (
+          <>
+            {showsSave && <Saves account={account.id} saves={saves} />}
+            <StoppedSaves stopped={saves.stopped} />
+            {/* What is being written stays while a save is shown. */}
+            <div className="home-write" hidden={showsSave}>
+              <WriteNote key={account.id} account={account.id} onSaved={saves.show} />
+              <RecentNotes account={account.id} />
+              <p className="home-hint">Or select text on any page and right-click Save to Memory Lab.</p>
+            </div>
+          </>
+        )}
         {account && (
           <footer className="home-account">
             <span className="home-email">{account.email || 'Signed in'}</span>
-            <button className="home-link" onClick={() => void Promise.all([signOut(), forgetSaves()])}>
+            <button className="home-link" onClick={() => void Promise.all([signOut(), forgetSaves(), forgetRecent()])}>
               Sign out
             </button>
           </footer>

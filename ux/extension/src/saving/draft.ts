@@ -5,12 +5,15 @@ export type PageSelection = { selection: string; before: string; after: string; 
 
 export type Deck = { id: string; title: string };
 
-/** A note the AI drafted, with its cards as a stored note holds them. Its id is chosen before it is saved, so saving it twice makes one note. */
+/** A note the AI or the person wrote, with its cards as a stored note holds them. Its id is chosen before it is saved, so saving it twice makes one note. */
 export type Draft = {
   id: string;
   createdAt: number;
   page?: PageSelection;
+  /** Whether the person wrote it, in the panel. */
+  written?: boolean;
   title: string;
+  /** What the note says of the selection, as plain text. */
   explanation: string;
   content: string;
   deck: Deck | null;

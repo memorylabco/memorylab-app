@@ -151,7 +151,7 @@ describe('saving a note', () => {
     press('Save');
 
     const note = await saved();
-    expect(within(note).getByText('the *next* best alternative')).toBeVisible();
+    expect(within(note).getByText('the *next* best alternative', { selector: 'mark' })).toBeVisible();
     expect(screen.getByText('Saved to Economics')).toBeVisible();
     expect(screen.queryByText(/drafted for revision/)).toBeNull();
     expect(api.notes()).toEqual([

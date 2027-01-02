@@ -7,7 +7,7 @@ type Sender = { id?: string; url?: string; origin?: string };
 type Tab = { id: number; windowId: number; title: string; url: string };
 type MenuItem = { id: string; title: string; contexts: string[] };
 type Port = { name: string; postMessage: (message: unknown) => void; disconnect: () => void; onMessage: unknown; onDisconnect: unknown };
-type Injection = { target: { tabId: number; frameIds?: number[]; allFrames?: boolean }; func: () => unknown };
+type Injection = { target: { tabId: number; frameIds?: number[]; allFrames?: boolean }; func: (...args: unknown[]) => unknown; args?: unknown[] };
 
 function event<Args extends unknown[]>() {
   const listeners = new Set<Listener<Args>>();
@@ -34,6 +34,8 @@ function portsNamed(name: string) {
 
 // Chrome's extension APIs, as the panel and the worker of one installed extension share them.
 export function installChrome() {
+  // A new page has nothing an earlier one's scripts left.
+  delete (globalThis as { memoryLabFollows?: boolean }).memoryLabFollows;
   const stored = new Map<string, unknown>();
   const session = new Map<string, unknown>();
   const menuItems: MenuItem[] = [];
@@ -99,9 +101,9 @@ export function installChrome() {
     },
     // The page read is the test's own document.
     scripting: {
-      executeScript: async ({ target, func }: Injection) => {
+      executeScript: async ({ target, func, args = [] }: Injection) => {
         if (!canRead(target.tabId)) throw new Error('Cannot access contents of the page');
-        return [{ frameId: target.frameIds?.[0] ?? 0, result: structuredClone(func()) }];
+        return [{ frameId: target.frameIds?.[0] ?? 0, result: structuredClone(func(...args)) }];
       },
     },
     tabs: {

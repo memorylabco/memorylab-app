@@ -1,4 +1,5 @@
 import {
+  CARD_WORDS,
   cardInReply,
   clozeOf,
   draftCard,
@@ -6,6 +7,7 @@ import {
   flashcardOf,
   initializeReviewData,
   lastEditAfter,
+  noteWords,
   storedCard,
   type Card,
   type CardKind,
@@ -87,16 +89,44 @@ export async function saveNotes(account: string, drafts: Draft[]): Promise<void>
   await push(account, drafts.map((draft) => ({ newDocumentState: documentOf(draft) })));
 }
 
+/** Saves a note the person wrote. Trying again saves it as they have changed it since, and still makes one note. */
+export async function saveWritten(account: string, draft: Draft): Promise<void> {
+  const note = documentOf(draft);
+  const [stored] = await push(account, [{ newDocumentState: note }]);
+  if (!stored) return;
+  const conflicts = await push(account, [{ newDocumentState: note, assumedMasterState: stored }]);
+  if (conflicts.length > 0) throw new Error('The note was changed in another app');
+}
+
+/** Gives a saved note the exercise the AI drafts for it, and resolves to the fields that hold it, or undefined for none. */
+export async function draftExercise(account: string, draft: Draft): Promise<Partial<Draft> | undefined> {
+  const { id, title, content } = draft;
+  if (noteWords(draft).length < CARD_WORDS.fewest || !content) return undefined;
+  const card = await draftCard(sendAs(account), { noteId: id, title, content }, 'pick');
+  if (!card) return undefined;
+  const fields = draftFields({}, card);
+  await changeNote(account, draft, fields, { isEdit: false });
+  return fields;
+}
+
 const cardsOf = (note: Record<string, unknown>) => JSON.stringify([flashcardOf(note), clozeOf(note)]);
 
-/** Changes a saved note's deck or cards, keeping what was changed in other apps since. It throws if its cards were. */
-export async function changeNote(account: string, draft: Draft, { deck, ...cards }: Partial<Draft>): Promise<void> {
+/**
+ * Changes a saved note's deck or cards, keeping what was changed in other apps since. It throws if its cards were. Any
+ * edit made elsewhere wins over a change that isn't the person's edit.
+ */
+export async function changeNote(
+  account: string,
+  draft: Draft,
+  { deck, ...cards }: Partial<Draft>,
+  { isEdit = true }: { isEdit?: boolean } = {},
+): Promise<void> {
   const fields = { ...cards, ...(deck === undefined ? {} : { topicId: deck?.id ?? null }) };
   // A push that names no earlier copy writes nothing over a saved note, and is answered with it.
   let [stored] = await push(account, [{ newDocumentState: documentOf(draft) }]);
   for (let tries = 0; stored && !stored._deleted && tries < 3; tries++) {
     if (Object.keys(cards).length > 0 && cardsOf(stored) !== cardsOf(draft)) break;
-    const updatedAt = Math.max(Date.now(), stored.updatedAt + 1);
+    const updatedAt = isEdit ? Math.max(Date.now(), stored.updatedAt + 1) : stored.updatedAt + 1;
     const changed = { ...stored, ...fields, lastEdit: lastEditAfter(stored, fields, updatedAt), updatedAt };
     const [conflict] = await push(account, [{ newDocumentState: changed, assumedMasterState: stored }]);
     if (!conflict) return;

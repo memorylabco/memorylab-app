@@ -55,6 +55,6 @@ function startOf(text: string) {
 export function titleOf(words: string, quote: string | undefined, card: Pick<Draft, 'flashcard' | 'cloze'>) {
   const front = flashcardOf(card)?.front;
   const cloze = clozeOf(card);
-  const written = front ?? (cloze && (cloze.title || fillBlanks(cloze.text)));
+  const written = front ?? (cloze && (cloze.title || fillBlanks(cloze.text, (answer) => answer)));
   return startOf(written ? plainText(written) : (quote ?? plainText(words)));
 }

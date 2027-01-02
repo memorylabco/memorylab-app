@@ -76,6 +76,8 @@ export function useSaves(account: string | undefined) {
   return {
     saving,
     saved: last?.account === account ? last?.note : undefined,
+    /** Shows a note saved elsewhere in the panel. */
+    show: (note: Draft) => account !== undefined && setLast({ account, askedAt: Date.now(), note }),
     /** Shows a change to a saved note, if that note is still shown. */
     changed: (id: string, fields: Partial<Draft>) =>
       setLast((shown) => (shown?.note.id === id ? { ...shown, note: { ...shown.note, ...fields } } : shown)),
