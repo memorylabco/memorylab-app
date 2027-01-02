@@ -366,7 +366,7 @@ describe('a save that fails', () => {
 });
 
 describe('whose account it is saved to', () => {
-  const signInAs = (email: string) => act(() => chrome.storage.local.set({ session: api.signIn(email) }));
+  const signInAs = (account: string, email?: string | null) => act(() => chrome.storage.local.set({ session: api.signIn(account, email) }));
 
   it('saves nothing to the next person’s account when the AI answers after the first has signed out', async () => {
     const answer = api.hold();
@@ -402,6 +402,23 @@ describe('whose account it is saved to', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
     await screen.findByRole('article', { name: 'Saved note' });
     expect(api.notes()).toEqual([expect.objectContaining({ userId: 'ada@example.com' })]);
+  });
+
+  it('tells people apart by their account, not their email address', async () => {
+    browser.stored.set('session', api.signIn('ada', null));
+    api.offline = true;
+    selectWords();
+    rightClick();
+    render(<Home />);
+    await screen.findByRole('button', { name: 'Retry' });
+    await act(() => chrome.storage.local.remove(['session']));
+
+    await signInAs('another', null);
+    await screen.findByText('Signed in');
+    expect(screen.queryByText('the next best alternative')).toBeNull();
+
+    await signInAs('ada', null);
+    await screen.findByRole('button', { name: 'Retry' });
   });
 
   it('shows the next person no saved note of the last one’s', async () => {
