@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { build, type Plugin } from 'vite';
 import { startContentApi, type ContentApi } from '../../storage/browser/contentApi';
 import { profileDir } from '../../storage/browser/fixtures';
+import { pageAnswerMs } from '../../test/pageAnswer';
 
 const appRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const reportPath = '/test-csp-report';
@@ -418,7 +419,9 @@ export const test = base.extend<
           [environment.webHost]: async (request) => {
             const { pathname } = request.url;
             paths.push(pathname);
-            if (pages !== 'served' && !/^\/(assets\/|sw\.js$|index\.html$)/.test(pathname)) {
+            const forPage = !/^\/(assets\/|sw\.js$|index\.html$)/.test(pathname);
+            if (forPage) await new Promise((resolve) => setTimeout(resolve, pageAnswerMs));
+            if (pages !== 'served' && forPage) {
               if (pages === 'never') await new Promise(() => {});
               if (pages === 'cut short') return { status: 200, headers: { 'Content-Type': 'text/html', 'X-Content-Type-Options': 'nosniff' }, body: readFileSync(join(dist, 'index.html')).subarray(0, 2000), unfinished: true };
               return { status: 503, headers: { 'Content-Type': 'text/html' }, body: 'Unavailable' };
