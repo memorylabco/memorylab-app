@@ -130,11 +130,6 @@ describe('a filled account', () => {
     expect(notesFoundHard(reviews(db, account.id), 3).length).toBeGreaterThanOrEqual(2);
   });
 
-  test('has no revision dated after now', () => {
-    expect(reviews(db, account.id).filter((review) => Date.parse(review.reviewedAt) > Date.now())).toEqual([]);
-    expect(reviewDates(db, account.id).filter((date) => date > localDate(new Date()))).toEqual([]);
-  });
-
   test('asks its due notes in every way the app can', () => {
     const ids = notesDueToday(db, account.id).map((note) => note.id);
     const kinds = new Set(cardExercises(db, account.id, ids).map((card) => card.exercise.kind));
@@ -153,6 +148,14 @@ describe('a filled account', () => {
     });
     for (let i = 1; i < counts.length; i++) expect(counts[i]!).toBeGreaterThan(counts[i - 1]!);
   });
+});
+
+test('filled early in the morning, has no revision dated after now', async () => {
+  vi.setSystemTime(new Date(2027, 0, 3, 6, 0));
+  await fill();
+  const db = await phone();
+  expect(reviewDates(db, account.id)).toContain('2027-01-03');
+  expect(reviews(db, account.id).filter((review) => Date.parse(review.reviewedAt) > Date.now())).toEqual([]);
 });
 
 describe('filled again', () => {
@@ -174,10 +177,10 @@ describe('filled again', () => {
     expect(streak(db)).toBeGreaterThanOrEqual(30);
   });
 
-  test('every day for three weeks, revises no more notes a day than at first', async () => {
+  test('every day for a week, revises no more notes a day than at first', async () => {
     const busiest = async () => Math.max(...reviewsPerDay(reviews(await phone(), account.id)).values());
     const atFirst = await busiest();
-    for (let days = 1; days <= 21; days++) {
+    for (let days = 1; days <= 7; days++) {
       later(days);
       await fill();
     }

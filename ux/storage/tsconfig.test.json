@@ -4,6 +4,6 @@
     "lib": ["ES2022", "DOM"],
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "drizzle/migrations.ts", "*.config.ts"],
+  "include": ["src/**/*.ts", "store-reviewer/**/*.ts", "drizzle/migrations.ts", "*.config.ts"],
   "exclude": []
 }
