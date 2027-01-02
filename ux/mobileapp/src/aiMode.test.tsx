@@ -77,7 +77,7 @@ test('the choice says what each mode does, and saves the one picked without chan
 });
 
 test('a mode chosen on the web shows once the phone syncs', async () => {
-  server.save({ id: settingsId, contentType: 'settings', aiMode: 'copilot' });
+  server.save({ id: settingsId, contentType: 'settings', aiMode: 'copilot', useAi: true });
   await openProfile();
   await waitFor(() => expect(within(row()).getByText('Copilot')).toBeVisible());
 
