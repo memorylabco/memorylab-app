@@ -23,6 +23,7 @@ import {
 } from '@memorylab/agent/quiz';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 
+import { TurnOnAi } from '../ai/AiOff';
 import { aiFetch, useAi } from '../ai/useAi';
 import { AlertDialog, AlertDialogClose } from '../components/AlertDialog';
 import { Button } from '../components/Button';
@@ -334,11 +335,15 @@ export function QuizCard({ quiz, userId, idToken, onClose, onAgain, onRetry, onA
               </Dialog.Close>
             </div>
 
-            {off && (
+            {ai === 'off' && (
+              <div className="quiz-offline quiz-ai-off">
+                <p role="alert">AI is off, so the quiz has stopped.</p>
+                <TurnOnAi />
+              </div>
+            )}
+            {ai === 'offline' && (
               <p role="alert" className="quiz-offline">
-                {ai === 'off'
-                  ? 'AI is off, so the quiz has stopped. Turn it on in Settings to carry on.'
-                  : 'The quiz needs a connection. It carries on when you’re back online.'}
+                The quiz needs a connection. It carries on when you’re back online.
               </p>
             )}
 

@@ -63,7 +63,7 @@ export function Connections() {
   const typed = search.trim();
   let empty = 'No connections to display';
   if (typed) empty = `Nothing matches “${typed}”`;
-  if (data?.notes.length === 0) 
+  if (data?.notes.length === 0)
     empty =
       ai === 'off'
         ? 'Your notes and the links between them show here.'

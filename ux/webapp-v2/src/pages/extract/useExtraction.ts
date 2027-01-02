@@ -110,7 +110,8 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
     if (online || !request.current) return;
     request.current.abort();
     request.current = null;
-    setState('stopped');
+    // AI turned off stops it too, and the panel says so.
+    setState(navigator.onLine ? 'idle' : 'stopped');
   }, [online]);
 
   useEffect(() => {

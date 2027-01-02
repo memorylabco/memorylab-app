@@ -252,7 +252,7 @@ function Picker(props: LinkPickerProps & { query: LinkQuery; asked: Map<string, 
   );
 
   const relatedNote =
-    related === 'off' ? 'AI is off, so related notes are too.' : related === 'offline' ? 'You’re offline, so AI suggestions are paused.' : related === 'asking' ? 'Finding related notes…' : undefined;
+    related === 'offline' ? 'You’re offline, so AI suggestions are paused.' : related === 'asking' ? 'Finding related notes…' : undefined;
 
   return createPortal(
     // The editor keeps the focus while the picker is used with the mouse.
