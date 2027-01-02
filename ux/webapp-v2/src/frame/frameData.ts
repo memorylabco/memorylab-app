@@ -1,10 +1,12 @@
 import { pageTree, topicPaths, type PageNode } from '@memorylab/core';
-import { useSyncExternalStore } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
 import { useToday } from '../revision/useToday';
 import { useQuery, type Query } from '../storage/StorageProvider';
 import type { FrameContent } from './frameContent';
+import { useOnline } from './online';
+
+export { useOnline };
 
 export type SyncState = 'synced' | 'syncing' | 'failing' | 'offline';
 
@@ -22,19 +24,6 @@ export type FrameData = {
   pages: PageNode[];
   sync: SyncState;
 };
-
-function subscribe(onChange: () => void) {
-  window.addEventListener('online', onChange);
-  window.addEventListener('offline', onChange);
-  return () => {
-    window.removeEventListener('online', onChange);
-    window.removeEventListener('offline', onChange);
-  };
-}
-
-const online = () => navigator.onLine;
-
-export const useOnline = () => useSyncExternalStore(subscribe, online);
 
 const titled = (title: unknown, fallback: string) => (typeof title === 'string' && title.trim() ? title : fallback);
 

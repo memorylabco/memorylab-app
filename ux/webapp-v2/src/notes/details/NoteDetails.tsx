@@ -25,11 +25,11 @@ import { NoteLinkIcon } from '../toolbarIcons';
 import { forgetForm, keepForm, takeForm } from '../unsavedForms';
 import { CardForm } from './CardForm';
 import { archivedChoice, DeckChoices, deckChoices, Swatch, TagChoices, ungrouped, type DeckChoice } from './choices';
-import { CardText } from './CardText';
 import { DraftedCard } from './DraftedCard';
 import { clozeOf, flashcardOf, storedCard, type CardKind, type Cloze, type Flashcard } from './fields';
 import type { PanelSuggestions } from './suggestions';
 import { NoteConnections } from './NoteConnections';
+import { OwnCard } from './OwnCard';
 import { useNoteDetails } from './useNoteDetails';
 import './NoteDetails.css';
 
@@ -464,23 +464,7 @@ function Cards({
     const card = cards[kind];
     if (editing?.kind === kind) return form(kind);
     if (!card || drafted === kind) return null;
-    return (
-      <div className="note-card">
-        <div className="note-card-top">
-          <span className="note-card-kind">{kind === 'flashcard' ? 'Flashcard' : 'Cloze'}</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={`Edit ${kind}`}
-            disabled={busy}
-            onClick={() => setEditing({ kind, adding: false })}
-          >
-            Edit
-          </Button>
-        </div>
-        <CardText kind={kind} card={card} />
-      </div>
-    );
+    return <OwnCard kind={kind} card={card} disabled={busy} onEdit={() => setEditing({ kind, adding: false })} />;
   };
 
   const addable = (['flashcard', 'cloze'] as const).filter((kind) => !cards[kind] && editing?.kind !== kind);

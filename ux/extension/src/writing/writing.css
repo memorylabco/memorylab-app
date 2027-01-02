@@ -1,0 +1,96 @@
+.write {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  background: var(--color-card);
+}
+
+.write-heading {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-17);
+  font-weight: var(--weight-bold);
+}
+
+.write-following {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  color: var(--color-secondary);
+  font-size: var(--text-12);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.write-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-success);
+}
+
+.write-quote {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.write-quote .saved-quote {
+  flex: 1;
+  font-size: 16px;
+  line-height: 28px;
+}
+
+.write-fields {
+  display: contents;
+}
+
+.write-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+
+.write-choices .note-deck {
+  max-width: 100%;
+}
+
+.write-choices .home-link {
+  align-self: center;
+}
+
+.write-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--color-divider);
+}
+
+.write-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-14);
+}
+
+.write-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--color-divider);
+}
+
+.write-tabs > span {
+  flex: 1;
+  color: var(--color-secondary);
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+}
