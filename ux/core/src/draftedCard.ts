@@ -1,5 +1,6 @@
 import { clozeAnswers } from './cloze';
 import type { ContentDocument } from './contentDocument';
+import { CARD_WORDS, changedSubstantially, noteWords, type NoteText } from './noteWords';
 
 export type Flashcard = { front: string; back: string; hint: string };
 export type Cloze = { title: string; text: string };
@@ -48,6 +49,13 @@ export function takesDraft(note: Cards): boolean {
   const kind = untouchedDraft(note);
   if (kind) return !(kind === 'flashcard' ? clozeOf(note) : flashcardOf(note));
   return !flashcardOf(note) && !clozeOf(note) && !note.draftedCard;
+}
+
+/** Whether a card drafted for the text `asked` still suits the note, which can have been rewritten, archived or given a card since. */
+export function suitsDraft(note: Cards, asked: NoteText): boolean {
+  if (note.isArchived === true || !takesDraft(note)) return false;
+  const words = noteWords({ title: text(note.title), content: text(note.content) });
+  return !changedSubstantially(noteWords(asked), words, CARD_WORDS.change);
 }
 
 /** The fields that put a drafted card, or none, on a note in place of its untouched draft. */

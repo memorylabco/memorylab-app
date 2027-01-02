@@ -1,11 +1,8 @@
 import {
-  CARD_WORDS,
-  changedSubstantially,
   clozeOf,
   draftFields,
   flashcardOf,
-  noteWords,
-  takesDraft,
+  suitsDraft,
   untouchedDraft,
   type Card,
   type ContentDocument,
@@ -14,8 +11,6 @@ import {
 
 import { addToNote, getDocument, updateDocument } from './content';
 import type { Database } from './database';
-
-const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
 function noteWith(db: Database, userId: string, id: string): ContentDocument | undefined {
   const doc = getDocument(db, userId, id);
@@ -29,9 +24,7 @@ function noteWith(db: Database, userId: string, id: string): ContentDocument | u
  */
 export function keepDraft(db: Database, userId: string, id: string, asked: NoteText, card: Card | null): boolean {
   const note = noteWith(db, userId, id);
-  if (!note || note.isArchived === true || !takesDraft(note)) return false;
-  const words = noteWords({ title: text(note.title), content: text(note.content) });
-  if (changedSubstantially(noteWords(asked), words, CARD_WORDS.change)) return false;
+  if (!note || !suitsDraft(note, asked)) return false;
   if (JSON.stringify(note.draftedCard ?? null) === JSON.stringify(card)) return false;
   addToNote(db, userId, id, draftFields(note, card));
   return true;

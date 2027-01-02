@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Button } from 'webapp-v2/src/components/Button';
 import { LogoIcon } from 'webapp-v2/src/components/icons';
 import { forgetSaves } from '../saving/pending';
@@ -8,7 +7,7 @@ import { signOut } from '../session/session';
 import { askToSignIn } from '../session/signIn';
 import { useAccount } from '../session/useAccount';
 import { WriteNote } from '../writing/WriteNote';
-import { forgetRecent, remember } from './recent';
+import { forgetRecent } from './recent';
 import { RecentNotes } from './RecentNotes';
 import './Home.css';
 
@@ -16,9 +15,6 @@ export function Home() {
   const account = useAccount();
   const saves = useSaves(account?.id);
   const showsSave = saves.saving.length > 0 || saves.saved !== undefined;
-  useEffect(() => {
-    if (account && saves.saved) void remember(account.id, saves.saved);
-  }, [account?.id, saves.saved]);
   return (
     <>
       <header className="home-header">
@@ -58,7 +54,13 @@ export function Home() {
         {account && (
           <footer className="home-account">
             <span className="home-email">{account.email || 'Signed in'}</span>
-            <button className="home-link" onClick={() => void Promise.all([signOut(), forgetSaves(), forgetRecent()])}>
+            <button
+              className="home-link"
+              onClick={() => {
+                saves.close();
+                void Promise.all([signOut(), forgetSaves(), forgetRecent()]);
+              }}
+            >
               Sign out
             </button>
           </footer>

@@ -56,6 +56,8 @@ function useFollowedTab(everyTab: boolean) {
   return followed;
 }
 
+const nothing: PageSelection = { selection: '', before: '', after: '', pageTitle: '' };
+
 const isWeb = (url: string | undefined): url is string => !!url && /^https?:/.test(url);
 
 /**
@@ -68,7 +70,11 @@ export function useFollowing(onSelected: (selection: PageSelection) => void) {
   const [site, setSite] = useState<string>();
 
   useEffect(() => {
-    setSite(undefined);
+    const leave = () => {
+      setSite(undefined);
+      onSelected(nothing);
+    };
+    leave();
     if (!followed) return;
     const { tabId } = followed;
     let port: chrome.runtime.Port | undefined;
@@ -78,6 +84,11 @@ export function useFollowing(onSelected: (selection: PageSelection) => void) {
       const { url } = await chrome.tabs.get(tabId);
       if (!current) return;
       port = chrome.tabs.connect(tabId, { name: selectionPort });
+      // The tab closed, or went to another page.
+      port.onDisconnect.addListener(() => {
+        if (current) leave();
+        current = false;
+      });
       port.onMessage.addListener(async (selection: string) => {
         // The page can have changed its own title and address since.
         const { url, title = '' } = await chrome.tabs.get(tabId);
