@@ -127,7 +127,7 @@ describe('Web v2 for someone who said no to AI on the phone', () => {
     expect([ai.sent, ai.related]).toEqual([[], []]);
   });
 
-  it('says why no related notes show as a note is linked', async () => {
+  it('finds notes to link by title alone', async () => {
     const user = setup();
     const { app, ai, atp } = seed();
     app.open(`/notes/${atp}`);
@@ -136,8 +136,8 @@ describe('Web v2 for someone who said no to AI on the phone', () => {
     putCaretAtEnd(body.lastElementChild ?? body);
     await user.keyboard(' [[[[kreb');
 
-    expect(await screen.findByText('AI is off, so related notes are too.')).toBeInTheDocument();
     expect(await screen.findByRole('option', { name: 'Krebs cycle' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Related by meaning' })).toBeNull());
     expect([ai.sent, ai.related]).toEqual([[], []]);
   });
 
