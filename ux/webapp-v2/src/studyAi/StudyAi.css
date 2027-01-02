@@ -581,6 +581,13 @@
   color: var(--color-secondary);
 }
 
+/* One line, as the line it takes the place of. */
+.study-ai-draft-deck {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .study-ai-sources,
 .study-ai-actions,
 .study-ai-term-list {

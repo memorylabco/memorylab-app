@@ -141,15 +141,16 @@ function DraftCard({
   const { flashcard } = draft;
   const deck = decks.find((candidate) => candidate.id === draft.deckId);
   const off = step !== 'checking';
-  const drafted = step === 'checking' || step === 'saving';
-  const [settled, setSettled] = useState(!flashcard);
+  const drafting = step === 'drafting';
+  const [settled, setSettled] = useState(!drafting);
+  const settling = useRef<number>(undefined);
   useEffect(() => {
-    if (!flashcard) return;
+    if (!drafting) return;
     setSettled(false);
-    if (!drafted) return;
-    const timer = setTimeout(() => setSettled(true), DOUBLE_CLICK_MS);
-    return () => clearTimeout(timer);
-  }, [drafted]);
+    window.clearTimeout(settling.current);
+    settling.current = window.setTimeout(() => setSettled(true), DOUBLE_CLICK_MS);
+  }, [drafting]);
+  useEffect(() => () => window.clearTimeout(settling.current), []);
   const ready = draft.title.trim() && (flashcard ? flashcard.front.trim() && flashcard.back.trim() : draft.content.trim());
   const field = (label: string, value: string, change: (value: string) => void, rows?: number) => (
     <label className="study-ai-draft-field">
@@ -177,7 +178,7 @@ function DraftCard({
           field('Text', draft.content, (content) => onChange({ ...draft, content }), 4)
         )}
       </span>
-      {step === 'drafting' ? (
+      {drafting ? (
         <span role="status" className="study-ai-hint">
           Drafting a flashcard…
         </span>
@@ -186,7 +187,9 @@ function DraftCard({
           Study AI couldn’t draft a flashcard.
         </span>
       ) : (
-        <span className="study-ai-hint">In {deck ? titleOf(deck) : 'Ungrouped'}</span>
+        <span className="study-ai-hint study-ai-draft-deck" title={deck && titleOf(deck)}>
+          In {deck ? titleOf(deck) : 'Ungrouped'}
+        </span>
       )}
       {unsaved && (
         <p role="alert" className="study-ai-failed">
@@ -203,7 +206,7 @@ function DraftCard({
             {flashcard ? 'Save flashcard' : 'Save note'}
           </Button>
         )}
-        <Button variant="ghost" disabled={step === 'drafting' || step === 'saving' || (drafted && !settled)} onClick={onCancel}>
+        <Button variant="ghost" disabled={drafting || step === 'saving' || !settled} onClick={onCancel}>
           Cancel
         </Button>
       </div>
@@ -298,12 +301,15 @@ function useMaking(ai: StudyAi, online: boolean, onAdded: () => void) {
   const card = making && ('draft' in making ? making.draft : { title: making.title, content: making.content, deckId: null, flashcard: NO_FLASHCARD });
   const unsaved = making?.step === 'checking' && making.unsaved;
 
-  const cards: ReactNode = (
+  /** The cards of notes made from key terms, or of the others. */
+  const cards = (ofTerms: boolean): ReactNode => (
     <>
-      {made.map((one) => (
-        <ReviewedChanges key={one.batch} results={[savedResult(one, decks)]} undo={ai.undoState(one.batch)} onUndo={() => void ai.undo(one.batch)} />
-      ))}
-      {making && card && (
+      {made
+        .filter((one) => (one.term !== undefined) === ofTerms)
+        .map((one) => (
+          <ReviewedChanges key={one.batch} results={[savedResult(one, decks)]} undo={ai.undoState(one.batch)} onUndo={() => void ai.undo(one.batch)} />
+        ))}
+      {making && card && (making.term !== undefined) === ofTerms && (
         <DraftCard
           key={card.flashcard ? 'flashcard' : 'note'}
           step={making.step}
@@ -457,25 +463,16 @@ export function Answer({
       <Reply writing={writing} markdown={message.content} />
       {!writing && <Sources userId={userId} message={message} decks={chipDecks} />}
       {writing ? null : explaining ? (
-        <>
-          <div className="study-ai-actions">
-            <Button size="sm" disabled={saving} onClick={() => check({ title: quoteTitle(explaining.quote), content: formulasForNote(text), deckId: null })}>
-              Save as note
+        <div className="study-ai-actions">
+          <Button size="sm" disabled={saving} onClick={() => check({ title: quoteTitle(explaining.quote), content: formulasForNote(text), deckId: null })}>
+            Save as note
+          </Button>
+          {explaining.onQuiz && (
+            <Button size="sm" disabled={!online} onClick={explaining.onQuiz}>
+              Quiz me on this
             </Button>
-            {explaining.onQuiz && (
-              <Button size="sm" disabled={!online} onClick={explaining.onQuiz}>
-                Quiz me on this
-              </Button>
-            )}
-          </div>
-          <KeyTerms
-            text={text}
-            online={online}
-            busy={drafting || saving}
-            made={madeTerm}
-            onDraft={(term) => draftFlashcard(term.title, draftMarkdown(term.content), term.title)}
-          />
-        </>
+          )}
+        </div>
       ) : (
         <div className="study-ai-actions">
           {!settles && (
@@ -496,7 +493,18 @@ export function Answer({
           </Button>
         </div>
       )}
-      {cards}
+      {/* Above the key terms, which can come while one is open. */}
+      {cards(false)}
+      {explaining && !writing && (
+        <KeyTerms
+          text={text}
+          online={online}
+          busy={drafting || saving}
+          made={madeTerm}
+          onDraft={(term) => draftFlashcard(term.title, draftMarkdown(term.content), term.title)}
+        />
+      )}
+      {cards(true)}
     </div>
   );
 }
