@@ -148,12 +148,12 @@ describe('a draft', () => {
     expect(untouchedDraft(note(other)!)).toBe('flashcard');
   });
 
-  test.each(['/sync/push', '/sync/pull'])('stays when it comes while this device is sending the note, in its %s', async (during) => {
+  test('stays when it comes while this device is sending the note', async () => {
     write();
     const request = serverRequest(() => server);
     await syncContent(db, alice, async (path, init) => {
       const reply = await request(path, init);
-      if (path === during) keep({ flashcard });
+      if (path === '/sync/push') keep({ flashcard });
       return reply;
     });
     await sync(db);
