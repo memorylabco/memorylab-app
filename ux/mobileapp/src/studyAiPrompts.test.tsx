@@ -194,6 +194,16 @@ test('a note with connections is asked what it connects to, and one without is s
   expect(prompts()).toEqual(['Quiz me on Biology', 'Explain Osmosis simply', 'What connects to Diffusion?', 'Add a note about…']);
 });
 
+test('the question is about the note edited last, even when that is the note to explain', async () => {
+  note('n-diffusion', 'Diffusion', { edited: 5, due: 9 });
+  note('n-osmosis', 'Osmosis', { edited: 1, due: -1 });
+  connect('n-osmosis', 'n-diffusion');
+
+  await open();
+
+  expect(prompts()).toEqual(['Explain Osmosis simply', 'What connects to Osmosis?', 'Add a note about…']);
+});
+
 test('the note edited last is named however long its title, and one without a title is not', async () => {
   const title = 'Why the electron transport chain needs oxygen at its very end';
   note('n-long', title, { edited: 2 });
