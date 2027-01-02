@@ -119,6 +119,14 @@ describe('proposing ideas', () => {
     expect(api.pages).toEqual([]);
   });
 
+  it('keeps the title and link of the page it read when the tab has gone to another since', async () => {
+    browser.afterRead = () => Object.assign(browser.tab, { title: 'Another page', url: 'https://sleep.example/another' });
+    await askForIdeas();
+    await screen.findByRole('group', { name: 'Ideas to save' });
+
+    expect(api.pages[0]).toMatchObject({ pageTitle: 'How sleep helps you remember', url: 'https://sleep.example/memory' });
+  });
+
   it('can be tried again when it fails', async () => {
     api.failing = true;
     await askForIdeas();
@@ -185,6 +193,20 @@ describe('saving ideas', () => {
 
     await screen.findByText('Saved 1 note to Memory and learning');
     expect(api.notes()).toHaveLength(1);
+  });
+
+  it('lists nothing as recently saved for someone who signed out before the save finished', async () => {
+    await askForIdeas();
+    await screen.findByRole('group', { name: 'Ideas to save' });
+    fireEvent.click(idea('Short naps help'));
+    const answer = api.hold();
+    press('Save 1 note');
+    press('Sign out');
+    await screen.findByRole('button', { name: 'Sign up' });
+
+    await act(async () => (answer(), void (await new Promise((resolve) => setTimeout(resolve, 50)))));
+
+    expect(browser.stored.has('recent')).toBe(false);
   });
 
   it('keeps what was being written', async () => {

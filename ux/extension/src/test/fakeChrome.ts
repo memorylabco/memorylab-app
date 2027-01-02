@@ -106,8 +106,12 @@ export function installChrome() {
         if (!canRead(target.tabId)) throw new Error('Cannot access contents of the page');
         const beside = fake.panel?.parentElement;
         fake.panel?.remove();
+        const shown = tabs.find(({ id }) => id === target.tabId)!;
+        Object.defineProperty(document, 'URL', { value: shown.url, configurable: true });
+        document.title = shown.title;
         const result = structuredClone(func(...args));
         beside?.append(fake.panel!);
+        fake.afterRead?.();
         return [{ frameId: target.frameIds?.[0] ?? 0, result }];
       },
     },
@@ -157,6 +161,8 @@ export function installChrome() {
     tab,
     // The panel's own elements, where a page's text is read whole: the test's document holds both.
     panel: undefined as Element | undefined,
+    // What happens to the tab as soon as it has been read.
+    afterRead: undefined as (() => void) | undefined,
     // The sites it asked Chrome for access to, and whether the person allows it.
     asked: [] as string[][],
     allows: false,
