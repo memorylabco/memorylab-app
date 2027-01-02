@@ -207,6 +207,50 @@ describe('a guest who signs up or in', () => {
     expect(api.requests.filter((url) => url.endsWith('/sync/push'))).toHaveLength(1);
   });
 
+  it('has the rest saved only to the account a stopped save had begun with, which the panel names', async () => {
+    const v1 = await leftBy1213(browser);
+    const bob = 'user-bob@example.com';
+    await v1.write({ id: 'bobs', userId: bob, contentType: 'note', title: 'Bob’s, never synced' });
+    api.lostReplies = 1;
+    render(<Home />);
+    await signIn();
+    await heading(/yet$/);
+    await signOut();
+    cleanup();
+
+    render(<Home />);
+    await heading('Sign in to keep your 2 notes and 1 page');
+    expect(screen.getByText(/started saving them to ada@example\.com/)).toBeVisible();
+    await signIn('bob@example.com');
+    await heading('Your note is saved');
+    const of = (email: string) => saved(api.notes().filter(({ userId }) => userId === email));
+    expect(of('bob@example.com')).toEqual(['Bob’s, never synced']);
+    expect(await v1.titles()).toEqual(everything);
+    await signOut();
+    await heading('Sign in to keep your 2 notes and 1 page');
+    await signIn();
+
+    await heading(moved);
+    expect(of('ada@example.com')).toEqual(everything);
+    expect(of('bob@example.com')).toEqual(['Bob’s, never synced']);
+    await waitFor(async () => expect(await indexedDB.databases()).toEqual([]));
+  });
+
+  it('can have them saved to another account where none were sent to the first', async () => {
+    await leftBy1213(browser);
+    api.offline = true;
+    render(<Home />);
+    await signIn();
+    await heading(/yet$/);
+    await signOut();
+    api.offline = false;
+
+    await signIn('bob@example.com');
+
+    await heading(moved);
+    expect(api.notes().map(({ userId }) => userId)).toEqual(Array(4).fill('bob@example.com'));
+  });
+
   it('has a note in a deck that is gone saved in none', async () => {
     const v1 = await leftBy1213(browser);
     await v1.change('Economics', { _deleted: '1' });
@@ -236,7 +280,7 @@ describe('someone signed in to 1.2.13 with an account', () => {
   async function synced() {
     const v1 = await leftBy1213(browser);
     await v1.belongsTo(ada);
-    for (const { _meta, _rev, _attachments, _deleted, ...doc } of await v1.rows()) api.savedElsewhere({ ...doc, _deleted: _deleted === '1' });
+    for (const { _meta, _rev, _attachments, _deleted, ...doc } of await v1.rows()) api.savedElsewhere({ ...doc, userId: 'ada@example.com', _deleted: _deleted === '1' });
     return v1;
   }
 
@@ -259,6 +303,19 @@ describe('someone signed in to 1.2.13 with an account', () => {
     expect(api.notes()).toContainEqual(expect.objectContaining({ date: '2026-12-30' }));
     expect(savedNote('Week 1 reading')).toEqual(page);
     await waitFor(async () => expect(await indexedDB.databases()).toEqual([]));
+  });
+
+  it('has a later deletion saved over an earlier one, so an edit made between them can’t bring the note back', async () => {
+    const v1 = await synced();
+    const deletedAt = Date.now();
+    await v1.change('Sunk cost', { _deleted: '1', updatedAt: deletedAt });
+    api.savedElsewhere({ ...savedNote('Sunk cost'), _deleted: true, updatedAt: deletedAt - 20_000 });
+    render(<Home />);
+
+    await signIn();
+
+    await waitFor(async () => expect(await indexedDB.databases()).toEqual([]));
+    expect(savedNote('Sunk cost')).toMatchObject({ _deleted: true, updatedAt: deletedAt });
   });
 
   it('keeps the account’s later version of a note', async () => {
