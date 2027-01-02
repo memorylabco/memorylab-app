@@ -9,12 +9,15 @@ const saveSelection = 'save-selection';
 type Frames = { frameIds: number[] } | { allFrames: true };
 
 async function readPage(tabId: number, frames: Frames, selectedText: string): Promise<PageSelection> {
-  const readings = await chrome.scripting
-    .executeScript({ target: { tabId, ...frames }, func: readSelection })
-    // Chrome's own pages, its PDF viewer and another site's frame can't be read.
-    .catch(() => []);
+  // Both are asked for at once, as the tab can go to another page, or close, while it is read.
+  const [{ title = '', url = '' }, readings] = await Promise.all([
+    chrome.tabs.get(tabId).catch((): Partial<chrome.tabs.Tab> => ({})),
+    chrome.scripting
+      .executeScript({ target: { tabId, ...frames }, func: readSelection })
+      // Chrome's own pages, its PDF viewer and another site's frame can't be read.
+      .catch(() => []),
+  ]);
   const read = readings.flatMap(({ result }) => result ?? [])[0];
-  const { title = '', url = '' } = await chrome.tabs.get(tabId);
   return {
     ...withinCap(read ?? { selection: selectedText.trim(), before: '', after: '' }),
     pageTitle: title,
