@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "memorylab.co",
+  "version": "2.0.0",
+  "description": "Take notes while you browse. Connect it to what you know, Retain what you're about to forget.",
+  "author": "memorylab.co",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "activeTab"],
+  "action": {
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    },
+    "default_title": "memorylab.co"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "index.html"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}
