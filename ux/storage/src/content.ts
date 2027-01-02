@@ -173,6 +173,17 @@ export function amendDocument(
   return writeChanges(db, userId, id, (current) => ({ ...changes, updatedAt: current.updatedAt }));
 }
 
+/**
+ * Adds to a note without counting as an edit. An edit made elsewhere wins a conflict with it, but it wins one with the
+ * copy it added to, which a sync under way brings back as the server has it.
+ */
+export function addToNote(db: Database, userId: string, id: string, changes: Partial<ContentDocument>): ContentDocument {
+  return writeChanges(db, userId, id, (current) => {
+    const updatedAt = current.updatedAt + 1;
+    return { ...changes, lastEdit: lastEditAfter(current, changes, updatedAt), updatedAt };
+  });
+}
+
 export function deleteDocument(db: Database, userId: string, id: string): void {
   updateDocument(db, userId, id, { _deleted: true });
 }

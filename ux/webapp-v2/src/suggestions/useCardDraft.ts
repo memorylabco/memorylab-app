@@ -1,4 +1,4 @@
-import { draftCard, takesDraft, type Card, type ContentDocument, type NoteText } from '@memorylab/core';
+import { CARD_WORDS, draftCard, takesDraft, type Card, type ContentDocument, type NoteText } from '@memorylab/core';
 import { useEffect, useState } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
@@ -51,6 +51,7 @@ export function useCardDraft({
     read,
     async (asked, signal): Promise<{ asked: NoteText; card: Card | null }> => ({ asked, card: await draftCard(send(), { noteId: id, ...asked }, 'pick', signal) }),
     drafting && !writing ? ({ note, reply }) => void draftForNote(storage, send(), userId, id, note, reply?.then(({ card }) => card)) : undefined,
+    CARD_WORDS,
   );
   useEffect(() => {
     if (!drafted || !drafting || writing) return;

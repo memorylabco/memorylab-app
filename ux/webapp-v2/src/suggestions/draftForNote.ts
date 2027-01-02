@@ -1,4 +1,4 @@
-import { draftCard, MIN_WORDS, noteWords, takesDraft, type Card, type NoteText } from '@memorylab/core';
+import { CARD_WORDS, draftCard, noteWords, takesDraft, type Card, type NoteText } from '@memorylab/core';
 
 import type { AuthorisedFetch } from '../auth/authorisedFetch';
 import type { Storage } from '../storage/storage';
@@ -17,7 +17,7 @@ export async function draftForNote(
 ): Promise<void> {
   try {
     if (!asked) {
-      if (noteWords(note).length < MIN_WORDS) return;
+      if (noteWords(note).length < CARD_WORDS.fewest) return;
       const stored = await storage.read('getDocument', userId, id);
       if (!stored || stored.isArchived === true || !takesDraft(stored)) return;
     }

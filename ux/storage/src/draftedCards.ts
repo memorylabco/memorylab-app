@@ -1,4 +1,5 @@
 import {
+  CARD_WORDS,
   changedSubstantially,
   clozeOf,
   draftFields,
@@ -11,7 +12,7 @@ import {
   type NoteText,
 } from '@memorylab/core';
 
-import { amendDocument, getDocument, updateDocument } from './content';
+import { addToNote, getDocument, updateDocument } from './content';
 import type { Database } from './database';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -29,9 +30,10 @@ function noteWith(db: Database, userId: string, id: string): ContentDocument | u
 export function keepDraft(db: Database, userId: string, id: string, asked: NoteText, card: Card | null): boolean {
   const note = noteWith(db, userId, id);
   if (!note || note.isArchived === true || !takesDraft(note)) return false;
-  if (changedSubstantially(noteWords(asked), noteWords({ title: text(note.title), content: text(note.content) }))) return false;
+  const words = noteWords({ title: text(note.title), content: text(note.content) });
+  if (changedSubstantially(noteWords(asked), words, CARD_WORDS.change)) return false;
   if (JSON.stringify(note.draftedCard ?? null) === JSON.stringify(card)) return false;
-  amendDocument(db, userId, id, draftFields(note, card));
+  addToNote(db, userId, id, draftFields(note, card));
   return true;
 }
 

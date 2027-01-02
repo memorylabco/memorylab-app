@@ -21,14 +21,12 @@ export type MergedNote = Pick<ContentDocument, 'id'> & {
 export const mergedNotes = (note: ContentDocument): MergedNote[] =>
   Array.isArray(note.mergedNotes) ? note.mergedNotes.filter((each): each is MergedNote => typeof each?.id === 'string') : [];
 
-/** Whether two notes hold the same writing: title, text and cards, which a merge must never lose. */
+/** Whether two notes hold the same writing: title, text and the person's own cards, which a merge must never lose. */
 export function sameWriting(a: MergedNote, b: MergedNote): boolean {
-  const writing = (note: MergedNote) =>
-    JSON.stringify(
-      [note.title, note.content, note.flashcard?.front, note.flashcard?.back, note.flashcard?.hint, note.cloze?.title, note.cloze?.text].map(
-        text,
-      ),
-    );
+  const writing = (note: MergedNote) => {
+    const { title, content, flashcard, cloze } = withoutDraft(note);
+    return JSON.stringify([title, content, flashcard?.front, flashcard?.back, flashcard?.hint, cloze?.title, cloze?.text].map(text));
+  };
   return writing(a) === writing(b);
 }
 
@@ -78,7 +76,16 @@ export function mergedNote(kept: ContentDocument, merged: MergedNote): ContentDo
     ...(takesOther ? { draftedCard: merged.draftedCard } : {}),
     mergedNotes: [
       ...mergedNotes(kept),
-      { id: merged.id, title: merged.title, content: merged.content, tags: merged.tags, flashcard: merged.flashcard, cloze: merged.cloze },
+      {
+        id: merged.id,
+        title: merged.title,
+        content: merged.content,
+        tags: merged.tags,
+        flashcard: merged.flashcard,
+        cloze: merged.cloze,
+        // Another device can merge it again from here.
+        draftedCard: merged.draftedCard,
+      },
     ],
   };
 }
