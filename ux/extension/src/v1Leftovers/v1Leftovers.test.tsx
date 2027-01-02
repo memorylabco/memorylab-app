@@ -59,6 +59,15 @@ describe('signed out after the update', () => {
     await heading('Sign in to keep your 2 notes and 1 page');
   });
 
+  it('counts those of a guest from before 1.2.13 noted who was one', async () => {
+    await leftBy1213(browser);
+    browser.stored.delete('isAnonymous');
+
+    render(<Home />);
+
+    await heading('Sign in to keep your 2 notes and 1 page');
+  });
+
   it.each<[string, () => Promise<unknown>]>([
     ['1.2.13 was never opened', async () => noDatabases()],
     [
