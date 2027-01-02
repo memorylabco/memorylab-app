@@ -163,17 +163,9 @@ test('a press aimed at Save flashcard saves it, though the app syncs before the 
   await expect(panel(tab.page).getByRole('group', { name: '1 change applied' })).toBeVisible();
 });
 
-test('a second press where Make a flashcard was saves no draft unseen', async ({ api, context, tabs }) => {
-  api.accept(TOKEN);
-  const ai = await fakeAiRoute(context, TOKEN);
-  await notePresets(context);
-  const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
-  await tab.holds();
-  await cellBiology(tab);
-  const answer = await longAnswer(tab, ai);
-  const { x, y, width, height } = (await answer.getByRole('button', { name: 'Make a flashcard' }).boundingBox())!;
-  const at = { x: x + width / 2, y: y + height / 2 };
-  const pressedAgain = tab.page.evaluate(
+/** Presses what is at a point in the first frame that shows a flashcard's draft. */
+const pressAsDraftComes = (page: Page, at: { x: number; y: number }) =>
+  page.evaluate(
     ({ x, y }) =>
       new Promise<void>((resolve) => {
         const look = () => {
@@ -185,6 +177,39 @@ test('a second press where Make a flashcard was saves no draft unseen', async ({
       }),
     at,
   );
+
+test('one press of Save flashcard as its draft comes saves it', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  let draft!: () => void;
+  await notePresets(context, { drafted: new Promise((resolve) => (draft = resolve)) });
+  const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
+  await tab.holds();
+  await cellBiology(tab);
+  const answer = await longAnswer(tab, ai);
+  await answer.getByRole('button', { name: 'Make a flashcard' }).click();
+  const { x, y, width, height } = (await panel(tab.page).getByRole('button', { name: 'Save flashcard' }).boundingBox())!;
+  const pressed = pressAsDraftComes(tab.page, { x: x + width / 2, y: y + height / 2 });
+  // A model takes longer than a double click.
+  await tab.page.waitForTimeout(700);
+
+  draft();
+  await pressed;
+
+  await expect(panel(tab.page).getByRole('group', { name: '1 change applied' })).toBeVisible();
+});
+
+test('a second press where Make a flashcard was saves no draft unseen', async ({ api, context, tabs }) => {
+  api.accept(TOKEN);
+  const ai = await fakeAiRoute(context, TOKEN);
+  await notePresets(context);
+  const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
+  await tab.holds();
+  await cellBiology(tab);
+  const answer = await longAnswer(tab, ai);
+  const { x, y, width, height } = (await answer.getByRole('button', { name: 'Make a flashcard' }).boundingBox())!;
+  const at = { x: x + width / 2, y: y + height / 2 };
+  const pressedAgain = pressAsDraftComes(tab.page, at);
   await tab.page.mouse.click(at.x, at.y);
   await pressedAgain;
 
@@ -207,24 +232,26 @@ for (const outcome of ['comes', 'fails'] as const) {
     const tab = await tabs.openApp('/notes/mito', { token: TOKEN });
     await tab.holds();
     await cellBiology(tab);
+    await tab.write('updateDocument', 'alice', 'cells', { title: 'Introduction to the electron transport chain and regulation of oxidative phosphorylation in the inner membrane' });
     const answer = await longAnswer(tab, ai);
     await answer.getByRole('button', { name: 'Make a flashcard' }).click();
     await expect(panel(tab.page).getByText('Drafting a flashcard…')).toBeInViewport({ ratio: 1 });
-    const { 'Save flashcard': _, ...before } = await placesOf(tab.page);
+    const { 'Save flashcard': save, ...others } = await placesOf(tab.page);
 
     draft(outcome === 'fails' ? 'fails' : undefined);
 
-    const next = panel(tab.page).getByRole('button', { name: outcome === 'fails' ? 'Try again' : 'Save flashcard' });
+    const name = outcome === 'fails' ? 'Try again' : 'Save flashcard';
+    const next = panel(tab.page).getByRole('button', { name });
     await expect(next).toBeEnabled();
-    expect(await placesOf(tab.page)).toMatchObject(before);
+    expect(await placesOf(tab.page)).toEqual({ ...others, [name]: save });
     await expect(next).toBeInViewport({ ratio: 1 });
   });
 }
 
 // The panel scrolls in the first, and holds everything in the second.
 for (const height of [720, 1300]) {
-  for (const outcome of ['come', 'fail'] as const) {
-    test(`no button under an explanation moves as its key terms ${outcome}, in a window ${height} px high`, async ({ api, context, tabs }) => {
+  for (const { outcome, noteOpen } of [{ outcome: 'come' }, { outcome: 'fail' }, { outcome: 'come', noteOpen: true }] as { outcome: 'come' | 'fail'; noteOpen?: boolean }[]) {
+    test(`no button under an explanation moves as its key terms ${outcome}${noteOpen ? ' with a note open to check' : ''}, in a window ${height} px high`, async ({ api, context, tabs }) => {
       api.accept(TOKEN);
       const ai = await fakeAiRoute(context, TOKEN);
       let find!: (outcome: Outcome) => void;
@@ -239,6 +266,10 @@ for (const height of [720, 1300]) {
       ai.reply('They flow back through ATP synthase, which turns and joins ADP and phosphate into ATP.');
       await panel(tab.page).getByRole('button', { name: 'Explain the selection' }).click();
       await expect(panel(tab.page).getByRole('button', { name: 'Quiz me on this' })).toBeInViewport({ ratio: 1 });
+      if (noteOpen) {
+        await panel(tab.page).getByRole('button', { name: 'Save as note' }).click();
+        await panel(tab.page).getByRole('button', { name: 'Save note' }).scrollIntoViewIfNeeded();
+      }
       const before = await placesOf(tab.page);
 
       find(outcome === 'fail' ? 'fails' : undefined);
@@ -246,7 +277,7 @@ for (const height of [720, 1300]) {
       const end = outcome === 'fail' ? panel(tab.page).getByText('No key terms found.') : panel(tab.page).getByRole('button', { name: '+ Proton gradient' });
       await expect(end).toBeVisible();
       expect(await placesOf(tab.page)).toMatchObject(before);
-      await expect(end).toBeInViewport({ ratio: 1 });
+      if (!noteOpen) await expect(end).toBeInViewport({ ratio: 1 });
     });
   }
 }
