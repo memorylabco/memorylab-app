@@ -101,6 +101,17 @@ export const TrashIcon = (props: IconProps) => (
   <StrokeIcon paths={['M4 7h16', 'M10 11v6M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3']} {...props} />
 );
 
+export const QuizIcon = (props: IconProps) => <StrokeIcon size={18} paths={['M4 5h16v11H10l-5 4v-4H4z']} {...props} />;
+export const IdeaIcon = (props: IconProps) => (
+  <StrokeIcon paths={['M9 18h6', 'M10 21.5h4', 'M12 2.5a6.5 6.5 0 0 0-4 11.6c.7.6 1 1.2 1 2h6c0-.8.3-1.4 1-2a6.5 6.5 0 0 0-4-11.6z']} {...props} />
+);
+export const AskIcon = (props: IconProps) => (
+  <StrokeIcon
+    paths={['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z', 'M9.4 9.5a2.7 2.7 0 1 1 3.9 2.4c-.9.4-1.3.9-1.3 1.8', 'M12 16.8h.01']}
+    {...props}
+  />
+);
+
 export function SearchIcon({ color, size = 20 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>

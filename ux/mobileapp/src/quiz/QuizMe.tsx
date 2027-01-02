@@ -1,9 +1,9 @@
 import type { QuizScope } from '@memorylab/agent/quiz';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 
 import { useConnectivity } from '@/capture/useConnectivity';
+import { QuizIcon } from '@/components/icons';
 import { Text } from '@/components/Text';
 import { Button } from '@/decks/ui';
 import { fonts, useColors } from '@/theme';
@@ -26,14 +26,6 @@ export function QuizMe({ scope, style }: { scope: QuizScope; style?: StyleProp<V
       />
       {offline && <Text style={[styles.reason, { color: colors.secondary }]}>Quiz me needs a connection.</Text>}
     </View>
-  );
-}
-
-function QuizIcon({ color }: { color: string }) {
-  return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M4 5h16v11H10l-5 4v-4H4z" />
-    </Svg>
   );
 }
 

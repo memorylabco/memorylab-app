@@ -185,8 +185,8 @@ export function useStudyAi({
     [session, threadId],
   );
 
-  /** Sends a message unless one is on its way, and says whether it was taken. */
-  function sendMessage(text: string) {
+  /** Sends a message, with the document it is `about`, unless one is on its way, and says whether it was taken. */
+  function sendMessage(text: string, about = over) {
     const message = text.trim();
     if (!message || !session || !opened || inFlight.current) return false;
     if (threadId && !stop && endsWithAnswer(history, message)) {
@@ -202,7 +202,7 @@ export function useStudyAi({
       return true;
     }
     start(message, message, async (callbacks) => {
-      const context = over && (await readOpenDocument(userId!, over).catch(() => null));
+      const context = about && (await readOpenDocument(userId!, about).catch(() => null));
       // Closed while the note settled: the message is in the field when Study AI opens there again.
       if (!open.current) return;
       let id = threadId;

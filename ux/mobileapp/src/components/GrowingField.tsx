@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { TextInput, type TextInputProps } from 'react-native';
+import { useEffect, useRef, useState, type Ref } from 'react';
+import { TextInput, type TextInputInstance, type TextInputProps } from 'react-native';
 
-type Props = Omit<TextInputProps, 'multiline' | 'value' | 'onChangeText'> & { value: string; onChangeText(text: string): void; minHeight: number };
+type Props = Omit<TextInputProps, 'multiline' | 'value' | 'onChangeText'> & { value: string; onChangeText(text: string): void; minHeight: number; ref?: Ref<TextInputInstance> };
 
 /** A field as tall as its text, from `minHeight` up, whether that is typed or put there by the app. */
 export function GrowingField({ value, onChangeText, minHeight, style, ...props }: Props) {

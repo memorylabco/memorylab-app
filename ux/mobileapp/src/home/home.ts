@@ -19,7 +19,7 @@ import { dueDecks, notesToPractise } from '@/revise/revision';
 
 const shownDecks = 3;
 // As on v2's Home.
-const hardSessions = 3;
+export const hardSessions = 3;
 const shownHard = 5;
 
 export const firstNoteText = 'Memory Lab brings each note back for you to revise, just before you’d forget it.';
