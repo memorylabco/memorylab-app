@@ -23,7 +23,10 @@ export function followSelection(name: string) {
       clearTimeout(settling);
       document.removeEventListener('selectionchange', changed);
     });
-    // A page's other frames have nothing selected.
-    if (selected()) tell(true);
+    // Each frame keeps its own selection, so only the one the person is in says what it has.
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    const isIn = !/^I?FRAME$/.test(active?.tagName ?? '') && (window === window.top || document.hasFocus());
+    if (isIn && selected()) tell(true);
   });
 }

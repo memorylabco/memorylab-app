@@ -14,7 +14,7 @@ async function readPage(tabId: number, frames: Frames, selectedText: string): Pr
   const [{ title = '', url = '' }, readings] = await Promise.all([
     chrome.tabs.get(tabId).catch((): Partial<chrome.tabs.Tab> => ({})),
     chrome.scripting
-      .executeScript({ target: { tabId, ...frames }, func: readSelection })
+      .executeScript({ target: { tabId, ...frames }, func: readSelection, args: ['allFrames' in frames] })
       // Chrome's own pages, its PDF viewer and another site's frame can't be read.
       .catch(() => []),
   ]);

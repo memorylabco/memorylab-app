@@ -1,10 +1,18 @@
 /** What a page says is selected in it, with about a paragraph on either side. */
 export type Selected = { selection: string; before: string; after: string };
 
-/** Runs in the page, so it can use nothing from outside itself. */
-export function readSelection(): Selected | null {
+/**
+ * Runs in the page, so it can use nothing from outside itself. Each frame keeps its own selection, so where any frame
+ * can be meant, only the one the person is in gives its own.
+ */
+export function readSelection(anyFrame: boolean): Selected | null {
   const longest = 1500;
   const enough = 200;
+
+  let active = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  const isIn = !/^I?FRAME$/.test(active?.tagName ?? '') && (window === window.top || document.hasFocus());
+  if (anyFrame && !isIn) return null;
 
   const selected = getSelection();
   const selection = selected?.toString().trim();
