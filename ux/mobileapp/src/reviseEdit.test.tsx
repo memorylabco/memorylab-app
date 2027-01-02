@@ -85,20 +85,20 @@ async function save() {
 }
 
 describe('the buttons at the top of the card', () => {
-  const atTop = () => within(card()).getAllByRole('button').map((button) => button.props.accessibilityLabel ?? within(button).getByText(/./).props.children);
+  const atTop = () => within(card()).getAllByRole('button').map((button) => button.props.accessibilityLabel);
 
   test.each([
-    ['a flashcard', { flashcard }, 'Show answer', 'Edit flashcard', []],
-    ['a cloze', { cloze }, 'Reveal answers', 'Edit cloze', ['Hide']],
-    ['a plain note', {}, 'Show note', 'Edit note', ['Hide']],
-  ])('on %s, have Edit just before More options, before and after the answer shows', async (_kind, fields, reveal, edit, shown) => {
+    ['a flashcard', { flashcard }, 'Show answer', 'Edit flashcard'],
+    ['a cloze', { cloze }, 'Reveal answers', 'Edit cloze'],
+    ['a plain note', {}, 'Show note', 'Edit note'],
+  ])('on %s, are only Edit and More options, before and after the answer shows', async (_kind, fields, reveal, edit) => {
     pulled(fields);
     await startSession();
 
     expect(atTop()).toEqual([edit, 'More options']);
     expect(screen.getAllByRole('button', { name: edit })).toHaveLength(1);
     await press(reveal);
-    expect(atTop()).toEqual([...shown, edit, 'More options']);
+    expect(atTop()).toEqual([edit, 'More options']);
   });
 });
 
@@ -275,7 +275,6 @@ describe('a cloze', () => {
 
     expect(within(card()).getByText('The matrix')).toBeVisible();
     expect(screen.getByText('Blank revealed.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Hide' })).toBeVisible();
     expect(screen.getByRole('button', { name: /^Easy/ })).toBeVisible();
   });
 
