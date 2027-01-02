@@ -1,7 +1,8 @@
-import { clozeOf, draftFields, flashcardOf, storedCard, untouchedDraft, type Card, type CardKind } from '@memorylab/core';
-import { useState, type ReactNode } from 'react';
+import { clozeOf, draftFields, flashcardOf, storedCard, untouchedDraft, type Card, type CardKind, type Cloze, type Flashcard } from '@memorylab/core';
+import { Fragment, useState, type ReactNode } from 'react';
 import { useOnline } from 'webapp-v2/src/frame/online';
 import { CardForm } from 'webapp-v2/src/notes/details/CardForm';
+import { CardText } from 'webapp-v2/src/notes/details/CardText';
 import { DraftedCardLine } from 'webapp-v2/src/notes/details/DraftedCardLine';
 import 'webapp-v2/src/notes/details/NoteDetails.css';
 import { OwnCard } from 'webapp-v2/src/notes/details/OwnCard';
@@ -36,7 +37,8 @@ export function SavedNote({
   decks?: () => Promise<Deck[]>;
 }) {
   const online = useOnline();
-  const [editing, setEditing] = useState<CardKind | null>(null);
+  // `opened` is the card as it was when the form opened.
+  const [editing, setEditing] = useState<{ kind: CardKind; opened: string } | null>(null);
   const [changing, setChanging] = useState(false);
   const [problem, setProblem] = useState<keyof typeof problems | null>(null);
   const drafted = untouchedDraft(note);
@@ -52,26 +54,28 @@ export function SavedNote({
 
   const exercise = (kind: CardKind): ReactNode => {
     const card = kind === 'flashcard' ? flashcardOf(note) : clozeOf(note);
-    if (editing === kind) {
+    if (editing?.kind === kind) {
       return (
-        <CardForm
-          key={kind}
-          kind={kind}
-          card={card}
-          saving={changing}
-          onEdit={() => {}}
-          onCancel={() => setEditing(null)}
-          onSave={async (edited) => {
-            if (await change(storedCard({}, kind, edited))) setEditing(null);
-          }}
-          onRemove={async () => {
-            if (await change({ [kind]: undefined })) setEditing(null);
-          }}
-        />
+        <Fragment key={kind}>
+          {JSON.stringify(card) !== editing.opened && <ChangedSince kind={kind} card={card} />}
+          <CardForm
+            kind={kind}
+            card={card}
+            saving={changing}
+            onEdit={() => {}}
+            onCancel={() => setEditing(null)}
+            onSave={async (edited) => {
+              if (await change(storedCard({}, kind, edited))) setEditing(null);
+            }}
+            onRemove={async () => {
+              if (await change({ [kind]: undefined })) setEditing(null);
+            }}
+          />
+        </Fragment>
       );
     }
     if (!card) return null;
-    const edit = () => setEditing(kind);
+    const edit = () => setEditing({ kind, opened: JSON.stringify(card) });
     if (drafted !== kind) return <OwnCard key={kind} kind={kind} card={card} disabled={!onChange || changing} onEdit={edit} />;
     return (
       <DraftedCardLine
@@ -106,11 +110,28 @@ export function SavedNote({
       {note.explanation && <p className="saved-explanation">{note.explanation}</p>}
       {decks && <DeckPicker deck={note.deck} list={decks} disabled={changing} onChoose={(deck) => void change({ deck })} />}
       {exercises.length > 0 && <div className="saved-exercise">{exercises}</div>}
-      {problem && (
+      {/* The form shows a change made elsewhere itself. */}
+      {problem && !(problem === 'changed' && editing) && (
         <p className="saved-failed" role="alert">
           {problems[problem]}
         </p>
       )}
     </article>
+  );
+}
+
+/** What the card being edited says now, before the edit replaces it. */
+function ChangedSince({ kind, card }: { kind: CardKind; card: Flashcard | Cloze | undefined }) {
+  const hint = card && 'hint' in card ? card.hint.trim() : '';
+  return (
+    <div className="saved-changed" role="alert">
+      <p>
+        {card
+          ? 'This card has changed since you opened it. Saving yours replaces what it says now:'
+          : 'This card has been removed since you opened it. Saving yours adds it again.'}
+      </p>
+      {card && <CardText kind={kind} card={card} />}
+      {hint && <p>Hint: {hint}</p>}
+    </div>
   );
 }

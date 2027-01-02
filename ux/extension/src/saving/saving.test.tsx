@@ -369,13 +369,14 @@ describe('the exercise', () => {
         },
       ],
     ])('shows what it says now beside the edit, %s, before the edit can replace it', async (_, act) => {
-      await editWhileChanged({ flashcard: { ...flashcard, back: 'Theirs' } });
+      await editWhileChanged({ flashcard: { ...flashcard, back: 'Theirs', hint: 'Their hint' } });
 
       await act();
 
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent('has changed since you opened it');
       expect(within(alert).getByText('Theirs')).toBeVisible();
+      expect(within(alert).getByText('Hint: Their hint')).toBeVisible();
       expect(back()).toHaveValue('My edit');
       expect(note().flashcard.back).toBe('Theirs');
 
