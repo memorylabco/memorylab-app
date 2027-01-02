@@ -29,6 +29,9 @@ jest.mock('react-native/Libraries/Utilities/NativeAppearance', () => require('./
 jest.unmock('react-native/Libraries/Utilities/useColorScheme');
 jest.mock('react-native/Libraries/Components/StatusBar/NativeStatusBarManagerIOS', () => require('./fakes').fakeStatusBarManager);
 jest.mock('react-native/Libraries/Components/StatusBar/NativeStatusBarManagerAndroid', () => require('./fakes').fakeStatusBarManager);
+// Jest resolves files as iOS does, where the library draws nothing.
+jest.mock('expo-navigation-bar', () => require('../../node_modules/expo-navigation-bar/build/NavigationBar.android'));
+jest.mock('../../node_modules/expo-navigation-bar/build/ExpoNavigationBar', () => require('./fakes').fakeNavigationBar);
 
 // React Native's preset gives a screen as large as a tablet's.
 const { Dimensions } = require('react-native') as typeof import('react-native');

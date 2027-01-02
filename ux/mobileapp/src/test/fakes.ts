@@ -572,6 +572,21 @@ export const fakeStatusBarManager = {
   },
 };
 
+// --- Android's navigation bar -------------------------------------------------------
+
+// The library sends the style only when it changes, as React Native does the status bar's.
+export const navigationBar = { buttons: undefined as 'light' | 'dark' | undefined };
+
+export const fakeNavigationBar = {
+  __esModule: true,
+  default: {
+    async setStyle(style: 'light' | 'dark') {
+      navigationBar.buttons = style;
+    },
+    async setHidden() {},
+  },
+};
+
 // --- The phone's keyboard --------------------------------------------------------
 
 type KeyboardOwner = 'field' | 'page';

@@ -1,7 +1,7 @@
 import { Dimensions, Linking, Platform, StyleSheet } from 'react-native';
 
 import { markReminderOffered } from './reminders/reminderOffered';
-import { hideKeyboard, network, setPhoneAppearance, showKeyboard, statusBar } from './test/fakes';
+import { hideKeyboard, navigationBar, network, setPhoneAppearance, showKeyboard, statusBar } from './test/fakes';
 import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { onboardedServer } from './test/signedIn';
 
@@ -71,6 +71,30 @@ describe.each([
     const home = await screen.findByRole('header', { name: 'Memory Lab' });
 
     await waitFor(() => expect(statusText(home)).toBe(following));
+  });
+});
+
+describe('in light mode, the buttons in Android’s navigation bar', () => {
+  beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
+
+  test.each([
+    ['the sign-in screen', '/sign-in', 'Continue with email'],
+    ...opened,
+  ] as const)('are light on %s', async (_, url, name) => {
+    await renderRouter('./src/app', { initialUrl: url });
+
+    await screen.findByRole('button', { name });
+
+    await waitFor(() => expect(navigationBar.buttons).toBe('light'));
+  });
+
+  test('follow the theme after signing in', async () => {
+    await renderRouter('./src/app');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Continue with Google' }));
+
+    await screen.findByRole('header', { name: 'Memory Lab' });
+
+    await waitFor(() => expect(navigationBar.buttons).toBe('dark'));
   });
 });
 

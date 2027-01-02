@@ -1,9 +1,10 @@
 import { act, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, Platform, type AppStateStatus } from 'react-native';
 
 import { editorPage } from './test/editorPage';
 import {
   nativeAppearance,
+  navigationBar,
   relaunchAppearance,
   secureStoreReads,
   secureStoreWrites,
@@ -91,6 +92,34 @@ test('with System chosen the app follows the phone, and changes when the phone d
   await expectDrawnIn('dark');
   await act(() => setPhoneAppearance('light'));
   await expectDrawnIn('light');
+});
+
+describe('the buttons in Android’s navigation bar', () => {
+  beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
+
+  test.each([
+    { phone: 'light', theme: 'Dark', buttons: 'light' },
+    { phone: 'dark', theme: 'Light', buttons: 'dark' },
+  ] as const)('turn $buttons when $theme is chosen on a phone set to $phone', async ({ phone, theme, buttons }) => {
+    setPhoneAppearance(phone);
+    await openProfile();
+
+    await chooseTheme(theme);
+
+    await waitFor(() => expect(navigationBar.buttons).toBe(buttons));
+  });
+
+  test('change with the phone while the app is open, with System chosen', async () => {
+    setPhoneAppearance('light');
+    await openProfile();
+    await waitFor(() => expect(navigationBar.buttons).toBe('dark'));
+
+    await act(() => setPhoneAppearance('dark'));
+    await waitFor(() => expect(navigationBar.buttons).toBe('light'));
+
+    await act(() => setPhoneAppearance('light'));
+    await waitFor(() => expect(navigationBar.buttons).toBe('dark'));
+  });
 });
 
 test('the theme chosen is kept across a restart, and the first screen the app draws is in it', async () => {
